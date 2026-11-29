@@ -134,9 +134,9 @@ class Arrivals3D:
         return float(np.sum(np.abs(self.amplitude[key]) ** 2))
 
 
-def _store(arr: Arrivals3D, key, rows: np.ndarray) -> None:
+def _store(arr: Arrivals3D, key, rows: np.ndarray, sign: complex = 1j) -> None:
     """rows [n, 10]: A, phase (deg), delay re, delay im, src decl, src azim, rcv decl, rcv azim (deg), ns, nb."""
-    arr.amplitude[key] = rows[:, 0] * np.exp(-1j * np.radians(rows[:, 1]))
+    arr.amplitude[key] = rows[:, 0] * np.exp(sign * np.radians(rows[:, 1]))
     arr.delay[key] = rows[:, 2]
     arr.source_decl[key] = np.radians(rows[:, 4])
     arr.source_azim[key] = np.radians(rows[:, 5])
@@ -146,12 +146,15 @@ def _store(arr: Arrivals3D, key, rows: np.ndarray) -> None:
     arr.n_bottom[key] = rows[:, 9].astype(int)
 
 
-def read_arrivals3d(path: str) -> Arrivals3D:
+def read_arrivals3d(path: str, reflection_phase: str = "exp_plus_iwt") -> Arrivals3D:
     """A Bellhop3D arrivals file, ASCII ('A') or binary ('a'), one frequency and one source."""
+    from .propagation import _check_reflection_phase
+    _check_reflection_phase(reflection_phase, "bellhop3d: reflection_phase")
+    sign = -1j if reflection_phase == "legacy_d36" else 1j
     with open(path, "rb") as f:
         head = f.read(16)
     if b"3D" in head[:12] and not head.lstrip().startswith(b"'3D'"):
-        return _read_binary(path)
+        return _read_binary(path, sign=sign)
     with open(path, "r", encoding="ascii") as f:
         it = iter(f.read().replace("'", " ").split())
     if next(it) != "3D":
@@ -170,11 +173,11 @@ def read_arrivals3d(path: str) -> Arrivals3D:
     for key in arr.keys():
         n = int(next(it))
         rows = np.array([float(next(it)) for _ in range(10 * n)]).reshape(n, 10) if n else np.zeros((0, 10))
-        _store(arr, key, rows)
+        _store(arr, key, rows, sign=sign)
     return arr
 
 
-def _read_binary(path: str) -> Arrivals3D:
+def _read_binary(path: str, sign: complex = 1j) -> Arrivals3D:
     """Fortran sequential unformatted records (gfortran: a 4-byte length before and after each record)."""
     raw = open(path, "rb").read()
     pos, records = 0, []
@@ -215,7 +218,7 @@ def _read_binary(path: str) -> Arrivals3D:
             rows[k, 2:4] = np.frombuffer(r, "<f4", 2, 12)
             rows[k, 4:8] = np.frombuffer(r, "<f4", 4, 20)
             rows[k, 8:10] = np.frombuffer(r, "<f4", 2, 36)
-        _store(arr, key, rows)
+        _store(arr, key, rows, sign=sign)
     return arr
 
 
@@ -360,8 +363,11 @@ class Bellhop3DProvider(EigenrayProvider):
                  n_alpha: int = 241, angles=(-30.0, 30.0), n_beta: int = 361, azimuth_span: float = 120.0,
                  grid_step: float = 12.5, max_arrivals: int | None = None, arrival_floor_db: float = 20.0,
                  max_arrivals_cap: int = 64, wind_speed: float = 0.0, max_file_mb: float = 300.0,
-                 track_tolerance: float = 1.0, timeout: float = 3600.0):
+                 track_tolerance: float = 1.0, timeout: float = 3600.0,
+                 reflection_phase: str = "exp_plus_iwt"):
         from .bathymetry import make_bathymetry, Bathymetry
+        from .propagation import _check_reflection_phase
+        self.reflection_phase = _check_reflection_phase(reflection_phase, "eigenray3d: reflection_phase")
         if getattr(env, "ssp_range", None) is not None:
             raise ValueError("eigenray3d: water that changes with range (ssp_range) is not supported; the 3-D tier takes one profile")
         if getattr(env, "bathymetry", None) is not None:
@@ -455,7 +461,7 @@ class Bellhop3DProvider(EigenrayProvider):
                 _run(exe, tmp, self.timeout)
                 if run_type == "a":
                     path = os.path.join(tmp, "run.arr")
-                    out["a"] = read_arrivals3d(path)
+                    out["a"] = read_arrivals3d(path, reflection_phase=self.reflection_phase)
                     self.runs.append(dict(receivers=n, seconds=time.time() - t0, bytes=os.path.getsize(path)))
                 else:
                     out["I"] = _read_tl(os.path.join(tmp, "run.shd"))

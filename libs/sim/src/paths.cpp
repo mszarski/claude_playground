@@ -137,11 +137,15 @@ std::complex<double> rayleigh_reflection(double grazing, double c_water, const F
   const cd n = c_water / c_b;
   const double cg = std::cos(grazing);
   cd root = std::sqrt(n * n - cg * cg + cd{0.0, 0.0});
-  if (root.imag() < 0.0) root = -root;  // decaying branch in the sediment
+  if (root.imag() < 0.0) root = -root;  // decaying branch in J&R's exp(-i omega t)
   const double ms = m * std::sin(grazing);
-  if (bottom.shear_speed == 0.0) return divide(ms - root, ms + root);
+  if (bottom.shear_speed == 0.0) {
+    const cd r = divide(ms - root, ms + root);
+    return bottom.legacy_phase ? r : std::conj(r);
+  }
   // Elastic solid (A8): J&R (9.34)-(9.40), the one implementation the live chain calls too (sonar/core/reflection.hpp).
-  return elastic_reflection(grazing, c_water, bottom.speed, m, bottom.attenuation, bottom.shear_speed, bottom.shear_attenuation);
+  return elastic_reflection(grazing, c_water, bottom.speed, m, bottom.attenuation, bottom.shear_speed,
+                            bottom.shear_attenuation, bottom.legacy_phase);
 }
 
 void check_config(const ImageSourceConfig& config) {

@@ -128,7 +128,9 @@ def test_zero_relief_is_the_zeroth_order_field():
     a_p = SAX99["nu"] / (1 + 1j * SAX99["delta"])
     root = np.sqrt(1 / a_p**2 - np.cos(g) ** 2 + 0j)
     root = np.where(root.imag < 0, -root, root)
-    expected = fluid_transmission(g, C_SAX, **b) * np.exp(1j * k_w * np.cos(g) * x + 1j * k_w * root * d)
+    t_jr = fluid_transmission(g, C_SAX, **b, convention="legacy_d36")
+    np.testing.assert_allclose(fluid_transmission(g, C_SAX, **b), np.conj(t_jr), rtol=0, atol=0)
+    expected = t_jr * np.exp(1j * k_w * np.cos(g) * x + 1j * k_w * root * d)
     np.testing.assert_allclose(p0, expected, rtol=1e-12)
     p1 = pen.ripple_field(x, d, g, f, C_SAX, h0=1e-4, ripple_wavelength=0.48, **SAX99) - p0
     p2 = pen.ripple_field(x, d, g, f, C_SAX, h0=2e-4, ripple_wavelength=0.48, **SAX99) - p0

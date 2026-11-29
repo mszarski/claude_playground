@@ -290,8 +290,11 @@ class Arrivals:
         return out
 
 
-def read_arrivals(path: str) -> Arrivals:
+def read_arrivals(path: str, reflection_phase: str = "exp_plus_iwt") -> Arrivals:
     """Parse a Bellhop ASCII arrivals file (2-D, one source depth)."""
+    from .propagation import _check_reflection_phase
+    _check_reflection_phase(reflection_phase, "bellhop: reflection_phase")
+    sign = -1j if reflection_phase == "legacy_d36" else 1j
     with open(path, "r", encoding="ascii") as f:
         tokens = f.read().replace("'", " ").split()
     it = iter(tokens)
@@ -311,9 +314,10 @@ def read_arrivals(path: str) -> Arrivals:
         for _ in range(n_rr):
             n = int(next(it))
             vals = np.array([float(next(it)) for _ in range(8 * n)]).reshape(n, 8) if n else np.zeros((0, 8))
-            # Bellhop writes phases for the exp(-i omega t) time convention. This suite uses
-            # exp(+i omega t) (an echo of delay tau carries exp(-j 2 pi f tau)), so conjugate.
-            rows["amp"].append(vals[:, 0] * np.exp(-1j * np.radians(vals[:, 1])))
+            # Bellhop's `.arr` phase column is already +Phi (> 0) for a sub-critical bottom bounce
+            # (phase advance cos(omega (t - tau) + Phi)); in exp(+i omega t) (where delay tau carries
+            # exp(-j 2 pi f tau)) that is exp(+1j * radians(vals[:, 1])) (D-272; `legacy_d36` keeps D-36's -1j).
+            rows["amp"].append(vals[:, 0] * np.exp(sign * np.radians(vals[:, 1])))
             rows["delay"].append(vals[:, 2])
             rows["launch"].append(np.radians(vals[:, 4]))
             rows["arrive"].append(np.radians(vals[:, 5]))
@@ -330,7 +334,8 @@ def read_arrivals(path: str) -> Arrivals:
 
 def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths,
                 receiver_ranges, n_beams: int = 0, angles=(-80.0, 80.0),
-                executable: str | None = None, timeout: float = 600.0) -> Arrivals:
+                executable: str | None = None, timeout: float = 600.0,
+                reflection_phase: str = "exp_plus_iwt") -> Arrivals:
     """Run Bellhop for arrivals on a receiver grid and return them."""
     exe = executable or find_bellhop()
     if exe is None:
@@ -347,7 +352,7 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
                 with open(prt, "r", errors="replace") as f:
                     log = f.read()[-800:]
             raise BellhopError(f"Bellhop failed (exit {proc.returncode}): {proc.stderr[-300:]}\n{log}")
-        return read_arrivals(arr_path)
+        return read_arrivals(arr_path, reflection_phase=reflection_phase)
 
 
 class BellhopProvider(EigenrayProvider):
@@ -371,12 +376,15 @@ class BellhopProvider(EigenrayProvider):
     def __init__(self, env: OceanEnvironment, frequency: float, max_range: float,
                  range_step: float | None = None, depth_step: float | None = None,
                  max_arrivals: int | None = None, n_beams: int = 0, angles=(-80.0, 80.0),
-                 min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = 64):
+                 min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = 64,
+                 reflection_phase: str = "exp_plus_iwt"):
         # Arrivals kept per field point: `max_arrivals` (the strongest) when given. Left out (D-105): every arrival
         # within `arrival_floor_db` of the point's strongest, up to `max_arrivals_cap`; when the cap cuts off arrivals
         # above the floor a warning says how much energy was dropped, once, and `truncation` holds it (before D-105 the
         # default was the strongest eight, silently). `dropped_energy` is the largest fraction of a point's
         # arrival energy left out so far, whichever rule cut it.
+        from .propagation import _check_reflection_phase
+        self.reflection_phase = _check_reflection_phase(reflection_phase, "eigenray: reflection_phase")
         self.arrival_floor_db = float(arrival_floor_db)
         self.max_arrivals_cap = int(max_arrivals_cap)
         self.arrivals_used = None
@@ -418,7 +426,7 @@ class BellhopProvider(EigenrayProvider):
         key = round(float(source_depth), 2)
         if key not in self._cache:
             self._cache[key] = run_bellhop(self.env, self.frequency, key, self.depths, self.ranges,
-                                           self.n_beams, self.angles)
+                                           self.n_beams, self.angles, reflection_phase=self.reflection_phase)
         return self._cache[key]
 
     def eigenrays(self, source, points) -> EigenraySet:

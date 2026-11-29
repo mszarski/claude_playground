@@ -55,14 +55,16 @@ def test_fixture_is_read_back_exactly(kind, tmp_path):
     path = str(tmp_path / "run.arr")
     (_ascii_fixture if kind == "ascii" else _binary_fixture)(path)
     arr = b3.read_arrivals3d(path)
+    arr_leg = b3.read_arrivals3d(path, reflection_phase="legacy_d36")
     assert arr.frequency == 8000.0 and np.allclose(arr.source, [0.0, 0.0, 50.0])
     assert np.allclose(arr.depths, [90.0]) and np.allclose(arr.ranges, [1000.0]) and np.allclose(arr.bearings, [0.0, 30.0])
     assert list(arr.counts()) == [2, 1]
     tol = dict(rtol=1e-6, atol=0.0) if kind == "binary" else dict(rtol=1e-12, atol=0.0)
     for key, rows in ROWS.items():
         rows = np.array(rows, dtype=float)
-        # The suite's exp(+i omega t) convention: Bellhop's phase conjugated, as sim/bellhop.py does.
-        assert np.allclose(arr.amplitude[key], rows[:, 0] * np.exp(-1j * np.radians(rows[:, 1])), **tol)
+        # Since D-272: Bellhop's `.arr` phase is already +Phi in exp(+i omega t), as sim/bellhop.py does; legacy_d36 keeps -1j.
+        assert np.allclose(arr.amplitude[key], rows[:, 0] * np.exp(+1j * np.radians(rows[:, 1])), **tol)
+        assert np.allclose(arr_leg.amplitude[key], rows[:, 0] * np.exp(-1j * np.radians(rows[:, 1])), **tol)
         assert np.allclose(arr.delay[key], rows[:, 2], **tol)
         assert np.allclose(np.degrees(arr.source_decl[key]), rows[:, 4], **tol)
         assert np.allclose(np.degrees(arr.source_azim[key]), rows[:, 5], **tol)

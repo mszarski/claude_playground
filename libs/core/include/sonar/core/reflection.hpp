@@ -32,8 +32,11 @@ inline std::complex<double> smith_divide(std::complex<double> a, std::complex<do
 
 /// R of an elastic half-space at a grazing angle (rad). `speed` m/s, `density_ratio` rho_b / rho_w, `attenuation`
 /// dB per wavelength of the compressional wave; `shear_speed` m/s (> 0), `shear_attenuation` dB per wavelength.
+/// Default (`legacy_exp_minus_iwt == false`, D-272): conjugated from Jackson & Richardson's exp(-i omega t) into the
+/// suite's exp(+i omega t) time convention (where travel delay tau carries exp(-i omega tau)); `true` returns J&R's
+/// exp(-i omega t) sign (legacy D-36).
 inline std::complex<double> elastic_reflection(double grazing, double c_water, double speed, double density_ratio, double attenuation, double shear_speed,
-                                               double shear_attenuation) {
+                                               double shear_attenuation, bool legacy_exp_minus_iwt = false) {
   using cd = std::complex<double>;
   constexpr double kPi = 3.14159265358979323846;
   const double delta = attenuation / (40.0 * kPi * std::log10(std::exp(1.0)));  // loss tangent
@@ -41,7 +44,7 @@ inline std::complex<double> elastic_reflection(double grazing, double c_water, d
   const cd n = c_water / c_b;
   const double cg = std::cos(grazing);
   cd root = std::sqrt(n * n - cg * cg + cd{0.0, 0.0});
-  if (root.imag() < 0.0) root = -root;  // decaying branch
+  if (root.imag() < 0.0) root = -root;  // decaying branch in J&R's exp(-i omega t)
   const double ms = density_ratio * std::sin(grazing);
   const double delta_t = shear_attenuation / (40.0 * kPi * std::log10(std::exp(1.0)));
   const cd n_t = c_water * cd{1.0, delta_t} / shear_speed;
@@ -49,7 +52,8 @@ inline std::complex<double> elastic_reflection(double grazing, double c_water, d
   if (s.imag() < 0.0) s = -s;
   const cd cos2t = 2.0 * cg * cg / (n_t * n_t) - 1.0;
   const cd num = ms * (cos2t * cos2t * s + (1.0 - cos2t * cos2t) * root);
-  return smith_divide(num - root * s, num + root * s);
+  const cd r = smith_divide(num - root * s, num + root * s);
+  return legacy_exp_minus_iwt ? r : std::conj(r);
 }
 
 }  // namespace sonar

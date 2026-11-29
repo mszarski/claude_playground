@@ -80,7 +80,7 @@ constexpr double kSoundSpeedNotUsed = 1500.0;
 
 /// A bottom half-space from propagation._fluid_bottom's tuple: (speed, density, attenuation, water_density) for a
 /// fluid, or those and (shear_speed, shear_attenuation) for an elastic solid (A8).
-sim::FluidBottom fluid_bottom(const py::object& bottom) {
+sim::FluidBottom fluid_bottom(const py::object& bottom, bool legacy_phase = false) {
   const auto t = bottom.cast<py::tuple>();
   if (t.size() != 4 && t.size() != 6) {
     throw std::invalid_argument("a bottom is (speed, density, attenuation, water_density[, shear_speed, shear_attenuation])");
@@ -90,6 +90,7 @@ sim::FluidBottom fluid_bottom(const py::object& bottom) {
     b.shear_speed = t[4].cast<double>();
     b.shear_attenuation = t[5].cast<double>();
   }
+  b.legacy_phase = legacy_phase;
   return b;
 }
 
@@ -99,7 +100,8 @@ sim::FluidBottom fluid_bottom(const py::object& bottom) {
 sim::ImageSourceConfig image_config(double sound_speed, const py::object& surface_z, const py::object& bottom_z,
                                     cd surface_coefficient, const py::object& bottom_coefficient,
                                     const py::object& max_order,
-                                    const std::vector<std::tuple<int, double, cd>>& walls, const py::object& bottom) {
+                                    const std::vector<std::tuple<int, double, cd>>& walls, const py::object& bottom,
+                                    bool legacy_phase = false) {
   sim::ImageSourceConfig cfg;
   cfg.sound_speed = sound_speed;
   cfg.has_surface = !surface_z.is_none();
@@ -111,7 +113,7 @@ sim::ImageSourceConfig image_config(double sound_speed, const py::object& surfac
   if (!max_order.is_none()) cfg.max_order = max_order.cast<int>();
   for (const auto& [axis, position, coefficient] : walls) cfg.walls.push_back({axis, position, coefficient});
   cfg.has_fluid_bottom = !bottom.is_none();
-  if (cfg.has_fluid_bottom) cfg.fluid_bottom = fluid_bottom(bottom);
+  if (cfg.has_fluid_bottom) cfg.fluid_bottom = fluid_bottom(bottom, legacy_phase);
   return cfg;
 }
 
@@ -147,10 +149,10 @@ void bind_simcpp(py::module_& m) {
       [](double sound_speed, const Vec3d& source, const ArrD& points, const py::object& surface_z,
          const py::object& bottom_z, cd surface_coefficient, const py::object& bottom_coefficient,
          const py::object& max_order, const std::vector<std::tuple<int, double, cd>>& walls,
-         const py::object& bottom) {
+         const py::object& bottom, bool legacy_phase) {
         require_points(points, "points");
         const sim::ImageSourceConfig cfg = image_config(sound_speed, surface_z, bottom_z, surface_coefficient,
-                                                        bottom_coefficient, max_order, walls, bottom);
+                                                        bottom_coefficient, max_order, walls, bottom, legacy_phase);
         sim::EigenraySet e;
         {
           py::gil_scoped_release release;
@@ -162,6 +164,7 @@ void bind_simcpp(py::module_& m) {
       py::arg("bottom_z") = py::none(), py::arg("surface_coefficient") = cd{-1.0, 0.0},
       py::arg("bottom_coefficient") = py::none(), py::arg("max_order") = py::none(),
       py::arg("walls") = std::vector<std::tuple<int, double, cd>>{}, py::arg("bottom") = py::none(),
+      py::arg("legacy_phase") = false,
       "Image-source eigenrays (flat surface and bottom, optional walls [(axis, position, coefficient)] and a "
       "fluid bottom (speed, density, attenuation, water_density)): a dict of the EigenraySet fields.\n"
       "`max_order` (bounces along one path) is required, and a bottom needs `bottom_coefficient` or `bottom`:\n"
@@ -171,7 +174,7 @@ void bind_simcpp(py::module_& m) {
   m.def(
       "sim_plane_image_eigenrays",
       [](double sound_speed, const Vec3d& source, const ArrD& points, const py::list& planes, int max_order,
-         int wall_order, cd bottom_coefficient, const py::object& bottom) {
+         int wall_order, cd bottom_coefficient, const py::object& bottom, bool legacy_phase) {
         require_points(points, "points");
         sim::PlaneImageConfig cfg;
         cfg.sound_speed = sound_speed;
@@ -179,7 +182,7 @@ void bind_simcpp(py::module_& m) {
         cfg.wall_order = wall_order;
         cfg.bottom_coefficient = bottom_coefficient;
         cfg.has_fluid_bottom = !bottom.is_none();
-        if (cfg.has_fluid_bottom) cfg.fluid_bottom = fluid_bottom(bottom);
+        if (cfg.has_fluid_bottom) cfg.fluid_bottom = fluid_bottom(bottom, legacy_phase);
         for (const py::handle item : planes) {
           // (kind, point, normal, coefficient or None, [(axis, lower, upper), ...])
           const auto t = item.cast<py::tuple>();
@@ -215,6 +218,7 @@ void bind_simcpp(py::module_& m) {
       },
       py::arg("sound_speed"), py::arg("source"), py::arg("points"), py::arg("planes"), py::arg("max_order"),
       py::arg("wall_order"), py::arg("bottom_coefficient"), py::arg("bottom") = py::none(),
+      py::arg("legacy_phase") = false,
       "Image-source eigenrays of the general construction (propagation._PlaneImages): `planes` a list of\n"
       "(kind 'surface' | 'bottom' | 'wall', point [3], unit normal [3] into the water, coefficient or None for a\n"
       "bottom, bounds [(axis, lower, upper), ...]); `max_order` surface and bottom bounces and `wall_order` wall\n"
@@ -225,16 +229,16 @@ void bind_simcpp(py::module_& m) {
       "sim_image_series_truncation",
       [](double sound_speed, double source_z, double receiver_z, double range, const py::object& surface_z,
          const py::object& bottom_z, cd surface_coefficient, const py::object& bottom_coefficient,
-         const py::object& max_order, const py::object& bottom) {
+         const py::object& max_order, const py::object& bottom, bool legacy_phase) {
         return sim::image_series_truncation(
             image_config(sound_speed, surface_z, bottom_z, surface_coefficient, bottom_coefficient, max_order, {},
-                         bottom),
+                         bottom, legacy_phase),
             source_z, receiver_z, range);
       },
       py::arg("sound_speed"), py::arg("source_z"), py::arg("receiver_z"), py::arg("range"),
       py::arg("surface_z") = 0.0, py::arg("bottom_z") = py::none(),
       py::arg("surface_coefficient") = cd{-1.0, 0.0}, py::arg("bottom_coefficient") = py::none(),
-      py::arg("max_order") = py::none(), py::arg("bottom") = py::none(),
+      py::arg("max_order") = py::none(), py::arg("bottom") = py::none(), py::arg("legacy_phase") = false,
       "What cutting the image series at `max_order` leaves out: the largest amplitude among the rays with\n"
       "max_order + 1 bounces between depths `source_z` and `receiver_z` a horizontal `range` apart, relative\n"
       "to the direct path's (0 when the series has ended).");
@@ -242,9 +246,9 @@ void bind_simcpp(py::module_& m) {
   m.def(
       "sim_rayleigh_reflection",
       [](const ArrD& grazing, double c_water, double speed, double density, double attenuation, double water_density,
-         double shear_speed, double shear_attenuation) {
+         double shear_speed, double shear_attenuation, bool legacy_phase) {
         py::array_t<cd> out(std::vector<py::ssize_t>(grazing.shape(), grazing.shape() + grazing.ndim()));
-        const sim::FluidBottom b{speed, density, attenuation, water_density, shear_speed, shear_attenuation};
+        const sim::FluidBottom b{speed, density, attenuation, water_density, shear_speed, shear_attenuation, legacy_phase};
         for (py::ssize_t i = 0; i < grazing.size(); ++i) {
           out.mutable_data()[i] = sim::rayleigh_reflection(grazing.data()[i], c_water, b);
         }
@@ -252,6 +256,7 @@ void bind_simcpp(py::module_& m) {
       },
       py::arg("grazing"), py::arg("c_water"), py::arg("speed"), py::arg("density"), py::arg("attenuation") = 0.0,
       py::arg("water_density") = 1.0, py::arg("shear_speed") = 0.0, py::arg("shear_attenuation") = 0.0,
+      py::arg("legacy_phase") = false,
       "Rayleigh reflection coefficient of a fluid half-space at grazing angles (rad); with shear_speed > 0 (m/s) and\n"
       "shear_attenuation (dB/wavelength) that of an elastic one, J&R (9.34)-(9.40).");
 
@@ -276,7 +281,7 @@ void bind_simcpp(py::module_& m) {
       "sim_sediment_eigenrays",
       [](double sound_speed, double sediment_speed, double interface_z, cd transmission, const Vec3d& source,
          const ArrD& points, const py::object& bottom, const py::object& frequency, bool evanescent,
-         const py::object& roughness) {
+         const py::object& roughness, bool legacy_phase) {
         require_points(points, "points");
         sim::SedimentConfig cfg;
         cfg.sound_speed = sound_speed;
@@ -288,6 +293,7 @@ void bind_simcpp(py::module_& m) {
           // (speed, density, attenuation, water_density), as for an image-source fluid bottom
           const auto t = bottom.cast<std::tuple<double, double, double, double>>();
           cfg.bottom = {std::get<0>(t), std::get<1>(t), std::get<2>(t), std::get<3>(t)};
+          cfg.bottom.legacy_phase = legacy_phase;
           if (!frequency.is_none()) cfg.frequency = frequency.cast<double>();
           cfg.evanescent = evanescent;
         }
@@ -308,7 +314,7 @@ void bind_simcpp(py::module_& m) {
       },
       py::arg("sound_speed"), py::arg("sediment_speed"), py::arg("interface_z"), py::arg("transmission"),
       py::arg("source"), py::arg("points"), py::arg("bottom") = py::none(), py::arg("frequency") = py::none(), py::arg("evanescent") = false,
-      py::arg("roughness") = py::none(),
+      py::arg("roughness") = py::none(), py::arg("legacy_phase") = false,
       "One refracted eigenray per point below a flat sediment interface: a dict of the EigenraySet fields. With "
       "`bottom` (speed, density, attenuation dB/wavelength, water_density) and `frequency` (Hz): the opt-in fluid "
       "penetration (transmission coefficient, reciprocity factor, attenuation in the sediment; `evanescent`: the evanescent field below the critical angle). "

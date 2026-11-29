@@ -133,6 +133,18 @@ class FreeFieldProvider(EigenrayProvider):
         )
 
 
+REFLECTION_PHASE_CONVENTIONS = ("exp_plus_iwt", "legacy_d36")
+
+
+def _check_reflection_phase(value: str, where: str = "propagation.reflection_phase") -> str:
+    if value not in REFLECTION_PHASE_CONVENTIONS:
+        import difflib
+        near = difflib.get_close_matches(str(value), REFLECTION_PHASE_CONVENTIONS, n=1)
+        raise ValueError(f"{where}: {value!r} unknown; must be one of {list(REFLECTION_PHASE_CONVENTIONS)}"
+                         + (f" (did you mean {near[0]!r}?)" if near else ""))
+    return value
+
+
 class ImageSourceProvider(EigenrayProvider):
     """Images of the field point in a flat surface (z = surface_z) and bottom (z = bottom_z).
 
@@ -175,9 +187,11 @@ class ImageSourceProvider(EigenrayProvider):
                  bottom_coefficient: complex | None = None, max_order: int | None = None,
                  walls: list[dict] | None = None, bottom: dict | None = None,
                  engine: str | None = None, arrival_floor_db: float | None = None, max_order_cap: int | None = None,
-                 bottom_slope=None, wall_order: int | None = None):
+                 bottom_slope=None, wall_order: int | None = None,
+                 reflection_phase: str = "exp_plus_iwt"):
         self.sound_speed = float(sound_speed)
         self.engine = engine
+        self.reflection_phase = _check_reflection_phase(reflection_phase, "image_source: reflection_phase")
         self.surface_z = surface_z
         self.bottom_z = bottom_z
         self.surface_coefficient = complex(surface_coefficient)
@@ -312,13 +326,14 @@ class ImageSourceProvider(EigenrayProvider):
         if _cpp_points(self.engine, points):
             _engine.ran("eigenrays", "cpp")
             walls = [(int(w["axis"]), float(w["position"]), complex(w["coefficient"])) for w in self.walls]
+            extra = {"legacy_phase": True} if self.reflection_phase == "legacy_d36" else {}
             return EigenraySet(**_engine.call("sim_image_source_eigenrays",
                 self.sound_speed, _source3(source), points,
                 surface_z=None if self.surface_z is None else float(self.surface_z),
                 bottom_z=None if self.bottom_z is None else float(self.bottom_z),
                 surface_coefficient=self.surface_coefficient, bottom_coefficient=self.bottom_coefficient,
                 max_order=order, walls=walls,
-                bottom=None if self.bottom is None else _fluid_bottom(**self.bottom)))
+                bottom=None if self.bottom is None else _fluid_bottom(**self.bottom), **extra))
         _engine.ran("eigenrays", "numpy")
         return self._eigenrays_numpy(source, points, order)
 
@@ -350,7 +365,7 @@ class ImageSourceProvider(EigenrayProvider):
                 # grazing angle: that of the straight line to the image.
                 grazing = np.arcsin(np.clip(np.abs(u[:, 2]), 0.0, 1.0))
                 coef = (self.surface_coefficient**ns
-                        * rayleigh_reflection(grazing, c, **self.bottom) ** nb) * wall_coef
+                        * rayleigh_reflection(grazing, c, **self.bottom, convention=self.reflection_phase) ** nb) * wall_coef
             out.amplitude[:, j] = coef / r
             out.launch[:, j] = u
             # Direction of travel at the real point: the direction to the image mirrored in every plane met, the
@@ -508,7 +523,7 @@ class _PlaneImages:
         p = self.provider
         if plane.kind == "bottom":
             if p.bottom is not None:
-                return rayleigh_reflection(np.arcsin(sin_grazing), p.sound_speed, **p.bottom)
+                return rayleigh_reflection(np.arcsin(sin_grazing), p.sound_speed, **p.bottom, convention=p.reflection_phase)
             return np.full(len(sin_grazing), p.bottom_coefficient)
         return np.full(len(sin_grazing), plane.coefficient, dtype=complex)
 
@@ -547,9 +562,10 @@ class _PlaneImages:
         planes = [(pl.kind, _source3(pl.point), _source3(pl.normal),
                    None if pl.kind == "bottom" else complex(pl.coefficient),
                    [(int(axis), float(lo), float(hi)) for axis, lo, hi in pl.bounds or []]) for pl in self.planes]
+        extra = {"legacy_phase": True} if p.reflection_phase == "legacy_d36" else {}
         return EigenraySet(**_engine.call("sim_plane_image_eigenrays",
             p.sound_speed, _source3(source), np.asarray(points, dtype=float), planes, int(order), int(wall_order),
-            complex(p.bottom_coefficient), None if p.bottom is None else _fluid_bottom(**p.bottom)))
+            complex(p.bottom_coefficient), None if p.bottom is None else _fluid_bottom(**p.bottom), **extra))
 
     def eigenrays(self, source, points, order: int, wall_order: int) -> EigenraySet:
         source = np.asarray(source, dtype=float)
@@ -640,7 +656,7 @@ def snell_crossing(source, points, c_water: float, c_sediment: float, interface_
 
 
 _SEDIMENT_KEYS = ("sediment_speed", "interface_z", "transmission", "engine", "penetration", "bottom", "frequency",
-                  "subcritical", "roughness")
+                  "subcritical", "roughness", "reflection_phase")
 _FLUID_BOTTOM_KEYS = ("speed", "density", "attenuation", "water_density", "sediment", "sediment_file")
 PENETRATION_MODELS = ("constant", "fluid", "rough")
 SUBCRITICAL_POLICIES = ("evanescent", "ray", "refuse")
@@ -709,9 +725,10 @@ class SedimentProvider(EigenrayProvider):
     def __init__(self, sound_speed: float, sediment_speed: float | None = None, interface_z: float | None = None,
                  transmission: complex | None = None, engine: str | None = None, penetration: str = "constant",
                  bottom: dict | None = None, frequency: float | None = None, subcritical: str | None = None,
-                 roughness: dict | None = None):
+                 roughness: dict | None = None, reflection_phase: str = "exp_plus_iwt"):
         self.sound_speed = float(sound_speed)
         self.engine = engine
+        self.reflection_phase = _check_reflection_phase(reflection_phase, "sediment: reflection_phase")
         if penetration not in PENETRATION_MODELS:
             near = __import__("difflib").get_close_matches(str(penetration), PENETRATION_MODELS, n=1)
             raise ValueError(f"sediment: penetration {penetration!r} unknown: one of {', '.join(PENETRATION_MODELS)}"
@@ -828,12 +845,13 @@ class SedimentProvider(EigenrayProvider):
         if _cpp_points(self.engine, points):
             _engine.ran("eigenrays", "cpp")
             if fluid:
+                extra = {"legacy_phase": True} if self.reflection_phase == "legacy_d36" else {}
                 return EigenraySet(**_engine.call(
                     "sim_sediment_eigenrays",
                     self.sound_speed, self.sediment_speed, self.interface_z, self.transmission, _source3(source), points,
                     bottom=_fluid_bottom(**self.bottom), frequency=self.frequency,
                     evanescent=self.subcritical == "evanescent",
-                    roughness=None if self.rough is None else self.rough.cpp_args()))
+                    roughness=None if self.rough is None else self.rough.cpp_args(), **extra))
             return EigenraySet(**_engine.call("sim_sediment_eigenrays", self.sound_speed, self.sediment_speed,
                                               self.interface_z, self.transmission, _source3(source), points))
         _engine.ran("eigenrays", "numpy")
@@ -851,7 +869,7 @@ class SedimentProvider(EigenrayProvider):
             # (libs/sim/src/paths.cpp sediment_eigenrays) does the same operations in the same order.
             b = self.bottom
             grazing = np.arcsin(np.clip(np.abs(launch[:, 2]), 0.0, 1.0))
-            coef = fluid_transmission(grazing, self.sound_speed, **b) / np.sqrt(b["density"] / b["water_density"])
+            coef = fluid_transmission(grazing, self.sound_speed, **b, convention=self.reflection_phase) / np.sqrt(b["density"] / b["water_density"])
             delta = b["attenuation"] / (40.0 * np.pi * np.log10(np.e))
             k_loss = 2.0 * np.pi * self.frequency / self.sound_speed * delta / (b["speed"] / self.sound_speed)
             factor = coef * np.exp(-k_loss * norm)
@@ -867,7 +885,7 @@ class SedimentProvider(EigenrayProvider):
                     root = np.sqrt(kappa**2 - np.cos(g_d) ** 2 + 0j)
                     root = np.where(root.imag < 0, -root, root)
                     k_w = 2.0 * np.pi * self.frequency / self.sound_speed
-                    evan = (fluid_transmission(g_d, self.sound_speed, **b) / np.sqrt(b["density"] / b["water_density"])
+                    evan = (fluid_transmission(g_d, self.sound_speed, **b, convention=self.reflection_phase) / np.sqrt(b["density"] / b["water_density"])
                             * np.exp(-k_w * root.imag * (points[:, 2] - self.interface_z)))
                     factor = np.where(sub, evan, factor)
             amp = np.where(below, factor, 1.0) / (self.sound_speed * t)
@@ -914,51 +932,50 @@ class SedimentProvider(EigenrayProvider):
 
 def rayleigh_reflection(grazing, c_water: float, speed: float, density: float,
                         attenuation: float = 0.0, water_density: float = 1.0,
-                        shear_speed: float = 0.0, shear_attenuation: float = 0.0):
+                        shear_speed: float = 0.0, shear_attenuation: float = 0.0,
+                        convention: str = "exp_plus_iwt"):
     """Plane-wave pressure reflection coefficient of a fluid half-space (Rayleigh), or of an
     elastic one when `shear_speed` > 0.
 
     `grazing` in radians; `density` in the same units as `water_density`; `attenuation` in
     dB per wavelength, entering as an imaginary part of the sediment sound speed.
-    R = (m sin(g) - sqrt(n^2 - cos^2(g))) / (m sin(g) + sqrt(n^2 - cos^2(g))),
-    m = rho_b / rho_w, n = c_w / c_b.
-    Sources: docs/REFERENCES.md Sec. 12.4 (the dB/wavelength conversion is ours).
-
-    Elastic (A8; `shear_speed` m/s, `shear_attenuation` dB per wavelength of the shear wave):
-    Jackson and Richardson (2007) (9.34)-(9.40), as `bottom.reflection` with nu_t = shear_speed /
-    c_water: with n_t = c_w / c_t and the decaying roots p = sqrt(n^2 - cos^2 g),
-    s = sqrt(n_t^2 - cos^2 g), and C = cos 2theta_t = 2 cos^2 g / n_t^2 - 1,
-    R = (m sin g (C^2 s + (1 - C^2) p) - p s) / (m sin g (C^2 s + (1 - C^2) p) + p s).
-    `shear_speed` = 0 (the default) is the fluid expression above, unchanged.
+    Jackson and Richardson (2007) eqs. (8.49)-(8.53) and (9.34)-(9.40) write R in exp(-i omega t)
+    (with c_b = speed / (1 + i delta) and decaying root Im >= 0); since D-272 (`convention="exp_plus_iwt"`,
+    the default) that expression is conjugated into the suite's exp(+i omega t) time convention
+    (where travel delay tau carries exp(-j 2 pi f tau) and sub-critical reflection has phase advance +Phi).
+    `convention="legacy_d36"` returns J&R's un-conjugated exp(-i omega t) sign.
     """
+    _check_reflection_phase(convention, "rayleigh_reflection: convention")
     g = np.asarray(grazing, dtype=float)
     delta = attenuation / (40.0 * np.pi * np.log10(np.e))      # loss tangent from dB/wavelength
     c_b = speed / (1.0 + 1j * delta)
     m = density / water_density
     n = c_water / c_b
     root = np.sqrt(n**2 - np.cos(g) ** 2 + 0j)
-    root = np.where(root.imag < 0, -root, root)                 # decaying branch in the sediment
+    root = np.where(root.imag < 0, -root, root)                 # decaying branch in J&R's exp(-i omega t)
     if shear_speed == 0.0:
-        return (m * np.sin(g) - root) / (m * np.sin(g) + root)
-    delta_t = shear_attenuation / (40.0 * np.pi * np.log10(np.e))
-    n_t = c_water * (1.0 + 1j * delta_t) / shear_speed
-    s = np.sqrt(n_t**2 - np.cos(g) ** 2 + 0j)
-    s = np.where(s.imag < 0, -s, s)
-    cos2t = 2.0 * np.cos(g) ** 2 / n_t**2 - 1.0
-    num = m * np.sin(g) * (cos2t**2 * s + (1.0 - cos2t**2) * root)
-    return (num - root * s) / (num + root * s)
+        r = (m * np.sin(g) - root) / (m * np.sin(g) + root)
+    else:
+        delta_t = shear_attenuation / (40.0 * np.pi * np.log10(np.e))
+        n_t = c_water * (1.0 + 1j * delta_t) / shear_speed
+        s = np.sqrt(n_t**2 - np.cos(g) ** 2 + 0j)
+        s = np.where(s.imag < 0, -s, s)
+        cos2t = 2.0 * np.cos(g) ** 2 / n_t**2 - 1.0
+        num = m * np.sin(g) * (cos2t**2 * s + (1.0 - cos2t**2) * root)
+        r = (num - root * s) / (num + root * s)
+    return r if convention == "legacy_d36" else np.conj(r)
 
 
 def fluid_transmission(grazing, c_water: float, speed: float, density: float,
-                       attenuation: float = 0.0, water_density: float = 1.0):
+                       attenuation: float = 0.0, water_density: float = 1.0,
+                       convention: str = "exp_plus_iwt"):
     """Plane-wave pressure transmission coefficient from the water into a fluid half-space:
     V_wp = 1 + V (Jackson and Richardson 2007, (8.47); = 2 z_wp / (z_wp + 1), (8.55)), with V
-    `rayleigh_reflection` (equal to (8.49)-(8.53)). The pressure just below the interface per
-    unit incident pressure, at a grazing angle in the water (radians). Above the critical angle
-    the field it starts is refracted; below it, evanescent. A pressure ratio: lossless, the
-    energy flux it carries is 1 - |V|^2 = |V_wp|^2 Re{sin theta_p / (a_rho a_p)} / sin theta_w
+    `rayleigh_reflection` (conjugated into exp(+i omega t) by default since D-272; `convention="legacy_d36"`
+    keeps J&R's exp(-i omega t) sign). Lossless, 1 - |V|^2 = |V_wp|^2 Re{sin theta_p / (a_rho a_p)} / sin theta_w
     (tests/python/test_sediment_penetration.py)."""
-    return 1.0 + rayleigh_reflection(grazing, c_water, speed, density, attenuation, water_density)
+    return 1.0 + rayleigh_reflection(grazing, c_water, speed, density, attenuation, water_density,
+                                     convention=convention)
 
 
 def _with_engine(provider: EigenrayProvider, engine: str | None) -> EigenrayProvider:

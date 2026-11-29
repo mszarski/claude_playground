@@ -89,7 +89,25 @@ def test_bounce_phases_use_this_suites_time_convention():
     i = first(0, 1)                                                              # one bottom bounce
     ours = rayleigh_reflection(abs(arr.arrival_angle[0][0][i]), 1500.0, **BOTTOM)
     assert np.angle(amp[i]) == pytest.approx(np.angle(ours), abs=np.radians(3.0))
-    assert abs(np.angle(ours)) > 1.0      # a real phase shift, so the sign convention is tested
+    assert np.angle(ours) > 1.0           # D-272: +Phi > 0 sub-critical phase advance in exp(+i omega t)
+
+
+@needs_bellhop
+def test_coherent_pekeris_matches_bellhop_shade(tmp_path):
+    """D-272: coherent pressure |sum_k a_k exp(-j 2 pi f tau_k)| matches Bellhop's own coherent ('C') .shd run."""
+    import subprocess
+    from gpusonar.sim.bellhop import write_env
+    from kraken_oracle import read_shade
+    env = OceanEnvironment(**PEKERIS)
+    ranges = np.arange(1000.0, 3001.0, 50.0)
+    arr = run_bellhop(env, 1000.0, 30.0, [50.0], ranges)
+    write_env(str(tmp_path / "coh.env"), env, 1000.0, 30.0, [50.0], ranges, "C")
+    subprocess.run([find_bellhop(), "coh"], cwd=str(tmp_path), capture_output=True, check=True)
+    p_shd, _, _ = read_shade(str(tmp_path / "coh.shd"))
+    tl_shd = -20.0 * np.log10(np.maximum(np.abs(p_shd[0]), 1e-30))
+    tl_arr = arr.transmission_loss(coherent=True)[0]
+    assert np.median(np.abs(tl_arr - tl_shd)) < 0.3
+    assert np.max(np.abs(tl_arr - tl_shd)) < 1.5
 
 
 # --- Munk profile: the Bellhop provider itself -----------------------------------------------------

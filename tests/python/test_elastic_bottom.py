@@ -93,13 +93,19 @@ def test_elastic_coefficient_is_9_34_to_9_40(case):
 
 
 def test_propagation_twin_is_the_same_coefficient():
-    """propagation.rayleigh_reflection (m/s and dB per wavelength) is bottom.reflection (ratios)."""
+    """propagation.rayleigh_reflection (m/s and dB per wavelength, exp(+i omega t) by default since D-272) is
+    conj(bottom.reflection) (J&R's exp(-i omega t)); convention='legacy_d36' is bottom.reflection directly."""
     theta = np.radians(np.linspace(0.0, 90.0, 721))
     c = 1528.0
     for rho, nu, delta, nu_t, delta_t in CASES:
+        jr = bottom.reflection(theta, rho, nu, delta, nu_t, delta_t)
         ours = rayleigh_reflection(theta, c, nu * c, rho, delta * bottom.DB_PER_WAVELENGTH,
                                    shear_speed=nu_t * c, shear_attenuation=delta_t * bottom.DB_PER_WAVELENGTH)
-        assert np.max(np.abs(ours - bottom.reflection(theta, rho, nu, delta, nu_t, delta_t))) < 1e-12
+        leg = rayleigh_reflection(theta, c, nu * c, rho, delta * bottom.DB_PER_WAVELENGTH,
+                                  shear_speed=nu_t * c, shear_attenuation=delta_t * bottom.DB_PER_WAVELENGTH,
+                                  convention="legacy_d36")
+        assert np.max(np.abs(ours - np.conj(jr))) < 1e-12
+        assert np.max(np.abs(leg - jr)) < 1e-12
 
 
 def test_zero_shear_is_the_fluid_coefficient():
@@ -256,8 +262,8 @@ def test_image_source_rock_bounce_is_elastic(engine):
     j = int(np.flatnonzero(e.n_bottom[0] == 1)[0])
     length = np.hypot(60.0, 20.0 + 10.0)
     grazing = math.atan2(30.0, 60.0)
-    assert e.amplitude[0, j] * length == pytest.approx(complex(bottom.reflection(grazing, **par)), abs=1e-12)
-    assert f.amplitude[0, j] * length == pytest.approx(complex(bottom.reflection(grazing, **ROCK)), abs=1e-12)
+    assert e.amplitude[0, j] * length == pytest.approx(complex(np.conj(bottom.reflection(grazing, **par))), abs=1e-12)
+    assert f.amplitude[0, j] * length == pytest.approx(complex(np.conj(bottom.reflection(grazing, **ROCK))), abs=1e-12)
     assert abs(e.amplitude[0, j]) < 0.85 * abs(f.amplitude[0, j])
     with pytest.raises(ValueError, match="shear"):
         ImageSourceProvider(c, surface_z=None, bottom_z=30.0, max_order=1, bottom=dict(speed=3820.0, density=2.5, shear_speed=-1.0),
@@ -321,7 +327,7 @@ def test_bellhop_reflects_off_rock_as_ours():
             pick = np.flatnonzero((arr.n_surface[0][j] == 0) & (arr.n_bottom[0][j] == 1))
             assert len(pick) == 1
             amp = arr.amplitude[0][j][pick[0]] * math.hypot(r, 200.0)
-            ours = complex(bottom.reflection(math.radians(deg), **par))
+            ours = complex(np.conj(bottom.reflection(math.radians(deg), **par)))
             db, phase = abs(loss_db(amp) - loss_db(ours)), abs(math.degrees(np.angle(amp / ours)))
             if not elastic:
                 assert db < 0.01 and phase < 0.5, (deg, db, phase)
