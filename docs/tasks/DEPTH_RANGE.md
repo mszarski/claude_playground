@@ -316,10 +316,11 @@ strict), `tools/gpu_job.sh` (the `depthrange` mode), this document and `docs/tas
 sweeps pooled; the commands inside). CPU times: a 1 s linear-sweep case of 2 pings, both engines, 10 to 40 s; a 2 s
 hyperbolic one 2 to 8 min.
 
-## DR.8 Addendum (D-268, branch `claude/post-d267-audit-fixes`, commit `c0ae437c`): F1, F2 and F3 root-caused and fixed
+## DR.8 Addendum (D-268 to D-273, branch `claude/post-d267-audit-fixes`): F1, F2 and F3 root-caused, fixed, and re-measured on L4 (`hfm2`)
 
-Post-D-267 audit and repair on branch `claude/post-d267-audit-fixes` (both engines equal; CPU verified; L4 GPU grid
-not yet rerun on this branch):
+Post-D-267 audit, repair, and full 90-case NVIDIA L4 re-measurement on branch `claude/post-d267-audit-fixes` (`c0ae437c`
+D-268, `de001e1b` D-272 `exp_plus_iwt`, `bd3fa6f0` D-273; Hugging Face L4 job `6b0c0bef54072e8b71703d2f`, committed to
+`docs/tasks/depth_range_sweep.json`; **both engines equal on all 90 cases**, 540 pings per engine):
 
 - **Why F1 happened in 100 m of water (software bug, not pure physics).** In 100 m sand water (`max_order` 14), late
   boundary bounces stretch the detection cluster's `extent` to 108 to 118 m, pulling `centroid_range` 27 to 37 m behind
@@ -328,30 +329,49 @@ not yet rerun on this branch):
   echo and read late seabed/surface bounces instead. In addition, `multipath_depth_limit` omitted the one-sidelobe
   shoulder candidate when `best` was trapped by coherent interference and underestimated interference spread inside the
   second vertical sidelobe, and `LiveChain` added `0` when `!lim.explained` instead of falling back to the uniform
-  `[0, H]` water-column standard deviation (`H / sqrt(12)`).
-- **Measured before -> after on F1 (`100 m` sand water, `own_depth = 30 m`, 1 s sweep, both engines equal, ours):**
-  - Ship `z = 4 m` at `1.7 km`: **93.7 to 95.7 +- 27.4 m** (dishonest, called `"submerged"` on 4 of 4 pings) ->
-    **0.62 to 0.77 +- 39.5 m** (`honest = True`, right at the surface, **0 wrong `"submerged"` calls**; with the 2 s
-    hyperbolic sweep: **99.8 +- 30.4 m** -> **0.8 +- 39.5 m**, honest).
-  - Target `z = 60 m` at `1.0 km`: **68.6 to 69.5 +- 3.5 m** (dishonest) -> **62.8 to 63.5 +- 4.2 m** (`honest = True`,
-    rightly `"submerged"`).
-  - Target `z = 60 m` at `1.7 km`: **19.4 to 29.2 +- 11.7 m** (dishonest, `mp = null`) -> **74.0 +- 9.8 m / 78.9 +- 9.5 m**
-    (`honest = True`, rightly `"submerged"`).
-  - Target `z = 60 m` at `2.0 km`: **5.9 to 7.1 +- 12.3 m** (dishonest, called `"surface"`) -> **56.4 to 57.0 +- 10.4 m**
-    (`honest = True`, rightly `"submerged"`).
+  `[0, H]` water-column standard deviation (`H / sqrt(12)`). In D-273 (`bd3fa6f0`), `elevation.cpp` and `elevation.py`
+  further refine the range-profile step to `dr = 0.125 * c / band` (`0.094 m`, anchored to integer multiples of `dr` so
+  full-rate and decimated passbands sample identical ranges) and prefer peaks within `first_arrival_db` whose 3-row
+  coherence meets `min_quality`.
+- **Measured before -> after on F1 (`100 m` sand water, `own_depth = 30 m`, 1 s sweep on CPU + 2 s hyperbolic baseline
+  `hfm2` on L4 job `6b0c0bef54072e8b71703d2f`, both engines equal, ours):**
+  - Ship `z = 4 m` at `1.7 km`: **93.7 to 95.7 +- 27.4 m** (dishonest, called `"submerged"` on 4 of 4 pings; 2 s HFM
+    **99.8 +- 30.4 m**) -> **0.62 to 0.77 +- 39.5 m** (1 s) and **0.9 +- 39.3 m** (`6/6` honest, `undecided 6 (0)`, **0
+    wrong calls** on the L4 `hfm2` sweep; at `2.0 km`: **2.6 +- 40.8 m**, `6/6` honest, `0` wrong calls; at `3.0 km`:
+    **3.2 +- 46.5 m**, `6/6` honest, `0` wrong calls).
+  - Target `z = 60 m` at `1.0 / 1.7 / 2.0 km`: **68.6 to 69.5 +- 3.5 m** (`1.0 km`), **19.4 to 29.2 +- 11.7 m**
+    (`1.7 km`), **5.9 to 7.1 +- 12.3 m** (`2.0 km`, called `"surface"`) -> **62.8 to 63.5 +- 4.2 m** (`1.0 km` 1 s),
+    **65.0 +- 9.3 m** (`1.7 km` L4 `hfm2`, `6/6` honest, `"submerged" 6 (0)`), and **44.4 +- 18.6 m** (`2.0 km` L4
+    `hfm2`, `6/6` honest, `"submerged" 5, undecided 1 (0)`).
   - Deep water `own_depth = 30 m`, `z = 30 m` at `1.7 km`: **3.4 +- 10.2 m** (dishonest, called `"surface"` 4 of 4) ->
-    **3.4 +- 25.1 m** (`honest = True`, undecided rather than falsely `"surface"`).
-- **Why F2 and F3 happened in the multipath-timing stage (`sonar-1l0m`).** (i) `multipath_window` coherently summed the
-  three rows steered at `0 deg` elevation (`theta_el = 0`), placing echoes above `5.74 deg` (`300 m` at `3 km`) inside
-  an inverted-phase vertical sidelobe (92.4 % power loss and a 180 deg carrier phase flip, causing the 2 m fringe slip:
-  `297.9 +- 0.3 m` -> **300.01 m** once each arrival steers the rows by its own vertical slowness `s_src`). (ii)
-  `multipath_depth_grid` gated `z_lo` and the correlation window solely by `tau_surface`, excluding `[0, 37.5 m)` in
-  100 m water and truncating the `8.96 ms` bottom bounce (ship at `2 km`: `67.0 +- 1.5 m` -> withheld / surface-consistent
-  when bottom timing is accounted for). (iii) A sub-floor surface probe now withholds `below_search_floor` targets (`4 m`
-  ship at `3 km` in deep water: `8.0 +- 0.3 m` -> `valid = false, reason = "below_search_floor"`). (iv) Unaccepted
-  per-ping envelopes are no longer accumulated into track correlation buffers.
+    **1.7 +- 17.6 m** (L4 `hfm2`, `6/6` honest, `undecided 6 (0)`).
+  - **What remains dishonest or synthetic in the L4 `hfm2` grid (`docs/tasks/depth_range_sweep.json`, worst first):**
+    1. `tools/gpu_job.sh` runs all three sweeps with `--depths 4,30,60,150,300`, so in `100 m` water the `150 m` and
+       `300 m` targets sit **synthetically below the 100 m seabed (`z > H`)** while the chain searches `[0, 100 m]`,
+       making `z = 150, 300 m` structurally unreachable (`0/6` honest where detected; deployed sigma `undecided`, `0`
+       wrong calls).
+    2. For physical in-water targets (`z in {4, 30, 60} m` in `100 m` water, 18 cases / 108 pings): `1.7`, `2.0`, `8.0`
+       and `12.0 km` are **`6/6` honest at every depth**, while waveguide interference leaves **1 dishonest case at `5 km`
+       (`z = 4 m`: `77.5 +- 29.1 m`, `0/6` honest with water known, `undecided 6 (0)` with deployed sigma)** and **1 ping
+       at `3 km` (`z = 30 m`: `22.7 +- 29.6 m`, `5/1` honest, `0` wrong calls)**.
+    3. In deep water (`own_depth = 30 m` and `225 m`, 60 cases / 352 detected pings): `own_depth = 225 m` is **`6/6`
+       honest on 29 of 30 cases** (`1` ping dishonest at `12 km, z = 300 m`: `265.6 +- 66.6 m`, `5/1`, `0` wrong calls;
+       `0` wrong calls across all 30 cases, telling `4 m` `"surface"` to `3 km` and `60 / 150 / 300 m` `"submerged"` to
+       `5 / 8 / 8 km` with water known, `150 / 300 m` to `2 km` as deployed); `own_depth = 30 m` has `1` dishonest case
+       (`1.7 km, z = 60 m`: `77.5 +- 8.4 m`, `2/4`, rightly `"submerged" 6 (0)`).
+- **Why F2 and F3 happened in the multipath-timing stage (`sonar-1l0m`), and L4 `hfm2` timing results.** (i)
+  `multipath_window` coherently summed the three rows steered at `0 deg` elevation (`theta_el = 0`), placing echoes above
+  `5.74 deg` (`300 m` at `3 km`) inside an inverted-phase vertical sidelobe (92.4 % power loss and a 180 deg carrier phase
+  flip: `297.9 +- 0.3 m` -> **300.0 +- 0.3 m**, `6/6` honest on L4). (ii) `multipath_depth_grid` now includes bottom
+  timing in `!g.rays` and `spread` while keeping the surface-delay band in `g.rays` (D-273 `bd3fa6f0`, preserving
+  `unresolvable` in 30 m shallow ducts): on L4 in `100 m` water, timing reads `z = 4 m` as **4.1 +- 0.5 m** (`1.7 km`),
+  **4.0 +- 0.6 m** (`2.0 km`), and **3.9 +- 0.9 m** (`3.0 km`, all `6/6` honest `"surface"`), `z = 60 m` as **59.9 +-
+  0.6 m** to **60.1 +- 1.6 m** (`2` to `5 km`, `6/6` honest `"submerged"`), and aliases at `8 km` (`42.6 +- 2.5 m` /
+  `12.4 +- 2.5 m`, `0/6` honest; `12 km` `unresolvable`). (iii) `below_search_floor` withholds `4 m` at `1.7` and `3 km`
+  in deep water at `225 m` (`0` wrong calls; `2.0 km` `5.4 +- 0.2 m`, `0` wrong calls), while `30, 60, 150, 300 m` from
+  `225 m` hold **`6/6` honest from `1.7` to `12 km`** (except `30 m` at `8 km` `3/3` and `12 km` `below_search_floor`),
+  with **0 wrong calls across all 60 deep-water cases**.
 - **All five strict `xfail` markers in `tests/python/test_depth_range_sweep.py` are removed** (16 of 16 tests pass on
   both engines). **What remains genuine physics (unchanged):** at 12 km with unknown sound-speed gradient (`0.05 / s`),
   refraction uncertainty is still ~2400 m, and the 1.5 m vertical aperture still requires known SSP + deep `own_depth`
   (or multipath timing) to separate submerged targets from surface ships at 12 km.
-

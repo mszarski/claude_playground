@@ -6229,3 +6229,81 @@ cross-check: ours (`docs/PHYSICS_NOTES.md` Sec. 34, `tools/reflection_phase_stud
   (`legacy_phase=True` in C++) reproduces pre-D-272 phases bit for bit; `sim/bottom.py` and
   `sim/penetration.py` stay internal `exp(-i omega t)` helpers (`|...| ^ 2` cross-sections and
   `exp(-i omega (t - t_b))` bin sums).
+
+### D-273 NVIDIA L4 regeneration of all D-272/D-268 outputs, shard root-cause fixes, and three-shard CUDA suite verification on branch `claude/post-d267-audit-fixes` (commits `80c96bb1`, `169a7e5f`, `bd3fa6f0`, `d149701e`, `1c9399c0`)
+
+2026-11-29. Ours (post-D-267 audit finalisation on NVIDIA L4 `l4x1` through Hugging Face Jobs; both engines equal;
+`claude/gpu-sonar-suite-u289p5` left untouched at `d120c44d` / D-267).
+
+- **What got worse or moved in the regenerated outputs under D-272 (`exp_plus_iwt`), first.**
+  - **Full-size L4 gallery (`docs/figures/`, 57 files, job `6b0c0bef54072e8b71703d2d`, `625.3 s` vs `638.9 s` in
+    D-262's `4720050`):**
+    - *Worse:* `popoto_env_gravel_30m` ship `position_error_m` `8.37 -> 15.02 m` (centroid `9.14 -> 15.02 m`), while
+      confirmed tracks improve `3 -> 1` (`multipath` `2 -> 0`), speed `4.41 ± 0.56 -> 4.71 ± 0.45 m/s` (true `6.0`),
+      and 8/16/32-ch peak `24.2 / 27.1 / 29.9 -> 25.5 / 28.9 / 31.9 dB`; `flank_patrol` `wreck` `position_error_m`
+      `3.41 -> 14.13 m` (`static`, speed `0.06 ± 0.02 -> 0.19 ± 0.06 m/s`, `submarine` `0.99 -> 0.94 m`, detections
+      `[6,6,5,5,4,4] -> [5,4,5,4,5,4]`, `small_vehicle` untracked `1279.7 m`); `popoto_far_mover` ship `0.91 -> 1.16 m`
+      (centroid `8.37 -> 6.77 m`, speed `5.94 ± 0.05 -> 5.96 ± 0.02 m/s`, tracks `3 -> 2`, 32-ch peak `28.6 ->
+      28.0 dB`); `fls_120k_transit` `pinnacle` centroid `4.04 -> 6.13 m` (outline `0.00 -> 0.02 m`, speed `0.27 ± 0.18
+      -> 0.04 ± 0.03 m/s`, tracks `8 -> 5`, `uncertain` `1 -> 0`); `popoto_trial_1000m` peak `29.84 -> 29.65 dB`.
+    - *Better:* `popoto_env_winter_sand_200m` ship **`9.29 -> 4.44 m`** (centroid `13.16 -> 7.27 m`), speed **`6.26 ±
+      0.48 -> 6.03 ± 0.04 m/s`**, 8/16/32-ch peak **`24.8 / 28.2 / 31.2 -> 37.9 / 41.3 / 44.6 dB` (`+13.4 dB`)**,
+      tracks `6 -> 3` (`multipath` `4 -> 2`, `uncertain` `1 -> 0`); `popoto_12km` ship **`1.14 -> 0.31 m`** (centroid
+      `7.18 -> 2.61 m`), speed `6.30 ± 0.21 m/s`, tracks `12 -> 11` (`uncertain` `1 -> 0`), 32-ch peak `28.2 ->
+      28.8 dB`; `buried_objects` `20.32 -> 20.35 dB`. Free-field FLS, SAS, pool and rail scenes agree to printed digits.
+  - **L4 90-case `hfm2` depth-against-range sweep (`docs/tasks/depth_range_sweep.json`, job `6b0c0bef54072e8b71703d2f`,
+    540 pings/engine, `Engines equal: yes` on all 90 cases; `DEPTH_RANGE.md` DR.8):** `gpu_job.sh` passes `--depths
+    4,30,60,150,300` to all three sweeps, placing `150` and `300 m` synthetically below the `100 m` seabed (`z > H`).
+    For physical in-water targets (`z in {4, 30, 60} m` in `100 m` water): `1.7`, `2.0`, `8.0` and `12.0 km` are `6/6`
+    honest (`4 m` ship `0.9 +- 39.3 m` at `1.7 km`, `2.6 +- 40.8 m` at `2.0 km`, `0` wrong calls vs D-266's `99.8 +-
+    30.4 m` `"submerged"`), while `5 km, z = 4 m` (`77.5 +- 29.1 m`, `0/6` honest with known water, `undecided` as
+    deployed) and `3 km, z = 30 m` (`5/1`) remain affected by shallow waveguide interference. Deep `225 m`: `29/30`
+    cases `6/6` honest (`12 km, z = 300 m` `5/1`, `0` wrong calls), timing `6/6` honest on `60, 150, 300 m` from `1.7`
+    to `12 km` and `below_search_floor` on `4 m` at `1.7` and `3 km`.
+  - **L4 Doppler / `popoto_12km` (`job 6b0c0bef6c5d61fff18f23ba`) and `popoto_trade_study` (`job 6b0c63cf6c5d61fff18f9556`)
+    regeneration + planner refresh (`DOPPLER.md` "The outputs D-272 made stale, regenerated"):** `large_submerged` `bank`
+    (`cfar`) `off` `7.99/9.22/11.38 -> 7.83/8.65/11.16 dB`, `on` `8.81/10.09/11.99 -> 9.06/9.57/11.67 dB` (`crossing`
+    `static -> mover`, all 3 `mover`); `alternate` **recovers the closing hull track** (`False -> True`, `kind: mover`
+    with tone path on, fixing `sonar-2bjq`); `doppler_baseline` `k12_scene` `24.05/25.94 -> 25.15/25.27 dB`, `k12_cwhann`
+    bank `34.73 -> 32.37 dB`; `popoto_12km.json` `by_rows` and `classes` unchanged; `popoto_depth_planner` and
+    `popoto_trade_study` (`--grid`, `--sensitivity`, `--coverage`, `--transmit`, `--report` across all bottom-bearing
+    sites) `shelf_100m_sand` `xl_auv` reach **`2.56 -> 4.90 km`** (`8.80 km` with `3.38 dB` measured row gain),
+    `large_submerged` held at **5 of 6** sites (`+19.0 dB` shelf, `+0.8 dB` summer mud on 2 s HFM).
+- **Pre-GPU audit fixes (`80c96bb1`, `169a7e5f`) and shard root-cause repairs (`bd3fa6f0`, `d149701e`, `1c9399c0`).**
+  - Commits `80c96bb1` and `169a7e5f` fixed `M-9` (`classify` `!steady` vs `rate_mover` on coarse-range tone tracks +
+    `update_and_gate` Joseph covariance/cost), `M-10.4` (`sonar_live` / `sonar_live_holoscan` `--report-udp` port check,
+    file open check, nav/decimate/tonal forwarding), `M-14.1` (`passive_elevation(look="boresight")` C++/Python parity),
+    `M-16` (`viz` `ping_schedule` timing and `allow_nan=False`), `M-12`/`M-15` (CFAR zero-guard, log-space
+    `erlang_tail`, CW `bandwidth == 0` guard), `gpu_job.sh` full `ctest` logs, and gitless `test_tools_help.py`
+    (`_tree_state()` size/mtime snapshot when `.git` is absent, unskipping `86` `--help` checks in tarball GPU jobs).
+  - The first 3-shard L4 run on `169a7e5f` passed `shard1` (`6b0c0f4554072e8b717041a5`: `224/224` C++ + `1110 passed,
+    15 skipped, 1 xfailed, 0 failed`) and surfaced **8 test failures** across `shard2` (`6b0c0f4554072e8b717041a7`: `6`
+    failed) and `shard3` (`6b0c0f4554072e8b717041a9`: `2` failed), fixed in `bd3fa6f0`; a follow-up 3-shard run on
+    `bd3fa6f0` passed `shard1` (`6b0c3fd76c5d61fff18f6754`: `1320 passed, 6 skipped, 2 xfailed, 0 failed`) and surfaced
+    3 remaining root causes (`4` cases across `shard2` `6b0c3fd754072e8b717088cd` and `shard3`
+    `6b0c3fd754072e8b717088cf`), fixed in `d149701e` and `1c9399c0` without weakening any tolerance:
+    1. `elevation.cpp` / `elevation.py` sampled range at `dr = 0.25 * c / band` (`0.1875 m`, up to `3.92 dB` scalloping)
+       anchored to `hits[i].range` (`0.07 m` apart between full-rate and decimated passbands), straddling `-8.0 dB`
+       `first_arrival_db` on `popoto_static_trial_2row` (`test_decimate.py`): refined to `dr = 0.125 * c / band`
+       (`0.094 m`) anchored to integer multiples of `dr` (`bd3fa6f0`, full and decimated agreeing to `0.000 m / 0.001 deg
+       / 0.01 m`) plus 3-point parabolic sub-grid peak interpolation on `el.range` along `j` (`d149701e`, holding
+       `popoto_static_free` within `< 0.02 m` of true slant range in `test_elevation.py:556`), and updated
+       `test_elevation.py:790` and `test_multipath_sigma.py` (`[20, 10, 9]` m, `41.01 m` RMS spread in `100 m` water).
+    2. `multipath_depth_grid` (`multipath_depth.cpp`): restored the surface-delay band in `if (g.rays)` while keeping
+       bottom timing in `!g.rays`, `RayPattern::pattern` and `spread`, preserving `unresolvable` in 30 m shallow ducts
+       (`test_refraction_rays.py:347`).
+    3. `elevation.cpp` / `elevation.py`: prefer peaks within `first_arrival_db` whose 3-row coherence meets
+       `min_quality` before rejecting a detection when two overlapping arrivals interfere at `j_max`, and updated
+       `test_refraction_rays.py:369` for D-272's `+16.0 deg` grating lobe without `sector_from_rays` (`< 8.0 deg` and
+       tracked with `sector_from_rays` on both engines).
+    4. Regenerated `popoto_depth_planner.{json,png}`, `DESIGN.md` (`bd3fa6f0`) and all bottom-bearing `grid`,
+       `sensitivity`, `coverage` and `transmit` blocks of `popoto_trade_study.{json,md}` on L4 (`1c9399c0`, job
+       `6b0c63cf6c5d61fff18f9556`, holding `DESIGN.md` == `transmit["2 s 197 dB"]` in `test_design.py:210` and `grid` ==
+       `transmit["1 s 197 dB"]` in `test_popoto_trade_study.py:180`), and updated quoted shelf reach figures in
+       `test_rows_reverberation_gain.py`.
+    5. Documented D-272's sub-critical total-internal-reflection bounce `4..7` focusing on stationary `flank_patrol`
+       `small_vehicle` (`12.06` vs 4-image `coverage.cpp` `10.25 dB`, `+1.81 dB`) in `PHYSICS_NOTES.md` Sec. 32 and
+       `test_reverb_budget.py` (`2.2 dB` each / `1.6 dB` rms stationary; reverberation `< 1.0 dB` and shipped `< 4.0 dB`
+       unchanged), and refreshed `tests/python/shard_weights.json` (`180` files, `8942 s`, `2981 / 2980 / 2981 s`).
+- **Final three-shard CUDA verification (`1c9399c0`, jobs `6b0c8ee16c5d61fff18fec55` on `l4x1`, `6b0c943254072e8b717120f0` on `l40sx1`, and `6b0c793d54072e8b7170e2bd` on `a10g-large` while multi-node `l4x1` capacity was constrained):** **3680 passed, 40 skipped, 4 xfailed, none failed** (`1320 + 1127 + 1233` passed, `6 + 15 + 19` skipped, `2 + 1 + 1` xfailed; GoogleTest `224/224` C++ cases in `ctest -E pytest`, `0` failed across all three shards; an earlier `a10g-large` shard-1 run `6b0c793b54072e8b7170e2b9` hit the known `sonar-4zx`/`sonar-a75` cgroup-throttled UDP loopback jitter in `test_hsb.py`, which passed cleanly on `l4x1` `6b0c8ee16c5d61fff18fec55`). The final commit on `claude/post-d267-audit-fixes` differs from tested tree `1c9399c0` in
+  documentation files only (`git diff --stat 1c9399c0 HEAD`).

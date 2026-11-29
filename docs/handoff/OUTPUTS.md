@@ -1,7 +1,7 @@
 # What the system produces today
 
 Part of the handoff set ([README](README.md)). This page shows the outputs as they stand at
-decision D-181 (the text was brought to D-201 on 2026-11-26, to D-229 and D-234 the same day, to D-240 on 2026-11-27 and to D-245, D-250 and D-254 the same day, to D-261 on 2026-11-28 and to D-263 and D-267 the same day; the gallery was regenerated whole at the ninth batch's tree with the 2 s hyperbolic long-range baseline, D-262, and its long-range tables re-read from `gallery.json` at D-263): the gallery pictures, the scene pages and chain views of the visualization (section 1.11, D-248, D-253), the headline numbers with their sources, what a
+decision D-181 (the text was brought to D-201 on 2026-11-26, to D-229 and D-234 the same day, to D-240 on 2026-11-27 and to D-245, D-250 and D-254 the same day, to D-261 on 2026-11-28, to D-263 and D-267 the same day, and on branch `claude/post-d267-audit-fixes` to D-273 on 2026-11-29 after regenerating `docs/figures/gallery.json`, `docs/tasks/depth_range_sweep.json`, `docs/tasks/doppler_*.json`, `docs/design/popoto_12km.json`, `docs/design/popoto_depth_planner.{json,png}` and `docs/design/popoto_trade_study.{json,md}` under D-272's `exp(+i omega t)` bottom-reflection phase): the gallery pictures, the scene pages and chain views of the visualization (section 1.11, D-248, D-253), the headline numbers with their sources, what a
 live-chain report looks like, and how to make each of them again.
 
 **Everything on this page is simulated.** No picture, track or timing here comes from a
@@ -19,31 +19,32 @@ directly; the keys are named in each section so a reader can check them.
 scene has movers detect, track and classify) and writes one picture, one animation and one
 entry of `docs/figures/gallery.json` per scene.
 
-- The committed gallery is the full-size CUDA run on an NVIDIA L4 at the ninth batch's tree
-  (Hugging Face job 6b0a8a776c5d61fff18bd237, tree `dfe9733`, committed as `4720050`; D-262), with the 12 km
-  long-range baseline a 2 s hyperbolic sweep at 197 dB (D-262) and the reverberation's Doppler per frequency
-  (D-251): every entry has `backend: "cuda"`, `quick: false`; the `seconds` entries sum to 639 s (498 s in
-  D-253's: the 2 s sampled pulse is slower to simulate). **(On branch `claude/post-d267-audit-fixes`, D-272 moved
-  the sub-critical bottom reflection and Bellhop `.arr` phase default to `exp(+i omega t)`, so the Bellhop,
-  image-source and `buried_objects` entries of `gallery.json` await L4 regeneration; `propagation.reflection_phase:
-  legacy_d36` reproduces this run.)**
-- **Worse against the file before it (D-253's), first:** `popoto_env_winter_sand_200m` the ship's track 2.8 ->
-  9.3 m from its outline (one more uncertain track); `popoto_env_deep_silt_1000m` confirmed tracks 3 -> 2 (the
-  nearest track 301 -> 305 m off, wrong before and after); `popoto_12km` one multipath track now uncertain;
-  `popoto_env_gravel_30m` confirmed tracks 2 -> 3 and its ship's speed 5.79 -> 4.41 m/s (true 6.0). Better:
-  `popoto_12km` 2.1 -> 1.1 m, gravel 10.0 -> 8.4 m from the outline. Every named target is tracked as before with
-  the same class; FLS, SAS, flank, pool and rail scenes and `popoto_far_mover` numerically as before. Sections
-  1.8 and 1.9 are this gallery's.
-- **The gallery of D-253, worse against the file before it, first** (the D-179 gallery with `buried_objects` of
-  `8391941`, which predates other decisions too): `fls_170k_traffic` has one mover not on a moving
-  object (movers 3 -> 4; explained by D-259, `sonar-4pon` closed: a wake track, a false mover in 5
-  of 8 full-size seeds under the default reverberation law and 3 of 8 under the old one, so a rate the
-  committed 0 drew favourably, not shown to be D-251's); `popoto_env_gravel_30m` confirmed
-  tracks 3 -> 2 (the static one lost; it was on no object, D-259). Also moved: `fls_120k_transit` detections a ping 6 to 9 ->
-  5 to 8; `fls_120k_cluttered_seabed` confirmed tracks 65 -> 66; `flank_patrol` 3 to 6 -> 4 to 6
-  detections a ping (D-216's, D-259). Every named target is tracked as before with the same class (D-251). The
-  one-detection differences of the fourth batch's job (`sonar-pli3`) are closed: superseded, not
-  explained (D-253).
+- The committed gallery (57 files in `docs/figures/`) is the full-size CUDA run on an NVIDIA L4 on branch
+  `claude/post-d267-audit-fixes` (Hugging Face job `6b0c0bef54072e8b71703d2d`, committed in `bd3fa6f0`; D-273), with
+  the 2 s hyperbolic long-range baseline (D-262), per-frequency reverberation Doppler (D-251), and D-272's default
+  `exp(+i omega t)` sub-critical reflection and Bellhop `.arr` phase (`propagation.reflection_phase: exp_plus_iwt`;
+  `legacy_d36` reproduces D-262's `4720050`): every entry has `backend: "cuda"`, `quick: false`; the `seconds` entries
+  sum to 625.3 s (638.9 s in D-262's, 498 s in D-253's).
+- **Worse against D-262's gallery (`4720050`, job `6b0a8a776c5d61fff18bd237`), first:** `popoto_env_gravel_30m` the
+  ship's track 8.4 -> 15.0 m from its hull (centre 9.1 -> 15.0 m), while confirmed tracks fall 3 -> 1 (`multipath` 2 ->
+  0), speed 4.41 ± 0.56 -> 4.71 ± 0.45 m/s (true 6.0), and 32-ch peak rises 29.9 -> 31.9 dB; `flank_patrol` the wreck's
+  track 3.4 -> 14.1 m (`static`, 0.06 -> 0.19 m/s; submarine 1.0 -> 0.9 m, detections 4 to 6 -> 4 to 5);
+  `popoto_far_mover` ship from outline 0.9 -> 1.2 m (from centre 8.4 -> 6.8 m, speed 5.94 ± 0.05 -> 5.96 ± 0.02 m/s,
+  confirmed tracks 3 -> 2, 32-ch peak 28.6 -> 28.0 dB); `fls_120k_transit` pinnacle from centre 4.0 -> 6.1 m (speed
+  0.27 ± 0.18 -> 0.04 ± 0.03 m/s, confirmed tracks 8 -> 5, `uncertain` 1 -> 0). **Better:** `popoto_env_winter_sand_200m`
+  ship from hull **9.3 -> 4.4 m** (centre 13.2 -> 7.3 m), speed **6.26 ± 0.48 -> 6.03 ± 0.04 m/s**, 32-ch peak **31.2 ->
+  44.6 dB** (+13.4 dB), confirmed tracks 6 -> 3 (`uncertain` 1 -> 0); `popoto_12km` ship from hull **1.1 -> 0.3 m**
+  (centre 7.2 -> 2.6 m), confirmed tracks 12 -> 11 (`uncertain` 1 -> 0), 32-ch peak 28.2 -> 28.8 dB; `buried_objects`
+  20.32 -> 20.35 dB. Every named target is tracked as before with the same class; free-field FLS, SAS, pool and rail
+  scenes agree to the printed digits. Sections 1.2, 1.6, 1.7, 1.8, 1.9 and 1.10 are this gallery's.
+- **Earlier galleries (D-262 and D-253), worse first:** in D-262 (`4720050`, 2 s HFM under `legacy_d36`) vs D-253,
+  `popoto_env_winter_sand_200m` moved 2.8 -> 9.3 m, `popoto_env_deep_silt_1000m` confirmed tracks 3 -> 2 (nearest track
+  301 -> 305 m off, 304.3 m in D-273), `popoto_12km` 2.1 -> 1.1 m (`uncertain` 0 -> 1), `popoto_env_gravel_30m` 10.0 ->
+  8.4 m (tracks 2 -> 3). In D-253 (`082dd21`, per-frequency reverberation Doppler) vs D-179, `fls_170k_traffic` gained
+  one mover not on a moving object (movers 3 -> 4; explained by D-259, `sonar-4pon` closed: a wake track, 5 of 8
+  full-size seeds under the default law and 3 of 8 under `doppler: centre`, `sonar-ya9s`), `popoto_env_gravel_30m`
+  confirmed tracks 3 -> 2 (the lost static track was on no object, D-259), `fls_120k_transit` detections 6 to 9 -> 5 to
+  8, `fls_120k_cluttered_seabed` tracks 65 -> 66, `flank_patrol` detections 3 to 6 -> 4 to 6 (D-216's, D-259).
 - One run, **one seed per scene**. Where a number depends on the seed, section 2.2 has the
   ten-seed figures.
 - The gallery's detect-track-classify pipeline is `tools/gallery.py`'s own (it calls
@@ -110,10 +111,12 @@ Look at the sphere and the box, each with a shadow on the seafloor behind it. Ge
 
 **Wrong or missing:** the seabed pinnacle is tracked only at 120 kHz; the 5 degree beams
 of the 170 and 330 kHz sonars are tilted up and never reach the seabed (as designed, but
-it means those two sonars see nothing on the bottom). Each scene has one `uncertain` track
-that is on no named object. Objects are reached by direct paths only. At 330 kHz the
-anchored boat's margin over the detection threshold was small in an older run and has not
-been measured again (`SCENARIOS.md`).
+it means those two sonars see nothing on the bottom). The 170 and 330 kHz scenes each have
+one `uncertain` track on no named object (`fls_120k_transit` has 0 uncertain tracks and 1
+extra `static` track in D-273's gallery, where it had 1 uncertain and 2 extra static before).
+Objects in 170 and 330 kHz are reached by direct paths only (`fls_120k_transit` uses
+`image_source`). At 330 kHz the anchored boat's margin over the detection threshold was
+small in an older run and has not been measured again (`SCENARIOS.md`).
 
 ![fls_120k_transit](../figures/fls_120k_transit.png)
 
@@ -135,9 +138,9 @@ Same objects at 330 kHz; the pinnacle is absent. Geometry: [`scenarios/fls_330k_
 | `fls_120k_transit` | `boat_under_way` | yes | 0.0 | 0.6 | 0.00, -4.00 -> 0.02, -3.79 | mover, 3.80 ± 0.04 |
 | `fls_120k_transit` | `boat_at_anchor` | yes | 0.0 | 1.0 | 0.00, 0.00 -> -0.02, -0.02 | static, 0.03 ± 0.03 |
 | `fls_120k_transit` | `mooring_buoy` | yes | 0.7 | 0.7 | 0.00, 0.00 -> 0.01, -0.12 | static, 0.11 ± 0.03 |
-| `fls_120k_transit` | `pinnacle` | yes | 0.0 | 4.0 | 0.00, 0.00 -> -0.20, 0.17 | static, 0.27 ± 0.18 |
+| `fls_120k_transit` | `pinnacle` | yes | 0.0 | 6.1 | 0.00, 0.00 -> 0.04, 0.01 | static, 0.04 ± 0.03 |
 | `fls_170k_transit` | `boat_under_way` | yes | 0.0 | 1.3 | 0.00, -4.00 -> 0.00, -4.20 | mover, 4.22 ± 0.03 |
-| `fls_170k_transit` | `boat_at_anchor` | yes | 0.0 | 2.6 | 0.00, 0.00 -> -0.10, -0.08 | static, 0.13 ± 0.08 |
+| `fls_170k_transit` | `boat_at_anchor` | yes | 0.0 | 2.6 | 0.00, 0.00 -> -0.10, -0.07 | static, 0.12 ± 0.07 |
 | `fls_170k_transit` | `mooring_buoy` | yes | 0.2 | 0.2 | 0.00, 0.00 -> -0.01, 0.05 | static, 0.06 ± 0.01 |
 | `fls_170k_transit` | `pinnacle` | **no** | nearest track 83.1 m away | | | |
 | `fls_330k_transit` | `boat_under_way` | yes | 0.0 | 0.8 | 0.00, -4.00 -> 0.03, -4.00 | mover, 4.01 ± 0.05 |
@@ -147,7 +150,7 @@ Same objects at 330 kHz; the pinnacle is absent. Geometry: [`scenarios/fls_330k_
 
 | Scene | Pings | Detections per ping | Confirmed tracks | mover / static / line / multipath / uncertain | Movers not on a moving object |
 | --- | --- | --- | --- | --- | --- |
-| `fls_120k_transit` | 10 | 5 to 8 | 8 | 1 / 6 / 0 / 0 / 1 | 0 |
+| `fls_120k_transit` | 10 | 5 to 8 | 5 | 1 / 4 / 0 / 0 / 0 | 0 |
 | `fls_170k_transit` | 10 | 3 to 5 | 4 | 1 / 2 / 0 / 0 / 1 | 0 |
 | `fls_330k_transit` | 10 | 3 to 4 | 4 | 1 / 2 / 0 / 0 / 1 | 0 |
 
@@ -310,7 +313,7 @@ Two depth slices (at the cylinder's top, 0.25 m, and the sphere's top, 0.14 m) a
 | `cylinder_top_depth_m` | 0.25 | 0.26 | 0.23 |
 | `sphere_top_depth_m` | 0.14 | 0.14 | 0.13 |
 
-`cylinder_over_clutter_db`: 20.3 dB (`gallery.json`: 20.32; 21.12 before the regeneration).
+`cylinder_over_clutter_db`: 20.3 dB (`gallery.json`: 20.35 in D-273; 20.32 in D-253/D-262; 21.12 before).
 
 ### 1.7 Flank array: `flank_patrol`
 
@@ -318,16 +321,18 @@ Two depth slices (at the cylinder's top, 0.25 m, and the sphere's top, 0.14 m) a
 
 - **The small vehicle (-3 dB, 2 m/s) is never detected**: no detection above the cut near
   it on any ping of ten seeds (D-178). In `gallery.json` its
-  `position_error_m` of 1283 m is the distance to the nearest
+  `position_error_m` of 1280 m is the distance to the nearest
   unrelated track. **It is a hard target on purpose, not a defect** (D-198, issue `sonar-80b`
   closed; the owner chose to leave it): it is below the scene's bottom reverberation, its 4 m
   cell 3.8 to 5.1 dB over the local background against the gallery's 12 dB cut; the live chain's
   defaults miss it by 0.8 dB; the opt-in `cfar.integrate_cells: [1, 4, 16]` detects it at the cost
   of one extra detection a ping. The noise-only link budget predicts about 30 dB for it; with the
-  reverberation term (`sonar-w2w3`, D-221, D-227) the coverage picture predicts 10.3 dB against
-  6.9 dB measured on its beam, the rest mostly its 2 m/s against the 1 s LFM (3.4 dB, D-227). [`SCENARIOS.md`](../SCENARIOS.md), `flank_patrol`.
+  reverberation term (`sonar-w2w3`, D-221, D-227) the coverage picture predicts 10.25 dB against
+  12.06 dB for the stationary vehicle (`8.6 dB` moving with the 1 s LFM) under D-272's `exp(+i omega t)`
+  sub-critical reflection phase (`docs/PHYSICS_NOTES.md` Sec. 32). [`SCENARIOS.md`](../SCENARIOS.md), `flank_patrol`.
 - 5 tracks for two objects: multipath splits the wreck's echo into several clusters and
-  each starts a track; 1 track is `uncertain` (2 before the gallery of D-253; that difference is D-216's
+  each starts a track (under D-272's `exp_plus_iwt` the wreck's selected `static` track sits 14.1 m from truth vs
+  3.4 m under `legacy_d36`); 1 track is `uncertain` (2 before the gallery of D-253; that difference is D-216's
   geometric-mean bistatic rule, D-259).
 - The outcome rests on an assumed seabed (-27 dB Lambert), wind (5 m/s) and noise (45 dB);
   none is measured. The platform stands still.
@@ -339,13 +344,13 @@ Left: the first ping's range-bearing map with truth circled and detections cross
 
 | Scene | Object | Tracked | From outline, m | From centre, m | Velocity true -> track, m/s | Class, speed m/s |
 | --- | --- | --- | --- | --- | --- | --- |
-| `flank_patrol` | `submarine` | yes | 1.0 | 2.9 | 3.00, 0.00 -> 2.99, 0.02 | mover, 3.03 ± 0.03 |
-| `flank_patrol` | `small_vehicle` | **no** | nearest track 1283.4 m away | | | |
-| `flank_patrol` | `wreck` | yes | 3.4 | 3.4 | 0.00, 0.00 -> -0.06, 0.03 | static, 0.06 ± 0.02 |
+| `flank_patrol` | `submarine` | yes | 0.9 | 3.1 | 3.00, 0.00 -> 3.06, 0.03 | mover, 3.11 ± 0.05 |
+| `flank_patrol` | `small_vehicle` | **no** | nearest track 1279.7 m away | | | |
+| `flank_patrol` | `wreck` | yes | 14.1 | 14.1 | 0.00, 0.00 -> 0.18, -0.07 | static, 0.19 ± 0.06 |
 
 | Scene | Pings | Detections per ping | Confirmed tracks | mover / static / line / multipath / uncertain | Movers not on a moving object |
 | --- | --- | --- | --- | --- | --- |
-| `flank_patrol` | 6 | 4 to 6 | 5 | 1 / 3 / 0 / 0 / 1 | 0 |
+| `flank_patrol` | 6 | 4 to 5 | 5 | 1 / 3 / 0 / 0 / 1 | 0 |
 
 ### 1.8 Popoto at long range: `popoto_far_mover` (6 km), `popoto_12km`
 
@@ -356,10 +361,11 @@ Left: the first ping's range-bearing map with truth circled and detections cross
   12 km), so which arrival a track takes is decided by small differences. Over ten seeds
   the median distance to the hull is 3.4 m but seed 60 reads 65.4 m (D-178, D-181; issue
   `sonar-tlc`). The gallery seed shown here is a good one.
-- `popoto_12km` makes 12 tracks for one ship: 1 mover, 10 `multipath` and 1 `uncertain` (11 multipath with the
-  1 s sweep, D-253). Its speed has a wide sigma (6.13 ± 0.24 m/s, true 6.0; 5.67 ± 0.50 with the 1 s sweep).
-- The ship is 7.2 m from its centre (1.1 m from its hull) with the 2 s baseline (D-262); 10.9 m (2.1 m) in the
-  gallery of D-253; with the leading edge it was 9.8 m in the D-179 gallery, where it was 4.7 m before D-178.
+- `popoto_12km` makes 11 tracks for one ship in D-273's gallery: 1 mover, 10 `multipath` and 0 `uncertain` (12 tracks
+  with 1 `uncertain` under `legacy_d36` in D-262; 11 multipath with the 1 s sweep in D-253). Its speed has a wide
+  sigma (6.30 ± 0.21 m/s, true 6.0; 6.13 ± 0.24 in D-262; 5.67 ± 0.50 with the 1 s sweep).
+- The ship is 2.6 m from its centre (0.3 m from its hull) under D-272's `exp_plus_iwt` (7.2 m and 1.1 m in D-262;
+  10.9 m and 2.1 m in D-253; 9.8 m in D-179, where it was 4.7 m before D-178).
 - With the 2 s baseline nothing inside 1.5 km is seen, and a mover's range reads 6 m per m/s of range rate off
   (D-262).
 - 100 m of isovelocity water over sand carries about 14 dB more each way than spherical
@@ -370,28 +376,28 @@ Left: the first ping's range-bearing map with truth circled and detections cross
 
 ![popoto_far_mover](../figures/popoto_far_mover.png)
 
-Look at the one mover track on the ship and the two multipath tracks attached to it. Geometry: [`scenarios/popoto_far_mover.png`](../scenarios/popoto_far_mover.png); animation: [`figures/popoto_far_mover.gif`](../figures/popoto_far_mover.gif).
+Look at the one mover track on the ship and the multipath track attached to it. Geometry: [`scenarios/popoto_far_mover.png`](../scenarios/popoto_far_mover.png); animation: [`figures/popoto_far_mover.gif`](../figures/popoto_far_mover.gif).
 
 
 ![popoto_12km](../figures/popoto_12km.png)
 
-Left: the first ping; the ship's echo is spread over some 250 m of range behind its true position (circle). Right: one mover, ten multipath tracks and one uncertain, all on the ship. Geometry: [`scenarios/popoto_12km.png`](../scenarios/popoto_12km.png); animation: [`figures/popoto_12km.gif`](../figures/popoto_12km.gif).
+Left: the first ping; the ship's echo is spread over some 250 m of range behind its true position (circle). Right: one mover and ten multipath tracks, all on the ship. Geometry: [`scenarios/popoto_12km.png`](../scenarios/popoto_12km.png); animation: [`figures/popoto_12km.gif`](../figures/popoto_12km.gif).
 
 
 | Scene | Object | Tracked | From outline, m | From centre, m | Velocity true -> track, m/s | Class, speed m/s |
 | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_far_mover` | `ship` | yes | 0.9 | 8.4 | -6.00, 0.00 -> -5.57, -0.02 | mover, 5.94 ± 0.05 |
-| `popoto_12km` | `ship` | yes | 1.1 | 7.2 | -6.00, 0.00 -> -5.77, 0.07 | mover, 6.13 ± 0.24 |
+| `popoto_far_mover` | `ship` | yes | 1.2 | 6.8 | -6.00, 0.00 -> -5.61, 0.04 | mover, 5.96 ± 0.02 |
+| `popoto_12km` | `ship` | yes | 0.3 | 2.6 | -6.00, 0.00 -> -5.87, -0.10 | mover, 6.30 ± 0.21 |
 
 | Scene | Pings | Detections per ping | Confirmed tracks | mover / static / line / multipath / uncertain | Movers not on a moving object |
 | --- | --- | --- | --- | --- | --- |
-| `popoto_far_mover` | 6 | 1 to 4 | 3 | 1 / 0 / 0 / 2 / 0 | 0 |
-| `popoto_12km` | 6 | 6 to 14 | 12 | 1 / 0 / 0 / 10 / 1 | 0 |
+| `popoto_far_mover` | 6 | 1 to 3 | 2 | 1 / 0 / 0 / 1 / 0 | 0 |
+| `popoto_12km` | 6 | 5 to 13 | 11 | 1 / 0 / 0 / 10 / 0 | 0 |
 
 | Scene | Peak over map median, 8 / 16 / 32 hydrophones, dB |
 | --- | --- |
-| `popoto_far_mover` | 22.8 / 25.6 / 28.6 |
-| `popoto_12km` | 21.9 / 25.2 / 28.2 |
+| `popoto_far_mover` | 21.5 / 24.8 / 28.0 |
+| `popoto_12km` | 22.2 / 25.6 / 28.8 |
 
 ### 1.9 Popoto in other waters: `popoto_env_*`
 
@@ -400,29 +406,29 @@ Left: the first ping; the ship's echo is spread over some 250 m of range behind 
 - **Summer over mud (60 m, 4 km): the ship is not detected at all.** No detection on any
   of six pings.
 - **Deep water over silt (1000 m, 10 km): the ship is not tracked at its true position**, the nearest track
-  305 m off; **2 confirmed tracks with the 2 s baseline, where there were 3** (D-262; multipath 2 -> 1).
-  Its echo arrives about 300 m late in range (consistent with a bottom path; not confirmed
+  304 m off (`304.3 m` in D-273, `304.6 m` in D-262); **2 confirmed tracks with the 2 s baseline, where there were 3**
+  (D-262; multipath 2 -> 1). Its echo arrives about 300 m late in range (consistent with a bottom path; not confirmed
   by tracing the arrivals). The mover reported there counts as a false mover, the only one
   in the Popoto scenes. Correcting range with the propagation model is not written.
-- **Over gravel (30 m, 3 km): the track is 8.4 m from the hull with the 2 s baseline (D-262), a mover at 4.41 ±
-  0.56 m/s (true 6.0)**, 3 confirmed tracks (1 mover, 2 multipath); whether short of or beyond the hull was not
-  read. With the 1 s sweep it was 10.0 m short of the hull with the leading
+- **Over gravel (30 m, 3 km): the track is 15.0 m from the hull in D-273 (`8.4 m` under `legacy_d36` in D-262), a
+  mover at 4.71 ± 0.45 m/s (true 6.0; `4.41 ± 0.56` in D-262)**, 1 confirmed track (`multipath` 2 -> 0), 32-ch peak
+  31.9 dB (`29.9 dB` in D-262). With the 1 s sweep it was 10.0 m short of the hull with the leading
   edge (33.7 m beyond it before D-178), explained in D-181 as hull geometry 7.8 m +
   LFM range-Doppler coupling 3.0 m + leading edge 0.4 m; not cured. On seed 52 the ship is
-  `uncertain`, not a mover. The peak is 3.3 dB under the gallery of before D-137
-  (issue `sonar-9b8`). 2 confirmed tracks in the gallery of D-253, where there were 3 (the
+  `uncertain`, not a mover. 2 confirmed tracks in the gallery of D-253, where there were 3 (the
   static one lost; D-251; it was on no object, a four-row track of 11 to 15 dB arrivals about 100 m beyond
   the ship, D-259).
-- **Winter over sand (200 m, 8 km): tracked, 9.3 m from the hull with the 2 s baseline (2.8 m with the 1 s
-  sweep, D-262)**, 6 confirmed tracks (one uncertain, new), a mover at 6.26 ± 0.48 m/s; why the track sits farther
-  from the hull was not examined. With the 1 s sweep: a stray detection 18 to
+- **Winter over sand (200 m, 8 km): tracked, 4.4 m from the hull in D-273 (`9.3 m` in D-262 under `legacy_d36`, `2.8 m`
+  with the 1 s sweep)**, 3 confirmed tracks (`1` mover, `2` multipath, `0` uncertain vs `6` tracks / `1` uncertain in
+  D-262), a mover at 6.03 ± 0.04 m/s (`6.26 ± 0.48` in D-262), 32-ch peak 44.6 dB (`31.2 dB` in D-262: under
+  `exp_plus_iwt` the sub-critical sand duct adds constructively). With the 1 s sweep: a stray detection 18 to
   22 m beyond the hull at ping 1 on every seed (D-170, issue `sonar-2o5`).
 - Bottom parameters are textbook values per sediment, and all four waters are
   range-independent.
 
 ![popoto_env_winter_sand_200m](../figures/popoto_env_winter_sand_200m.png)
 
-A surface duct: the ship is held at 8 km with 31 dB. Geometry: [`scenarios/popoto_env_winter_sand_200m.png`](../scenarios/popoto_env_winter_sand_200m.png); animation: [`figures/popoto_env_winter_sand_200m.gif`](../figures/popoto_env_winter_sand_200m.gif).
+A surface duct: the ship is held at 8 km with 45 dB (31 dB under `legacy_d36`). Geometry: [`scenarios/popoto_env_winter_sand_200m.png`](../scenarios/popoto_env_winter_sand_200m.png); animation: [`figures/popoto_env_winter_sand_200m.gif`](../figures/popoto_env_winter_sand_200m.gif).
 
 
 ![popoto_env_gravel_30m](../figures/popoto_env_gravel_30m.png)
@@ -442,23 +448,23 @@ Left: the bright streak is about 300 m beyond the ship's true range (circle). Ri
 
 | Scene | Object | Tracked | From outline, m | From centre, m | Velocity true -> track, m/s | Class, speed m/s |
 | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_env_winter_sand_200m` | `ship` | yes | 9.3 | 13.2 | -6.00, 0.00 -> -6.13, -0.09 | mover, 6.26 ± 0.48 |
-| `popoto_env_gravel_30m` | `ship` | yes | 8.4 | 9.1 | -6.00, 0.00 -> -4.28, 0.01 | mover, 4.41 ± 0.56 |
+| `popoto_env_winter_sand_200m` | `ship` | yes | 4.4 | 7.3 | -6.00, 0.00 -> -5.62, 0.06 | mover, 6.03 ± 0.04 |
+| `popoto_env_gravel_30m` | `ship` | yes | 15.0 | 15.0 | -6.00, 0.00 -> -4.57, -0.10 | mover, 4.71 ± 0.45 |
 | `popoto_env_summer_mud_60m` | `ship` | **no** | no detection | | | |
-| `popoto_env_deep_silt_1000m` | `ship` | **no** | nearest track 304.6 m away | | | |
+| `popoto_env_deep_silt_1000m` | `ship` | **no** | nearest track 304.3 m away | | | |
 
 | Scene | Pings | Detections per ping | Confirmed tracks | mover / static / line / multipath / uncertain | Movers not on a moving object |
 | --- | --- | --- | --- | --- | --- |
-| `popoto_env_winter_sand_200m` | 6 | 5 to 10 | 6 | 1 / 0 / 0 / 4 / 1 | 0 |
-| `popoto_env_gravel_30m` | 6 | 1 to 3 | 3 | 1 / 0 / 0 / 2 / 0 | 0 |
+| `popoto_env_winter_sand_200m` | 6 | 3 to 5 | 3 | 1 / 0 / 0 / 2 / 0 | 0 |
+| `popoto_env_gravel_30m` | 6 | 1 to 3 | 1 | 1 / 0 / 0 / 0 / 0 | 0 |
 | `popoto_env_summer_mud_60m` | 6 | 0 to 0 | 0 | 0 / 0 / 0 / 0 / 0 | 0 |
-| `popoto_env_deep_silt_1000m` | 6 | 1 to 3 | 2 | 1 / 0 / 0 / 1 / 0 | 1 |
+| `popoto_env_deep_silt_1000m` | 6 | 1 to 4 | 2 | 1 / 0 / 0 / 1 / 0 | 1 |
 
 | Scene | Peak over map median, 8 / 16 / 32 hydrophones, dB |
 | --- | --- |
-| `popoto_env_winter_sand_200m` | 24.8 / 28.2 / 31.2 |
-| `popoto_env_gravel_30m` | 24.2 / 27.1 / 29.9 |
-| `popoto_env_summer_mud_60m` | 11.5 / 12.0 / 12.5 |
+| `popoto_env_winter_sand_200m` | 37.9 / 41.3 / 44.6 |
+| `popoto_env_gravel_30m` | 25.5 / 28.9 / 31.9 |
+| `popoto_env_summer_mud_60m` | 11.6 / 12.1 / 12.5 |
 | `popoto_env_deep_silt_1000m` | 12.4 / 11.5 / 11.9 |
 
 ### 1.10 The present Popoto boards: `popoto_trial_1000m`
@@ -473,7 +479,7 @@ Look at the peak at 1000 m on the target's bearing. Geometry: [`scenarios/popoto
 
 | `peak_range_m` | `true_range_m` | `peak_bearing_deg` | `peak_over_median_db` |
 | --- | --- | --- | --- |
-| 1000.1 | 1000.0 | 0.0 | 29.8 |
+| 1000.1 | 1000.0 | 0.0 | 29.6 |
 
 ### 1.11 Scene pages: rays, bounces, beams, boundary models and sound (D-248)
 
@@ -537,14 +543,17 @@ is recorded only there (not in `RESULTS.md`, and with no committed JSON); that i
 ### 2.1 Detection at the 12 km design point
 
 **What is wrong first: long-range depth uncertainty and shallow-water boundary overlap (D-266, shallow-water dishonesty
-fixed in D-268 `c0ae437c`; `docs/tasks/DEPTH_RANGE.md`, `docs/tasks/depth_range_sweep.json`; simulation through both
-engines).** Before D-268, the deployed stacked-row depth was dishonest in 100 m of water at 1 to 2 km (`sonar-4e2h`; 22
-of 28 depths, e.g. a 4 m ship at 1.7 km read `95.7 +- 27.4 m`, called submerged 4/4). Since D-268 it is honest across
-`test_depth_range_sweep.py` (0 dishonest of 16 pooled cases: ship at 1.7 km `0.62–0.77 +- 39.5 m`, 0 wrong calls; 60 m at
-1 to 2 km honest `submerged`), while `docs/tasks/depth_range_sweep.json` retains the pre-D-268 snapshot until refreshed
-via `GPUSONAR_JOB=depthrange tools/gpu_job.sh`. As deployed, depth still cannot tell a submerged target from a ship at
-12 km: the gradient prior gives a sigma of 2400 m there. With the water known, from own depth 225 m in deep water, the
-rows tell 300 m from the surface to 12 km and 30 m only to 2 km.
+fixed in D-268 `c0ae437c` and re-measured on L4 in D-273 job `6b0c0bef54072e8b71703d2f`; `docs/tasks/DEPTH_RANGE.md`,
+`docs/tasks/depth_range_sweep.json`; simulation through both engines, equal on all 90 cases).** Before D-268, the
+deployed stacked-row depth was dishonest in 100 m of water at 1 to 2 km (`sonar-4e2h`; 22 of 28 depths, e.g. a 4 m ship
+at 1.7 km read `95.7 +- 27.4 m`, called submerged 4/4). On the refreshed L4 `hfm2` sweep (`depth_range_sweep.json`), in
+100 m water (`own_depth` 30 m) physical in-water targets (`z in {4, 30, 60} m`) are `6/6` honest at `1.7`, `2.0`, `8.0`
+and `12.0 km` (`4 m` ship at `1.7 km`: `0.9 +- 39.3 m`, `0` wrong calls; `60 m` at `1.7 / 2.0 km`: `65.0 +- 9.3 / 44.4 +-
+18.6 m`, `"submerged"`), with `1` dishonest case remaining at `5 km` (`z = 4 m`: `77.5 +- 29.1 m`, `undecided` as
+deployed) and `1` ping at `3 km` (`z = 30 m`: `5/1`). As deployed, depth still cannot tell a submerged target from a ship
+at 12 km: the gradient prior gives a sigma of 2400 m there. With the water known, from own depth 225 m in deep water, the
+rows tell 300 m and 150 m from the surface to 8 km (`5/1` at 12 km for 300 m) and 30 m to 2 km (`0` wrong calls across
+all 30 cases), while the opt-in timing stage holds 60, 150 and 300 m to 12 km.
 
 **Then: the 12 km baseline since D-262, a 2 s hyperbolic sweep at 197 dB with the plain filter,
 holds the resolved hull at the deep site only thinly, and costs range.** Nothing is seen inside 1.5 km (0.75 km
@@ -574,26 +583,29 @@ sigma there is 2960 to 3010 m (`RESULTS.md`, "The 12 km study, rerun"); D-266's 
 has no site and nothing to scatter): it is optimistic wherever reverberation dominates. At the builds' site
 the depth plan (`docs/design/popoto_depth_planner.json`) and the coverage picture of the deployment files
 include it (issue `sonar-w2w3`; the site's scattering by `gpusonar.environment.boundary_scattering`): the
-+5 dB class over the 100 m shelf reaches 1.2 to 1.4 km in the coverage picture (6.4 to 8.1 km before) and 2.6 km in
-the depth plan (8.0 to 9.6 km before). Example:
++5 dB class over the 100 m shelf reaches 1.2 to 1.4 km in the coverage picture (6.4 to 8.1 km before) and 4.9 km in
+the depth plan under D-272's `exp(+i omega t)` phase (2.6 km under `legacy_d36`, 8.8 km with the 3.38 dB measured row
+gain, 10.4 km noise-only). Example:
 `flank_patrol`'s −3 dB small vehicle at 2.2 km, peak over background on its beam: 34.3 dB noise-only,
-10.3 dB with the term, 6.9 dB in the simulated data (D-198's 3.8 to 5.1 dB are the gallery's 4 m cells;
-section 1.7).
+10.25 dB with the 4-image budget term, 12.06 dB stationary (`8.6 dB` moving) in the simulated data under D-272
+(D-198's 3.8 to 5.1 dB are the gallery's 4 m cells; section 1.7).
 
 **Per class and site, with the reverberation term: the trade study** (D-233;
 `docs/design/popoto_trade_study.md`, generated by `tools/popoto_trade_study.py --report` from
-`popoto_trade_study.json`, grid run on tree `de3717b`; every site value illustrative, every target
+`popoto_trade_study.json`, all bottom-bearing sites' `grid`, `sensitivity`, `coverage` and `transmit` blocks regenerated under D-272 in `1c9399c0` via L4 job `6b0c63cf6c5d61fff18f9556`;
+every site value illustrative, every target
 strength assumed, the class at the low end of its strength; **the planner's figures for an unresolved,
 non-moving target, and the grid's of the 1 s linear sweep: measured at the deep site the 1 s sweep did not hold the resolved hull and the 2 s baseline holds it thinly, above**). Worst first: the +5 dB class (`xl_auv`) is
-not met at 12 km by the shipped 3 x 32 at any of the 6 sites (−4.6 dB on the shelf to −27.1 dB at sea
-state 5, −116.1 dB in the summer mud shadow), and at three sites no variant in the grid (up to 3 x 96,
-200 dB) reaches it. `ship` and `large_submerged` fail at sea state 5 (−6.1, −7.1 dB) and over summer mud
-(−96.1, −4.7 dB) and are met at the other four (ship +8.8 deep, +21.3 shelf, +10.2 slope, +29.8 dB winter
-sand). One row of 32 holds 12 km wherever three rows do. One sea state of wind or 3 dB of bottom
+not met at 12 km by the shipped 3 x 32 at any of the 6 sites (−3.0 dB on the shelf under `exp_plus_iwt`, −4.6 dB before D-272,
+to −27.1 dB at sea state 5, −116.1 dB in the summer mud shadow), and at three sites no variant in the grid
+(up to 3 x 96, 200 dB) reaches it. In the 1 s grid `ship` and `large_submerged` fail at sea state 5 (−6.1, −7.1 dB) and
+over summer mud (−96.1, −2.2 dB) and are met at the other four (in the 2 s depth plan and `--transmit` column under `exp_plus_iwt`,
+`large_submerged` holds 5 of 6, missing only sea state 5 at −4.0 dB, while `ship` holds 4 of 6, −93.1 dB in summer mud).
+One row of 32 holds 12 km wherever three rows do. One sea state of wind or 3 dB of bottom
 scattering changes which geometries hold 12 km. Against the chain: `xl_auv` at 8 km within 0.7 dB, the
 ship at 12 km 4.8 dB low. Since D-235 the owner has said 12 km is for `large_submerged` first and `ship`
 second; since D-238 `DESIGN.md`'s POP-3 reads "partly met" (free field yes with three rows, +2.9 dB, +5.9 dB with the 2 s baseline; not at
-`deep_no_bottom_return_sea_state_5` or `summer_60m_mud_profile`) and "The 12 km design point" has the
+`deep_no_bottom_return_sea_state_5` or `summer_60m_mud_profile` for `ship`) and "The 12 km design point" has the
 per-site table (since D-260 also the measured verdicts per design). The detection probability, the
 false-alarm rate and the waters are still the owner's (`STATUS.md` questions 51, 52, 55 and 56); the worst sea
 state is answered (D-255: the baseline sea state 3, an alternate sea state 5). Since D-244 the baseline is the plain sweep
@@ -975,25 +987,25 @@ Runtimes are given only where a document records one.
 
 | Output | Committed? | Command | Where | Runtime |
 | --- | --- | --- | --- | --- |
-| Gallery: `docs/figures/<scene>.png`, `.gif`, `gallery.json`, `*_leg1_full.png` | yes (regenerated whole at the ninth batch's tree, job 6b0a8a776c5d61fff18bd237, D-262, committed as `4720050`) | `tools/gallery.py --backend cuda`, as job mode `gallery` with `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1`; then copy the uploaded folder into `docs/figures/` | GPU | 498 s for the 26 scenes on an L4 (`gallery.json`), about 40 min for the job with its builds |
+| Gallery: `docs/figures/<scene>.png`, `.gif`, `gallery.json`, `*_leg1_full.png` | yes (regenerated whole on an L4 under D-272 `exp_plus_iwt`, job `6b0c0bef54072e8b71703d2d`, committed in `bd3fa6f0`; D-273) | `tools/gallery.py --backend cuda`, as job mode `gallery` with `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1`; then copy the uploaded folder into `docs/figures/` | GPU | 625 s for the 26 scenes on an L4 (`gallery.json`; 639 s in D-262, 498 s in D-253), about 45 min for the job with its builds |
 | The same on a CPU, full size | would overwrite the committed gallery: pass `--out` | `tools/gallery.py --backend host [--only a,b] --out <dir>` | CPU; Popoto and flank scenes need `GPUSONAR_BELLHOP` | seconds to 14 min a scene on four cores (older run, `SCENARIOS.md`) |
 | Thinned gallery for a quick look | no (`build/gallery_quick/`) | `tools/gallery.py --quick` | CPU | not recorded; `tests/python/test_realistic_scenes.py` runs the same thinned scenes |
 | Geometry diagrams `docs/scenarios/<name>.png` | yes | `tools/scenario_diagrams.py [--only a,b]` | CPU; Bellhop scenes need the oracle | not recorded |
 | Architecture diagrams `docs/architecture/*.png` | yes | `tools/architecture_diagrams.py` | CPU | not recorded |
 | Build diagrams `docs/design/build_*.png` | yes | `tools/build_diagrams.py` | CPU | not recorded |
-| `docs/DESIGN.md`, `docs/design/derived.json`, design figures | yes | `tools/design_report.py` (`--check` fails if a requirement is not met) | CPU | not recorded |
-| `docs/design/popoto_12km.json` | yes (regenerated on an L4 under D-251, D-260; see 2.1; of the 1 s sweep: not regenerated with the 2 s baseline, D-262) | `tools/popoto_12km_study.py` with `GPUSONAR_BELLHOP` set (`--quick` for a short run) | CPU | long: the Bellhop cases take 220 to 770 s each to simulate (`simulate_seconds` in the file) |
+| `docs/DESIGN.md`, `docs/design/derived.json`, design figures | yes (regenerated in `bd3fa6f0`, D-273) | `tools/design_report.py` (`--check` fails if a requirement is not met) | CPU | not recorded |
+| `docs/design/popoto_12km.json` | yes (regenerated on an L4 under D-272 in job `6b0c0bef6c5d61fff18f23ba`, `bd3fa6f0`, D-273; uses the 1 s sweep override of `regen_stale.py`, matching D-260) | `tools/popoto_12km_study.py` with `GPUSONAR_BELLHOP` set (`--quick` for a short run) | CPU / GPU | long: the Bellhop cases take 220 to 770 s each on CPU (`simulate_seconds` in the file) |
 | `docs/design/popoto_range_study.json`, `.png` | yes | `tools/popoto_range_study.py` | CPU | not recorded |
-| `docs/design/popoto_trade_study.json`, `.md` (D-233) | yes | `tools/popoto_trade_study.py --grid`, then `--sensitivity`, `--coverage`, `--measure-rows`, `--crosscheck` (each merged into the JSON), then `--report` for the `.md`; the profile sites need `GPUSONAR_BELLHOP`; `OMP_NUM_THREADS=1` advised | CPU | not recorded; `--measure-rows` takes minutes (its docstring) |
-| `docs/tasks/doppler_bank_eval.json`, `doppler_bank_threshold.json` (D-232) | yes | `tools/doppler_bank_eval.py SCENE --background 4` per scene, the scenes gathered under `scenes` (the file's `tool` line; Bellhop for the eigenray scenes); `tools/doppler_bank_threshold.py [--reverb SCENE] --json FILE` | CPU | not recorded; the bank costs 22 to 51 times the chain a ping on the scenes (`docs/tasks/DOPPLER.md` table 9.5) |
-| `docs/tasks/doppler_d3_eval.json` (D-237) | yes | the commands in its `commands` block: `tools/doppler_bank_threshold.py --chain cfar ...`, `tools/doppler_bank_eval.py SCENE --combine cfar --background 4`, `tools/doppler_tone_eval.py` (`--alternate 10.5e+3` on `flank_patrol`; `popoto_12km_doppler`); Bellhop for the eigenray scenes | CPU | `flank_patrol_doppler_tone` did not finish in 4 h 40 min (its block `not_measured`); measured since in the `doppler` GPU job (D-241), its JSON in the approved dataset, not committed |
-| `docs/tasks/doppler_large_submerged_eval.json` (D-243) | yes | its commands: `tools/doppler_bank_eval.py popoto_12km_large_submerged` and `tools/doppler_tone_eval.py` with `--max-rate 8 --truth-at reflection --gate-range-m 100` (`docs/tasks/DOPPLER.md` LS.5); Bellhop | CPU | the sweep scene 6 pings in 27 min to simulate, the tone scene 58 min a ping (LS.1) |
+| `docs/design/popoto_trade_study.json`, `.md` (D-233) | yes (`grid`, `sensitivity`, `coverage`, `transmit` and `.md` refreshed across all bottom-bearing sites under D-272 in `1c9399c0`, job `6b0c63cf6c5d61fff18f9556`, D-273) | `tools/popoto_trade_study.py --grid`, then `--sensitivity`, `--coverage`, `--transmit` (each merged into the JSON), then `--report` for the `.md` (`--measure-rows` and `--crosscheck` are pre-D-256 1 s LFM); the profile sites need `GPUSONAR_BELLHOP`; `OMP_NUM_THREADS=1` advised | CPU / GPU | ~34 min parallelised across 8 workers on L4 (`6b0c63cf6c5d61fff18f9556`) |
+| `docs/tasks/doppler_bank_eval.json`, `doppler_bank_threshold.json` (D-232) | yes (`doppler_bank_eval.json` refreshed under D-272 in job `6b0c0bef6c5d61fff18f23ba`, D-273) | `tools/doppler_bank_eval.py SCENE --background 4` per scene, the scenes gathered under `scenes` (the file's `tool` line; Bellhop for the eigenray scenes); `tools/doppler_bank_threshold.py [--reverb SCENE] --json FILE` | CPU / GPU | not recorded; the bank costs 22 to 51 times the chain a ping on the scenes (`docs/tasks/DOPPLER.md` table 9.5) |
+| `docs/tasks/doppler_d3_eval.json` (D-237) | yes (refreshed under D-272 in job `6b0c0bef6c5d61fff18f23ba`, D-273) | the commands in its `commands` block: `tools/doppler_bank_threshold.py --chain cfar ...`, `tools/doppler_bank_eval.py SCENE --combine cfar --background 4`, `tools/doppler_tone_eval.py` (`--alternate 10.5e+3` on `flank_patrol`; `popoto_12km_doppler`); Bellhop for the eigenray scenes | CPU / GPU | `flank_patrol_doppler_tone` did not finish in 4 h 40 min on CPU (its block `not_measured`); measured since in the `doppler` GPU job (D-241), its JSON in the approved dataset, not committed |
+| `docs/tasks/doppler_large_submerged_eval.json` (D-243) | yes (refreshed under D-272 in job `6b0c0bef6c5d61fff18f23ba`, D-273) | its commands: `tools/doppler_bank_eval.py popoto_12km_large_submerged` and `tools/doppler_tone_eval.py` with `--max-rate 8 --truth-at reflection --gate-range-m 100` (`docs/tasks/DOPPLER.md` LS.5); Bellhop | CPU / GPU | the sweep scene 6 pings in 27 min on CPU, the tone scene 58 min a ping (LS.1) |
 | Chain views `docs/figures/scenes/chain/` (D-253) | 2 scenes only (section 1.11) | `tools/scenario_view.py NAME --chain --3d --three cdn --out DIR` (`--chain-engine both`, `--chain-full`) | CPU for the quick forms; full runs a GPU-job item | not stated per page |
 | Scene pages `docs/figures/scenes/` (D-248) | 13 scenarios only (section 1.11); the rest no | `tools/scenario_view.py NAME --out DIR --3d [--three cdn] [--audio side]`; `--all` for every scenario and the index | CPU (Bellhop, Bellhop3D for their tiers); the four tone-and-sweep scenes need CUDA synthesis | 3.0 h for every 2-D page on this CPU; 3-D pages from cached traces 3.0 min; the sound 1 h 49 min |
 | `docs/tasks/hfm_doppler_eval.json` (D-247) | yes | `tools/hfm_doppler_eval.py --pulses 1 2 4 8 --pings 3 --ts-offset-db 20` (and the bank's `--pulses 2 4 --waveforms lfm --pings 1 --ts-offset-db 20 --bank --engines cpp --bank-engines cpp`; the file's commands) | CPU | not recorded here (a plain ping 0.9 to 1.2 s, the 1 s bank 42.5 s, `docs/tasks/DOPPLER.md` HFM.4) |
 | Transmit options by sea state and section 0a of `docs/design/popoto_trade_study.md` (D-247) | yes (in the study's `.json` and `.md`) | `tools/popoto_trade_study.py --transmit`, then `--report` (old sections byte-identical; `test_popoto_trade_study.py` compares the committed `.md` with a regeneration) | CPU | not recorded |
-| `docs/tasks/doppler_deep12_eval.json` (D-260) | yes; **stale**: lacks the 2 s baseline's own three cases and the shelf case of D-262 (`sonar-n8ho`) | the `doppler` job's `deep12` sub-run (`GPUSONAR_DOPPLER_RUNS=deep12`, cases by `GPUSONAR_DOPPLER_DEEP12_CASES`), its case JSONs gathered into one folder, then `tools/deep12_eval.py DIR --json docs/tasks/doppler_deep12_eval.json --source SOURCE` (`--predict-cases` writes predictions before a run: `docs/tasks/deep12_round3_predictions.json`) | GPU (a 4 s hyperbolic case's 6 pings in 27 s on an L4; 567 s a ping on this CPU) | the case's limit 45 min |
-| The stale parts of the Doppler task JSONs and `docs/design/popoto_12km.json` (D-260) | yes (regenerated) | the `doppler` job's `regen` sub-run (`tools/regen_stale.py`; `--list` names the parts, their commands and what is kept) | GPU | a part's limit 60 min |
+| `docs/tasks/doppler_deep12_eval.json` (D-260) | yes; **stale**: lacks the 2 s baseline's own three cases and the shelf case of D-262 (`sonar-n8ho`; free-field deep-site cases have no bottom bounce so D-272 leaves them unchanged) | the `doppler` job's `deep12` sub-run (`GPUSONAR_DOPPLER_RUNS=deep12`, cases by `GPUSONAR_DOPPLER_DEEP12_CASES`), its case JSONs gathered into one folder, then `tools/deep12_eval.py DIR --json docs/tasks/doppler_deep12_eval.json --source SOURCE` (`--predict-cases` writes predictions before a run: `docs/tasks/deep12_round3_predictions.json`) | GPU (a 4 s hyperbolic case's 6 pings in 27 s on an L4; 567 s a ping on this CPU) | the case's limit 45 min |
+| The stale parts of the Doppler task JSONs and `docs/design/popoto_12km.json` (D-260, D-273) | yes (regenerated on L4 under D-251 in D-260, and again under D-272 in D-273 job `6b0c0bef6c5d61fff18f23ba`) | the `doppler` job's `regen` sub-run (`tools/regen_stale.py`; `--list` names the parts, their commands and what is kept) | GPU | a part's limit 60 min |
 | The `doppler` job's outputs: `doppler_tone_eval.json`, `doppler_bank_at_default.json`, `timing_*.json`, `ls12_*.json` (D-241, D-243; since D-246 `ls12_tone_train_lobe_off.json` too; since D-258 the range-rate passes `doppler_tone_eval_rate.json`, `ls12_tone_train_rate.json`, `ls12_tone_alternate12_rate.json`), `hfm12_*.json` (D-247), `deep12_<case>.json` (D-260) | no; the approved dataset's folders `doppler_tone`, `doppler_fa`, `doppler_timing`, `doppler_ls12` (where the `hfm12` run's files went is not recorded in the documents); the numbers in `DECISIONS.md` D-241 to D-243, D-246, D-247 and `RESULTS.md` | job mode `doppler` with `GPUSONAR_ORACLES=1` (`GPUSONAR_DOPPLER_RUNS`, `bash tools/doppler_gpu_runs.sh --help`) | GPU | sub-run limits 80, 30, 40 and 80 min; the bank's false-alarm rows stopped at their one-hour limit (D-241) |
 | Ten-seed evaluation: `classify_rules_eval.json`, `.md`, `captures/` | only the JSON of some runs, as `docs/benchmarks/classify_rules_eval_<commit>.json`; captures stay in the dataset | job mode `clseval` with `GPUSONAR_ORACLES=1`, `GPUSONAR_CLSEVAL_ARGS="--seeds 10 --commit <hash>"` | GPU | about 50 min for 12 scenes x 10 seeds on an L4 |
 | False-alarm count `at_default.json` | no; the table is in `RESULTS.md` | job mode `falsealarm` (`GPUSONAR_FA_ARGS`, e.g. `--maps long_range --pings 100000`) | GPU | long: the three-row static map timed out at about 43 000 pings |
