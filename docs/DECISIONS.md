@@ -6038,3 +6038,114 @@ committed). "Dishonest": the truth lies more than 2 sigma from the stated depth.
   sweep kept, the two new scenes' rows added).
 - At this tree: 102 scenario files; 179 Python test files (2147 `def test_` functions); GoogleTest
   220 cases by the sources' count (219 `TEST` and 1 `TEST_P`).
+
+### D-268 Stacked-row shallow-water depth honesty (`sonar-4e2h`) and multipath echo-timing repairs (`sonar-1l0m`) on branch `claude/post-d267-audit-fixes` (commit `c0ae437c`)
+
+2026-11-28. Ours (post-D-267 audit and repair requested by the owner on branch
+`claude/post-d267-audit-fixes`, leaving `claude/gpu-sonar-suite-u289p5` at `d120c44d`; both engines
+equal; CPU verified; L4 GPU suite and 2 s depth-range grid not yet rerun on this branch).
+
+- **What remains genuine physics or uncertain, first.** At 12 km with an unmeasured sound-speed
+  profile (`gradient_sigma` 0.05 /s), refraction uncertainty stays ~2400 m, and the 1.5 m vertical
+  aperture still cannot separate a 30 to 150 m target from a surface ship at 12 km without known
+  water and a deep `own_depth` (or multipath timing). Moving these fixes onto the main branch
+  changes default shallow-water depth outputs (`sonar-4e2h`), which improved every audited shallow
+  case below and awaits a 3-shard L4 run before merging.
+- **Root cause of D-266 F1 (`sonar-4e2h`): a window-truncation bug, not pure physics.** In 100 m
+  sand water (`max_order` 14), reverberant multipath bounces stretch a detection cluster's `extent`
+  to 108 to 118 m, pulling `centroid_range` 27 to 37 m behind `first_range`. `elevation.cpp` and
+  `elevation.py` capped `lead = min(max(2 * half, extent), 8 * half)` at 24 m, chopping off the
+  direct arrival before the stacked rows ever formed a covariance and forcing them to read late
+  boundary bounces. Raising the cap to `max(8 * half, 160.0)` restores the direct arrival; in
+  addition, `multipath_depth_limit` (`elevation_multipath.cpp`) now retains a one-sidelobe shoulder
+  candidate when coherent boundary interference shifts `best` and widens the second-sidelobe
+  interference band, and `LiveChain` (`chain.cpp`, `live.py`) falls back to the uniform `[0, H]`
+  water-column RMS (`H / sqrt(12)`) when `!lim.explained` instead of adding `0`.
+- **Measured before -> after on F1 (100 m sand water, own depth 30 m, 1 s sweep, both engines equal):**
+  - Ship `z = 4 m`, `1.7 km`: `93.7 to 95.7 +- 27.4 m` (dishonest, called `"submerged"` 4/4) ->
+    `0.62 to 0.77 +- 39.5 m` (`honest = True`, 0 wrong `"submerged"` calls; 2 s HFM: `99.8 +- 30.4`
+    -> `0.8 +- 39.5 m`).
+  - Target `z = 60 m`, `1.0 km`: `68.6 to 69.5 +- 3.5 m` (dishonest) -> `62.8 to 63.5 +- 4.2 m`
+    (`honest = True`, `"submerged"`).
+  - Target `z = 60 m`, `1.7 km`: `19.4 to 29.2 +- 11.7 m` (dishonest, `mp = null`) ->
+    `74.0 +- 9.8 m / 78.9 +- 9.5 m` (`honest = True`, `"submerged"`).
+  - Target `z = 60 m`, `2.0 km`: `5.9 to 7.1 +- 12.3 m` (dishonest, called `"surface"`) ->
+    `56.4 to 57.0 +- 10.4 m` (`honest = True`, `"submerged"`).
+  - Deep water `own_depth = 30 m`, `z = 30 m`, `1.7 km`: `3.4 +- 10.2 m` (dishonest, `"surface"`
+    4/4) -> `3.4 +- 25.1 m` (`honest = True`, undecided).
+- **Root causes of D-266 F2 and F3 (`sonar-1l0m`).** `multipath_window` (`multipath_depth.cpp`,
+  `multipath_depth.py`) summed the three rows steered at `0 deg` elevation, placing echoes above
+  `5.74 deg` (`300 m` at `3 km`) into an inverted-phase vertical sidelobe (92.4 % power loss and a
+  180 deg carrier flip, causing the 2 m fringe slip: `297.9 +- 0.3 m` -> `300.01 m` once rows are
+  steered per arrival slowness `s_src`); `multipath_depth_grid` now checks bottom-bounce
+  resolvability and window span when `water_depth > 0`, probes sub-floor surface consistency
+  (`reason = "below_search_floor"` instead of clamping a 4 m ship to `8.0 +- 0.3 m`), and skips
+  accumulating rejected envelopes into track buffers.
+- All five strict `xfail` markers in `tests/python/test_depth_range_sweep.py` removed (`16/16`
+  passed; `test_multipath_sigma.py` `7/7` passed; `test_elevation` `16/16` passed).
+
+### D-269 Short-range mode (`D-265`) classification, sparse-ping survival, overlap gating, Coverage refresh, WAV sampled sidecars, and A2 streaming guards on branch `claude/post-d267-audit-fixes` (commit `40b88ebd`)
+
+2026-11-28. Ours (owner choice A2 on streaming: keep the GSFB wire header unchanged, add fail-fast
+emulator guards, and fix simulator/mux/coverage/WAV/detector bugs; both engines equal).
+
+- **Worse, unsimulated or deferred, first.** Cross-ping reverberation from a short ping beyond 3 km
+  arriving in the next long ping's window is still not simulated. Because GSFB's wire header was
+  kept unchanged (policy A2), `PingAssembler`, `PingDecimator` and Sensor Bridge still require a
+  uniform receive window and template per stream; `FlankBoardEmulator` and `BoardStreamEmulator` now
+  raise `ValueError` immediately on mixed records or non-uniform `time_ns` instead of silently
+  shifting short-ping echoes by +1,310 m. Full UDP/HSB streaming of `short_range` waits on owner
+  question 13 (a per-ping template id in GSFB).
+- **Observable-window tracking & classification (`M-2`, `sonar-qsna`).** At D-265, out-of-window
+  pings appended miss rows to every track, capping `seen = hits / len(history) <= 0.56 < 0.70` and
+  forcing **all three targets in `popoto_short_range_mode` (12 km ship, 800 m object, crossing
+  mover) to `"uncertain"`** while disabling `group_echoes` outside `[1.5, 3.0] km`. Both engines now
+  pass `[r_min_obs, r_max_obs]` (`[max(r0, c * blank_until / 2), r1]`) to `Tracker::update`: a track
+  predicted outside the ping's window neither counts a miss nor appends an unobserved history slot
+  (`observable_pings`). Measured on `popoto_short_range_mode`: 12 km ship `"mover"` (`seen = 1.0`),
+  800 m object `"static"` (`seen = 1.0`), crossing target `"mover"`; with `every: 3` (93 % of the
+  long-range update rate instead of 82 %), the 800 m object is kept and classified `"static"`.
+- **Alternating-pulse range-Doppler gate (`M-3`).** `Tracker::update` now receives `range_doppler_dt`
+  (`f_stop T / B` for HFM, `f_c T / B` for LFM), inflating radial innovation variance when a track
+  transitions between pulse durations and removing `(k_i - mean(k)) v_r` from `classify_tracks`'s
+  steady-line residual; an `8 m/s` radial mover in `[1.5, 3.0] km` (`42 m` step) stays one `"mover"`
+  track across 10 alternating pings in both engines.
+- **Additional fixes (`M-4`, `M-10.1`, `M-10.2`, `M-11`).** `short_range_config` strips derived
+  `source_level_db_rms` when `source_energy_db` is set; `sim/sources.py` keys cached `_sonar` by
+  `id(sonar)` and `sim/simulator.py` steps `sub_sequence` per ping kind; `Coverage::update` refreshes
+  when `(pulse, range_first, range_last)` changes; `WavSource` supports `type: sampled` sidecars; and
+  `LiveChain` hashes `(replica_sample_rate, replica)` into `plan_pulse_` for `Arbitrary` waveforms.
+  Tests: `test_short_range_mode.py` (`29/29`), `test_range_edge.py` (`25/25`), `test_sources.py` +
+  `test_flank_stream.py` (`25/25`), `test_classify.py` (`39/39`).
+
+### D-270 Two-row stacked parity (`sonar-hygi`), multi-row tone notch (`M-8`), C++/CUDA/pybind safety hardening (`M-5..M-7`), and read-only reflection-phase study (`M-1`) on branch `claude/post-d267-audit-fixes` (commit `c86c0d0e`)
+
+2026-11-28. Ours (post-D-267 audit Package 3; both engines equal).
+
+- **Deferred to owner + L4 run, first.** Audit finding `M-1` (`rayleigh_reflection`,
+  `elastic_reflection` and D-36's `bellhop.py` `-1j` conjugation apply the `exp(-i omega t)`
+  sub-critical reflection phase `-Phi` inside an `exp(+i omega t)` synthesiser instead of `+Phi`, up
+  to 22 dB coherent TL error at sub-critical nulls) moves default coherent field and gallery numbers;
+  it is NOT changed in core here. Instead, `tools/reflection_phase_study.py` and
+  `tests/python/test_reflection_phase_study.py` quantify the exact sub-critical `+-Phi` interference
+  shift read-only so an L4 gallery comparison can be brought to the owner first. Similarly, causal
+  sweep-bank alignment (`M-8a`) and tone-only `!steady` ordering (`M-9`) remain documented in the
+  audit report pending device evaluation.
+- **Two-row parity (`sonar-hygi`, `R-1`) and multi-row `tone_lobe_notch` (`M-8b`).** Both bugs came
+  from taking `pos[n - 1] - pos[0]` across a `2 x 32` stacked array (Row 0 element 0 to Row 1
+  element 31, tilting `across` out of the horizontal plane). `chain.cpp`, `doppler.cpp`
+  (`plan_doppler` and `plan_tone`) and `live.py` now use the principal horizontal axis
+  (`array_axes` / `fls.array_frame`) and column-projected horizontal pitch: C++ and Python match on
+  `popoto_face_2row_shallow` with `elevation` off, and `plan_tone` recovers `pitch = 0.15 m` and its
+  grating lobes on `2 x 32` and `3 x 32` arrays.
+- **C++, CUDA and pybind11 safety hardening (`M-5`, `M-6`, `M-7`).** `record.cpp` guards `t == 0.0`
+  in `world_position` and `world_direction` so `NaN` own-ship velocity or angular rates (`unknown_ownship`
+  records) do not poison `t == 0` hydrophone positions via `NaN * 0.0`; `backproject_kernel.hpp` and
+  `backproject.cpp` guard `r_elem == 0` (`element_delay`), non-finite `pos` before `int64_t` cast,
+  `culling_enabled` on `Backend::Cuda` and `BpSession`, `traj_allowance` + `kFovRoundingMargin` in
+  `CullKernel`, and `dt > 0` in `append_trajectory`; `dsp_cuda.cu` bounds `g_plans` with a 12-slot
+  LRU cache, enforces `cudaSetDevice` on lookup/eviction/entry, checks 32-bit `int` limits, and
+  synchronises `cufftExecC2C` before releasing `g_plan_mutex`; `bind_sim.cpp`, `bind_tonal.cpp` and
+  `bind_live.cpp` check `py::array::ensure` and input shapes (`PingDecimator.feed`,
+  `tonal_harmonic_set`, `live_cluster`).
+

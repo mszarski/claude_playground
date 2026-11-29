@@ -208,3 +208,39 @@ classes. It needs nothing new from the record or the chain's sizes.
 The scenes are free field and run on a CPU. On the device, the same scenes with Bellhop water and reverberation are what
 would show item 1 and the near-range reverberation: `GPUSONAR_JOB=doppler` has no sub-run for it, so it is a follow-up.
 The full GPU suite runs the new test file like any other.
+
+## 7. Addendum (D-269, branch `claude/post-d267-audit-fixes`, commit `40b88ebd`): classification, sparse short pings, fast overlap movers, and streaming guards
+
+Post-D-267 audit and repair on branch `claude/post-d267-audit-fixes` (both engines equal; `tests/python/test_short_range_mode.py`
+29 of 29 passed):
+
+- **Hidden classification regression fixed (`M-2`).** At D-265, out-of-window pings appended missed-ping entries to
+  every track's history, capping `seen = hits / len(history) <= 0.56 < min_seen (0.70)` and forcing **all three targets
+  in `popoto_short_range_mode` (the 12 km ship, the 800 m near object, and the crossing mover) to `"uncertain"`** while
+  disabling `group_echoes` outside `[1.5, 3.0] km`. Both engines now pass each ping's observable range `[r_min_obs,
+  r_max_obs]` (`[max(r0, c * blank_until / 2), r1]`) to `Tracker::update`: tracks predicted outside the ping's window
+  are predicted forward without counting a miss or recording an unobserved history slot (`observable_pings`).
+  **Measured after fix:** on `popoto_short_range_mode`, both engines classify the 12 km ship as `"mover"` (`seen = 1.0`),
+  the 800 m object as `"static"` (`seen = 1.0`), and the 1.3 -> 1.75 km crossing target as `"mover"`.
+- **Sparse short pings (`every >= 2`, `sonar-qsna`) now work.** Because long pings no longer count as misses for a track
+  inside 1.5 km, `every: 3` (one short ping every three long pings, keeping **93 %** of the baseline long-range update
+  rate instead of 82 %) retains and classifies the 800 m object as `"static"` across 12 pings in both engines.
+- **Fast movers in the `[1.5, 3.0] km` overlap (`M-3`).** Once a track's covariance converges inside `[1.5, 3.0] km`,
+  its `4 sigma` gate narrows to ~11 to 14 m (`range_sigma = 3.0 m`), whereas alternating 2.0 s and 0.25 s sweeps jump by
+  `5.25 |r_dot|` (`42 m` at `8 m/s`), which previously split the track and tripped `max_fit_rms`. Both engines now carry
+  each ping's `range_doppler_dt` (`f_stop T / B` for HFM, `f_c T / B` for LFM) into `Tracker::update`, inflating radial
+  innovation variance on pulse-kind transitions by `(Delta_k_rd * v_gate)^2` and subtracting `(k_i - mean(k)) v_r` in
+  `classify_tracks`'s steady-line residual. An `8 m/s` radial mover in `[1.5, 3.0] km` stays a single confirmed
+  `"mover"` track across 10 alternating pings in both engines.
+- **Simulator, coverage, WAV, replica-hash, and streaming guards (`M-4` policy A2, `M-10`, `M-11`).**
+  `short_range_config` now strips `source_level_db_rms` when `source_energy_db` is set (preserving constant source
+  level rather than crashing in `SonarModel.from_config`); `sim/sources.py` keys cached `_sonar` by `(id(sonar), ...)`
+  and `sim/simulator.py` advances `sub_sequence` per ping kind; `Coverage::update` keys its cache on `(pulse,
+  range_first, range_last)` so short pings no longer poison 12 km coverage or vice versa; `WavSource` accepts
+  `type: sampled` sidecars; `LiveChain` hashes `(replica_sample_rate, replica)` into `plan_pulse_`; and keeping the
+  frozen GSFB wire header unchanged (owner choice A2), `FlankBoardEmulator` and `BoardStreamEmulator` now fail fast with
+  `ValueError` on mixed-window/mixed-waveform records or non-uniform `time_ns` spacing instead of silently shifting
+  short-ping echoes by +1.31 km. Full UDP/Sensor Bridge streaming of `short_range` waits on a per-ping template/mode id
+  in GSFB (owner question 13). **Still unsimulated:** cross-ping reverberation from beyond 3 km arriving in the next
+  long window (item 1).
+

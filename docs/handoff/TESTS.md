@@ -34,7 +34,11 @@ with grep; the module was not built for this sweep; the other files' per-file co
 recounted); and to D-267 (the merge `cd620b4` of the tenth batch) the same day: the counts in section 1, the
 `depthrange` job mode, the three new test files (`test_depth_range_sweep.py` with its five strict expected failures,
 `test_range_edge.py`, `test_short_range_mode.py`) in section 2, D-264 to D-266 in section 3, the gaps in section 5
-(counted with grep; the module was not built for this sweep; the other files' per-file counts were not recounted).
+(counted with grep; the module was not built for this sweep; the other files' per-file counts were not recounted);
+and on branch `claude/post-d267-audit-fixes` to D-270: all five strict expected failures in `test_depth_range_sweep.py`
+removed (`16/16` passed after D-268), new regression cases in `test_short_range_mode.py` (`29/29`), `test_range_edge.py`
+(`25/25`), `test_sources.py`, `test_live_cpp.py`, `test_doppler.cpp` and `test_hardcoded.cpp` (223 GoogleTest cases),
+and the new read-only `test_reflection_phase_study.py` (`3/3`).
 Companions: [SOFTWARE.md](SOFTWARE.md) (architecture and settings),
 [README.md](README.md) (the set).
 
@@ -42,8 +46,8 @@ Companions: [SOFTWARE.md](SOFTWARE.md) (architecture and settings),
 "class" column in section 2 is a judgement from what each test does. The log of the last full
 GPU run (three shards, jobs `6b0aaa8054072e8b716d27fd`, `6b0aaa8054072e8b716d27ff`,
 `6b0aaa816c5d61fff18c3ede`, D-267) was not read for this file, nor any earlier one: its 126 skips are two more than
-D-263's 124, not itemised in D-267; its 9 expected failures are D-263's 4 and the five strict ones of
-`test_depth_range_sweep.py` (D-266, D-267); D-263's 124 skips are D-261's
+D-263's 124, not itemised in D-267; its 9 expected failures were D-263's 4 and the five strict ones of
+`test_depth_range_sweep.py` (D-266, D-267; those five strict xfails are removed on `claude/post-d267-audit-fixes`, D-268); D-263's 124 skips are D-261's
 count; D-261's 124 were two more than D-254's 122, not itemised in D-261 (section 1); D-254's 122 were one more than D-250's 121, not itemised in
 D-254. D-250's 121 were
 D-225's 102 (derived in section 1 from the 93 of D-181's job and the decisions since, not read from a

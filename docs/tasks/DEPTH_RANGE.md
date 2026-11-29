@@ -315,3 +315,43 @@ Files: `tools/depth_range_sweep.py` (new), `tests/python/test_depth_range_sweep.
 strict), `tools/gpu_job.sh` (the `depthrange` mode), this document and `docs/tasks/depth_range_sweep.json` (the CPU
 sweeps pooled; the commands inside). CPU times: a 1 s linear-sweep case of 2 pings, both engines, 10 to 40 s; a 2 s
 hyperbolic one 2 to 8 min.
+
+## DR.8 Addendum (D-268, branch `claude/post-d267-audit-fixes`, commit `c0ae437c`): F1, F2 and F3 root-caused and fixed
+
+Post-D-267 audit and repair on branch `claude/post-d267-audit-fixes` (both engines equal; CPU verified; L4 GPU grid
+not yet rerun on this branch):
+
+- **Why F1 happened in 100 m of water (software bug, not pure physics).** In 100 m sand water (`max_order` 14), late
+  boundary bounces stretch the detection cluster's `extent` to 108 to 118 m, pulling `centroid_range` 27 to 37 m behind
+  the target's direct arrival (`first_range`). `elevation.cpp` and `elevation.py` capped `lead` at `8 * half` (24 m),
+  truncating the front of the elevation search window *after* `first_range` so the stacked rows never saw the direct
+  echo and read late seabed/surface bounces instead. In addition, `multipath_depth_limit` omitted the one-sidelobe
+  shoulder candidate when `best` was trapped by coherent interference and underestimated interference spread inside the
+  second vertical sidelobe, and `LiveChain` added `0` when `!lim.explained` instead of falling back to the uniform
+  `[0, H]` water-column standard deviation (`H / sqrt(12)`).
+- **Measured before -> after on F1 (`100 m` sand water, `own_depth = 30 m`, 1 s sweep, both engines equal, ours):**
+  - Ship `z = 4 m` at `1.7 km`: **93.7 to 95.7 +- 27.4 m** (dishonest, called `"submerged"` on 4 of 4 pings) ->
+    **0.62 to 0.77 +- 39.5 m** (`honest = True`, right at the surface, **0 wrong `"submerged"` calls**; with the 2 s
+    hyperbolic sweep: **99.8 +- 30.4 m** -> **0.8 +- 39.5 m**, honest).
+  - Target `z = 60 m` at `1.0 km`: **68.6 to 69.5 +- 3.5 m** (dishonest) -> **62.8 to 63.5 +- 4.2 m** (`honest = True`,
+    rightly `"submerged"`).
+  - Target `z = 60 m` at `1.7 km`: **19.4 to 29.2 +- 11.7 m** (dishonest, `mp = null`) -> **74.0 +- 9.8 m / 78.9 +- 9.5 m**
+    (`honest = True`, rightly `"submerged"`).
+  - Target `z = 60 m` at `2.0 km`: **5.9 to 7.1 +- 12.3 m** (dishonest, called `"surface"`) -> **56.4 to 57.0 +- 10.4 m**
+    (`honest = True`, rightly `"submerged"`).
+  - Deep water `own_depth = 30 m`, `z = 30 m` at `1.7 km`: **3.4 +- 10.2 m** (dishonest, called `"surface"` 4 of 4) ->
+    **3.4 +- 25.1 m** (`honest = True`, undecided rather than falsely `"surface"`).
+- **Why F2 and F3 happened in the multipath-timing stage (`sonar-1l0m`).** (i) `multipath_window` coherently summed the
+  three rows steered at `0 deg` elevation (`theta_el = 0`), placing echoes above `5.74 deg` (`300 m` at `3 km`) inside
+  an inverted-phase vertical sidelobe (92.4 % power loss and a 180 deg carrier phase flip, causing the 2 m fringe slip:
+  `297.9 +- 0.3 m` -> **300.01 m** once each arrival steers the rows by its own vertical slowness `s_src`). (ii)
+  `multipath_depth_grid` gated `z_lo` and the correlation window solely by `tau_surface`, excluding `[0, 37.5 m)` in
+  100 m water and truncating the `8.96 ms` bottom bounce (ship at `2 km`: `67.0 +- 1.5 m` -> withheld / surface-consistent
+  when bottom timing is accounted for). (iii) A sub-floor surface probe now withholds `below_search_floor` targets (`4 m`
+  ship at `3 km` in deep water: `8.0 +- 0.3 m` -> `valid = false, reason = "below_search_floor"`). (iv) Unaccepted
+  per-ping envelopes are no longer accumulated into track correlation buffers.
+- **All five strict `xfail` markers in `tests/python/test_depth_range_sweep.py` are removed** (16 of 16 tests pass on
+  both engines). **What remains genuine physics (unchanged):** at 12 km with unknown sound-speed gradient (`0.05 / s`),
+  refraction uncertainty is still ~2400 m, and the 1.5 m vertical aperture still requires known SSP + deep `own_depth`
+  (or multipath timing) to separate submerged targets from surface ships at 12 km.
+

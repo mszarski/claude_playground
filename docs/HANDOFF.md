@@ -11,15 +11,22 @@ sixth batch) the same day, the same way, with three.js in section 2; then to D-2
 seventh batch and the regenerated gallery `082dd21`) the same day, the same way; then to D-261 (the merge `08ddfab` of
 the eighth batch) on 2026-11-28, the same way, with the `doppler` job's new sub-runs in section 4; then to D-263 (the
 merge `e16e214` of the ninth batch and the regenerated gallery `4720050`) the same day, the same way; then to D-267
-(the merge `cd620b4` of the tenth batch) the same day, the same way, with the `depthrange` job mode in section 4.
-**Read first: the deployed stacked-row depth estimate states wrong depths confidently in shallow water (D-266 F1):
-a ship 4 m deep at 1.7 km in 100 m of water reads 95.7 +- 27.4 m and is called submerged on 4 of 4 pings; the
-depth is dishonest on 22 of 28 depths at 1 to 2 km there; not fixed (issue `sonar-4e2h`; the fix moves a default
-and waits on the owner); held by five strict expected-failure tests. And as deployed, depth cannot tell a submerged
-target from a ship at 12 km** (the sound-speed gradient prior: 2400 m of sigma there; the rows' 1.5 m aperture).
-Shown to work: about 1 km with the short pulse in the elevation scenes' geometry, and with the water known from a
-deep own depth out to the ranges of `docs/tasks/DEPTH_RANGE.md` DR.5; a case for three rows from depth at 12 km is
-not shown (section 10; `docs/STATUS.md` open items 101 to 107). **Then: since D-262 the 12 km long-range baseline in
+(the merge `cd620b4` of the tenth batch) the same day, the same way, with the `depthrange` job mode in section 4; and
+then on branch `claude/post-d267-audit-fixes` to D-270 (leaving `claude/gpu-sonar-suite-u289p5` at `d120c44d` pending a
+3-shard L4 run).
+**Read first (`claude/post-d267-audit-fixes`, D-268 to D-270, CPU verified): D-266's shallow-water dishonesty F1
+(`sonar-4e2h`: 24 m `lead` truncation in `elevation.cpp` / `elevation.py` + shoulder/unexplained sigma) and multipath
+timing bugs F2/F3 (`sonar-1l0m`: unsteered 3-row sum, surface-only floor/window, sub-floor clamping) are fixed in D-268
+(`c0ae437c`: 100 m sand 4 m ship at 1.7 km `95.7 +- 27.4 m` `"submerged"` -> `0.62 to 0.77 +- 39.5 m` honest; 60 m at
+1.0 / 1.7 / 2.0 km all honest and `"submerged"`; all 5 `test_depth_range_sweep.py` xfails removed); `short_range`
+observable-window classification (`12 km` ship `"mover"`, `800 m` `"static"`, `every: 3` at 93 % long rate), 42 m
+overlap gating, `Coverage` refresh, `WavSource` sampled sidecars and A2 emulator guards are in D-269 (`40b88ebd`); and
+2-row `sonar-hygi` parity, multi-row `tone_lobe_notch`, C++/CUDA/pybind safety hardening and the read-only `M-1`
+reflection-phase study (`tools/reflection_phase_study.py`) are in D-270. What remains genuine physics: as deployed,
+depth still cannot tell a submerged target from a ship at 12 km** (the sound-speed gradient prior: 2400 m of sigma
+there; the rows' 1.5 m aperture), cross-ping reverberation in `short_range` is still unsimulated, and `M-1`
+reflection-phase conjugation awaits an L4 gallery comparison for the owner (section 10; `docs/STATUS.md`). **Then:
+since D-262 the 12 km long-range baseline in
 the tree is a 2 s hyperbolic sweep at 197 dB with the plain filter (the owner's decision, D-256). What got worse
 with it: nothing is seen inside 1.5 km; the elevation scenes keep the 1 s sweep; two face self-checks fail (one
 passes with the opt-in range correction of D-264); a mover's range reads 6 m per m/s

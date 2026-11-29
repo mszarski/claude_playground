@@ -2,39 +2,47 @@
 
 What exists, how each part was checked, and what is open or known to be wrong. Numbers and
 the commands that produce them are in `RESULTS.md`; reasons for choices in `DECISIONS.md`
-(now to D-267); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 33); keys in
+(now to D-270 on branch `claude/post-d267-audit-fixes`; `claude/gpu-sonar-suite-u289p5` stays untouched at `d120c44d` / D-267); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 33); keys in
 `CONFIGURATION.md`.
 
-**Read first (D-264 to D-267, the tenth merge `cd620b4`): the deployed stacked-row depth states wrong depths
-confidently in shallow water, and as deployed it cannot tell a submerged target from a ship at 12 km** (D-266;
-`docs/tasks/DEPTH_RANGE.md`, `docs/tasks/depth_range_sweep.json`; ours: simulation through both chain engines, the
-1 s sweep on the grid and spot cases of the 2 s; no default moved). F1, in every stacked-row deployment file: in
-100 m of water with own depth 30 m the rows' depth is dishonest (the truth more than 2 sigma from the stated depth)
-on 22 of the 28 depths given at 1 to 2 km; **a ship 4 m deep at 1.7 km reads the sea bed, 95.7 +- 27.4 m, and is
-called submerged on 4 of 4 pings** (the 2 s sweep: 99.8 +- 30.4 m), and again at 8 km on 2 of 4; in deep water
-from own depth 30 m a 30 m target at 1.7 km reads 3.4 +- 10.2 m and is called surface on 4 of 4. Two seeds agree
-to 0.1 m: not noise. Cause: the direct echo leads its surface and bottom pairs by only 2.8 and 4.4 range cells at
-1.7 km, the rows read a mixture that matches no path, and the multipath term (D-133) adds nothing when no echo
-explains the reading. **Not fixed** (issue `sonar-4e2h`): the fix moves a default and waits on the owner (question
-70); held by five strict expected-failure tests (`tests/python/test_depth_range_sweep.py`; the suite's 9 xfailed).
-**As deployed, depth cannot tell a submerged target from a ship at 12 km**: the deployment files' sound-speed
-gradient prior (0.05 /s, unconfirmed) adds 48 m of sigma at 1.7 km and 2400 m at 12 km, so the rows tell nothing
-from the surface beyond about 2 km; and the rows' 1.5 m aperture separates the direct and surface paths in angle
-only for a target deeper than a tenth of the range (1200 m at 12 km). Where the rows' depth was shown to work:
-about 1 km, with the short pulse, in the geometry of the elevation scenes (`popoto_elevation_free`, `_rehearsal`;
-`popoto_elevation_short_range` within 2 m from the short pings, D-265); with the water known, from a deep own depth
-(225 m, deep water) the rows tell 30 m from the surface to 2 km, 60 m to 5 km, 150 m to 8 km, 300 m to 12 km. **A
-case for the three-row face from depth at 12 km is not shown.** The opt-in multipath timing stage (in no shipped
-build) would tell 30 to 300 m at 12 km from 225 m with 0.2 to 1.2 m of sigma if the water is known, and has its own
-defects (F2 to F4: a ship read 8.0 +- 0.3 m at 3 km, called submerged; `sonar-1l0m`). Also merged, opt-in, no
-default moved: a pulse-referenced leading-edge range (`cfar.range_edge_correction: pulse`, D-264; the offset
-depends on the echo's SNR, not on the pulse length, which corrects the account of D-262 and of the last version of
-this file; the face builds' "free" range self-check passes with it, -3.06 / -3.31 m -> within 0.06 m, and still
-fails by default; two tracks end 0.006 and 0.019 m further from the truth with it; question 69) and a short-range
-mode (D-265: a 0.25 s ping after each 2 s ping; it costs the long mode 18 % of its update rate; the short ping's
-echoes from beyond 3 km in the next long window are not simulated; questions 73 to 75). Found, not fixed: the
-engines disagree on `popoto_face_2row_shallow` without `elevation` (C++ 2 detections, Python 1; `sonar-hygi`).
-Nothing is on a side branch. Suite: 3567 passed, 126 skipped, 9 xfailed (D-267). Open items 101 to 107.
+**Read first (D-268 to D-270 on branch `claude/post-d267-audit-fixes`, CPU verified; L4 GPU suite and reflection-phase
+gallery comparison still to run before merging into `claude/gpu-sonar-suite-u289p5`):**
+- **What remains genuine physics or unsimulated, first:** at 12 km, **as deployed, depth still cannot tell a submerged
+  target from a ship** (the sound-speed gradient prior `0.05 / s` adds 48 m of sigma at 1.7 km and 2400 m at 12 km, and
+  the rows' 1.5 m vertical aperture separates direct and surface paths only for a target deeper than a tenth of the
+  range); in `short_range` mode, cross-ping reverberation from beyond 3 km arriving in the next long window is still not
+  simulated, and UDP/Sensor Bridge streaming of mixed windows waits on a GSFB template id (`FlankBoardEmulator` and
+  `BoardStreamEmulator` now raise `ValueError` immediately under owner policy A2 instead of shifting short-ping echoes
+  by +1.31 km); and audit finding `M-1` (`rayleigh_reflection`, `elastic_reflection` and D-36's `bellhop.py` `-1j`
+  conjugation use `-Phi` instead of `+Phi` in an `exp(+i omega t)` synthesiser, up to 22 dB coherent TL error at
+  sub-critical nulls) is measured read-only by `tools/reflection_phase_study.py` and held back until an L4 gallery
+  comparison is brought to the owner.
+- **What was fixed in D-268 (`c0ae437c`, `sonar-4e2h` and `sonar-1l0m`):** D-266's shallow-water dishonesty F1 was a
+  24 m `lead` truncation in `elevation.cpp` / `elevation.py` that chopped off the direct arrival whenever multipath
+  stretched cluster `extent` to 108 to 118 m, compounded by a missing shoulder candidate in `multipath_depth_limit` and
+  adding `0` when `!lim.explained`. In 100 m sand water (`own_depth` 30 m): the `4 m` ship at `1.7 km` moved from
+  **93.7 to 95.7 +- 27.4 m** (called `"submerged"` 4/4) to **0.62 to 0.77 +- 39.5 m** (`honest`, 0 wrong calls; 2 s HFM
+  `99.8 +- 30.4` -> `0.8 +- 39.5 m`); `60 m` at `1.0 km` `69.5 +- 3.5` -> `63.5 +- 4.2 m` (`honest`, `"submerged"`);
+  `60 m` at `1.7 km` `19.4 to 29.2 +- 11.7` -> `74.0 +- 9.8 / 78.9 +- 9.5 m` (`honest`, `"submerged"`); `60 m` at
+  `2.0 km` `7.1 +- 12.3` (`"surface"`) -> `57.0 +- 10.4 m` (`honest`, `"submerged"`). In `multipath_depth` (`sonar-1l0m`),
+  steering the three rows per arrival slowness (`297.9 +- 0.3` -> `300.01 m` at 3 km), bottom-aware grid/window bounds,
+  and a `below_search_floor` probe (`8.0 +- 0.3 m` -> withheld) cleared F2 and F3; all 5 strict `xfail`s in
+  `tests/python/test_depth_range_sweep.py` now pass (`16/16`).
+- **What was fixed in D-269 (`40b88ebd`) and D-270:** in `short_range` mode (`D-265`), passing `[r_min_obs, r_max_obs]`
+  and `range_doppler_dt` to `Tracker::update` fixed a missed bug (`M-2`) that had forced **all three targets in
+  `popoto_short_range_mode` (including the 12 km ship) to `"uncertain"`** (`seen <= 0.56 < 0.70`): both engines now
+  classify the 12 km ship `"mover"`, the 800 m object `"static"`, and the crossing target `"mover"`, retain near tracks
+  at `every: 3` (93 % of baseline long update rate, `sonar-qsna`), and hold an `8 m/s` radial mover in `[1.5, 3.0] km`
+  as one `"mover"` track across 42 m pulse-transition steps (`M-3`); `Coverage::update` refreshes on pulse/window
+  changes, `WavSource` reads `type: sampled`, and `LiveChain` hashes `Arbitrary` replicas. Principal horizontal axes
+  (`array_axes`) fixed the 2-row `sonar-hygi` parity bug and multi-row `tone_lobe_notch` (`pitch = 0.15 m` on `2x32`),
+  alongside C++/CUDA/pybind safety guards (`backproject_kernel.hpp`, `dsp_cuda.cu`, `record.cpp`, `bind_*.cpp`).
+
+**Historical D-267 snapshot (`claude/gpu-sonar-suite-u289p5` at `d120c44d`, tenth merge `cd620b4`):** recorded F1 to F5
+before D-268 (`docs/tasks/DEPTH_RANGE.md`), the opt-in `cfar.range_edge_correction: pulse` (D-264), `short_range` before
+D-269 (D-265), and `sonar-hygi` before D-270. Last full GPU suite on `batch10` (`904c744`, merged as `cd620b4`): 3567
+passed, 126 skipped, 9 xfailed (D-267; 5 of those 9 xfails were the `test_depth_range_sweep.py` markers removed in
+D-268). Open items 101 to 107.
 
 **Read first too (D-262, D-263): since the ninth merge the 12 km long-range baseline in the tree is a 2 s
 hyperbolic sweep (4-6 kHz) at 197 dB rms with the plain matched filter, every Doppler option off**

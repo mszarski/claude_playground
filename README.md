@@ -13,20 +13,23 @@ of every other document).
 described in it is built, and nothing has run on a vehicle, on the Popoto boards, on a DGX
 Spark, a Jetson or Sensor Bridge hardware. Milestones 1 to 10 of 13 are done on the CPU, 12
 (propagation and reverberation) as far as open literature allows (audited 2026-11-25), and
-the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, since the tenth merge (D-264 to
-D-267): the deployed stacked-row depth estimate states wrong depths confidently in shallow water** (D-266 F1,
-`docs/tasks/DEPTH_RANGE.md`; simulation): a ship 4 m deep at 1.7 km in 100 m of water reads 95.7 +- 27.4 m and is
-called submerged on 4 of 4 pings; the depth is dishonest (the truth more than 2 sigma off) on 22 of 28 depths at
-1 to 2 km there. Not fixed (issue `sonar-4e2h`): the fix moves a default and waits on the owner; five strict
-expected-failure tests hold it. **And as deployed, depth cannot tell a submerged target from a ship at 12 km**: the
-sound-speed gradient prior adds 2400 m of sigma there (48 m at 1.7 km), and the rows' 1.5 m aperture separates the
-direct and surface paths only for a target deeper than a tenth of the range. The rows' depth was shown to work at
-about 1 km with the short pulse in the geometry of the elevation scenes, and, with the water known, from a deep own
-depth (225 m) out to 2 km for a 30 m target and 12 km for 300 m; a case for the three-row face from depth at 12 km
-is not shown. Also merged, opt-in: a pulse-referenced leading-edge range (D-264: the offset depends on the echo's
-SNR, not the pulse length; the face builds' range self-check passes with it and still fails by default) and a
-short-range mode (D-265: a 0.25 s ping after each 2 s ping, seeing inside 1.5 km, at 18 % of the long update rate;
-the short ping's echoes in the next long window are not simulated). **Since D-262 (merged
+the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, on branch `claude/post-d267-audit-fixes`
+(D-268 to D-270, CPU verified; `claude/gpu-sonar-suite-u289p5` stays at `d120c44d` / D-267 pending a 3-shard L4 run):
+as deployed, depth still cannot tell a submerged target from a ship at 12 km**: the sound-speed gradient prior adds
+2400 m of sigma there (48 m at 1.7 km), and the rows' 1.5 m aperture separates the direct and surface paths only for a
+target deeper than a tenth of the range. However, D-266's shallow-water dishonesty F1 (`sonar-4e2h`, where a 4 m ship at
+1.7 km in 100 m of water read `95.7 +- 27.4 m` and was called `"submerged"` on 4 of 4 pings because `elevation` capped
+`lead` at 24 m behind 108 to 118 m multipath clusters) and the timing stage's F2/F3 bugs (`sonar-1l0m`) are fixed in
+D-268 (`c0ae437c`: the 4 m ship at 1.7 km now reads `0.62 to 0.77 +- 39.5 m`, honest with 0 wrong calls, 60 m at 1.0 /
+1.7 / 2.0 km are all honest and `"submerged"`, and all 5 `test_depth_range_sweep.py` xfails are removed). Also fixed in
+D-269 (`40b88ebd`) and D-270: `short_range` mode (`D-265`) now classifies the 12 km ship `"mover"` and 800 m object
+`"static"` (both had been `"uncertain"` at D-265), keeps near tracks at `every: 3` (93 % of long update rate), holds
+`8 m/s` radial movers across 42 m pulse-transition steps in `[1.5, 3.0] km`, refreshes `Coverage` per pulse/window, and
+guards UDP/HSB emulators under policy A2 (while cross-ping reverberation from beyond 3 km remains unsimulated); and
+2-row `sonar-hygi` parity, multi-row `tone_lobe_notch`, and C++/CUDA/pybind safety hazards are fixed, with `M-1`
+sub-critical reflection-phase conjugation staged read-only in `tools/reflection_phase_study.py` for an L4 gallery
+comparison. Also merged since D-264, opt-in: a pulse-referenced leading-edge range (`cfar.range_edge_correction: pulse`:
+the face builds' range self-check passes with it and still fails by default). **Since D-262 (merged
 with the ninth batch, D-263) the 12 km long-range baseline is a 2 s hyperbolic sweep at 197 dB with the plain
 filter** (the owner's decision, D-256). Worst first, what it cost: nothing is seen inside 1.5 km (0.75 km
 before); the three elevation scenes keep the 1 s linear sweep (targets at about 1 km); two of the face builds'
