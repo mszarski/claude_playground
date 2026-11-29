@@ -31,26 +31,6 @@ std::vector<double> grid(double first_deg, double last_deg, double step_deg) {
   return g;
 }
 
-struct Frame {
-  Vec3d origin, forward, across;
-  std::vector<Vec3d> positions;
-};
-
-Frame array_frame(const PingRecord& rec) {
-  Frame f;
-  const auto n = rec.geometry.rx.size();
-  f.origin = Vec3d{0.0, 0.0, 0.0};
-  for (const Element& e : rec.geometry.rx) {
-    f.positions.push_back(world_position(rec.geometry.rx_pose, e.lever_arm));
-    f.origin = f.origin + f.positions.back() / static_cast<double>(n);
-  }
-  f.forward = world_direction(rec.geometry.rx_pose, rec.geometry.rx[0].boresight);
-  Vec3d a = f.positions[n - 1] - f.positions[0];
-  a = a - f.forward * dot(a, f.forward);
-  f.across = normalized(a);
-  return f;
-}
-
 void num(std::ostringstream& s, double v) {
   if (std::isfinite(v)) s << v; else s << "null";
 }
@@ -207,25 +187,9 @@ std::vector<std::complex<float>> beam_samples(const PingRecord& record, const st
 }
 
 MapGeometry map_geometry(const PingRecord& record, const std::vector<double>& bearings, bool hann) {
-  const Frame f = array_frame(record);
-  const auto n = f.positions.size();
+  const ArrayAxes f = array_axes(record);
   MapGeometry g;
-  g.weights.assign(n, 1.0F);
-  if (hann) {
-    // The window is laid across the aperture and reaches zero half a pitch beyond its ends.
-    std::vector<double> u(n);
-    double lo = 1e300, hi = -1e300;
-    for (std::size_t i = 0; i < n; ++i) {
-      u[i] = dot(f.positions[i] - f.origin, normalized(f.positions[n - 1] - f.positions[0]));
-      lo = std::min(lo, u[i]);
-      hi = std::max(hi, u[i]);
-    }
-    const double span = hi - lo, pitch = span / static_cast<double>(std::max<std::size_t>(n - 1, 1));
-    for (std::size_t i = 0; i < n; ++i) {
-      const double c = std::cos(3.14159265358979323846 * u[i] / (span + pitch));
-      g.weights[i] = static_cast<float>(c * c);
-    }
-  }
+  g.weights = aperture_weights(record, hann ? "hann" : "rect");
   g.origin = f.origin;
   for (double b : bearings) g.dirs.push_back(f.forward * std::cos(b) + f.across * std::sin(b));
   return g;
@@ -816,8 +780,8 @@ Report LiveChain::process(PingRecord& record) {
   }
 
   // World position of each detection, from the array's own position and heading in the record.
-  Frame f = array_frame(record);
-  Vec3d span = f.positions.back() - f.positions.front();
+  ArrayAxes f = array_axes(record);
+  Vec3d span = f.across;
   // The side the bearings are on: `look` as given, or (look: boresight) the side the elements face on this ping.
   const bool starboard = look_starboard(record, span, opt_.starboard, opt_.look_boresight);
   ElevationOptions eo = opt_.elevation;
@@ -1485,8 +1449,8 @@ std::vector<PassiveFrame> passive_bearings(const PingRecord& record, const Passi
   }
   const auto n_lines = static_cast<std::int64_t>(subs.size());
   subs.clear();
-  const Frame af = array_frame(record);
-  const bool starboard = look_starboard(record, af.positions.back() - af.positions.front(), o.starboard, o.look_boresight);
+  const ArrayAxes af = array_axes(record);
+  const bool starboard = look_starboard(record, af.across, o.starboard, o.look_boresight);
   const ElevationFrame ef = elevation_frame(record, rows, starboard);
   const std::int64_t span = o.n_fft + (o.n_average - 1) * o.hop;
   std::vector<PassiveFrame> out(frames.size());

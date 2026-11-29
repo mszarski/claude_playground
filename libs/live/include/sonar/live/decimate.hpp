@@ -98,6 +98,7 @@ class PingDecimator {
   /// the shared reference signal when the boards run on their own clocks, else null.
   PingDecimator(const PingRecord& template_record, const DecimateOptions& options, const Reference* reference = nullptr);
   const DecimatePlan& plan() const { return plan_; }
+  std::int64_t n_channels() const { return n_channels_; }
   void open();
   /// `n` consecutive samples of the window, row major [n][n_channels], volts.
   void feed(const float* rows, std::int64_t n);

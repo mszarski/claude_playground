@@ -411,4 +411,26 @@ TEST(Backproject, RefractionNeedsItsSedimentSpeed) {
   EXPECT_NO_THROW(recon::backproject(Backend::Host, in, {Vec3d{0.0, 0.3, 0.2}}, o, image.data()));
 }
 
+TEST(Backproject, CoincidentVoxelAndDuplicateInsTimestampsAreSafe) {
+  PingRecord r = ones_record(2, 256, 1e5, 2e5, 0.0);
+  r.geometry.rx_pose.velocity = Vec3d{1.5, -0.5, 0.0};
+  const Vec3d elem0 = world_position(r.geometry.rx_pose, r.geometry.rx[0].lever_arm);
+  const recon::BpInputs in = recon::make_inputs({&r});
+  recon::BpOptions o;
+  o.fov_factor = 2.0F;
+  o.directivity_weight = true;
+  std::vector<std::complex<float>> image(2);
+  recon::backproject(Backend::Host, in, {elem0, Vec3d{0.0, 0.5, 0.0}}, o, image.data());
+  EXPECT_TRUE(std::isfinite(image[0].real()) && std::isfinite(image[0].imag()));
+  EXPECT_TRUE(std::isfinite(image[1].real()) && std::isfinite(image[1].imag()));
+
+  PingRecord dup = r;
+  for (int k = 0; k < 3; ++k) {
+    InsSample s{};
+    s.t = 0.05;  // duplicate timestamp -> dt == 0
+    dup.navigation.ins.push_back(s);
+  }
+  EXPECT_THROW(recon::make_inputs({&dup}, nullptr, 4), std::invalid_argument);
+}
+
 }  // namespace

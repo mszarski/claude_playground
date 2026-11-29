@@ -1837,9 +1837,9 @@ class LiveChain:
             hits = hits + alone
 
         # World position of each detection: the array's own position and heading come with the record.
-        rx = record.rx_positions()
-        origin = rx.mean(axis=0)
-        axis = rx[-1, :2] - rx[0, :2]
+        from .recon import fls as _fls
+        origin, _, across_w, _ = _fls.array_frame(record)
+        axis = across_w[:2]
         look = look_side(record, cfg["look"], axis)      # the side the bearings are on this ping (boresight: the elements')
         el_cfg = self._elevation if rows is not None else None
         els = [None] * len(hits)

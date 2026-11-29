@@ -485,7 +485,9 @@ void bind_live(py::module_& m) {
       .def("open", &live::PingDecimator::open)
       .def("feed",
            [](live::PingDecimator& d, const py::array_t<float, py::array::c_style | py::array::forcecast>& rows) {
-             if (rows.ndim() != 2) throw std::invalid_argument("rows must be [n_samples, n_channels]");
+             if (rows.ndim() != 2 || rows.shape(1) != d.n_channels()) {
+               throw std::invalid_argument("rows must be [n_samples, n_channels] matching PingDecimator.n_channels()");
+             }
              d.feed(rows.data(), rows.shape(0));
            })
       .def("finish", [](live::PingDecimator& d, PingRecord& like) { return sync_dict(d.finish(like)); })
@@ -624,9 +626,14 @@ void bind_live(py::module_& m) {
          const py::array_t<float, py::array::c_style | py::array::forcecast>& ratio, const std::vector<double>& ranges,
          const std::vector<double>& bearings) {
         if (det.ndim() != 2 || power.ndim() != 2 || ratio.ndim() != 2) throw std::invalid_argument("maps must be [n_bearing, n_range]");
+        const auto nb = det.shape(0), nr = det.shape(1);
+        if (power.shape(0) != nb || power.shape(1) != nr || ratio.shape(0) != nb || ratio.shape(1) != nr ||
+            static_cast<py::ssize_t>(bearings.size()) != nb || static_cast<py::ssize_t>(ranges.size()) != nr) {
+          throw std::invalid_argument("live_cluster: power, ratio, bearings and ranges must match det [n_bearing, n_range]");
+        }
         py::list out;
         for (const auto& d : live::cluster(reinterpret_cast<const unsigned char*>(det.data()), power.data(), ratio.data(),
-                                           det.shape(0), det.shape(1), ranges, bearings)) {
+                                           nb, nr, ranges, bearings)) {
           out.append(py::make_tuple(d.range, d.bearing, d.snr_db, d.cells));
         }
         return out;

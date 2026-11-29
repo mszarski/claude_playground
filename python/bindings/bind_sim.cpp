@@ -42,10 +42,12 @@ std::vector<sim::SynthPath> make_paths(const ArrD& q, const ArrD& p, const ArrC&
   ArrD vq, vp;
   if (has_vq) {
     vq = ArrD::ensure(q_velocity);
+    if (!vq) throw std::invalid_argument("q_velocity must be convertible to a float64 array [n_paths, 3]");
     require_n3(vq, n, "q_velocity");
   }
   if (has_vp) {
     vp = ArrD::ensure(p_velocity);
+    if (!vp) throw std::invalid_argument("p_velocity must be convertible to a float64 array [n_paths, 3]");
     require_n3(vp, n, "p_velocity");
   }
   auto amp = amplitude.unchecked<1>();

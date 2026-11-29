@@ -47,9 +47,11 @@ void bind_tonal(py::module_& m) {
         if (x.ndim() != 1) throw std::invalid_argument("tonal_goertzel: one channel of samples");
         if (x.dtype().kind() == 'c') {
           const auto a = py::array_t<std::complex<float>, py::array::c_style | py::array::forcecast>::ensure(x);
+          if (!a) throw std::invalid_argument("tonal_goertzel: expected numeric sample array");
           return live::goertzel(a.data(), static_cast<std::int64_t>(a.size()), frequency, sample_rate);
         }
         const auto a = py::array_t<float, py::array::c_style | py::array::forcecast>::ensure(x);
+        if (!a) throw std::invalid_argument("tonal_goertzel: expected numeric sample array");
         return live::goertzel(a.data(), static_cast<std::int64_t>(a.size()), frequency, sample_rate);
       },
       py::arg("x"), py::arg("frequency"), py::arg("sample_rate"),
@@ -57,6 +59,9 @@ void bind_tonal(py::module_& m) {
   m.def(
       "tonal_harmonic_set",
       [](const std::vector<double>& frequencies, const std::vector<double>& weights, double df, const py::dict& options) {
+        if (frequencies.size() != weights.size()) {
+          throw std::invalid_argument("tonal_harmonic_set: frequencies and weights must have the same length");
+        }
         live::TonalOptions o;
         for (const auto& item : options) {
           live::set_tonal_option(o, item.first.cast<std::string>(), py::str(item.second));

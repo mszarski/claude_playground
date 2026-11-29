@@ -127,11 +127,8 @@ DopplerPlan plan_doppler(const PingRecord& record, const std::vector<double>& be
   // The map's rows look along forward cos b + across sin b (chain.cpp range_bearing_image, the same frame).
   const auto n = record.geometry.rx.size();
   if (n < 2) throw std::invalid_argument("doppler sweep_bank: the record has fewer than two hydrophones");
-  std::vector<Vec3d> pos;
-  for (const Element& e : record.geometry.rx) pos.push_back(world_position(record.geometry.rx_pose, e.lever_arm));
-  const Vec3d forward = world_direction(record.geometry.rx_pose, record.geometry.rx[0].boresight);
-  Vec3d across = pos[n - 1] - pos[0];
-  across = normalized(across - forward * dot(across, forward));
+  const ArrayAxes axes = array_axes(record);
+  const Vec3d forward = axes.forward, across = axes.across;
   std::vector<std::int64_t> centre(bearings.size());
   p.ownship.assign(bearings.size(), 0.0);
   std::int64_t lo = std::numeric_limits<std::int64_t>::max(), hi = std::numeric_limits<std::int64_t>::min();
@@ -443,12 +440,18 @@ TonePlan plan_tone(const PingRecord& record, const std::vector<double>& bearings
   p.per_beam = 2 * K + 1;
   const auto n = record.geometry.rx.size();
   if (n < 2) throw std::invalid_argument("doppler tone: the record has fewer than two hydrophones");
-  std::vector<Vec3d> pos;
-  for (const Element& e : record.geometry.rx) pos.push_back(world_position(record.geometry.rx_pose, e.lever_arm));
-  const Vec3d forward = world_direction(record.geometry.rx_pose, record.geometry.rx[0].boresight);
-  Vec3d across = pos[n - 1] - pos[0];
-  const double length = norm(across - forward * dot(across, forward));
-  across = normalized(across - forward * dot(across, forward));
+  const ArrayAxes axes = array_axes(record);
+  const Vec3d forward = axes.forward, across = axes.across;
+  std::vector<double> along;                               // the hydrophones' coordinates along the array axis
+  along.reserve(axes.positions.size());
+  double along_lo = std::numeric_limits<double>::infinity(), along_hi = -std::numeric_limits<double>::infinity();
+  for (const Vec3d& q : axes.positions) {
+    const double u_q = dot(q - axes.origin, across);
+    along.push_back(u_q);
+    along_lo = std::min(along_lo, u_q);
+    along_hi = std::max(along_hi, u_q);
+  }
+  const double length = std::max(along_hi - along_lo, 0.0);
   const double lambda = c / p.frequency;
   std::vector<std::int64_t> centre(bearings.size());
   p.ownship.assign(bearings.size(), 0.0);
@@ -474,8 +477,6 @@ TonePlan plan_tone(const PingRecord& record, const std::vector<double>& bearings
   for (std::size_t b = 0; b < bearings.size(); ++b) p.first[b] = centre[b] - K - lo;
   // 4b. The grating lobes' own-motion ridges (doppler.hpp step 4b): the same width rule as the beam's own notch, at g.
   p.lobe_notch = t.lobe_notch;
-  std::vector<double> along;                               // the hydrophones' coordinates along the line
-  for (const Vec3d& q : pos) along.push_back(dot(q - pos[0], across));
   p.pitch = uniform_pitch(along);
   p.lobe_hidden.assign(bearings.size(), 0.0);
   if (t.lobe_notch == ToneLobeNotch::Auto && known && p.pitch > 0.0 && length > 0.0) {
