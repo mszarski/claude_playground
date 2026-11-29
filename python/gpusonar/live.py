@@ -1756,7 +1756,12 @@ class LiveChain:
                 # The plan is the pulse's too (its replica's autocorrelation, its range sidelobes): a stream of two kinds of ping
                 # (the short-range mode: the sweep cut short, docs/design/short_range_mode.md) is planned for each ping's own pulse,
                 # whatever its window (libs/live chain.cpp the same).
-                pulse = (int(w_.type), float(w_.f_start), float(w_.f_stop), float(w_.duration), float(w_.window_alpha))
+                import struct as _struct
+                import zlib as _zlib
+                rep_crc = (_zlib.crc32(np.asarray(w_.replica, dtype=np.float32).tobytes(),
+                                       _zlib.crc32(_struct.pack("<d", float(w_.replica_sample_rate))))
+                           if w_.type == core.WaveformType.Arbitrary and len(w_.replica) else 0)
+                pulse = (int(w_.type), float(w_.f_start), float(w_.f_stop), float(w_.duration), float(w_.window_alpha), int(rep_crc))
                 key = (power.shape[1], k, train, n_rows, shift, None if bank is None else float(bank["pedestal_m"]), divisor, pulse)
                 if self._plan_key != key:
                     o = detector_options(cfg)
@@ -2074,6 +2079,17 @@ class LiveChain:
             local.append(detect.Detection(float(np.hypot(*p)), float(np.arctan2(p[1], p[0])), h.snr_db, h.cells, depth, depth_sigma,
                                           depth_alternatives=alternatives, time=t + float(out_range[i]) / c_range,
                                           range_sigma=h.range_sigma))       # a tone's coarse range (D3); NaN: the tracker's
+            if cfg["range_doppler"] == "off" and bank is None and h.doppler_path != 1:
+                pw_ = record.transmit.waveform
+                sweep_ = float(pw_.f_stop) - float(pw_.f_start)
+                m_ = local[-1]
+                if pw_.type == core.WaveformType.Lfm and sweep_ != 0.0:
+                    m_.rd_coupling = 0.5 * (float(pw_.f_start) + float(pw_.f_stop)) * float(pw_.duration) / sweep_
+                elif pw_.type == core.WaveformType.Arbitrary and sweep_ != 0.0:
+                    m_.rd_coupling = float(pw_.f_stop) * float(pw_.duration) / sweep_
+                if np.isfinite(m_.rd_coupling):
+                    m_.platform_x, m_.platform_y = float(own_xy[1]), float(own_xy[0])
+                    m_.platform_vx, m_.platform_vy = float(v_own[1]), float(v_own[0])
             if tr_cfg["range_rate"] != "off":
                 m_ = local[-1]
                 m_.range_rate, m_.range_rate_step = float(h.range_rate), float(h.range_rate_step)
@@ -2081,10 +2097,29 @@ class LiveChain:
                                                        float(tr_cfg["range_rate_nav_sigma_m_s"]))
                 m_.platform_x, m_.platform_y = float(own_xy[1]), float(own_xy[0])
                 m_.platform_vx, m_.platform_vy = float(v_own[1]), float(v_own[0])
+        obs_win = None
+        if ranges is not None and len(ranges):
+            win_lo, win_hi = float(ranges[0]), float(ranges[-1])
+            if self._reference is not None and not self._reference.get("dedicated"):
+                c_ref = float(record.environment.sound_speed)
+                s_ref = record.samples
+                t_open, t_close = s_ref.start_time, s_ref.start_time + s_ref.n_samples / s_ref.sample_rate
+                pulse_d, burst_d = record.transmit.waveform.duration, float(self._reference["duration"])
+                win_lo = max(win_lo, 0.5 * c_ref * (t_open + float(self._reference["lead"]) + burst_d))
+                win_hi = min(win_hi, 0.5 * c_ref * (t_close - float(self._reference["tail"]) - pulse_d - burst_d))
+            first_shape = getattr(self, "_first_window_shape", None)
+            if first_shape is None:
+                self._first_window_shape = (win_lo, win_hi)
+            elif abs(win_lo - first_shape[0]) > 1e-3 or abs(win_hi - first_shape[1]) > 1e-3:
+                self._mixed_window = True
+            if getattr(self, "_mixed_window", False) and self.tracker is not None:
+                obs_win = {"active": True, "min_range": win_lo, "max_range": win_hi,
+                           "origin_x": float(own_xy[1]), "origin_y": float(own_xy[0]),
+                           "margin": 2.0 * float(self.tracker.range_sigma)}
         if self.tracker is not None:
             self.tracker.last_tap = None
         detector_tap, self._detector_tap = getattr(self, "_detector_tap", None), None
-        tracks = self.tracker.update(t, local) if self.tracker is not None else []      # D3: a tone-only ping before the first sweep
+        tracks = self.tracker.update(t, local, obs_win) if self.tracker is not None else []      # D3: a tone-only ping before the first sweep
         evidence = [] if "classifier" in self._chain_taps else None   # the opt-in classifier tap, read only
         c = cfg["classify"]
         own = origin[:2] - self._origin[:2]

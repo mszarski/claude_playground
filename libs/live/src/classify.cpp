@@ -361,22 +361,27 @@ std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks,
     c.speed_sigma = f.sigma;
     c.fit_rms = f.rms;
     const auto n = static_cast<std::int64_t>(tr->history.size());
-    c.seen = static_cast<double>(tr->hits) / static_cast<double>(std::max<std::int64_t>(n, 1));
+    const auto n_obs = tr->unobserved > 0 ? std::max<std::int64_t>(n - tr->unobserved, 0) : n;
+    c.seen = static_cast<double>(tr->hits) / static_cast<double>(std::max<std::int64_t>(n_obs, 1));
     double snr = 0.0;
     for (double s : tr->snr) snr += s;
     c.mean_snr_db = tr->snr.empty() ? std::numeric_limits<double>::quiet_NaN() : snr / static_cast<double>(tr->snr.size());
-    // The fit's degrees of freedom count the points fitted (the measured rows, D-157); min_points and seen the pings.
+    // The fit's degrees of freedom count the points fitted (the measured rows, D-157); min_points and seen the observable pings.
     const double need = o.significance * t_ratio(std::max<std::int64_t>(2 * n_fit - 4, 1));
-    // The fit limit, at least max_fit_rms_bearing x the track's range from the sonar (sonar-4jm).
-    const double limit = o.max_fit_rms_bearing > 0.0 ? std::max(o.max_fit_rms, o.max_fit_rms_bearing * std::hypot(f.x - o.origin_x, f.y - o.origin_y))
-                                                     : o.max_fit_rms;
+    // The fit limit, at least max_fit_rms_bearing x the track's range from the sonar (sonar-4jm), plus any alternating-pulse
+    // range-Doppler step in quadrature when a track spans pulses of different durations (D-269; 0 on uniform streams).
+    double limit = o.max_fit_rms_bearing > 0.0 ? std::max(o.max_fit_rms, o.max_fit_rms_bearing * std::hypot(f.x - o.origin_x, f.y - o.origin_y))
+                                               : o.max_fit_rms;
+    if (o.max_fit_rms >= 0.0 && std::isfinite(tr->rd_min) && std::isfinite(tr->rd_max) && tr->rd_max - tr->rd_min > 1e-6) {
+      limit = std::hypot(limit, 0.5 * (tr->rd_max - tr->rd_min) * c.speed);
+    }
     const bool steady = o.max_fit_rms < 0.0 || f.rms <= limit;
     // D5 (opt-in): the filter's velocity, which the range rate informs (classify.py `range_rate`).
     const bool rated = o.range_rate && tr->rate_updates > 0;
     const FilterSpeed fs = rated ? filter_speed(*tr) : FilterSpeed{};
     const bool rate_mover = rated && fs.speed >= o.min_speed && fs.chi2 >= o.significance * o.significance && c.seen >= o.min_seen;
     const bool fit_mover = c.speed >= o.min_speed && c.speed >= need * f.sigma && c.seen >= o.min_seen;
-    if (n < o.min_points || !steady) {
+    if (n_obs < o.min_points || !steady) {
       c.kind = Kind::Uncertain;
     } else if (fit_mover) {
       c.kind = Kind::Mover;
@@ -409,7 +414,7 @@ std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks,
       e.steady = steady;
       e.extent_cells = c.extent_cells;
       e.kind = kind_name(c.kind);
-      if (n < o.min_points) e.rule = "few_points";
+      if (n_obs < o.min_points) e.rule = "few_points";
       else if (!steady) e.rule = "scatter";
       else if (c.kind == Kind::Mover) e.rule = fit_mover ? "mover" : "mover_range_rate";
       else if (c.kind == Kind::Uncertain) e.rule = "uncertain_otherwise";

@@ -771,9 +771,13 @@ def run_scenario(name_or_config, overrides: dict | None = None, output: str | No
             positions = [position + velocity * t_ for t_ in ping_times]
         else:
             positions = [position + velocity * (i * interval) for i in range(count)]
+        seen_kind = {"long": 0, "short": 0}
         for i, pos in enumerate(positions):
             t = i * interval if schedule is None else schedule[i][1]
             short = schedule is not None and schedule[i][0] == "short"
+            kind_key = "short" if short else "long"
+            sub_idx = seen_kind[kind_key] % n_sub
+            seen_kind[kind_key] += 1
             # platform.rates (rad/s): the vehicle rolls, pitches and yaws during the ping, from `rpy` at each
             # transmit. The echoes are made with the turning array; the record handed to a processor then
             # holds what navigation would give it: the attitude at the transmit and samples of it over
@@ -782,7 +786,7 @@ def run_scenario(name_or_config, overrides: dict | None = None, output: str | No
             pose = make_pose(pos, rpy, (0.0, 0.0, 0.0) if stop_and_go else velocity, rates or (0.0, 0.0, 0.0))
             truth_positions.append(pos)
             records.append(simulate_ping(
-                short_sonar if short else sonar, pose, scene, environment=env, sequence=i, sub_sequence=i % n_sub,
+                short_sonar if short else sonar, pose, scene, environment=env, sequence=i, sub_sequence=sub_idx,
                 time_ns=start_ns + int(round(t * 1e9)), scenario_time=t, rng=short_rng if short else rng, backend=backend,
                 **ping_kwargs))
             if rates and any(float(v) != 0.0 for v in rates):

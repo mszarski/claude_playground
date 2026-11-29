@@ -177,14 +177,23 @@ class WavSource(Source):
         tx = cfg["transmit"]
         wf = tx["waveform"]
         w = r.transmit.waveform
-        try:
-            w.type = _WAVEFORMS[str(wf["type"]).lower()]
-        except KeyError as e:
-            raise SidecarError(f"unknown waveform type {wf.get('type')!r}") from e
-        w.f_start = float(wf["f_start"])
-        w.f_stop = float(wf.get("f_stop", wf["f_start"]))
-        w.duration = float(wf["duration"])
-        w.window_alpha = float(wf.get("window_alpha", 0.0))
+        kind = str(wf.get("type", "")).lower()
+        if kind == "sampled":
+            from ..sim.waveform import build_waveform
+            try:
+                sampled = build_waveform(wf)
+            except Exception as e:
+                raise SidecarError(f"invalid sampled waveform in sidecar: {e}") from e
+            sampled.to_record(w)
+        else:
+            try:
+                w.type = _WAVEFORMS[kind]
+            except KeyError as e:
+                raise SidecarError(f"unknown waveform type {wf.get('type')!r}") from e
+            w.f_start = float(wf["f_start"])
+            w.f_stop = float(wf.get("f_stop", wf["f_start"]))
+            w.duration = float(wf["duration"])
+            w.window_alpha = float(wf.get("window_alpha", 0.0))
         from ..sonar import PEAK_OVER_RMS_DB
         # the sidecar's figure is an RMS level (either key); the record holds the peak level (core/record.hpp)
         w.source_level_db = float(wf.get("source_level_db_rms", wf.get("source_level_db", float("nan")))) + PEAK_OVER_RMS_DB

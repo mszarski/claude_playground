@@ -656,7 +656,21 @@ Report LiveChain::process(PingRecord& record) {
     // statistics; sidelobes of a stronger cell dropped; touching cells one detection (detector.hpp).
     const auto n_rows = static_cast<std::int64_t>(stacked ? rows.size() : 1);
     const Waveform& pw = record.transmit.waveform;
-    const std::array<double, 5> pulse{static_cast<double>(static_cast<int>(pw.type)), pw.f_start, pw.f_stop, pw.duration, pw.window_alpha};
+    double rep_tag = 0.0;
+    if (pw.type == WaveformType::Arbitrary && !pw.replica.empty()) {
+      std::uint64_t h64 = 14695981039346656037ULL;
+      const auto mix = [&](const void* ptr, std::size_t bytes) {
+        const auto* b = static_cast<const unsigned char*>(ptr);
+        for (std::size_t q = 0; q < bytes; ++q) {
+          h64 ^= static_cast<std::uint64_t>(b[q]);
+          h64 *= 1099511628211ULL;
+        }
+      };
+      mix(&pw.replica_sample_rate, sizeof(pw.replica_sample_rate));
+      mix(pw.replica.data(), pw.replica.size() * sizeof(float));
+      rep_tag = static_cast<double>(h64 & ((1ULL << 53) - 1ULL));
+    }
+    const std::array<double, 6> pulse{static_cast<double>(static_cast<int>(pw.type)), pw.f_start, pw.f_stop, pw.duration, pw.window_alpha, rep_tag};
     if (!planned_ || plan_cells_ != n_cells || plan_train_ != co.train || plan_rows_ != n_rows || plan_offset_db_ != doppler_.threshold_db ||
         plan_divisor_ != doppler_.budget_divisor || plan_pulse_ != pulse) {
       DetectorOptions detector = opt_.detector;
@@ -1027,6 +1041,21 @@ Report LiveChain::process(PingRecord& record) {
     Detection m{0.0, 0.0, h.snr_db, h.cells};
     m.time = t + h_range / c_range;
     m.range_sigma = h.range_sigma;                         // a tone's coarse range (D3); NaN: the tracker's
+    if (opt_.range_doppler == RangeDoppler::Off && !bank_on && h.doppler_path != 1) {
+      const Waveform& pw = record.transmit.waveform;
+      const double sweep = pw.f_stop - pw.f_start;
+      if (pw.type == WaveformType::Lfm && sweep != 0.0) {
+        m.rd_coupling = 0.5 * (pw.f_start + pw.f_stop) * pw.duration / sweep;
+      } else if (pw.type == WaveformType::Arbitrary && sweep != 0.0) {
+        m.rd_coupling = pw.f_stop * pw.duration / sweep;
+      }
+      if (std::isfinite(m.rd_coupling)) {
+        m.platform_x = f.origin.y - origin_.y;
+        m.platform_y = f.origin.x - origin_.x;
+        m.platform_vx = v_own.y;
+        m.platform_vy = v_own.x;
+      }
+    }
     if (opt_.tracker.range_rate != RangeRate::Off) {
       // D5 (opt-in): the rate, its sigma when trusted (live.py range_rate_sigma: the tone path's unless "any"; one step and
       // the navigation's error in quadrature), and the platform in the tracker's frame (east, north from the first ping's
@@ -1113,9 +1142,27 @@ Report LiveChain::process(PingRecord& record) {
     local.push_back(m);
     rep.detections.push_back(d);
   }
+  ObservableWindow obs_win{};
+  if (!tone_only && !last_ranges.empty()) {
+    double win_lo = last_ranges.front(), win_hi = last_ranges.back();
+    if (burst_lo >= 0.0) {
+      win_lo = std::max(win_lo, burst_lo);
+      win_hi = std::min(win_hi, burst_hi);
+    }
+    if (!have_window_shape_) {
+      first_win_lo_ = win_lo;
+      first_win_hi_ = win_hi;
+      have_window_shape_ = true;
+    } else if (std::abs(win_lo - first_win_lo_) > 1e-3 || std::abs(win_hi - first_win_hi_) > 1e-3) {
+      mixed_window_ = true;
+    }
+    if (mixed_window_) {
+      obs_win = {true, win_lo, win_hi, f.origin.y - origin_.y, f.origin.x - origin_.x, 2.0 * opt_.tracker.range_sigma};
+    }
+  }
   tracker_.set_tap(tap_tracker_);   // opt-in, read only
   tracker_tapped_ = resolved_;
-  const auto confirmed = resolved_ ? tracker_.update(t, local) : std::vector<const Track*>{};   // D3: see tone_only_ping
+  const auto confirmed = resolved_ ? tracker_.update(t, local, obs_win) : std::vector<const Track*>{};   // D3: see tone_only_ping
   ClassifyOptions co2 = opt_.classify;
   co2.origin_x = f.origin.y - origin_.y;
   co2.origin_y = f.origin.x - origin_.x;

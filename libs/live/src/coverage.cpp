@@ -728,8 +728,11 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
   // The water depth of this ping (elevation.water_depth, navigation), else the site's (`water_depth`), else unknown.
   const bool from_site = !(std::isfinite(water_depth) && water_depth > 0.0) && std::isfinite(opt_.water_depth) && opt_.water_depth > 0.0;
   const double water_now = from_site ? opt_.water_depth : std::isfinite(water_depth) && water_depth > 0.0 ? water_depth : 0.0;
+  const double r0 = opt_.range_first > 0.0 ? opt_.range_first : std::max(range_first, 50.0), r1 = opt_.range_last > 0.0 ? opt_.range_last : range_last;
   bool same = have_ && water.rung == rung_ && std::abs(array_depth - own_) < opt_.refresh_depth && std::abs(water_now - water_) < opt_.refresh_water_depth &&
-              (water_now > 0.0) == (water_ > 0.0);
+              (water_now > 0.0) == (water_ > 0.0) && sonar.cw == cw_ && std::abs(sonar.f_centre - f_centre_) <= 1e-6 &&
+              std::abs(sonar.bandwidth - bandwidth_) <= 1e-6 && std::abs(sonar.pulse - pulse_) <= 1e-6 &&
+              std::abs(r0 - r0_) <= 1e-3 && std::abs(r1 - r1_) <= 1e-3;
   // The profile then and now, each at the other's knots (a built profile gains knots as the vehicle samples).
   auto at = [](const std::vector<double>& d, const std::vector<double>& c, double z) {
     if (z <= d.front()) return c.front();
@@ -754,6 +757,12 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
   have_ = true;
   own_ = array_depth;
   water_ = water_now;
+  cw_ = sonar.cw;
+  f_centre_ = sonar.f_centre;
+  bandwidth_ = sonar.bandwidth;
+  pulse_ = sonar.pulse;
+  r0_ = r0;
+  r1_ = r1;
   rung_ = water.rung;
   depth_ = water.depth;
   speed_ = water.speed;
@@ -778,7 +787,6 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
     }
     if (!(opt_.reverb_beam_integral > 0.0 || sonar.beam_integral > 0.0)) return fail("reverberation is included but the beam's integral over azimuth is not known");
   }
-  const double r0 = opt_.range_first > 0.0 ? opt_.range_first : std::max(range_first, 50.0), r1 = opt_.range_last > 0.0 ? opt_.range_last : range_last;
   if (!(r1 > r0)) return fail("no range window");
   const std::int64_t n_r = std::max<std::int64_t>(opt_.n_ranges, 4);
   for (std::int64_t i = 0; i < n_r; ++i) ranges_.push_back(r0 + (r1 - r0) * static_cast<double>(i) / static_cast<double>(n_r - 1));

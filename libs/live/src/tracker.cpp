@@ -32,6 +32,38 @@ M2 measurement_cov(const Detection& d, const TrackerOptions& o) {
   return j * p * j.transpose();
 }
 
+// D-269: when a stream alternates pulses of different durations (short-range mode), a moving target's matched-filter
+// range shifts by (d.rd_coupling - t.last_rd_coupling) * rdot between the two pulses. Inflate the radial variance for
+// that pulse transition alone; uniform streams (dk == 0 or NaN) call measurement_cov unchanged.
+M2 pair_measurement_cov(const Track& t, const Detection& d, const V4& pr_x, const M4& pr_p, const TrackerOptions& o) {
+  if (!(std::isfinite(d.rd_coupling) && std::isfinite(t.last_rd_coupling) && std::abs(d.rd_coupling - t.last_rd_coupling) > 1e-6)) {
+    return measurement_cov(d, o);
+  }
+  const double dk = d.rd_coupling - t.last_rd_coupling;
+  const double ox = std::isfinite(d.platform_x) ? d.platform_x : 0.0, oy = std::isfinite(d.platform_y) ? d.platform_y : 0.0;
+  const double ovx = std::isfinite(d.platform_vx) ? d.platform_vx : 0.0, ovy = std::isfinite(d.platform_vy) ? d.platform_vy : 0.0;
+  const double dx = pr_x[0] - ox, dy = pr_x[1] - oy;
+  const double r = std::hypot(dx, dy);
+  const double ux = r > 0.0 ? dx / r : std::sin(d.bearing), uy = r > 0.0 ? dy / r : std::cos(d.bearing);
+  const double rdot = ux * (pr_x[2] - ovx) + uy * (pr_x[3] - ovy);
+  const double var_rdot = std::max(0.0, ux * ux * pr_p(2, 2) + 2.0 * ux * uy * pr_p(2, 3) + uy * uy * pr_p(3, 3));
+  const double rs = std::isfinite(d.range_sigma) ? d.range_sigma : o.range_sigma;
+  const double s = std::sin(d.bearing), c = std::cos(d.bearing);
+  M2 j;
+  j << s, d.range * c, c, -d.range * s;
+  M2 p = M2::Zero();
+  p(0, 0) = rs * rs + dk * dk * (rdot * rdot + var_rdot);
+  p(1, 1) = o.bearing_sigma * o.bearing_sigma;
+  return j * p * j.transpose();
+}
+
+void note_rd_coupling(Track& t, const Detection& d) {
+  if (!std::isfinite(d.rd_coupling)) return;
+  t.last_rd_coupling = d.rd_coupling;
+  t.rd_min = std::isfinite(t.rd_min) ? std::min(t.rd_min, d.rd_coupling) : d.rd_coupling;
+  t.rd_max = std::isfinite(t.rd_max) ? std::max(t.rd_max, d.rd_coupling) : d.rd_coupling;
+}
+
 // A scalar Kalman update of the track's depth with a detection's, when it has one.
 void take_depth(Track& t, const Detection& d) {
   if (!(std::isfinite(d.depth) && std::isfinite(d.depth_sigma) && d.depth_sigma > 0.0)) return;
@@ -150,7 +182,7 @@ TrackerTapTrack tap_track(const Track& t) {
 
 }  // namespace
 
-std::vector<const Track*> Tracker::update(double time, const std::vector<Detection>& detections) {
+std::vector<const Track*> Tracker::update(double time, const std::vector<Detection>& detections, const ObservableWindow& window) {
   H24 h = H24::Zero();
   h(0, 0) = h(1, 1) = 1.0;
   // Each detection's own time (D-156): the ping's when it carries none (any time that is not finite, as detect.py).
@@ -197,11 +229,12 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
   auto take = [&](Track& t, const Detection& d, std::size_t j, const Prior& prior, double at) {
     Eigen::Map<V4> x(t.state);
     Eigen::Map<M4> p(t.cov);
+    const M2 r_cov = pair_measurement_cov(t, d, prior.x, prior.p, opt_);
     x = prior.x;
     p = prior.p;
     t.depth_var = prior.depth_var;
     t.time = at < t.time ? t.time : at;   // not_before
-    const M2 s = h * p * h.transpose() + measurement_cov(d, opt_);
+    const M2 s = h * p * h.transpose() + r_cov;
     const Eigen::Matrix<double, 4, 2> k = p * h.transpose() * s.inverse();
     const V2 z = xy(d);
     x = x + k * (z - h * x);
@@ -212,8 +245,20 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
     t.snr.push_back(d.snr_db);
     t.cells.push_back(d.cells);
     take_depth(t, d);
+    note_rd_coupling(t, d);
     t.misses = 0;
     t.confirmed = t.confirmed || t.hits >= opt_.confirm_hits;
+  };
+  auto on_no_detection = [&](std::size_t ti) {
+    if (window.active) {
+      const Prior& pr = predicted(ti, time);
+      const double r_pred = std::hypot(pr.x[0] - window.origin_x, pr.x[1] - window.origin_y);
+      if (r_pred < window.min_range - window.margin || r_pred > window.max_range + window.margin) {
+        ++tracks_[ti].unobserved;
+        return;
+      }
+    }
+    ++tracks_[ti].misses;
   };
   // The opt-in tap (read only): every pair compared, kept below when gated or a track's nearest.
   const bool tap = tap_;
@@ -260,7 +305,7 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
       for (std::size_t j = 0; j < detections.size(); ++j) {
         const Detection& d = detections[j];
         const Prior& pr = predicted(ti, when[j]);
-        const M2 s = h * pr.p * h.transpose() + measurement_cov(d, opt_);
+        const M2 s = h * pr.p * h.transpose() + pair_measurement_cov(t, d, pr.x, pr.p, opt_);
         const V2 y = xy(d) - h * pr.x;
         const double d2 = y.dot(s.inverse() * y);
         const double d2r = rate_gate ? rate_d2(pr.x, pr.p, d) : std::numeric_limits<double>::quiet_NaN();
@@ -285,7 +330,7 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
         took_index[ti] = static_cast<std::ptrdiff_t>(j);
         take(tracks_[ti], detections[j], j, pr, when[j]);
       } else {
-        ++tracks_[ti].misses;
+        on_no_detection(ti);
       }
     }
     for (std::size_t j = 0; j < detections.size(); ++j) {
@@ -306,7 +351,7 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
       for (std::size_t k = 0; k < unused.size(); ++k) {
         const Detection& d = detections[unused[k]];
         const Prior& pr = predicted(ti, when[unused[k]]);
-        const M2 s = h * pr.p * h.transpose() + measurement_cov(d, opt_);
+        const M2 s = h * pr.p * h.transpose() + pair_measurement_cov(t, d, pr.x, pr.p, opt_);
         const V2 y = xy(d) - h * pr.x;
         const double d2 = y.dot(s.inverse() * y);
         const double d2r = rate_gate ? rate_d2(pr.x, pr.p, d) : std::numeric_limits<double>::quiet_NaN();
@@ -317,7 +362,7 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
         }
       }
       if (best < 0) {
-        ++t.misses;
+        on_no_detection(ti);
         continue;
       }
       const std::size_t j = unused[static_cast<std::size_t>(best)];
@@ -329,7 +374,7 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
   }
   for (std::size_t ti = 0; ti < tracks_.size(); ++ti) {
     Track& t = tracks_[ti];
-    if (t.misses > 0 && t.time < time) {
+    if (took_index[ti] < 0 && t.time < time) {
       // It took nothing this ping: where it is at the ping. A track that already holds at a later time (its last
       // detection at transmit + R/c after this ping's transmit: a ping interval shorter than R/c) stays where it is, so
       // a track never moves back in time.
@@ -393,6 +438,7 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
     tr.snr.push_back(d.snr_db);
     tr.cells.push_back(d.cells);
     take_depth(tr, d);
+    note_rd_coupling(tr, d);
     if (tap) last_tap_.born.emplace_back(tr.id, static_cast<std::int64_t>(j));
     tracks_.push_back(std::move(tr));
   }

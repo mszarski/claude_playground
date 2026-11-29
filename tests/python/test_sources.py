@@ -169,3 +169,20 @@ def test_container_source_and_factory(tmp_path):
     assert [r.metadata.sequence for r in src] == [1, 2, 3]
     with pytest.raises(ValueError, match="unknown source type"):
         make_source({"type": "nope"})
+
+
+def test_wav_sidecar_supports_sampled_hfm_waveform(tmp_path):
+    audio = _ramp()
+    wavfile.write(tmp_path / "rec.wav", RATE, audio)
+    path = _sidecar(tmp_path, transmit={"waveform": {"type": "sampled", "source": "hfm", "f_start": 4000.0,
+                                                     "f_stop": 6000.0, "duration": 0.05, "source_level_db_rms": 190.0}})
+    src = WavSource(path)
+    rec = src.read(0)
+    assert gs.validate(rec).ok, str(gs.validate(rec))
+    assert rec.transmit.waveform.type == gs.WaveformType.Arbitrary
+    assert len(rec.transmit.waveform.replica) > 100
+    assert rec.samples.center_frequency == 5000.0
+    bad = _sidecar(tmp_path, transmit={"waveform": {"type": "sampled", "source": "not_a_source",
+                                                    "f_start": 4000.0, "f_stop": 6000.0, "duration": 0.05}})
+    with pytest.raises(SidecarError, match="sampled waveform"):
+        WavSource(bad).read(0)

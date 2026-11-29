@@ -574,7 +574,22 @@ def short_range_config(cfg: dict) -> dict:
     if sr is None:
         raise ValueError("short_range_config: the sonar has no short_range block")
     out = copy.deepcopy({k: v for k, v in cfg.items() if k != "short_range"})
-    out["transmit"]["waveform"] = deep_merge(out["transmit"]["waveform"], copy.deepcopy(sr.get("waveform") or {}))
+    base_wf = out["transmit"]["waveform"]
+    sr_wf = copy.deepcopy(sr.get("waveform") or {})
+    if sr_wf.get(SOURCE_ENERGY_KEY) is not None:
+        if SOURCE_LEVEL_KEY not in sr_wf and SOURCE_LEVEL_ALIAS not in sr_wf:
+            base_wf.pop(SOURCE_LEVEL_KEY, None)
+            base_wf.pop(SOURCE_LEVEL_ALIAS, None)
+    elif base_wf.get(SOURCE_ENERGY_KEY) is not None:
+        if base_wf.get(SOURCE_LEVEL_KEY) is None and base_wf.get(SOURCE_LEVEL_ALIAS) is None:
+            sampled = None
+            if base_wf.get("type") == "sampled":
+                from .sim.waveform import build_waveform
+                sampled = build_waveform(base_wf)
+            base_wf = _level_from_energy(base_wf, sampled)
+        base_wf.pop(SOURCE_ENERGY_KEY, None)
+        sr_wf.pop(SOURCE_ENERGY_KEY, None)
+    out["transmit"]["waveform"] = deep_merge(base_wf, sr_wf)
     out["receive"]["window"] = copy.deepcopy(sr["window"])
     return out
 

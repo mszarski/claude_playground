@@ -284,3 +284,95 @@ def test_the_rows_elevation_on_the_short_pings_at_1km():
         for t in last["tracks"]:
             (x, y), depth = min(targets.items(), key=lambda kv: np.hypot(kv[0][0] - t["x"], kv[0][1] - t["y"]))
             assert t["depth_m"] == pytest.approx(depth, abs=2.0), engine
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_mixed_stream_classifies_far_mover_near_static_and_crossing_mover(mixed, reports, engine):
+    """Observable-window seen (D-269): neither the 12 km ship nor the 800 m static object is penalised for pings whose
+    receive window did not cover its range, so all three scene targets get their true classifications."""
+    last = reports[engine][-1]["tracks"]
+    t_end = mixed.times[-1]
+    ship_tracks = [t for t in last if abs(t["range_m"] - 12000.0) < 40.0]
+    near_tracks = [t for t in last if near(NEAR, t, 40.0)]
+    cross_r = np.hypot(CROSSING[0] - 1.5 * t_end, CROSSING[1] + 4.0 * t_end)
+    cross_tracks = [t for t in last if abs(t["range_m"] - cross_r) < 60.0]
+    assert len(ship_tracks) == 1 and ship_tracks[0]["kind"] == "mover" and ship_tracks[0]["seen"] >= 0.99
+    assert len(near_tracks) == 1 and near_tracks[0]["kind"] == "static" and near_tracks[0]["seen"] >= 0.99
+    assert len(cross_tracks) == 1 and cross_tracks[0]["kind"] == "mover"
+
+
+@pytest.fixture(scope="module")
+def sparse_mixed():
+    sc = scene_config(count=16, interval=6.5)
+    sc["sonar_overrides"]["receive"]["window"] = {"range": [1500.0, 3200.0]}
+    sc["sonar_overrides"]["short_range"]["every"] = 3
+    sc["scene"] = [s for s in sc["scene"] if s["label"] == "near"]
+    return run_scenario(sc)
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_sparse_short_pings_keep_and_classify_the_near_track(sparse_mixed, engine):
+    """With every=3 (one short ping per three long pings: 93% of the baseline's long-range update rate), the 800 m object
+    lies inside the long pings' blind range on all three intervening long pings; with ObservableWindow it is not dropped
+    at max_misses=3 and is classified static after 4 short pings."""
+    assert sparse_mixed.kinds.count("short") == 4
+    reps = chain_run(sparse_mixed.records, engine)
+    near_tracks = [t for t in reps[-1]["tracks"] if near(NEAR, t, 40.0)]
+    assert len(near_tracks) == 1 and near_tracks[0]["kind"] == "static" and near_tracks[0]["seen"] >= 0.99
+
+
+@pytest.fixture(scope="module")
+def fast_overlap():
+    sc = scene_config(count=8, interval=6.5)
+    sc["sonar_overrides"]["receive"]["window"] = {"range": [1500.0, 3200.0]}
+    sc["platform"]["velocity"] = [0.0, 0.0, 0.0]
+    sc["scene"] = [{"type": "points", "label": "fast", "positions": [[0.0, 2000.0, 30.0]],
+                    "target_strength_db": 15.0, "velocity": [0.0, 8.0, 0.0]}]
+    return run_scenario(sc)
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_fast_mover_in_overlap_zone_stays_one_mover_track(fast_overlap, engine):
+    """An 8 m/s radial mover at 2.0 km is seen by both 2.0 s and 0.25 s sweeps, jumping ~42 m between pulses (14x range_sigma);
+    the pulse-transition radial variance inflation keeps it one confirmed mover track."""
+    reps = chain_run(fast_overlap.records, engine)
+    ids = [t["id"] for rep in reps for t in rep["tracks"]]
+    assert len(set(ids)) == 1
+    last = reps[-1]["tracks"]
+    assert len(last) == 1 and last[0]["kind"] == "mover" and last[0]["speed_m_s"] == pytest.approx(8.0, abs=1.2)
+
+
+def test_short_range_source_energy_db_emulator_guard_and_coverage_refresh(mixed):
+    from gpusonar import buildspec as bs
+    from gpusonar import coverage
+    from gpusonar.sources.flank_stream import FlankBoardEmulator
+    base = SonarModel.load("popoto_long_range").config
+    wf = dict(base["transmit"]["waveform"])
+    wf.pop("source_level_db_rms", None)
+    wf["source_energy_db"] = 200.0
+    cfg = dict(base, transmit={"waveform": wf}, short_range=copy.deepcopy(SR))
+    long_m = SonarModel.from_config(cfg)
+    short_m = SonarModel.from_config(short_range_config(cfg))
+    short_from_loaded = SonarModel.from_config(short_range_config(long_m.config))
+    assert short_m.source_level_db_rms == pytest.approx(long_m.source_level_db_rms, abs=1e-6)
+    assert short_from_loaded.source_level_db_rms == pytest.approx(long_m.source_level_db_rms, abs=1e-6)
+
+    with pytest.raises(ValueError, match="short_range"):
+        FlankBoardEmulator(mixed.records[:2], ping_interval=25.0)
+
+    spec = bs.load("popoto_face_1x32")
+    derived = bs.derive(spec)
+    cov_opts = {"classes": coverage.classes_of(bs.target_classes_of(spec, range_m=12000.0)),
+                "budget": coverage.budget_of(derived, 5.0),
+                "water_depth_m": 200.0,
+                "bottom": {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}}
+    cov = core.Coverage(coverage.cpp_options(cov_opts))
+    cov.set_pd_table(*coverage.pd_table(mixed.records[0], {}))
+    iso = coverage.water([0.0, 200.0], [1500.0, 1500.0])
+    ages, ends = [], []
+    for r in mixed.records[:4]:
+        c = json.loads("{" + cov.update(r, (0.0, 0.0, 30.0), 200.0, iso) + "}")["coverage"]
+        ages.append(c["age_pings"])
+        ends.append(c["ranges_m"][-1])
+    assert ages == [0, 0, 0, 0]
+    assert ends[0] > 10000 and ends[1] <= 3000 and ends[2] > 10000 and ends[3] <= 3000
