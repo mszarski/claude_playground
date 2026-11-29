@@ -6,7 +6,8 @@ is as before.
 The figures checked against are the trade study's (docs/design/popoto_trade_study.json, `rows_measurement`; ours,
 simulated with the bistatic reverberation generator, one site, 3 pings): today's chain gains 2.47 dB (2 rows) and
 3.38 dB (3 rows) against the shelf's reverberation, and with that gain the +5 dB class's reach from the 3 x 32 face at
-its recommended own depth moves from 2.56 km (bound A) to 8.02 km. The gain is an input, not physics of the code.
+its recommended own depth moves from 4.90 km (bound A) to 8.80 km (post-D-272 `exp_plus_iwt`; 2.56 to 8.02 km under
+legacy_d36). The gain is an input, not physics of the code.
 """
 
 import copy
@@ -102,8 +103,8 @@ def test_default_plan_is_unchanged(shelf3_shipped):
 
 def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
     """With the study's measured 3.38 dB the +5 dB class's reach from the 3 x 32 face over the shelf moves from bound A's
-    2.56 km to 8.02 km at the same recommended own depth (65 m), and its margin at 12 km from -4.62 to -3.92 dB
-    (docs/design/popoto_trade_study.json, shelf_with_measured_gain; ours). The ship, noise-limited, barely moves."""
+    4.90 km to 8.80 km at the same recommended own depth (5 m), and its margin at 12 km from -2.95 to -2.24 dB
+    (docs/design/popoto_trade_study.json, shelf_with_measured_gain; post-D-272 `exp_plus_iwt`). The ship, noise-limited, barely moves."""
     _, _, _, P, g = shelf3
     want = STUDY["shelf_with_measured_gain"]["3x32"]
     for bound, plan in (("A", P["default"]), ("chain_measured", P["measured"])):
@@ -111,8 +112,8 @@ def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
         w = want["xl_auv"][bound]
         assert r["own_depth_m"] == w["own_depth_m"] and r["reach_m"] == w["reach_m"], (bound, r["reach_m"], w)
         assert r["margin_db"] == pytest.approx(w["margin_db"], abs=0.01)
-    assert P["default"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(2560.0)
-    assert P["measured"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(8020.0)
+    assert P["default"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(4900.0)
+    assert P["measured"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(8800.0)
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation_db"] == g
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation"]["setting"] == g
     ship_a, ship_m = (P[k]["classes"]["ship"]["recommended"]["margin_db"] for k in ("default", "measured"))
@@ -188,12 +189,12 @@ def test_a_builds_coverage_block_writes_the_setting_only_when_asked():
 
 def test_reach_limited_by_says_what_limits_the_reach(shelf3):
     """D-227's defect: `limited_by` is judged at the range of interest (12 km), so it reads "noise" for the +5 dB class over
-    the shelf although reverberation cut its reach from 9.58 km (noise only) to 2.56 km. `reach_limited_by` judges the
+    the shelf although reverberation cut its reach from 10.36 km (noise only) to 4.90 km. `reach_limited_by` judges the
     same rule (the term costs more than 3 dB) at the reported reach. The existing fields are as before (the test above)."""
     d, env, classes, P, _ = shelf3
     xl = P["default"]["classes"]["xl_auv"]["recommended"]
     assert xl["limited_by"] == "noise" and xl["reach_limited_by"] == "reverberation"
-    assert xl["reach_m"] == 2560.0 and xl["reach_noise_only_m"] == 9580.0
+    assert xl["reach_m"] == 4900.0 and xl["reach_noise_only_m"] == 10360.0
     assert P["default"]["classes"]["ship"]["recommended"]["reach_limited_by"] == "noise"      # 12.7 km, the grid's end
     noise = depthplan.plan(d, env, classes, cache={}, reverberation=False)
     assert all("reach_limited_by" not in c["recommended"] and "limited_by" not in c["recommended"] for c in noise["classes"].values())

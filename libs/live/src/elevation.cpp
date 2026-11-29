@@ -208,8 +208,7 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
   const std::vector<double> grid = elevation_grid(o.first_deg, o.last_deg, o.step_deg);
   const auto n_e = static_cast<std::int64_t>(grid.size());
   const double half = o.range_window_m > 0.0 ? o.range_window_m : 1.5 * range_cell;
-  const double dr = 0.25 * c / band;                      // half a range resolution cell
-  const auto n_hi = static_cast<std::int64_t>(std::ceil(half / dr));
+  const double dr = 0.125 * c / band;                     // quarter of a range resolution cell
   const auto n_k = static_cast<std::int64_t>(rows.size());
   const auto n_h = static_cast<std::int64_t>(hits.size());
   double n_total = 0.0, sum_sq = 0.0;
@@ -255,27 +254,30 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
   // projector is not at the array's centre, and at constant range from the array the path
   // would change with elevation by far more than the rows' own differences.
   // The range searched: about the detection, and back to the leading edge of its cluster (the
-  // direct arrival is the first), but no further than eight half-windows.
-  std::vector<std::int64_t> n_lo(hits.size()), first_point(hits.size() + 1, 0);
+  // direct arrival is the first), anchored to integer multiples of dr so sub-cell centroid jitter
+  // between full-rate and decimated passbands samples the same points.
+  std::vector<std::int64_t> k_lo(hits.size()), k_hi(hits.size()), first_point(hits.size() + 1, 0);
   for (std::size_t i = 0; i < hits.size(); ++i) {
     double lead = half;
     if (std::isfinite(hits[i].first_range)) {
       lead = std::min(std::max(hits[i].range - hits[i].first_range + range_cell, half), std::max(8.0 * half, 160.0));
     }
-    n_lo[i] = static_cast<std::int64_t>(std::ceil(lead / dr));
-    first_point[i + 1] = first_point[i] + n_e * (n_lo[i] + n_hi + 1);
+    k_lo[i] = static_cast<std::int64_t>(std::floor((hits[i].range - lead) / dr));
+    k_hi[i] = static_cast<std::int64_t>(std::ceil((hits[i].range + half) / dr));
+    first_point[i + 1] = first_point[i] + n_e * (k_hi[i] - k_lo[i] + 1);
   }
   std::vector<Vec3d> points(static_cast<std::size_t>(first_point.back()));
   std::vector<double> rho(points.size());
   for (std::int64_t i = 0; i < n_h; ++i) {
     const double sb = std::sin(hits[static_cast<std::size_t>(i)].bearing);
-    const std::int64_t n_half = n_lo[static_cast<std::size_t>(i)], n_r = n_half + n_hi + 1;
+    const std::int64_t klo = k_lo[static_cast<std::size_t>(i)];
+    const std::int64_t n_r = k_hi[static_cast<std::size_t>(i)] - klo + 1;
     for (std::int64_t e = 0; e < n_e; ++e) {
       const ElevationFrame& kfi = kf[static_cast<std::size_t>(i)];
       const Vec3d tx = tx_world - kfi.origin;
       const Vec3d u = arrival_direction(kfi, sb, std::sin(grid[static_cast<std::size_t>(e)]));
       for (std::int64_t j = 0; j < n_r; ++j) {
-        const double path = 2.0 * (hits[static_cast<std::size_t>(i)].range + dr * static_cast<double>(j - n_half));
+        const double path = 2.0 * dr * static_cast<double>(klo + j);
         const double r = (path * path - dot(tx, tx)) / (2.0 * (path - dot(u, tx)));
         const auto at = static_cast<std::size_t>(first_point[static_cast<std::size_t>(i)] + e * n_r + j);
         rho[at] = r;
@@ -298,7 +300,7 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
   std::vector<double> p;
   for (std::int64_t i = 0; i < n_h; ++i) {
     const auto base = static_cast<std::size_t>(first_point[static_cast<std::size_t>(i)]);
-    const std::int64_t n_r = n_lo[static_cast<std::size_t>(i)] + n_hi + 1;
+    const std::int64_t n_r = k_hi[static_cast<std::size_t>(i)] - k_lo[static_cast<std::size_t>(i)] + 1;
     p.assign(static_cast<std::size_t>(n_e * n_r), 0.0);
     for (std::size_t q = 0; q < p.size(); ++q) {
       std::complex<double> sum{0.0, 0.0};
@@ -357,15 +359,43 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
     for (std::int64_t ee = 0; ee < n_e; ++ee) {
       for (std::int64_t jj = 0; jj < n_r; ++jj) over[static_cast<std::size_t>(jj)] = std::max(over[static_cast<std::size_t>(jj)], p[static_cast<std::size_t>(ee * n_r + jj)]);
     }
+    auto qual_at = [&](std::int64_t jj) {
+      std::int64_t ee_best = 0;
+      for (std::int64_t ee = 1; ee < n_e; ++ee) {
+        if (p[static_cast<std::size_t>(ee * n_r + jj)] > p[static_cast<std::size_t>(ee_best * n_r + jj)]) ee_best = ee;
+      }
+      const std::int64_t j0_ = std::max<std::int64_t>(jj - 1, 0), j1_ = std::min<std::int64_t>(jj + 2, n_r);
+      double coh_ = 0.0, inc_ = 0.0;
+      for (std::int64_t qj = j0_; qj < j1_; ++qj) {
+        coh_ += p[static_cast<std::size_t>(ee_best * n_r + qj)];
+        for (std::int64_t k = 0; k < n_k; ++k) {
+          inc_ += std::norm(std::complex<double>(z[static_cast<std::size_t>(k)][base + static_cast<std::size_t>(ee_best * n_r + qj)]));
+        }
+      }
+      return inc_ > 0.0 ? coh_ / (coherent_gain * inc_) : 0.0;
+    };
     auto j = static_cast<std::int64_t>(std::max_element(over.begin(), over.end()) - over.begin());
+    const double snr_floor = n_total * noise * std::pow(10.0, o.first_arrival_snr_db / 10.0);
+    if (qual_at(j) < o.min_quality) {
+      const double floor0 = std::max(over[static_cast<std::size_t>(j)] * std::pow(10.0, -o.first_arrival_db / 10.0), snr_floor);
+      std::int64_t best_coh = -1;
+      for (std::int64_t jj = 1; jj + 1 < n_r; ++jj) {
+        const double v = over[static_cast<std::size_t>(jj)];
+        if (v >= floor0 && v >= over[static_cast<std::size_t>(jj - 1)] && v > over[static_cast<std::size_t>(jj + 1)] && qual_at(jj) >= o.min_quality) {
+          if (best_coh < 0 || v > over[static_cast<std::size_t>(best_coh)]) best_coh = jj;
+        }
+      }
+      if (best_coh >= 0) j = best_coh;
+    }
     if (o.first_arrival) {
       // Bounce paths are longer than the direct one: take the earliest arrival that stands clear
-      // of the noise and is not far below the strongest.
-      const double floor = std::max(over[static_cast<std::size_t>(j)] * std::pow(10.0, -o.first_arrival_db / 10.0),
-                                    n_total * noise * std::pow(10.0, o.first_arrival_snr_db / 10.0));
+      // of the noise, is not far below the strongest, and is coherent across the rows.
+      const double floor = std::max(over[static_cast<std::size_t>(j)] * std::pow(10.0, -o.first_arrival_db / 10.0), snr_floor);
+      const bool need_qual = qual_at(j) >= o.min_quality;
       for (std::int64_t jj = 1; jj < j; ++jj) {
         const double v = over[static_cast<std::size_t>(jj)];
-        if (v >= floor && v >= over[static_cast<std::size_t>(jj - 1)] && v > over[static_cast<std::size_t>(jj + 1)]) {
+        if (v >= floor && v >= over[static_cast<std::size_t>(jj - 1)] && v > over[static_cast<std::size_t>(jj + 1)] &&
+            (!need_qual || qual_at(jj) >= o.min_quality)) {
           j = jj;
           break;
         }

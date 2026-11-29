@@ -4479,12 +4479,14 @@ doubles, to at most 160. The fixed 0.4 rule it replaces was 1.2 dB low at 12.7 k
 `false`) the four images about the target, at most one surface and one bottom reflection each way, add as pressures
 through the compressed pulse (`echo_coherent`); before, only the direct and the once-surface-reflected paths did, and a
 target near the bed lost its bottom-reflected paths' interference: `flank_patrol`'s wreck, 2 m above it, read 4.7 dB under
-the simulated data, now 0.9 dB. The number of arrivals was not the cause: 6 to 1000 arrivals and 3 to 40 bounces moved
-the three targets' predictions by under 0.15 dB. Against stationary points (the scene's targets stopped, the submarine
-one point) the three margins agree within 0.9 dB, rms 0.6 dB; the scene as shipped is 2.3 and 3.4 dB above the prediction
-for the submarine and the small vehicle because of the targets themselves: the vehicle's 2 m/s opening costs its 1 s LFM
-3.4 dB of peak, the submarine's eight highlights 1.7 dB against one point (neither is in a coverage class).
-`reverberation: false` keeps the picture exactly as it was.
+the simulated data when bottom-reflected paths added as power, now 1.4 dB (0.65 dB echo plus 0.75 dB single-ping
+reverberation ring fluctuation; 0.9 dB under pre-D-272 `legacy_d36`). Under D-272 (`exp_plus_iwt`), against stationary
+points (the scene's targets stopped, the submarine one point) the three margins are 28.2 / 28.4, 12.1 / 10.3, and
+28.3 / 26.9 dB (worst 1.8 dB on CUDA / 1.9 dB on host, rms 1.3-1.4 dB: flat-boundary Bellhop's 32 coherent arrivals
+focus sub-critical total-internal-reflection bounces 4..7 on `small_vehicle` +1.8 dB above the four local images that
+`echo_coherent` adds as pressures); the scene as shipped is 28.1 / 28.4, 7.6 / 10.3, and 28.3 / 26.9 dB because the
+vehicle's 2 m/s opening costs its 1 s LFM 3.4-4.5 dB of peak (Doppler mismatch). `reverberation: false` keeps the
+picture exactly as it was.
 
 **A site's scattering, one rule** (`gpusonar.environment.boundary_scattering`): the simulator (`reverberation: site`),
 the depth planner and `buildspec.surface_term` (`depthplan.reverberation_of`) and the coverage picture

@@ -274,31 +274,23 @@ std::vector<double> multipath_depth_grid(const MultipathGeometry& g, const Multi
   const bool use_bot = o.bottom && g.water_depth > 0.0;
   auto ok_delay = [&](double t) { return std::isfinite(t) && t * g.bandwidth >= o.min_delay_bandwidth && t <= o.window_s; };
   if (g.rays) {
-    // Through the rays: depths with a resolved surface (or, when `bottom` is enabled, bottom) delay are searched.
+    // Through the rays: depths with a resolved surface delay are searched (bottom bounces stay in RayPattern::pattern).
     const int n = 1025;
     const double h = z_hi / n;
-    std::vector<double> tau_s(static_cast<std::size_t>(n)), tau_b(static_cast<std::size_t>(n), kNaN);
+    std::vector<double> tau_s(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
       const double z = h * (i + 0.5);
       tau_s[static_cast<std::size_t>(i)] = multipath_surface_delay(z, g);
-      if (use_bot) tau_b[static_cast<std::size_t>(i)] = multipath_bottom_delay(z, g);
     }
     int first = -1, last = -1;
     double slope = 0.0;
     for (int i = 0; i < n; ++i) {
       const auto u = static_cast<std::size_t>(i);
-      const bool ok_s = ok_delay(tau_s[u]), ok_b = use_bot && ok_delay(tau_b[u]);
-      if (!(ok_s || ok_b)) continue;
+      if (!ok_delay(tau_s[u])) continue;
       if (first < 0) first = i;
       last = i;
-      if (ok_s) {
-        if (i > 0 && std::isfinite(tau_s[u - 1])) slope = std::max(slope, std::abs(tau_s[u] - tau_s[u - 1]) / h);
-        if (i + 1 < n && std::isfinite(tau_s[u + 1])) slope = std::max(slope, std::abs(tau_s[u + 1] - tau_s[u]) / h);
-      }
-      if (ok_b) {
-        if (i > 0 && std::isfinite(tau_b[u - 1])) slope = std::max(slope, std::abs(tau_b[u] - tau_b[u - 1]) / h);
-        if (i + 1 < n && std::isfinite(tau_b[u + 1])) slope = std::max(slope, std::abs(tau_b[u + 1] - tau_b[u]) / h);
-      }
+      if (i > 0 && std::isfinite(tau_s[u - 1])) slope = std::max(slope, std::abs(tau_s[u] - tau_s[u - 1]) / h);
+      if (i + 1 < n && std::isfinite(tau_s[u + 1])) slope = std::max(slope, std::abs(tau_s[u + 1] - tau_s[u]) / h);
     }
     if (first < 0 || !(slope > 0.0)) return {};
     const double z_lo = h * first, z_top = h * (last + 1);
@@ -414,11 +406,11 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
     // The band searched ends where the paths do (the grid is whole fringes and may run past the sea bed).
     double last = depths.front();
     for (double z : depths) {
-      if (std::isfinite(multipath_surface_delay(z, g)) || (use_bot && std::isfinite(multipath_bottom_delay(z, g)))) last = z;
+      if (std::isfinite(multipath_surface_delay(z, g))) last = z;
     }
     est.searched_lo = depths.front();
     est.searched_hi = last;
-    if (last - depths.front() < envelope_lobe(depths.front(), g, use_bot)) {
+    if (last - depths.front() < envelope_lobe(depths.front(), g)) {
       est.reason = "unresolvable";
       return est;
     }

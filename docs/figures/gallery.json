@@ -3,16 +3,16 @@
     "scatterers": 139592,
     "hidden_fraction": 0.42766061092326213,
     "object_over_median_db": {
-      "far_wall": 30.976271882659432,
-      "side_wall": 13.127317092478757,
-      "cinder_block": 42.62242637928473,
-      "pipe": 48.02679712527323,
-      "rope": 3.789325358959057,
-      "wire_1m": 77.48983331897136,
-      "wire_2m": 66.80687975448078
+      "far_wall": 30.976280890529022,
+      "side_wall": 13.127326073857484,
+      "cinder_block": 42.62244101288224,
+      "pipe": 48.02680610937411,
+      "rope": 3.7893354879573526,
+      "wire_1m": 77.48984230320876,
+      "wire_2m": 66.80688873871576
     },
-    "dynamic_range_db": 78.24272679197095,
-    "seconds": 3.3,
+    "dynamic_range_db": 78.24273577620833,
+    "seconds": 3.1,
     "animation": "pool_fls_l12_5d.gif",
     "backend": "cuda",
     "quick": false
@@ -21,21 +21,21 @@
     "scatterers": 182303,
     "hidden_fraction": 0.6586836201269315,
     "object_over_median_db": {
-      "far_wall": 48.37537078975924,
-      "step_1": 34.2758589192878,
-      "step_2": 41.21434942117956,
-      "step_3": 39.50053447384855,
-      "ladder_rail_a": 55.42024552993476,
-      "ladder_rail_b": 55.84534699575127,
-      "ladder_rung_1": 52.325106660262634,
-      "ladder_rung_2": 52.48913361574719,
-      "ladder_rung_3": 52.21372010507733,
-      "float_1": 45.67232620304834,
-      "float_2": 47.7201208083529,
-      "float_3": 48.68569298837763
+      "far_wall": 48.375368128825144,
+      "step_1": 34.27585685739108,
+      "step_2": 41.214347630575986,
+      "step_3": 39.50053274137094,
+      "ladder_rail_a": 55.42024362429956,
+      "ladder_rail_b": 55.84534511350607,
+      "ladder_rung_1": 52.32510475020352,
+      "ladder_rung_2": 52.4891317078409,
+      "ladder_rung_3": 52.2137181939047,
+      "float_1": 45.67232430443446,
+      "float_2": 47.720118906437676,
+      "float_3": 48.685691072923625
     },
-    "dynamic_range_db": 63.20605733265811,
-    "seconds": 1.9,
+    "dynamic_range_db": 63.20605541907037,
+    "seconds": 1.8,
     "animation": "pool_fls_p4_2v.gif",
     "backend": "cuda",
     "quick": false
@@ -44,12 +44,12 @@
     "scatterers": 17947,
     "hidden_fraction": 0.4027414052487881,
     "object_over_median_db": {
-      "seafloor": 28.228643785879296,
-      "sphere": 43.48719681367247,
-      "box": 44.239411660051914,
-      "rocks": 35.35898797812907
+      "seafloor": 28.228624761317707,
+      "sphere": 43.487177964572645,
+      "box": 44.23939263913584,
+      "rocks": 35.35896889922106
     },
-    "dynamic_range_db": 59.262923141405714,
+    "dynamic_range_db": 59.26290411258552,
     "seconds": 0.3,
     "animation": "seafloor_objects_fls.gif",
     "backend": "cuda",
@@ -59,19 +59,19 @@
     "scatterers": 120224,
     "hidden_fraction": 0.21460773223316476,
     "object_over_median_db": {
-      "seafloor": 35.741599419583096,
-      "quay_wall": 55.84071511329359,
-      "piling_1": 56.50969922749865,
-      "piling_2": 58.510436469262714,
-      "piling_3": 57.83218672852313,
-      "piling_4": 55.69739437735961,
-      "piling_5": 56.821802248716075,
-      "piling_6": 56.95568187921957,
-      "mooring_block": 38.11588109139607,
-      "rocks": 34.37519941674858
+      "seafloor": 35.74160746452239,
+      "quay_wall": 55.84072324812831,
+      "piling_1": 56.50970716522426,
+      "piling_2": 58.51044450049241,
+      "piling_3": 57.83219462041786,
+      "piling_4": 55.69740260765664,
+      "piling_5": 56.821810192323795,
+      "piling_6": 56.955690016678645,
+      "mooring_block": 38.11588909580016,
+      "rocks": 34.3752074022166
     },
-    "dynamic_range_db": 69.6200032028115,
-    "seconds": 1.7,
+    "dynamic_range_db": 69.62001125877117,
+    "seconds": 1.6,
     "animation": "harbour_fls_750k.gif",
     "backend": "cuda",
     "quick": false
@@ -82,47 +82,47 @@
     "detections_per_ping": [
       5,
       5,
-      6,
+      8,
       5,
-      6,
-      8,
-      8,
-      6,
+      5,
       7,
-      7
+      5,
+      5,
+      5,
+      6
     ],
-    "confirmed_tracks": 8,
+    "confirmed_tracks": 5,
     "classification": {
       "counts": {
         "mover": 1,
-        "static": 6,
+        "static": 4,
         "line": 0,
         "multipath": 0,
-        "uncertain": 1
+        "uncertain": 0
       },
       "targets": {
         "boat_under_way": {
           "kind": "mover",
-          "speed_m_s": 3.79956970420718,
-          "speed_sigma_m_s": 0.04114020391240854,
+          "speed_m_s": 3.7996403839125046,
+          "speed_sigma_m_s": 0.04112960792162541,
           "truly_moving": true
         },
         "boat_at_anchor": {
           "kind": "static",
-          "speed_m_s": 0.026044911893773125,
-          "speed_sigma_m_s": 0.03161041975054593,
+          "speed_m_s": 0.025992229887951156,
+          "speed_sigma_m_s": 0.031603609156819756,
           "truly_moving": false
         },
         "mooring_buoy": {
           "kind": "static",
-          "speed_m_s": 0.10838527631441147,
-          "speed_sigma_m_s": 0.033057184855860636,
+          "speed_m_s": 0.10838473489235997,
+          "speed_sigma_m_s": 0.03305737078675993,
           "truly_moving": false
         },
         "pinnacle": {
           "kind": "static",
-          "speed_m_s": 0.2722781298819814,
-          "speed_sigma_m_s": 0.18100869557626825,
+          "speed_m_s": 0.04098074386289546,
+          "speed_sigma_m_s": 0.02826655084608173,
           "truly_moving": false
         }
       },
@@ -132,61 +132,61 @@
       "boat_under_way": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 0.6038695103789692,
+        "centroid_error_m": 0.6043493490938924,
         "true_velocity_xy": [
           0.0,
           -4.0
         ],
         "track_velocity_xy": [
-          0.023447091473432057,
-          -3.785172412009889
+          0.023290390064433595,
+          -3.785253518096617
         ],
-        "track_speed_m_s": 3.7852450323247666
+        "track_speed_m_s": 3.7853251694579915
       },
       "boat_at_anchor": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 0.9754321605976208,
+        "centroid_error_m": 0.9735098674608725,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          -0.023473086057003732,
-          -0.018740320735454046
+          -0.023051044972333408,
+          -0.01915514300406325
         ],
-        "track_speed_m_s": 0.03003640108779998
+        "track_speed_m_s": 0.029971155763878217
       },
       "mooring_buoy": {
         "tracked": true,
-        "position_error_m": 0.6876609444052769,
-        "centroid_error_m": 0.6876609444052769,
+        "position_error_m": 0.6876626228996776,
+        "centroid_error_m": 0.6876626228996776,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          0.009956230158008802,
-          -0.12309405273217291
+          0.009957930730998144,
+          -0.12309354696508132
         ],
-        "track_speed_m_s": 0.12349604178673182
+        "track_speed_m_s": 0.12349567477805867
       },
       "pinnacle": {
         "tracked": true,
-        "position_error_m": 0.0,
-        "centroid_error_m": 4.044134921132878,
+        "position_error_m": 0.023905683555437207,
+        "centroid_error_m": 6.1343014687948365,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          -0.19863390029441308,
-          0.17359488944675816
+          0.040798902017859885,
+          0.008186867315256256
         ],
-        "track_speed_m_s": 0.26380032598198777
+        "track_speed_m_s": 0.04161220016173794
       }
     },
-    "seconds": 11.3,
+    "seconds": 10.7,
     "animation": "fls_120k_transit.gif",
     "backend": "cuda",
     "quick": false
@@ -218,20 +218,20 @@
       "targets": {
         "boat_under_way": {
           "kind": "mover",
-          "speed_m_s": 4.215560816081346,
-          "speed_sigma_m_s": 0.030799327718719936,
+          "speed_m_s": 4.215561746990752,
+          "speed_sigma_m_s": 0.03079925980529309,
           "truly_moving": true
         },
         "boat_at_anchor": {
           "kind": "static",
-          "speed_m_s": 0.12884584159897433,
-          "speed_sigma_m_s": 0.07504484712843329,
+          "speed_m_s": 0.12329307498745741,
+          "speed_sigma_m_s": 0.07485073030075674,
           "truly_moving": false
         },
         "mooring_buoy": {
           "kind": "static",
-          "speed_m_s": 0.05689284880512982,
-          "speed_sigma_m_s": 0.011636218003012429,
+          "speed_m_s": 0.05689306183232015,
+          "speed_sigma_m_s": 0.01163573705213913,
           "truly_moving": false
         }
       },
@@ -241,60 +241,60 @@
       "boat_under_way": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 1.2596888848822188,
+        "centroid_error_m": 1.2596997518195396,
         "true_velocity_xy": [
           0.0,
           -4.0
         ],
         "track_velocity_xy": [
-          0.001563002260464328,
-          -4.202434273126398
+          0.0015611330345603816,
+          -4.202435071632907
         ],
-        "track_speed_m_s": 4.202434563788407
+        "track_speed_m_s": 4.2024353616000605
       },
       "boat_at_anchor": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 2.5925287850213214,
+        "centroid_error_m": 2.584006206385936,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          -0.09650356271246024,
-          -0.07923735111726907
+          -0.0962481996399455,
+          -0.06995763117399956
         ],
-        "track_speed_m_s": 0.1248659097923814
+        "track_speed_m_s": 0.11898649542451513
       },
       "mooring_buoy": {
         "tracked": true,
-        "position_error_m": 0.1672275172395966,
-        "centroid_error_m": 0.1672275172395966,
+        "position_error_m": 0.16722938516861421,
+        "centroid_error_m": 0.16722938516861421,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          -0.013131188965066971,
-          0.05016954575775631
+          -0.013128560187259337,
+          0.05017016898153757
         ],
-        "track_speed_m_s": 0.051859535720790065
+        "track_speed_m_s": 0.05185947308088008
       },
       "pinnacle": {
         "tracked": false,
-        "position_error_m": 83.05696516184757,
-        "centroid_error_m": 89.97835156148606,
+        "position_error_m": 83.05696358779623,
+        "centroid_error_m": 89.97834996714909,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          -0.013131188965066971,
-          0.05016954575775631
+          -0.013128560187259337,
+          0.05017016898153757
         ]
       }
     },
-    "seconds": 18.1,
+    "seconds": 18.2,
     "animation": "fls_170k_transit.gif",
     "backend": "cuda",
     "quick": false
@@ -326,20 +326,20 @@
       "targets": {
         "boat_under_way": {
           "kind": "mover",
-          "speed_m_s": 4.0073565310997665,
-          "speed_sigma_m_s": 0.05022176063745679,
+          "speed_m_s": 4.007355609175167,
+          "speed_sigma_m_s": 0.050221602145880166,
           "truly_moving": true
         },
         "boat_at_anchor": {
           "kind": "static",
-          "speed_m_s": 0.2280967390218894,
-          "speed_sigma_m_s": 0.1465143470499101,
+          "speed_m_s": 0.22809661007462778,
+          "speed_sigma_m_s": 0.1465145246885822,
           "truly_moving": false
         },
         "mooring_buoy": {
           "kind": "static",
-          "speed_m_s": 0.04226776077579323,
-          "speed_sigma_m_s": 0.035649429980586476,
+          "speed_m_s": 0.04226763124058908,
+          "speed_sigma_m_s": 0.03564962929948731,
           "truly_moving": false
         }
       },
@@ -349,60 +349,60 @@
       "boat_under_way": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 0.8467600547254394,
+        "centroid_error_m": 0.846756067075997,
         "true_velocity_xy": [
           0.0,
           -4.0
         ],
         "track_velocity_xy": [
-          0.02643177023871826,
-          -3.9968757734753786
+          0.026434270904136685,
+          -3.9968747067074157
         ],
-        "track_speed_m_s": 3.9969631705924384
+        "track_speed_m_s": 3.9969621203853962
       },
       "boat_at_anchor": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 1.3959015409991884,
+        "centroid_error_m": 1.395901993590488,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          0.13043700521688686,
-          0.1492054663275223
+          0.1304361501466165,
+          0.14920582055087794
         ],
-        "track_speed_m_s": 0.19818194547426252
+        "track_speed_m_s": 0.19818164938089367
       },
       "mooring_buoy": {
         "tracked": true,
-        "position_error_m": 0.43803623354345056,
-        "centroid_error_m": 0.43803623354345056,
+        "position_error_m": 0.4380362566350454,
+        "centroid_error_m": 0.4380362566350454,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          0.0055378419663642785,
-          -0.0579034329642156
+          0.005538495227722813,
+          -0.05790322981272748
         ],
-        "track_speed_m_s": 0.05816764773210135
+        "track_speed_m_s": 0.05816750770088951
       },
       "pinnacle": {
         "tracked": false,
-        "position_error_m": 23.79327938053864,
-        "centroid_error_m": 30.785049066601598,
+        "position_error_m": 23.79327902902557,
+        "centroid_error_m": 30.785048703898198,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          0.13043700521688686,
-          0.1492054663275223
+          0.1304361501466165,
+          0.14920582055087794
         ]
       }
     },
-    "seconds": 15.8,
+    "seconds": 15.2,
     "animation": "fls_330k_transit.gif",
     "backend": "cuda",
     "quick": false
@@ -432,14 +432,14 @@
       "targets": {
         "boat_under_way": {
           "kind": "mover",
-          "speed_m_s": 5.040246985016583,
-          "speed_sigma_m_s": 0.0939447474262274,
+          "speed_m_s": 5.04024603731456,
+          "speed_sigma_m_s": 0.09394529213512405,
           "truly_moving": true
         },
         "boat_at_anchor": {
           "kind": "static",
-          "speed_m_s": 0.04092500645991572,
-          "speed_sigma_m_s": 0.03408899958730519,
+          "speed_m_s": 0.04092210499164871,
+          "speed_sigma_m_s": 0.03408907927517848,
           "truly_moving": false
         }
       },
@@ -449,33 +449,33 @@
       "boat_under_way": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 0.9272541153146139,
+        "centroid_error_m": 0.9272561728515574,
         "true_velocity_xy": [
           1.71,
           -4.7
         ],
         "track_velocity_xy": [
-          1.6967488379802453,
-          -4.728648609490618
+          1.6967529079729111,
+          -4.728646142623611
         ],
-        "track_speed_m_s": 5.023850544276259
+        "track_speed_m_s": 5.023849596958859
       },
       "boat_at_anchor": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 0.847361304338911,
+        "centroid_error_m": 0.8473530568729148,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          0.03789086146903217,
-          0.0021708678831263567
+          0.03788801002446974,
+          0.002172554938421181
         ],
-        "track_speed_m_s": 0.03795299790835207
+        "track_speed_m_s": 0.03795024767474881
       }
     },
-    "seconds": 8.5,
+    "seconds": 8.3,
     "animation": "fls_120k_cluttered_seabed.gif",
     "backend": "cuda",
     "quick": false
@@ -505,8 +505,8 @@
       "targets": {
         "boat_under_way": {
           "kind": "mover",
-          "speed_m_s": 5.605152480229369,
-          "speed_sigma_m_s": 0.32740498227336745,
+          "speed_m_s": 5.605153239628907,
+          "speed_sigma_m_s": 0.3274060990154796,
           "truly_moving": true
         }
       },
@@ -516,41 +516,41 @@
       "boat_under_way": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 1.025962350762473,
+        "centroid_error_m": 1.0259609426800997,
         "true_velocity_xy": [
           0.87,
           4.92
         ],
         "track_velocity_xy": [
-          0.4621386349907038,
-          5.549743891528915
+          0.4621366904193233,
+          5.549744806755885
         ],
-        "track_speed_m_s": 5.568952269459093
+        "track_speed_m_s": 5.5689530201596815
       },
       "kayak": {
         "tracked": false,
-        "position_error_m": 41.2835225581581,
-        "centroid_error_m": 41.77487869006292,
+        "position_error_m": 41.28352285708446,
+        "centroid_error_m": 41.77487895157267,
         "true_velocity_xy": [
           -1.2,
           0.5
         ],
         "track_velocity_xy": [
-          3.8012203121477377,
-          -5.3957936489008285
+          3.8012174828560186,
+          -5.3957943565695725
         ]
       },
       "mooring_buoy": {
         "tracked": false,
-        "position_error_m": 88.46770710948373,
-        "centroid_error_m": 88.46770710948373,
+        "position_error_m": 88.46770687601075,
+        "centroid_error_m": 88.46770687601075,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          0.4621386349907038,
-          5.549743891528915
+          0.4621366904193233,
+          5.549744806755885
         ]
       }
     },
@@ -584,20 +584,20 @@
       "targets": {
         "boat_closing": {
           "kind": "mover",
-          "speed_m_s": 6.007741893601391,
-          "speed_sigma_m_s": 0.018484468933149183,
+          "speed_m_s": 6.0079987511177615,
+          "speed_sigma_m_s": 0.01867258413305316,
           "truly_moving": true
         },
         "boat_crossing": {
           "kind": "mover",
-          "speed_m_s": 4.305073396197332,
-          "speed_sigma_m_s": 0.18496070663155298,
+          "speed_m_s": 4.305104542802262,
+          "speed_sigma_m_s": 0.18497984758616473,
           "truly_moving": true
         },
         "boat_at_anchor": {
           "kind": "static",
-          "speed_m_s": 0.12416458058478538,
-          "speed_sigma_m_s": 0.04545919477179265,
+          "speed_m_s": 0.12416347681436687,
+          "speed_sigma_m_s": 0.04545887735598572,
           "truly_moving": false
         }
       },
@@ -607,47 +607,47 @@
       "boat_closing": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 4.527010195567444,
+        "centroid_error_m": 4.526773283108786,
         "true_velocity_xy": [
           -5.98,
           0.52
         ],
         "track_velocity_xy": [
-          -5.973003227410632,
-          0.4776696869822979
+          -5.973175437434914,
+          0.4786600828638871
         ],
-        "track_speed_m_s": 5.992072753607018
+        "track_speed_m_s": 5.992323445985125
       },
       "boat_crossing": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 0.22892220362401614,
+        "centroid_error_m": 0.22891241987646863,
         "true_velocity_xy": [
           0.35,
           3.98
         ],
         "track_velocity_xy": [
-          0.3690170136224759,
-          4.244662031648038
+          0.3690214529981055,
+          4.244691064307537
         ],
-        "track_speed_m_s": 4.260672402245601
+        "track_speed_m_s": 4.260701710303724
       },
       "boat_at_anchor": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 1.5539857162741277,
+        "centroid_error_m": 1.5539742011854056,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          -0.09892641233603951,
-          0.09406038183485682
+          -0.098918062300941,
+          0.09406765640675362
         ],
-        "track_speed_m_s": 0.13650564269875137
+        "track_speed_m_s": 0.13650460443234835
       }
     },
-    "seconds": 15.1,
+    "seconds": 14.5,
     "animation": "fls_170k_traffic.gif",
     "backend": "cuda",
     "quick": false
@@ -655,18 +655,18 @@
   "wreck_sas": {
     "scatterers": 13555,
     "pings": 80,
-    "sway_error_rms_wavelengths": 0.05271271963430799,
-    "heave_error_rms_wavelengths": 0.0442764726552461,
+    "sway_error_rms_wavelengths": 0.05271278078527474,
+    "heave_error_rms_wavelengths": 0.0442764874970092,
     "sharpness": {
-      "Navigation only": 59.62211990356445,
-      "Estimated motion": 219.62355041503906,
-      "True motion": 224.55215454101562
+      "Navigation only": 59.622127532958984,
+      "Estimated motion": 219.62353515625,
+      "True motion": 224.55213928222656
     },
     "object_over_median_db": {
-      "seafloor": 25.605709075927734,
-      "wreck": 26.93231964111328
+      "seafloor": 25.605728149414062,
+      "wreck": 26.93233871459961
     },
-    "seconds": 2.8,
+    "seconds": 2.6,
     "animation": "wreck_sas.gif",
     "backend": "cuda",
     "quick": false
@@ -674,21 +674,21 @@
   "minefield_sas": {
     "scatterers": 20558,
     "pings": 80,
-    "sway_error_rms_wavelengths": 0.022431817546072888,
-    "heave_error_rms_wavelengths": 0.043533472522163226,
+    "sway_error_rms_wavelengths": 0.022431816069491312,
+    "heave_error_rms_wavelengths": 0.04353347485289102,
     "sharpness": {
-      "Navigation only": 140.36033630371094,
-      "Estimated motion": 275.38690185546875,
+      "Navigation only": 140.36032104492188,
+      "Estimated motion": 275.3869323730469,
       "True motion": 277.8750915527344
     },
     "object_over_median_db": {
-      "seafloor": 21.72955322265625,
+      "seafloor": 21.729549407958984,
       "cylinder_across": 18.93063735961914,
       "cylinder_along": 23.383371353149414,
       "sphere": 21.65563201904297,
       "rocks": 22.030845642089844
     },
-    "seconds": 6.2,
+    "seconds": 5.8,
     "animation": "minefield_sas.gif",
     "backend": "cuda",
     "quick": false
@@ -704,11 +704,11 @@
         "object_over_median_db": {
           "seabed": 46.561607360839844,
           "wreck_hull": 39.47710418701172,
-          "wreck_deckhouse": 30.466999053955078,
-          "wreck_mast": 1.1678574085235596,
-          "cable": 54.214561462402344,
-          "rocks": 44.65579605102539,
-          "calibration_cube": 52.012821197509766
+          "wreck_deckhouse": 30.467002868652344,
+          "wreck_mast": 1.1678402423858643,
+          "cable": 54.214569091796875,
+          "rocks": 44.655799865722656,
+          "calibration_cube": 52.01282501220703
         },
         "far_strip_over_near_strip_db": -38.143104553222656
       },
@@ -716,18 +716,18 @@
         "sonar_side": "y above",
         "covered_fraction": 1.0,
         "object_over_median_db": {
-          "seabed": 46.64239501953125,
-          "wreck_hull": 37.938934326171875,
-          "wreck_deckhouse": 28.62778663635254,
-          "wreck_mast": 3.9897055625915527,
-          "cable": 48.19327926635742,
-          "rocks": 49.366294860839844,
-          "calibration_cube": 49.70319747924805
+          "seabed": 46.64240264892578,
+          "wreck_hull": 37.93894577026367,
+          "wreck_deckhouse": 28.627798080444336,
+          "wreck_mast": 3.9896950721740723,
+          "cable": 48.19328689575195,
+          "rocks": 49.366302490234375,
+          "calibration_cube": 49.703208923339844
         },
         "far_strip_over_near_strip_db": -41.061424255371094
       }
     },
-    "seconds": 16.5,
+    "seconds": 16.3,
     "full_resolution_image": "sas_minsas_survey_leg1_full.png",
     "animation": "sas_minsas_survey.gif",
     "backend": "cuda",
@@ -747,7 +747,7 @@
         }
       }
     },
-    "seconds": 17.6,
+    "seconds": 17.4,
     "full_resolution_image": "sas_minsas_boulder_field_leg1_full.png",
     "animation": "sas_minsas_boulder_field.gif",
     "backend": "cuda",
@@ -762,14 +762,14 @@
         "sonar_side": "y below",
         "covered_fraction": 1.0,
         "object_over_median_db": {
-          "rippled_sand": 42.727149963378906,
-          "outcrop": 42.78361892700195,
-          "stones": 44.32684326171875,
-          "cable": 47.168617248535156
+          "rippled_sand": 42.727169036865234,
+          "outcrop": 42.78364181518555,
+          "stones": 44.32686233520508,
+          "cable": 47.168636322021484
         }
       }
     },
-    "seconds": 20.8,
+    "seconds": 20.5,
     "full_resolution_image": "sas_minsas_rocky_ripples_leg1_full.png",
     "animation": "sas_minsas_rocky_ripples.gif",
     "backend": "cuda",
@@ -784,27 +784,27 @@
         "sonar_side": "y below",
         "covered_fraction": 1.0,
         "object_over_median_db": {
-          "seabed": 14.214851379394531,
-          "calibration_cube": 29.69064712524414,
-          "cable": 21.495258331298828,
-          "rocks": 24.375932693481445,
-          "pipe": 27.115264892578125
+          "seabed": 14.214858055114746,
+          "calibration_cube": 29.690650939941406,
+          "cable": 21.495262145996094,
+          "rocks": 24.37593650817871,
+          "pipe": 27.11526870727539
         },
-        "speckle_contrast": 1.2076538801193237,
-        "bare_seabed_mean_over_median_db": 2.782233953475952,
+        "speckle_contrast": 1.2076539993286133,
+        "bare_seabed_mean_over_median_db": 2.7822389602661133,
         "ghost": {
           "calibration_cube": {
             "object_over_bare_seabed_db": 26.90841293334961,
-            "at_copy_over_bare_seabed_db": 2.1008381843566895
+            "at_copy_over_bare_seabed_db": 2.100839376449585
           },
           "cable": {
             "object_over_bare_seabed_db": 18.713024139404297,
-            "at_copy_over_bare_seabed_db": 0.318213552236557
+            "at_copy_over_bare_seabed_db": 0.3182130753993988
           }
         }
       }
     },
-    "seconds": 94.8,
+    "seconds": 92.7,
     "full_resolution_image": "sas_minsas_speckle_leg1_full.png",
     "animation": "sas_minsas_speckle.gif",
     "backend": "cuda",
@@ -814,14 +814,14 @@
     "scatterers": 22942,
     "pings": 151,
     "object_over_median_db": {
-      "floor": 28.02879524230957,
-      "ball": 29.697561264038086,
-      "pipe": 31.68157386779785,
-      "brick": 30.054553985595703,
-      "pebbles": 27.67146873474121
+      "floor": 28.02878189086914,
+      "ball": 29.697547912597656,
+      "pipe": 31.68155860900879,
+      "brick": 30.054540634155273,
+      "pebbles": 27.67145538330078
     },
     "sharpness": 145.1180877685547,
-    "seconds": 16.5,
+    "seconds": 16.2,
     "animation": "rail_objects.gif",
     "backend": "cuda",
     "quick": false
@@ -839,8 +839,8 @@
       "refraction_on": 0.13999999999999999,
       "refraction_off": 0.12999999999999998
     },
-    "cylinder_over_clutter_db": 20.32423210144043,
-    "seconds": 20.5,
+    "cylinder_over_clutter_db": 20.34900665283203,
+    "seconds": 20.1,
     "animation": "buried_objects.gif",
     "backend": "cuda",
     "quick": false
@@ -848,52 +848,52 @@
   "flank_patrol": {
     "pings": 6,
     "detections_per_ping": [
-      6,
-      6,
-      5,
       5,
       4,
+      5,
+      4,
+      5,
       4
     ],
     "confirmed_tracks": 5,
     "targets": {
       "submarine": {
         "tracked": true,
-        "position_error_m": 0.9862346526392685,
-        "centroid_error_m": 2.869230505646199,
+        "position_error_m": 0.935871644243889,
+        "centroid_error_m": 3.1444412190901687,
         "true_velocity": [
           3.0,
           0.0
         ],
         "track_velocity": [
-          2.98567243275333,
-          0.019059465347880375
+          3.0648369606335253,
+          0.031542414822588336
         ]
       },
       "small_vehicle": {
         "tracked": false,
-        "position_error_m": 1283.4384216598617,
-        "centroid_error_m": 1283.4384216598617,
+        "position_error_m": 1279.7155852848398,
+        "centroid_error_m": 1279.7155852848398,
         "true_velocity": [
           0.82,
           1.82
         ],
         "track_velocity": [
-          -0.05954269128375453,
-          0.02732578014069737
+          0.1814505527063328,
+          -0.07224783151395497
         ]
       },
       "wreck": {
         "tracked": true,
-        "position_error_m": 3.4149157299254402,
-        "centroid_error_m": 3.4149157299254402,
+        "position_error_m": 14.125547993478136,
+        "centroid_error_m": 14.125547993478136,
         "true_velocity": [
           0.0,
           0.0
         ],
         "track_velocity": [
-          -0.05954269128375453,
-          0.02732578014069737
+          0.1814505527063328,
+          -0.07224783151395497
         ]
       }
     },
@@ -908,20 +908,20 @@
       "targets": {
         "submarine": {
           "kind": "mover",
-          "speed_m_s": 3.028182210378285,
-          "speed_sigma_m_s": 0.03416230051037837,
+          "speed_m_s": 3.1073621659004114,
+          "speed_sigma_m_s": 0.052330935161690594,
           "truly_moving": true
         },
         "wreck": {
           "kind": "static",
-          "speed_m_s": 0.05997470923730343,
-          "speed_sigma_m_s": 0.01764522415431262,
+          "speed_m_s": 0.18995686422988903,
+          "speed_sigma_m_s": 0.0636074540556625,
           "truly_moving": false
         }
       },
       "movers_not_on_a_moving_object": 0
     },
-    "seconds": 51.5,
+    "seconds": 51.1,
     "animation": "flank_patrol.gif",
     "backend": "cuda",
     "quick": false,
@@ -931,32 +931,32 @@
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
-      4,
-      3,
+      1,
+      1,
+      2,
       3,
       2,
-      1,
-      3
+      2
     ],
-    "confirmed_tracks": 3,
+    "confirmed_tracks": 2,
     "peak_over_median_db_by_hydrophone_count": {
-      "8": 22.764690399169922,
-      "16": 25.628175735473633,
-      "32": 28.610816955566406
+      "8": 21.54777717590332,
+      "16": 24.795265197753906,
+      "32": 27.954559326171875
     },
     "classification": {
       "counts": {
         "mover": 1,
         "static": 0,
         "line": 0,
-        "multipath": 2,
+        "multipath": 1,
         "uncertain": 0
       },
       "targets": {
         "ship": {
           "kind": "mover",
-          "speed_m_s": 5.936310127334754,
-          "speed_sigma_m_s": 0.048327847771450966,
+          "speed_m_s": 5.960388116127044,
+          "speed_sigma_m_s": 0.022057712082875224,
           "truly_moving": true
         }
       },
@@ -965,19 +965,19 @@
     "targets": {
       "ship": {
         "tracked": true,
-        "position_error_m": 0.9106263150279119,
-        "centroid_error_m": 8.371952545944398,
+        "position_error_m": 1.1641244706634097,
+        "centroid_error_m": 6.773075661955013,
         "true_velocity_xy": [
           -6.0,
           0.0
         ],
         "track_velocity_xy": [
-          -5.57047376179118,
-          -0.021228769052867146
+          -5.609720841771626,
+          0.039398421386418615
         ]
       }
     },
-    "seconds": 26.9,
+    "seconds": 26.6,
     "animation": "popoto_far_mover.gif",
     "backend": "cuda",
     "quick": false,
@@ -987,18 +987,18 @@
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
-      7,
-      8,
+      5,
       6,
+      7,
+      11,
       12,
-      13,
-      14
+      13
     ],
-    "confirmed_tracks": 12,
+    "confirmed_tracks": 11,
     "peak_over_median_db_by_hydrophone_count": {
-      "8": 21.92453384399414,
-      "16": 25.164031982421875,
-      "32": 28.189897537231445
+      "8": 22.24635887145996,
+      "16": 25.5545654296875,
+      "32": 28.80120277404785
     },
     "classification": {
       "counts": {
@@ -1006,13 +1006,13 @@
         "static": 0,
         "line": 0,
         "multipath": 10,
-        "uncertain": 1
+        "uncertain": 0
       },
       "targets": {
         "ship": {
           "kind": "mover",
-          "speed_m_s": 6.1348981996173455,
-          "speed_sigma_m_s": 0.24013206943405363,
+          "speed_m_s": 6.302482261572364,
+          "speed_sigma_m_s": 0.20950268765217078,
           "truly_moving": true
         }
       },
@@ -1021,19 +1021,19 @@
     "targets": {
       "ship": {
         "tracked": true,
-        "position_error_m": 1.1426621836653794,
-        "centroid_error_m": 7.178181079090634,
+        "position_error_m": 0.3145770941810042,
+        "centroid_error_m": 2.6081197688339257,
         "true_velocity_xy": [
           -6.0,
           0.0
         ],
         "track_velocity_xy": [
-          -5.772825299991768,
-          0.06827777446367912
+          -5.87267545428704,
+          -0.10043448368355357
         ]
       }
     },
-    "seconds": 102.4,
+    "seconds": 100.0,
     "animation": "popoto_12km.gif",
     "backend": "cuda",
     "quick": false,
@@ -1052,9 +1052,9 @@
     ],
     "confirmed_tracks": 0,
     "peak_over_median_db_by_hydrophone_count": {
-      "8": 11.53358268737793,
-      "16": 11.95832633972168,
-      "32": 12.510927200317383
+      "8": 11.604795455932617,
+      "16": 12.056732177734375,
+      "32": 12.510692596435547
     },
     "classification": {
       "counts": {
@@ -1082,74 +1082,18 @@
     "pings": 6,
     "hydrophones": 32,
     "detections_per_ping": [
-      7,
-      5,
-      5,
-      5,
-      10,
-      8
-    ],
-    "confirmed_tracks": 6,
-    "peak_over_median_db_by_hydrophone_count": {
-      "8": 24.823579788208008,
-      "16": 28.16025161743164,
-      "32": 31.22713279724121
-    },
-    "classification": {
-      "counts": {
-        "mover": 1,
-        "static": 0,
-        "line": 0,
-        "multipath": 4,
-        "uncertain": 1
-      },
-      "targets": {
-        "ship": {
-          "kind": "mover",
-          "speed_m_s": 6.261464342606693,
-          "speed_sigma_m_s": 0.48304890252124194,
-          "truly_moving": true
-        }
-      },
-      "movers_not_on_a_moving_object": 0
-    },
-    "targets": {
-      "ship": {
-        "tracked": true,
-        "position_error_m": 9.291134996855362,
-        "centroid_error_m": 13.160661175253722,
-        "true_velocity_xy": [
-          -6.0,
-          0.0
-        ],
-        "track_velocity_xy": [
-          -6.134743631832029,
-          -0.09185454171705232
-        ]
-      }
-    },
-    "seconds": 55.5,
-    "animation": "popoto_env_winter_sand_200m.gif",
-    "backend": "cuda",
-    "quick": false,
-    "range_estimate": "first"
-  },
-  "popoto_env_gravel_30m": {
-    "pings": 6,
-    "hydrophones": 32,
-    "detections_per_ping": [
       3,
-      2,
       3,
-      1,
+      4,
       3,
-      2
+      3,
+      5
     ],
     "confirmed_tracks": 3,
     "peak_over_median_db_by_hydrophone_count": {
-      "8": 24.186508178710938,
-      "16": 27.06697654724121,
-      "32": 29.863269805908203
+      "8": 37.85411071777344,
+      "16": 41.32823944091797,
+      "32": 44.61687088012695
     },
     "classification": {
       "counts": {
@@ -1162,8 +1106,8 @@
       "targets": {
         "ship": {
           "kind": "mover",
-          "speed_m_s": 4.407171815586172,
-          "speed_sigma_m_s": 0.5631702280482425,
+          "speed_m_s": 6.031687661040076,
+          "speed_sigma_m_s": 0.04358774159820733,
           "truly_moving": true
         }
       },
@@ -1172,19 +1116,75 @@
     "targets": {
       "ship": {
         "tracked": true,
-        "position_error_m": 8.37047423568174,
-        "centroid_error_m": 9.142483769852348,
+        "position_error_m": 4.442756244805423,
+        "centroid_error_m": 7.27347507540365,
         "true_velocity_xy": [
           -6.0,
           0.0
         ],
         "track_velocity_xy": [
-          -4.280781101000286,
-          0.005188282516591758
+          -5.621105016056661,
+          0.05789892189068634
         ]
       }
     },
-    "seconds": 78.1,
+    "seconds": 53.8,
+    "animation": "popoto_env_winter_sand_200m.gif",
+    "backend": "cuda",
+    "quick": false,
+    "range_estimate": "first"
+  },
+  "popoto_env_gravel_30m": {
+    "pings": 6,
+    "hydrophones": 32,
+    "detections_per_ping": [
+      2,
+      3,
+      1,
+      1,
+      2,
+      1
+    ],
+    "confirmed_tracks": 1,
+    "peak_over_median_db_by_hydrophone_count": {
+      "8": 25.452468872070312,
+      "16": 28.91675567626953,
+      "32": 31.942060470581055
+    },
+    "classification": {
+      "counts": {
+        "mover": 1,
+        "static": 0,
+        "line": 0,
+        "multipath": 0,
+        "uncertain": 0
+      },
+      "targets": {
+        "ship": {
+          "kind": "mover",
+          "speed_m_s": 4.706273763454391,
+          "speed_sigma_m_s": 0.44912410729758295,
+          "truly_moving": true
+        }
+      },
+      "movers_not_on_a_moving_object": 0
+    },
+    "targets": {
+      "ship": {
+        "tracked": true,
+        "position_error_m": 15.016400582564984,
+        "centroid_error_m": 15.019653395591256,
+        "true_velocity_xy": [
+          -6.0,
+          0.0
+        ],
+        "track_velocity_xy": [
+          -4.5690419849104575,
+          -0.09636879661040407
+        ]
+      }
+    },
+    "seconds": 76.4,
     "animation": "popoto_env_gravel_30m.gif",
     "backend": "cuda",
     "quick": false,
@@ -1199,13 +1199,13 @@
       1,
       2,
       3,
-      3
+      4
     ],
     "confirmed_tracks": 2,
     "peak_over_median_db_by_hydrophone_count": {
-      "8": 12.350348472595215,
-      "16": 11.522895812988281,
-      "32": 11.870891571044922
+      "8": 12.354177474975586,
+      "16": 11.52737808227539,
+      "32": 11.87368392944336
     },
     "classification": {
       "counts": {
@@ -1221,19 +1221,19 @@
     "targets": {
       "ship": {
         "tracked": false,
-        "position_error_m": 304.61932753832116,
-        "centroid_error_m": 304.62694816166635,
+        "position_error_m": 304.3395677894914,
+        "centroid_error_m": 305.2424382801188,
         "true_velocity_xy": [
           -6.0,
           0.0
         ],
         "track_velocity_xy": [
-          -5.966476011426444,
-          0.05027519011736565
+          -5.63250780303996,
+          0.05521136890245351
         ]
       }
     },
-    "seconds": 18.9,
+    "seconds": 18.2,
     "animation": "popoto_env_deep_silt_1000m.gif",
     "backend": "cuda",
     "quick": false,
@@ -1243,7 +1243,7 @@
     "peak_range_m": 1000.1266578031749,
     "peak_bearing_deg": 0.0,
     "true_range_m": 1000.0,
-    "peak_over_median_db": 29.838960647583008,
+    "peak_over_median_db": 29.64527130126953,
     "seconds": 2.4,
     "animation": "popoto_trial_1000m.gif",
     "backend": "cuda",

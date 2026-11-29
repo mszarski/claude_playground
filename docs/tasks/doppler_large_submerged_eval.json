@@ -62,163 +62,184 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 20.841574633471502,
+         "snr_db": 19.543635164144362,
          "threshold_db": 13.0648,
-         "margin_db": 7.776774633471502,
+         "margin_db": 6.478835164144362,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.610369041141093
+         "true_range_rate_m_s": -5.610369041141093,
+         "range_error_m": -41.56921995241282
         },
         {
-         "snr_db": 20.771677741933576,
+         "snr_db": 20.379750000893413,
          "threshold_db": 13.0648,
-         "margin_db": 7.706877741933576,
+         "margin_db": 7.314950000893413,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.606870358016147
+         "true_range_rate_m_s": -5.606870358016147,
+         "range_error_m": -43.87584510549459
         },
         {
-         "snr_db": 20.137529723497053,
+         "snr_db": 21.41965252358506,
          "threshold_db": 13.0648,
-         "margin_db": 7.072729723497053,
+         "margin_db": 8.35485252358506,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.60327343046251
+         "true_range_rate_m_s": -5.60327343046251,
+         "range_error_m": -65.2525387049136
         },
         {
-         "snr_db": 21.512153987033393,
+         "snr_db": 20.616369587055203,
          "threshold_db": 13.0648,
-         "margin_db": 8.447353987033393,
+         "margin_db": 7.551569587055203,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.599574611742383
+         "true_range_rate_m_s": -5.599574611742383,
+         "range_error_m": -42.451277311753074
         },
         {
-         "snr_db": 21.918602478920416,
+         "snr_db": 21.021763599426897,
          "threshold_db": 13.0648,
-         "margin_db": 8.853802478920416,
+         "margin_db": 7.9569635994268975,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.595770087604801
+         "true_range_rate_m_s": -5.595770087604801,
+         "range_error_m": -65.97411118491073
         },
         {
-         "snr_db": 21.165231183838845,
+         "snr_db": 22.409927401102834,
          "threshold_db": 13.0648,
-         "margin_db": 8.100431183838845,
+         "margin_db": 9.345127401102834,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.591855867162396
+         "true_range_rate_m_s": -5.591855867162396,
+         "range_error_m": -64.57316768128112
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "mover",
+       "track_error_m": 21.49955897307977
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": 21.64364162872169,
+         "snr_db": 22.3695852953678,
          "threshold_db": 13.0648,
-         "margin_db": 8.578841628721689,
+         "margin_db": 9.304785295367799,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.49986986560773805
+         "true_range_rate_m_s": -0.49986986560773805,
+         "range_error_m": -13.058690853729786
         },
         {
-         "snr_db": 21.216237263123936,
+         "snr_db": 22.045521112120646,
          "threshold_db": 13.0648,
-         "margin_db": 8.151437263123936,
+         "margin_db": 8.980721112120646,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.49955329208874233
+         "true_range_rate_m_s": -0.49955329208874233,
+         "range_error_m": -12.867749846267543
         },
         {
-         "snr_db": 23.22759190122186,
+         "snr_db": 24.024827963414754,
          "threshold_db": 13.0648,
-         "margin_db": 10.16279190122186,
+         "margin_db": 10.960027963414754,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.49923593010118095
+         "true_range_rate_m_s": -0.49923593010118095,
+         "range_error_m": -13.183112284195886
         },
         {
-         "snr_db": 22.44077728959183,
+         "snr_db": 20.458901362785653,
          "threshold_db": 13.0648,
-         "margin_db": 9.375977289591829,
+         "margin_db": 7.394101362785653,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4989177775276375
+         "true_range_rate_m_s": -0.4989177775276375,
+         "range_error_m": -13.004793871295988
         },
         {
-         "snr_db": 23.5573444503307,
+         "snr_db": 19.756269929962723,
          "threshold_db": 13.0648,
-         "margin_db": 10.4925444503307,
+         "margin_db": 6.691469929962723,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4985988322460772
+         "true_range_rate_m_s": -0.4985988322460772,
+         "range_error_m": -12.832810353520472
         },
         {
-         "snr_db": 21.60606132047512,
+         "snr_db": 21.6160052573588,
          "threshold_db": 13.0648,
-         "margin_db": 8.54126132047512,
+         "margin_db": 8.5512052573588,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4982790921298506
+         "true_range_rate_m_s": -0.4982790921298506,
+         "range_error_m": -12.917177519089819
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "mover",
+       "track_error_m": 15.186021048761116
       },
       "crossing": {
        "pings": [
         {
-         "snr_db": 25.688841294906638,
+         "snr_db": 25.22558958550136,
          "threshold_db": 13.0648,
-         "margin_db": 12.624041294906638,
+         "margin_db": 12.16078958550136,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3879745854438117
+         "true_range_rate_m_s": -0.3879745854438117,
+         "range_error_m": 1.537017849197582
         },
         {
-         "snr_db": 24.05489397746701,
+         "snr_db": 24.141103465402676,
          "threshold_db": 13.0648,
-         "margin_db": 10.99009397746701,
+         "margin_db": 11.076303465402676,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3874700961068556
+         "true_range_rate_m_s": -0.3874700961068556,
+         "range_error_m": 1.7506944062151888
         },
         {
-         "snr_db": 22.24800736383208,
+         "snr_db": 22.429426803664686,
          "threshold_db": 13.0648,
-         "margin_db": 9.18320736383208,
+         "margin_db": 9.364626803664686,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.38696463255502883
+         "true_range_rate_m_s": -0.38696463255502883,
+         "range_error_m": 1.4543271366674162
         },
         {
-         "snr_db": 25.33566353529065,
+         "snr_db": 25.283559064226523,
          "threshold_db": 13.0648,
-         "margin_db": 12.27086353529065,
+         "margin_db": 12.218759064226523,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3864581935534559
+         "true_range_rate_m_s": -0.3864581935534559,
+         "range_error_m": 1.3978966446320555
         },
         {
-         "snr_db": 26.596554855290826,
+         "snr_db": 26.48725384464435,
          "threshold_db": 13.0648,
-         "margin_db": 13.531754855290826,
+         "margin_db": 13.42245384464435,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3859507778714929
+         "true_range_rate_m_s": -0.3859507778714929,
+         "range_error_m": 1.581383509628722
         },
         {
-         "snr_db": 22.72686518136721,
+         "snr_db": 21.786571257371307,
          "threshold_db": 13.0648,
-         "margin_db": 9.66206518136721,
+         "margin_db": 8.721771257371307,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.38544238428277555
+         "true_range_rate_m_s": -0.38544238428277555,
+         "range_error_m": 1.7547682867043477
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "static",
+       "track_error_m": 32.00075590599475
       }
      },
      "seconds": [
-      0.5141222890000563,
-      0.13606659300000956,
-      0.12502093600005537,
-      0.1427401490000193,
-      0.14438868000002003,
-      0.13096647500003655
+      0.5168237959987891,
+      0.14079444900016824,
+      0.13207593100014492,
+      0.15689511399978073,
+      0.14151927400052955,
+      0.13148326800001087
      ],
-     "seconds_median_after_first": 0.13606659300000956,
+     "seconds_median_after_first": 0.14079444900016824,
      "detections_per_ping": [
-      5,
-      3,
+      7,
+      4,
       3,
       5,
       3,
@@ -232,162 +253,183 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 22.643234479733607,
+         "snr_db": 21.686502501170647,
          "threshold_db": 13.8452,
-         "margin_db": 8.798034479733607,
-         "range_rate_m_s": -4.1162672848,
-         "true_range_rate_m_s": -5.610369041141093
+         "margin_db": 7.841302501170647,
+         "range_rate_m_s": -2.2452367008000005,
+         "true_range_rate_m_s": -5.610369041141093,
+         "range_error_m": -44.31921995241282
         },
         {
-         "snr_db": 22.580183514365373,
+         "snr_db": 22.257302781743192,
          "threshold_db": 13.8452,
-         "margin_db": 8.734983514365373,
-         "range_rate_m_s": 4.864679518400001,
-         "true_range_rate_m_s": -5.606870358016147
+         "margin_db": 8.412102781743192,
+         "range_rate_m_s": -3.742061168,
+         "true_range_rate_m_s": -5.606870358016147,
+         "range_error_m": -66.37584510549459
         },
         {
-         "snr_db": 22.893091067054314,
+         "snr_db": 22.69503868712622,
          "threshold_db": 13.8452,
-         "margin_db": 9.047891067054314,
-         "range_rate_m_s": -5.238885635200001,
-         "true_range_rate_m_s": -5.60327343046251
+         "margin_db": 8.849838687126221,
+         "range_rate_m_s": -2.9936489344000003,
+         "true_range_rate_m_s": -5.60327343046251,
+         "range_error_m": -66.0025387049136
         },
         {
-         "snr_db": 21.796934904421136,
+         "snr_db": 24.28471037310072,
          "threshold_db": 13.8452,
-         "margin_db": 7.951734904421135,
+         "margin_db": 10.439510373100719,
          "range_rate_m_s": -5.987297868800001,
-         "true_range_rate_m_s": -5.599574611742383
+         "true_range_rate_m_s": -5.599574611742383,
+         "range_error_m": -65.95127731175307
         },
         {
-         "snr_db": 22.929559568117163,
+         "snr_db": 22.313520879518197,
          "threshold_db": 13.8452,
-         "margin_db": 9.084359568117163,
-         "range_rate_m_s": 2.2452367008000005,
-         "true_range_rate_m_s": -5.595770087604801
+         "margin_db": 8.468320879518197,
+         "range_rate_m_s": -3.742061168,
+         "true_range_rate_m_s": -5.595770087604801,
+         "range_error_m": -66.22411118491073
         },
         {
-         "snr_db": 23.061907474157792,
+         "snr_db": 24.185380640106523,
          "threshold_db": 13.8452,
-         "margin_db": 9.216707474157792,
-         "range_rate_m_s": -7.858328452800001,
-         "true_range_rate_m_s": -5.591855867162396
+         "margin_db": 10.340180640106523,
+         "range_rate_m_s": -2.2452367008000005,
+         "true_range_rate_m_s": -5.591855867162396,
+         "range_error_m": -66.07316768128112
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "mover",
+       "track_error_m": 16.822649847226057
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": 23.785176243548413,
+         "snr_db": 24.307198242552424,
          "threshold_db": 13.8452,
-         "margin_db": 9.939976243548413,
-         "range_rate_m_s": -1.4968244672000002,
-         "true_range_rate_m_s": -0.49986986560773805
+         "margin_db": 10.461998242552424,
+         "range_rate_m_s": -7.484122336,
+         "true_range_rate_m_s": -0.49986986560773805,
+         "range_error_m": -8.058690853729786
         },
         {
-         "snr_db": 23.767075611390595,
+         "snr_db": 25.04168535000276,
          "threshold_db": 13.8452,
-         "margin_db": 9.921875611390595,
-         "range_rate_m_s": 4.490473401600001,
-         "true_range_rate_m_s": -0.49955329208874233
-        },
-        {
-         "snr_db": 25.06747692376401,
-         "threshold_db": 13.8452,
-         "margin_db": 11.222276923764008,
-         "range_rate_m_s": -3.3678550512000003,
-         "true_range_rate_m_s": -0.49923593010118095
-        },
-        {
-         "snr_db": 24.26957610367208,
-         "threshold_db": 13.8452,
-         "margin_db": 10.42437610367208,
+         "margin_db": 11.196485350002758,
          "range_rate_m_s": 4.1162672848,
-         "true_range_rate_m_s": -0.4989177775276375
+         "true_range_rate_m_s": -0.49955329208874233,
+         "range_error_m": -10.117749846267543
         },
         {
-         "snr_db": 23.97806721877818,
+         "snr_db": 24.024827963414754,
          "threshold_db": 13.8452,
-         "margin_db": 10.132867218778179,
-         "range_rate_m_s": 7.858328452800001,
-         "true_range_rate_m_s": -0.4985988322460772
+         "margin_db": 10.179627963414754,
+         "range_rate_m_s": 0.37420611680000004,
+         "true_range_rate_m_s": -0.49923593010118095,
+         "range_error_m": -6.183112284195886
         },
         {
-         "snr_db": 22.729566550883405,
+         "snr_db": 22.321596886062906,
          "threshold_db": 13.8452,
-         "margin_db": 8.884366550883405,
-         "range_rate_m_s": -3.3678550512000003,
-         "true_range_rate_m_s": -0.4982790921298506
+         "margin_db": 8.476396886062906,
+         "range_rate_m_s": 8.2325345696,
+         "true_range_rate_m_s": -0.4989177775276375,
+         "range_error_m": -12.254793871295988
+        },
+        {
+         "snr_db": 21.91910528158184,
+         "threshold_db": 13.8452,
+         "margin_db": 8.073905281581839,
+         "range_rate_m_s": 5.987297868800001,
+         "true_range_rate_m_s": -0.4985988322460772,
+         "range_error_m": -12.332810353520472
+        },
+        {
+         "snr_db": 22.872963228658058,
+         "threshold_db": 13.8452,
+         "margin_db": 9.027763228658058,
+         "range_rate_m_s": 4.490473401600001,
+         "true_range_rate_m_s": -0.4982790921298506,
+         "range_error_m": -12.417177519089819
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "mover",
+       "track_error_m": 13.562954377697599
       },
       "crossing": {
        "pings": [
         {
-         "snr_db": 27.751326847813438,
+         "snr_db": 26.67496252212409,
          "threshold_db": 13.8452,
-         "margin_db": 13.906126847813438,
-         "range_rate_m_s": -1.1226183504000002,
-         "true_range_rate_m_s": -0.3879745854438117
-        },
-        {
-         "snr_db": 25.36624837842378,
-         "threshold_db": 13.8452,
-         "margin_db": 11.52104837842378,
+         "margin_db": 12.82976252212409,
          "range_rate_m_s": -0.7484122336000001,
-         "true_range_rate_m_s": -0.3874700961068556
+         "true_range_rate_m_s": -0.3879745854438117,
+         "range_error_m": 3.037017849197582
         },
         {
-         "snr_db": 23.56078908974287,
+         "snr_db": 25.213283948612847,
          "threshold_db": 13.8452,
-         "margin_db": 9.715589089742869,
-         "range_rate_m_s": -1.4968244672000002,
-         "true_range_rate_m_s": -0.38696463255502883
-        },
-        {
-         "snr_db": 26.76603874739481,
-         "threshold_db": 13.8452,
-         "margin_db": 12.920838747394809,
+         "margin_db": 11.368083948612847,
          "range_rate_m_s": -1.1226183504000002,
-         "true_range_rate_m_s": -0.3864581935534559
+         "true_range_rate_m_s": -0.3874700961068556,
+         "range_error_m": 4.750694406215189
         },
         {
-         "snr_db": 27.880134842364875,
+         "snr_db": 24.241529102560303,
          "threshold_db": 13.8452,
-         "margin_db": 14.034934842364875,
+         "margin_db": 10.396329102560303,
          "range_rate_m_s": -1.1226183504000002,
-         "true_range_rate_m_s": -0.3859507778714929
+         "true_range_rate_m_s": -0.38696463255502883,
+         "range_error_m": 4.454327136667416
         },
         {
-         "snr_db": 23.688490233376438,
+         "snr_db": 26.671001749504406,
          "threshold_db": 13.8452,
-         "margin_db": 9.843290233376438,
+         "margin_db": 12.825801749504405,
+         "range_rate_m_s": -1.1226183504000002,
+         "true_range_rate_m_s": -0.3864581935534559,
+         "range_error_m": 4.1478966446320555
+        },
+        {
+         "snr_db": 27.539566360734806,
+         "threshold_db": 13.8452,
+         "margin_db": 13.694366360734806,
+         "range_rate_m_s": -1.1226183504000002,
+         "true_range_rate_m_s": -0.3859507778714929,
+         "range_error_m": 3.831383509628722
+        },
+        {
+         "snr_db": 22.757623202263368,
+         "threshold_db": 13.8452,
+         "margin_db": 8.912423202263367,
          "range_rate_m_s": -0.7484122336000001,
-         "true_range_rate_m_s": -0.38544238428277555
+         "true_range_rate_m_s": -0.38544238428277555,
+         "range_error_m": 3.5047682867043477
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "static"
+       "kind": "mover",
+       "track_error_m": 24.36241551574699
       }
      },
      "seconds": [
-      0.3296444989999827,
-      0.2769603950000601,
-      0.2680498920000218,
-      0.2760679740000569,
-      0.27404886200008605,
-      0.26746768800001064
+      0.32037980099994456,
+      0.2681242789985845,
+      0.2680578850013262,
+      0.28096490499956417,
+      0.2783223970000108,
+      0.2711284209999576
      ],
-     "seconds_median_after_first": 0.27404886200008605,
+     "seconds_median_after_first": 0.2711284209999576,
      "detections_per_ping": [
-      4,
+      5,
       3,
       3,
       4,
@@ -413,10 +455,10 @@
     "summary": {
      "closing": {
       "pings_both": 6,
-      "margin_off_db": 7.992994958115798,
-      "margin_on_db": 8.805618501308231,
-      "gross_db": 1.5930235431924331,
-      "net_db": 0.812623543192433,
+      "margin_off_db": 7.833716379367963,
+      "margin_on_db": 9.05854264379425,
+      "gross_db": 2.005226264426288,
+      "net_db": 1.224826264426288,
       "detected_off": 6,
       "detected_on": 6,
       "tracked_off": true,
@@ -424,12 +466,12 @@
       "kind_off": "mover",
       "kind_on": "mover",
       "range_rate_on": [
-       -4.1162672848,
-       4.864679518400001,
-       -5.238885635200001,
+       -2.2452367008000005,
+       -3.742061168,
+       -2.9936489344000003,
        -5.987297868800001,
-       2.2452367008000005,
-       -7.858328452800001
+       -3.742061168,
+       -2.2452367008000005
       ],
       "true_range_rate": [
        -5.610369041141093,
@@ -442,10 +484,10 @@
      },
      "oblique": {
       "pings_both": 6,
-      "margin_off_db": 9.217142308910857,
-      "margin_on_db": 10.087623108672782,
-      "gross_db": 1.6508807997619244,
-      "net_db": 0.8704807997619243,
+      "margin_off_db": 8.647051820168397,
+      "margin_on_db": 9.569362825378791,
+      "gross_db": 1.702711005210394,
+      "net_db": 0.9223110052103939,
       "detected_off": 6,
       "detected_on": 6,
       "tracked_off": true,
@@ -453,12 +495,12 @@
       "kind_off": "mover",
       "kind_on": "mover",
       "range_rate_on": [
-       -1.4968244672000002,
-       4.490473401600001,
-       -3.3678550512000003,
+       -7.484122336,
        4.1162672848,
-       7.858328452800001,
-       -3.3678550512000003
+       0.37420611680000004,
+       8.2325345696,
+       5.987297868800001,
+       4.490473401600001
       ],
       "true_range_rate": [
        -0.49986986560773805,
@@ -471,20 +513,20 @@
      },
      "crossing": {
       "pings_both": 6,
-      "margin_off_db": 11.377004368025736,
-      "margin_on_db": 11.990304689852701,
-      "gross_db": 1.393700321826966,
-      "net_db": 0.6133003218269657,
+      "margin_off_db": 11.160784003468484,
+      "margin_on_db": 11.67112781429997,
+      "gross_db": 1.2907438108314864,
+      "net_db": 0.5103438108314862,
       "detected_off": 6,
       "detected_on": 6,
       "tracked_off": true,
       "tracked_on": true,
-      "kind_off": "mover",
-      "kind_on": "static",
+      "kind_off": "static",
+      "kind_on": "mover",
       "range_rate_on": [
-       -1.1226183504000002,
        -0.7484122336000001,
-       -1.4968244672000002,
+       -1.1226183504000002,
+       -1.1226183504000002,
        -1.1226183504000002,
        -1.1226183504000002,
        -0.7484122336000001
@@ -506,163 +548,184 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 20.84157463,
+         "snr_db": 19.5436344,
          "threshold_db": 13.0648,
-         "margin_db": 7.77677463,
+         "margin_db": 6.478834399999998,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.610369041141093
+         "true_range_rate_m_s": -5.610369041141093,
+         "range_error_m": -41.56921995241282
         },
         {
-         "snr_db": 20.77167774,
+         "snr_db": 20.37974966,
          "threshold_db": 13.0648,
-         "margin_db": 7.706877740000001,
+         "margin_db": 7.314949660000002,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.606870358016147
+         "true_range_rate_m_s": -5.606870358016147,
+         "range_error_m": -43.87584510549459
         },
         {
-         "snr_db": 20.13752972,
+         "snr_db": 21.4196528,
          "threshold_db": 13.0648,
-         "margin_db": 7.07272972,
+         "margin_db": 8.354852800000002,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.60327343046251
+         "true_range_rate_m_s": -5.60327343046251,
+         "range_error_m": -65.2525387049136
         },
         {
-         "snr_db": 21.5121545,
+         "snr_db": 20.61637062,
          "threshold_db": 13.0648,
-         "margin_db": 8.447354500000001,
+         "margin_db": 7.5515706200000015,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.599574611742383
+         "true_range_rate_m_s": -5.599574611742383,
+         "range_error_m": -42.451277311753074
         },
         {
-         "snr_db": 21.91860209,
+         "snr_db": 21.02176307,
          "threshold_db": 13.0648,
-         "margin_db": 8.85380209,
+         "margin_db": 7.956963069999999,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.595770087604801
+         "true_range_rate_m_s": -5.595770087604801,
+         "range_error_m": -65.97411118491073
         },
         {
-         "snr_db": 21.16523051,
+         "snr_db": 22.40992788,
          "threshold_db": 13.0648,
-         "margin_db": 8.10043051,
+         "margin_db": 9.345127880000001,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -5.591855867162396
+         "true_range_rate_m_s": -5.591855867162396,
+         "range_error_m": -64.57316768128112
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "mover",
+       "track_error_m": 21.499559236390386
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": 21.64364115,
+         "snr_db": 22.36958567,
          "threshold_db": 13.0648,
-         "margin_db": 8.57884115,
+         "margin_db": 9.30478567,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.49986986560773805
+         "true_range_rate_m_s": -0.49986986560773805,
+         "range_error_m": -13.058690853729786
         },
         {
-         "snr_db": 21.21623693,
+         "snr_db": 22.04552111,
          "threshold_db": 13.0648,
-         "margin_db": 8.151436930000001,
+         "margin_db": 8.98072111,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.49955329208874233
+         "true_range_rate_m_s": -0.49955329208874233,
+         "range_error_m": -12.867749846267543
         },
         {
-         "snr_db": 23.2275919,
+         "snr_db": 24.02482796,
          "threshold_db": 13.0648,
-         "margin_db": 10.1627919,
+         "margin_db": 10.96002796,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.49923593010118095
+         "true_range_rate_m_s": -0.49923593010118095,
+         "range_error_m": -13.183112284195886
         },
         {
-         "snr_db": 22.44077729,
+         "snr_db": 20.45890109,
          "threshold_db": 13.0648,
-         "margin_db": 9.37597729,
+         "margin_db": 7.394101090000001,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4989177775276375
+         "true_range_rate_m_s": -0.4989177775276375,
+         "range_error_m": -13.004793871295988
         },
         {
-         "snr_db": 23.55734387,
+         "snr_db": 19.7562707,
          "threshold_db": 13.0648,
-         "margin_db": 10.49254387,
+         "margin_db": 6.691470700000002,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4985988322460772
+         "true_range_rate_m_s": -0.4985988322460772,
+         "range_error_m": -12.832810353520472
         },
         {
-         "snr_db": 21.60606174,
+         "snr_db": 21.61600563,
          "threshold_db": 13.0648,
-         "margin_db": 8.541261740000001,
+         "margin_db": 8.55120563,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4982790921298506
+         "true_range_rate_m_s": -0.4982790921298506,
+         "range_error_m": -12.917177519089819
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "mover",
+       "track_error_m": 15.186022995102235
       },
       "crossing": {
        "pings": [
         {
-         "snr_db": 25.68884182,
+         "snr_db": 25.22558901,
          "threshold_db": 13.0648,
-         "margin_db": 12.62404182,
+         "margin_db": 12.16078901,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3879745854438117
+         "true_range_rate_m_s": -0.3879745854438117,
+         "range_error_m": 1.537017849197582
         },
         {
-         "snr_db": 24.05489449,
+         "snr_db": 24.14110264,
          "threshold_db": 13.0648,
-         "margin_db": 10.990094489999999,
+         "margin_db": 11.07630264,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3874700961068556
+         "true_range_rate_m_s": -0.3874700961068556,
+         "range_error_m": 1.7506944062151888
         },
         {
-         "snr_db": 22.24800736,
+         "snr_db": 22.4294256,
          "threshold_db": 13.0648,
-         "margin_db": 9.183207359999999,
+         "margin_db": 9.364625599999998,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.38696463255502883
+         "true_range_rate_m_s": -0.38696463255502883,
+         "range_error_m": 1.4543271366674162
         },
         {
-         "snr_db": 25.33566354,
+         "snr_db": 25.28355906,
          "threshold_db": 13.0648,
-         "margin_db": 12.270863539999999,
+         "margin_db": 12.218759060000002,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3864581935534559
+         "true_range_rate_m_s": -0.3864581935534559,
+         "range_error_m": 1.3978966446320555
         },
         {
-         "snr_db": 26.59655525,
+         "snr_db": 26.48725345,
          "threshold_db": 13.0648,
-         "margin_db": 13.531755250000002,
+         "margin_db": 13.42245345,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3859507778714929
+         "true_range_rate_m_s": -0.3859507778714929,
+         "range_error_m": 1.581383509628722
         },
         {
-         "snr_db": 22.72686518,
+         "snr_db": 21.78657126,
          "threshold_db": 13.0648,
-         "margin_db": 9.66206518,
+         "margin_db": 8.721771259999999,
          "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.38544238428277555
+         "true_range_rate_m_s": -0.38544238428277555,
+         "range_error_m": 1.7547682867043477
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "static",
+       "track_error_m": 32.000755153061924
       }
      },
      "seconds": [
-      0.05580606099999841,
-      0.042290595000054054,
-      0.03915414599998712,
-      0.043870824000009634,
-      0.04449656999997842,
-      0.041651608000051965
+      0.05531951899865817,
+      0.04150312199999462,
+      0.038914568000109284,
+      0.04329662000054668,
+      0.04123919800076692,
+      0.039676115000474965
      ],
-     "seconds_median_after_first": 0.042290595000054054,
+     "seconds_median_after_first": 0.04123919800076692,
      "detections_per_ping": [
-      5,
-      3,
+      7,
+      4,
       3,
       5,
       3,
@@ -676,162 +739,183 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 22.64323448,
+         "snr_db": 21.6865025,
          "threshold_db": 13.8452,
-         "margin_db": 8.79803448,
-         "range_rate_m_s": -4.116267285,
-         "true_range_rate_m_s": -5.610369041141093
+         "margin_db": 7.841302499999999,
+         "range_rate_m_s": -2.245236701,
+         "true_range_rate_m_s": -5.610369041141093,
+         "range_error_m": -44.31921995241282
         },
         {
-         "snr_db": 22.58018351,
+         "snr_db": 22.25730278,
          "threshold_db": 13.8452,
-         "margin_db": 8.734983510000001,
-         "range_rate_m_s": 4.864679518,
-         "true_range_rate_m_s": -5.606870358016147
+         "margin_db": 8.41210278,
+         "range_rate_m_s": -3.742061168,
+         "true_range_rate_m_s": -5.606870358016147,
+         "range_error_m": -66.37584510549459
         },
         {
-         "snr_db": 22.89309107,
+         "snr_db": 22.69503869,
          "threshold_db": 13.8452,
-         "margin_db": 9.04789107,
-         "range_rate_m_s": -5.238885635,
-         "true_range_rate_m_s": -5.60327343046251
+         "margin_db": 8.84983869,
+         "range_rate_m_s": -2.993648934,
+         "true_range_rate_m_s": -5.60327343046251,
+         "range_error_m": -66.0025387049136
         },
         {
-         "snr_db": 21.7969349,
+         "snr_db": 24.28471037,
          "threshold_db": 13.8452,
-         "margin_db": 7.9517349,
+         "margin_db": 10.439510369999999,
          "range_rate_m_s": -5.987297869,
-         "true_range_rate_m_s": -5.599574611742383
+         "true_range_rate_m_s": -5.599574611742383,
+         "range_error_m": -65.95127731175307
         },
         {
-         "snr_db": 22.92955957,
+         "snr_db": 22.31352088,
          "threshold_db": 13.8452,
-         "margin_db": 9.084359569999998,
-         "range_rate_m_s": 2.245236701,
-         "true_range_rate_m_s": -5.595770087604801
+         "margin_db": 8.468320879999998,
+         "range_rate_m_s": -3.742061168,
+         "true_range_rate_m_s": -5.595770087604801,
+         "range_error_m": -66.22411118491073
         },
         {
-         "snr_db": 23.06190747,
+         "snr_db": 24.18538064,
          "threshold_db": 13.8452,
-         "margin_db": 9.216707470000001,
-         "range_rate_m_s": -7.858328453,
-         "true_range_rate_m_s": -5.591855867162396
+         "margin_db": 10.340180640000002,
+         "range_rate_m_s": -2.245236701,
+         "true_range_rate_m_s": -5.591855867162396,
+         "range_error_m": -66.07316768128112
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "mover",
+       "track_error_m": 16.822647829271016
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": 23.78517624,
+         "snr_db": 24.30719824,
          "threshold_db": 13.8452,
-         "margin_db": 9.939976239999998,
-         "range_rate_m_s": -1.496824467,
-         "true_range_rate_m_s": -0.49986986560773805
+         "margin_db": 10.461998240000002,
+         "range_rate_m_s": -7.484122336,
+         "true_range_rate_m_s": -0.49986986560773805,
+         "range_error_m": -8.058690853729786
         },
         {
-         "snr_db": 23.76707561,
+         "snr_db": 25.04168535,
          "threshold_db": 13.8452,
-         "margin_db": 9.921875609999999,
-         "range_rate_m_s": 4.490473402,
-         "true_range_rate_m_s": -0.49955329208874233
-        },
-        {
-         "snr_db": 25.06747692,
-         "threshold_db": 13.8452,
-         "margin_db": 11.22227692,
-         "range_rate_m_s": -3.367855051,
-         "true_range_rate_m_s": -0.49923593010118095
-        },
-        {
-         "snr_db": 24.2695761,
-         "threshold_db": 13.8452,
-         "margin_db": 10.424376099999998,
+         "margin_db": 11.196485350000001,
          "range_rate_m_s": 4.116267285,
-         "true_range_rate_m_s": -0.4989177775276375
+         "true_range_rate_m_s": -0.49955329208874233,
+         "range_error_m": -10.117749846267543
         },
         {
-         "snr_db": 23.97806722,
+         "snr_db": 24.02482796,
          "threshold_db": 13.8452,
-         "margin_db": 10.13286722,
-         "range_rate_m_s": 7.858328453,
-         "true_range_rate_m_s": -0.4985988322460772
+         "margin_db": 10.17962796,
+         "range_rate_m_s": 0.3742061168,
+         "true_range_rate_m_s": -0.49923593010118095,
+         "range_error_m": -6.183112284195886
         },
         {
-         "snr_db": 22.72956655,
+         "snr_db": 22.32159689,
          "threshold_db": 13.8452,
-         "margin_db": 8.884366550000001,
-         "range_rate_m_s": -3.367855051,
-         "true_range_rate_m_s": -0.4982790921298506
+         "margin_db": 8.476396889999998,
+         "range_rate_m_s": 8.23253457,
+         "true_range_rate_m_s": -0.4989177775276375,
+         "range_error_m": -12.254793871295988
+        },
+        {
+         "snr_db": 21.91910528,
+         "threshold_db": 13.8452,
+         "margin_db": 8.07390528,
+         "range_rate_m_s": 5.987297869,
+         "true_range_rate_m_s": -0.4985988322460772,
+         "range_error_m": -12.332810353520472
+        },
+        {
+         "snr_db": 22.87296323,
+         "threshold_db": 13.8452,
+         "margin_db": 9.02776323,
+         "range_rate_m_s": 4.490473402,
+         "true_range_rate_m_s": -0.4982790921298506,
+         "range_error_m": -12.417177519089819
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "mover"
+       "kind": "mover",
+       "track_error_m": 13.562953265601427
       },
       "crossing": {
        "pings": [
         {
-         "snr_db": 27.75132685,
+         "snr_db": 26.67496252,
          "threshold_db": 13.8452,
-         "margin_db": 13.906126850000001,
-         "range_rate_m_s": -1.12261835,
-         "true_range_rate_m_s": -0.3879745854438117
-        },
-        {
-         "snr_db": 25.36624838,
-         "threshold_db": 13.8452,
-         "margin_db": 11.521048379999998,
+         "margin_db": 12.829762520000001,
          "range_rate_m_s": -0.7484122336,
-         "true_range_rate_m_s": -0.3874700961068556
+         "true_range_rate_m_s": -0.3879745854438117,
+         "range_error_m": 3.037017849197582
         },
         {
-         "snr_db": 23.56078909,
+         "snr_db": 25.21328395,
          "threshold_db": 13.8452,
-         "margin_db": 9.71558909,
-         "range_rate_m_s": -1.496824467,
-         "true_range_rate_m_s": -0.38696463255502883
-        },
-        {
-         "snr_db": 26.76603875,
-         "threshold_db": 13.8452,
-         "margin_db": 12.92083875,
+         "margin_db": 11.36808395,
          "range_rate_m_s": -1.12261835,
-         "true_range_rate_m_s": -0.3864581935534559
+         "true_range_rate_m_s": -0.3874700961068556,
+         "range_error_m": 4.750694406215189
         },
         {
-         "snr_db": 27.88013484,
+         "snr_db": 24.2415291,
          "threshold_db": 13.8452,
-         "margin_db": 14.03493484,
+         "margin_db": 10.3963291,
          "range_rate_m_s": -1.12261835,
-         "true_range_rate_m_s": -0.3859507778714929
+         "true_range_rate_m_s": -0.38696463255502883,
+         "range_error_m": 4.454327136667416
         },
         {
-         "snr_db": 23.68849023,
+         "snr_db": 26.67100175,
          "threshold_db": 13.8452,
-         "margin_db": 9.84329023,
+         "margin_db": 12.825801749999998,
+         "range_rate_m_s": -1.12261835,
+         "true_range_rate_m_s": -0.3864581935534559,
+         "range_error_m": 4.1478966446320555
+        },
+        {
+         "snr_db": 27.53956636,
+         "threshold_db": 13.8452,
+         "margin_db": 13.694366359999998,
+         "range_rate_m_s": -1.12261835,
+         "true_range_rate_m_s": -0.3859507778714929,
+         "range_error_m": 3.831383509628722
+        },
+        {
+         "snr_db": 22.7576232,
+         "threshold_db": 13.8452,
+         "margin_db": 8.912423200000001,
          "range_rate_m_s": -0.7484122336,
-         "true_range_rate_m_s": -0.38544238428277555
+         "true_range_rate_m_s": -0.38544238428277555,
+         "range_error_m": 3.5047682867043477
         }
        ],
        "detected": 6,
        "tracked": true,
-       "kind": "static"
+       "kind": "mover",
+       "track_error_m": 24.362416732826883
       }
      },
      "seconds": [
-      0.26263670900004854,
-      0.21242974599999798,
-      0.21301691099995423,
-      0.21636959499994646,
-      0.214184390000014,
-      0.21352340400005687
+      0.2604644200000621,
+      0.21349637300045288,
+      0.21324114899834967,
+      0.21546784299971478,
+      0.21520450900061405,
+      0.21314469700155314
      ],
-     "seconds_median_after_first": 0.21352340400005687,
+     "seconds_median_after_first": 0.21349637300045288,
      "detections_per_ping": [
-      4,
+      5,
       3,
       3,
       4,
@@ -857,10 +941,10 @@
     "summary": {
      "closing": {
       "pings_both": 6,
-      "margin_off_db": 7.992994865000001,
-      "margin_on_db": 8.8056185,
-      "gross_db": 1.5930236349999998,
-      "net_db": 0.8126236349999996,
+      "margin_off_db": 7.8337164050000005,
+      "margin_on_db": 9.058542643333334,
+      "gross_db": 2.0052262383333326,
+      "net_db": 1.2248262383333326,
       "detected_off": 6,
       "detected_on": 6,
       "tracked_off": true,
@@ -868,12 +952,12 @@
       "kind_off": "mover",
       "kind_on": "mover",
       "range_rate_on": [
-       -4.116267285,
-       4.864679518,
-       -5.238885635,
+       -2.245236701,
+       -3.742061168,
+       -2.993648934,
        -5.987297869,
-       2.245236701,
-       -7.858328453
+       -3.742061168,
+       -2.245236701
       ],
       "true_range_rate": [
        -5.610369041141093,
@@ -886,10 +970,10 @@
      },
      "oblique": {
       "pings_both": 6,
-      "margin_off_db": 9.217142146666667,
-      "margin_on_db": 10.087623106666667,
-      "gross_db": 1.6508809599999992,
-      "net_db": 0.8704809599999989,
+      "margin_off_db": 8.647052026666666,
+      "margin_on_db": 9.569362824999999,
+      "gross_db": 1.7027107983333334,
+      "net_db": 0.9223107983333332,
       "detected_off": 6,
       "detected_on": 6,
       "tracked_off": true,
@@ -897,12 +981,12 @@
       "kind_off": "mover",
       "kind_on": "mover",
       "range_rate_on": [
-       -1.496824467,
-       4.490473402,
-       -3.367855051,
+       -7.484122336,
        4.116267285,
-       7.858328453,
-       -3.367855051
+       0.3742061168,
+       8.23253457,
+       5.987297869,
+       4.490473402
       ],
       "true_range_rate": [
        -0.49986986560773805,
@@ -915,20 +999,20 @@
      },
      "crossing": {
       "pings_both": 6,
-      "margin_off_db": 11.377004606666667,
-      "margin_on_db": 11.99030469,
-      "gross_db": 1.3937000833333333,
-      "net_db": 0.6133000833333332,
+      "margin_off_db": 11.160783503333334,
+      "margin_on_db": 11.671127813333333,
+      "gross_db": 1.2907443100000002,
+      "net_db": 0.5103443100000001,
       "detected_off": 6,
       "detected_on": 6,
       "tracked_off": true,
       "tracked_on": true,
-      "kind_off": "mover",
-      "kind_on": "static",
+      "kind_off": "static",
+      "kind_on": "mover",
       "range_rate_on": [
-       -1.12261835,
        -0.7484122336,
-       -1.496824467,
+       -1.12261835,
+       -1.12261835,
        -1.12261835,
        -1.12261835,
        -0.7484122336
@@ -1115,6 +1199,7 @@
   "simulated_s": 158.5,
   "set": [],
   "tone_lobe_notch": "auto (the chain's default)",
+  "tracker_range_rate": "off (the chain's default)",
   "engines_equal_on": true,
   "engines": {
    "python": {
@@ -1123,60 +1208,27 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 20.771677741933576,
+         "snr_db": 20.37974869166114,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.606870358016147,
-         "range_error_m": -45.87584510549459,
+         "range_error_m": -43.87584510549459,
          "tone": null
         },
         {
-         "snr_db": 21.51215370178976,
+         "snr_db": 20.616371650666274,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.599574611742383,
-         "range_error_m": -65.45127731175307,
+         "range_error_m": -42.451277311753074,
          "tone": null
         },
         {
-         "snr_db": 21.165231183838845,
+         "snr_db": 22.409927401102834,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.591855867162396,
-         "range_error_m": -65.82316768128112,
-         "tone": null
-        }
-       ],
-       "detected": 3,
-       "paths": [],
-       "tracked": false,
-       "kind": null,
-       "track_error_m": null
-      },
-      "oblique": {
-       "pings": [
-        {
-         "snr_db": 21.216238249223828,
-         "path": null,
-         "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.49955329208874233,
-         "range_error_m": -12.867749846267543,
-         "tone": null
-        },
-        {
-         "snr_db": 22.44077829390614,
-         "path": null,
-         "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4989177775276375,
-         "range_error_m": -13.004793871295988,
-         "tone": null
-        },
-        {
-         "snr_db": 21.6060616867522,
-         "path": null,
-         "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4982790921298506,
-         "range_error_m": -13.167177519089819,
+         "range_error_m": -64.57316768128112,
          "tone": null
         }
        ],
@@ -1184,12 +1236,63 @@
        "paths": [],
        "tracked": true,
        "kind": "uncertain",
-       "track_error_m": 19.81713698548647
+       "track_error_m": 19.92528241096622,
+       "kinds": [
+        null,
+        null,
+        "uncertain"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 6.0000398140345705,
+       "track_speed_m_s": 6.25303503605344,
+       "velocity_error_m_s": 1.8567211801647758
+      },
+      "oblique": {
+       "pings": [
+        {
+         "snr_db": 22.045522221018352,
+         "path": null,
+         "range_rate_m_s": null,
+         "true_range_rate_m_s": -0.49955329208874233,
+         "range_error_m": -12.867749846267543,
+         "tone": null
+        },
+        {
+         "snr_db": 20.458901903467307,
+         "path": null,
+         "range_rate_m_s": null,
+         "true_range_rate_m_s": -0.4989177775276375,
+         "range_error_m": -13.004793871295988,
+         "tone": null
+        },
+        {
+         "snr_db": 21.61600675747346,
+         "path": null,
+         "range_rate_m_s": null,
+         "true_range_rate_m_s": -0.4982790921298506,
+         "range_error_m": -12.917177519089819,
+         "tone": null
+        }
+       ],
+       "detected": 3,
+       "paths": [],
+       "tracked": true,
+       "kind": "uncertain",
+       "track_error_m": 12.670133322643169,
+       "kinds": [
+        null,
+        null,
+        "uncertain"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.000008062483749,
+       "track_speed_m_s": 2.0811574703475464,
+       "velocity_error_m_s": 0.08329901361937778
       },
       "crossing": {
        "pings": [
         {
-         "snr_db": 24.05489397746701,
+         "snr_db": 24.14110236980928,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3874700961068556,
@@ -1197,7 +1300,7 @@
          "tone": null
         },
         {
-         "snr_db": 25.33566261386802,
+         "snr_db": 25.283558175257134,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3864581935534559,
@@ -1205,7 +1308,7 @@
          "tone": null
         },
         {
-         "snr_db": 22.726863705368192,
+         "snr_db": 21.78657174824524,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.38544238428277555,
@@ -1217,17 +1320,26 @@
        "paths": [],
        "tracked": true,
        "kind": "uncertain",
-       "track_error_m": 27.032873297938206
+       "track_error_m": 31.134818537935697,
+       "kinds": [
+        null,
+        null,
+        "uncertain"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.0000368421606636,
+       "track_speed_m_s": 1.71162290007447,
+       "velocity_error_m_s": 0.2884147472047115
       }
      },
      "seconds": [
-      0.5223939249999603,
-      0.1487316389998341,
-      0.13098159800006215
+      0.5151445449992025,
+      0.14721024599930388,
+      0.13848692999999912
      ],
-     "seconds_median_after_first": 0.13985661849994813,
+     "seconds_median_after_first": 0.1428485879996515,
      "detections_per_ping": [
-      3,
+      4,
       5,
       3
      ]
@@ -1237,69 +1349,69 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 40.84689360731977,
+         "snr_db": 31.964287317562107,
          "path": "tone",
-         "range_rate_m_s": -5.601793428953899,
+         "range_rate_m_s": -5.583915298661932,
          "true_range_rate_m_s": -5.610369041141093,
-         "range_error_m": 68.02524083384196,
+         "range_error_m": 29.39588142368848,
          "tone": {
-          "snr_db": 40.84689360731977,
+          "snr_db": 31.964287317562107,
           "threshold_db": 15.080056551015783,
-          "margin_db": 25.766837056303988,
-          "range_rate": -5.601793428953899,
-          "range_error_m": 68.02524083384196
+          "margin_db": 16.884230766546324,
+          "range_rate": -5.583915298661932,
+          "range_error_m": 29.39588142368848
          }
         },
         {
-         "snr_db": 20.771677741933576,
+         "snr_db": 20.37974869166114,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.606870358016147,
-         "range_error_m": -45.87584510549459,
+         "range_error_m": -43.87584510549459,
          "tone": null
         },
         {
-         "snr_db": 39.11315855723683,
+         "snr_db": 27.827714057116665,
          "path": "tone",
-         "range_rate_m_s": -5.582177481511323,
+         "range_rate_m_s": -5.532819477670598,
          "true_range_rate_m_s": -5.60327343046251,
-         "range_error_m": 28.097051330285467,
+         "range_error_m": -59.62227614299263,
          "tone": {
-          "snr_db": 39.11315855723683,
+          "snr_db": 27.827714057116665,
           "threshold_db": 15.080056551015783,
-          "margin_db": 24.033102006221046,
-          "range_rate": -5.582177481511323,
-          "range_error_m": 28.097051330285467
+          "margin_db": 12.747657506100882,
+          "range_rate": -5.532819477670598,
+          "range_error_m": -59.62227614299263
          }
         },
         {
-         "snr_db": 21.51215370178976,
+         "snr_db": 20.616371650666274,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.599574611742383,
-         "range_error_m": -65.45127731175307,
+         "range_error_m": -42.451277311753074,
          "tone": null
         },
         {
-         "snr_db": 32.57650572957216,
+         "snr_db": 33.15173167999555,
          "path": "tone",
-         "range_rate_m_s": -5.594561954817824,
+         "range_rate_m_s": -5.531141167603265,
          "true_range_rate_m_s": -5.595770087604801,
-         "range_error_m": 39.298049396104034,
+         "range_error_m": -69.2400625074315,
          "tone": {
-          "snr_db": 32.57650572957216,
+          "snr_db": 33.15173167999555,
           "threshold_db": 15.080056551015783,
-          "margin_db": 17.49644917855638,
-          "range_rate": -5.594561954817824,
-          "range_error_m": 39.298049396104034
+          "margin_db": 18.071675128979766,
+          "range_rate": -5.531141167603265,
+          "range_error_m": -69.2400625074315
          }
         },
         {
-         "snr_db": 21.165231183838845,
+         "snr_db": 22.409927401102834,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.591855867162396,
-         "range_error_m": -65.82316768128112,
+         "range_error_m": -64.57316768128112,
          "tone": null
         }
        ],
@@ -1308,28 +1420,40 @@
         "sweep",
         "tone"
        ],
-       "tracked": false,
-       "kind": null,
-       "track_error_m": null
+       "tracked": true,
+       "kind": "mover",
+       "track_error_m": 21.16236193375973,
+       "kinds": [
+        null,
+        null,
+        null,
+        "uncertain",
+        "mover",
+        "mover"
+       ],
+       "first_mover_ping": 4,
+       "true_speed_m_s": 6.0000398140345705,
+       "track_speed_m_s": 6.284052527259127,
+       "velocity_error_m_s": 1.7915762782585272
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": 29.33113987198488,
+         "snr_db": 34.908398206950025,
          "path": "tone",
-         "range_rate_m_s": -0.5371543736401413,
+         "range_rate_m_s": -0.48079907881272627,
          "true_range_rate_m_s": -0.49986986560773805,
-         "range_error_m": 214.13547488621953,
+         "range_error_m": 80.83446103782626,
          "tone": {
-          "snr_db": 29.33113987198488,
+          "snr_db": 34.908398206950025,
           "threshold_db": 15.080056551015783,
-          "margin_db": 14.251083320969098,
-          "range_rate": -0.5371543736401413,
-          "range_error_m": 214.13547488621953
+          "margin_db": 19.828341655934242,
+          "range_rate": -0.48079907881272627,
+          "range_error_m": 80.83446103782626
          }
         },
         {
-         "snr_db": 21.216238249223828,
+         "snr_db": 22.045522221018352,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.49955329208874233,
@@ -1337,21 +1461,21 @@
          "tone": null
         },
         {
-         "snr_db": 38.32806845327394,
+         "snr_db": 29.432987469800022,
          "path": "tone",
-         "range_rate_m_s": -0.4769814027932068,
+         "range_rate_m_s": -0.45160055246411984,
          "true_range_rate_m_s": -0.49923593010118095,
-         "range_error_m": 75.66994271232397,
+         "range_error_m": 38.34560740549932,
          "tone": {
-          "snr_db": 38.32806845327394,
+          "snr_db": 29.432987469800022,
           "threshold_db": 15.080056551015783,
-          "margin_db": 23.24801190225816,
-          "range_rate": -0.4769814027932068,
-          "range_error_m": 75.66994271232397
+          "margin_db": 14.352930918784239,
+          "range_rate": -0.45160055246411984,
+          "range_error_m": 38.34560740549932
          }
         },
         {
-         "snr_db": 22.44077829390614,
+         "snr_db": 20.458901903467307,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.4989177775276375,
@@ -1359,25 +1483,25 @@
          "tone": null
         },
         {
-         "snr_db": 44.40345564731323,
+         "snr_db": 34.493657641600336,
          "path": "tone",
-         "range_rate_m_s": -0.5054487632635073,
+         "range_rate_m_s": -0.4468268298883883,
          "true_range_rate_m_s": -0.4985988322460772,
-         "range_error_m": 38.92991222830642,
+         "range_error_m": 192.3666625488786,
          "tone": {
-          "snr_db": 44.40345564731323,
+          "snr_db": 34.493657641600336,
           "threshold_db": 15.080056551015783,
-          "margin_db": 29.323399096297447,
-          "range_rate": -0.5054487632635073,
-          "range_error_m": 38.92991222830642
+          "margin_db": 19.413601090584553,
+          "range_rate": -0.4468268298883883,
+          "range_error_m": 192.3666625488786
          }
         },
         {
-         "snr_db": 21.6060616867522,
+         "snr_db": 21.61600675747346,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.4982790921298506,
-         "range_error_m": -13.167177519089819,
+         "range_error_m": -12.917177519089819,
          "tone": null
         }
        ],
@@ -1388,7 +1512,19 @@
        ],
        "tracked": true,
        "kind": "static",
-       "track_error_m": 19.59775512263905
+       "track_error_m": 68.8872300509644,
+       "kinds": [
+        null,
+        null,
+        null,
+        "uncertain",
+        "static",
+        "static"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.000008062483749,
+       "track_speed_m_s": 1.7473035227735891,
+       "velocity_error_m_s": 0.806947825098823
       },
       "crossing": {
        "pings": [
@@ -1404,7 +1540,7 @@
          }
         },
         {
-         "snr_db": 24.05489397746701,
+         "snr_db": 24.14110236980928,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3874700961068556,
@@ -1423,7 +1559,7 @@
          }
         },
         {
-         "snr_db": 25.33566261386802,
+         "snr_db": 25.283558175257134,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3864581935534559,
@@ -1442,7 +1578,7 @@
          }
         },
         {
-         "snr_db": 22.726863705368192,
+         "snr_db": 21.78657174824524,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.38544238428277555,
@@ -1456,32 +1592,44 @@
        ],
        "tracked": true,
        "kind": "uncertain",
-       "track_error_m": 27.032873297939403
+       "track_error_m": 31.134818537934702,
+       "kinds": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        "uncertain"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.0000368421606636,
+       "track_speed_m_s": 1.7116229000744683,
+       "velocity_error_m_s": 0.2884147472047135
       }
      },
      "seconds": [
-      0.027823946999887994,
-      0.146183284000017,
-      0.022132488999886846,
-      0.14373378200002662,
-      0.02300867000008111,
-      0.13082730499991158
+      0.02797955399910279,
+      0.14167741799974465,
+      0.02268169799936004,
+      0.14383658400038257,
+      0.023695482001130586,
+      0.13249068799996166
      ],
-     "seconds_median_after_first": 0.13082730499991158,
+     "seconds_median_after_first": 0.13249068799996166,
      "detections_per_ping": [
       2,
+      4,
       3,
-      2,
       5,
-      2,
+      3,
       3
      ],
      "unmatched": [
       {
-       "bearing_deg": -15.09407967674637,
+       "bearing_deg": -15.668290969400942,
        "range_m": 11303.25,
        "range_rate_m_s": null,
-       "snr_db": 15.979475955351635,
+       "snr_db": 16.250312877668666,
        "path": "sweep",
        "beam_bearing_deg": null,
        "visible_lobe": null,
@@ -1493,9 +1641,26 @@
        "defect": false,
        "kind": "no_rate",
        "ping": 3
+      },
+      {
+       "bearing_deg": 3.7499999999999996,
+       "range_m": 11960.099590035199,
+       "range_rate_m_s": -0.4934612236625367,
+       "snr_db": 20.533814409171953,
+       "path": "tone",
+       "beam_bearing_deg": 3.5,
+       "visible_lobe": false,
+       "endfire_notch": false,
+       "on_lobe_ridge": false,
+       "own_ridge_widths": 1.062272618923007,
+       "lobe_ridge_widths": null,
+       "sim_scaled_lobe_widths": null,
+       "defect": false,
+       "kind": "notch_edge",
+       "ping": 4
       }
      ],
-     "unmatched_summary": "popoto_12km_large_submerged python tone on, detections matching no target: 0 of 1 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 1 without a rate (sweep); the rest 0"
+     "unmatched_summary": "popoto_12km_large_submerged python tone on, detections matching no target: 0 of 2 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 1 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 1 without a rate (sweep); the rest 0"
     }
    },
    "cpp": {
@@ -1504,60 +1669,27 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 20.77167774,
+         "snr_db": 20.37974937,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.606870358016147,
-         "range_error_m": -45.87584510549459,
+         "range_error_m": -43.87584510549459,
          "tone": null
         },
         {
-         "snr_db": 21.51215422,
+         "snr_db": 20.61637165,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.599574611742383,
-         "range_error_m": -65.45127731175307,
+         "range_error_m": -42.451277311753074,
          "tone": null
         },
         {
-         "snr_db": 21.16523051,
+         "snr_db": 22.4099274,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.591855867162396,
-         "range_error_m": -65.82316768128112,
-         "tone": null
-        }
-       ],
-       "detected": 3,
-       "paths": [],
-       "tracked": false,
-       "kind": null,
-       "track_error_m": null
-      },
-      "oblique": {
-       "pings": [
-        {
-         "snr_db": 21.21623759,
-         "path": null,
-         "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.49955329208874233,
-         "range_error_m": -12.867749846267543,
-         "tone": null
-        },
-        {
-         "snr_db": 22.44077779,
-         "path": null,
-         "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4989177775276375,
-         "range_error_m": -13.004793871295988,
-         "tone": null
-        },
-        {
-         "snr_db": 21.60606169,
-         "path": null,
-         "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.4982790921298506,
-         "range_error_m": -13.167177519089819,
+         "range_error_m": -64.57316768128112,
          "tone": null
         }
        ],
@@ -1565,12 +1697,63 @@
        "paths": [],
        "tracked": true,
        "kind": "uncertain",
-       "track_error_m": 19.81713881707132
+       "track_error_m": 19.925285252022082,
+       "kinds": [
+        null,
+        null,
+        "uncertain"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 6.0000398140345705,
+       "track_speed_m_s": 6.253035053,
+       "velocity_error_m_s": 1.8567212406603286
+      },
+      "oblique": {
+       "pings": [
+        {
+         "snr_db": 22.04552196,
+         "path": null,
+         "range_rate_m_s": null,
+         "true_range_rate_m_s": -0.49955329208874233,
+         "range_error_m": -12.867749846267543,
+         "tone": null
+        },
+        {
+         "snr_db": 20.45890217,
+         "path": null,
+         "range_rate_m_s": null,
+         "true_range_rate_m_s": -0.4989177775276375,
+         "range_error_m": -13.004793871295988,
+         "tone": null
+        },
+        {
+         "snr_db": 21.61600638,
+         "path": null,
+         "range_rate_m_s": null,
+         "true_range_rate_m_s": -0.4982790921298506,
+         "range_error_m": -12.917177519089819,
+         "tone": null
+        }
+       ],
+       "detected": 3,
+       "paths": [],
+       "tracked": true,
+       "kind": "uncertain",
+       "track_error_m": 12.670135546296528,
+       "kinds": [
+        null,
+        null,
+        "uncertain"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.000008062483749,
+       "track_speed_m_s": 2.081157488,
+       "velocity_error_m_s": 0.08329903154094051
       },
       "crossing": {
        "pings": [
         {
-         "snr_db": 24.05489449,
+         "snr_db": 24.14110264,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3874700961068556,
@@ -1578,7 +1761,7 @@
          "tone": null
         },
         {
-         "snr_db": 25.33566323,
+         "snr_db": 25.28355847,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3864581935534559,
@@ -1586,7 +1769,7 @@
          "tone": null
         },
         {
-         "snr_db": 22.72686469,
+         "snr_db": 21.78657148,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.38544238428277555,
@@ -1598,17 +1781,26 @@
        "paths": [],
        "tracked": true,
        "kind": "uncertain",
-       "track_error_m": 27.03286866127074
+       "track_error_m": 31.13481907967119,
+       "kinds": [
+        null,
+        null,
+        "uncertain"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.0000368421606636,
+       "track_speed_m_s": 1.711622842,
+       "velocity_error_m_s": 0.28841480547091625
       }
      },
      "seconds": [
-      0.05514703299991197,
-      0.04400054799998543,
-      0.04063506500006042
+      0.05396836600084498,
+      0.043605380998997134,
+      0.039628034999623196
      ],
-     "seconds_median_after_first": 0.042317806500022925,
+     "seconds_median_after_first": 0.041616707999310165,
      "detections_per_ping": [
-      3,
+      4,
       5,
       3
      ]
@@ -1618,51 +1810,51 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 40.84689361,
+         "snr_db": 31.96428732,
          "path": "tone",
-         "range_rate_m_s": -5.601793429,
+         "range_rate_m_s": -5.583915299,
          "true_range_rate_m_s": -5.610369041141093,
-         "range_error_m": 68.02524004758743,
+         "range_error_m": 29.395880047586616,
          "tone": null
         },
         {
-         "snr_db": 20.77167774,
+         "snr_db": 20.37974937,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.606870358016147,
-         "range_error_m": -45.87584510549459,
+         "range_error_m": -43.87584510549459,
          "tone": null
         },
         {
-         "snr_db": 39.11315856,
+         "snr_db": 27.82771406,
          "path": "tone",
-         "range_rate_m_s": -5.582177482,
+         "range_rate_m_s": -5.532819478,
          "true_range_rate_m_s": -5.60327343046251,
-         "range_error_m": 28.097051295086203,
+         "range_error_m": -59.6222787049137,
          "tone": null
         },
         {
-         "snr_db": 21.51215422,
+         "snr_db": 20.61637165,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.599574611742383,
-         "range_error_m": -65.45127731175307,
+         "range_error_m": -42.451277311753074,
          "tone": null
         },
         {
-         "snr_db": 32.57650573,
+         "snr_db": 33.15173168,
          "path": "tone",
-         "range_rate_m_s": -5.594561955,
+         "range_rate_m_s": -5.531141168,
          "true_range_rate_m_s": -5.595770087604801,
-         "range_error_m": 39.298048815089714,
+         "range_error_m": -69.24006118491161,
          "tone": null
         },
         {
-         "snr_db": 21.16523051,
+         "snr_db": 22.4099274,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.591855867162396,
-         "range_error_m": -65.82316768128112,
+         "range_error_m": -64.57316768128112,
          "tone": null
         }
        ],
@@ -1671,22 +1863,34 @@
         "sweep",
         "tone"
        ],
-       "tracked": false,
-       "kind": null,
-       "track_error_m": null
+       "tracked": true,
+       "kind": "mover",
+       "track_error_m": 21.16236526325181,
+       "kinds": [
+        null,
+        null,
+        null,
+        "uncertain",
+        "mover",
+        "mover"
+       ],
+       "first_mover_ping": 4,
+       "true_speed_m_s": 6.0000398140345705,
+       "track_speed_m_s": 6.28405254,
+       "velocity_error_m_s": 1.7915763262721378
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": 29.33113987,
+         "snr_db": 34.90839821,
          "path": "tone",
-         "range_rate_m_s": -0.5371543736,
+         "range_rate_m_s": -0.4807990788,
          "true_range_rate_m_s": -0.49986986560773805,
-         "range_error_m": 214.13547914627088,
+         "range_error_m": 80.83445914627009,
          "tone": null
         },
         {
-         "snr_db": 21.21623759,
+         "snr_db": 22.04552196,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.49955329208874233,
@@ -1694,15 +1898,15 @@
          "tone": null
         },
         {
-         "snr_db": 38.32806845,
+         "snr_db": 29.43298747,
          "path": "tone",
-         "range_rate_m_s": -0.4769814028,
+         "range_rate_m_s": -0.4516005525,
          "true_range_rate_m_s": -0.49923593010118095,
-         "range_error_m": 75.66993771580383,
+         "range_error_m": 38.34560771580436,
          "tone": null
         },
         {
-         "snr_db": 22.44077779,
+         "snr_db": 20.45890217,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.4989177775276375,
@@ -1710,19 +1914,19 @@
          "tone": null
         },
         {
-         "snr_db": 44.40345565,
+         "snr_db": 34.49365764,
          "path": "tone",
-         "range_rate_m_s": -0.5054487633,
+         "range_rate_m_s": -0.4468268299,
          "true_range_rate_m_s": -0.4985988322460772,
-         "range_error_m": 38.929909646480155,
+         "range_error_m": 192.3666596464791,
          "tone": null
         },
         {
-         "snr_db": 21.60606169,
+         "snr_db": 21.61600638,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.4982790921298506,
-         "range_error_m": -13.167177519089819,
+         "range_error_m": -12.917177519089819,
          "tone": null
         }
        ],
@@ -1733,7 +1937,19 @@
        ],
        "tracked": true,
        "kind": "static",
-       "track_error_m": 19.597752880140515
+       "track_error_m": 68.88722986181561,
+       "kinds": [
+        null,
+        null,
+        null,
+        "uncertain",
+        "static",
+        "static"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.000008062483749,
+       "track_speed_m_s": 1.747303537,
+       "velocity_error_m_s": 0.8069478211557389
       },
       "crossing": {
        "pings": [
@@ -1746,7 +1962,7 @@
          "tone": null
         },
         {
-         "snr_db": 24.05489449,
+         "snr_db": 24.14110264,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3874700961068556,
@@ -1762,7 +1978,7 @@
          "tone": null
         },
         {
-         "snr_db": 25.33566323,
+         "snr_db": 25.28355847,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3864581935534559,
@@ -1778,7 +1994,7 @@
          "tone": null
         },
         {
-         "snr_db": 22.72686469,
+         "snr_db": 21.78657148,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.38544238428277555,
@@ -1792,32 +2008,44 @@
        ],
        "tracked": true,
        "kind": "uncertain",
-       "track_error_m": 27.03286866127074
+       "track_error_m": 31.13481907967119,
+       "kinds": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        "uncertain"
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.0000368421606636,
+       "track_speed_m_s": 1.711622842,
+       "velocity_error_m_s": 0.28841480547091625
       }
      },
      "seconds": [
-      0.02069749099996443,
-      0.056175788000018656,
-      0.021028741000009177,
-      0.043722039999920526,
-      0.020854955999993763,
-      0.039929157999949894
+      0.020823708999159862,
+      0.05439828400085389,
+      0.02126451900039683,
+      0.043791414000224904,
+      0.020920843000567402,
+      0.04018881699994381
      ],
-     "seconds_median_after_first": 0.039929157999949894,
+     "seconds_median_after_first": 0.04018881699994381,
      "detections_per_ping": [
       2,
+      4,
       3,
-      2,
       5,
-      2,
+      3,
       3
      ],
      "unmatched": [
       {
-       "bearing_deg": -15.09407967,
+       "bearing_deg": -15.66829096,
        "range_m": 11303.25,
        "range_rate_m_s": null,
-       "snr_db": 15.97947596,
+       "snr_db": 16.25031368,
        "path": "sweep",
        "beam_bearing_deg": null,
        "visible_lobe": null,
@@ -1829,9 +2057,26 @@
        "defect": false,
        "kind": "no_rate",
        "ping": 3
+      },
+      {
+       "bearing_deg": 3.75,
+       "range_m": 11960.09959,
+       "range_rate_m_s": -0.4934612237,
+       "snr_db": 20.53381441,
+       "path": "tone",
+       "beam_bearing_deg": 3.5,
+       "visible_lobe": false,
+       "endfire_notch": false,
+       "on_lobe_ridge": false,
+       "own_ridge_widths": 1.0622726190220302,
+       "lobe_ridge_widths": null,
+       "sim_scaled_lobe_widths": null,
+       "defect": false,
+       "kind": "notch_edge",
+       "ping": 4
       }
      ],
-     "unmatched_summary": "popoto_12km_large_submerged cpp tone on, detections matching no target: 0 of 1 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 1 without a rate (sweep); the rest 0"
+     "unmatched_summary": "popoto_12km_large_submerged cpp tone on, detections matching no target: 0 of 2 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 1 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 1 without a rate (sweep); the rest 0"
     }
    }
   }
@@ -1855,9 +2100,10 @@
   "background": {},
   "backend": "cuda",
   "sim_backend": "cuda",
-  "simulated_s": 44.4,
+  "simulated_s": 44.5,
   "set": [],
   "tone_lobe_notch": "auto (the chain's default)",
+  "tracker_range_rate": "off (the chain's default)",
   "engines_equal_on": true,
   "engines": {
    "python": {
@@ -1866,11 +2112,11 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 17.930100417769033,
+         "snr_db": 17.468677941784176,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.610369041141093,
-         "range_error_m": -46.71921995241246,
+         "range_error_m": -49.31921995241282,
          "tone": null
         }
        ],
@@ -1878,33 +2124,23 @@
        "paths": [],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 6.0000398140345705,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": null,
+         "snr_db": 13.353037429073575,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.49986986560773805,
-         "range_error_m": null,
-         "tone": null
-        }
-       ],
-       "detected": 0,
-       "paths": [],
-       "tracked": false,
-       "kind": null,
-       "track_error_m": null
-      },
-      "crossing": {
-       "pings": [
-        {
-         "snr_db": 24.324466562692155,
-         "path": null,
-         "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3879745854438117,
-         "range_error_m": 1.037017849197582,
+         "range_error_m": -0.8586908537290583,
          "tone": null
         }
        ],
@@ -1912,13 +2148,44 @@
        "paths": [],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.000008062483749,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
+      },
+      "crossing": {
+       "pings": [
+        {
+         "snr_db": 23.970009797632855,
+         "path": null,
+         "range_rate_m_s": null,
+         "true_range_rate_m_s": -0.3879745854438117,
+         "range_error_m": 1.2370178491983097,
+         "tone": null
+        }
+       ],
+       "detected": 1,
+       "paths": [],
+       "tracked": false,
+       "kind": null,
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.0000368421606636,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       }
      },
      "seconds": [
-      0.4810146250001708
+      0.4890722800009826
      ],
-     "seconds_median_after_first": 0.4810146250001708,
+     "seconds_median_after_first": 0.4890722800009826,
      "detections_per_ping": [
       4
      ]
@@ -1928,17 +2195,17 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 18.27822646157283,
+         "snr_db": 17.72176526715773,
          "path": "both",
-         "range_rate_m_s": -5.597589629884082,
+         "range_rate_m_s": -5.588545466999368,
          "true_range_rate_m_s": -5.610369041141093,
-         "range_error_m": -46.91921995241319,
+         "range_error_m": -49.51921995241355,
          "tone": {
-          "snr_db": 39.710772029799394,
+          "snr_db": 29.710954431558015,
           "threshold_db": 15.216416135118402,
-          "margin_db": 24.494355894680993,
-          "range_rate": -5.597589629884082,
-          "range_error_m": 71.2221957742222
+          "margin_db": 14.494538296439613,
+          "range_rate": -5.588545466999368,
+          "range_error_m": 26.116280715450557
          }
         }
        ],
@@ -1948,22 +2215,29 @@
        ],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 6.0000398140345705,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": 20.148167904830387,
+         "snr_db": 20.247816397622906,
          "path": "both",
-         "range_rate_m_s": -0.5506440264137676,
+         "range_rate_m_s": -0.47583883330333576,
          "true_range_rate_m_s": -0.49986986560773805,
-         "range_error_m": -13.458690853729422,
+         "range_error_m": -13.65869085373015,
          "tone": {
-          "snr_db": 23.768247790693806,
+          "snr_db": 31.039145779983606,
           "threshold_db": 15.216416135118402,
-          "margin_db": 8.551831655575404,
-          "range_rate": -0.5506440264137676,
-          "range_error_m": 184.40502181361444
+          "margin_db": 15.822729644865204,
+          "range_rate": -0.47583883330333576,
+          "range_error_m": 86.65529018068264
          }
         }
        ],
@@ -1973,12 +2247,19 @@
        ],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.000008062483749,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       },
       "crossing": {
        "pings": [
         {
-         "snr_db": 24.95089485581414,
+         "snr_db": 24.64306068001781,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3879745854438117,
@@ -1995,53 +2276,43 @@
        ],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.0000368421606636,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       }
      },
      "seconds": [
-      0.24691464700003962
+      0.25503942999966966
      ],
-     "seconds_median_after_first": 0.24691464700003962,
+     "seconds_median_after_first": 0.25503942999966966,
      "detections_per_ping": [
-      6
+      5
      ],
      "unmatched": [
       {
-       "bearing_deg": -17.234006065794283,
-       "range_m": 12260.9,
-       "range_rate_m_s": null,
-       "snr_db": 11.11032910012506,
-       "path": "sweep",
-       "beam_bearing_deg": -17.0,
-       "visible_lobe": false,
-       "endfire_notch": false,
-       "on_lobe_ridge": null,
-       "own_ridge_widths": null,
-       "lobe_ridge_widths": null,
-       "sim_scaled_lobe_widths": null,
-       "defect": false,
-       "kind": "no_rate",
-       "ping": 0
-      },
-      {
-       "bearing_deg": -13.5,
+       "bearing_deg": -13.980563607745045,
        "range_m": 12684.9,
-       "range_rate_m_s": null,
-       "snr_db": 11.583070984059775,
-       "path": "sweep",
-       "beam_bearing_deg": -13.5,
+       "range_rate_m_s": -5.441471837611872,
+       "snr_db": 11.561474442297314,
+       "path": "both",
+       "beam_bearing_deg": -14.0,
        "visible_lobe": false,
        "endfire_notch": false,
-       "on_lobe_ridge": null,
-       "own_ridge_widths": null,
+       "on_lobe_ridge": false,
+       "own_ridge_widths": 15.342087076511136,
        "lobe_ridge_widths": null,
        "sim_scaled_lobe_widths": null,
        "defect": false,
-       "kind": "no_rate",
+       "kind": "other",
        "ping": 0
       }
      ],
-     "unmatched_summary": "popoto_12km_large_submerged_tone python tone on, detections matching no target: 0 of 2 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 2 without a rate (sweep); the rest 0",
+     "unmatched_summary": "popoto_12km_large_submerged_tone python tone on, detections matching no target: 0 of 1 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 1: -14.0 deg -5.44 m/s 11.6 dB",
      "tone_plan": {
       "tone": true,
       "frequency_hz": 6500,
@@ -2077,11 +2348,11 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 17.93010123,
+         "snr_db": 17.46867857,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -5.610369041141093,
-         "range_error_m": -46.71921995241246,
+         "range_error_m": -49.31921995241282,
          "tone": null
         }
        ],
@@ -2089,33 +2360,23 @@
        "paths": [],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 6.0000398140345705,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": null,
+         "snr_db": 13.35303783,
          "path": null,
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.49986986560773805,
-         "range_error_m": null,
-         "tone": null
-        }
-       ],
-       "detected": 0,
-       "paths": [],
-       "tracked": false,
-       "kind": null,
-       "track_error_m": null
-      },
-      "crossing": {
-       "pings": [
-        {
-         "snr_db": 24.32446656,
-         "path": null,
-         "range_rate_m_s": null,
-         "true_range_rate_m_s": -0.3879745854438117,
-         "range_error_m": 1.037017849197582,
+         "range_error_m": -0.8586908537290583,
          "tone": null
         }
        ],
@@ -2123,13 +2384,44 @@
        "paths": [],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.000008062483749,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
+      },
+      "crossing": {
+       "pings": [
+        {
+         "snr_db": 23.9700098,
+         "path": null,
+         "range_rate_m_s": null,
+         "true_range_rate_m_s": -0.3879745854438117,
+         "range_error_m": 1.2370178491983097,
+         "tone": null
+        }
+       ],
+       "detected": 1,
+       "paths": [],
+       "tracked": false,
+       "kind": null,
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.0000368421606636,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       }
      },
      "seconds": [
-      0.0849969930000043
+      0.08670012099901214
      ],
-     "seconds_median_after_first": 0.0849969930000043,
+     "seconds_median_after_first": 0.08670012099901214,
      "detections_per_ping": [
       4
      ]
@@ -2139,11 +2431,11 @@
       "closing": {
        "pings": [
         {
-         "snr_db": 18.27822619,
+         "snr_db": 17.7217646,
          "path": "both",
-         "range_rate_m_s": -5.59758963,
+         "range_rate_m_s": -5.588545467,
          "true_range_rate_m_s": -5.610369041141093,
-         "range_error_m": -46.91921995241319,
+         "range_error_m": -49.51921995241355,
          "tone": null
         }
        ],
@@ -2153,16 +2445,23 @@
        ],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 6.0000398140345705,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       },
       "oblique": {
        "pings": [
         {
-         "snr_db": 20.14816891,
+         "snr_db": 20.24781609,
          "path": "both",
-         "range_rate_m_s": -0.5506440264,
+         "range_rate_m_s": -0.4758388333,
          "true_range_rate_m_s": -0.49986986560773805,
-         "range_error_m": -13.458690853729422,
+         "range_error_m": -13.65869085373015,
          "tone": null
         }
        ],
@@ -2172,12 +2471,19 @@
        ],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.000008062483749,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       },
       "crossing": {
        "pings": [
         {
-         "snr_db": 24.95089524,
+         "snr_db": 24.64306031,
          "path": "sweep",
          "range_rate_m_s": null,
          "true_range_rate_m_s": -0.3879745854438117,
@@ -2191,53 +2497,43 @@
        ],
        "tracked": false,
        "kind": null,
-       "track_error_m": null
+       "track_error_m": null,
+       "kinds": [
+        null
+       ],
+       "first_mover_ping": null,
+       "true_speed_m_s": 2.0000368421606636,
+       "track_speed_m_s": null,
+       "velocity_error_m_s": null
       }
      },
      "seconds": [
-      0.11155382800006919
+      0.11248392599918589
      ],
-     "seconds_median_after_first": 0.11155382800006919,
+     "seconds_median_after_first": 0.11248392599918589,
      "detections_per_ping": [
-      6
+      5
      ],
      "unmatched": [
       {
-       "bearing_deg": -17.23400606,
-       "range_m": 12260.9,
-       "range_rate_m_s": null,
-       "snr_db": 11.11032863,
-       "path": "sweep",
-       "beam_bearing_deg": -17.0,
-       "visible_lobe": false,
-       "endfire_notch": false,
-       "on_lobe_ridge": null,
-       "own_ridge_widths": null,
-       "lobe_ridge_widths": null,
-       "sim_scaled_lobe_widths": null,
-       "defect": false,
-       "kind": "no_rate",
-       "ping": 0
-      },
-      {
-       "bearing_deg": -13.5,
+       "bearing_deg": -13.9805636,
        "range_m": 12684.9,
-       "range_rate_m_s": null,
-       "snr_db": 11.5830707,
-       "path": "sweep",
-       "beam_bearing_deg": -13.5,
+       "range_rate_m_s": -5.441471838,
+       "snr_db": 11.56147473,
+       "path": "both",
+       "beam_bearing_deg": -14.0,
        "visible_lobe": false,
        "endfire_notch": false,
-       "on_lobe_ridge": null,
-       "own_ridge_widths": null,
+       "on_lobe_ridge": false,
+       "own_ridge_widths": 15.342087077537037,
        "lobe_ridge_widths": null,
        "sim_scaled_lobe_widths": null,
        "defect": false,
-       "kind": "no_rate",
+       "kind": "other",
        "ping": 0
       }
      ],
-     "unmatched_summary": "popoto_12km_large_submerged_tone cpp tone on, detections matching no target: 0 of 2 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 2 without a rate (sweep); the rest 0"
+     "unmatched_summary": "popoto_12km_large_submerged_tone cpp tone on, detections matching no target: 0 of 1 beyond the lobe onset; 0 on a lobe's ridge; 0 at a lobe notch's edge; 0 at the own notch's edge (<= 2 widths); 0 on the lobe ridge scaled by the record's centre frequency (the simulator's reverberation Doppler); 0 without a rate (sweep); the rest 1: -14.0 deg -5.44 m/s 11.6 dB"
     }
    }
   }
@@ -2264,9 +2560,9 @@
   "cause": "grating lobe near endfire at 6.5 kHz on the 0.15 m pitch (LS.1 item 0)"
  },
  "regenerated": {
-  "date": "2026-11-27",
+  "date": "2026-11-29",
   "why": "D-251: the boundary reverberation's Doppler is per frequency by default (issue sonar-rar0)",
-  "tree": "1166ca6",
+  "tree": "80c96bb1",
   "backend": "cuda",
   "replaced": [
    "bank",

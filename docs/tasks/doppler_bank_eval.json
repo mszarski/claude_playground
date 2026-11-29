@@ -868,62 +868,69 @@
        "ship": {
         "pings": [
          {
-          "snr_db": 26.93089129051087,
+          "snr_db": 25.55810011381105,
           "threshold_db": 13.2478,
-          "margin_db": 13.683091290510871,
+          "margin_db": 12.310300113811051,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.9912274137260555
+          "true_range_rate_m_s": -0.9912274137260555,
+          "range_error_m": -9.634687184926406
          },
          {
-          "snr_db": 25.352135676074976,
+          "snr_db": 26.086541749157153,
           "threshold_db": 13.2478,
-          "margin_db": 12.104335676074976,
+          "margin_db": 12.838741749157153,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.8813503376391045
+          "true_range_rate_m_s": -0.8813503376391045,
+          "range_error_m": -8.665274896487063
          },
          {
-          "snr_db": 25.97712215693,
+          "snr_db": 26.408072878492458,
           "threshold_db": 13.2478,
-          "margin_db": 12.729322156930001,
+          "margin_db": 13.160272878492458,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.7708948232106071
+          "true_range_rate_m_s": -0.7708948232106071,
+          "range_error_m": -6.484593083365326
          },
          {
-          "snr_db": 24.915170004264052,
+          "snr_db": 26.451295334026064,
           "threshold_db": 13.2478,
-          "margin_db": 11.667370004264052,
+          "margin_db": 13.203495334026064,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.6599300304706429
+          "true_range_rate_m_s": -0.6599300304706429,
+          "range_error_m": -5.3658364738230375
          },
          {
-          "snr_db": 25.125921237493543,
+          "snr_db": 25.459042969395092,
           "threshold_db": 13.2478,
-          "margin_db": 11.878121237493543,
+          "margin_db": 12.211242969395093,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.5485267765604876
+          "true_range_rate_m_s": -0.5485267765604876,
+          "range_error_m": -3.714693055643693
          },
          {
-          "snr_db": 25.318905688000008,
+          "snr_db": 26.42791333965942,
           "threshold_db": 13.2478,
-          "margin_db": 12.071105688000008,
+          "margin_db": 13.18011333965942,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.4367573190150188
+          "true_range_rate_m_s": -0.4367573190150188,
+          "range_error_m": -2.3359921460960322
          }
         ],
         "detected": 6,
         "tracked": true,
-        "kind": "mover"
+        "kind": "mover",
+        "track_error_m": 9.126011963049827
        }
       },
       "seconds": [
-       1.1701226210000186,
-       0.11414308999997047,
-       0.11648052300006384,
-       0.11803407000002153,
-       0.11033838399998785,
-       0.10779603700007101
+       1.1866452419999405,
+       0.11325047699938295,
+       0.11453917600010755,
+       0.11375108900028863,
+       0.11020475199984503,
+       0.1085072459991352
       ],
-      "seconds_median_after_first": 0.11414308999997047,
+      "seconds_median_after_first": 0.11325047699938295,
       "detections_per_ping": [
        1,
        1,
@@ -940,62 +947,69 @@
        "ship": {
         "pings": [
          {
-          "snr_db": 21.647548251973813,
+          "snr_db": 22.16741165078315,
           "threshold_db": 13.2478,
-          "margin_db": 8.399748251973813,
-          "range_rate_m_s": -0.7484122336000001,
-          "true_range_rate_m_s": -0.9912274137260555
+          "margin_db": 8.919611650783152,
+          "range_rate_m_s": -0.935515292,
+          "true_range_rate_m_s": -0.9912274137260555,
+          "range_error_m": -6.56802051826071
          },
          {
-          "snr_db": 21.87101580638158,
+          "snr_db": 22.19822292835929,
           "threshold_db": 13.2478,
-          "margin_db": 8.623215806381578,
-          "range_rate_m_s": 1.3097214088000002,
-          "true_range_rate_m_s": -0.8813503376391045
+          "margin_db": 8.95042292835929,
+          "range_rate_m_s": 1.871030584,
+          "true_range_rate_m_s": -0.8813503376391045,
+          "range_error_m": -2.398608229819729
          },
          {
-          "snr_db": 20.455436228199307,
+          "snr_db": 22.665525596773506,
           "threshold_db": 13.2478,
-          "margin_db": 7.207636228199307,
-          "range_rate_m_s": -2.8065458760000004,
-          "true_range_rate_m_s": -0.7708948232106071
+          "margin_db": 9.417725596773506,
+          "range_rate_m_s": 0.7484122336000001,
+          "true_range_rate_m_s": -0.7708948232106071,
+          "range_error_m": -6.084593083365689
          },
          {
-          "snr_db": 22.77031853034213,
+          "snr_db": 21.73305910415378,
           "threshold_db": 13.2478,
-          "margin_db": 9.522518530342131,
-          "range_rate_m_s": 2.6194428176000004,
-          "true_range_rate_m_s": -0.6599300304706429
+          "margin_db": 8.485259104153782,
+          "range_rate_m_s": 0.935515292,
+          "true_range_rate_m_s": -0.6599300304706429,
+          "range_error_m": -1.3658364738230375
          },
          {
-          "snr_db": 22.5739811845471,
+          "snr_db": 21.49415025406238,
           "threshold_db": 13.2478,
-          "margin_db": 9.326181184547101,
-          "range_rate_m_s": 1.6839275256000001,
-          "true_range_rate_m_s": -0.5485267765604876
+          "margin_db": 8.24635025406238,
+          "range_rate_m_s": -0.5613091752000001,
+          "true_range_rate_m_s": -0.5485267765604876,
+          "range_error_m": -4.114693055643329
          },
          {
-          "snr_db": 23.128637635286488,
+          "snr_db": 22.023085157136745,
           "threshold_db": 13.2478,
-          "margin_db": 9.880837635286488,
-          "range_rate_m_s": -1.1226183504000002,
-          "true_range_rate_m_s": -0.4367573190150188
+          "margin_db": 8.775285157136745,
+          "range_rate_m_s": -0.37420611680000004,
+          "true_range_rate_m_s": -0.4367573190150188,
+          "range_error_m": -2.20265881276282
          }
         ],
         "detected": 6,
         "tracked": true,
-        "kind": "mover"
+        "kind": "mover",
+        "track_error_m": 5.165073832293373
        }
       },
       "seconds": [
-       0.6220282680000082,
-       0.37227878500004863,
-       0.3727763279999863,
-       0.367526268000006,
-       0.3684711509999943,
-       0.3662574049999421
+       0.6163710780001566,
+       0.3714155130001018,
+       0.36974236899914104,
+       0.3719226659995911,
+       0.3700280239991116,
+       0.36659449100079655
       ],
-      "seconds_median_after_first": 0.3684711509999943,
+      "seconds_median_after_first": 0.3700280239991116,
       "detections_per_ping": [
        1,
        1,
@@ -1021,10 +1035,10 @@
      "summary": {
       "ship": {
        "pings_both": 6,
-       "margin_off_db": 12.355557675545576,
-       "margin_on_db": 8.826689606121738,
-       "gross_db": -3.528868069423839,
-       "net_db": -3.528868069423839,
+       "margin_off_db": 12.817361064090207,
+       "margin_on_db": 8.799109115211476,
+       "gross_db": -4.0182519488787305,
+       "net_db": -4.0182519488787305,
        "detected_off": 6,
        "detected_on": 6,
        "tracked_off": true,
@@ -1032,12 +1046,12 @@
        "kind_off": "mover",
        "kind_on": "mover",
        "range_rate_on": [
-        -0.7484122336000001,
-        1.3097214088000002,
-        -2.8065458760000004,
-        2.6194428176000004,
-        1.6839275256000001,
-        -1.1226183504000002
+        -0.935515292,
+        1.871030584,
+        0.7484122336000001,
+        0.935515292,
+        -0.5613091752000001,
+        -0.37420611680000004
        ],
        "true_range_rate": [
         -0.9912274137260555,
@@ -1056,62 +1070,69 @@
        "ship": {
         "pings": [
          {
-          "snr_db": 26.93089077,
+          "snr_db": 25.55810043,
           "threshold_db": 13.2478,
-          "margin_db": 13.683090770000002,
+          "margin_db": 12.31030043,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.9912274137260555
+          "true_range_rate_m_s": -0.9912274137260555,
+          "range_error_m": -9.63468685159387
          },
          {
-          "snr_db": 25.35213673,
+          "snr_db": 26.08654232,
           "threshold_db": 13.2478,
-          "margin_db": 12.104336730000002,
+          "margin_db": 12.83874232,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.8813503376391045
+          "true_range_rate_m_s": -0.8813503376391045,
+          "range_error_m": -8.665274896487063
          },
          {
-          "snr_db": 25.97712246,
+          "snr_db": 26.40807315,
           "threshold_db": 13.2478,
-          "margin_db": 12.72932246,
+          "margin_db": 13.16027315,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.7708948232106071
+          "true_range_rate_m_s": -0.7708948232106071,
+          "range_error_m": -6.484592750032789
          },
          {
-          "snr_db": 24.91517,
+          "snr_db": 26.4512956,
           "threshold_db": 13.2478,
-          "margin_db": 11.66737,
+          "margin_db": 13.203495600000002,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.6599300304706429
+          "true_range_rate_m_s": -0.6599300304706429,
+          "range_error_m": -5.3658364738230375
          },
          {
-          "snr_db": 25.12592124,
+          "snr_db": 25.45904297,
           "threshold_db": 13.2478,
-          "margin_db": 11.87812124,
+          "margin_db": 12.211242969999999,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.5485267765604876
+          "true_range_rate_m_s": -0.5485267765604876,
+          "range_error_m": -3.714693055643693
          },
          {
-          "snr_db": 25.31890569,
+          "snr_db": 26.42791362,
           "threshold_db": 13.2478,
-          "margin_db": 12.071105690000001,
+          "margin_db": 13.180113620000002,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.4367573190150188
+          "true_range_rate_m_s": -0.4367573190150188,
+          "range_error_m": -2.335991812762586
          }
         ],
         "detected": 6,
         "tracked": true,
-        "kind": "mover"
+        "kind": "mover",
+        "track_error_m": 9.126012663072986
        }
       },
       "seconds": [
-       0.14055298900007074,
-       0.0656672149999622,
-       0.06062991900000725,
-       0.060024804000022414,
-       0.05998052299992196,
-       0.06034553999995751
+       0.14196136700047646,
+       0.06808625499979826,
+       0.060355208999681054,
+       0.05953448100081005,
+       0.0591756539997732,
+       0.05826986400097667
       ],
-      "seconds_median_after_first": 0.06034553999995751,
+      "seconds_median_after_first": 0.05953448100081005,
       "detections_per_ping": [
        1,
        1,
@@ -1128,62 +1149,69 @@
        "ship": {
         "pings": [
          {
-          "snr_db": 21.64754825,
+          "snr_db": 22.16741165,
           "threshold_db": 13.2478,
-          "margin_db": 8.39974825,
-          "range_rate_m_s": -0.7484122336,
-          "true_range_rate_m_s": -0.9912274137260555
+          "margin_db": 8.919611649999998,
+          "range_rate_m_s": -0.935515292,
+          "true_range_rate_m_s": -0.9912274137260555,
+          "range_error_m": -6.568020851593246
          },
          {
-          "snr_db": 21.87101581,
+          "snr_db": 22.19822293,
           "threshold_db": 13.2478,
-          "margin_db": 8.62321581,
-          "range_rate_m_s": 1.309721409,
-          "true_range_rate_m_s": -0.8813503376391045
+          "margin_db": 8.95042293,
+          "range_rate_m_s": 1.871030584,
+          "true_range_rate_m_s": -0.8813503376391045,
+          "range_error_m": -2.398607896487192
          },
          {
-          "snr_db": 20.45543623,
+          "snr_db": 22.6655256,
           "threshold_db": 13.2478,
-          "margin_db": 7.20763623,
-          "range_rate_m_s": -2.806545876,
-          "true_range_rate_m_s": -0.7708948232106071
+          "margin_db": 9.417725599999999,
+          "range_rate_m_s": 0.7484122336,
+          "true_range_rate_m_s": -0.7708948232106071,
+          "range_error_m": -6.084592750032243
          },
          {
-          "snr_db": 22.77031853,
+          "snr_db": 21.7330591,
           "threshold_db": 13.2478,
-          "margin_db": 9.522518530000001,
-          "range_rate_m_s": 2.619442818,
-          "true_range_rate_m_s": -0.6599300304706429
+          "margin_db": 8.485259099999999,
+          "range_rate_m_s": 0.935515292,
+          "true_range_rate_m_s": -0.6599300304706429,
+          "range_error_m": -1.3658364738230375
          },
          {
-          "snr_db": 22.57398118,
+          "snr_db": 21.49415025,
           "threshold_db": 13.2478,
-          "margin_db": 9.32618118,
-          "range_rate_m_s": 1.683927526,
-          "true_range_rate_m_s": -0.5485267765604876
+          "margin_db": 8.24635025,
+          "range_rate_m_s": -0.5613091752,
+          "true_range_rate_m_s": -0.5485267765604876,
+          "range_error_m": -4.114693055643329
          },
          {
-          "snr_db": 23.12863764,
+          "snr_db": 22.02308516,
           "threshold_db": 13.2478,
-          "margin_db": 9.880837640000001,
-          "range_rate_m_s": -1.12261835,
-          "true_range_rate_m_s": -0.4367573190150188
+          "margin_db": 8.775285160000001,
+          "range_rate_m_s": -0.3742061168,
+          "true_range_rate_m_s": -0.4367573190150188,
+          "range_error_m": -2.20265881276282
          }
         ],
         "detected": 6,
         "tracked": true,
-        "kind": "mover"
+        "kind": "mover",
+        "track_error_m": 5.165073793653953
        }
       },
       "seconds": [
-       0.3679291490000196,
-       0.349855517999913,
-       0.3476080909999837,
-       0.34708274899992375,
-       0.3475905220000186,
-       0.3455365309999934
+       0.3710608269993827,
+       0.3561813659998734,
+       0.3507513109998399,
+       0.35107422600049176,
+       0.3548315879997972,
+       0.3500768150006479
       ],
-      "seconds_median_after_first": 0.3475905220000186,
+      "seconds_median_after_first": 0.35107422600049176,
       "detections_per_ping": [
        1,
        1,
@@ -1209,10 +1237,10 @@
      "summary": {
       "ship": {
        "pings_both": 6,
-       "margin_off_db": 12.355557815,
-       "margin_on_db": 8.826689606666667,
-       "gross_db": -3.528868208333334,
-       "net_db": -3.528868208333334,
+       "margin_off_db": 12.817361348333336,
+       "margin_on_db": 8.799109115,
+       "gross_db": -4.018252233333334,
+       "net_db": -4.018252233333334,
        "detected_off": 6,
        "detected_on": 6,
        "tracked_off": true,
@@ -1220,12 +1248,12 @@
        "kind_off": "mover",
        "kind_on": "mover",
        "range_rate_on": [
-        -0.7484122336,
-        1.309721409,
-        -2.806545876,
-        2.619442818,
-        1.683927526,
-        -1.12261835
+        -0.935515292,
+        1.871030584,
+        0.7484122336,
+        0.935515292,
+        -0.5613091752,
+        -0.3742061168
        ],
        "true_range_rate": [
         -0.9912274137260555,
@@ -1278,69 +1306,76 @@
        "ship": {
         "pings": [
          {
-          "snr_db": 22.591449185698103,
+          "snr_db": 21.73803841823601,
           "threshold_db": 13.0648,
-          "margin_db": 9.526649185698103,
+          "margin_db": 8.673238418236009,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.4988925168426798
+          "true_range_rate_m_s": -0.4988925168426798,
+          "range_error_m": -5.388599375970443
          },
          {
-          "snr_db": 22.92541448179172,
+          "snr_db": 21.49019518905858,
           "threshold_db": 13.0648,
-          "margin_db": 9.86061448179172,
+          "margin_db": 8.425395189058579,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.4061219754350797
+          "true_range_rate_m_s": -0.4061219754350797,
+          "range_error_m": -4.633359463918168
          },
          {
-          "snr_db": 20.03116540716631,
+          "snr_db": 23.506030089213702,
           "threshold_db": 13.0648,
-          "margin_db": 6.966365407166309,
+          "margin_db": 10.441230089213702,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.3131641028455749
+          "true_range_rate_m_s": -0.3131641028455749,
+          "range_error_m": -2.7261874789965077
          },
          {
-          "snr_db": 24.428211438751916,
+          "snr_db": 23.702755776241236,
           "threshold_db": 13.0648,
-          "margin_db": 11.363411438751916,
+          "margin_db": 10.637955776241236,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.22006143307049927
+          "true_range_rate_m_s": -0.22006143307049927,
+          "range_error_m": -1.1703887325147662
          },
          {
-          "snr_db": 22.159066398681833,
+          "snr_db": 22.04859284866393,
           "threshold_db": 13.0648,
-          "margin_db": 9.094266398681834,
+          "margin_db": 8.98379284866393,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.12685683390447605
+          "true_range_rate_m_s": -0.12685683390447605,
+          "range_error_m": -0.7184186265585595
          },
          {
-          "snr_db": 20.925324008459704,
+          "snr_db": 20.755416090628152,
           "threshold_db": 13.0648,
-          "margin_db": 7.860524008459704,
+          "margin_db": 7.690616090628152,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.03359340881138415
+          "true_range_rate_m_s": -0.03359340881138415,
+          "range_error_m": 0.8781230147505994
          }
         ],
         "detected": 6,
         "tracked": true,
-        "kind": "mover"
+        "kind": "mover",
+        "track_error_m": 20.369127435229853
        }
       },
       "seconds": [
-       0.4161585479999985,
-       0.0529446470000039,
-       0.05208686499997839,
-       0.049851078999950005,
-       0.047858008999924095,
-       0.04326233699998738
+       0.4269765999997617,
+       0.056922826001027715,
+       0.0525182119999954,
+       0.052189996000379324,
+       0.048321391999706975,
+       0.04384330600078101
       ],
-      "seconds_median_after_first": 0.049851078999950005,
+      "seconds_median_after_first": 0.052189996000379324,
       "detections_per_ping": [
        1,
        1,
        2,
        1,
        1,
-       1
+       2
       ],
       "threshold_db": 13.0648,
       "bank": null
@@ -1350,62 +1385,69 @@
        "ship": {
         "pings": [
          {
-          "snr_db": 19.849075253726497,
+          "snr_db": 17.073931065087653,
           "threshold_db": 13.0648,
-          "margin_db": 6.784275253726497,
+          "margin_db": 4.009131065087653,
+          "range_rate_m_s": 0.0,
+          "true_range_rate_m_s": -0.4988925168426798,
+          "range_error_m": -0.6385993759704434
+         },
+         {
+          "snr_db": 18.35388407812761,
+          "threshold_db": 13.0648,
+          "margin_db": 5.28908407812761,
+          "range_rate_m_s": -1.1226183504000002,
+          "true_range_rate_m_s": -0.4061219754350797,
+          "range_error_m": 0.8666405360818317
+         },
+         {
+          "snr_db": 18.905480523152875,
+          "threshold_db": 13.0648,
+          "margin_db": 5.840680523152875,
+          "range_rate_m_s": 0.0,
+          "true_range_rate_m_s": -0.3131641028455749,
+          "range_error_m": -3.2261874789965077
+         },
+         {
+          "snr_db": 21.161543407720934,
+          "threshold_db": 13.0648,
+          "margin_db": 8.096743407720934,
           "range_rate_m_s": 1.4968244672000002,
-          "true_range_rate_m_s": -0.4988925168426798
+          "true_range_rate_m_s": -0.22006143307049927,
+          "range_error_m": -1.6703887325147662
          },
          {
-          "snr_db": 18.256172029331957,
+          "snr_db": 19.30514565233757,
           "threshold_db": 13.0648,
-          "margin_db": 5.191372029331957,
-          "range_rate_m_s": 0.37420611680000004,
-          "true_range_rate_m_s": -0.4061219754350797
+          "margin_db": 6.240345652337568,
+          "range_rate_m_s": -1.1226183504000002,
+          "true_range_rate_m_s": -0.12685683390447605,
+          "range_error_m": 0.2815813734414405
          },
          {
-          "snr_db": 17.9452038263791,
+          "snr_db": 17.524229524519424,
           "threshold_db": 13.0648,
-          "margin_db": 4.8804038263791,
+          "margin_db": 4.4594295245194235,
           "range_rate_m_s": 3.3678550512000003,
-          "true_range_rate_m_s": -0.3131641028455749
-         },
-         {
-          "snr_db": 19.842660501121824,
-          "threshold_db": 13.0648,
-          "margin_db": 6.777860501121824,
-          "range_rate_m_s": 1.4968244672000002,
-          "true_range_rate_m_s": -0.22006143307049927
-         },
-         {
-          "snr_db": 18.789156081303812,
-          "threshold_db": 13.0648,
-          "margin_db": 5.724356081303812,
-          "range_rate_m_s": 1.1226183504000002,
-          "true_range_rate_m_s": -0.12685683390447605
-         },
-         {
-          "snr_db": 17.1397815429876,
-          "threshold_db": 13.0648,
-          "margin_db": 4.074981542987599,
-          "range_rate_m_s": -0.37420611680000004,
-          "true_range_rate_m_s": -0.03359340881138415
+          "true_range_rate_m_s": -0.03359340881138415,
+          "range_error_m": 1.1281230147505994
          }
         ],
         "detected": 6,
         "tracked": true,
-        "kind": "mover"
+        "kind": "mover",
+        "track_error_m": 21.80385973429297
        }
       },
       "seconds": [
-       0.134982515000047,
-       0.11305819200003953,
-       0.11408920700000635,
-       0.1142755109999598,
-       0.11389643300003627,
-       0.11313410200000362
+       0.13793325199912942,
+       0.11574838400156295,
+       0.11605988100018294,
+       0.11586524600170378,
+       0.11500776799948653,
+       0.11365079999995942
       ],
-      "seconds_median_after_first": 0.11389643300003627,
+      "seconds_median_after_first": 0.11574838400156295,
       "detections_per_ping": [
        1,
        1,
@@ -1431,10 +1473,10 @@
      "summary": {
       "ship": {
        "pings_both": 6,
-       "margin_off_db": 9.111971820091599,
-       "margin_on_db": 5.572208205808464,
-       "gross_db": -3.539763614283133,
-       "net_db": -3.539763614283133,
+       "margin_off_db": 9.142038068673601,
+       "margin_on_db": 5.655902375157677,
+       "gross_db": -3.4861356935159242,
+       "net_db": -3.4861356935159242,
        "detected_off": 6,
        "detected_on": 6,
        "tracked_off": true,
@@ -1442,12 +1484,12 @@
        "kind_off": "mover",
        "kind_on": "mover",
        "range_rate_on": [
+        0.0,
+        -1.1226183504000002,
+        0.0,
         1.4968244672000002,
-        0.37420611680000004,
-        3.3678550512000003,
-        1.4968244672000002,
-        1.1226183504000002,
-        -0.37420611680000004
+        -1.1226183504000002,
+        3.3678550512000003
        ],
        "true_range_rate": [
         -0.4988925168426798,
@@ -1466,69 +1508,76 @@
        "ship": {
         "pings": [
          {
-          "snr_db": 22.59144919,
+          "snr_db": 21.73803803,
           "threshold_db": 13.0648,
-          "margin_db": 9.526649189999999,
+          "margin_db": 8.673238029999998,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.4988925168426798
+          "true_range_rate_m_s": -0.4988925168426798,
+          "range_error_m": -5.388599375970443
          },
          {
-          "snr_db": 22.92541448,
+          "snr_db": 21.49019585,
           "threshold_db": 13.0648,
-          "margin_db": 9.86061448,
+          "margin_db": 8.42539585,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.4061219754350797
+          "true_range_rate_m_s": -0.4061219754350797,
+          "range_error_m": -4.633359463918168
          },
          {
-          "snr_db": 20.03116583,
+          "snr_db": 23.50603009,
           "threshold_db": 13.0648,
-          "margin_db": 6.966365829999999,
+          "margin_db": 10.44123009,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.3131641028455749
+          "true_range_rate_m_s": -0.3131641028455749,
+          "range_error_m": -2.7261874789965077
          },
          {
-          "snr_db": 24.42821144,
+          "snr_db": 23.70275618,
           "threshold_db": 13.0648,
-          "margin_db": 11.363411439999998,
+          "margin_db": 10.637956180000002,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.22006143307049927
+          "true_range_rate_m_s": -0.22006143307049927,
+          "range_error_m": -1.1703887325147662
          },
          {
-          "snr_db": 22.15906701,
+          "snr_db": 22.04859285,
           "threshold_db": 13.0648,
-          "margin_db": 9.094267010000001,
+          "margin_db": 8.983792849999999,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.12685683390447605
+          "true_range_rate_m_s": -0.12685683390447605,
+          "range_error_m": -0.7184186265585595
          },
          {
-          "snr_db": 20.92532355,
+          "snr_db": 20.75541703,
           "threshold_db": 13.0648,
-          "margin_db": 7.860523550000002,
+          "margin_db": 7.69061703,
           "range_rate_m_s": null,
-          "true_range_rate_m_s": -0.03359340881138415
+          "true_range_rate_m_s": -0.03359340881138415,
+          "range_error_m": 0.8781230147505994
          }
         ],
         "detected": 6,
         "tracked": true,
-        "kind": "mover"
+        "kind": "mover",
+        "track_error_m": 20.369125054291494
        }
       },
       "seconds": [
-       0.031222625000054904,
-       0.019667207999987113,
-       0.019932216999904995,
-       0.01970984900003714,
-       0.019040703999962716,
-       0.01815154399992025
+       0.03187667599922861,
+       0.020835659001022577,
+       0.01984452800024883,
+       0.019602623000537278,
+       0.019583620998673723,
+       0.018791916001646314
       ],
-      "seconds_median_after_first": 0.019667207999987113,
+      "seconds_median_after_first": 0.019602623000537278,
       "detections_per_ping": [
        1,
        1,
        2,
        1,
        1,
-       1
+       2
       ],
       "threshold_db": 13.0648,
       "bank": null
@@ -1538,62 +1587,69 @@
        "ship": {
         "pings": [
          {
-          "snr_db": 19.84907525,
+          "snr_db": 17.07393107,
           "threshold_db": 13.0648,
-          "margin_db": 6.7842752499999985,
+          "margin_db": 4.0091310700000005,
+          "range_rate_m_s": 0,
+          "true_range_rate_m_s": -0.4988925168426798,
+          "range_error_m": -0.6385993759704434
+         },
+         {
+          "snr_db": 18.35388408,
+          "threshold_db": 13.0648,
+          "margin_db": 5.28908408,
+          "range_rate_m_s": -1.12261835,
+          "true_range_rate_m_s": -0.4061219754350797,
+          "range_error_m": 0.8666405360818317
+         },
+         {
+          "snr_db": 18.90548052,
+          "threshold_db": 13.0648,
+          "margin_db": 5.840680520000001,
+          "range_rate_m_s": 0,
+          "true_range_rate_m_s": -0.3131641028455749,
+          "range_error_m": -3.2261874789965077
+         },
+         {
+          "snr_db": 21.16154341,
+          "threshold_db": 13.0648,
+          "margin_db": 8.09674341,
           "range_rate_m_s": 1.496824467,
-          "true_range_rate_m_s": -0.4988925168426798
+          "true_range_rate_m_s": -0.22006143307049927,
+          "range_error_m": -1.6703887325147662
          },
          {
-          "snr_db": 18.25617203,
+          "snr_db": 19.30514565,
           "threshold_db": 13.0648,
-          "margin_db": 5.191372029999998,
-          "range_rate_m_s": 0.3742061168,
-          "true_range_rate_m_s": -0.4061219754350797
+          "margin_db": 6.24034565,
+          "range_rate_m_s": -1.12261835,
+          "true_range_rate_m_s": -0.12685683390447605,
+          "range_error_m": 0.2815813734414405
          },
          {
-          "snr_db": 17.94520383,
+          "snr_db": 17.52422952,
           "threshold_db": 13.0648,
-          "margin_db": 4.8804038300000006,
+          "margin_db": 4.459429519999999,
           "range_rate_m_s": 3.367855051,
-          "true_range_rate_m_s": -0.3131641028455749
-         },
-         {
-          "snr_db": 19.8426605,
-          "threshold_db": 13.0648,
-          "margin_db": 6.777860500000001,
-          "range_rate_m_s": 1.496824467,
-          "true_range_rate_m_s": -0.22006143307049927
-         },
-         {
-          "snr_db": 18.78915608,
-          "threshold_db": 13.0648,
-          "margin_db": 5.7243560800000015,
-          "range_rate_m_s": 1.12261835,
-          "true_range_rate_m_s": -0.12685683390447605
-         },
-         {
-          "snr_db": 17.13978154,
-          "threshold_db": 13.0648,
-          "margin_db": 4.074981540000001,
-          "range_rate_m_s": -0.3742061168,
-          "true_range_rate_m_s": -0.03359340881138415
+          "true_range_rate_m_s": -0.03359340881138415,
+          "range_error_m": 1.1281230147505994
          }
         ],
         "detected": 6,
         "tracked": true,
-        "kind": "mover"
+        "kind": "mover",
+        "track_error_m": 21.803859784918004
        }
       },
       "seconds": [
-       0.11347886099997595,
-       0.0982058509999888,
-       0.09771945100010271,
-       0.09960385600004429,
-       0.09805794800001877,
-       0.09811638999997285
+       0.11523522400057118,
+       0.09942629199940711,
+       0.09914138699969044,
+       0.0985902439988422,
+       0.098402019999412,
+       0.0986991579993628
       ],
-      "seconds_median_after_first": 0.09811638999997285,
+      "seconds_median_after_first": 0.0986991579993628,
       "detections_per_ping": [
        1,
        1,
@@ -1619,10 +1675,10 @@
      "summary": {
       "ship": {
        "pings_both": 6,
-       "margin_off_db": 9.111971916666667,
-       "margin_on_db": 5.572208205,
-       "gross_db": -3.5397637116666663,
-       "net_db": -3.5397637116666663,
+       "margin_off_db": 9.142038338333334,
+       "margin_on_db": 5.655902375,
+       "gross_db": -3.4861359633333326,
+       "net_db": -3.4861359633333326,
        "detected_off": 6,
        "detected_on": 6,
        "tracked_off": true,
@@ -1630,12 +1686,12 @@
        "kind_off": "mover",
        "kind_on": "mover",
        "range_rate_on": [
+        0,
+        -1.12261835,
+        0,
         1.496824467,
-        0.3742061168,
-        3.367855051,
-        1.496824467,
-        1.12261835,
-        -0.3742061168
+        -1.12261835,
+        3.367855051
        ],
        "true_range_rate": [
         -0.4988925168426798,
@@ -1663,7 +1719,11 @@
    },
    "backend": "cuda",
    "sim_backend": "cuda",
-   "set": [],
+   "set": [
+    "sonar_overrides.transmit.waveform.type=lfm",
+    "sonar_overrides.transmit.waveform.source=null",
+    "sonar_overrides.transmit.waveform.duration=1.0"
+   ],
    "off_only": false,
    "transmit": {
     "type": "Lfm",
@@ -1675,9 +1735,9 @@
   }
  },
  "regenerated": {
-  "date": "2026-11-27",
+  "date": "2026-11-29",
   "why": "D-251: the boundary reverberation's Doppler is per frequency by default (issue sonar-rar0)",
-  "tree": "1166ca6",
+  "tree": "80c96bb1",
   "backend": "cuda",
   "replaced": [
    "scenes.popoto_far_mover",
@@ -1686,7 +1746,7 @@
   "not_regenerated": [],
   "commands": {
    "scenes.popoto_far_mover": "tools/doppler_bank_eval.py popoto_far_mover --background 4",
-   "scenes.popoto_12km": "tools/doppler_bank_eval.py popoto_12km --background 4"
+   "scenes.popoto_12km": "tools/doppler_bank_eval.py popoto_12km --background 4 --set sonar_overrides.transmit.waveform.type=lfm --set sonar_overrides.transmit.waveform.source=null --set sonar_overrides.transmit.waveform.duration=1.0"
   },
   "kept": {
    "scenes.flank_patrol": "platform still: not stale (D-251: bit-identical)"

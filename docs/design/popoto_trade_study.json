@@ -103264,77 +103264,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 18.07,
+      "margin_db": 17.782,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 18.07,
+      "margin_db": 17.782,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 18.07,
+      "margin_db": 17.782,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 18.07,
+      "margin_db": 17.782,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -7.82,
-      "reach_m": 2560.0,
+      "own_depth_m": 5.0,
+      "margin_db": -6.146,
+      "reach_m": 4900.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -7.82,
-      "reach_m": 2560.0,
+      "own_depth_m": 5.0,
+      "margin_db": -6.146,
+      "reach_m": 4900.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -7.82,
-      "reach_m": 2560.0,
+      "own_depth_m": 5.0,
+      "margin_db": -6.146,
+      "reach_m": 4900.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": -7.82,
-      "reach_m": 2560.0,
+      "own_depth_m": 5.0,
+      "margin_db": -6.146,
+      "reach_m": 4900.0,
       "rows_gain_against_reverberation_db": 0.0
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 12.18,
+      "own_depth_m": 5.0,
+      "margin_db": 13.854,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 12.18,
+      "own_depth_m": 5.0,
+      "margin_db": 13.854,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 12.18,
+      "own_depth_m": 5.0,
+      "margin_db": 13.854,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 12.18,
+      "own_depth_m": 5.0,
+      "margin_db": 13.854,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      }
@@ -103344,77 +103344,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 20.948,
+      "margin_db": 20.659,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 20.948,
+      "margin_db": 20.659,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 20.948,
+      "margin_db": 20.659,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 20.948,
+      "margin_db": 20.659,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -4.942,
-      "reach_m": 8020.0,
+      "own_depth_m": 5.0,
+      "margin_db": -3.268,
+      "reach_m": 8800.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -4.942,
-      "reach_m": 8020.0,
+      "own_depth_m": 5.0,
+      "margin_db": -3.268,
+      "reach_m": 8800.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -4.942,
-      "reach_m": 8020.0,
+      "own_depth_m": 5.0,
+      "margin_db": -3.268,
+      "reach_m": 8800.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": -4.942,
-      "reach_m": 8020.0,
+      "own_depth_m": 5.0,
+      "margin_db": -3.268,
+      "reach_m": 8800.0,
       "rows_gain_against_reverberation_db": 0.0
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 15.058,
+      "own_depth_m": 5.0,
+      "margin_db": 16.732,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 15.058,
+      "own_depth_m": 5.0,
+      "margin_db": 16.732,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 15.058,
+      "own_depth_m": 5.0,
+      "margin_db": 16.732,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 15.058,
+      "own_depth_m": 5.0,
+      "margin_db": 16.732,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      }
@@ -103424,77 +103424,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 22.632,
+      "margin_db": 22.343,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 22.632,
+      "margin_db": 22.343,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 22.632,
+      "margin_db": 22.343,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 22.632,
+      "margin_db": 22.343,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -3.258,
-      "reach_m": 8800.0,
+      "own_depth_m": 5.0,
+      "margin_db": -1.584,
+      "reach_m": 10360.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -3.258,
-      "reach_m": 8800.0,
+      "own_depth_m": 5.0,
+      "margin_db": -1.584,
+      "reach_m": 10360.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -3.258,
-      "reach_m": 8800.0,
+      "own_depth_m": 5.0,
+      "margin_db": -1.584,
+      "reach_m": 10360.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": -3.258,
-      "reach_m": 8800.0,
+      "own_depth_m": 5.0,
+      "margin_db": -1.584,
+      "reach_m": 10360.0,
       "rows_gain_against_reverberation_db": 0.0
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 16.742,
+      "own_depth_m": 5.0,
+      "margin_db": 18.416,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 16.742,
+      "own_depth_m": 5.0,
+      "margin_db": 18.416,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 16.742,
+      "own_depth_m": 5.0,
+      "margin_db": 18.416,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 16.742,
+      "own_depth_m": 5.0,
+      "margin_db": 18.416,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      }
@@ -103504,77 +103504,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 20.171,
+      "margin_db": 19.883,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 20.597,
+      "margin_db": 20.309,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 20.664,
+      "margin_db": 20.375,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 20.665,
+      "margin_db": 20.377,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.01
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -5.721,
-      "reach_m": 2560.0,
+      "own_depth_m": 5.0,
+      "margin_db": -4.045,
+      "reach_m": 4900.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -5.293,
-      "reach_m": 7240.0,
+      "own_depth_m": 5.0,
+      "margin_db": -3.619,
+      "reach_m": 8800.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -5.226,
-      "reach_m": 7240.0,
+      "own_depth_m": 5.0,
+      "margin_db": -3.552,
+      "reach_m": 8800.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": -5.224,
-      "reach_m": 7240.0,
+      "own_depth_m": 5.0,
+      "margin_db": -3.55,
+      "reach_m": 8800.0,
       "rows_gain_against_reverberation_db": 3.01
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 14.279,
+      "own_depth_m": 5.0,
+      "margin_db": 15.955,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 14.707,
+      "own_depth_m": 5.0,
+      "margin_db": 16.381,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 14.774,
+      "own_depth_m": 5.0,
+      "margin_db": 16.448,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 14.776,
+      "own_depth_m": 5.0,
+      "margin_db": 16.45,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.01
      }
@@ -103584,77 +103584,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 23.058,
+      "margin_db": 22.769,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 23.483,
+      "margin_db": 23.194,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 23.549,
+      "margin_db": 23.261,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 23.551,
+      "margin_db": 23.263,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.01
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -2.835,
-      "reach_m": 8020.0,
+      "own_depth_m": 5.0,
+      "margin_db": -1.158,
+      "reach_m": 10360.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -2.407,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": -0.733,
+      "reach_m": 10360.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -2.34,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": -0.666,
+      "reach_m": 10360.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": -2.339,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": -0.665,
+      "reach_m": 10360.0,
       "rows_gain_against_reverberation_db": 3.01
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 17.165,
+      "own_depth_m": 5.0,
+      "margin_db": 18.842,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 17.593,
+      "own_depth_m": 5.0,
+      "margin_db": 19.267,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 17.66,
+      "own_depth_m": 5.0,
+      "margin_db": 19.334,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 17.661,
+      "own_depth_m": 5.0,
+      "margin_db": 19.335,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.01
      }
@@ -103664,77 +103664,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 24.746,
+      "margin_db": 24.458,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 25.171,
+      "margin_db": 24.883,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 25.238,
+      "margin_db": 24.95,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 25.24,
+      "margin_db": 24.951,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.01
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -1.146,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": 0.531,
+      "reach_m": 12000.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -0.719,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": 0.956,
+      "reach_m": 12000.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -0.652,
-      "reach_m": 11140.0,
+      "own_depth_m": 5.0,
+      "margin_db": 1.022,
+      "reach_m": 12000.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": -0.65,
-      "reach_m": 11140.0,
+      "own_depth_m": 5.0,
+      "margin_db": 1.024,
+      "reach_m": 12000.0,
       "rows_gain_against_reverberation_db": 3.01
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 18.854,
+      "own_depth_m": 5.0,
+      "margin_db": 20.531,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 19.281,
+      "own_depth_m": 5.0,
+      "margin_db": 20.956,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.473
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 19.348,
+      "own_depth_m": 5.0,
+      "margin_db": 21.022,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 2.996
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 19.35,
+      "own_depth_m": 5.0,
+      "margin_db": 21.024,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.01
      }
@@ -103744,77 +103744,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 21.269,
+      "margin_db": 20.981,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 21.974,
+      "margin_db": 21.686,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 22.202,
+      "margin_db": 21.914,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 22.157,
+      "margin_db": 21.868,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 4.771
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -4.624,
-      "reach_m": 2560.0,
+      "own_depth_m": 5.0,
+      "margin_db": -2.946,
+      "reach_m": 4900.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -3.916,
-      "reach_m": 8020.0,
+      "own_depth_m": 5.0,
+      "margin_db": -2.241,
+      "reach_m": 8800.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -3.687,
-      "reach_m": 8800.0,
+      "own_depth_m": 5.0,
+      "margin_db": -2.014,
+      "reach_m": 9580.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": -3.733,
-      "reach_m": 8020.0,
+      "own_depth_m": 5.0,
+      "margin_db": -2.059,
+      "reach_m": 9580.0,
       "rows_gain_against_reverberation_db": 4.771
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 15.376,
+      "own_depth_m": 5.0,
+      "margin_db": 17.054,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 16.084,
+      "own_depth_m": 5.0,
+      "margin_db": 17.759,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 16.313,
+      "own_depth_m": 5.0,
+      "margin_db": 17.986,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 16.267,
+      "own_depth_m": 5.0,
+      "margin_db": 17.941,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 4.771
      }
@@ -103824,77 +103824,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 24.161,
+      "margin_db": 23.872,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 24.865,
+      "margin_db": 24.576,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 25.092,
+      "margin_db": 24.804,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 25.047,
+      "margin_db": 24.759,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 4.771
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -1.733,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": -0.055,
+      "reach_m": 11920.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -1.026,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": 0.649,
+      "reach_m": 12000.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": -0.797,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": 0.877,
+      "reach_m": 12000.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": -0.843,
-      "reach_m": 9580.0,
+      "own_depth_m": 5.0,
+      "margin_db": 0.831,
+      "reach_m": 12000.0,
       "rows_gain_against_reverberation_db": 4.771
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 18.267,
+      "own_depth_m": 5.0,
+      "margin_db": 19.945,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 18.974,
+      "own_depth_m": 5.0,
+      "margin_db": 20.649,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 19.203,
+      "own_depth_m": 5.0,
+      "margin_db": 20.877,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 19.157,
+      "own_depth_m": 5.0,
+      "margin_db": 20.831,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 4.771
      }
@@ -103904,77 +103904,77 @@
     "ship": {
      "A": {
       "own_depth_m": 5.0,
-      "margin_db": 25.852,
+      "margin_db": 25.563,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 26.556,
+      "margin_db": 26.267,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
       "own_depth_m": 5.0,
-      "margin_db": 26.784,
+      "margin_db": 26.495,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
       "own_depth_m": 5.0,
-      "margin_db": 26.738,
+      "margin_db": 26.45,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 4.771
      }
     },
     "xl_auv": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": -0.042,
-      "reach_m": 11920.0,
+      "own_depth_m": 5.0,
+      "margin_db": 1.636,
+      "reach_m": 12000.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 0.665,
-      "reach_m": 12000.0,
+      "own_depth_m": 5.0,
+      "margin_db": 2.34,
+      "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 0.894,
-      "reach_m": 12000.0,
+      "own_depth_m": 5.0,
+      "margin_db": 2.568,
+      "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 0.848,
-      "reach_m": 12000.0,
+      "own_depth_m": 5.0,
+      "margin_db": 2.522,
+      "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 4.771
      }
     },
     "large_submerged": {
      "A": {
-      "own_depth_m": 65.0,
-      "margin_db": 19.958,
+      "own_depth_m": 5.0,
+      "margin_db": 21.636,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 0.0
      },
      "chain_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 20.665,
+      "own_depth_m": 5.0,
+      "margin_db": 22.34,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 3.377
      },
      "coherent_measured": {
-      "own_depth_m": 65.0,
-      "margin_db": 20.894,
+      "own_depth_m": 5.0,
+      "margin_db": 22.568,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 5.19
      },
      "B": {
-      "own_depth_m": 65.0,
-      "margin_db": 20.848,
+      "own_depth_m": 5.0,
+      "margin_db": 22.522,
       "reach_m": 12700.0,
       "rows_gain_against_reverberation_db": 4.771
      }
