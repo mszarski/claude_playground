@@ -1015,6 +1015,7 @@ class FlankBoardEmulator:
                  gain_code: int = 0, sample_bytes: int = SAMPLE_BYTES):
         self.records = list(records)
         first = self.records[0].samples
+        first_wf = self.records[0].transmit.waveform
         self.sample_rate = first.sample_rate
         self.sample_bytes = int(sample_bytes)
         # Blocks sized from the channel count, so that any array's block fits a datagram (128 samples for 32 channels).
@@ -1022,6 +1023,15 @@ class FlankBoardEmulator:
         self.n_channels = first.n_channels
         self.period = int(round(ping_interval * self.sample_rate))
         self.window_start = int(round(first.start_time * self.sample_rate))
+        for k, rec in enumerate(self.records[1:], start=1):
+            rs, rwf = rec.samples, rec.transmit.waveform
+            if (rs.n_channels != first.n_channels or rs.n_samples != first.n_samples or rs.sample_rate != first.sample_rate
+                    or int(round(rs.start_time * rs.sample_rate)) != self.window_start):
+                raise ValueError(f"FlankBoardEmulator: record {k} has a different receive window or sample layout from record 0 "
+                                 "(GSFB board streams carry one template window; short_range mixed-window streams are not supported)")
+            if rwf.type != first_wf.type or abs(rwf.duration - first_wf.duration) > 1e-9:
+                raise ValueError(f"FlankBoardEmulator: record {k} has a different transmit pulse from record 0 "
+                                 "(GSFB board headers do not carry a pulse selector; short_range mixed-pulse streams are not supported)")
         full_scale = self.records[0].metadata.adc_full_scale
         self.full_counts = int(full_scale_counts(self.sample_bytes))
         self.counts_per_volt = self.full_counts / (full_scale if np.isfinite(full_scale) else 1.0)

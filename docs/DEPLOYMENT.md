@@ -159,7 +159,7 @@ its numbers, and the choice between two rows and three: `DESIGN.md`, Sec. 3.
 | 2: static drop-in array, two rows of 32, 1.5 m apart | `popoto_static_2row` | `configs/deploy/popoto_static_2row.yaml` | `--scenario popoto_static_trial_2row` |
 | 3: static drop-in array, three rows | `popoto_static_3row` | `configs/deploy/popoto_static_3row.yaml` | `--scenario popoto_static_trial_3row`; `popoto_static_free`, `popoto_static_passing` (baseband pings: see the tests) |
 | 4: 2 m × 9 m face, two rows 1.5 m apart within 7 m of its length | `popoto_long_range_2row` | `configs/deploy/popoto_face_2row.yaml` | `popoto_face_2row_shallow` (baseband pings: see the tests) |
-| 5: the face, three rows (recommended; its depth in shallow water at 1 to 2 km is dishonest and beyond about 2 km uninformative as deployed, D-266) | `popoto_long_range_3row` | `configs/deploy/popoto_vehicle_elevation.yaml` | `configs/deploy/popoto_elevation_rehearsal.yaml --scenario popoto_elevation_rehearsal` |
+| 5: the face, three rows (recommended; shallow-water depth honesty fixed in D-268, and beyond about 2 km uninformative as deployed without a profile, D-266) | `popoto_long_range_3row` | `configs/deploy/popoto_vehicle_elevation.yaml` | `configs/deploy/popoto_elevation_rehearsal.yaml --scenario popoto_elevation_rehearsal` |
 
 ```bash
 tools/sonar_live.py configs/deploy/popoto_testauv_1row.yaml                          # the boards, over UDP
@@ -646,15 +646,17 @@ waters, the measurement itself taken as exact; `docs/design/refraction_depth_stu
   Where the flag is true the rows are reading the surface or the sea bed, not the target: in 100 m of water at 3 km from
   30 m the two-row face reads 0 to 11 m or 93 to 99 m for a target anywhere between 10 and 95 m, and states 19 to 48 m
   of sigma for it (the generator's `rehearsal` self-test, and the sweep in `PHYSICS_NOTES.md` Sec. 29). At 1 km with
-  three rows the same target is resolved and the term is under 2 m. **Measured against range (D-266,
-  `docs/tasks/DEPTH_RANGE.md`): the flag and the term do not make the three-row depth safe in shallow water.** In
-  100 m of water from 30 m the deployed depth is dishonest (the truth more than 2 sigma off) on 22 of the 28 depths
-  given at 1 to 2 km: 70.4 +- 3.5 m for a 60 m target at 1 km; a ship 4 m deep at 1.7 km reads 95.7 +- 27.4 m and is
-  called submerged on 4 of 4 pings. Where no echo explains the reading the term adds nothing
-  (`depth_unresolved_sigma_m` null) and the stated sigma is the angle's. Not fixed (issue `sonar-4e2h`; the fix moves
-  a default). And with the deployment files' gradient prior (`gradient_sigma_per_s` 0.05) the depth sigma is 48 m at
-  1.7 km and 2400 m at 12 km: beyond about 2 km the rows' depth does not tell a submerged target from a ship. Treat a
-  stacked-row depth inside 2 km in shallow water as unverified. `depth_unresolved_span_m` gives the depths that
+  three rows the same target is resolved and the term is under 2 m. **Measured against range (D-266, fixed in D-268
+  `c0ae437c`; `docs/tasks/DEPTH_RANGE.md`):** before D-268, a 24 m `lead` truncation in `elevation.cpp` / `elevation.py`
+  dropped the direct arrival on steep shallow-water clusters and made 22 of 28 depths dishonest at 1 to 2 km (`sonar-4e2h`,
+  e.g. a 4 m ship at 1.7 km read `95.7 +- 27.4 m`). Since D-268, `lead` tracks the detection's extent, a leading-edge
+  shoulder candidate is tried when boundary interference pushes the peak cell below `min_quality`, and `multipath_sigma`
+  falls back to the uniform water-column spread `H / sqrt(12)` when no 2-bounce ray explains the reading (ship at 1.7 km:
+  `0.62–0.77 +- 39.5 m`, 0 wrong calls; 60 m at 1 to 2 km: honest `submerged`). Even with D-268, in 100 m of water at
+  `>= 1.7 km` unresolved boundary interference widens `depth_unresolved_sigma_m` (`~29–39 m`) so stacked rows cannot
+  confidently separate near-surface and submerged targets on `depth_m` alone, and with the deployment files' gradient
+  prior (`gradient_sigma_per_s` 0.05) the depth sigma is 48 m at 1.7 km and 2400 m at 12 km: beyond about 2 km the rows'
+  depth does not tell a submerged target from a ship without a profile. `depth_unresolved_span_m` gives the depths that
   could have given the reading. Without a water depth the chain has no bottom in this picture and says so in
   `depth_unresolved_assumed`: give it one (`elevation.water_depth`, or navigation) wherever the bottom is within reach.
 - **Shallow water without `multipath_depth.bottom`: `withhold_flagged: true`** (what the generator writes, with

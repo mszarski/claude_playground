@@ -344,23 +344,45 @@ def surface_delay(z_target, g: Geometry):
     return sum(np.sqrt(r2 + (z + zo) ** 2) - np.sqrt(r2 + (z - zo) ** 2) for zo in (g.projector_depth, g.array_depth)) / g.sound_speed
 
 
+def bottom_delay(z_target, g: Geometry):
+    """tau_b(z_p) + tau_b(z_a): the delay of the echo reflected at the bottom both ways behind the direct one, s (flat, straight)."""
+    if not g.water_depth:
+        return np.full_like(np.asarray(z_target, dtype=float), np.nan)
+    z = np.asarray(z_target, dtype=float)
+    z_mid = 0.5 * (g.array_depth + g.projector_depth)
+    r2 = np.maximum(g.range_m**2 - (z - z_mid) ** 2, 1.0)
+    img = 2.0 * float(g.water_depth) - z
+    return sum(np.sqrt(r2 + (img - zo) ** 2) - np.sqrt(r2 + (z - zo) ** 2) for zo in (g.projector_depth, g.array_depth)) / g.sound_speed
+
+
 def depth_grid(g: Geometry, cfg: dict):
-    """(depths searched [Z], depths per fringe, deepest depth the window allows or None): from where the surface echo
-    separates by `min_delay_bandwidth` / B down to `max_depth_m` (or the bottom), `fringe_points` per carrier fringe."""
+    """(depths searched [Z], depths per fringe, deepest depth the window allows or None): from where the surface (or bottom)
+    echo separates by `min_delay_bandwidth` / B down to `max_depth_m` (or the bottom), `fringe_points` per carrier fringe."""
     z_hi = float(cfg["max_depth_m"])
     if g.water_depth:
         z_hi = min(z_hi, float(g.water_depth))
     z_hi = min(z_hi, 0.5 * (g.array_depth + g.projector_depth) + 0.95 * g.range_m)
     probe = np.linspace(0.0, z_hi, 4001)
-    tau = surface_delay(probe, g)
-    ok = (tau * g.bandwidth >= float(cfg["min_delay_bandwidth"])) & (tau <= float(cfg["window_s"]))
+    tau_s = surface_delay(probe, g)
+    min_db, win_s = float(cfg["min_delay_bandwidth"]), float(cfg["window_s"])
+    ok_s = (tau_s * g.bandwidth >= min_db) & (tau_s <= win_s)
+    use_bot = bool(cfg.get("bottom") and g.water_depth)
+    if use_bot:
+        tau_b = bottom_delay(probe, g)
+        ok_b = (tau_b * g.bandwidth >= min_db) & (tau_b <= win_s)
+        ok = ok_s | ok_b
+    else:
+        tau_b = None
+        ok_b = np.zeros_like(ok_s)
+        ok = ok_s
     if not ok.any():
         return np.zeros(0), 1, None
     z_lo, z_top = float(probe[ok][0]), float(probe[ok][-1])
     capped = z_top if z_top < z_hi - 1e-9 else None
-    # one fringe: the carrier phase of the surface-surface echo turns once
-    dtau_dz = np.gradient(tau, probe)
-    fringe = 1.0 / (g.f_centre * float(np.max(dtau_dz[ok])))
+    slope = float(np.max(np.abs(np.gradient(tau_s, probe))[ok_s])) if ok_s.any() else 0.0
+    if use_bot and ok_b.any():
+        slope = max(slope, float(np.max(np.abs(np.gradient(tau_b, probe))[ok_b])))
+    fringe = 1.0 / (g.f_centre * slope)
     n = int(cfg["fringe_points"])
     step = fringe / n
     count = int(np.ceil((z_top - z_lo) / step / n)) * n
@@ -489,10 +511,14 @@ def posterior(grid, gain, drop: float, lobe: float):
     return b, sigma, rivals
 
 
-def envelope_lobe(z: float, g: Geometry) -> float:
-    """Depth change that moves the surface-surface echo by one resolution cell 1 / B, m: the width of the envelope's main lobe."""
+def envelope_lobe(z: float, g: Geometry, use_bottom: bool = False) -> float:
+    """Depth change that moves the resolved boundary echo by one resolution cell 1 / B, m: the width of the envelope's main lobe."""
     d = max(0.01 * z, 0.05)
-    slope = float(surface_delay(z + d, g) - surface_delay(z - d, g)) / (2.0 * d)
+    slope = abs(float(surface_delay(z + d, g) - surface_delay(z - d, g))) / (2.0 * d)
+    if use_bottom and g.water_depth:
+        sb = abs(float(bottom_delay(z + d, g) - bottom_delay(z - d, g))) / (2.0 * d)
+        if np.isfinite(sb):
+            slope = max(slope, sb)
     return 1.0 / (g.bandwidth * max(slope, 1e-12))
 
 
@@ -509,6 +535,7 @@ def estimate(y, t_rel, n_noise: int, g: Geometry, cfg: dict) -> Estimate:
     if abs(float(s["coefficient"])) * 10.0 ** (-float(s["loss_db"]) / 20.0) < float(s["min_amplitude"]):
         est.reason = "no_surface_path"
         return est
+    use_bot = bool(cfg.get("bottom") and g.water_depth)
     depths, per_fringe, _ = depth_grid(g, cfg)
     if len(depths) == 0:
         est.reason = "merged"
@@ -520,27 +547,38 @@ def estimate(y, t_rel, n_noise: int, g: Geometry, cfg: dict) -> Estimate:
     est.snr_db = float(10.0 * np.log10(max(fit["L1"], 1e-30)))
     grid, env, at = fringe_envelope(fit["depths"], fit["L"] - fit["L1"], per_fringe)
     est.grid, est.envelope = grid, env
-    lobe = envelope_lobe(float(grid[int(np.argmax(env))]), g)
+    lobe = envelope_lobe(float(grid[int(np.argmax(env))]), g, use_bot)
     b, sigma, rivals = posterior(grid, env, float(cfg["ambiguity_drop"]), lobe)
     est.gain = float(env[b])
-    # surface path too weak at the depth found (roughness at its grazing angle)
     delay, amp = pattern(float(at[b]), 2.0 * g.range_m / g.sound_speed, g, cfg)
     est.arrivals = int(np.count_nonzero(np.abs(amp[:, 0]) >= 0.1))
     if est.gain < float(cfg["min_gain"]):
         est.reason = "single_arrival"
         return est
-    if abs(amp[1, 0]) < float(s["min_amplitude"]):            # the one-leg surface echo (roughness at its grazing angle)
+    ref_amp = float(np.max(np.abs(amp[1:, 0]))) if use_bot and amp.shape[0] > 1 else (abs(amp[1, 0]) if amp.shape[0] > 1 else 0.0)
+    if amp.shape[0] < 2 or ref_amp < float(s["min_amplitude"]):
         est.reason = "no_surface_path"
         return est
     cell = float(grid[1] - grid[0]) if len(grid) > 1 else 0.0
     est.valid = True
     flat_depth = float(at[b])
-    # resolved: each leg's surface echo stands 1 / B clear of the direct one
-    est.method = "delay" if float(surface_delay(flat_depth, g)) * g.bandwidth >= 4.0 else "ripple"
+    res_tau = max(float(surface_delay(flat_depth, g)), float(bottom_delay(flat_depth, g)) if use_bot else 0.0)
+    est.method = "delay" if res_tau * g.bandwidth >= 4.0 else "ripple"
     est.depth, est.refraction_sigma = refraction(flat_depth, g, cfg)
     est.sigma = float(np.sqrt(sigma**2 + cell**2 / 12.0 + model_sigma(est.depth, g, cfg) ** 2 + est.refraction_sigma**2))
     est.ambiguous = bool(rivals)
     est.alternatives = tuple(rivals[:4])
+    d_step = float(depths[1] - depths[0]) if len(depths) > 1 else cell
+    if d_step > 0.0 and float(depths[0]) > d_step and float(grid[b] - depths[0]) < 2.0 * lobe:
+        probe_d = np.arange(0.5 * d_step, float(depths[0]) - 0.25 * d_step, d_step)
+        if len(probe_d):
+            sub_fit = likelihood(y, t_rel, n_noise, g, cfg, probe_d, per_fringe)
+            sub_gains = sub_fit["L"] - sub_fit["L1"]
+            idx_sub = int(np.argmax(sub_gains))
+            best_sub, z_sub = float(sub_gains[idx_sub]), float(probe_d[idx_sub])
+            if best_sub >= est.gain - float(cfg["ambiguity_drop"]) and flat_depth - z_sub > 0.5 * lobe:
+                est.ambiguous, est.reason = True, "below_search_floor"
+                est.sigma = float(np.hypot(est.sigma, est.depth))
     # Paths the pattern leaves out but the water may hold: the depth is then one explanation among others.
     if g.water_depth and cfg["bottom"] is None:
         z_mid = 0.5 * (g.array_depth + g.projector_depth)
@@ -555,6 +593,13 @@ def estimate(y, t_rel, n_noise: int, g: Geometry, cfg: dict) -> Estimate:
         new = (fresh[:, None] | fresh[None, :]).ravel() & (d2[:, 0] <= float(cfg["window_s"]))
         if new.any() and np.abs(a2[new, 0]).max() >= float(s["min_amplitude"]):
             est.ambiguous, est.reason = True, "bottom_order"
+    if cfg.get("withhold_flagged") and est.reason:
+        est.candidate = est.depth
+        est.valid = False
+        est.depth = est.sigma = float("nan")
+        est.method = "none"
+        est.grid = np.zeros(0)
+        est.envelope = np.zeros(0)
     return est
 
 
@@ -584,7 +629,14 @@ def estimate_detection(record, origin, bearing: float, range_m: float, cfg: dict
     depths, _, _ = depth_grid(g, cfg)
     if len(depths) == 0:
         return Estimate(reason="merged")
-    t_rel, n_noise = window_times(g, cfg, float(surface_delay(depths[-1], g)))
+    win_s = float(cfg["window_s"])
+    tau_s = surface_delay(depths, g)
+    spread = float(np.max(tau_s[tau_s <= win_s])) if np.any(tau_s <= win_s) else 0.0
+    if cfg.get("bottom") and g.water_depth:
+        tau_b = bottom_delay(depths, g)
+        if np.any(tau_b <= win_s):
+            spread = max(spread, float(np.max(tau_b[tau_b <= win_s])))
+    t_rel, n_noise = window_times(g, cfg, spread)
     s = record.samples
     t_abs = 2.0 * g.range_m / g.sound_speed + t_rel
     if t_abs[0] < s.start_time or t_abs[-1] > s.start_time + (s.n_samples - 1) / s.sample_rate - record.transmit.waveform.duration:

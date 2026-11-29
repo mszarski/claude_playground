@@ -518,3 +518,31 @@ def test_the_program_and_the_binding_read_the_option_alike_and_dump_it_only_when
     for pair in ("tracker_range_rate=on", "tracker_range_rate_from=bank", "tracker_range_rate_nav_sigma_m_s=-1"):
         with pytest.raises(ValueError, match=pair.split("=")[0]):
             core.live_options_from_text(pair)
+
+
+def test_coarse_range_tone_mover_with_trusted_rate_is_classed_mover_in_both_engines():
+    """Tone-only coarse lag range (~180 m >> max_fit_rms 25 m) makes `!steady` fire on the position fit,
+    but a high-significance Kalman range-rate estimate (`mover_range_rate`) still classifies the mover
+    identically in both Python and C++ while keeping an unrated track `uncertain` (`scatter`)."""
+    kw = dict(process_noise=0.05, range_sigma=180.0, bearing_sigma=np.radians(0.8), initial_speed_sigma=8.0,
+              confirm_hits=3, max_misses=2, range_rate="update")
+    py, cpp = detect.Tracker(**kw), core.LiveTracker(**kw)
+    rng = np.random.default_rng(7)
+    for k in range(6):
+        t = 12.0 * k
+        p = np.array([0.0, 3000.0 - 2.5 * t])
+        r = float(np.hypot(*p) + 160.0 * (1 if k % 2 == 0 else -1) + 5.0 * rng.standard_normal())
+        d = det(0.0, r, rate=-2.5, sigma=0.04, platform=(0.0, 0.0, 0.0, 0.0))
+        a = py.update(t, [d])
+        cd, ct, cr = as_cpp([d])
+        cpp.update(t, cd, ct, cr)
+    ev_py = []
+    c_py = classify.classify_tracks(a, range_rate=True, max_fit_rms=25.0, evidence=ev_py, **LIVE_CLASSIFY)
+    c_cpp, ev_cpp = cpp.classify_with_evidence(range_rate=True, max_fit_rms=25.0, **LIVE_CLASSIFY) if hasattr(cpp, "classify_with_evidence") else (
+        cpp.classify(range_rate=True, max_fit_rms=25.0, **LIVE_CLASSIFY), None)
+    assert c_py[0].fit_rms > 25.0 and c_py[0].kind == "mover" and ev_py[0]["rule"] == "mover_range_rate"
+    assert c_cpp[0]["kind"] == "mover" and c_py[0].speed == pytest.approx(c_cpp[0]["speed"], rel=1e-9)
+    assert np.allclose(c_py[0].position, c_cpp[0]["position"], atol=1e-8)
+    ev_off = []
+    c_off = classify.classify_tracks(a, range_rate=False, max_fit_rms=25.0, evidence=ev_off, **LIVE_CLASSIFY)
+    assert c_off[0].kind == "uncertain" and ev_off[0]["rule"] == "scatter"

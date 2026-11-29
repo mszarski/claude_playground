@@ -12,6 +12,22 @@ namespace {
 // P(Erlang with `m` looks and mean 1 > x) = exp(-m x) sum_{j < m} (m x)^j / j!
 double erlang_tail(std::int64_t m, double x) {
   const double y = static_cast<double>(m) * x;
+  if (!(y > 0.0)) return 1.0;
+  if (y > 500.0) {
+    // Log-domain accumulation avoids exp(-y) == 0 times sum == +Inf -> NaN.
+    double log_term = -y, max_lp = -y;
+    std::vector<double> lps(static_cast<std::size_t>(m));
+    lps[0] = log_term;
+    for (std::int64_t j = 1; j < m; ++j) {
+      log_term += std::log(y) - std::log(static_cast<double>(j));
+      lps[static_cast<std::size_t>(j)] = log_term;
+      if (log_term > max_lp) max_lp = log_term;
+    }
+    if (max_lp < -745.0) return 0.0;
+    double s = 0.0;
+    for (double lp : lps) s += std::exp(lp - max_lp);
+    return std::clamp(std::exp(max_lp) * s, 0.0, 1.0);
+  }
   double term = 1.0, sum = 1.0;
   for (std::int64_t j = 1; j < m; ++j) {
     term *= y / static_cast<double>(j);
@@ -48,6 +64,7 @@ std::vector<double> mean_power_weights(const std::vector<double>& correlation, s
     total += v;
     w.push_back(v);
   }
+  if (!(total > 0.0)) throw std::invalid_argument("mean_power_weights: non-positive total variance");
   for (double& v : w) v /= total;
   std::sort(w.begin(), w.end(), [](double a, double b) { return a > b; });
   while (w.size() > 1 && w.back() < 1e-12) w.pop_back();
@@ -57,22 +74,31 @@ std::vector<double> mean_power_weights(const std::vector<double>& correlation, s
 double equivalent_looks(const std::vector<double>& weights) {
   double s = 0.0, t = 0.0;
   for (double w : weights) {
-    s += w * w;
-    t += w;
+    if (w > 0.0) {
+      s += w * w;
+      t += w;
+    }
   }
+  if (!(s > 0.0 && t > 0.0)) throw std::invalid_argument("equivalent_looks: positive weights required");
   return t * t / s;
 }
 
 double weighted_exponential_tail(const std::vector<double>& weights, std::int64_t rows, double x) {
   if (weights.empty() || rows < 1) throw std::invalid_argument("weighted_exponential_tail: weights and rows >= 1");
   if (!(x > 0.0)) return 1.0;
-  if (weights.size() == 1) return erlang_tail(rows, x);
+  if (weights.size() == 1) {
+    if (!(weights[0] > 0.0)) throw std::invalid_argument("weighted_exponential_tail: positive weights required");
+    return erlang_tail(rows, x);
+  }
   const auto r = static_cast<double>(rows);
   double total = 0.0, top = 0.0;
   for (double w : weights) {
-    total += w;
-    top = std::max(top, w);
+    if (w > 0.0) {
+      total += w;
+      top = std::max(top, w);
+    }
   }
+  if (!(total > 0.0 && top > 0.0)) throw std::invalid_argument("weighted_exponential_tail: positive weights required");
   // Cumulant generating function K(t) = -rows sum ln(1 - a_i t), a_i = w_i / (rows total); K'(t) = x at the saddlepoint.
   const auto derivative = [&](double t) {
     double s = 0.0;
@@ -113,7 +139,7 @@ double weighted_exponential_threshold(const std::vector<double>& weights, std::i
 }
 
 double training_correction(double pfa, double n_train) {
-  if (!(n_train > 0.0) || !std::isfinite(n_train)) return 1.0;
+  if (!(n_train > 0.0) || !std::isfinite(n_train) || !(pfa > 0.0 && pfa < 1.0)) return 1.0;
   return n_train * std::expm1(-std::log(pfa) / n_train) / (-std::log(pfa));
 }
 

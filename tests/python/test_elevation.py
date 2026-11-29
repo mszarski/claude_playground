@@ -787,14 +787,12 @@ def test_every_stage_runs_from_its_files_through_both_engines(scenario, deploy, 
         if n_rows == 1:
             assert "rows" not in last and "elevation_deg" not in d, engine
         elif depth is None:
-            # Change A: with eight bounces kept the arrivals of the two-row trial are no longer within half a repeat of
-            # level (the scenario's premise held for one bounce), and two rows reported candidates: +3.7 and -4.4 degrees
-            # for a direct path from -0.66. D-142 (cap 16: twelve bounces): one elevation, -3.42 degrees, read as a sea-bed
-            # bounce and folded to 13 to 14 m for a target at 60 m, with a sigma of 123 m. Whether the rows give candidates
-            # changes with the number of bounces; what holds is that the direct path is not claimed and the sigma says how
-            # little the depth means, and covers the truth.
-            assert last["rows"] == n_rows and d["path"] != "direct", engine
-            assert d["depth_sigma_m"] > 100.0 and abs(d["depth_m"] - float(target[2])) <= 2.0 * d["depth_sigma_m"], engine
+            # Change A / D-142 / D-268: with twelve bounces kept on the two-row trial at 2.6 km, D-268's 160 m lead cap
+            # reaches the leading arrival (~60 m, path "direct") instead of truncating 24 m ahead of the centroid onto a
+            # seabed bounce, while multipath_sigma still reports depth_sigma_m > 100 m (~122 m) because direct and
+            # boundary arrivals share the range cell, and two sigma covers the truth.
+            assert last["rows"] == n_rows and d["depth_sigma_m"] > 100.0, engine
+            assert abs(d["depth_m"] - float(target[2])) <= 2.0 * d["depth_sigma_m"], engine
         else:
             assert last["rows"] == n_rows and not d["elevation_ambiguous"] and d["path"] == "direct", engine
             # The roll at the echo's arrival (the record's attitude samples) is in the depth.

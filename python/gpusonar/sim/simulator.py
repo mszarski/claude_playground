@@ -11,7 +11,15 @@ from .. import _gpusonar as core
 from .. import acoustics
 from .. import environment as site
 from ..config import dump_yaml, load_scenario_config
-from ..sonar import SonarModel, ping_schedule, resolve_environment, short_range_block, short_range_config, window_end_s
+from ..sonar import (
+    SonarModel,
+    check_cross_ping,
+    ping_schedule,
+    resolve_environment,
+    short_range_block,
+    short_range_config,
+    window_end_s,
+)
 from . import engine as _engine
 from . import receiver
 from .propagation import EigenrayProvider, make_provider, two_way_paths
@@ -160,7 +168,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                   beam_floor_db: float | None = None, noise_statistics: dict | None = None, fitted_noise: dict | None = None,
                   sources: list | None = None, transmit: bool = True,
                   backend=core.Backend.Host, engine: str | None = None,
-                  front_end_truth=None) -> "core.PingRecord":
+                  front_end_truth=None, previous_pings: list | None = None,
+                  cross_ping=None, cross_rng: np.random.Generator | None = None) -> "core.PingRecord":
     """Simulate one transmit and return its record.
 
     `engine` ("cpp" or "numpy"; default: sim/engine.py) chooses the implementation of the
@@ -271,65 +280,16 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
         provider.basin.after_echoes(record, sonar, provider, scenario_time, environment=env, absorption_model=absorption_model, backend=backend, engine=engine)
     items = list(reverberation or []) if transmit else []
     taps.sim_item_tap(record, "reverberation_start")           # opt-in per-item taps (taps.sim_capture per_item); read only
-    for item_index, item in enumerate(items):
-        # Boundary reverberation by the scattering-function method (sim/reverb.py).
-        from . import reverb
-        w = sonar.waveform_config
-        fc = 0.5 * (float(w["f_start"]) + float(w.get("f_stop", w["f_start"])))
-        alpha = float(acoustics.absorption(fc, *site.water(env), absorption_model))
-        item, strength, offset = reverberation_item_strength(item, fc, env, provider)
-        # New keys, all optional (sim/reverb.py, sim/reverb_bistatic.py): `geometry: bistatic`
-        # (the transmitter's and receiver's own positions and velocities, arrival elevation),
-        # with it `n_elevation`, `azimuth_subsamples` and `strength_map: {range, offset_db,
-        # azimuth_deg, origin}` (a boundary whose strength varies over it); `statistics:
-        # {model: k, shape | scatterers_per_m2 | patches_per_m2, cell_time, cell_azimuth_deg}`
-        # (K-distributed reverberation; a density gives each cell its own shape);
-        # `band_taper` and `guard` (against leakage from the strong start of a long record
-        # into its weak end).
-        extra = {}
-        if item.get("geometry") is not None:
-            extra["geometry"] = str(item["geometry"])
-        if item.get("n_elevation") is not None:
-            extra["n_elevation"] = int(item["n_elevation"])
-        if item.get("max_doppler_bins") is not None:
-            extra["max_doppler_bins"] = int(item["max_doppler_bins"])
-        if item.get("azimuth_subsamples") is not None:
-            extra["azimuth_subsamples"] = int(item["azimuth_subsamples"])
-        if item.get("strength_map") is not None:
-            m = item["strength_map"]
-            extra["strength_map"] = m if callable(m) else reverb.reverb_bistatic.table_strength_map(
-                m["range"], m["offset_db"], m.get("azimuth_deg"), m.get("origin", (0.0, 0.0)))
-        if item.get("statistics") is not None:
-            extra["statistics"] = dict(item["statistics"])
-        if item.get("guard") is not None:
-            extra["guard"] = float(item["guard"])
-        if item.get("band_taper") is not None:
-            extra["band_taper"] = bool(item["band_taper"])
-        # `bathymetry` (sim/bathymetry.py: a seabed with relief instead of boundary_z),
-        # `shadowing: false`, `scatterer_motion: {velocity, rms_speed, rms_vertical_speed,
-        # wind_speed}` (moving scatterers: TR 0702 eq. 72 and a Doppler spread).
-        if item.get("bathymetry") is not None:
-            extra["bathymetry"] = item["bathymetry"]
-            item = dict(item, boundary_z=item.get("boundary_z", 0.0))
-        if item.get("shadowing") is not None:
-            extra["shadowing"] = bool(item["shadowing"])
-        if item.get("bottom_bounces") is not None:
-            extra["bottom_bounces"] = str(item["bottom_bounces"])
-        if item.get("scatterer_motion") is not None:
-            extra["scatterer_motion"] = dict(item["scatterer_motion"])
-        # `doppler: centre | per_frequency` (sim/reverb.py): one shift per sector at the centre
-        # frequency (the default) or each frequency its own (opt-in).
-        if item.get("doppler") is not None:
-            extra["doppler"] = str(item["doppler"])
-        reverb.add_reverberation(record, getattr(provider, "reverberation_provider", provider), float(item["boundary_z"]),
-                                 float(item.get("mu_db", -29.0)) + offset,     # used for Lambert items only (set above); others pass `strength`
-                                 rng or np.random.default_rng(), n_azimuth=item.get("n_azimuth"),
-                                 strength=strength,
-                                 absorption_db_per_m=alpha, max_range=item.get("max_range"), backend=backend,
-                                 engine=engine, **extra)
-        taps.sim_item_tap(record, f"reverberation_item_{item_index}",
-                          lambda i=item_index, it=item: {"index": i, "model": str(it.get("model", "lambert")),
-                                                         "boundary": site._reverb_boundary(it), "boundary_z": it.get("boundary_z")})
+    _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True)
+    cross_cfg = check_cross_ping(cross_ping)
+    cross_applied = 0
+    if cross_cfg is not None and previous_pings:
+        cross_applied = _synthesize_cross_ping_into(
+            record, sonar, pose, scene, env, provider, absorption_model,
+            spreading=spreading, acceleration=acceleration, beam_floor_db=beam_floor_db,
+            reverberation_items=list(reverberation or []), scenario_time=scenario_time,
+            previous_pings=previous_pings, cross_cfg=cross_cfg,
+            rng=cross_rng or rng or np.random.default_rng(), backend=backend, engine=engine)
     if sources:
         # One-way sound of radiating sources (sim/sources.py), with the true clocks and
         # element positions still in the record.
@@ -470,7 +430,196 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
     s.kind = kind
     record.samples = s
     _engine.end_ping(record, ran)
+    if cross_cfg is not None:
+        extra = json.loads(record.metadata.extra_json or "{}")
+        extra.setdefault("gpusonar", {})["cross_ping"] = {
+            "lookback_pings": int(cross_cfg["lookback_pings"]),
+            "applied_pings": int(cross_applied),
+            "echoes": bool(cross_cfg["echoes"]),
+            "reverberation": bool(cross_cfg["reverberation"]),
+        }
+        meta = record.metadata
+        meta.extra_json = json.dumps(extra)
+        record.metadata = meta
     return record
+
+
+def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, items: list, env: dict,
+                             provider, absorption_model: str, rng: np.random.Generator | None,
+                             backend, engine: str | None, *, tap_items: bool = False) -> None:
+    """Synthesise boundary reverberation items for `tx_sonar`'s band into `record`."""
+    from .. import taps
+    from . import reverb
+    for item_index, item in enumerate(items):
+        w = tx_sonar.waveform_config
+        fc = 0.5 * (float(w["f_start"]) + float(w.get("f_stop", w["f_start"])))
+        alpha = float(acoustics.absorption(fc, *site.water(env), absorption_model))
+        item, strength, offset = reverberation_item_strength(item, fc, env, provider)
+        extra = {}
+        if item.get("geometry") is not None:
+            extra["geometry"] = str(item["geometry"])
+        if item.get("n_elevation") is not None:
+            extra["n_elevation"] = int(item["n_elevation"])
+        if item.get("max_doppler_bins") is not None:
+            extra["max_doppler_bins"] = int(item["max_doppler_bins"])
+        if item.get("azimuth_subsamples") is not None:
+            extra["azimuth_subsamples"] = int(item["azimuth_subsamples"])
+        if item.get("strength_map") is not None:
+            m = item["strength_map"]
+            extra["strength_map"] = m if callable(m) else reverb.reverb_bistatic.table_strength_map(
+                m["range"], m["offset_db"], m.get("azimuth_deg"), m.get("origin", (0.0, 0.0)))
+        if item.get("statistics") is not None:
+            extra["statistics"] = dict(item["statistics"])
+        if item.get("guard") is not None:
+            extra["guard"] = float(item["guard"])
+        if item.get("band_taper") is not None:
+            extra["band_taper"] = bool(item["band_taper"])
+        if item.get("bathymetry") is not None:
+            extra["bathymetry"] = item["bathymetry"]
+            item = dict(item, boundary_z=item.get("boundary_z", 0.0))
+        if item.get("shadowing") is not None:
+            extra["shadowing"] = bool(item["shadowing"])
+        if item.get("bottom_bounces") is not None:
+            extra["bottom_bounces"] = str(item["bottom_bounces"])
+        if item.get("scatterer_motion") is not None:
+            extra["scatterer_motion"] = dict(item["scatterer_motion"])
+        if item.get("doppler") is not None:
+            extra["doppler"] = str(item["doppler"])
+        reverb.add_reverberation(record, getattr(provider, "reverberation_provider", provider), float(item["boundary_z"]),
+                                 float(item.get("mu_db", -29.0)) + offset,
+                                 rng or np.random.default_rng(), n_azimuth=item.get("n_azimuth"),
+                                 strength=strength,
+                                 absorption_db_per_m=alpha, max_range=item.get("max_range"), backend=backend,
+                                 engine=engine, **extra)
+        if tap_items:
+            taps.sim_item_tap(record, f"reverberation_item_{item_index}",
+                              lambda i=item_index, it=item: {"index": i, "model": str(it.get("model", "lambert")),
+                                                             "boundary": site._reverb_boundary(it), "boundary_z": it.get("boundary_z")})
+
+
+def _synthesize_cross_ping_into(
+    record: "core.PingRecord", rx_sonar: SonarModel, rx_pose: "core.Pose", scene: Scene,
+    env: dict, provider, absorption_model: str, *, spreading: bool, acceleration,
+    beam_floor_db: float | None, reverberation_items: list, scenario_time: float,
+    previous_pings: list, cross_cfg: dict, rng: np.random.Generator, backend, engine: str | None,
+) -> int:
+    """Add late-arriving echoes and boundary reverberation from preceding transmissions into `record`
+    (in pre-TVG, pre-ADC hydrophone units, coherent with `record`'s board clocks and baseband phase)."""
+    c = record.environment.sound_speed
+    applied = 0
+    for prev in previous_pings[-int(cross_cfg["lookback_pings"]):]:
+        if not prev.get("transmit", True):
+            continue
+        prev_t = float(prev["scenario_time"])
+        dt = float(scenario_time - prev_t)
+        if dt <= 0.0:
+            continue
+        prev_sonar: SonarModel = prev["sonar"]
+        tx_pose_j = prev.get("tx_pose") or prev["pose"]
+        tx_template = prev_sonar.make_record(
+            tx_pose_j, sequence=int(prev.get("sequence", 0)), sub_sequence=int(prev.get("sub_sequence", 0)),
+            time_ns=int(prev.get("time_ns", 0)), environment=env, tx_pose=tx_pose_j)
+        # Shift rx_pose back to prev_t so rx_pos(dt + tau_i) == rx_pose.position + rx_pose.velocity * tau_i.
+        rx_pose_at_tj = make_pose(
+            np.asarray(rx_pose.position, dtype=float) - np.asarray(rx_pose.velocity, dtype=float) * dt,
+            np.asarray(rx_pose.rpy, dtype=float) - np.asarray(rx_pose.rates, dtype=float) * dt,
+            rx_pose.velocity,
+            rx_pose.rates,
+        )
+        ghost = rx_sonar.make_record(
+            rx_pose_at_tj, sequence=int(record.metadata.sequence), sub_sequence=int(record.metadata.sub_sequence),
+            time_ns=int(prev.get("time_ns", 0)), environment=env, tx_pose=tx_pose_j)
+        ghost.transmit = tx_template.transmit
+        g_geo = ghost.geometry
+        g_geo.tx = tx_template.geometry.tx
+        g_geo.tx_pose = tx_template.geometry.tx_pose
+        ghost.geometry = g_geo
+        gs = ghost.samples
+        gs.start_time = float(record.samples.start_time + dt)
+        ghost.samples = gs
+        # Match element position offsets and board clock timeline at t = prev_t + dt + tau_i.
+        ghost.calibration = record.calibration
+        g_meta = ghost.metadata
+        g_boards = g_meta.boards
+        r_boards = record.metadata.boards
+        for bi in range(min(len(g_boards), len(r_boards))):
+            g_boards[bi].clock_offset = float(r_boards[bi].clock_offset - r_boards[bi].clock_drift_ppm * 1e-6 * dt)
+            g_boards[bi].clock_drift_ppm = float(r_boards[bi].clock_drift_ppm)
+        g_meta.boards = g_boards
+        ghost.metadata = g_meta
+
+        if cross_cfg["echoes"] and len(scene) > 0:
+            if hasattr(provider, "set_ping"):
+                provider.set_ping(prev_t, float(np.hypot(tx_pose_j.velocity[0], tx_pose_j.velocity[1])))
+            tx_pos_j = np.array(ghost.tx_position(0.0))
+            rx_ref_i = np.array(record.rx_positions(0.0)).mean(axis=0)
+            points, amplitudes, velocities = scene.evaluate(
+                prev_t, tx_pos_j, rx_ref_i, frequency=prev_sonar.center_frequency, sound_speed=c)
+            if scene.occluders:
+                seen = scene.visible(tx_pos_j, points) & scene.visible(rx_ref_i, points)
+                amplitudes = np.where(seen, amplitudes, 0.0)
+            q, p, amp, vq, vp = two_way_paths(
+                provider, tx_pos_j, rx_ref_i, points, amplitudes, velocities, scene.lambert,
+                scene.normals_at(prev_t) if len(scene.normals) == len(scene) else None, engine=engine)
+            if beam_floor_db is not None and len(amp):
+                from . import reverb
+                tx_gain = reverb.element_power_pattern(
+                    ghost.geometry.tx, np.asarray(core.rotation_ned(*ghost.geometry.tx_pose.rpy)))
+                rx_gain = reverb.element_power_pattern(
+                    record.geometry.rx[0], np.asarray(core.rotation_ned(*rx_pose.rpy)))
+                gain = np.ones(len(amp))
+                for fn, origin, target in ((tx_gain, tx_pos_j, q), (rx_gain, rx_ref_i, p)):
+                    if fn is not None:
+                        d = target - origin
+                        gain = gain * fn(d / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-12))
+                keep = gain >= 10.0 ** (beam_floor_db / 10.0)
+                q, p, amp = q[keep], p[keep], amp[keep]
+                if vq is not None:
+                    vq, vp = vq[keep], vp[keep]
+            if ghost.transmit.waveform.type == core.WaveformType.Arbitrary:
+                from . import waveform as sampled
+                how = sampled.synthesize(
+                    ghost, prev_sonar.sampled_waveform, q, p, amp, vq, vp,
+                    absorption=absorption_table(prev_sonar, env, absorption_model),
+                    spreading=spreading, platform_acceleration=tuple(float(a) for a in acceleration),
+                    backend=backend, engine=engine)
+                _engine.ran("synthesis", "numpy" if how == "numpy" else _engine.on_backend(backend))
+            else:
+                core.synthesize_into(
+                    ghost, q, p, amp, vq, vp,
+                    absorption=absorption_table(prev_sonar, env, absorption_model),
+                    spreading=spreading, backend=backend,
+                    platform_acceleration=tuple(float(a) for a in acceleration))
+                _engine.ran("synthesis", _engine.on_backend(backend))
+            if getattr(provider, "basin", None) is not None:
+                provider.basin.after_echoes(
+                    ghost, prev_sonar, provider, prev_t, environment=env,
+                    absorption_model=absorption_model, backend=backend, engine=engine)
+
+        if cross_cfg["reverberation"] and reverberation_items:
+            if hasattr(provider, "set_ping"):
+                provider.set_ping(prev_t, float(np.hypot(tx_pose_j.velocity[0], tx_pose_j.velocity[1])))
+            g_geo = ghost.geometry
+            g_geo.rx_pose = rx_pose
+            ghost.geometry = g_geo
+            _add_reverberation_items(
+                ghost, prev_sonar, reverberation_items, env, provider,
+                absorption_model, rng, backend, engine, tap_items=False)
+
+        if hasattr(provider, "set_ping"):
+            provider.set_ping(scenario_time, float(np.hypot(rx_pose.velocity[0], rx_pose.velocity[1])))
+
+        contrib = ghost.samples.array
+        if record.samples.kind == core.SampleKind.ComplexBaseband:
+            contrib = contrib * np.exp(2j * np.pi * record.samples.center_frequency * dt)
+        s_rec = record.samples
+        kind = s_rec.kind
+        s_rec.array = s_rec.array + contrib.astype(s_rec.array.dtype)
+        s_rec.kind = kind
+        record.samples = s_rec
+        applied += 1
+    return applied
+
 
 
 def _noise_spectrum(cfg):
@@ -713,6 +862,11 @@ def run_scenario(name_or_config, overrides: dict | None = None, output: str | No
         if short_end > float(short_cfg["interval_s"]) + 1e-9:
             raise ValueError(f"sonar short_range: the short ping's window closes {short_end:.3f} s after it is sent, after the next long "
                              f"ping (short_range.interval_s {float(short_cfg['interval_s']):g} s)")
+    raw_cross = pings.get("cross_ping")
+    if raw_cross is None and short_cfg is not None:
+        raw_cross = short_cfg.get("cross_ping")
+    cross_cfg = check_cross_ping(raw_cross, "cross_ping")
+    cross_rng = np.random.default_rng([int(cfg.get("seed", 0)), 0x4350]) if cross_cfg is not None else None
     front_end = None
     if sonar.config["transmit"].get("direct_path") or sonar.config["receive"].get("overload") is not None:
         front_end = []                     # the truth about overload: beside the records, never in them
@@ -721,6 +875,7 @@ def run_scenario(name_or_config, overrides: dict | None = None, output: str | No
     raster = plat.get("raster")
     legs_cfg = plat.get("legs")
     leg_of_record, ping_times = None, None
+    sent_pings: list[dict] = []
     if legs_cfg is not None:
         # Survey legs: straight runs, each with its own start, heading and length. The
         # platform's yaw follows the heading (0 = +x, 90 = +y), so a side-looking sonar
@@ -737,10 +892,18 @@ def run_scenario(name_or_config, overrides: dict | None = None, output: str | No
                 pose = make_pose(pos, (0.0, 0.0, heading), (0.0, 0.0, 0.0) if stop_and_go else speed * direction)
                 truth_positions.append(pos)
                 seq = len(records)
+                t_ns = start_ns + int(round(t * 1e9))
                 records.append(simulate_ping(
                     sonar, pose, scene, environment=env, sequence=seq, sub_sequence=seq % n_sub,
-                    time_ns=start_ns + int(round(t * 1e9)), scenario_time=t, rng=rng, backend=backend,
+                    time_ns=t_ns, scenario_time=t, rng=rng, backend=backend,
+                    previous_pings=sent_pings if cross_cfg is not None else None,
+                    cross_ping=cross_cfg, cross_rng=cross_rng,
                     **ping_kwargs))
+                sent_pings.append({
+                    "sonar": sonar, "pose": pose, "scenario_time": t,
+                    "sequence": seq, "sub_sequence": seq % n_sub, "time_ns": t_ns,
+                    "transmit": bool(pings.get("transmit", True)),
+                })
                 leg_of_record.append(leg_index)
                 ping_times.append(t)
                 t += interval
@@ -748,6 +911,8 @@ def run_scenario(name_or_config, overrides: dict | None = None, output: str | No
     elif motion is not None:
         # A straight run along +x with sway and heave the navigation does not know about
         # (unless nav_knows_disturbance): the input for motion estimation.
+        if cross_cfg is not None:
+            raise ValueError("cross_ping: not supported with platform.motion")
         if np.any(np.abs(velocity[1:]) > 0) or np.any(np.asarray(rpy, dtype=float) != 0):
             raise ValueError("platform.motion needs a level platform moving along +x")
         col = simulate_collection(
@@ -771,9 +936,13 @@ def run_scenario(name_or_config, overrides: dict | None = None, output: str | No
             positions = [position + velocity * t_ for t_ in ping_times]
         else:
             positions = [position + velocity * (i * interval) for i in range(count)]
+        seen_kind = {"long": 0, "short": 0}
         for i, pos in enumerate(positions):
             t = i * interval if schedule is None else schedule[i][1]
             short = schedule is not None and schedule[i][0] == "short"
+            kind_key = "short" if short else "long"
+            sub_idx = seen_kind[kind_key] % n_sub
+            seen_kind[kind_key] += 1
             # platform.rates (rad/s): the vehicle rolls, pitches and yaws during the ping, from `rpy` at each
             # transmit. The echoes are made with the turning array; the record handed to a processor then
             # holds what navigation would give it: the attitude at the transmit and samples of it over
@@ -781,10 +950,19 @@ def run_scenario(name_or_config, overrides: dict | None = None, output: str | No
             rates = plat.get("rates")
             pose = make_pose(pos, rpy, (0.0, 0.0, 0.0) if stop_and_go else velocity, rates or (0.0, 0.0, 0.0))
             truth_positions.append(pos)
+            cur_sonar = short_sonar if short else sonar
+            t_ns = start_ns + int(round(t * 1e9))
             records.append(simulate_ping(
-                short_sonar if short else sonar, pose, scene, environment=env, sequence=i, sub_sequence=i % n_sub,
-                time_ns=start_ns + int(round(t * 1e9)), scenario_time=t, rng=short_rng if short else rng, backend=backend,
+                cur_sonar, pose, scene, environment=env, sequence=i, sub_sequence=sub_idx,
+                time_ns=t_ns, scenario_time=t, rng=short_rng if short else rng, backend=backend,
+                previous_pings=sent_pings if cross_cfg is not None else None,
+                cross_ping=cross_cfg, cross_rng=cross_rng,
                 **ping_kwargs))
+            sent_pings.append({
+                "sonar": cur_sonar, "pose": pose, "scenario_time": t,
+                "sequence": i, "sub_sequence": sub_idx, "time_ns": t_ns,
+                "transmit": bool(pings.get("transmit", True)),
+            })
             if rates and any(float(v) != 0.0 for v in rates):
                 _add_true_ins(records[-1], np.zeros(3), float(plat.get("attitude_rate_hz", 10.0)))
                 g = records[-1].geometry

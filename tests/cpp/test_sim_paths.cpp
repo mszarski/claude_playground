@@ -156,25 +156,32 @@ TEST(Paths, RayleighCoefficientLimits) {
 }
 
 TEST(Paths, RayleighCoefficientLossyBottom) {
-  // Audit B3: the lossy branch. A loss of alpha dB per wavelength is a plane wave whose
-  // amplitude falls by exp(-2 pi delta) over one wavelength, so delta = -ln(10^(-alpha/20)) / (2 pi)
-  // and the sediment's complex speed is c_b / (1 + i delta) (k = omega (1 + i delta) / c_b).
-  // At normal incidence the coefficient is the impedance ratio (Z2 - Z1) / (Z2 + Z1).
+  // Audit B3 & D-272: the lossy branch in the suite's exp(+i omega t) convention. A loss of
+  // alpha dB per wavelength is a plane wave whose amplitude falls by exp(-2 pi delta) over one
+  // wavelength, so delta = -ln(10^(-alpha/20)) / (2 pi) and in exp(+i omega t) the sediment's
+  // complex speed is c_b / (1 - i delta) (k = omega (1 - i delta) / c_b).
   const double alpha = 0.8, rho = 1.9, cb = 1650.0;
   const sim::FluidBottom lossy{cb, rho, alpha, 1.0};
   const double delta = -std::log(std::pow(10.0, -alpha / 20.0)) / (2.0 * kPi);
-  const std::complex<double> z2 = rho * cb / std::complex<double>(1.0, delta);
+  const std::complex<double> z2 = rho * cb / std::complex<double>(1.0, -delta);
   const std::complex<double> expected = (z2 - kC) / (z2 + kC);
   const auto normal = sim::rayleigh_reflection(0.5 * kPi, kC, lossy);
   EXPECT_NEAR(normal.real(), expected.real(), 1e-12);
   EXPECT_NEAR(normal.imag(), expected.imag(), 1e-12);
-  EXPECT_LT(normal.imag(), 0.0);  // a lossy sediment's impedance has a phase: not a real coefficient
-  // Below the critical angle the lossless bottom reflects everything; a lossy one does not,
-  // and at grazing incidence every fluid bottom reflects -1.
+  EXPECT_GT(normal.imag(), 0.0);  // exp(+i omega t): positive imaginary part; legacy_phase gives its conjugate
+  sim::FluidBottom legacy = lossy;
+  legacy.legacy_phase = true;
+  const auto normal_leg = sim::rayleigh_reflection(0.5 * kPi, kC, legacy);
+  EXPECT_NEAR(normal_leg.real(), expected.real(), 1e-12);
+  EXPECT_NEAR(normal_leg.imag(), -expected.imag(), 1e-12);
+  // Below the critical angle the lossless bottom reflects everything (+Phi phase advance in exp(+i omega t));
+  // a lossy one does not, and at grazing incidence every fluid bottom reflects -1.
   const sim::FluidBottom lossless{cb, rho, 0.0, 1.0};
   const double critical = std::acos(kC / cb);
   for (const double g : {0.2 * critical, 0.5 * critical, 0.9 * critical}) {
-    EXPECT_NEAR(std::abs(sim::rayleigh_reflection(g, kC, lossless)), 1.0, 1e-12);
+    const auto sub = sim::rayleigh_reflection(g, kC, lossless);
+    EXPECT_NEAR(std::abs(sub), 1.0, 1e-12);
+    EXPECT_GT(std::arg(sub), 0.0) << g;
     const double r = std::abs(sim::rayleigh_reflection(g, kC, lossy));
     EXPECT_LT(r, 1.0 - 1e-4) << g;
     EXPECT_GT(r, 0.5) << g;
@@ -275,13 +282,17 @@ TEST(Paths, SedimentFluidPenetrationAtNormalIncidence) {
   const auto e = sim::sediment_eigenrays(cfg, source, point.data(), 1);
   const double t = h / kC + d / c_s;
   EXPECT_NEAR(e.delay[0], t, 1e-18);
-  const std::complex<double> z = rho * (c_s / kC) / std::complex<double>(1.0, delta);
+  const std::complex<double> z = rho * (c_s / kC) / std::complex<double>(1.0, -delta);
   const std::complex<double> v_wp = 2.0 * z / (z + 1.0);
   const double att_db = 40.0 * kPi * f * delta / ((c_s / kC) * kC * std::log(10.0)) * d;
   EXPECT_NEAR(att_db, 3.0, 1e-12);  // the note's 3.0 dB one way
   const std::complex<double> expected = v_wp / std::sqrt(rho) * std::pow(10.0, -att_db / 20.0) / (kC * t);
   EXPECT_NEAR(std::abs(e.amplitude[0] - expected), 0.0, 1e-13 * std::abs(expected));
   EXPECT_NEAR(std::norm(v_wp) / rho, 1.017, 5e-4);  // the note's two-way interface factor
+  sim::SedimentConfig leg = cfg;
+  leg.bottom.legacy_phase = true;
+  EXPECT_NEAR(std::abs(sim::sediment_eigenrays(leg, source, point.data(), 1).amplitude[0] - std::conj(expected)), 0.0,
+              1e-13 * std::abs(expected));
 
   // The default tier is untouched by the new fields, and a lossless sediment equal to the water is today's.
   sim::SedimentConfig plain{kC, c_s, 0.0, {1.0, 0.0}};

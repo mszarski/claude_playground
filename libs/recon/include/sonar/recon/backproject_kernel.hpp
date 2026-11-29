@@ -130,11 +130,13 @@ SONAR_INLINE float element_delay(const BpGroup& g, const BpRecord& e, const RefD
   to_point = ref.w - e.d;
   r_elem = norm(to_point);
   const float r_ref = static_cast<float>(ref.r_rx);
-  const float dr = (dot(e.d, e.d) - 2.0F * dot(ref.w, e.d)) / (r_elem + r_ref);
+  const float denom = r_elem + r_ref;
+  const float dr = denom > 1e-12F ? (dot(e.d, e.d) - 2.0F * dot(ref.w, e.d)) / denom : 0.0F;
   // The receiver moves on during the differential delay too. Each element has its own
   // range rate, -u_e . v, because it sees the point from a slightly different direction.
-  const float range_rate = -dot(to_point, ref.v) / r_elem;
-  return dr / (static_cast<float>(g.sound_speed) - range_rate);
+  const float range_rate = r_elem > 1e-12F ? -dot(to_point, ref.v) / r_elem : 0.0F;
+  const float c_eff = static_cast<float>(g.sound_speed) - range_rate;
+  return std::abs(c_eff) > 1e-6F ? dr / c_eff : 0.0F;
 }
 
 /// One-way travel time from a sensor in the water to a point, with refraction at a flat
@@ -257,13 +259,14 @@ struct CullKernel {
       // Receive side.
       const Vec3d to_rx = corner[k] - rx;
       const double dist_rx = norm(to_rx);
-      const double reach = radius + static_cast<double>(aperture_radius);
+      const double reach = radius + static_cast<double>(aperture_radius) + static_cast<double>(g.traj_allowance);
       float margin_rx = half_pi;
       if (dist_rx > reach) {
         const double flight = 2.0 * (dist_rx + radius) / g.sound_speed;
         const double drift = norm(g.rx_vel) * flight;        // receiver motion before arrival
         const double turn = norm(g.rx_rates) * flight;       // attitude change before arrival
-        const double a = std::asin((reach + drift) / dist_rx < 1.0 ? (reach + drift) / dist_rx : 1.0) + turn;
+        const double a = std::asin((reach + drift) / dist_rx < 1.0 ? (reach + drift) / dist_rx : 1.0) + turn +
+                         static_cast<double>(kFovRoundingMargin);
         margin_rx = a < static_cast<double>(half_pi) ? static_cast<float>(a) : half_pi;
       }
       const Vec3f dir_rx = Vec3f(rot.transposed() * (to_rx / (dist_rx > 1e-12 ? dist_rx : 1e-12)));
@@ -280,7 +283,8 @@ struct CullKernel {
       const double dist_tx = norm(to_tx);
       float margin_tx = half_pi;
       if (dist_tx > radius) {
-        margin_tx = static_cast<float>(std::asin(radius / dist_tx));
+        const double a_tx = std::asin(radius / dist_tx) + static_cast<double>(kFovRoundingMargin);
+        margin_tx = a_tx < static_cast<double>(half_pi) ? static_cast<float>(a_tx) : half_pi;
       }
       const Vec3f dir_tx = Vec3f(to_tx / (dist_tx > 1e-12 ? dist_tx : 1e-12));
       if (in_field_of_view_margin(g.tx_boresight, g.tx_az, g.tx_el, g.tx_bw_az, g.tx_bw_el, dir_tx,
@@ -309,6 +313,7 @@ struct BpKernel {
   /// Interpolate record samples `s` (n complex values) at position n + frac.
   SONAR_HD bool interpolate(const float* s, std::int64_t n_samples, std::int64_t n, float frac,
                             float& re, float& im) const {
+    if (!(frac >= 0.0F && frac <= 1.0F)) return false;
     switch (opt.interp) {
       case Interp::Nearest: {
         const std::int64_t i = frac >= 0.5F ? n + 1 : n;
@@ -331,6 +336,7 @@ struct BpKernel {
         // Blend the two nearest tabulated phases.
         const float pos = frac * static_cast<float>(kSincPhases);
         int p = static_cast<int>(pos);
+        if (p < 0) p = 0;
         if (p >= kSincPhases) p = kSincPhases - 1;
         const float b = pos - static_cast<float>(p);
         const float* h0 = sinc_table + p * kSincTaps;
@@ -375,6 +381,7 @@ struct BpKernel {
       }
     }
     const RefDelay ref = reference_delay(g, x, opt.stop_and_hop, ig, traj);
+    if (!std::isfinite(ref.tau)) return 0.0F;
 
     float tx_gain = 1.0F;
     if (opt.fov_factor > 0.0F || opt.directivity_weight) {
@@ -401,12 +408,12 @@ struct BpKernel {
       const float dtau = element_delay(g, e, ref, to_point, r_elem);
       float wgt = e.weight * tx_gain;
       if (opt.fov_factor > 0.0F || opt.directivity_weight) {
-        const Vec3f dir = to_point / r_elem;
-        if (opt.fov_factor > 0.0F &&
+        const Vec3f dir = r_elem > 1e-12F ? to_point / r_elem : e.boresight;
+        if (opt.fov_factor > 0.0F && r_elem > 1e-12F &&
             !in_field_of_view(e.boresight, e.az, e.el, e.bw_az, e.bw_el, dir, opt.fov_factor)) {
           continue;
         }
-        if (opt.directivity_weight) {
+        if (opt.directivity_weight && r_elem > 1e-12F) {
           const ElementAxes<float> axes{e.boresight, e.az, e.el};
           wgt *= directivity(axes, e.bw_az, e.bw_el, dir);
         }
@@ -431,6 +438,7 @@ struct BpKernel {
             refracted_time(g.tx_pos, x, g.sound_speed, opt.sediment_speed, opt.interface_z) +
             refracted_time(elem, x, g.sound_speed, opt.sediment_speed, opt.interface_z);
         const double sp = (tau_e - g.start_time) * g.sample_rate;
+        if (!std::isfinite(sp) || sp < -1e15 || sp > 1e15) continue;
         const double sp_floor = std::floor(sp);
         n = static_cast<std::int64_t>(sp_floor);
         frac = static_cast<float>(sp - sp_floor);
@@ -438,6 +446,7 @@ struct BpKernel {
         cyc = static_cast<float>(c2 - std::floor(c2));
       } else {
         const float pos = ref.frac0 + dtau * fs;
+        if (!std::isfinite(pos)) continue;
         const float pos_floor = std::floor(pos);
         n = ref.n0 + static_cast<std::int64_t>(pos_floor);
         frac = pos - pos_floor;

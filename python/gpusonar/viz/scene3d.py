@@ -294,8 +294,16 @@ def motion(trace: dict, cfg: dict, scene=None, max_pings: int = 120) -> dict:
     interval = float((cfg.get("pings") or {}).get("interval", 1.0))
     stride = max(1, int(np.ceil(n_pings / max_pings)))
     idx = list(range(0, n_pings, stride))
-    times = np.asarray(idx, float) * interval
-    t0 = float(view.get("ping_of_run") or 0) * interval
+    p_run = int(view.get("ping_of_run") or 0)
+    full_times = None
+    if cfg.get("sonar") and not (cfg.get("platform") or {}).get("legs") and not (cfg.get("platform") or {}).get("raster"):
+        from ..sonar import SonarModel, ping_schedule, short_range_block
+        sm = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
+        sr = short_range_block(sm.config)
+        if sr is not None:
+            full_times = np.asarray([t for _, t in ping_schedule(max(n_pings, p_run + 1), interval, sr)], float)
+    times = full_times[idx] if full_times is not None else np.asarray(idx, float) * interval
+    t0 = float(full_times[p_run]) if full_times is not None else float(p_run) * interval
     vel = {}
     if scene is not None and len(scene):
         first = 0

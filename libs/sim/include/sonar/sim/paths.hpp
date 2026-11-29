@@ -84,6 +84,7 @@ struct FluidBottom {
   double water_density = 1.0;     ///< 1 = `density` is a ratio to water
   double shear_speed = 0.0;       ///< m/s; 0 = a fluid (the coefficient is the fluid expression, unchanged)
   double shear_attenuation = 0.0; ///< dB per wavelength of the shear wave
+  bool legacy_phase = false;      ///< false (D-272 default): exp(+i omega t); true: J&R's exp(-i omega t) (legacy D-36)
 };
 
 struct ImageSourceConfig {

@@ -26,15 +26,17 @@ def _window_mean(power: np.ndarray, guard: int, train: int) -> np.ndarray:
 
     left, n_left = span(idx - guard - train, idx - guard)
     right, n_right = span(idx + guard + 1, idx + guard + 1 + train)
-    count = np.maximum(n_left + n_right, 1)
-    return (left + right) / count, count
+    raw = n_left + n_right
+    count = np.maximum(raw, 1)
+    return (left + right) / count, raw
 
 
 def normalise(power: np.ndarray, guard: int = 4, train: int = 32) -> np.ndarray:
     """Split-window normaliser: each cell divided by the mean of its range neighbours.
     The output is a signal-to-background ratio that is flat over range."""
-    mean, _ = _window_mean(np.asarray(power, dtype=float), guard, train)
-    return power / np.maximum(mean, 1e-300)
+    p = np.asarray(power, dtype=float)
+    mean, raw = _window_mean(p, guard, train)
+    return np.where(raw > 0, p / np.maximum(mean, 1e-300), 0.0)
 
 
 def cfar_threshold_factor(pfa: float, n_train: int) -> float:
@@ -57,9 +59,10 @@ def cfar(power: np.ndarray, pfa: float = 1e-4, guard: int = 4, train: int = 32, 
         return core.cfar(np.ascontiguousarray(power, dtype=np.float32), pfa=pfa, guard=guard, train=train,
                          backend=backend, device=device)
     power = np.asarray(power, dtype=float)
-    mean, count = _window_mean(power, guard, train)
-    factor = count * (pfa ** (-1.0 / count) - 1.0)
-    return power > factor * mean
+    mean, raw = _window_mean(power, guard, train)
+    safe = np.maximum(raw, 1)
+    factor = safe * (pfa ** (-1.0 / safe) - 1.0)
+    return (raw > 0) & (power > factor * mean)
 
 
 @dataclass
@@ -97,6 +100,7 @@ class Detection:
     platform_y: float = float("nan")
     platform_vx: float = float("nan")
     platform_vy: float = float("nan")
+    rd_coupling: float = float("nan")       # s, dR / d(rdot) of the pulse (D-269: short-range mode); NaN: unmodelled
 
     def xy(self) -> np.ndarray:
         """(across, forward) position in the array's horizontal frame."""
@@ -418,6 +422,7 @@ class Track:
     cov: np.ndarray
     hits: int = 1
     misses: int = 0
+    unobserved: int = 0                           # pings in a mixed-window stream whose receive window could not hold the track
     confirmed: bool = False
     history: list = field(default_factory=list)   # (time, x, y): the filtered position (the state) at each ping
     measured: list = field(default_factory=list)  # (x, y) per history row: the position of the detection the track took
@@ -434,6 +439,9 @@ class Track:
     depth_var: float = float("inf")
     time: float = float("nan")                    # s, when `state` holds: its last detection's time, or the ping's after a miss
     rate_updates: int = 0                         # D5: range-rate measurements the track took (Tracker range_rate; 0 when off)
+    last_rd_coupling: float = float("nan")        # s: rd_coupling of the last detection taken (D-269)
+    rd_min: float = float("nan")
+    rd_max: float = float("nan")
 
 
 ASSOCIATIONS = ("likelihood", "in_order")
@@ -563,6 +571,39 @@ class Tracker:
         rs = rs if np.isfinite(rs) else self.range_sigma      # a tone's coarse range (D3); NaN: as before
         return j @ np.diag([rs**2, self.bearing_sigma**2]) @ j.T
 
+    def _pair_measurement_cov(self, t: Track, d: Detection, pr_x: np.ndarray, pr_p: np.ndarray) -> np.ndarray:
+        # D-269: radial variance inflated for the deterministic pulse-transition step (d.rd_coupling - t.last_rd_coupling) * rdot
+        # when alternating pulses of different durations; identical to _measurement_cov on uniform streams.
+        rd = getattr(d, "rd_coupling", float("nan"))
+        last_rd = getattr(t, "last_rd_coupling", float("nan"))
+        if not (np.isfinite(rd) and np.isfinite(last_rd) and abs(rd - last_rd) > 1e-6):
+            return self._measurement_cov(d)
+        dk = float(rd - last_rd)
+        ox = float(d.platform_x) if np.isfinite(getattr(d, "platform_x", np.nan)) else 0.0
+        oy = float(d.platform_y) if np.isfinite(getattr(d, "platform_y", np.nan)) else 0.0
+        ovx = float(d.platform_vx) if np.isfinite(getattr(d, "platform_vx", np.nan)) else 0.0
+        ovy = float(d.platform_vy) if np.isfinite(getattr(d, "platform_vy", np.nan)) else 0.0
+        dx, dy = float(pr_x[0]) - ox, float(pr_x[1]) - oy
+        r = float(np.hypot(dx, dy))
+        ux, uy = (dx / r, dy / r) if r > 0.0 else (float(np.sin(d.bearing)), float(np.cos(d.bearing)))
+        rdot = ux * (float(pr_x[2]) - ovx) + uy * (float(pr_x[3]) - ovy)
+        var_rdot = max(0.0, ux * ux * float(pr_p[2, 2]) + 2.0 * ux * uy * float(pr_p[2, 3]) + uy * uy * float(pr_p[3, 3]))
+        rs = getattr(d, "range_sigma", float("nan"))
+        rs = float(rs) if np.isfinite(rs) else self.range_sigma
+        s, c = np.sin(d.bearing), np.cos(d.bearing)
+        j = np.array([[s, d.range * c], [c, -d.range * s]])
+        return j @ np.diag([rs**2 + dk**2 * (rdot**2 + var_rdot), self.bearing_sigma**2]) @ j.T
+
+    @staticmethod
+    def _note_rd_coupling(t: Track, d: Detection) -> None:
+        rd = getattr(d, "rd_coupling", float("nan"))
+        if not np.isfinite(rd):
+            return
+        v = float(rd)
+        t.last_rd_coupling = v
+        t.rd_min = min(t.rd_min, v) if np.isfinite(t.rd_min) else v
+        t.rd_max = max(t.rd_max, v) if np.isfinite(t.rd_max) else v
+
     @staticmethod
     def _take_depth(t: Track, d: Detection, gate: float = 3.0) -> None:
         """A scalar Kalman update of the track's depth with a detection's, when it has one. An
@@ -599,7 +640,7 @@ class Tracker:
         depth_var = t.depth_var + self.depth_q**2 * abs(dt) if np.isfinite(t.depth_var) else t.depth_var
         return f @ t.state, f @ t.cov @ f.T + q, depth_var
 
-    def update(self, time: float, detections: list[Detection]) -> list[Track]:
+    def update(self, time: float, detections: list[Detection], observable_window: dict | None = None) -> list[Track]:
         """Advance to the ping at `time` (s) with its detections. Each detection is compared with every track predicted to
         the detection's own time (`Detection.time`, the ping's when None: a monostatic echo shows the target where it was
         when the sound reached it, transmit + range / c; D-156), a track takes its detection at that time and a new track
@@ -621,6 +662,18 @@ class Tracker:
                 cache[key] = self._predict(self.tracks[ti], when)
             return cache[key]
 
+        def on_no_detection(ti: int) -> None:
+            if observable_window is not None and observable_window.get("active", False):
+                pr_x, _, _ = predicted(ti, time)
+                ox = float(observable_window.get("origin_x", 0.0))
+                oy = float(observable_window.get("origin_y", 0.0))
+                margin = float(observable_window.get("margin", 0.0))
+                r_pred = float(np.hypot(pr_x[0] - ox, pr_x[1] - oy))
+                if r_pred < float(observable_window["min_range"]) - margin or r_pred > float(observable_window["max_range"]) + margin:
+                    self.tracks[ti].unobserved += 1
+                    return
+            self.tracks[ti].misses += 1
+
         self._took = {}                              # track id -> the position of the detection it took this ping
         tap = None
         if self.tap:
@@ -630,11 +683,11 @@ class Tracker:
         self._tap_rate = [] if (tap is not None and self.range_rate != "off") else None
         self._took_detection = None
         if self.association == "likelihood":
-            unused = self._associate_by_likelihood(detections, whens, h, predicted)
+            unused = self._associate_by_likelihood(detections, whens, h, predicted, on_no_detection)
         else:
-            unused = self._associate_in_order(detections, whens, h, predicted)
+            unused = self._associate_in_order(detections, whens, h, predicted, on_no_detection)
         for ti, t in enumerate(self.tracks):
-            if t.misses and t.time < time:           # took nothing this ping: where it is at the ping, never earlier
+            if t.id not in self._took_index and t.time < time:  # took nothing this ping: where it is at the ping, never earlier
                 t.state, t.cov, t.depth_var = predicted(ti, time)
                 t.time = time
             t.history.append((t.time, float(t.state[0]), float(t.state[1])))
@@ -666,6 +719,7 @@ class Tracker:
             tr.snr.append(d.snr_db)
             tr.cells.append(int(d.cells))
             self._take_depth(tr, d)
+            self._note_rd_coupling(tr, d)
             self.tracks.append(tr)
             born.append({"track": tr.id, "detection": int(j)})
             self._next_id += 1
@@ -692,9 +746,10 @@ class Tracker:
     def _take(self, t: Track, d: Detection, h: np.ndarray, prior, when: float) -> None:
         """The Kalman update of one track, predicted to the detection's time (`prior`: state, covariance, depth
         variance there), with that detection; `when` no earlier than the track's time (`_not_before`)."""
+        r_cov = self._pair_measurement_cov(t, d, prior[0], prior[1])
         t.state, t.cov, t.depth_var = prior
         t.time = self._not_before(t, when)
-        s = h @ t.cov @ h.T + self._measurement_cov(d)
+        s = h @ t.cov @ h.T + r_cov
         k = t.cov @ h.T @ np.linalg.inv(s)
         z = d.xy()
         t.state = t.state + k @ (z - h @ t.state)
@@ -705,6 +760,7 @@ class Tracker:
         t.snr.append(d.snr_db)
         t.cells.append(int(d.cells))
         self._take_depth(t, d)
+        self._note_rd_coupling(t, d)
         t.misses = 0
         t.confirmed = t.confirmed or t.hits >= self.confirm_hits
 
@@ -747,14 +803,15 @@ class Tracker:
         """update_and_gate: a rate gate sigmas or more from the prediction argues against the pair."""
         return self.range_rate == "update_and_gate" and np.isfinite(rate_d2) and rate_d2 >= self.gate**2
 
-    def _associate_by_likelihood(self, detections: list[Detection], whens: list[float], h: np.ndarray, predicted) -> list[int]:
+    def _associate_by_likelihood(self, detections: list[Detection], whens: list[float], h: np.ndarray, predicted,
+                                 on_no_detection) -> list[int]:
         """Most probable gated pairs first, confirmed tracks before tentative ones, each track predicted to each
         detection's time. Returns the indices of the detections no track took, in their original order."""
         pairs = []
         for ti, t in enumerate(self.tracks):
             for j, d in enumerate(detections):
                 x, p, _ = predicted(ti, whens[j])
-                s = h @ p @ h.T + self._measurement_cov(d)
+                s = h @ p @ h.T + self._pair_measurement_cov(t, d, x, p)
                 y = d.xy() - h @ x
                 d2 = float(y @ np.linalg.solve(s, y))
                 rd2 = self._rate_d2(x, p, d) if self.range_rate == "update_and_gate" else float("nan")
@@ -778,10 +835,11 @@ class Tracker:
                 self._took_detection = j
                 self._take(t, detections[j], h, predicted(ti, whens[j]), whens[j])
             else:
-                t.misses += 1
+                on_no_detection(ti)
         return [j for j in range(len(detections)) if j not in used]
 
-    def _associate_in_order(self, detections: list[Detection], whens: list[float], h: np.ndarray, predicted) -> list[int]:
+    def _associate_in_order(self, detections: list[Detection], whens: list[float], h: np.ndarray, predicted,
+                            on_no_detection) -> list[int]:
         """The rule before D-141. Returns the indices of the detections no track took."""
         unused = list(range(len(detections)))
         self._took_index = {}
@@ -793,7 +851,7 @@ class Tracker:
             for j in unused:
                 d = detections[j]
                 x, p, _ = predicted(ti, whens[j])
-                s = h @ p @ h.T + self._measurement_cov(d)
+                s = h @ p @ h.T + self._pair_measurement_cov(t, d, x, p)
                 y = d.xy() - h @ x
                 d2 = float(y @ np.linalg.solve(s, y))
                 rd2 = self._rate_d2(x, p, d) if self.range_rate == "update_and_gate" else float("nan")
@@ -802,7 +860,7 @@ class Tracker:
                 if d2 < best_d2 and not self._rate_vetoes(rd2):
                     best, best_d2 = j, d2
             if best is None:
-                t.misses += 1
+                on_no_detection(ti)
                 continue
             self._took_index[t.id] = best
             self._took_detection = best

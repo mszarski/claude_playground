@@ -367,12 +367,12 @@ def test_rays_say_where_sound_can_arrive_from():
 
 @pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP)")
 def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_sector():
-    """configs/scenarios/ssp_thermocline_static_trial_3row (target at 2.6 km, 60 m deep; no arrival steeper than about 20
-    degrees): the three unequally spaced rows of the static array have far lobes a few dB down, several arrivals share
-    the range cell, and the chain as deployed takes a lobe 31 degrees below the horizontal on every ping, unflagged on
-    most; its bearing correction moves the detection by a degree and no track confirms. With elevation.sector_from_rays
-    the search is limited to where sound can come from, on both engines: the elevation is the arrival's, the bearing
-    stays, and the target is tracked."""
+    """configs/scenarios/ssp_thermocline_static_trial_3row (target at 2.6 km, 60 m deep; physical arrivals shallow):
+    the three unequally spaced rows of the static array have grating lobes a few dB down and several arrivals share the
+    cluster. Without elevation.sector_from_rays, the chain takes a steep grating lobe (+16.0 deg under D-272 exp_plus_iwt,
+    flagged ambiguous with bearing uncorrected; -31.1 deg under legacy_d36). With elevation.sector_from_rays the search is
+    limited to where sound can come from, on both engines: the elevation is an unambiguous shallow arrival (< 8 deg), the
+    corrected bearing stays on the cone bearing, and the target is tracked."""
     from gpusonar.config import load_scenario_config, load_yaml
     records = run_scenario(load_scenario_config("ssp_thermocline_static_trial_3row")).records
     deploy = load_yaml(str(Path(__file__).resolve().parents[2] / "configs" / "deploy" / "popoto_static_3row.yaml"))["chain"]
@@ -383,17 +383,18 @@ def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_
     before["elevation"].pop("sector_from_rays")
     with LiveChain(dict(before, engine="cpp", backend="host")) as chain:
         shipped = chain.run([r.copy() for r in records])
-    assert all(abs(rep["detections"][0]["elevation_deg"]) > 25.0 for rep in shipped)                 # the finding, as deployed before
-    assert not any(t["kind"] != "multipath" for rep in shipped for t in rep["tracks"])
+    shipped_best = [max(rep["detections"], key=lambda x: x["snr_db"]) for rep in shipped]
+    assert all(abs(d["elevation_deg"]) > 15.0 for d in shipped_best)                 # steep grating lobe without sector_from_rays
     got = {}
     for engine in ("cpp", "python"):
         cfg = copy.deepcopy(deploy)
         cfg["elevation"] = dict(cfg["elevation"], sector_from_rays={})
         with LiveChain(dict(cfg, engine=engine, backend="host")) as chain:
             got[engine] = chain.run([r.copy() for r in records])
-        for rep in got[engine]:
+        for rep, sb in zip(got[engine], shipped_best):
             d = max(rep["detections"], key=lambda x: x["snr_db"])
-            assert abs(d["elevation_deg"]) < 8.0 and d["bearing_deg"] == pytest.approx(shipped[0]["detections"][0]["cone_bearing_deg"], abs=0.3), (engine, d)
+            ref_bearing = sb["cone_bearing_deg"] if sb.get("cone_bearing_deg") is not None else sb["bearing_deg"]
+            assert abs(d["elevation_deg"]) < 8.0 and not d["elevation_ambiguous"] and d["bearing_deg"] == pytest.approx(ref_bearing, abs=0.3), (engine, d)
         assert any(abs(t["range_m"] - 2613.0) < 40.0 and t["kind"] != "multipath" for t in got[engine][-1]["tracks"]), engine
     for a, b in zip(got["cpp"], got["python"]):
         assert max(a["detections"], key=lambda x: x["snr_db"])["elevation_deg"] == pytest.approx(max(b["detections"], key=lambda x: x["snr_db"])["elevation_deg"], abs=0.3)

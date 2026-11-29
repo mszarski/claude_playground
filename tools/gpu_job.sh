@@ -257,7 +257,11 @@ if [ -n "${GPUSONAR_SHARD:-}" ]; then
 fi
 if [ -z "${GPUSONAR_SHARD:-}" ] || [ "${GPUSONAR_SHARD%%/*}" = "1" ]; then
   echo "=== ctest (C++ suites) ==="
-  ctest --test-dir build --output-on-failure -E pytest | tail -5
+  if ! ctest --test-dir build --output-on-failure -E pytest > /tmp/ctest.log 2>&1; then
+    cat /tmp/ctest.log
+    exit 1
+  fi
+  tail -n 5 /tmp/ctest.log
 fi
 echo "=== pytest (${GPUSONAR_SHARD:-all}, with skip reasons) ==="
 # shellcheck disable=SC2086

@@ -472,9 +472,10 @@ def _pulse(record, sonar, source, sig, provider, env, absorption_model, scenario
     `ray_gain(p, bounces) -> [C]` (the direct arrival's projector pattern): the kernel is then
     run once per ray and each ray's arrivals are scaled per channel."""
     from .simulator import absorption_table
-    if sig.get("_sonar") is None:
-        sig["_sonar"] = _source_sonar(sonar, sig)
-    src_sonar = sig["_sonar"]
+    sonars = sig.setdefault("_sonars", {})
+    if id(sonar) not in sonars:
+        sonars[id(sonar)] = _source_sonar(sonar, sig)
+    src_sonar = sonars[id(sonar)]
     s = record.samples
     kind, start, t_end = s.kind, s.start_time, s.start_time + s.n_samples / s.sample_rate
     baseband = kind == core.SampleKind.ComplexBaseband

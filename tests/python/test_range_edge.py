@@ -217,3 +217,23 @@ def test_the_option_is_checked_alike_and_reaches_the_program():
     assert json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in flat.items())))["cfar_range_edge_correction"] == "pulse"
     assert "cfar_range_edge_correction" not in live.program_options({"cell_statistic": "multiscale"})
     assert "cfar_range_edge_correction" not in json.loads(core.live_options_from_text(""))
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_distinct_sampled_replicas_replan_detector_on_both_engines(engine):
+    """SampledWaveform.to_record sets window_alpha = 0.0 because any taper is baked into replica; two sampled pulses of
+    identical (f_start, f_stop, duration) but different replicas must still replan LiveChain's detector."""
+    rect = ping(sonar_for(T=0.5, shape="hfm", alpha=0.0), [np.array([0.0, R, 0.0])], [20.0], seed=5)
+    hann = ping(sonar_for(T=0.5, shape="hfm", alpha=1.0), [np.array([0.0, R, 0.0])], [20.0], seed=6)
+    assert rect.transmit.waveform.window_alpha == hann.transmit.waveform.window_alpha == 0.0
+    cfg = {"cell_statistic": "multiscale", "backend": "host", "engine": engine, "cfar": {"range_edge_correction": "pulse"}}
+    with LiveChain(cfg) as alone:
+        alone.process(hann.copy())
+        want = alone.detector
+    with LiveChain(cfg) as mixed:
+        mixed.process(rect.copy())
+        first_plan = mixed.detector
+        mixed.process(hann.copy())
+        got = mixed.detector
+    assert first_plan != want
+    assert got == want

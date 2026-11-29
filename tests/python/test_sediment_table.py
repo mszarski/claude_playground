@@ -123,7 +123,8 @@ def test_reflection_of_named_rows_against_a_hand_evaluated_coefficient(name):
         g = math.radians(deg)
         want = hand_rayleigh(g, rho, nu, delta)
         assert complex(bottom.reflection(g, **par)) == pytest.approx(want, abs=1e-12)
-        assert complex(rayleigh_reflection(g, 1500.0, **half)) == pytest.approx(want, abs=1e-12)
+        assert complex(rayleigh_reflection(g, 1500.0, **half)) == pytest.approx(want.conjugate(), abs=1e-12)
+        assert complex(rayleigh_reflection(g, 1500.0, **half, convention="legacy_d36")) == pytest.approx(want, abs=1e-12)
     # Limits with known answers: normal incidence is the impedance contrast (no loss: delta -> 0),
     # and below the critical angle of a fast lossless bottom the reflection is total.
     z = rho * nu

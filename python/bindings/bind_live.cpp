@@ -485,7 +485,9 @@ void bind_live(py::module_& m) {
       .def("open", &live::PingDecimator::open)
       .def("feed",
            [](live::PingDecimator& d, const py::array_t<float, py::array::c_style | py::array::forcecast>& rows) {
-             if (rows.ndim() != 2) throw std::invalid_argument("rows must be [n_samples, n_channels]");
+             if (rows.ndim() != 2 || rows.shape(1) != d.n_channels()) {
+               throw std::invalid_argument("rows must be [n_samples, n_channels] matching PingDecimator.n_channels()");
+             }
              d.feed(rows.data(), rows.shape(0));
            })
       .def("finish", [](live::PingDecimator& d, PingRecord& like) { return sync_dict(d.finish(like)); })
@@ -624,9 +626,14 @@ void bind_live(py::module_& m) {
          const py::array_t<float, py::array::c_style | py::array::forcecast>& ratio, const std::vector<double>& ranges,
          const std::vector<double>& bearings) {
         if (det.ndim() != 2 || power.ndim() != 2 || ratio.ndim() != 2) throw std::invalid_argument("maps must be [n_bearing, n_range]");
+        const auto nb = det.shape(0), nr = det.shape(1);
+        if (power.shape(0) != nb || power.shape(1) != nr || ratio.shape(0) != nb || ratio.shape(1) != nr ||
+            static_cast<py::ssize_t>(bearings.size()) != nb || static_cast<py::ssize_t>(ranges.size()) != nr) {
+          throw std::invalid_argument("live_cluster: power, ratio, bearings and ranges must match det [n_bearing, n_range]");
+        }
         py::list out;
         for (const auto& d : live::cluster(reinterpret_cast<const unsigned char*>(det.data()), power.data(), ratio.data(),
-                                           det.shape(0), det.shape(1), ranges, bearings)) {
+                                           nb, nr, ranges, bearings)) {
           out.append(py::make_tuple(d.range, d.bearing, d.snr_db, d.cells));
         }
         return out;
@@ -1319,8 +1326,12 @@ void bind_live(py::module_& m) {
       [](const PingRecord& record, const std::vector<std::vector<std::int64_t>>& rows, double bearing, double f_low, double f_high,
          std::int64_t n_fft, std::int64_t hop, std::int64_t first, std::int64_t n_blocks, double first_deg, double last_deg,
          double step_deg, const std::string& look) {
+        if (look != "starboard" && look != "port" && look != "boresight") {
+          throw std::invalid_argument("look must be 'starboard', 'port' or 'boresight', got '" + look + "'");
+        }
+        const bool sb = live::look_starboard(record, live::array_axes(record).across, look != "port", look == "boresight");
         const live::PassiveElevation e = live::passive_elevation(record, rows, bearing, f_low, f_high, n_fft, hop, first, n_blocks,
-                                                                 first_deg, last_deg, step_deg, look != "port");
+                                                                 first_deg, last_deg, step_deg, sb);
         return py::make_tuple(e.elevation, e.quality);
       },
       py::arg("record"), py::arg("rows"), py::arg("bearing"), py::arg("f_low"), py::arg("f_high"), py::arg("n_fft") = 1024,

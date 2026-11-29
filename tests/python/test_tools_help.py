@@ -23,21 +23,42 @@ OUT_DIR_SCRIPTS = ("build_hsb.sh", "build_nvus_reference.sh", "build_oracles.sh"
 SKIP = {}
 
 
-def _git_state():
-    out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-    state = {}
-    for line in out.splitlines():
-        path = ROOT / line[3:].split(" -> ")[-1]
-        state[line] = hashlib.sha1(path.read_bytes()).hexdigest() if path.is_file() else None
-    return state
+_IGNORE_DIRS = {".git", "build", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv"}
 
 
-@pytest.fixture(scope="module")
-def git_available():
+def _has_git():
     try:
         subprocess.run(["git", "status"], cwd=ROOT, capture_output=True, check=True)
+        return True
     except (OSError, subprocess.CalledProcessError):
-        pytest.skip("not a git checkout: the tree cannot be compared")
+        return False
+
+
+HAS_GIT = _has_git()
+
+
+def _tree_state():
+    if HAS_GIT:
+        out = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        state = {}
+        for line in out.splitlines():
+            path = ROOT / line[3:].split(" -> ")[-1]
+            state[line] = hashlib.sha1(path.read_bytes()).hexdigest() if path.is_file() else None
+        return state
+    state = {}
+    for cur, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in sorted(dirs) if d not in _IGNORE_DIRS and not d.startswith(".pytest")]
+        rel_dir = pathlib.Path(cur).relative_to(ROOT)
+        for f in sorted(files):
+            if f.endswith((".pyc", ".pyo")):
+                continue
+            p = pathlib.Path(cur) / f
+            try:
+                st = p.stat()
+                state[str(rel_dir / f)] = (st.st_size, st.st_mtime_ns)
+            except OSError:
+                state[str(rel_dir / f)] = None
+    return state
 
 
 def test_every_tool_is_listed():
@@ -45,27 +66,27 @@ def test_every_tool_is_listed():
 
 
 @pytest.mark.parametrize("name", TOOLS)
-def test_tool_help_only_prints_help(name, git_available):
+def test_tool_help_only_prints_help(name):
     if name in SKIP and SKIP[name][0]():
         pytest.skip(SKIP[name][1])
-    before = _git_state()
-    env = dict(os.environ, OMP_NUM_THREADS="1", MPLBACKEND="Agg")
+    before = _tree_state()
+    env = dict(os.environ, OMP_NUM_THREADS="1", MPLBACKEND="Agg", PYTHONDONTWRITEBYTECODE="1")
     out = subprocess.run([sys.executable, str(ROOT / "tools" / name), "--help"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, f"{name}: exit {out.returncode}\n{out.stderr[-2000:]}"
     assert "usage:" in out.stdout.lower(), f"{name} printed no usage line:\n{out.stdout[:500]}"
     assert not (ROOT / "--help").exists(), f"{name} made a directory or file named --help"
-    assert _git_state() == before, f"{name} --help changed the working tree"
+    assert _tree_state() == before, f"{name} --help changed the working tree"
 
 
 @pytest.mark.parametrize("flag", ["--help", "-h"])
 @pytest.mark.parametrize("name", SCRIPTS)
-def test_script_help_only_prints_help(name, flag, git_available, tmp_path):
-    before = _git_state()
+def test_script_help_only_prints_help(name, flag, tmp_path):
+    before = _tree_state()
     out = subprocess.run(["bash", str(ROOT / "tools" / name), flag], cwd=tmp_path, capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, f"{name}: exit {out.returncode}\n{out.stderr[-2000:]}"
     assert "usage:" in out.stdout.lower(), f"{name} printed no usage line:\n{out.stdout[:500]}"
     assert not any(tmp_path.iterdir()), f"{name} {flag} wrote into its working directory"
-    assert _git_state() == before, f"{name} {flag} changed the working tree"
+    assert _tree_state() == before, f"{name} {flag} changed the working tree"
 
 
 @pytest.mark.parametrize("name", OUT_DIR_SCRIPTS)

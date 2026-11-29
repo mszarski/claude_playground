@@ -236,8 +236,9 @@ class Coverage {
 
  private:
   CoverageOptions opt_;
-  bool have_ = false, refreshed_ = false;
+  bool have_ = false, refreshed_ = false, cw_ = false;
   double seconds_ = 0.0, own_ = 0.0, water_ = 0.0, psi_ = 0.0;
+  double f_centre_ = 0.0, bandwidth_ = 0.0, pulse_ = 0.0, r0_ = 0.0, r1_ = 0.0;
   std::string rung_, json_;
   std::vector<double> depth_, speed_, ranges_;
   std::vector<std::vector<double>> pd_;   ///< [class][range]

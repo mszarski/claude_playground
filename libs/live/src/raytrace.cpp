@@ -177,7 +177,7 @@ cd rayleigh_reflection(double grazing, double c_water, double speed, double dens
   cd root = std::sqrt(n * n - std::cos(grazing) * std::cos(grazing));
   if (root.imag() < 0.0) root = -root;
   const double ms = density * std::sin(grazing);
-  return (ms - root) / (ms + root);
+  return std::conj((ms - root) / (ms + root));
 }
 
 std::vector<Eigenray> eigenrays(const RayProfile& profile, double z_source, double z_receiver, double range, const EigenrayOptions& o) {

@@ -295,6 +295,11 @@ def array_frame(record, rows, look: str = "starboard", rpy=None) -> Frame:
     up = rot @ np.array([0.0, 0.0, -1.0])
     up = up - along * (along @ up)
     up /= np.linalg.norm(up)
+    if look not in ("starboard", "port", "boresight"):
+        raise ValueError(f"look must be 'starboard', 'port' or 'boresight', got {look!r}")
+    if look == "boresight":
+        from .live import look_side
+        look = look_side(record, look, axis=along[:2])
     side = 1.0 if look == "starboard" else -1.0
     return Frame(origin, along, up, side * np.cross(along, up), (pos - origin) @ up)
 
@@ -484,8 +489,7 @@ def estimate(record, rows, subs, hits, backgrounds, frame: Frame, cfg: dict, *, 
     grid = np.radians(np.arange(first, last + 0.5 * step, step))
     se = np.sin(grid)
     half = cfg["range_window_m"] if cfg.get("range_window_m") else 1.5 * range_cell
-    dr = 0.25 * c / band                                    # half a range resolution cell
-    n_hi = int(np.ceil(half / dr))
+    dr = 0.125 * c / band                                   # quarter of a range resolution cell
     counts = np.array([len(r) for r in rows], dtype=float)
     n_total = counts.sum()
     coherent_gain = n_total**2 / (counts**2).sum()          # |sum of rows|^2 over sum of |row|^2, for one plane wave
@@ -517,17 +521,18 @@ def estimate(record, rows, subs, hits, backgrounds, frame: Frame, cfg: dict, *, 
             extra = np.radians(cfg.get("attitude_rate_sigma_deg_s", 0.0)) * el.attitude_gap
         tx = tx_position(record) - kf.origin
         # The range searched: about the detection, and back to the leading edge of its cluster
-        # (the direct arrival is the first), but no further than eight half-windows.
+        # (the direct arrival is the first), anchored to integer multiples of dr.
         lead = half
         if np.isfinite(first):
-            lead = min(max(rng - first + range_cell, half), 8.0 * half)
-        offsets = dr * np.arange(-int(np.ceil(lead / dr)), n_hi + 1)
+            lead = min(max(rng - first + range_cell, half), max(8.0 * half, 160.0))
+        k_lo = int(np.floor((rng - lead) / dr))
+        k_hi = int(np.ceil((rng + half) / dr))
         sb = float(np.sin(bearing))
         u = direction(kf, sb, se)                                           # [E, 3]
         # Points of constant two-way path (projector -> point -> array centre) along elevation: the
         # projector is not at the array's centre, and at constant range from the array the path
         # would change with elevation by far more than the rows' own differences.
-        path = 2.0 * (rng + offsets)                                        # [R]
+        path = 2.0 * dr * np.arange(k_lo, k_hi + 1)                         # [R]
         rho = (path[None, :] ** 2 - tx @ tx) / (2.0 * (path[None, :] - (u @ tx)[:, None]))   # [E, R]
         pts = kf.origin + rho[:, :, None] * u[:, None, :]                   # [E, R, 3]
         z = np.array([core.backproject([s], pts.reshape(-1, 3), interp="sinc", backend=backend).reshape(pts.shape[:2])
@@ -555,19 +560,38 @@ def estimate(record, rows, subs, hits, backgrounds, frame: Frame, cfg: dict, *, 
                 p[~allowed] = 0.0
         noise = backgrounds[i] / noise_weight                                # at one hydrophone
         best = p.max(axis=0)                                                 # over elevation, at each range
+
+        def qual_at(jj):
+            ee = int(np.argmax(p[:, jj]))
+            j0_, j1_ = max(jj - 1, 0), min(jj + 2, p.shape[1])
+            inc_ = float((np.abs(z[:, ee, j0_:j1_]) ** 2).sum())
+            return float(p[ee, j0_:j1_].sum() / (coherent_gain * inc_)) if inc_ > 0.0 else 0.0
+
         j = int(np.argmax(best))
+        snr_floor = n_total * noise * 10.0 ** (cfg["first_arrival_snr_db"] / 10.0)
+        if qual_at(j) < cfg["min_quality"]:
+            floor0 = max(best[j] * 10.0 ** (-cfg["first_arrival_db"] / 10.0), snr_floor)
+            cands = [jj for jj in range(1, len(best) - 1)
+                     if best[jj] >= floor0 and best[jj] >= best[jj - 1] and best[jj] > best[jj + 1] and qual_at(jj) >= cfg["min_quality"]]
+            if cands:
+                j = max(cands, key=lambda jj: best[jj])
         if cfg["arrival"] == "first":
             # Bounce paths are longer than the direct one: take the earliest arrival that stands
-            # clear of the noise and is not far below the strongest.
-            floor = max(best[j] * 10.0 ** (-cfg["first_arrival_db"] / 10.0),
-                        n_total * noise * 10.0 ** (cfg["first_arrival_snr_db"] / 10.0))
+            # clear of the noise, is not far below the strongest, and is coherent across the rows.
+            floor = max(best[j] * 10.0 ** (-cfg["first_arrival_db"] / 10.0), snr_floor)
+            need_qual = qual_at(j) >= cfg["min_quality"]
             for jj in range(1, j):
-                if best[jj] >= floor and best[jj] >= best[jj - 1] and best[jj] > best[jj + 1]:
+                if best[jj] >= floor and best[jj] >= best[jj - 1] and best[jj] > best[jj + 1] and (not need_qual or qual_at(jj) >= cfg["min_quality"]):
                     j = jj
                     break
         e = int(np.argmax(p[:, j]))
         col = p[:, j]
-        el.range = float(rho[e, j])
+        dr_sub = 0.0
+        if 0 < j < p.shape[1] - 1:
+            den_r = p[e, j - 1] - 2.0 * p[e, j] + p[e, j + 1]
+            if den_r < 0.0:
+                dr_sub = float(0.5 * (p[e, j - 1] - p[e, j + 1]) / den_r) * float(0.5 * (rho[e, j + 1] - rho[e, j - 1]))
+        el.range = float(rho[e, j]) + dr_sub
 
         def refined(k):
             """Sub-grid peak: a parabola through the three points about a maximum."""

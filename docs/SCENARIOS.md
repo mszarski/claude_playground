@@ -17,17 +17,23 @@ pictures, all made from its YAML file:
   shows where it should.
 - On a GPU: `GPUSONAR_JOB=gallery GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 tools/gpu_job.sh`, or
   `tools/gallery.py --backend cuda`.
-- Numbers below are from the full-size CUDA run on an NVIDIA L4 at the ninth batch's tree
-  (Hugging Face job 6b0a8a776c5d61fff18bd237, tree `dfe9733`, committed whole as `4720050`; D-262)
-  in `docs/figures/gallery.json`, with the 12 km long-range baseline a 2 s hyperbolic sweep at 197 dB (D-262;
-  the 1 s linear sweep before it). **Worse against the file before it (D-253's), first:**
-  `popoto_env_winter_sand_200m` the ship's track 2.8 -> 9.3 m from its hull (one more uncertain track);
-  `popoto_env_deep_silt_1000m` confirmed tracks 3 -> 2 (the ship's nearest track 301 -> 305 m off, wrong before
-  and after); `popoto_12km` one multipath track now uncertain; `popoto_env_gravel_30m` confirmed tracks 2 -> 3, its
-  ship's speed 5.79 -> 4.41 m/s (true 6.0). Better: `popoto_12km` 2.1 -> 1.1 m from its hull, gravel 10.0 -> 8.4 m.
-  Every named target is tracked as before with the same class; the FLS, SAS, flank, pool and rail scenes and
-  `popoto_far_mover` numerically as before. The gallery of D-253 (job 6b0947c46c5d61fff188c465, tree `81364e0`,
-  committed whole as `082dd21`) is described in the rest of this item and the next. That run has every change to the default chain and simulator up to
+- Numbers below are from the full-size CUDA run on an NVIDIA L4 on branch `claude/post-d267-audit-fixes`
+  (Hugging Face job `6b0c0bef54072e8b71703d2d`, committed in `bd3fa6f0`; D-273) in `docs/figures/gallery.json`, with
+  the 2 s hyperbolic long-range baseline (D-262) and D-272's default `exp(+i omega t)` sub-critical reflection and
+  Bellhop `.arr` phase (`propagation.reflection_phase: exp_plus_iwt`; `legacy_d36` reproduces D-262's `4720050`).
+  **Worse against D-262's gallery (`4720050`, job `6b0a8a776c5d61fff18bd237`), first:** `popoto_env_gravel_30m` the
+  ship's track 8.4 -> 15.0 m from its hull (confirmed tracks 3 -> 1, `multipath` 2 -> 0, speed 4.41 ± 0.56 -> 4.71 ±
+  0.45 m/s, 32-ch peak 29.9 -> 31.9 dB); `flank_patrol` the wreck's track 3.4 -> 14.1 m (`static`, 0.06 -> 0.19 m/s,
+  submarine 1.0 -> 0.9 m, detections 4 to 6 -> 4 to 5); `popoto_far_mover` ship 0.9 -> 1.2 m from its hull (centre 8.4 ->
+  6.8 m, tracks 3 -> 2, 32-ch peak 28.6 -> 28.0 dB); `fls_120k_transit` pinnacle from centre 4.0 -> 6.1 m (speed 0.27 ->
+  0.04 m/s, confirmed tracks 8 -> 5, `uncertain` 1 -> 0). **Better:** `popoto_env_winter_sand_200m` ship from hull
+  **9.3 -> 4.4 m** (centre 13.2 -> 7.3 m, speed **6.26 ± 0.48 -> 6.03 ± 0.04 m/s**, 32-ch peak **31.2 -> 44.6 dB**,
+  tracks 6 -> 3, `uncertain` 1 -> 0); `popoto_12km` ship from hull **1.1 -> 0.3 m** (centre 7.2 -> 2.6 m, tracks 12 ->
+  11, `uncertain` 1 -> 0, 32-ch peak 28.2 -> 28.8 dB); `buried_objects` 20.32 -> 20.35 dB. Every named target is tracked
+  as before with the same class; free-field FLS, SAS, pool and rail scenes agree to the digits quoted. Earlier: D-262 vs
+  D-253 (`082dd21`, 1 s sweep) moved `popoto_env_winter_sand_200m` 2.8 -> 9.3 m and `popoto_env_deep_silt_1000m` tracks
+  3 -> 2 (nearest track 301 -> 305 m off, 304.3 m in D-273). The gallery of D-253 (job 6b0947c46c5d61fff188c465, tree
+  `81364e0`, committed whole as `082dd21`) is described in the rest of this item and the next. That run has every change to the default chain and simulator up to
   D-253, among them the detector rework (`DECISIONS.md` D-93), source levels as RMS (D-102), the
   four changes of default of D-137 to D-140 (the 12 km and `popoto_env_*` scenarios keep arrivals
   by energy; a scenario's sound speed follows its water, 1496.8 m/s where it was 1500, for
@@ -66,8 +72,8 @@ pictures, all made from its YAML file:
   trial, fjord and range-dependent scenarios that are not in the gallery, is listed in
   "Every scenario file" near the end.
 - **CPU times** are from the older CPU run and were not measured again on this tree;
-  `gallery.json` now holds the CUDA run's times instead (0.3 to 102.4 s a scenario, 639 s
-  for all 26 in the gallery of D-262; 498 s in D-253's: the 2 s sampled pulse is slower to simulate). They are wall-clock on a 4-core x86_64 container with nothing else running. The
+  `gallery.json` now holds the CUDA run's times instead (0.3 to 100 s a scenario, 625 s
+  for all 26 in D-273's gallery; 639 s in D-262's, 498 s in D-253's: the 2 s sampled pulse is slower to simulate). They are wall-clock on a 4-core x86_64 container with nothing else running. The
   host backend uses all four cores (OpenMP). An earlier version of this table was measured
   with several jobs sharing the machine and before the synthesis kernel was reworked
   (`DECISIONS.md` D-51); those times were 4 to 8 times longer and its note that the host
@@ -206,16 +212,16 @@ objects stay put.
 | Boat under way, 4.0 m/s to port | tracked, 0.6 m, 3.79 m/s | tracked, 1.3 m, 4.20 m/s | tracked, 0.8 m, 4.00 m/s |
 | Boat at anchor | tracked, 1.0 m, 0.03 m/s | tracked, 2.6 m, 0.12 m/s | tracked, 1.4 m, 0.20 m/s |
 | Mooring buoy | tracked, 0.7 m, 0.12 m/s | tracked, 0.2 m, 0.05 m/s | tracked, 0.4 m, 0.06 m/s |
-| Seabed pinnacle | tracked, 4.0 m, 0.26 m/s | not in the beam | not in the beam |
-| Detections per ping / confirmed tracks | 5 to 8 / 8 | 3 to 5 / 4 | 3 to 4 / 4 |
-| Track classes | 1 mover (the boat under way), 6 static, 1 uncertain | 1 mover, 2 static, 1 uncertain | 1 mover, 2 static, 1 uncertain |
+| Seabed pinnacle | tracked, 6.1 m, 0.04 m/s | not in the beam | not in the beam |
+| Detections per ping / confirmed tracks | 5 to 8 / 5 | 3 to 5 / 4 | 3 to 4 / 4 |
+| Track classes | 1 mover (the boat under way), 4 static, 0 uncertain | 1 mover, 2 static, 1 uncertain | 1 mover, 2 static, 1 uncertain |
 | Tracks called movers that are not on a moving object | 0 | 0 | 0 |
 
 - Position is the track's distance from the object's centre (the boats are 0.0 m from
-  their outline); speed is the track's. Every named object that is tracked is in its true
+  their outline; the pinnacle 0.02 m); speed is the track's. Every named object that is tracked is in its true
   class: the boat under way a mover (3.80 ± 0.04, 4.22 ± 0.03 and 4.01 ± 0.05 m/s), the
-  anchored boat, the buoy and the pinnacle static. The uncertain track in each scene is not
-  on a named object.
+  anchored boat, the buoy and the pinnacle static. The uncertain track in the 170 and 330 kHz scenes (and the fourth
+  static track in 120 kHz) is not on a named object.
 - The 5 degree beams of the two higher-frequency sonars are tilted up and never reach the
   seabed, so the pinnacle is absent, as designed.
 - The pinnacle (120 kHz) and the anchored boat (170 kHz) were `uncertain` in the gallery
@@ -638,8 +644,8 @@ the figure and table were from the gallery of D-179, when the sediment model was
 transmission). Since D-212 the scene uses `penetration: fluid` with medium sand's density ratio and loss at its
 own 1700 m/s (class values, not a survey): the cylinder falls 5.2 dB and the sphere 3.6 dB in the full raster
 (D-212's CPU run), cylinder over clutter 21.12 -> 20.32 dB on the L4, as D-212's CPU run gave, depths unchanged
-(`gallery.json`). The whole gallery was regenerated at the seventh batch's tree (D-253): the scene's numbers
-are the same to the digits quoted (20.32 dB). The clutter level relative to the objects is still an
+(`gallery.json`). Regenerated in D-253 (20.32 dB) and under D-272 `exp_plus_iwt` in D-273 (20.35 dB, `20.3 dB`
+above). The clutter level relative to the objects is still an
 assumption (the scenario's `rms_amplitude`), not a prediction.
 
 ## Flank array: `flank_patrol`
@@ -648,8 +654,8 @@ assumption (the scenario's `rms_amplitude`), not a prediction.
 
 | Target | Result over six pings |
 | --- | --- |
-| Submarine-like target, 56 m, +16 dB in all, 3.0 m/s along x | tracked; velocity 2.99, 0.02 m/s; 1.0 m from its outline (2.9 m from its centre); classified mover (3.03 ± 0.03 m/s) |
-| Wreck on the seabed, +12 dB, not moving | tracked; speed 0.06 m/s; 3.4 m from truth; classified static |
+| Submarine-like target, 56 m, +16 dB in all, 3.0 m/s along x | tracked; velocity 3.06, 0.03 m/s; 0.9 m from its outline (3.1 m from its centre); classified mover (3.11 ± 0.05 m/s) |
+| Wreck on the seabed, +12 dB, not moving | tracked; speed 0.19 m/s; 14.1 m from truth (`3.4 m` under `legacy_d36`); classified static |
 | Small vehicle, −3 dB, 2 m/s | **not detected**: a hard target left so on purpose (below) |
 
 - **The small vehicle is a hard target on purpose (D-198; the owner, 2026-11-26: "I'd leave it
@@ -660,18 +666,19 @@ assumption (the scenario's `rms_amplitude`), not a prediction.
   gallery detector's 12 dB cut. Against noise alone it would be 23.8 dB up and detected. The live
   chain's defaults miss it by 0.8 dB (cell mean 5.0 dB against its 5.8 dB threshold); its opt-in
   range integration `cfar.integrate_cells: [1, 4, 16]` (D-97) detects it on both pings tried (10.6
-  and 10.3 dB) at the cost of one extra detection a ping near 4150 m. **The link budget
-  (`SonarEquation`, the coverage model) predicts about 30 dB for it, because it has no
-  reverberation term** (issue `sonar-w2w3`). `test_realistic_scenes.py::test_flank_patrol_detects_and_tracks`
+  and 10.3 dB) at the cost of one extra detection a ping near 4150 m. **The noise-only link budget
+  (`SonarEquation` without `reverberation_db`) predicts about 30 dB for it; with the reverberation term added in
+  D-221/D-227 (`sonar-w2w3` closed), the 4-image budget predicts 10.25 dB against 12.06 dB stationary (`8.6 dB`
+  moving) under D-272** (`docs/PHYSICS_NOTES.md` Sec. 32). `test_realistic_scenes.py::test_flank_patrol_detects_and_tracks`
   asserts that it is not tracked, so a change that starts detecting it is noticed. The other
   options D-198 measured (a stronger vehicle, a lower gallery cut) were not applied.
 - Range is the leading edge of each detection (D-178). Before D-178 it was the
   power-weighted centroid of a detection made of several surface and bottom arrivals, the
   later ones stronger: the submarine read 25.8 m from its outline (26.1 m from its
   centre), velocity 2.94, −0.23 m/s, and the wreck 5.8 m.
-- 4 to 6 detections per ping gave 5 confirmed tracks for two objects: 1 mover (the
-  submarine), 3 static (one the wreck), 1 uncertain; no mover is off a moving object (3 to 6
-  detections, 2 static and 2 uncertain in the D-178 gallery).
+- 4 to 5 detections per ping gave 5 confirmed tracks for two objects: 1 mover (the
+  submarine), 3 static (one the wreck), 1 uncertain; no mover is off a moving object (4 to 6
+  detections in D-253/D-262, 3 to 6 with 2 static and 2 uncertain in the D-178 gallery).
   The scene is classified since D-178. Multipath splits the wreck's echo into several
   clusters, each of which starts a track; clustering that merges them is not written
   (`STATUS.md`).
@@ -832,17 +839,16 @@ the beam, in 100 m of isovelocity water.
 
 | Quantity | Result |
 | --- | --- |
-| Ship | tracked, 0.9 m from its hull (8.4 m from its centre), velocity −5.57, −0.02 m/s (true −6, 0); classified mover (5.94 ± 0.05 m/s) |
-| Peak over map median with 8 / 16 / 32 hydrophones | 22.8 / 25.6 / 28.6 dB |
-| Detections per ping / confirmed tracks | 1 to 4 / 3 |
-| Track classes | 1 mover, 2 multipath |
+| Ship | tracked, 1.2 m from its hull (6.8 m from its centre), velocity −5.61, 0.04 m/s (true −6, 0); classified mover (5.96 ± 0.02 m/s) |
+| Peak over map median with 8 / 16 / 32 hydrophones | 21.5 / 24.8 / 28.0 dB |
+| Detections per ping / confirmed tracks | 1 to 3 / 2 |
+| Track classes | 1 mover, 1 multipath |
 
-Each doubling of the array adds about 3 dB, as it should. The two tracks that are not the
-ship's are attached to it as later arrivals; no mover is off a moving object. **Before
+Each doubling of the array adds about 3 dB, as it should. The second track is attached to
+the ship as a later arrival (`2` multipath tracks under `legacy_d36` in D-262); no mover is off a moving object. **Before
 D-178 the ship's track was 34.2 m from its hull** (36.3 m from its centre), almost all in
 range: the cluster's power-weighted centroid of the direct and the later, stronger surface
-and bottom arrivals. With the leading edge it is 0.9 m, and one multipath track fewer is
-made (4 tracks before). Over ten seeds the distance to the hull is 36.9 -> 0.4 m (D-178).
+and bottom arrivals. With the leading edge it is 1.2 m (`0.9 m` under `legacy_d36`). Over ten seeds the distance to the hull is 36.9 -> 0.4 m (D-178).
 
 ### 12 km: `popoto_12km`
 
@@ -875,20 +881,20 @@ figures for a steady point echo: at the deep planning site at sea state 3, measu
 chain, the three-row face with the 1 s sweep held neither the resolved `large_submerged` hull nor the moving ship
 (D-260), and with the 2 s baseline holds every target, the resolved hulls by only +1.28 / +0.73 dB on one seed,
 and not at sea state 4 (D-262; `popoto_12km_deep_sea_state_5` below). In this scenario, 100 m of isovelocity water
-over sand (the gallery of D-262, the 2 s baseline):
+over sand (the gallery of D-273, 2 s baseline under D-272's `exp_plus_iwt`):
 
 | Quantity | Result |
 | --- | --- |
-| Ship at 12 km | tracked, 1.1 m from its hull (7.2 m from its centre), velocity −5.77, 0.07 m/s (true −6, 0); classified mover (6.13 ± 0.24 m/s). With the 1 s sweep (D-253): 2.1 m (10.9 m), −5.69, 0.11 m/s, 5.67 ± 0.50 m/s |
-| Track classes | 1 mover, 10 multipath, 1 uncertain (1 mover, 11 multipath with the 1 s sweep) |
-| Peak over map median with 8 / 16 / 32 hydrophones | 21.9 / 25.2 / 28.2 dB (20.3 / 23.2 / 25.6 with the 1 s sweep) |
-| Detections per ping / confirmed tracks | 6 to 14 / 12 (7 to 15 / 12 with the 1 s sweep) |
+| Ship at 12 km | tracked, 0.3 m from its hull (2.6 m from its centre), velocity −5.87, −0.10 m/s (true −6, 0); classified mover (6.30 ± 0.21 m/s). Under `legacy_d36` (D-262): 1.1 m (7.2 m), 6.13 ± 0.24 m/s; with the 1 s sweep (D-253): 2.1 m (10.9 m), 5.67 ± 0.50 m/s |
+| Track classes | 1 mover, 10 multipath (1 mover, 10 multipath, 1 uncertain in D-262; 1 mover, 11 multipath with the 1 s sweep) |
+| Peak over map median with 8 / 16 / 32 hydrophones | 22.2 / 25.6 / 28.8 dB (21.9 / 25.2 / 28.2 in D-262; 20.3 / 23.2 / 25.6 with the 1 s sweep) |
+| Detections per ping / confirmed tracks | 5 to 13 / 11 (6 to 14 / 12 in D-262; 7 to 15 / 12 with the 1 s sweep) |
 | One-way loss to the target, Bellhop (no absorption) | 67.2 dB, against 81.6 dB for spherical spreading |
 
 - The shallow channel carries 14 dB more each way than spherical spreading, so this case
   has margin the link budget does not count. (The two losses are from
   `docs/scenarios/transmission_loss.json`, regenerated at `e10b17f`: 67.17 dB, 0.08 dB
-  below the earlier file.) Since D-155 the twelve tracks are one object: the ship, a mover,
+  below the earlier file.) Since D-155 the eleven tracks (`twelve` in D-262/D-253) are one object: the ship, a mover,
   and its arrivals by longer paths (from the true range to about 130 m beyond), grouped as
   its multipath. The strongest of them lies about 80 m beyond the true range, which is why
   the earlier rule (strongest first, echoes only farther out) left four movers and four
@@ -897,8 +903,8 @@ over sand (the gallery of D-262, the 2 s baseline):
   the ship is one mover on every seed.
 - **With the leading-edge range (D-178) the ship was 9.8 m from its centre, where it was 4.7 m
   before D-178** (2.1 m from its hull in both; 5.68 -> 5.66 m/s); 10.9 m in the gallery of D-253
-  (2.1 m from its hull, 5.67 m/s); 7.2 m in the gallery of D-262 with the 2 s baseline (1.1 m from its hull,
-  6.13 m/s). Over ten seeds the median
+  (2.1 m from its hull, 5.67 m/s); 7.2 m in D-262 (`1.1 m` from its hull, 6.13 m/s); **2.6 m in D-273 under
+  `exp_plus_iwt` (`0.3 m` from its hull, 6.30 m/s)**. Over ten seeds the median
   distance to the hull went 2.3 -> 3.4 m, and seed 60 3.0 -> 65.4 m (track hopping,
   `DECISIONS.md` D-178). The gallery's 6.05 m/s, 68 m from truth, was the D-155 gallery's,
   before the measured-position fit (D-157) and the echo placement (D-172).
@@ -916,14 +922,14 @@ transmission loss are in `docs/scenarios/popoto_env_*.png`.
 
 ![popoto_env_deep_silt_1000m geometry](scenarios/popoto_env_deep_silt_1000m.png)
 
-The table is the gallery of D-262 (the 2 s hyperbolic baseline); the D-253 figures (1 s linear sweep) in brackets.
+The table is the gallery of D-273 (the 2 s hyperbolic baseline under `exp_plus_iwt`); D-262 (`legacy_d36`) and D-253 (1 s linear sweep) figures in brackets.
 
 | Scenario | Water | Bottom (speed, density, loss) | Range | One-way loss: Bellhop / spherical | Ship | Peak over median, 32 hydrophones |
 | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_env_winter_sand_200m` | 200 m, speed rising with depth (1480 to 1483.4 m/s): a surface duct | sand: 1650 m/s, 1.9, 0.8 dB/λ | 8 km | 64.2 / 78.1 dB | tracked, **9.3 m from its hull** (2.8), −6.13 m/s (−5.58) | 31.2 dB (30.4) |
-| `popoto_env_summer_mud_60m` | 60 m, warm layer over a thermocline (1522 to 1490 m/s) | mud: 1500 m/s, 1.5, 0.2 dB/λ | 4 km | 88.8 / 72.2 dB | **not detected** in six pings (the same) | 12.5 dB (12.4) |
-| `popoto_env_gravel_30m` | 30 m, isovelocity | gravel: 1800 m/s, 2.0, 0.6 dB/λ | 3 km | 52.9 / 69.8 dB | tracked, **8.4 m from its hull** (10.0 short of it), −4.28 m/s (−5.57) | 29.9 dB (31.4) |
-| `popoto_env_deep_silt_1000m` | 1000 m, thermocline over cold deep water; ownship at 50 m | silt: 1575 m/s, 1.7, 1.0 dB/λ | 10 km | 72.6 / 80.0 dB | detected 300 m long in range; not tracked at its true position (the same) | 11.9 dB (11.9) |
+| `popoto_env_winter_sand_200m` | 200 m, speed rising with depth (1480 to 1483.4 m/s): a surface duct | sand: 1650 m/s, 1.9, 0.8 dB/λ | 8 km | 64.2 / 78.1 dB | tracked, **4.4 m from its hull** (9.3 in D-262; 2.8 in D-253), −5.62 m/s | 44.6 dB (31.2; 30.4) |
+| `popoto_env_summer_mud_60m` | 60 m, warm layer over a thermocline (1522 to 1490 m/s) | mud: 1500 m/s, 1.5, 0.2 dB/λ | 4 km | 88.8 / 72.2 dB | **not detected** in six pings (the same) | 12.5 dB (12.5; 12.4) |
+| `popoto_env_gravel_30m` | 30 m, isovelocity | gravel: 1800 m/s, 2.0, 0.6 dB/λ | 3 km | 52.9 / 69.8 dB | tracked, **15.0 m from its hull** (8.4 in D-262; 10.0 in D-253), −4.57 m/s | 31.9 dB (29.9; 31.4) |
+| `popoto_env_deep_silt_1000m` | 1000 m, thermocline over cold deep water; ownship at 50 m | silt: 1575 m/s, 1.7, 1.0 dB/λ | 10 km | 72.6 / 80.0 dB | detected 300 m long in range; not tracked at its true position (the same) | 11.9 dB (11.9; 11.9) |
 
 ![popoto_env_winter_sand_200m](figures/popoto_env_winter_sand_200m.png)
 
@@ -938,37 +944,28 @@ The table is the gallery of D-262 (the 2 s hyperbolic baseline); the D-253 figur
 - **The ocean matters more than the 2 dB of margin.** In summer over mud the profile bends
   sound down into a bottom that absorbs it: 17 dB more loss each way than spherical
   spreading at only 4 km, and the ship is not seen. In winter over sand the same sonar
-  holds it at 8 km with 30 dB.
+  holds it at 8 km with 45 dB (31 dB under `legacy_d36`).
 - In deep water the ship's echo arrives about 300 m late in range with the right bearing.
   That is consistent with a path by way of the bottom, the direct path being refracted
   away from a target near the surface; this was not confirmed by tracing the arrivals.
   Range from such a path needs the propagation model to correct it, which is not written.
-  The nearest track reads −5.97, 0.05 m/s against a true −6, 0, 305 m from the hull (with the 1 s
-  sweep −3.10, −0.35 m/s, 301 m). The two tracks there are 1 mover, 1 multipath (three with the 1 s sweep,
-  1 mover and 2 multipath); the mover, not on the ship's true position, counts as one not on a moving object,
+  The nearest track reads −5.63, 0.06 m/s against a true −6, 0, 304 m from the hull (`304.3 m` in D-273, `304.6 m` in
+  D-262; with the 1 s sweep −3.10, −0.35 m/s, 301 m). The two tracks there are 1 mover, 1 multipath (three with the 1 s
+  sweep, 1 mover and 2 multipath); the mover, not on the ship's true position, counts as one not on a moving object,
   the only one in the Popoto scenes. Which track it is was not examined.
-- **In winter over sand, with the 2 s baseline (D-262), the ship is a mover at 6.26 ± 0.48 m/s (true 6.0),
-  9.3 m from its hull and 13.2 m from its centre**; its track reads −6.13, −0.09 m/s. The six tracks are 1 mover,
-  4 multipath and 1 uncertain, with no mover off a moving object. Not examined why the track sits farther from
-  the hull. In the gallery of D-253 (1 s sweep) it was a mover at 5.99 ± 0.06 m/s, 2.8 m from its
-  hull and 19.4 m from its centre; its track read −5.58, 0.07 m/s; the five tracks were
-  1 mover and 4 multipath, with no mover off a moving object (in the D-178 gallery 6.06 ± 0.07
-  m/s, 17.7 m from its centre, 3 multipath and 1 uncertain). Before D-178 it
-  read 5.24 ± 0.38 m/s (a stray detection taken at the track's birth, `STATUS.md` item
-  45), 2.7 m from its hull and 29.1 m from its centre.
-- **Over gravel, with the 2 s baseline (D-262), the ship's track is 8.4 m from its hull (9.1 m from its
-  centre)**, a mover at 4.41 ± 0.56 m/s (true 6.0), its track −4.28, 0.01 m/s; the 3 tracks are 1 mover and 2
-  multipath; 1 to 3 detections a ping; the peak 29.9 dB with 32 hydrophones (24.2 and 27.1 dB with 8 and 16).
-  Whether the track is short of or beyond the hull was not read. With the 1 s sweep (the gallery of D-253): **the
-  ship's track was 10.0 m short of its hull with the leading-edge range,
-  where it was 33.7 m beyond it before D-178** (11.8 m from its centre, was 33.7): the
-  near end of a hull at about 15° aspect read at the cluster's mean bearing, plus the
-  closing up-chirp's range-Doppler coupling (D-178). It is a mover at 5.79 ± 0.07 m/s
-  (5.92 before D-178); **the 2 tracks are 1 mover and 1 multipath** (3 in the D-178 gallery,
-  one of them static, which was on no object: four rows of 11 to 15 dB arrivals about 100 m beyond
-  the ship, D-259), and 1 to 3 detections are made per ping. The peak is 31.4 dB with 32
-  hydrophones (25.0 and 28.3 dB with 8 and 16), 3.3 dB under the 34.7 dB of the gallery at `4530dc4`: keeping arrivals by energy
-  (D-137) did it (`STATUS.md`, item 44).
+- **In winter over sand, in D-273 under `exp_plus_iwt`, the ship is a mover at 6.03 ± 0.04 m/s (true 6.0),
+  4.4 m from its hull and 7.3 m from its centre**, its track −5.62, 0.06 m/s, with 3 tracks (1 mover, 2 multipath,
+  0 uncertain) and 44.6 dB with 32 hydrophones. Under `legacy_d36` (D-262) it was 6.26 ± 0.48 m/s, 9.3 m from its hull
+  (13.2 m from its centre), 6 tracks (1 uncertain), 31.2 dB; in D-253 (1 s sweep) 5.99 ± 0.06 m/s, 2.8 m from its hull
+  (19.4 m from its centre), 5 tracks. Before D-178 it read 5.24 ± 0.38 m/s (a stray detection taken at the track's
+  birth, `STATUS.md` item 45), 2.7 m from its hull and 29.1 m from its centre.
+- **Over gravel, in D-273 under `exp_plus_iwt`, the ship's track is 15.0 m from its hull (15.0 m from its centre)**, a
+  mover at 4.71 ± 0.45 m/s (true 6.0), its track −4.57, −0.10 m/s; 1 confirmed track (`multipath` 2 -> 0); 1 to 3
+  detections a ping; the peak 31.9 dB with 32 hydrophones (25.5 and 28.9 dB with 8 and 16). Under `legacy_d36` (D-262)
+  it was 8.4 m from its hull (9.1 m from its centre), 4.41 ± 0.56 m/s, 3 tracks (1 mover, 2 multipath), 29.9 dB. With
+  the 1 s sweep (D-253): **the ship's track was 10.0 m short of its hull with the leading-edge range,
+  where it was 33.7 m beyond it before D-178** (11.8 m from its centre, was 33.7), 5.79 ± 0.07 m/s, 2 tracks (1 mover,
+  1 multipath; 3 in D-178, one static on no object, D-259), peak 31.4 dB.
 - In summer over mud nothing is detected, with the 2 s baseline as with the 1 s sweep (peak 12.5 dB with 32
   hydrophones, 12.4 before). Against the D-178 gallery the gallery of D-253
   moves the peaks over the median by 0.4 dB at most (winter over sand 30.1 -> 30.4 dB with 32

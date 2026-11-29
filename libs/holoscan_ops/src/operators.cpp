@@ -64,6 +64,7 @@ void UdpSourceOp::start() {
   if (listen_.get() && chunk_samples_.get() < 1) throw std::invalid_argument("UdpSourceOp: chunk_samples is required when listening");
   live::ChainOptions chain;
   live::PassiveOptions unused;
+  live::program_defaults(chain, unused);
   apply_options(options_.get(), chain, unused);
   const live::StreamOptions& so = chain.stream;
   nav_ = live::Navigation(chain.nav);
@@ -268,7 +269,10 @@ void ReportSinkOp::setup(holoscan::OperatorSpec& spec) {
 }
 
 void ReportSinkOp::start() {
-  if (!path_.get().empty()) file_.open(path_.get());
+  if (!path_.get().empty()) {
+    file_.open(path_.get());
+    if (!file_.is_open()) throw std::runtime_error("ReportSinkOp: cannot open report file: " + path_.get());
+  }
   if (!udp_host_.get().empty()) socket_ = std::make_unique<live::UdpSocket>("0.0.0.0", 0);
 }
 

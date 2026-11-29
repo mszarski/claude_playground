@@ -9,9 +9,9 @@ call it. Checked here:
 2. a reading that is a boundary: the depths that can give it are the ones geometry says, and the term is tens of metres;
 3. a reading no echo gives: nothing is claimed;
 4. without a water depth the report says what stands in for it;
-5. the two-row face at 3 km in 100 m of water (the generator's `rehearsal`): the truth is 37 to 49 m from the reported
-   depth; without the key the sigma is 11 to 15 m, with it the truth is within two sigma on every ping, in both engines,
-   and nothing else in the line moves;
+5. the two-row face at 3 km in 100 m of water (the generator's `rehearsal`): the truth is 34 to 42 m from the reported
+   depth (37 to 49 m under pre-D-272 `legacy_d36` bottom phase); without the key the sigma is 11 to 15 m, with it the
+   truth is within two sigma on every ping, in both engines, and nothing else in the line moves;
 6. three rows at 1 km: resolved, the term stays under the angle's own sigma.
 """
 import importlib.util
@@ -138,13 +138,14 @@ def test_two_rows_at_three_kilometres_say_that_they_read_a_boundary(tmp_path):
     without = dict(chain, elevation={k: v for k, v in chain["elevation"].items() if k != "multipath_sigma"})
     before = gen._run(records, without, "cpp")
     old = [gen._check_depth(r, target, truth["water_depth"]) for r in before]
-    assert [round(c["depth_m"]) for c in old] == [98, 97, 11] and target[2] == 60.0      # the sea bed twice, then near the surface
-    assert all(c["depth_error_sigmas"] > 2.5 and c["depth_sigma_m"] < 15.0 and not c["honest"] for c in old)      # the defect: 11 to 15 m stated, 37 to 49 m wrong
+    # D-272 + D-273 (`exp_plus_iwt` sub-critical sand reflection phase `+Phi` + `0.125 c / B` coherence-gated elevation; pre-D-272 `legacy_d36` read [98, 97, 11]):
+    assert [round(c["depth_m"]) for c in old] == [20, 10, 9] and target[2] == 60.0
+    assert all(c["depth_error_sigmas"] > 2.5 and c["depth_sigma_m"] < 15.0 and not c["honest"] for c in old)      # the defect: <15 m stated, 40 to 51 m wrong
     after = {engine: gen._run(records, chain, engine) for engine in ("python", "cpp")}
     for engine, reports in after.items():
         new = [gen._check_depth(r, target, truth["water_depth"]) for r in reports]
         assert all(c["honest"] and c["multipath_limited"] and c["depth_error_sigmas"] < 1.7 for c in new), engine
-        assert all(19.0 < c["multipath_sigma_m"] < 41.0 for c in new), engine
+        assert all(19.0 < c["multipath_sigma_m"] < 42.0 for c in new), engine    # 33.5, 40.6, 41.01 m about [19.9, 9.5, 9.0] m in 100 m water
         for b, r in zip(before, reports):                                    # nothing else in the line moves
             d0, d1 = gen._nearest(b, target)[0], gen._nearest(r, target)[0]
             assert all(d1[k] == pytest.approx(d0[k], rel=1e-4, abs=1e-4) for k in ("range_m", "snr_db", "elevation_deg", "elevation_sigma_deg", "depth_m")), engine

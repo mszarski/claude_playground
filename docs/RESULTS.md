@@ -273,6 +273,32 @@ challenge. Sinc interpolation, uniform weighting, no post-processing.
   offset is uniform; the challenge's own reference images show it too (peaks at 10.175, 20.155,
   40.188 mm), so it is a property of the data, not of the kernel.
 
+## Gallery regenerated with the `exp(+i omega t)` reflection phase (D-272, D-273)
+
+Full-size gallery on an L4 on branch `claude/post-d267-audit-fixes` (Hugging Face job `6b0c0bef54072e8b71703d2d`,
+committed whole in `bd3fa6f0`), `docs/figures/` (57 files), against the gallery of D-262 below (`4720050`). One run, one
+seed per scene. Every number is read from `gallery.json`. Only scenes with fluid or elastic bottom reflections or
+sediment transmission (`image_source`, `sediment` with `penetration: fluid`, `eigenray` Bellhop) changed physics
+(`propagation.reflection_phase: exp_plus_iwt` by default; `legacy_d36` reproduces D-262's records).
+- What got worse: **`popoto_env_gravel_30m` the ship's track 8.37 -> 15.02 m from the hull** (from its centre 9.14 ->
+  15.02 m), while confirmed tracks fall 3 -> 1 (`multipath` 2 -> 0) and speed improves 4.41 ± 0.56 -> 4.71 ± 0.45 m/s
+  (true 6.0); **`flank_patrol` the wreck's track 3.41 -> 14.13 m from truth** (`static`, speed 0.06 ± 0.02 -> 0.19 ±
+  0.06 m/s; submarine 0.99 -> 0.94 m from its outline, detections a ping [6,6,5,5,4,4] -> [5,4,5,4,5,4]);
+  `popoto_far_mover` ship 0.91 -> 1.16 m from its hull (from centre 8.37 -> 6.77 m, speed 5.94 ± 0.05 -> 5.96 ±
+  0.02 m/s, confirmed tracks 3 -> 2, 32-ch peak 28.6 -> 28.0 dB); `fls_120k_transit` pinnacle from centre 4.04 ->
+  6.13 m (from outline 0.00 -> 0.02 m, speed 0.27 ± 0.18 -> 0.04 ± 0.03 m/s, confirmed tracks 8 -> 5, `uncertain` 1 ->
+  0); `popoto_trial_1000m` peak 29.84 -> 29.65 dB.
+- Better: **`popoto_env_winter_sand_200m` the ship's track 9.29 -> 4.44 m from the hull** (from centre 13.16 ->
+  7.27 m), speed **6.26 ± 0.48 -> 6.03 ± 0.04 m/s**, confirmed tracks 6 -> 3 (`multipath` 4 -> 2, `uncertain` 1 -> 0),
+  8/16/32-ch peak **24.8 / 28.2 / 31.2 -> 37.9 / 41.3 / 44.6 dB** (+13.4 dB: sub-critical sand duct constructive under
+  `exp_plus_iwt`); **`popoto_12km` the ship 1.14 -> 0.31 m from the hull** (from centre 7.18 -> 2.61 m), speed 6.30 ±
+  0.21 m/s, confirmed tracks 12 -> 11 (`uncertain` 1 -> 0), 32-ch peak 28.2 -> 28.8 dB; `popoto_env_gravel_30m` 32-ch
+  peak 29.9 -> 31.9 dB; `buried_objects` cylinder over clutter 20.32 -> 20.35 dB.
+- Unchanged: every named target is tracked as before with the same class (`popoto_env_deep_silt_1000m` ship still
+  untracked at its true position, nearest track 304.6 -> 304.3 m, 2 tracks; `popoto_env_summer_mud_60m` 0 detections,
+  12.5 dB); free-field FLS, SAS, pool and rail scenes agree to the digits quoted. The `seconds` entries sum to 625.3 s
+  (638.9 s in D-262).
+
 ## Gallery regenerated with the 2 s hyperbolic baseline (D-262)
 
 Full-size gallery on an L4 at the ninth batch's tree (Hugging Face job 6b0a8a776c5d61fff18bd237, tree `dfe9733`,
@@ -569,7 +595,12 @@ as a separate process), `test_reverberation.py`, `test_noise.py`. CPU.
 | Coherence between hydrophones in isotropic noise against sin(kd)/(kd) | within 0.12 | — |
 
 - Bellhop writes bounce phases for the opposite time convention; the reader conjugates
-  them. Before that the coherent comparison was off by 4 dB median.
+  them. Before that the coherent comparison was off by 4 dB median. **(Amended in D-272,
+  `claude/post-d267-audit-fixes`:** Bellhop's `.arr` phase was already in `exp(+i omega t)`
+  (`+Phi > 0`); it was `rayleigh_reflection` that returned J&R's `exp(-i omega t)` `-Phi`
+  un-conjugated, so D-36 conjugated `bellhop.py` backwards to match it. Against exact 3-D
+  Pekeris normal modes, `exp_plus_iwt` (`+Phi` / `+1j`, now the default) gives `0.59 dB`
+  median error vs `4.44 dB` median under `legacy_d36`; `PHYSICS_NOTES.md` Sec. 34.)
 - The Munk-profile test checks Bellhop's own output for sound-channel behaviour. No
   provider of ours claims a refracting profile except the Bellhop one, so there is nothing
   independent to compare there.
@@ -627,8 +658,10 @@ provider; 0.21 dB is the value measured when this was written, and no test asser
   upslope wedge at 6, 8 and 10 kHz, in 500 m range windows from 0.5 to 5 km. Measured, as its
   docstring records (2026-11-21): the largest window difference 1.42 dB (Pekeris, 6 kHz,
   82 m), the mean over the windows of one depth at most 0.44 dB in magnitude (Pekeris, 8 kHz,
-  50 m); bounds 3 dB and 1 dB (ours). Point by point the two do not compare. The test skips
-  without PyRAM and Bellhop; the GPU job installs both.
+  50 m); bounds 3 dB and 1 dB (ours). Point by point the two do not compare (in large part
+  because before D-272 `bellhop.py` carried D-36's inverted `-Phi` sub-critical phase,
+  accounting for the `4.6 to 4.8 dB` median point difference noted in `test_ram_crosscheck.py`).
+  The test skips without PyRAM and Bellhop; the GPU job installs both.
 
 ## Long-range scenarios at the eigenray tier
 
@@ -2004,33 +2037,36 @@ combines walls with that bottom, so no result in this file changes.
 ## Track classification
 
 Source: `tests/python/test_classify.py` (synthetic tracks) and the gallery
-(`docs/figures/gallery.json`, the full-size CUDA run on an NVIDIA L4 at the ninth batch's tree `dfe9733`,
-job 6b0a8a776c5d61fff18bd237, D-262, with the 2 s hyperbolic long-range baseline; range from the leading edge in
-the flank and Popoto scenes, D-178). Against the gallery of D-253 (worst first): `popoto_env_deep_silt_1000m` 3 ->
-2 tracks, `popoto_env_winter_sand_200m` one more uncertain track, `popoto_12km` one multipath track now uncertain,
-`popoto_env_gravel_30m` 2 -> 3 tracks; the FLS and flank rows as before ("Gallery regenerated with the 2 s
-hyperbolic baseline" above). Against the D-178 gallery, D-253's (worst first): `fls_170k_traffic` one mover not on
-a moving object (`sonar-4pon`), `popoto_env_gravel_30m` 3 -> 2 tracks; the rest in "Gallery regenerated with the
-per-frequency reverberation Doppler" above.
+(`docs/figures/gallery.json`, the full-size CUDA run on an NVIDIA L4 on `claude/post-d267-audit-fixes`,
+job `6b0c0bef54072e8b71703d2d`, committed in `bd3fa6f0`, D-273, with the 2 s hyperbolic long-range baseline and D-272's
+`exp(+i omega t)` reflection phase; range from the leading edge in the flank and Popoto scenes, D-178). Against D-262's
+gallery (`4720050`, `legacy_d36`): `fls_120k_transit` 8 -> 5 tracks (`static` 6 -> 4, `uncertain` 1 -> 0),
+`popoto_far_mover` 3 -> 2 (`multipath` 2 -> 1), `popoto_12km` 12 -> 11 (`uncertain` 1 -> 0),
+`popoto_env_winter_sand_200m` 6 -> 3 (`multipath` 4 -> 2, `uncertain` 1 -> 0), `popoto_env_gravel_30m` 3 -> 1
+(`multipath` 2 -> 0); all other rows identical ("Gallery regenerated with the `exp(+i omega t)` reflection phase"
+above). Earlier: D-262 vs D-253 moved `popoto_env_deep_silt_1000m` 3 -> 2 tracks, `popoto_env_winter_sand_200m` +1
+uncertain, `popoto_12km` 1 multipath -> uncertain, `popoto_env_gravel_30m` 2 -> 3; D-253 vs D-178 added 1 false mover on
+`fls_170k_traffic` (`sonar-4pon`, explained in D-259) and moved `popoto_env_gravel_30m` 3 -> 2.
 
 | Scene | Confirmed tracks | Mover | Static | Line | Multipath | Uncertain | Movers not on a moving object |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `fls_120k_transit` | 8 | 1 | 6 | 0 | — | 1 | 0 |
+| `fls_120k_transit` | 5 | 1 | 4 | 0 | — | 0 | 0 |
 | `fls_170k_transit` | 4 | 1 | 2 | 0 | — | 1 | 0 |
 | `fls_330k_transit` | 4 | 1 | 2 | 0 | — | 1 | 0 |
 | `fls_120k_cluttered_seabed` | 66 | 1 | 53 | 2 | — | 10 | 0 |
 | `fls_120k_rough_surface` | 56 | 8 | 1 | 5 | — | 42 | 6 |
 | `fls_170k_traffic` | 13 | 4 | 5 | 1 | — | 3 | 1 |
 | `flank_patrol` | 5 | 1 | 3 | — | 0 | 1 | 0 |
-| `popoto_far_mover` | 3 | 1 | 0 | — | 2 | 0 | 0 |
-| `popoto_12km` | 12 | 1 | 0 | — | 10 | 1 | 0 |
-| `popoto_env_winter_sand_200m` | 6 | 1 | 0 | — | 4 | 1 | 0 |
-| `popoto_env_gravel_30m` | 3 | 1 | 0 | — | 2 | 0 | 0 |
+| `popoto_far_mover` | 2 | 1 | 0 | — | 1 | 0 | 0 |
+| `popoto_12km` | 11 | 1 | 0 | — | 10 | 0 | 0 |
+| `popoto_env_winter_sand_200m` | 3 | 1 | 0 | — | 2 | 0 | 0 |
+| `popoto_env_gravel_30m` | 1 | 1 | 0 | — | 0 | 0 | 0 |
 | `popoto_env_deep_silt_1000m` | 2 | 1 | 0 | — | 1 | 0 | 1 (the ship is not tracked at its true position) |
 
-In the gallery of D-262 the `popoto_12km` ship is a mover at 6.13 ± 0.24 m/s, 1.1 m from its hull (7.2 m from its
-centre; in D-253's 5.67 ± 0.50 m/s, 2.1 m and 10.9 m); `flank_patrol`'s submarine a mover at 3.03 ± 0.03 m/s, 1.0 m from its outline, the wreck
-static. Regenerated with D-178 (L4, job 6b054768c97b8ed4fcd78015): the counts and every Popoto and flank
+In the gallery of D-273 (`exp_plus_iwt`) the `popoto_12km` ship is a mover at 6.30 ± 0.21 m/s, 0.3 m from its hull
+(2.6 m from its centre; in D-262's `legacy_d36` 6.13 ± 0.24 m/s, 1.1 m and 7.2 m; in D-253's 1 s sweep 5.67 ± 0.50 m/s,
+2.1 m and 10.9 m); `flank_patrol`'s submarine a mover at 3.11 ± 0.05 m/s, 0.9 m from its outline, the wreck static
+(14.1 m from truth; 3.4 m in D-262). Regenerated with D-178 (L4, job 6b054768c97b8ed4fcd78015): the counts and every Popoto and flank
 position equal the gallery seed of D-178's ten-seed run; against the D-174 gallery only
 `popoto_far_mover` changed (4 -> 3 tracks, one multipath fewer) and `flank_patrol` is new. The
 `popoto_12km` ship is a mover at 5.66 ± 0.50 m/s, 2.1 m from its hull (9.8 m from its centre);
@@ -3631,28 +3667,44 @@ JSON in the approved dataset, not committed); the CPU measurements are in `docs/
 | Audio by record | time stretch for records under 0.5 s: a 0.27 ms rail record x1833 (0.50 s), a 3 ms FLS record at 3.75-6.25 MHz x391 (1.17 s); the four `rail_*` scenes 290 WAV files, none all zero (272 silent before); nobody has listened | D-253; VISUALIZATION.md 15.1 |
 | Full GPU suite, three shards, seventh batch's tree `81364e0` | **3392 passed, 122 skipped, 4 xfailed, none failed**; the tracker-view branch alone 3357 passed | D-254 (jobs 6b0947c254072e8b71697a54, 6b0947c254072e8b71697a58, 6b0947c36c5d61fff188c461) |
 
+## Measured in D-268 to D-273 (branch `claude/post-d267-audit-fixes`; NVIDIA L4 and CPU, both chain engines; a summary, worst first)
+
+Every number here is ours, on simulated records across both C++ and Python engines on NVIDIA L4 (`l4x1`) and CPU (`224/224`
+C++ tests in `ctest -E pytest` from `222` source cases; `180` Python test files).
+
+| What | Result | Source |
+| --- | --- | --- |
+| **Sub-critical reflection and Bellhop arrival phase fixed to `exp(+i omega t)` by default (`M-1`, `propagation.reflection_phase: exp_plus_iwt \| legacy_d36`)** | against an exact convention-free 3-D lossless Pekeris normal-mode Helmholtz solver (`tools/reflection_phase_study.py`): **`0.59 dB` median error** (`1.03 dB` RMS at `1 kHz`, `1.52 dB` RMS at `5 kHz`) vs **`4.44 dB` median** (`6.35 dB` RMS at `1 kHz`, `22.73 dB` max at `5 kHz`) under pre-D-272 `legacy_d36`, and matches Bellhop's native coherent `'C'` `.shd` field (`test_propagation.py`). **Worse on regenerated L4 gallery (`6b0c0bef54072e8b71703d2d`, `625.3 s`):** `popoto_env_gravel_30m` ship `8.37 -> 15.02 m` from hull (tracks `3 -> 1`, speed `4.41 -> 4.71 m/s`), `flank_patrol` wreck `3.41 -> 14.13 m` (`static`), `popoto_far_mover` `0.91 -> 1.16 m`. **Better:** `popoto_env_winter_sand_200m` ship **`9.29 -> 4.44 m`**, speed **`6.26 ± 0.48 -> 6.03 ± 0.04 m/s`**, 32-ch peak **`31.2 -> 44.6 dB`**, tracks `6 -> 3`; `popoto_12km` **`1.14 -> 0.31 m`**, `uncertain` `1 -> 0` | D-272 (`de001e1b`), D-273 (`bd3fa6f0`); `PHYSICS_NOTES.md` Sec. 34; job `6b0c0bef54072e8b71703d2d` |
+| **Outputs regenerated under `exp_plus_iwt` (`doppler_*.json`, `popoto_12km.json`, `popoto_depth_planner`, `popoto_trade_study`, `flank_patrol` budget)** | **worse / shifted:** `large_submerged` `bank` (`cfar`) `off` `7.99/9.22/11.38 -> 7.83/8.65/11.16 dB`, `on` `8.81/10.09/11.99 -> 9.06/9.57/11.67 dB` (`crossing` `static -> mover`, all 3 `mover` with `cfar`); `doppler_baseline` `k12_scene` `24.05/25.94 -> 25.15/25.27 dB`, `k12_cwhann` bank `34.73 -> 32.37 dB`; `flank_patrol` stationary `small_vehicle` `12.06` vs `10.25 dB` 4-image budget (`+1.81 dB` from bounces `4..7`). **Better:** `large_submerged` `alternate` **recovers `closing` hull track** (`False -> True`, `kind: mover` with tone path on, fixing `sonar-2bjq`); `popoto_depth_planner` and `popoto_trade_study` `shelf_100m_sand` `xl_auv` reach **`2.56 -> 4.90 km`** (`8.80 km` with `3.38 dB` measured row gain), `large_submerged` held at **5 of 6** sites; `popoto_12km.json` `by_rows` & `classes` unchanged | D-273 (`bd3fa6f0`, `1c9399c0`, jobs `6b0c0bef6c5d61fff18f23ba`, `6b0c63cf6c5d61fff18f9556`); `DOPPLER.md` "The outputs D-272 made stale, regenerated" |
+| **Stacked-row depth and multipath timing against range (`sonar-4e2h`, `sonar-1l0m`), CPU + L4 `hfm2` sweep (`90` cases, both engines equal on all `90`)** | `0` dishonest of `16` pooled CPU cases (`5` `xfail`s removed) + L4 `hfm2` sweep (`depth_range_sweep.json`): in `100 m` sand (`own_depth` 30 m), `4 m` ship at `1.7 / 2.0 / 3.0 km` reads **`0.9 +- 39.3` / `2.6 +- 40.8` / `3.2 +- 46.5 m`** (`6/6` honest, **0 wrong calls**; was `99.8 +- 30.4 m` `"submerged"`), `60 m` at `1.7 / 2.0 km` **`65.0 +- 9.3` / `44.4 +- 18.6 m`** (`6/6` honest `"submerged"`); **residual shallow interference:** `z = 4 m` at `5 km` `77.5 +- 29.1 m` (`0/6` honest with known water, `undecided` as deployed) and `z = 30 m` at `3 km` `5/1` (`150, 300 m` in `100 m` water are synthetically below the seabed). Deep `225 m`: `29/30` cases `6/6` honest (`12 km 300 m` `5/1`, `0` wrong calls), timing holds `60, 150, 300 m` from `1.7` to `12 km` (`6/6` honest) and withholds `4 m` at `1.7` and `3 km` (`below_search_floor`) | D-268 (`c0ae437c`), D-273 (`bd3fa6f0`, job `6b0c0bef54072e8b71703d2f`); `DEPTH_RANGE.md` DR.8 |
+| **Short-range mode tracking, classification, sparse schedules & overlap movers (`M-2`, `M-3`, `M-4`, `sonar-qsna`)** | observable window `[r_min_obs, r_max_obs]` + `range_doppler_dt` pulse-transition gate: `popoto_short_range_mode` 12 km ship `"uncertain"` -> **`"mover"`**, 800 m target `"uncertain"` -> **`"static"`**, crossing target **`"mover"`**; `every: 3` (93 % of long update rate) holds and classifies 800 m target as `"static"`; 8 m/s overlap mover stays **1 `"mover"` track** across `42 m` HFM jumps; streaming emulators fail fast (`A2`) with `short_range`; `Coverage::update` refreshes per ping; `WavSource` builds `type: sampled`; `LiveChain` hashes replica contents | D-269 (`40b88ebd`); `docs/design/short_range_mode.md` section 7 |
+| **Cross-ping echoes and boundary reverberation (`short_range.cross_ping` / `pings.cross_ping`, opt-in)** | **sign slip in D-265 corrected:** at range `R`, ping `k - 1`'s scatterers sit at `r_prev(R) = R + c dt / 2 = R + 3.19 km` (not `R - 6 km`); diffuse carryover on `shelf_100m_sand` raises long-ping background by at most **`+0.077 dB`** (`+0.015 dB` long -> short, `+0.005 dB` long -> long; `< 0.001 dB` deep / SS5). Full waveform simulation (`084ff30c`) matches `RealPassband -> to_baseband` within `0.52°` phase and `< 0.05 dB`, and passes both C++ and Python `LiveChain` engines identically on a 100 m sand shelf | D-271 (`084ff30c`); `docs/design/short_range_mode.md` section 8 |
+| **2-row parity (`sonar-hygi`), multi-row `tone_lobe_notch` (`M-8b`), passband-anchored `elevation` (`dr = 0.125 c / B` + parabolic sub-grid `el.range`), and C++/CUDA/pybind/CLI hardening (`M-5..M-17`)** | `popoto_face_2row_shallow` without `elevation`: C++ and Python **agree identically**; `plan_tone` on `2x32` / `3x32` recovers `pitch = 0.15 m`; `elevation` `dr = 0.125 * c / band` anchored to integer multiples of `dr` + parabolic sub-grid range refinement + `min_quality` arrival preference keeps full-rate and decimated `popoto_static_trial_2row` equal to `0.000 m / 0.001 deg / 0.01 m`, holds `popoto_static_free` within `< 0.02 m` of true slant range, and tracks `ssp_thermocline_static_trial_3row` under `D-272`; gitless `test_tools_help.py` (`80c96bb1`) unskips `86` `--help` checks in tarball GPU jobs | D-270 (`c86c0d0e`), D-273 (`80c96bb1`, `169a7e5f`, `bd3fa6f0`, `d149701e`) |
+| **Full GPU suite, three shards (`l4x1`, `l40sx1`, `a10g-large`, `1c9399c0`)** | **3680 passed, 40 skipped, 4 xfailed, none failed** (`224/224` C++ `ctest`, `0` failed) | D-273 (jobs `6b0c8ee16c5d61fff18fec55`, `6b0c943254072e8b717120f0`, `6b0c793d54072e8b7170e2bd`) |
+
 ## Measured in D-264 to D-267 (the tenth batch; a summary, worst first; the entries and files named hold the rest)
 
 Every number here is ours, on simulated records: depth against range on the CPU (both chain engines, the 1 s linear
 sweep on the grid, 8 spot cases of the 2 s hyperbolic sweep; `tools/depth_range_sweep.py`, `docs/tasks/DEPTH_RANGE.md`,
 `docs/tasks/depth_range_sweep.json`); the GPU grid with the 2 s sweep (job 6b0aaa826c5d61fff18c3ee2) agrees by
 D-266 and its tables are not committed. "Dishonest": the truth more than 2 sigma from the stated depth. Image source,
-a flat surface reflecting -1, a +25 dB point, four pings a case.
+a flat surface reflecting -1, a +25 dB point, four pings a case. *(Note: `sonar-4e2h`, `sonar-1l0m`, `sonar-hygi` and
+`sonar-qsna` in this table were subsequently fixed in D-268 to D-273 above.)*
 
 | What | Result | Source |
 | --- | --- | --- |
-| **The deployed stacked-row depth, 100 m of water, own depth 30 m, 1 to 2 km (F1)** | **dishonest on 22 of the 28 depths given** (24 of 68 in all, 7 wrong calls): 70.4 +- 3.5 m for 60 m at 1 km; 83.9 +- 11.6 m for 30 m at 1.7 km; 7.1 +- 12.3 m for 60 m at 2 km; **a ship 4 m deep at 1.7 km 95.7 +- 27.4 m, called submerged on 4 of 4 pings** (2 s sweep 99.8 +- 30.4 m), at 8 km on 2 of 4; two seeds the same to 0.1 m; not fixed (`sonar-4e2h`); five strict expected failures | D-266; DR.1, DR.4 |
-| The same, deep water, own depth 30 m | 6 dishonest of 132, all at 1.7 km: a 30 m target 3.4 +- 10.2 m, called surface on 4 of 4 | DR.4 |
+| **The deployed stacked-row depth, 100 m of water, own depth 30 m, 1 to 2 km (F1)** | **dishonest on 22 of the 28 depths given** (24 of 68 in all, 7 wrong calls): 70.4 +- 3.5 m for 60 m at 1 km; 83.9 +- 11.6 m for 30 m at 1.7 km; 7.1 +- 12.3 m for 60 m at 2 km; **a ship 4 m deep at 1.7 km 95.7 +- 27.4 m, called submerged on 4 of 4 pings** (2 s sweep 99.8 +- 30.4 m), at 8 km on 2 of 4; two seeds the same to 0.1 m; not fixed at D-267 (`sonar-4e2h`, fixed in D-268); five strict expected failures | D-266; DR.1, DR.4 |
+| The same, deep water, own depth 30 m | 6 dishonest of 132, all at 1.7 km: a 30 m target 3.4 +- 10.2 m, called surface on 4 of 4 (fixed in D-268) | DR.4 |
 | The same, deep water, own depth 225 m | 3 dishonest of 140, all at 12 km (3 of 12 submerged pings 2.2 to 2.6 sigma off); no wrong call; 16 dishonest ghost detections (a deep target's surface pair) at 1 to 2 km | DR.4 |
 | **As deployed (gradient prior 0.05 /s)** | the depth sigma 17.0 / 48.5 / 67.0 / 150.4 / 417 / 1067 / 2401 m at 1 / 1.7 / 2 / 3 / 5 / 8 / 12 km: no target of the class told from the surface beyond 2 km; **at 12 km depth cannot tell a submerged target from a ship** | DR.2, DR.5 |
 | Where the rows tell a target from the surface, water known | own depth 225 m, deep water: 30 m to 2 km, 60 m to 5 km, 150 m to 8 km, 300 m to 12 km; own depth 30 m: 30 m only at 1 km; 100 m of water: nowhere honestly | DR.5 |
-| The opt-in multipath timing stage (no shipped build) | from 225 m, deep water: every depth 1.7 to 12 km, sigma 0.2 to 1.2 m; dishonest 16 of 28, 22 of 84, 23 of 108 (100 m; deep at 30 m; deep at 225 m); a ship 8.0 +- 0.3 m at 3 km (called submerged), 67.0 +- 1.5 m at 2 km in 100 m of water (called submerged); 304.5 +- 0.7 m for 300 m at 1 km (`sonar-1l0m`) | D-266 F2, F3; DR.4 |
+| The opt-in multipath timing stage (no shipped build) | from 225 m, deep water: every depth 1.7 to 12 km, sigma 0.2 to 1.2 m; dishonest 16 of 28, 22 of 84, 23 of 108 (100 m; deep at 30 m; deep at 225 m); a ship 8.0 +- 0.3 m at 3 km (called submerged), 67.0 +- 1.5 m at 2 km in 100 m of water (called submerged); 304.5 +- 0.7 m for 300 m at 1 km (`sonar-1l0m`, fixed in D-268) | D-266 F2, F3; DR.4 |
 | The 1.7 km rehearsal failure (D-262) | F1 on one ping (35.4 +- 11.7 m for 60 m), no depth on another; the direct echo leads the surface and bottom pairs by 2.8 and 4.4 range cells (4.8 and 7.4 at 1 km) | D-266; DR.3 |
 | **The leading-edge range's offset (corrected cause)** | set by the echo's SNR, not by the pulse length: about (c / 2 pi B) sqrt(S / F) before the peak; at equal SNR pulses of 0.1 to 4 s read alike, -1.4 to -1.9 m at 37 dB; the simulator's replica peaks within 6 mm of 2R/c | D-264 |
 | `cfar.range_edge_correction: pulse` (opt-in) | **worse:** two tracks 0.006 m and 0.019 m further from the truth (`popoto_12km_two_ships` ship_b, `flank_patrol` wreck); point echoes within 2 mm on average (36 cases, 4 seeds); the face builds' "free" range self-check -3.06 m (1x32) and -3.31 m (2x32), failing, -> within 0.06 m, passing; long-range ranges move 0.5 to 0.8 m on some pings; an FLS scene at most 0.09 m; default `off`: 12 of 12 report hashes equal the base | D-264 |
-| The short-range mode (opt-in; 0.25 s after each 2 s ping) | **worse:** the long mode's update rate 82 % (a cycle of 23.2 s for 18.93 s); the 0.25 s pulse 9.0 dB less energy; the short ping's echoes in the next long window not simulated; a 4 m/s mover's range about 21 m apart between the two kinds. On `popoto_short_range_mode`: without it nothing inside 1500 m; with it the object at 800 m on 5 of 5 short pings and tracked, a mover opening through 1.5 km one track, the 12 km ship as the baseline alone; `popoto_elevation_short_range`: 10, 60 and 160 m at 1 km within 2 m | D-265; `docs/design/short_range_mode.md` |
-| The engines on `popoto_face_2row_shallow` without `elevation` | **disagree: C++ 2 detections, Python 1** (also on the base; not fixed, `sonar-hygi`) | D-264 |
-| Full GPU suite, three shards, tenth batch's tree `904c744` | **3567 passed, 126 skipped, 9 xfailed, none failed** (the five more expected failures D-266's) | D-267 (jobs 6b0aaa8054072e8b716d27fd, 6b0aaa8054072e8b716d27ff, 6b0aaa816c5d61fff18c3ede) |
+| The short-range mode (opt-in; 0.25 s after each 2 s ping) | **worse:** the long mode's update rate 82 % (a cycle of 23.2 s for 18.93 s); the 0.25 s pulse 9.0 dB less energy; the short ping's echoes in the next long window not simulated at D-265 (simulated opt-in since D-271); a 4 m/s mover's range about 21 m apart between the two kinds. On `popoto_short_range_mode`: without it nothing inside 1500 m; with it the object at 800 m on 5 of 5 short pings and tracked, a mover opening through 1.5 km one track, the 12 km ship as the baseline alone; `popoto_elevation_short_range`: 10, 60 and 160 m at 1 km within 2 m | D-265; `docs/design/short_range_mode.md` |
+| The engines on `popoto_face_2row_shallow` without `elevation` | **disagree at D-264: C++ 2 detections, Python 1** (fixed in D-270, `sonar-hygi`) | D-264 |
+| Full GPU suite, three shards, tenth batch's tree `904c744` | **3567 passed, 126 skipped, 9 xfailed, none failed** (the five more expected failures D-266's, removed in D-268) | D-267 (jobs 6b0aaa8054072e8b716d27fd, 6b0aaa8054072e8b716d27ff, 6b0aaa816c5d61fff18c3ede) |
 
 ## Measured in D-262 and D-263 (the ninth batch; a summary, worst first; the entries and files named hold the rest)
 
@@ -3695,22 +3747,24 @@ The deep site's measurement is in the section after "Not yet measured".
 Speed on the DGX Spark and Jetson; multi-GPU scaling on a dataset large enough to show it.
 The full CPU suite at the present tree: the last whole CPU run on record is on the tree of
 D-157 (commit `605a4e1`, 2026-11-22; 157 of 157 ctest entries, `STATUS.md`); it has not been
-rerun since, and each later package (D-158 to D-267) ran its affected test files.
-The full GPU suite last ran on the tenth batch's tree (`904c744`, D-267) as three shards: 3567
-passed, 126 skipped, 9 xfailed, none failed, on an NVIDIA L4 (Hugging Face jobs 6b0aaa8054072e8b716d27fd,
-6b0aaa8054072e8b716d27ff, 6b0aaa816c5d61fff18c3ede); before it 3507 passed, 124 skipped, 4 xfailed on the
-ninth batch's tree (D-263). Also not measured: depth against range with the 2 s sweep on the whole grid on a CPU,
-the `eigenray` tier, a rough surface, an extended target, a profile or sea states (D-266; the GPU grid's tables not
-committed, `sonar-1l0m`); the short-range mode on a reverberating site, with its inter-ping echoes, or on a device
-(`sonar-qsna`); the range correction on all scenes with several seeds on a device (`sonar-82nx`); the deep site on
-more than one seed (the resolved hulls' margins with it 0.2 to 1.3 dB), why the oblique hull is detected and not
-tracked there and why the closing hull is untracked at the last alternating ping (`sonar-2bjq`), the tone path's
-false-alarm rate on a train scene over more than 4 target-free pings (D-252 counts 4), the reverberation's
-per-frequency law's cost on the device, `update_and_gate` and false movers from the range rate on a scene (D-258),
-D-216 on `fls_120k_transit` and `popoto_env_winter_sand_200m` (D-259), the projector's response across 4-6 kHz for a
-hyperbolic sweep, anyone listening to the visualization's sound, several seeds of the 12 km scenes, the bank with the
-elevation rows on the device; Sensor Bridge's socket receiver on a host set up as its guide asks, and its RoCE receiver
-(D-189, `sonar-02c`); per-board frames through Sensor Bridge at a Popoto build's rate (D-200); the link
+rerun in one process since, and each later package (D-158 to D-273, plus `224/224` C++ `ctest -E pytest` on `claude/post-d267-audit-fixes`) ran its affected test files on CPU and the full suite on CUDA.
+The full GPU suite ran on `1c9399c0` (`claude/post-d267-audit-fixes`, D-273) as three shards on `l4x1`, `l40sx1` and `a10g-large` (Hugging Face
+jobs `6b0c8ee16c5d61fff18fec55`, `6b0c943254072e8b717120f0`, `6b0c793d54072e8b7170e2bd`): 3680 passed, 40 skipped, 4 xfailed, none failed; before
+D-273, 3567 passed, 126 skipped, 9 xfailed on the tenth batch's tree (`904c744`, D-267) and 3507 passed, 124 skipped,
+4 xfailed on the ninth batch's tree (D-263). Also not measured: depth against range on the `eigenray` tier, a rough
+surface, an extended target, a profile or sea states (D-266, D-268; the flat `image_source` 90-case L4 `hfm2` sweep is
+measured and committed in `docs/tasks/depth_range_sweep.json`, D-273 job `6b0c0bef54072e8b71703d2f`); the short-range
+mode with `platform.motion`, or its Bellhop-profile `carryover` sites (`sonar-qsna`; `100 m` sand `image_source` +
+`lambert` carryover is measured in D-271, and `test_short_range_mode.py` runs in the L4 CUDA suite); the range
+correction on all scenes with several seeds on a device (`sonar-82nx`); a 10-seed `classify_rules_eval` gallery
+comparison under `exp_plus_iwt`; the deep site on more than one seed (the resolved hulls' margins with it 0.2 to
+1.3 dB), why the oblique hull is detected and not tracked there (the closing hull on alternating shelf pings is tracked
+again under D-272, D-273), the tone path's false-alarm rate on a train scene over more than 4 target-free pings (D-252
+counts 4), the reverberation's per-frequency law's cost on the device, `update_and_gate` and false movers from the range
+rate on a scene (D-258), D-216 on `fls_120k_transit` and `popoto_env_winter_sand_200m` (D-259), the projector's response
+across 4-6 kHz for a hyperbolic sweep, anyone listening to the visualization's sound, several seeds of the 12 km scenes,
+the bank with the elevation rows on the device; Sensor Bridge's socket receiver on a host set up as its guide asks, and
+its RoCE receiver (D-189, `sonar-02c`); per-board frames through Sensor Bridge at a Popoto build's rate (D-200); the link
 budget and coverage against measured reverberation (every site value is illustrative). Anything on real
 hardware or in real water: every number in this file is from simulation, from analysis,
 or from other people's published channel soundings.

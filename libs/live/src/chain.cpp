@@ -31,26 +31,6 @@ std::vector<double> grid(double first_deg, double last_deg, double step_deg) {
   return g;
 }
 
-struct Frame {
-  Vec3d origin, forward, across;
-  std::vector<Vec3d> positions;
-};
-
-Frame array_frame(const PingRecord& rec) {
-  Frame f;
-  const auto n = rec.geometry.rx.size();
-  f.origin = Vec3d{0.0, 0.0, 0.0};
-  for (const Element& e : rec.geometry.rx) {
-    f.positions.push_back(world_position(rec.geometry.rx_pose, e.lever_arm));
-    f.origin = f.origin + f.positions.back() / static_cast<double>(n);
-  }
-  f.forward = world_direction(rec.geometry.rx_pose, rec.geometry.rx[0].boresight);
-  Vec3d a = f.positions[n - 1] - f.positions[0];
-  a = a - f.forward * dot(a, f.forward);
-  f.across = normalized(a);
-  return f;
-}
-
 void num(std::ostringstream& s, double v) {
   if (std::isfinite(v)) s << v; else s << "null";
 }
@@ -207,25 +187,9 @@ std::vector<std::complex<float>> beam_samples(const PingRecord& record, const st
 }
 
 MapGeometry map_geometry(const PingRecord& record, const std::vector<double>& bearings, bool hann) {
-  const Frame f = array_frame(record);
-  const auto n = f.positions.size();
+  const ArrayAxes f = array_axes(record);
   MapGeometry g;
-  g.weights.assign(n, 1.0F);
-  if (hann) {
-    // The window is laid across the aperture and reaches zero half a pitch beyond its ends.
-    std::vector<double> u(n);
-    double lo = 1e300, hi = -1e300;
-    for (std::size_t i = 0; i < n; ++i) {
-      u[i] = dot(f.positions[i] - f.origin, normalized(f.positions[n - 1] - f.positions[0]));
-      lo = std::min(lo, u[i]);
-      hi = std::max(hi, u[i]);
-    }
-    const double span = hi - lo, pitch = span / static_cast<double>(std::max<std::size_t>(n - 1, 1));
-    for (std::size_t i = 0; i < n; ++i) {
-      const double c = std::cos(3.14159265358979323846 * u[i] / (span + pitch));
-      g.weights[i] = static_cast<float>(c * c);
-    }
-  }
+  g.weights = aperture_weights(record, hann ? "hann" : "rect");
   g.origin = f.origin;
   for (double b : bearings) g.dirs.push_back(f.forward * std::cos(b) + f.across * std::sin(b));
   return g;
@@ -425,6 +389,14 @@ Report LiveChain::process(PingRecord& record) {
     defaults_ = resolve(opt_, record);
     tracker_ = Tracker(opt_.tracker);
     resolved_ = true;
+  }
+  if (opt_.look_boresight && record.geometry.rx.size() >= 2) {
+    const auto pre_rows = find_rows(record, opt_.elevation.row_tolerance_m, opt_.elevation.min_row_elements);
+    const std::size_t i0 = pre_rows.size() >= 2 ? pre_rows[0].front() : 0;
+    const std::size_t i1 = pre_rows.size() >= 2 ? pre_rows[0].back() : (record.geometry.rx.size() - 1);
+    const Vec3d p0 = world_position(record.geometry.rx_pose, record.geometry.rx[i0].lever_arm);
+    const Vec3d p1 = world_position(record.geometry.rx_pose, record.geometry.rx[i1].lever_arm);
+    (void)look_starboard(record, p1 - p0, opt_.starboard, true);
   }
   // The sweep's Doppler bank (doppler.hpp; D4), opt-in: its plan from this record, the baseband with the room its
   // hypotheses need, and the baseband record kept before compression for the other hypotheses.
@@ -656,7 +628,21 @@ Report LiveChain::process(PingRecord& record) {
     // statistics; sidelobes of a stronger cell dropped; touching cells one detection (detector.hpp).
     const auto n_rows = static_cast<std::int64_t>(stacked ? rows.size() : 1);
     const Waveform& pw = record.transmit.waveform;
-    const std::array<double, 5> pulse{static_cast<double>(static_cast<int>(pw.type)), pw.f_start, pw.f_stop, pw.duration, pw.window_alpha};
+    double rep_tag = 0.0;
+    if (pw.type == WaveformType::Arbitrary && !pw.replica.empty()) {
+      std::uint64_t h64 = 14695981039346656037ULL;
+      const auto mix = [&](const void* ptr, std::size_t bytes) {
+        const auto* b = static_cast<const unsigned char*>(ptr);
+        for (std::size_t q = 0; q < bytes; ++q) {
+          h64 ^= static_cast<std::uint64_t>(b[q]);
+          h64 *= 1099511628211ULL;
+        }
+      };
+      mix(&pw.replica_sample_rate, sizeof(pw.replica_sample_rate));
+      mix(pw.replica.data(), pw.replica.size() * sizeof(float));
+      rep_tag = static_cast<double>(h64 & ((1ULL << 53) - 1ULL));
+    }
+    const std::array<double, 6> pulse{static_cast<double>(static_cast<int>(pw.type)), pw.f_start, pw.f_stop, pw.duration, pw.window_alpha, rep_tag};
     if (!planned_ || plan_cells_ != n_cells || plan_train_ != co.train || plan_rows_ != n_rows || plan_offset_db_ != doppler_.threshold_db ||
         plan_divisor_ != doppler_.budget_divisor || plan_pulse_ != pulse) {
       DetectorOptions detector = opt_.detector;
@@ -802,8 +788,8 @@ Report LiveChain::process(PingRecord& record) {
   }
 
   // World position of each detection, from the array's own position and heading in the record.
-  Frame f = array_frame(record);
-  Vec3d span = f.positions.back() - f.positions.front();
+  ArrayAxes f = array_axes(record);
+  Vec3d span = f.across;
   // The side the bearings are on: `look` as given, or (look: boresight) the side the elements face on this ping.
   const bool starboard = look_starboard(record, span, opt_.starboard, opt_.look_boresight);
   ElevationOptions eo = opt_.elevation;
@@ -982,6 +968,10 @@ Report LiveChain::process(PingRecord& record) {
                                                      static_cast<int>(eo.multipath_sigma_bounces), eo.multipath_sigma_max_depth);
     const std::string members = multipath_limit_members(lim);
     extra = extra.empty() ? members : extra + ", " + members;
+    if (!lim.explained && lim.deepest > 0.0) {
+      const double d_rel = std::clamp(depth_m - eo.surface_z, 0.0, lim.deepest);
+      return std::hypot(0.5 * lim.deepest - d_rel, lim.deepest / std::sqrt(12.0));
+    }
     return lim.extra;
   };
   std::vector<Detection> local;
@@ -1023,6 +1013,21 @@ Report LiveChain::process(PingRecord& record) {
     Detection m{0.0, 0.0, h.snr_db, h.cells};
     m.time = t + h_range / c_range;
     m.range_sigma = h.range_sigma;                         // a tone's coarse range (D3); NaN: the tracker's
+    if (opt_.range_doppler == RangeDoppler::Off && !bank_on && h.doppler_path != 1) {
+      const Waveform& pw = record.transmit.waveform;
+      const double sweep = pw.f_stop - pw.f_start;
+      if (pw.type == WaveformType::Lfm && sweep != 0.0) {
+        m.rd_coupling = 0.5 * (pw.f_start + pw.f_stop) * pw.duration / sweep;
+      } else if (pw.type == WaveformType::Arbitrary && sweep != 0.0) {
+        m.rd_coupling = pw.f_stop * pw.duration / sweep;
+      }
+      if (std::isfinite(m.rd_coupling)) {
+        m.platform_x = f.origin.y - origin_.y;
+        m.platform_y = f.origin.x - origin_.x;
+        m.platform_vx = v_own.y;
+        m.platform_vy = v_own.x;
+      }
+    }
     if (opt_.tracker.range_rate != RangeRate::Off) {
       // D5 (opt-in): the rate, its sigma when trusted (live.py range_rate_sigma: the tone path's unless "any"; one step and
       // the navigation's error in quadrature), and the platform in the tracker's frame (east, north from the first ping's
@@ -1109,9 +1114,27 @@ Report LiveChain::process(PingRecord& record) {
     local.push_back(m);
     rep.detections.push_back(d);
   }
+  ObservableWindow obs_win{};
+  if (!tone_only && !last_ranges.empty()) {
+    double win_lo = last_ranges.front(), win_hi = last_ranges.back();
+    if (burst_lo >= 0.0) {
+      win_lo = std::max(win_lo, burst_lo);
+      win_hi = std::min(win_hi, burst_hi);
+    }
+    if (!have_window_shape_) {
+      first_win_lo_ = win_lo;
+      first_win_hi_ = win_hi;
+      have_window_shape_ = true;
+    } else if (std::abs(win_lo - first_win_lo_) > 1e-3 || std::abs(win_hi - first_win_hi_) > 1e-3) {
+      mixed_window_ = true;
+    }
+    if (mixed_window_) {
+      obs_win = {true, win_lo, win_hi, f.origin.y - origin_.y, f.origin.x - origin_.x, 2.0 * opt_.tracker.range_sigma};
+    }
+  }
   tracker_.set_tap(tap_tracker_);   // opt-in, read only
   tracker_tapped_ = resolved_;
-  const auto confirmed = resolved_ ? tracker_.update(t, local) : std::vector<const Track*>{};   // D3: see tone_only_ping
+  const auto confirmed = resolved_ ? tracker_.update(t, local, obs_win) : std::vector<const Track*>{};   // D3: see tone_only_ping
   ClassifyOptions co2 = opt_.classify;
   co2.origin_x = f.origin.y - origin_.y;
   co2.origin_y = f.origin.x - origin_.x;
@@ -1394,6 +1417,7 @@ std::vector<PassiveFrame> passive_bearings(const PingRecord& record, const Passi
   std::vector<std::vector<std::int64_t>> rows = find_rows(record, row_tolerance(record, o.elevation.row_tolerance_m), o.elevation.min_row_elements);
   if (rows.size() < 2) rows.clear();
   if (rows.empty()) {
+    if (o.look_boresight) (void)look_starboard(record, array_axes(record).across, o.starboard, true);
     const std::vector<double> u = element_offsets(record);
     const std::vector<DoaFrame> frames = passive_frames(record, o.n_fft, o.hop, o.n_average, f_low, f_high);
     std::vector<PassiveFrame> out(frames.size());
@@ -1434,8 +1458,8 @@ std::vector<PassiveFrame> passive_bearings(const PingRecord& record, const Passi
   }
   const auto n_lines = static_cast<std::int64_t>(subs.size());
   subs.clear();
-  const Frame af = array_frame(record);
-  const bool starboard = look_starboard(record, af.positions.back() - af.positions.front(), o.starboard, o.look_boresight);
+  const ArrayAxes af = array_axes(record);
+  const bool starboard = look_starboard(record, af.across, o.starboard, o.look_boresight);
   const ElevationFrame ef = elevation_frame(record, rows, starboard);
   const std::int64_t span = o.n_fft + (o.n_average - 1) * o.hop;
   std::vector<PassiveFrame> out(frames.size());

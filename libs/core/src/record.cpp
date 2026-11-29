@@ -3,13 +3,13 @@
 namespace sonar {
 
 Vec3d world_position(const Pose& pose, const Vec3d& lever_arm, double t) {
-  const Vec3d rpy = pose.rpy + pose.rates * t;
+  const Vec3d rpy = (t == 0.0) ? pose.rpy : (pose.rpy + pose.rates * t);
   const Mat3d r = rotation_ned(rpy.x, rpy.y, rpy.z);
-  return pose.position + pose.velocity * t + r * lever_arm;
+  return ((t == 0.0) ? pose.position : (pose.position + pose.velocity * t)) + r * lever_arm;
 }
 
 Vec3d world_direction(const Pose& pose, const Vec3d& body_dir, double t) {
-  const Vec3d rpy = pose.rpy + pose.rates * t;
+  const Vec3d rpy = (t == 0.0) ? pose.rpy : (pose.rpy + pose.rates * t);
   return rotation_ned(rpy.x, rpy.y, rpy.z) * body_dir;
 }
 

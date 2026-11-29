@@ -176,7 +176,10 @@ def level_db(provider, source, boundaries, delays, bandwidth: float, psi: float,
     triangle (`triangle2_average`) in place of the sinc of the band."""
     from .sim.reverb import reverberation_power
     d = np.atleast_1d(np.asarray(delays, dtype=float))
-    tail = 8.0 / bandwidth if tail is None else float(tail)
+    if tail is None:
+        tail = 2.0 * float(cw_length) if (cw_length and bandwidth <= 0.0) else 8.0 / bandwidth
+    else:
+        tail = float(tail)
     t_max = float(np.nanmax(d)) + tail
     times = np.arange(0.5 * step, t_max + step, step)
     power = np.zeros(len(times))

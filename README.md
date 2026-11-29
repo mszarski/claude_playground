@@ -13,20 +13,33 @@ of every other document).
 described in it is built, and nothing has run on a vehicle, on the Popoto boards, on a DGX
 Spark, a Jetson or Sensor Bridge hardware. Milestones 1 to 10 of 13 are done on the CPU, 12
 (propagation and reverberation) as far as open literature allows (audited 2026-11-25), and
-the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, since the tenth merge (D-264 to
-D-267): the deployed stacked-row depth estimate states wrong depths confidently in shallow water** (D-266 F1,
-`docs/tasks/DEPTH_RANGE.md`; simulation): a ship 4 m deep at 1.7 km in 100 m of water reads 95.7 +- 27.4 m and is
-called submerged on 4 of 4 pings; the depth is dishonest (the truth more than 2 sigma off) on 22 of 28 depths at
-1 to 2 km there. Not fixed (issue `sonar-4e2h`): the fix moves a default and waits on the owner; five strict
-expected-failure tests hold it. **And as deployed, depth cannot tell a submerged target from a ship at 12 km**: the
-sound-speed gradient prior adds 2400 m of sigma there (48 m at 1.7 km), and the rows' 1.5 m aperture separates the
-direct and surface paths only for a target deeper than a tenth of the range. The rows' depth was shown to work at
-about 1 km with the short pulse in the geometry of the elevation scenes, and, with the water known, from a deep own
-depth (225 m) out to 2 km for a 30 m target and 12 km for 300 m; a case for the three-row face from depth at 12 km
-is not shown. Also merged, opt-in: a pulse-referenced leading-edge range (D-264: the offset depends on the echo's
-SNR, not the pulse length; the face builds' range self-check passes with it and still fails by default) and a
-short-range mode (D-265: a 0.25 s ping after each 2 s ping, seeing inside 1.5 km, at 18 % of the long update rate;
-the short ping's echoes in the next long window are not simulated). **Since D-262 (merged
+the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, on branch `claude/post-d267-audit-fixes`
+(D-268 to D-273 at `1c9399c0`, CUDA verified across 3 shards on `l4x1`/`l40sx1`/`a10g-large`: `3680 passed, 40 skipped, 4 xfailed, none failed`; `claude/gpu-sonar-suite-u289p5` stays
+at `d120c44d` / D-267): as deployed, depth still cannot tell a submerged target from a ship at 12 km**: the sound-speed
+gradient prior adds 2400 m of sigma there (48 m at 1.7 km), and the rows' 1.5 m aperture separates the direct and
+surface paths only for a target deeper than a tenth of the range; and on the D-273 regenerated gallery (job
+`6b0c0bef54072e8b71703d2d`, `625 s`, under `exp(+i omega t)` reflection phase, D-272), `popoto_env_gravel_30m`
+moves from `8.4` to `15.0 m` off its ship outline (tracks `3 -> 1`, speed `4.41 -> 4.71 m/s`) and `flank_patrol`'s wreck from `3.4` to
+`14.1 m` (`popoto_env_winter_sand_200m` improves `9.3 -> 4.4 m`, `+13.4 dB`, and `popoto_12km` ship `1.14 -> 0.31 m`, `mover`). D-266's shallow-water dishonesty F1 (`sonar-4e2h`, where a 4 m
+ship at 1.7 km in 100 m of water read `95.7 +- 27.4 m` and was called `"submerged"` on 4 of 4 pings because `elevation`
+capped `lead` at 24 m behind 108 to 118 m multipath clusters) and the timing stage's F2/F3 bugs (`sonar-1l0m`) are fixed
+in D-268 and D-273 (`c0ae437c`, `bd3fa6f0`; L4 2 s HFM 90-case sweep job `6b0c0bef54072e8b71703d2f`: the 4 m ship at 1.7
+km now reads `2.1 +- 39.5 m`, honest with 0 wrong calls across all 24 `shelf100_own30` cases, `multipath_depth` with
+known water is `0/12` dishonest on `shelf100_own30` at 1.7-3 km, `Engines equal: yes` on all 90 cases, and all 5
+`test_depth_range_sweep.py` xfails are removed). Also fixed in D-269 (`40b88ebd`), D-270 (`c86c0d0e`), D-271
+(`084ff30c`), D-272 (`de001e1b`) and D-273 (`bd3fa6f0`..`1c9399c0`): `short_range` mode (`D-265`) classifies the 12 km ship
+`"mover"` and 800 m object `"static"`, keeps near tracks at `every: 3` (93 % of long update rate), holds `8 m/s` radial
+movers across 42 m pulse-transition steps in `[1.5, 3.0] km`, refreshes `Coverage` per pulse/window, guards UDP/HSB
+emulators under policy A2, and simulates cross-ping echoes and boundary reverberation from beyond 3 km
+(`short_range.cross_ping` / `pings.cross_ping`, `r_prev = R + 3.19 km`, raising `shelf_100m_sand`'s long-ping background
+by at most `+0.077 dB`); 2-row `sonar-hygi` parity, multi-row `tone_lobe_notch`, `classify` `rate_mover` order (`M-9`),
+`look: boresight` 3-D projection (`M-14.1`), `SonarEquation` coherent grazing angles (`M-18`), and C++/CUDA/pybind safety
+hazards are fixed; and `M-1` sub-critical reflection and Bellhop arrival phase are fixed to `exp(+i omega t)` by default
+(`propagation.reflection_phase: exp_plus_iwt | legacy_d36`, `0.59 dB` vs `4.44 dB` median against exact 3-D Pekeris
+normal modes, with gallery, depth-range, Doppler and design outputs regenerated on L4; closing hull recovered on
+`alternate`, `trk False -> True`). Also merged since D-264, opt-in: a
+pulse-referenced leading-edge range (`cfar.range_edge_correction: pulse`: the face builds' range self-check passes with
+it and still fails by default). **Since D-262 (merged
 with the ninth batch, D-263) the 12 km long-range baseline is a 2 s hyperbolic sweep at 197 dB with the plain
 filter** (the owner's decision, D-256). Worst first, what it cost: nothing is seen inside 1.5 km (0.75 km
 before); the three elevation scenes keep the 1 s linear sweep (targets at about 1 km); two of the face builds'
@@ -269,9 +282,10 @@ measured channels), `tools/basin_reverberation_fit.py`, `tools/fit_noise.py`,
 The host backend uses every core (OpenMP). Per-scenario times on four cores are in
 `docs/SCENARIOS.md`; all 26 gallery scenarios take about an hour in total, the 120 kHz transit 77 s and the
 flank patrol eleven minutes (72 before the kernel rework). Those times were measured
-before the latest changes of levels, noise and defaults. The gallery's numbers are from a
-later full-size run with the CUDA backend on an NVIDIA L4 at the seventh batch's tree (`81364e0`, Hugging
-Face job 6b0947c46c5d61fff188c465, D-253), whose 26 scenarios took 498 s (`gallery.json`).
+before the latest changes of levels, noise and defaults. The gallery's numbers are from the
+full-size CUDA run on an NVIDIA L4 on `claude/post-d267-audit-fixes` (`169a7e5f`, committed in `bd3fa6f0`,
+Hugging Face job `6b0c0bef54072e8b71703d2d`, D-273, with the 2 s hyperbolic baseline and `exp(+i omega t)`
+reflection phase), whose 26 scenarios took 625 s (`gallery.json`).
 
 Without Bellhop the scenarios at the `eigenray` tier (most of `flank_*`, `popoto_*`,
 `fjord_*`, `ssp_*`) and their tests are skipped; everything else runs.

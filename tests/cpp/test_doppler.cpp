@@ -724,6 +724,25 @@ TEST(DopplerToneLobes, TheMaskNotchesEachLobesRidgeAndNothingWhenTheLinesPitchIs
   const TonePlan u = plan_tone(odd, tone_bearings(), tone_options());
   EXPECT_EQ(u.pitch, 0.0);
   EXPECT_TRUE(u.lobes.empty());
+  // Stacked two-row array (2 x 16, rows separated vertically by 0.35 m): principal axis stays horizontal,
+  // so uniform_pitch still finds 2 * kPitch = 0.15 m and notches the same grating lobes as one row.
+  PingRecord two_row = wide;
+  const std::size_t n_one = wide.geometry.rx.size();
+  for (std::size_t e = 0; e < n_one; ++e) {
+    Element upper = wide.geometry.rx[e];
+    upper.lever_arm.z -= 0.175;
+    two_row.geometry.rx[e].lever_arm.z += 0.175;
+    two_row.geometry.rx.push_back(upper);
+  }
+  two_row.samples.resize(static_cast<std::int64_t>(two_row.geometry.rx.size()), wide.samples.n_samples, wide.samples.kind);
+  const TonePlan q2 = plan_tone(two_row, tone_bearings(), tone_options());
+  EXPECT_NEAR(q2.pitch, 2.0 * kPitch, 1e-12);
+  std::size_t q_grating = 0, q2_grating = 0;
+  for (const ToneLobe& g : q.lobes) q_grating += !g.endfire ? 1U : 0U;
+  for (const ToneLobe& g : q2.lobes) q2_grating += !g.endfire ? 1U : 0U;
+  EXPECT_GT(q_grating, 0U);
+  EXPECT_EQ(q2_grating, q_grating);
+  EXPECT_GE(q2.lobe_beams, q.lobe_beams);
 }
 
 TEST(Options, ToneLobeNotchKeysAreReadAndEchoedOnlyWhenSet) {

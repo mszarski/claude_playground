@@ -22,6 +22,19 @@ D-240 name no matrix row and the batch did not edit this file. The `penetration:
 cap; the sea-state labels (D-235) and the rest of the batch (the rows' gain against reverberation, Doppler D3, POP-3,
 the sharding) touch no conformance item.
 
+**State 2026-11-29, on branch `claude/post-d267-audit-fixes` (D-268 to D-273, `1c9399c0`; full GPU suite as three CUDA
+shards `3680 passed, 40 skipped, 4 xfailed, none failed`; jobs `6b0c8ee16c5d61fff18fec55` `l4x1`, `6b0c943254072e8b717120f0` `l40sx1`,
+`6b0c793d54072e8b7170e2bd` `a10g-large`; gallery, depth-range, Doppler and design outputs regenerated on L4):** **D-272 (`M-1`, the
+owner: "yes implement on this branch") fixes the time-convention handoff between Jackson & Richardson (2007) Chs. 8-9
+(`exp(-i omega t)`) and APL-UW TR 0702 Sec. 4.1 (`exp(+i omega t)`)**: `rayleigh_reflection`, `elastic_reflection` and
+`fluid_transmission` now conjugate J&R eqs. (8.49)-(8.55) and (9.34)-(9.40) into `exp(+i omega t)` by default
+(`propagation.reflection_phase: exp_plus_iwt | legacy_d36`), and `bellhop.py` / `bellhop3d.py` read `.arr` bounce phases
+with `+1j` instead of D-36's `-1j` (`0.59 dB` median error against exact 3-D Pekeris normal modes vs `4.44 dB` median
+under `legacy_d36`; `docs/PHYSICS_NOTES.md` Sec. 34). Internal J&R Chs. 13-15 scattering cross-sections (`sim/bottom.py`,
+`sim/penetration.py`) take `|...| ^ 2` and stay unchanged. D-268 (`sonar-4e2h`, `sonar-1l0m`), D-269 (`short_range`),
+D-270 (`sonar-hygi`, safety hardening), D-271 (`short_range.cross_ping`) and D-273 (L4 verification and regeneration) are
+ours and change no reference formula.
+
 **State 2026-11-28, after the merge `cd620b4` of the tenth batch (D-264 to D-267; full GPU suite as three shards
 3567 passed, 126 skipped, 9 xfailed; jobs 6b0aaa8054072e8b716d27fd, 6b0aaa8054072e8b716d27ff,
 6b0aaa816c5d61fff18c3ede; the ninth batch, D-262 and D-263, had 3507 passed, 124 skipped, 4 xfailed):** D-262 to D-267

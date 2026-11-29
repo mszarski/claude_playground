@@ -335,11 +335,12 @@ variant (every board on its own clock, for rehearsals), a deployment file and si
 `tools/build_from_spec.py configs/builds/<build>.yaml --out DIR`, and `--self-test` to run its simulated trials
 through both engines. The self-tests are not part of the test suite; all six builds passed them, 42 of 42 on
 both engines, at D-142 and D-143 with the 1 s sweep (`docs/STATUS.md`, milestone 14). **With the 2 s baseline
-(D-262) two fail** (not loosened): the three-row rehearsal's depth honesty at 1.7 km (28 m, 35 m and none for 60 m
-true; the geometry the blind range forces; D-266 found it the deployed depth's dishonesty in shallow water, F1,
-`sonar-4e2h`) and the one- and two-row "free" range check, -3.06 m and -3.31 m against its 3 m limit (D-264: the
-offset depends on the echo's SNR, not on the pulse length; with the opt-in `cfar.range_edge_correction: pulse` both
-pass, within 0.06 m; by default they fail); the three-row "free" range
+(D-262) two failed at D-267** (not loosened): the three-row rehearsal's depth honesty at 1.7 km (28 m, 35 m and none for
+60 m true; the geometry the blind range forces; D-266 found it the deployed depth's dishonesty in shallow water, F1,
+`sonar-4e2h`, **fixed in D-268** `c0ae437c` on `test_depth_range_sweep.py`; the full 96-channel 102.4 kHz `rehearsal`
+self-test awaits a GPU/high-memory rerun) and the one- and two-row "free" range check, -3.06 m and -3.31 m against its
+3 m limit (D-264: the offset depends on the echo's SNR, not on the pulse length; with the opt-in
+`cfar.range_edge_correction: pulse` both pass, within 0.06 m; by default they fail); the three-row "free" range
 check compares with the truth displaced by the predicted bias. The trials' near target moved from 1000 m to
 1700 m, outside the 1.5 km blind range. `hardware_builds.json` still evaluates the face builds `at_range` 1000 m,
 inside it.
@@ -621,7 +622,7 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 
 ### 4.6 `popoto_face_3x32` (stage 6: full face, 3 x 32)
 
-**At risk:** **The deployed depth states wrong depths confidently in shallow water** (D-266 F1, `docs/tasks/DEPTH_RANGE.md`): in 100 m of water from own depth 30 m dishonest on 22 of 28 depths at 1 to 2 km; a ship 4 m deep at 1.7 km reads 95.7 +- 27.4 m and is called submerged on 4 of 4 pings; not fixed (`sonar-4e2h`, the owner's: it moves a default); its rehearsal's depth check fails at 1.7 km for that reason. **As deployed, depth cannot tell a submerged target from a ship at 12 km**: ±2400 m from the gradient prior alone (48 m at 1.7 km); roll accuracy (0.2° assumed) is 42 m of depth there; the 1.5 m aperture separates the direct and surface paths only for a target deeper than a tenth of the range. With the water known, from own depth 225 m in deep water, the rows tell 30 m from the surface to 2 km, 60 m to 5 km, 150 m to 8 km, 300 m to 12 km. Blind inside 1.5 km (the opt-in short-range mode of D-265 sees inside it at 82 % of the long update rate; the projector's and receiver's part unconfirmed). The 12-board synchronisation, the projector and the direct sound are as in section 1.
+**At risk:** **Shallow-water depth resolution and long-range gradient uncertainty** (D-266, **dishonesty fixed in D-268** `c0ae437c`, `docs/tasks/DEPTH_RANGE.md`): before D-268, in 100 m of water from own depth 30 m the deployed depth was dishonest on 22 of 28 depths at 1 to 2 km (`sonar-4e2h`; a ship 4 m deep at 1.7 km read `95.7 +- 27.4 m`, called submerged 4/4). Since D-268 it is honest (`0.62–0.77 +- 39.5 m`, 0 wrong calls; 60 m at 1 to 2 km honest `submerged`), widening `depth_unresolved_sigma_m` (`~29–39 m`) where boundary echoes overlap so 100 m water at `>= 1.7 km` still cannot cleanly separate surface and submerged targets by elevation alone. **As deployed, depth cannot tell a submerged target from a ship at 12 km**: ±2400 m from the gradient prior alone (48 m at 1.7 km); roll accuracy (0.2° assumed) is 42 m of depth there; the 1.5 m aperture separates the direct and surface paths only for a target deeper than a tenth of the range. With the water known, from own depth 225 m in deep water, the rows tell 30 m from the surface to 2 km, 60 m to 5 km, 150 m to 8 km, 300 m to 12 km. Blind inside 1.5 km (the opt-in short-range mode of D-265/D-269/D-271 sees inside it at 82 % of the long update rate at `every: 1` or 93 % at `every: 3`, with `+0.077 dB` max diffuse carryover on 100 m sand; the projector's and receiver's part unconfirmed). The 12-board synchronisation, the projector and the direct sound are as in section 1.
 
 **For:** The recommended end state: everything, at range. One elevation angle instead of a list, and 1.5 dB of detection over two rows. Depth from the rows is shown at about 1 km (the trials below) and, with the water known, from a deep own depth out to the ranges above; a case for three rows from depth at 12 km is not shown (D-266).
 
@@ -701,8 +702,8 @@ rig's first hardware-run checklist is `docs/HOLOSCAN_NOTES.md` section 11.
 holds the resolved hull at 12 km at the deep site only thinly, and is blind inside 1.5 km** (D-262; simulator and
 both chain engines on an L4, `popoto_12km_deep_sea_state_5` at sea state 3 with the apl_1994 bubble law, one seed,
 6 pings; illustrative site, assumed class values). Worse with it: nothing inside 1.5 km (c T / 2; 0.75 km at 1 s);
-depth at 12 km measured since (D-266): as deployed it cannot tell a submerged target from a ship there, and in
-shallow water at 1 to 2 km it is dishonest; two face self-checks fail (section 4); a
+depth at 12 km measured since (D-266): as deployed it cannot tell a submerged target from a ship there, while D-268
+(`c0ae437c`) repaired the shallow-water 1 to 2 km dishonesty; at D-267 two face self-checks failed (section 4); a
 mover's range reads 6 m per m/s off, with no range rate; the projector (via secondary): no sheet states the longest
 pulse at that drive, the TR-1075A has 0.1 dB to spare at 6 kHz, the T335 drops out; its 1 / f² spectrum on a
 projector whose response across 4-6 kHz is not known (`docs/STATUS.md` question 61). Measured from its own

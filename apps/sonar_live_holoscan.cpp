@@ -6,8 +6,10 @@
 //                       [--recording out.h5] [--report out.jsonl] [--report-udp HOST:PORT] [--pings N] [options]
 //
 // Operators: libs/holoscan_ops. Needs the Holoscan SDK (cmake -DSONAR_BUILD_HOLOSCAN=ON).
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -86,10 +88,31 @@ int main(int argc, char** argv) {
       else if (a == "--report") s.report = next();
       else if (a == "--report-udp") {
         const std::string hp = next();
-        s.report_host = hp.substr(0, hp.find(':'));
-        s.report_port = std::atoi(hp.substr(hp.find(':') + 1).c_str());
+        const auto colon = hp.rfind(':');
+        if (colon == std::string::npos || colon == 0 || colon + 1 >= hp.size()) {
+          throw std::invalid_argument("--report-udp expects HOST:PORT, got '" + hp + "'");
+        }
+        s.report_host = hp.substr(0, colon);
+        char* end = nullptr;
+        const long p = std::strtol(hp.substr(colon + 1).c_str(), &end, 10);
+        if (!end || *end != '\0' || p < 1 || p > 65535) {
+          throw std::invalid_argument("--report-udp port must be 1..65535, got '" + hp + "'");
+        }
+        s.report_port = static_cast<int>(p);
       } else if (a == "--pings") s.max_pings = std::atoll(next().c_str());
-      else s.options += " " + a;
+      else if (a == "--options") {
+        std::ifstream f(next());
+        if (!f.is_open()) throw std::runtime_error("cannot open --options file");
+        std::string line;
+        while (std::getline(f, line)) {
+          const auto hash = line.find('#');
+          if (hash != std::string::npos) line.erase(hash);
+          const auto first = line.find_first_not_of(" \t\r\n");
+          if (first == std::string::npos) continue;
+          const auto last = line.find_last_not_of(" \t\r\n");
+          s.options += " " + line.substr(first, last - first + 1);
+        }
+      } else s.options += " " + a;
     }
     if (s.replay.empty() && (s.udp_port < 0 || s.template_path.empty())) {
       throw std::invalid_argument("give --replay FILE or --udp PORT --template FILE");
@@ -103,18 +126,7 @@ int main(int argc, char** argv) {
     // passive options and, for block sizes left to be derived, from the sonar in the template.
     s.idle_seconds = chain.stream.idle_seconds;
     s.report_max_bytes = chain.stream.report_max_bytes;
-    s.stream_options = "stream_sample_bytes=" + std::to_string(chain.stream.sample_bytes) + " stream_buffer_bytes=" +
-                       std::to_string(chain.stream.buffer_bytes) + " stream_queue_mb=" + std::to_string(chain.stream.queue_mb) +
-                       " bind=" + chain.stream.bind + " nav_keep_s=" + std::to_string(chain.nav.keep_s) + " nav_history_margin_s=" +
-                       std::to_string(chain.nav.history_margin_s);
-    if (chain.stream.boards) {          // the merge's keys, numbers written to round trip
-      std::ostringstream b;
-      b << std::setprecision(17) << " stream_boards=1 stream_board_reference=" << chain.stream.board_reference
-        << " stream_board_missing=" << (chain.stream.board_zero ? "zero" : "drop") << " stream_board_wait_s=" << chain.stream.board_wait_s;
-      if (!chain.stream.board_channels.empty()) b << " stream_board_channels=" << chain.stream.board_channels;
-      if (!chain.stream.board_ppm.empty()) b << " stream_board_ppm=" << chain.stream.board_ppm;
-      s.stream_options += b.str();
-    }
+    s.stream_options = s.options;
     if (s.listen) s.chunk = sonar::live::passive_span(passive, sonar::io::RecordReader(s.template_path).read(0));
     auto app = holoscan::make_application<LiveApp>(s);
     app->run();

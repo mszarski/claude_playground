@@ -62,6 +62,9 @@ struct Detection {
   double platform_y = std::numeric_limits<double>::quiet_NaN();
   double platform_vx = std::numeric_limits<double>::quiet_NaN();
   double platform_vy = std::numeric_limits<double>::quiet_NaN();
+  /// s: range-Doppler coupling dR / d(rdot) of the pulse that produced this detection (D-269: short-range mode,
+  /// alternating sweeps of different durations). NaN: none / unmodelled. Uniform streams have equal values on every ping.
+  double rd_coupling = std::numeric_limits<double>::quiet_NaN();
 };
 
 /// Group touching detection cells (8-connected) of a map [n_rows (bearing), n_cols (range)]
@@ -89,6 +92,7 @@ struct Track {
   double cov[16] = {};             ///< row major
   std::int64_t hits = 1;
   std::int64_t misses = 0;
+  std::int64_t unobserved = 0;  ///< pings in a mixed-window stream whose receive window could not hold the track
   bool confirmed = false;
   std::vector<HistoryPoint> history;
   std::vector<double> snr;  ///< SNR (dB) of each detection it took
@@ -98,6 +102,9 @@ struct Track {
   /// s: when `state` holds: its last detection's time (Detection::time), or the ping's after a miss.
   double time = std::numeric_limits<double>::quiet_NaN();
   std::int64_t rate_updates = 0;  ///< D5: range-rate measurements the track took (0 with TrackerOptions::range_rate Off)
+  double last_rd_coupling = std::numeric_limits<double>::quiet_NaN();  ///< s: rd_coupling of the last detection taken
+  double rd_min = std::numeric_limits<double>::quiet_NaN();
+  double rd_max = std::numeric_limits<double>::quiet_NaN();
 };
 
 /// How detections are shared out among tracks on each ping (D-141; python/gpusonar/detect.py).
@@ -133,6 +140,16 @@ struct TrackerOptions {
   double depth_process_noise = 0.5;  ///< m per sqrt(s): how fast a track's depth may wander
   Association association = Association::Likelihood;
   RangeRate range_rate = RangeRate::Off;  ///< D5, opt-in
+};
+
+/// The range interval a ping's map actually observes in a mixed-window stream (short-range mode, D-269). Inactive by
+/// default: every uniform-window stream runs as before.
+struct ObservableWindow {
+  bool active = false;
+  double min_range = 0.0;
+  double max_range = std::numeric_limits<double>::infinity();
+  double origin_x = 0.0, origin_y = 0.0;  ///< sonar position in the tracker's frame (across, forward)
+  double margin = 0.0;                    ///< m, boundary slack outside which a predicted track is unobservable
 };
 
 /// The tracker's opt-in tap (Tracker::set_tap; python/gpusonar/detect.py TRACKER_TAP, the same members): what one
@@ -184,7 +201,7 @@ class Tracker {
   /// `time`, or stay where they are if they already hold at a later time (never moved back in time). A detection timed
   /// before the time a track holds is compared with and taken by it at the track's time (dt = 0; sonar-uc5), so no
   /// history steps back. Returns the confirmed tracks.
-  std::vector<const Track*> update(double time, const std::vector<Detection>& detections);
+  std::vector<const Track*> update(double time, const std::vector<Detection>& detections, const ObservableWindow& window = {});
   const std::vector<Track>& tracks() const { return tracks_; }
   const TrackerOptions& options() const { return opt_; }
   /// Opt-in tap (off by default): each update then leaves what it did in last_tap(). Read only.

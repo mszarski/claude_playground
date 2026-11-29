@@ -91,6 +91,9 @@ void append_trajectory(const PingRecord& p, int upsample, BpGroup& g, std::vecto
   const auto& ins = p.navigation.ins;
   if (upsample <= 0 || ins.size() < 2) return;
   const double dt = (ins.back().t - ins.front().t) / static_cast<double>(ins.size() - 1);
+  if (!(dt > 0.0) || !std::isfinite(dt)) {
+    throw std::invalid_argument("backproject: INS sample times must be finite and strictly increasing");
+  }
   for (std::size_t k = 1; k < ins.size(); ++k) {
     if (std::abs((ins[k].t - ins[k - 1].t) - dt) > 1e-6 * dt) {
       throw std::invalid_argument("backproject: INS samples must be uniformly spaced to build the "
@@ -269,6 +272,7 @@ void backproject(Backend backend, const BpInputs& inputs, const std::vector<Vec3
                  BpStats* stats) {
   if (points.empty() || inputs.groups.empty()) return;
   check_options(options);
+  (void)culling_enabled(options, points.size());
   const std::vector<float> table = make_sinc_table();
   if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
@@ -302,6 +306,7 @@ void BpSession::backproject(Backend backend, const std::vector<Vec3d>& points, c
                             std::complex<float>* image, float* weight_sum, BpStats* stats) {
   if (points.empty() || inputs_.groups.empty()) return;
   check_options(options);
+  (void)culling_enabled(options, points.size());
   if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
     const BpResident* resident = nullptr;

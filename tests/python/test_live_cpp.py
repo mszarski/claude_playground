@@ -1935,3 +1935,44 @@ def test_the_tracker_tap_is_written_beside_the_records_by_the_tap_writer(pings, 
     assert {"tracker", "classifier", "detector", "detector_plan", "report"} <= set(stages)
     bg = tapmod.read_arrays(tmp_path / "taps" / "ping0002", "detector")
     assert bg["background"].ndim == 2 and len(bg["ranges"]) == bg["background"].shape[1]
+
+
+def test_two_row_array_without_elevation_matches_between_engines():
+    """sonar-hygi: on a stacked two-row array with `elevation` off, C++ backprojection and world placement use the same
+    principal array axis (`array_axes` / `fls.array_frame`) and aperture weights, so both engines report identical detections."""
+    from gpusonar.config import load_scenario_config
+    from gpusonar.sim import run_scenario
+    sc = load_scenario_config("popoto_face_2row_shallow", expand=False)
+    sc["pings"]["count"] = 1
+    sc.setdefault("sonar_overrides", {})["transmit"] = {"waveform": {"type": "lfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 0.25}}
+    recs = run_scenario(sc).records
+    for bf in ("backprojection", "farfield"):
+        cfg = {"beamformer": bf, "cell_statistic": "multiscale", "backend": "host"}
+        with LiveChain(dict(cfg, engine="python")) as py_chain:
+            py_rep = py_chain.process(recs[0].copy())
+        with LiveChain(dict(cfg, engine="cpp")) as cpp_chain:
+            cpp_rep = cpp_chain.process(recs[0].copy())
+        assert len(py_rep["detections"]) == len(cpp_rep["detections"]) >= 1, (bf, py_rep["detections"], cpp_rep["detections"])
+        for a, b in zip(py_rep["detections"], cpp_rep["detections"]):
+            assert a["range_m"] == pytest.approx(b["range_m"], abs=0.05)
+            assert a["bearing_deg"] == pytest.approx(b["bearing_deg"], abs=0.05)
+            assert a["snr_db"] == pytest.approx(b["snr_db"], abs=0.05)
+
+
+def test_bindings_reject_mismatched_shapes_and_unconvertible_velocities(pings):
+    det = np.zeros((4, 8), dtype=bool)
+    pwr = np.zeros((4, 8), dtype=np.float32)
+    with pytest.raises(ValueError, match="live_cluster"):
+        core.live_cluster(det, pwr[:3], pwr, np.arange(8, dtype=float), np.arange(4, dtype=float))
+    with pytest.raises(ValueError, match="live_cluster"):
+        core.live_cluster(det, pwr, pwr, np.arange(7, dtype=float), np.arange(4, dtype=float))
+    dec = core.PingDecimator(pings[0])
+    with pytest.raises(ValueError, match="n_channels"):
+        dec.feed(np.zeros((16, pings[0].samples.n_channels + 1), dtype=np.float32))
+    with pytest.raises(ValueError, match="same length"):
+        core.tonal_harmonic_set([10.0, 20.0], [5.0], 0.5, {})
+    q = np.zeros((1, 3), dtype=float)
+    amp = np.ones(1, dtype=complex)
+    with pytest.raises((ValueError, TypeError)):
+        core.synthesize_into(pings[0].copy(), q, q, amp, "not_an_array", None, None, True,
+                             core.Backend.Host, (0.0, 0.0, 0.0), None, None, None)

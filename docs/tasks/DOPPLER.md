@@ -2274,4 +2274,53 @@ of its update rate (cycle 23.2 s instead of 18.93 s). Its short pulse has 9.0 dB
 one ping's echoes arriving in the next ping's window. `xl_auv` at +5 dB barely meets at the hand-over. On
 `popoto_short_range_mode` (free field, both engines equal): the object at 800 m is seen on 5 of 5 short pings and on no
 baseline ping; a mover crossing 1.5 km is one track; the 12 km ship's detections equal the baseline's at the same transmit
-times. The rows' elevation at 1 km works on the short pings (`popoto_elevation_short_range`).
+times. The rows' elevation at 1 km works on the short pings (`popoto_elevation_short_range`). *(Amended in D-269
+`40b88ebd` and D-271 `084ff30c` on `claude/post-d267-audit-fixes`: observable-window tracking classifies the 12 km ship
+`"mover"` and 800 m object `"static"` instead of `"uncertain"`, retains near tracks at `every: 3` at 93 % of the long
+update rate, holds `8 m/s` overlap movers across `42 m` HFM steps, and simulates cross-ping echoes and boundary
+reverberation opt-in via `short_range.cross_ping` / `pings.cross_ping`, raising `shelf_100m_sand`'s long-ping background
+by at most `+0.077 dB` at `r_prev = R + 3.19 km`.)*
+
+## The outputs D-272 made stale, regenerated (appended 2026-11-29; D-273, branch `claude/post-d267-audit-fixes`; job 6b0c0bef6c5d61fff18f23ba; nothing above rewritten)
+
+`GPUSONAR_JOB=doppler GPUSONAR_DOPPLER_RUNS=regen` on an NVIDIA L4 (tree `169a7e5f`, simulator and chain identical at
+`bd3fa6f0` for all single-row and non-elevation Doppler scenes; `tools/regen_stale.py`), plus CPU regeneration of
+`docs/design/popoto_depth_planner.{json,png}`, `docs/design/popoto_trade_study.{json,md}` (`shelf_with_measured_gain` +
+`--report`), and `docs/DESIGN.md` under D-272's default `propagation.reflection_phase: exp_plus_iwt` (`M-1`, `+Phi` /
+`+1j` sub-critical reflection and Bellhop `.arr` phase). Old (`d120c44d` / D-260) -> new (`bd3fa6f0` / D-273), worst
+first, both engines equal:
+
+1. **Worse or shifted margins.**
+   - `doppler_large_submerged_eval.json` `bank` (`popoto_12km_large_submerged`, `combine: cfar`, 6 pings): bank `off`
+     mean margin `7.99 -> 7.83 dB` (`closing`, `mover`), `9.22 -> 8.65 dB` (`oblique`, `mover`), `11.38 -> 11.16 dB`
+     (`crossing`, `mover -> static`), all `6/6` detected and tracked; bank `on` (`cfar`) `8.81 -> 9.06 dB` (`closing`,
+     `mover`), `10.09 -> 9.57 dB` (`oblique`, `mover`), `11.99 -> 11.67 dB` (`crossing`, **`static -> mover`**, so all
+     three hulls are now classified `mover` with `cfar`). Target-free background (4 pings): `0 / 0` at default budget,
+     `16 / 8` at `3.0` (unchanged).
+   - `doppler_baseline.json` (`tools/doppler_study.py margin`): `k12_scene` (`popoto_12km`, 1 s LFM) zero-Doppler
+     `24.05 -> 25.15 dB`, bank `25.94 -> 25.27 dB` (`gain_db` `+1.89 -> +0.12 dB`); `k12_cwhann` (1 s Hann CW)
+     zero-Doppler `-12.20 -> -15.94 dB`, bank `34.73 -> 32.37 dB` (`gain_db` `+46.93 -> +48.31 dB`); `sp_scene`
+     (`sst_pursuit`) unchanged (`-15.56` / `12.50 dB`).
+   - `doppler_bank_eval.json` and `doppler_d3_eval.json` (`cfar_scenes`): `popoto_far_mover` ship `off` `12.36 ->
+     12.82 dB`, `max` `8.83 -> 8.80 dB` (`net` `-3.53 -> -4.02 dB`), `cfar` `13.63 -> 13.61 dB` (`net` `+1.28 ->
+     +0.79 dB`); `popoto_12km` (1 s LFM override) ship `off` `9.11 -> 9.14 dB`, `max` `5.57 -> 5.66 dB` (`net` `-3.54 ->
+     -3.49 dB`), `cfar` `9.63 -> 9.70 dB` (`net` `+0.52 -> +0.56 dB`); all `6/6` detected, tracked `mover`, background
+     counts unchanged (`0 / 0` default; `16 / 11` and `16 / 12` at `3.0`).
+2. **Better.**
+   - `doppler_large_submerged_eval.json` `alternate` (alternating tone and sweep pings): **the closing hull is tracked
+     again at the last ping** (`trk False -> True`, `kind: uncertain` with tone path `off`, **`kind: mover`** with tone
+     path `on` on `6/6` pings — resolving D-260's item 1 regression above); `oblique` (`6/6`, `static`) and `crossing`
+     (`3/3`, `uncertain`) as before. On `train_one_ping`, `oblique` with tone path `off` moves `0 -> 1` ping detected
+     (`1/1` on all three hulls off and on).
+   - `popoto_depth_planner.json` and `popoto_trade_study.{json,md}` under `exp_plus_iwt`: on `shelf_100m_sand`,
+     `popoto_face_3x32` `xl_auv` (`+5 dB`) reach rises from `2.56 km` (`65 m` own depth, `-4.62 dB` at `12 km` under
+     `legacy_d36`) to **`4.90 km`** (`5 m` own depth, `-2.95 dB` at `12 km`; **`8.80 km`** and `-2.24 dB` with `3.38 dB`
+     measured row gain; `10.36 km` noise-only). Across the 6 illustrative sites, `large_submerged` is now held at **5 of
+     6** (only `deep_no_bottom_return_sea_state_5` `-4.0 dB` misses; `summer_60m_mud_profile` moves above `0 dB` for deep
+     submerged targets while `ship` stays held at **4 of 6**, `-93.1 dB` in `summer_60m_mud_profile`).
+3. **Unchanged.**
+   - `doppler_d3_eval.json` `tone_p12` (`popoto_12km_doppler`): ship `0/6` off, `6/6` tracked `mover` on; 4 target-free
+     pings `4 / 0` at default budget and `30 / 24` at `3.0` (`0` on a lobe's ridge).
+   - `docs/design/popoto_12km.json`: `by_rows` and `classes` detections, median SNRs and classes unchanged (run with the
+     1 s sweep override encoded in `regen_stale.py`, matching D-260's study definition).
+

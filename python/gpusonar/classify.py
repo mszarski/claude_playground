@@ -338,28 +338,35 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
                                          getattr(tr, "measured", None), outlier_alpha, here, getattr(tr, "pings", None))
         speed = float(np.hypot(*v))
         n = len(tr.history)
+        unobs = int(getattr(tr, "unobserved", 0))
+        n_obs = max(n - unobs, 0) if unobs > 0 else n
         # The fit's scatter is itself estimated from few points (2m - 4 degrees of freedom, m the points fitted: the
         # measured rows, D-157, less an outlier left out), so a short track needs a larger ratio for the same confidence:
-        # Student's t against the normal. `min_points` and `seen` still count the track's pings (its history rows).
+        # Student's t against the normal. `min_points` and `seen` count the track's observable pings (D-269).
         dof = max(2 * n_fit - 4, 1)
         need = significance * float(stats.t.ppf(0.9995, dof) / stats.norm.ppf(0.9995))
-        seen = tr.hits / max(n, 1)
+        seen = tr.hits / max(n_obs, 1)
         snr = float(np.mean(tr.snr)) if getattr(tr, "snr", None) else float("nan")
         limit = max_fit_rms
         if max_fit_rms is not None and max_fit_rms_bearing > 0.0:
             limit = max(max_fit_rms, max_fit_rms_bearing * float(np.hypot(*(np.asarray(pos, dtype=float) - here))))
+        rd_min, rd_max = getattr(tr, "rd_min", float("nan")), getattr(tr, "rd_max", float("nan"))
+        if limit is not None and np.isfinite(rd_min) and np.isfinite(rd_max) and rd_max - rd_min > 1e-6:
+            limit = float(np.hypot(limit, 0.5 * (rd_max - rd_min) * speed))
         steady = max_fit_rms is None or rms <= limit
         rate_mover, fchi2, fspeed, fsigma, fv = False, float("nan"), float("nan"), float("nan"), None
         if range_rate and getattr(tr, "rate_updates", 0) > 0:
             fchi2, fspeed, fsigma, fv = filter_speed(tr.state, tr.cov)
             rate_mover = fspeed >= min_speed and fchi2 >= significance**2 and seen >= min_seen
         fit_mover = speed >= min_speed and speed >= need * sigma and seen >= min_seen
-        if n < min_points or not steady:
+        if n_obs < min_points or (not steady and not rate_mover):
             kind = "uncertain"
-        elif fit_mover:
+        elif steady and fit_mover:
             kind = "mover"                       # a real object is there on most pings; a glint that comes and goes is not
         elif rate_mover:
             kind = "mover"                       # D5: the filter's velocity, which the range rate informs (mover_range_rate)
+            if not steady and state is not None and len(state) >= 2:
+                pos = (float(state[0]), float(state[1]))
             v, speed, sigma = fv, fspeed, fsigma
         elif speed < static_speed and seen >= min_seen:
             kind = "static"
@@ -372,8 +379,8 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
         out.append(TrackClass(tr.id, kind, (float(pos[0]), float(pos[1])), (float(v[0]), float(v[1])), speed,
                               sigma, rms, float(seen), snr, extent_cells=extent))
         if evidence is not None:                 # the tap: reads only
-            rule = ("few_points" if n < min_points else "scatter" if not steady else
-                    ("mover" if fit_mover or not rate_mover else "mover_range_rate") if kind == "mover" else
+            rule = ("few_points" if n_obs < min_points else "scatter" if (not steady and not rate_mover) else
+                    ("mover" if (steady and fit_mover) or not rate_mover else "mover_range_rate") if kind == "mover" else
                     {"uncertain": "uncertain_otherwise"}.get(kind) or
                     ("static_slow" if speed < static_speed and seen >= min_seen else "static_insignificant"))
             evidence.append({"id": tr.id, "rows": int(n), "fitted": int(n_fit), "speed": speed, "speed_sigma": float(sigma),

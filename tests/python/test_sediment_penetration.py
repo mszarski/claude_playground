@@ -34,11 +34,11 @@ def delta_of(b):
 
 
 def z_wp(grazing, b):
-    """(8.53) with (8.25), (8.46): z_wp = a_rho a_p sin(theta_w) / sin(theta_p)."""
+    """(8.53) with (8.25), (8.46) conjugated into the suite's exp(+i omega t) convention (D-272)."""
     a_rho = b["density"] / b.get("water_density", 1.0)
-    a_p = (b["speed"] / C) / (1.0 + 1j * delta_of(b))
+    a_p = (b["speed"] / C) / (1.0 - 1j * delta_of(b))
     sin_p = np.sqrt(1.0 - a_p**2 * np.cos(grazing) ** 2 + 0j)
-    sin_p = np.where(sin_p.imag < 0, -sin_p, sin_p)
+    sin_p = np.where(sin_p.imag > 0, -sin_p, sin_p)
     return a_rho * a_p * np.sin(grazing) / sin_p, a_rho, a_p, sin_p
 
 
