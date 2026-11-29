@@ -542,7 +542,36 @@ class SonarModel:
 # followed by `interval_s` before the next long ping. The records need nothing new: each carries its own replica (type,
 # band, duration) and its own window (start time, samples), and that is how the chain tells the kinds apart. Without the
 # block a sonar sends only its own pulse, as before.
-SHORT_RANGE_KEYS = ("waveform", "window", "every", "interval_s")
+SHORT_RANGE_KEYS = ("waveform", "window", "every", "interval_s", "cross_ping")
+CROSS_PING_KEYS = ("enabled", "lookback_pings", "echoes", "reverberation")
+
+
+def check_cross_ping(raw, where: str = "cross_ping") -> dict | None:
+    """Normalise an optional `cross_ping` setting (`bool`, `int >= 1`, or mapping) to
+    `{lookback_pings, echoes, reverberation}`, or `None` when off."""
+    if raw is None or raw is False:
+        return None
+    if raw is True:
+        return {"lookback_pings": 2, "echoes": True, "reverberation": True}
+    if isinstance(raw, int):
+        if raw < 1:
+            raise ValueError(f"{where}: lookback_pings must be 1 or more (got {raw})")
+        return {"lookback_pings": int(raw), "echoes": True, "reverberation": True}
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where}: expected bool, positive int, or mapping {list(CROSS_PING_KEYS)}")
+    unknown = sorted(set(raw) - set(CROSS_PING_KEYS))
+    if unknown:
+        raise ValueError(f"{where}: unknown key(s) {unknown}; the keys are {list(CROSS_PING_KEYS)}")
+    if not bool(raw.get("enabled", True)):
+        return None
+    lookback = int(raw.get("lookback_pings", 2))
+    if lookback < 1:
+        raise ValueError(f"{where}.lookback_pings must be 1 or more (got {lookback})")
+    echoes = bool(raw.get("echoes", True))
+    reverb_on = bool(raw.get("reverberation", True))
+    if not (echoes or reverb_on):
+        return None
+    return {"lookback_pings": lookback, "echoes": echoes, "reverberation": reverb_on}
 
 
 def short_range_block(cfg: dict) -> dict | None:
@@ -551,7 +580,7 @@ def short_range_block(cfg: dict) -> dict | None:
     if not sr:
         return None
     if not isinstance(sr, dict):
-        raise ValueError("short_range: a mapping {waveform, window, every, interval_s} (docs/CONFIGURATION.md)")
+        raise ValueError("short_range: a mapping {waveform, window, every, interval_s, cross_ping} (docs/CONFIGURATION.md)")
     unknown = sorted(set(sr) - set(SHORT_RANGE_KEYS))
     if unknown:
         raise ValueError(f"short_range: unknown key(s) {unknown}; the keys are {list(SHORT_RANGE_KEYS)}")
@@ -562,6 +591,7 @@ def short_range_block(cfg: dict) -> dict | None:
         raise ValueError("short_range.every: one short ping after every `every` long pings, 1 or more")
     if not float(sr["interval_s"]) > 0.0:
         raise ValueError("short_range.interval_s must be positive")
+    check_cross_ping(sr.get("cross_ping"), "short_range.cross_ping")
     return sr
 
 

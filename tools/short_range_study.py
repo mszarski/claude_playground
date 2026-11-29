@@ -210,11 +210,86 @@ def notch(t_short: float = 0.25, t_send_list=(2.0, 4.0, 8.0, 12.0), bellhop: boo
     return out
 
 
+def carryover(t_short: float = 0.25, bellhop: bool = False) -> dict:
+    """Option (a), sequential pings in their own slots: how much a preceding ping's echoes/reverberation from beyond its
+    own window raise the next ping's background (`short -> next long` after dt_sl = 4.25 s, `long -> next short` after
+    dt_ls = 18.933 s, and `long -> next long` after dt_ll = 23.183 s).
+
+    Timing algebra (correcting the `R - 6 km` sign slip in the initial D-265 draft): when ping k is sent `dt` seconds AFTER
+    ping k-1, sample time `2 R / c` of ping k occurs at `dt + 2 R / c` after ping k-1, so ping k hears ping k-1's scatterers
+    at FARTHER range `r_prev(R) = R + c * dt / 2` (never `R - c * dt / 2`)."""
+    from gpusonar import buildspec as bs
+    from gpusonar import depthplan
+    from gpusonar.sim.bellhop import find_bellhop
+    dt_sl = 2.0 * SHORT_RANGE_M / C + t_short
+    dt_ls = 2.0 * LONG_RANGE_M[1] / C + LONG["duration_s"]
+    dt_ll = dt_ls + dt_sl
+    ratio_db = 10.0 * np.log10(t_short / LONG["duration_s"])     # E_s / E_l = -9.03 dB
+    rr = np.arange(150.0, 31001.0, 50.0)
+    r_long_win = np.arange(LONG_RANGE_M[0], LONG_RANGE_M[1] + 1.0, 50.0)
+    r_short_win = np.arange(200.0, SHORT_RANGE_M + 1.0, 50.0)
+    out = {
+        "t_short_s": float(t_short),
+        "dt_short_to_long_s": float(dt_sl),
+        "dt_long_to_short_s": float(dt_ls),
+        "dt_long_to_long_s": float(dt_ll),
+        "range_shift_short_to_long_m": float(0.5 * C * dt_sl),
+        "range_shift_long_to_short_m": float(0.5 * C * dt_ls),
+        "range_shift_long_to_long_m": float(0.5 * C * dt_ll),
+        "sites": {},
+    }
+    d = bs.derive(_spec(1, LONG["duration_s"], LONG_RANGE_M[1]))
+    for env in depthplan.load_environments("illustrative"):
+        name = env["name"]
+        if env.get("profile") is not None and (not bellhop or find_bellhop() is None):
+            out["sites"][name] = {"skipped": "a sound-speed profile needs Bellhop (GPUSONAR_BELLHOP)"}
+            continue
+        env_l, _ = depthplan._local_water(env)
+        eq, _ = bs.budget(d, depthplan.wind_of(env_l))
+        own_z = float(min(50.0, 0.5 * float(env_l.get("water_depth_m") or 400.0)))
+        rl, note = depthplan.reverberation_of(d, env_l, np.asarray([own_z]), rr, eq.absorption_db_per_m(), {})
+        snr0 = np.asarray(eq.snr(rr), dtype=float)
+        two_tl = 2.0 * np.asarray(eq.transmission_loss(rr), dtype=float)
+        rnr_long = snr0 + two_tl + np.asarray(rl[0], dtype=float)
+
+        # 1) Preceding short ping (r_prev = R + c * dt_sl / 2) arriving in next long ping at R:
+        r_prev_sl = r_long_win + 0.5 * C * dt_sl
+        bg_long = 10.0 ** (np.interp(r_long_win, rr, rnr_long) / 10.0) + 1.0
+        cross_sl = 10.0 ** ((np.interp(r_prev_sl, rr, rnr_long) + ratio_db) / 10.0)
+        rise_sl = 10.0 * np.log10(1.0 + cross_sl / bg_long)
+
+        # 2) Preceding long ping (r_prev = r + c * dt_ls / 2) arriving in next short ping at r:
+        r_prev_ls = r_short_win + 0.5 * C * dt_ls
+        bg_short = 10.0 ** ((np.interp(r_short_win, rr, rnr_long) + ratio_db) / 10.0) + 1.0
+        cross_ls = 10.0 ** (np.interp(r_prev_ls, rr, rnr_long) / 10.0)
+        rise_ls = 10.0 * np.log10(1.0 + cross_ls / bg_short)
+
+        # 3) Preceding long ping (r_prev = R + c * dt_ll / 2) arriving in next long ping at R:
+        r_prev_ll = r_long_win + 0.5 * C * dt_ll
+        cross_ll = 10.0 ** (np.interp(r_prev_ll, rr, rnr_long) / 10.0)
+        rise_ll = 10.0 * np.log10(1.0 + cross_ll / bg_long)
+
+        i_sl = int(np.argmax(rise_sl))
+        i_ls = int(np.argmax(rise_ls))
+        i_ll = int(np.argmax(rise_ll))
+        out["sites"][name] = {
+            "own_depth_m": own_z,
+            "reverberation": note,
+            "short_into_next_long_max_rise_db": float(rise_sl[i_sl]),
+            "short_into_next_long_worst_range_m": float(r_long_win[i_sl]),
+            "long_into_next_short_max_rise_db": float(rise_ls[i_ls]),
+            "long_into_next_short_worst_range_m": float(r_short_win[i_ls]),
+            "long_into_next_long_max_rise_db": float(rise_ll[i_ll]),
+            "long_into_next_long_worst_range_m": float(r_long_win[i_ll]),
+        }
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--json", help="write every figure here")
     ap.add_argument("--no-bellhop", action="store_true", help="skip the sites with a sound-speed profile")
-    ap.add_argument("--sections", nargs="*", default=["pulses", "reach", "schedule", "crosstalk", "notch"])
+    ap.add_argument("--sections", nargs="*", default=["pulses", "reach", "schedule", "crosstalk", "notch", "carryover"])
     a = ap.parse_args(argv)
     res = {"status": "ours: the suite's planner and waveform, arithmetic; nothing measured on water"}
     p = pulses()
@@ -233,6 +308,9 @@ def main(argv=None) -> int:
         for s in n["sends"].values():
             s.pop("rise_db_by_long_range")
         print("notch:", json.dumps(n, indent=1))
+    if "carryover" in a.sections:
+        res["carryover"] = carryover(bellhop=not a.no_bellhop)
+        print("carryover:", json.dumps(res["carryover"], indent=1))
     if "reach" in a.sections:
         res["reach"] = reach(bellhop=not a.no_bellhop)
     if a.json:
@@ -242,3 +320,4 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

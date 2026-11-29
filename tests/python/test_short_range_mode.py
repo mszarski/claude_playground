@@ -376,3 +376,145 @@ def test_short_range_source_energy_db_emulator_guard_and_coverage_refresh(mixed)
         ends.append(c["ranges_m"][-1])
     assert ages == [0, 0, 0, 0]
     assert ends[0] > 10000 and ends[1] <= 3000 and ends[2] > 10000 and ends[3] <= 3000
+
+
+def test_cross_ping_echo_passband_matches_baseband_and_matched_filter_rejects():
+    """A target at 4800 m illuminated by a short ping (window [190, 3000] m, interval_s = 4.3 s) returns at 2*4800/1500 =
+    6.40 s, arriving 2.10 s into the next long ping (apparent range 1575.0 m = 4800 - 3225.0 m). Verify:
+    (1) cross_ping off leaves the long ping silent; (2) cross_ping on places the echo at 1575.0 m with ComplexBaseband
+    matching RealPassband -> to_baseband in amplitude and phase."""
+    sr_block = {
+        "waveform": {"duration": 0.25},
+        "window": {"range": [190.0, 3000.0]},
+        "every": 1,
+        "interval_s": 4.3,
+    }
+
+    def make_sc(kind: str, sample_rate: float, cross: bool):
+        return {
+            "name": "cross_echo_check",
+            "sonar": "flank_32",
+            "sonar_overrides": {
+                "transmit": {"waveform": {"type": "lfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 1.0,
+                                          "source_level_db_rms": 197.0, "window_alpha": 0.1}},
+                "receive": {"kind": kind, "sample_rate": sample_rate, "window": {"range": [1450.0, 2400.0]}},
+                "short_range": dict(copy.deepcopy(sr_block), cross_ping=cross),
+            },
+            "fidelity": "free_field",
+            "environment": {"sound_speed": 1500.0, "absorption": "none"},
+            "platform": {"position": [0.0, 0.0, 30.0], "velocity": [1.5, 0.0, 0.0]},
+            "pings": {"count": 3, "interval": 5.0},
+            # Ping 0 (long, [1450, 2400]), Ping 1 (short at t=5.0 s, [190, 3000]), Ping 2 (long at t=9.3 s, [1450, 2400]).
+            # Target at y = 4800 m: echo from Ping 1 arrives ~6.40 s after Ping 1 -> ~2.10 s after Ping 2 (~1575.0 m).
+            "scene": [{"type": "points", "label": "beyond_short", "positions": [[0.0, 4800.0, 30.0]], "target_strength_db": 25.0}],
+            "receiver": {"adc": False, "noise_rms": 0.0},
+            "seed": 19,
+        }
+
+    off_bb = run_scenario(make_sc("baseband", 8000.0, False)).records
+    on_bb = run_scenario(make_sc("baseband", 8000.0, True)).records
+    on_pb = run_scenario(make_sc("real", 24000.0, True)).records
+
+    assert np.max(np.abs(off_bb[2].samples.array)) == 0.0
+    arr_bb = on_bb[2].samples.array
+    assert np.max(np.abs(arr_bb)) > 0.0
+    extra = json.loads(on_bb[2].metadata.extra_json)["gpusonar"]["cross_ping"]
+    assert extra["applied_pings"] == 2
+
+    pb_rec = on_pb[2].copy()
+    core.to_baseband(pb_rec)
+    arr_pb = pb_rec.samples.array
+    ch = int(np.unravel_index(int(np.argmax(np.abs(arr_bb))), arr_bb.shape)[0])
+    t_bb = on_bb[2].samples.start_time + np.arange(arr_bb.shape[1]) / on_bb[2].samples.sample_rate
+    t_pb = pb_rec.samples.start_time + np.arange(arr_pb.shape[1]) / pb_rec.samples.sample_rate
+    peak_k = int(np.argmax(np.abs(arr_bb[ch])))
+    t_peak = float(t_bb[peak_k])
+    assert 0.5 * 1500.0 * t_peak == pytest.approx(4800.0 - 0.5 * 1500.0 * 4.3, abs=35.0)
+    pb_at_peak = (np.interp(t_peak, t_pb, arr_pb[ch].real) + 1j * np.interp(t_peak, t_pb, arr_pb[ch].imag)) * np.exp(
+        2j * np.pi * (pb_rec.samples.center_frequency - on_bb[2].samples.center_frequency) * t_peak
+    )
+    phase_diff_deg = abs(float(np.degrees(np.angle(pb_at_peak * np.conj(arr_bb[ch, peak_k])))))
+    assert phase_diff_deg < 3.0
+    assert np.abs(pb_at_peak - arr_bb[ch, peak_k]) / np.abs(arr_bb[ch, peak_k]) < 0.12
+
+
+@pytest.fixture(scope="module")
+def shelf_cross_ping():
+    """Shallow 100 m sand shelf with seabed reverberation (`lambert`, -27 dB) and `image_source` multipath:
+    compare `cross_ping: False` vs `cross_ping: True` on an 8-ping (4 long + 4 short) `short_range` run."""
+    def build(cross: bool):
+        sc = load_scenario_config("popoto_short_range_mode", expand=False)
+        sc["fidelity"] = "image_source"
+        sc["environment"] = {"base": "coastal_12c_sand", "water_depth_m": 100.0, "wind_speed_m_s": 5.0,
+                             "shipping": 0.5, "absorption": "ainslie_mccolm"}
+        sc["propagation"] = {"surface_z": 0.0, "max_order": 4}
+        sc["reverberation"] = [{"model": "lambert", "boundary_z": 100.0, "mu_db": -27.0}]
+        sc["pings"] = {"count": 8, "interval": 8.0, "cross_ping": cross}
+        sc.setdefault("sonar_overrides", {})["transmit"] = {
+            "waveform": {"type": "lfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 1.0,
+                         "source_level_db_rms": 197.0, "window_alpha": 0.1}
+        }
+        sc["sonar_overrides"]["receive"] = {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [1500.0, 3600.0]}}
+        sc["sonar_overrides"]["short_range"] = {
+            "waveform": {"duration": 0.25},
+            "window": {"range": [190.0, 3000.0]},
+            "every": 1,
+            "interval_s": 4.3,
+        }
+        sc["scene"] = [
+            {"type": "points", "label": "near_object", "positions": [[200.0, 800.0, 45.0]], "target_strength_db": 22.0},
+            {"type": "points", "label": "mid_mover", "positions": [[0.0, 2200.0, 50.0]],
+             "target_strength_db": 25.0, "velocity": [4.0, 0.0, 0.0]},
+        ]
+        return run_scenario(sc)
+
+    off_res, on_res = build(False), build(True)
+    return {
+        "off": off_res,
+        "on": on_res,
+        "reps_on_py": chain_run(on_res.records, "python"),
+        "reps_on_cpp": chain_run(on_res.records, "cpp"),
+        "reps_off_py": chain_run(off_res.records, "python"),
+    }
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_cross_ping_reverberation_on_shallow_shelf_through_both_engines(shelf_cross_ping, engine):
+    off_res, on_res = shelf_cross_ping["off"], shelf_cross_ping["on"]
+    # Ping 2 is the first long ping preceded by a short ping (Ping 1): their difference is purely cross-ping arrivals.
+    diff = on_res.records[2].samples.array - off_res.records[2].samples.array
+    assert np.mean(np.abs(diff) ** 2) > 0.0
+    p_off = float(np.mean(np.abs(off_res.records[2].samples.array) ** 2))
+    p_on = float(np.mean(np.abs(on_res.records[2].samples.array) ** 2))
+    rise_db = 10.0 * np.log10(p_on / p_off)
+    # Because r_short(R) = R + 3.19 km is farther out and 6 dB (0.25 s vs 1.0 s here; 9 dB vs 2.0 s) weaker,
+    # cross-ping seabed reverberation raises the long ping's total power by well under 0.5 dB.
+    assert -0.05 < rise_db < 0.5
+
+    reps_on = shelf_cross_ping["reps_on_py" if engine == "python" else "reps_on_cpp"]
+    last_on = reps_on[-1]["tracks"]
+    last_py = shelf_cross_ping["reps_on_py"][-1]["tracks"]
+    last_off = shelf_cross_ping["reps_off_py"][-1]["tracks"]
+    by_id = {t["id"]: t for t in last_on}
+    near = [by_id.get(t["parent"], t) for t in last_on if np.hypot(t["x"] - 200.0, t["y"] - 800.0) < 180.0]
+    far = [by_id.get(t["parent"], t) for t in last_on if abs(t["y"] - 2200.0) < 250.0]
+    assert near and any(t["kind"] in ("static", "line") for t in near)
+    assert far and any(t["kind"] == "mover" for t in far)
+    assert [(t["id"], t["kind"]) for t in last_on] == [(t["id"], t["kind"]) for t in last_py]
+    assert [(t["id"], t["kind"]) for t in last_on] == [(t["id"], t["kind"]) for t in last_off]
+
+
+def test_short_range_study_carryover_quantifies_inter_ping_reverberation():
+    import importlib.util
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location("short_range_study", root / "tools" / "short_range_study.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    co = mod.carryover(bellhop=False)
+    assert co["range_shift_short_to_long_m"] == pytest.approx(3187.5)
+    assert co["range_shift_long_to_short_m"] == pytest.approx(14200.0)
+    shelf = co["sites"]["shelf_100m_sand"]
+    assert 0.0 < shelf["short_into_next_long_max_rise_db"] < 0.25
+    assert 0.0 < shelf["long_into_next_short_max_rise_db"] < 0.10
+
