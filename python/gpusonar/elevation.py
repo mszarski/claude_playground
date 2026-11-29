@@ -520,7 +520,7 @@ def estimate(record, rows, subs, hits, backgrounds, frame: Frame, cfg: dict, *, 
         # (the direct arrival is the first), but no further than eight half-windows.
         lead = half
         if np.isfinite(first):
-            lead = min(max(rng - first + range_cell, half), 8.0 * half)
+            lead = min(max(rng - first + range_cell, half), max(8.0 * half, 160.0))
         offsets = dr * np.arange(-int(np.ceil(lead / dr)), n_hi + 1)
         sb = float(np.sin(bearing))
         u = direction(kf, sb, se)                                           # [E, 3]

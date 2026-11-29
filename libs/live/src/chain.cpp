@@ -982,6 +982,10 @@ Report LiveChain::process(PingRecord& record) {
                                                      static_cast<int>(eo.multipath_sigma_bounces), eo.multipath_sigma_max_depth);
     const std::string members = multipath_limit_members(lim);
     extra = extra.empty() ? members : extra + ", " + members;
+    if (!lim.explained && lim.deepest > 0.0) {
+      const double d_rel = std::clamp(depth_m - eo.surface_z, 0.0, lim.deepest);
+      return std::hypot(0.5 * lim.deepest - d_rel, lim.deepest / std::sqrt(12.0));
+    }
     return lim.extra;
   };
   std::vector<Detection> local;

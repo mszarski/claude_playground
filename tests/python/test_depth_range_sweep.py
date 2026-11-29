@@ -109,18 +109,17 @@ def test_the_engines_agree_on_the_shallow_cases(range_m, target_z, ts_db):
         assert a.get("multipath_term_m") == (pytest.approx(b["multipath_term_m"], abs=drs.ENGINE_TOLERANCE_M) if b.get("multipath_term_m") is not None else None)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "the stacked rows' depth is dishonest in 100 m of water at 1.0 and 1.7 km once the attitude is known at the echo "
-    "(docs/tasks/DEPTH_RANGE.md, F1): the rows read a mixture of the direct echo with the direct-surface and direct-bottom "
-    "pairs a few range cells behind it, the multipath term (libs/live multipath_depth_limit) finds no echo that explains the "
-    "reading (`depth_unresolved_sigma_m: null`) or only a narrow band without the truth, adds nothing, and the angle's own "
-    "sigma (roll 0.2 deg, and the fold through the bottom) is stated: 68.5 +- 3.5 m and 29.2 +- 11.7 m for 60 m, and a ship "
-    "4 m deep at 1.7 km reads the sea bed, 93 to 99 +- 26 to 29 m: called submerged. The remedy moves a default result "
-    "(the term is on in every stacked-row deployment file): the owner's decision"))
 @pytest.mark.parametrize("range_m, target_z, ts_db", SHALLOW)
 def test_stacked_row_depth_is_honest_in_shallow_water(range_m, target_z, ts_db):
     pings = _rows_depths(range_m, target_z, ts_db)[1]
     assert all(p["rows"]["honest"] for p in pings), [(round(p["depth_m"], 1), round(p["depth_sigma_m"], 1), p.get("multipath_term_m")) for p in pings]
+
+
+def test_stacked_row_depth_is_honest_when_direct_merges_as_a_shoulder():
+    case = drs.run_case(drs.bs.load(drs.SPEC), range_m=1700.0, target_z=30.0, own_z=30.0, water=None, waveform="lfm1", seed=1,
+                        pings=2, ts_db=10.0, engines=("python", "cpp"), multipath=False)
+    for eng in ("python", "cpp"):
+        assert all(p["rows"]["honest"] and p["rows"]["call_right"] is not False for p in case[eng]["pings"]), case[eng]["pings"]
 
 
 @functools.lru_cache(maxsize=None)
@@ -132,15 +131,25 @@ def _ship_timing(range_m):
     return case["python"]["pings"][0], case["cpp"]["pings"][0]
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "the multipath-timing stage gives a target shallower than its search's floor the floor's depth with the floor's "
-    "small sigma: 4 m reads 5.1 +- 0.2 m at 1.7 km and 8.0 +- 0.3 m at 3 km (docs/tasks/DEPTH_RANGE.md, F2). The search "
-    "starts where the surface echo's delay is min_delay_bandwidth / B (z_min = 3 R c / (4 B z_own): 4.25 m at 1.7 km, "
-    "7.5 m at 3 km), and the posterior spread over a grid cut there cannot cover a truth above it. Not deployed (no shipped "
-    "build enables chain.multipath_depth); the remedy (an upper bound, or a flag that withholds it) changes the opt-in "
-    "stage's output: reported, not fixed here"))
 @pytest.mark.parametrize("range_m", [1700.0, 3000.0])
 def test_multipath_timing_is_honest_above_its_search_floor(range_m):
     py, cpp = _ship_timing(range_m)
     assert py.get("multipath_depth_m") == (pytest.approx(cpp["multipath_depth_m"], abs=drs.ENGINE_TOLERANCE_M) if cpp.get("multipath_depth_m") is not None else None)
     assert cpp["timing"]["honest"] is not False, (cpp.get("multipath_depth_m"), cpp.get("multipath_sigma_m"))
+    assert cpp.get("multipath_reason") == "below_search_floor"
+
+
+def test_multipath_timing_shallow_bottom_grid_and_steep_three_row_steering():
+    spec = drs.bs.load(drs.SPEC)
+    # F3a: in 100 m sand water with bottom enabled, [0, 37.5 m) is searched via the bottom bounce rather than aliasing 4 m to 67 m.
+    shallow = drs.run_case(spec, range_m=2000.0, target_z=4.0, own_z=30.0, water=100.0, waveform="lfm1", seed=1, pings=1,
+                           ts_db=25.0, engines=("python", "cpp"), multipath=True)
+    for eng in ("python", "cpp"):
+        p = shallow[eng]["pings"][0]
+        assert p["timing"]["honest"] is not False, (eng, p.get("multipath_depth_m"), p.get("multipath_sigma_m"), p.get("multipath_reason"))
+    # F3b: on the 3-row face at 3 km, z = 300 m, per-arrival vertical steering eliminates the 2.1 m carrier-fringe slip.
+    steep = drs.run_case(spec, range_m=3000.0, target_z=300.0, own_z=225.0, water=None, waveform="lfm1", seed=1, pings=1,
+                         ts_db=25.0, engines=("python", "cpp"), multipath=True)
+    for eng in ("python", "cpp"):
+        p = steep[eng]["pings"][0]
+        assert p["timing"]["honest"] is True and abs(p["multipath_depth_m"] - 300.0) < 0.5, (eng, p)

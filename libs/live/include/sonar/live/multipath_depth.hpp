@@ -149,9 +149,10 @@ struct MultipathEstimate {
 /// The two-way arrivals of a target at depth z whose direct echo has two-way time t0: delays after
 /// the direct one (s) and amplitudes re the direct one. Arrival 0 is direct-direct.
 void multipath_pattern(double z, double t0, const MultipathGeometry& g, const MultipathOptions& o, std::vector<double>& delay,
-                       std::vector<std::complex<double>>& amp);
-/// tau(z_p) + tau(z_a) at the detection's range, s.
+                       std::vector<std::complex<double>>& amp, std::vector<double>* rx_dz_slowness = nullptr);
+/// tau(z_p) + tau(z_a) at the detection's range, s; and the corresponding bottom-bounce delay when water_depth > 0.
 double multipath_surface_delay(double z, const MultipathGeometry& g);
+double multipath_bottom_delay(double z, const MultipathGeometry& g);
 /// Depths searched, `fringe_points` per carrier fringe (empty: the arrivals merge at every depth).
 std::vector<double> multipath_depth_grid(const MultipathGeometry& g, const MultipathOptions& o);
 /// Two-way times re the detection's own of the window's samples: first, step, count, and how many
@@ -170,16 +171,18 @@ MultipathEstimate multipath_estimate(const std::complex<double>* y, std::int64_t
                                      const MultipathGeometry& g, const MultipathOptions& o);
 /// The rays of one detection's fit through `profile` (options.rays): put into the geometry's `rays`.
 std::shared_ptr<const RayPattern> multipath_rays(const MultipathProfile& profile, const MultipathGeometry& g, const MultipathOptions& o);
-/// What the rays say of depth z: 1: a direct path on both legs; 2: a once-surface-reflected path on both; 3: both.
+/// What the rays say of depth z: 1: a direct path on both legs; 2: a once-surface-reflected path on both; 3: both; 4: a once-bottom-reflected path on both.
 int multipath_ray_paths(const RayPattern& rays, double z);
 /// One sigma (m) of the depth z from what the profile's rung does not know (the tilt of environment.hpp, through the rays),
 /// and the depths whose surface delay through each ensemble member equals the profile's own at z.
 double multipath_ray_sigma(const RayPattern& rays, double z);
 std::vector<double> multipath_ray_ensemble(const RayPattern& rays, double z);
-/// The two-way pattern at depth z through the rays (false: a direct or a surface path is missing there), the delay of the
-/// echo reflected at the surface both ways (NaN: missing), the deepest depth the rays cover, and the profile they went through.
-bool multipath_ray_pattern(const RayPattern& rays, double z, double t0, std::vector<double>& delay, std::vector<std::complex<double>>& amp);
+/// The two-way pattern at depth z through the rays (false: a direct or boundary path is missing there), the delay of the
+/// echo reflected at the surface (or bottom) both ways (NaN: missing), the deepest depth the rays cover, and the profile they went through.
+bool multipath_ray_pattern(const RayPattern& rays, double z, double t0, std::vector<double>& delay, std::vector<std::complex<double>>& amp,
+                           std::vector<double>* rx_dz_slowness = nullptr);
 double multipath_ray_surface_delay(const RayPattern& rays, double z);
+double multipath_ray_bottom_delay(const RayPattern& rays, double z);
 double multipath_ray_z_hi(const RayPattern& rays);
 const MultipathProfile& multipath_ray_profile(const RayPattern& rays);
 /// dB lost at one surface reflection at a grazing angle (rad): surface_loss_db plus the table's value there.

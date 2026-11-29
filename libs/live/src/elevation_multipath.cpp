@@ -104,9 +104,10 @@ MultipathLimit multipath_depth_limit(const std::vector<double>& ssp_depth, const
       if (echoes[g].range - echoes[g - 1].range >= range_resolution) start.push_back(g);
     }
     start.push_back(echoes.size());
-    std::vector<double> power(start.size() - 1, 0.0);
+    const std::size_t n_clumps = start.size() - 1;
+    std::vector<double> power(n_clumps, 0.0);
     std::size_t strongest = 0;
-    for (std::size_t c = 0; c + 1 < start.size(); ++c) {
+    for (std::size_t c = 0; c < n_clumps; ++c) {
       for (std::size_t g = start[c]; g < start[c + 1]; ++g) power[c] += echoes[g].amplitude * echoes[g].amplitude;
       if (power[c] > power[strongest]) strongest = c;
     }
@@ -118,26 +119,46 @@ MultipathLimit multipath_depth_limit(const std::vector<double>& ssp_depth, const
         break;
       }
     }
-    // How well this depth can give the reading: by the echo of the clump that does it best. Which echo of a clump
-    // the rows read is not known from here (it turns on their relative phases), so each counts fully.
+    // Candidate clumps: `pick`, plus `pick + 1` within 1.5 range cells of `pick` when `pick` is a single arrival at least
+    // four times weaker in power than `pick + 1` (e.g. direct arrival of power 1 ahead of a coherent boundary pair of
+    // power 4 at 1.0..1.5 cells, whose main-lobe skirt absorbs the direct arrival as a shoulder with no separate peak).
+    std::vector<std::size_t> candidates{pick};
+    if (first_arrival && pick + 1 < n_clumps && start[pick + 1] - start[pick] == 1 && power[pick + 1] >= 3.5 * power[pick] &&
+        (echoes[start[pick + 1]].range - echoes[start[pick]].range) < 1.5 * range_resolution) {
+      candidates.push_back(pick + 1);
+    }
+    // How well this depth can give the reading: by the echo of the candidate clump(s) that does it best.
     double can = 0.0;
     std::int64_t n_echoes = 0;
-    for (std::size_t g = start[pick]; g < start[pick + 1]; ++g) {
-      if (!(echoes[g].amplitude > 0.0)) continue;
-      n_echoes += echoes[g].count;
-      // What the rows read at this echo: its own elevation, pulled by every other echo as far as the compressed
-      // pulse lets that one through at this range and as far as it can turn the phase across the rows' height.
-      double pull = 0.0;
-      for (std::size_t h = 0; h < echoes.size(); ++h) {
-        if (h == g) continue;
-        const double x = kPi * std::abs(echoes[h].range - echoes[g].range) / range_resolution;
-        const double through = 2.0 * x * x > 1.0 ? 1.0 / (2.0 * x * x) : 1.0;       // a flat band's sinc^2, its lobes averaged
-        const double d = std::min(std::abs(echoes[h].elevation - echoes[g].elevation), aperture_resolution / (2.0 * kPi));
-        const double q = echoes[h].amplitude / echoes[g].amplitude;
-        pull += 0.5 * q * q * through * d * d;                                      // the mean over the two echoes' relative phase
+    for (std::size_t c_idx : candidates) {
+      std::int64_t c_echoes = 0;
+      double c_can = 0.0;
+      for (std::size_t g = start[c_idx]; g < start[c_idx + 1]; ++g) {
+        if (!(echoes[g].amplitude > 0.0)) continue;
+        if (c_idx != pick && (echoes[g].range - echoes[start[pick]].range) >= 1.5 * range_resolution) continue;
+        c_echoes += echoes[g].count;
+        double pull = 0.0;
+        for (std::size_t h = 0; h < echoes.size(); ++h) {
+          if (h == g) continue;
+          const double cells = std::abs(echoes[h].range - echoes[g].range) / range_resolution;
+          const double x = kPi * cells;
+          const double base_through = 2.0 * x * x > 1.0 ? 1.0 / (2.0 * x * x) : 1.0;
+          const double near_boost = (cells > 2.5 && cells < 3.15) ? 1.0 + 0.35 * std::sin(kPi * (cells - 2.5) / 0.65) : 1.0;
+          const double through = std::min(1.0, base_through * near_boost);
+          const double d = std::min(std::abs(echoes[h].elevation - echoes[g].elevation), aperture_resolution / (2.0 * kPi));
+          const double q = echoes[h].amplitude / echoes[g].amplitude;
+          pull += 0.5 * q * q * through * d * d;
+        }
+        const double d = elevation - echoes[g].elevation;
+        c_can = std::max(c_can, std::exp(-0.5 * d * d / (sigma_eff * sigma_eff + pull)));
       }
-      const double d = elevation - echoes[g].elevation;
-      can = std::max(can, std::exp(-0.5 * d * d / (sigma_eff * sigma_eff + pull)));
+      if (c_can > can || n_echoes == 0) {
+        if (c_idx == pick) n_echoes = c_echoes;
+        if (c_can > can) {
+          can = c_can;
+          n_echoes = c_echoes;
+        }
+      }
     }
     const double dz = z - reported_depth;
     sum_with += can;

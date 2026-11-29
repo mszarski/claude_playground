@@ -1962,7 +1962,12 @@ class LiveChain:
                 sound / (0.5 * (f_lo + f_hi)) / tall if tall > 0.0 else 2.0, el_cfg["arrival"] == "first", float(el_cfg["first_arrival_db"]),
                 float(el_cfg.get("ambiguity_sigma", 3.0)), int(el_cfg["multipath_sigma"].get("bounces", 2)),
                 float(el_cfg["multipath_sigma"].get("max_depth_m", 500.0)))
-            return float(lim["extra"]), json.loads("{" + lim["members"] + "}")
+            extra_m = float(lim["extra"])
+            if not lim["explained"] and float(lim["deepest"]) > 0.0:
+                deepest = float(lim["deepest"])
+                d_rel = float(np.clip(depth_m - el_cfg["surface_z"], 0.0, deepest))
+                extra_m = float(np.hypot(0.5 * deepest - d_rel, deepest / np.sqrt(12.0)))
+            return extra_m, json.loads("{" + lim["members"] + "}")
 
         if self._origin is None:
             self._origin, self._t0 = origin.copy(), record.transmit.time_ns

@@ -64,10 +64,13 @@ class RayPattern {
     return (tx_leg_.direct && rx_leg_.direct ? 1 : 0) | (tx_leg_.surface && rx_leg_.surface ? 2 : 0);
   }
 
-  bool pattern(double z, double t0, std::vector<double>& delay, std::vector<cd>& amp) const {
+  bool pattern(double z, double t0, std::vector<double>& delay, std::vector<cd>& amp, std::vector<double>* rx_dz_slowness = nullptr) const {
     delay.clear();
     amp.clear();
-    if (paths(z) != 3) return false;
+    if (rx_dz_slowness != nullptr) rx_dz_slowness->clear();
+    const int pm = paths(z);
+    const bool has_bot = bottom_ && tx_leg_.bottom && rx_leg_.bottom;
+    if (!(pm & 1) || !((pm & 2) || has_bot)) return false;
     const Leg &a = tx_leg_, &b = rx_leg_;
     const double dr = (t0 - t_nom_) / (a.p[0] + b.p[0]);
     const cd unit = a.a[0] * b.a[0];
@@ -75,6 +78,7 @@ class RayPattern {
       for (std::size_t k = 0; k < b.t.size(); ++k) {
         delay.push_back((a.t[j] - a.t[0]) + (b.t[k] - b.t[0]) + ((a.p[j] - a.p[0]) + (b.p[k] - b.p[0])) * dr);
         amp.push_back(a.a[j] * b.a[k] / unit);
+        if (rx_dz_slowness != nullptr) rx_dz_slowness->push_back(b.s_src[k]);
       }
     }
     return true;
@@ -83,7 +87,14 @@ class RayPattern {
   /// tau_tx + tau_rx: the echo reflected at the surface both ways behind the direct one, s; NaN where a path is missing.
   double surface_delay(double z) const {
     if (paths(z) != 3) return std::numeric_limits<double>::quiet_NaN();
-    return (tx_leg_.t[1] - tx_leg_.t[0]) + (rx_leg_.t[1] - rx_leg_.t[0]);
+    return (tx_leg_.t_surface - tx_leg_.t[0]) + (rx_leg_.t_surface - rx_leg_.t[0]);
+  }
+
+  /// tau_tx + tau_rx: the echo reflected at the bottom both ways behind the direct one, s; NaN where a path is missing.
+  double bottom_delay(double z) const {
+    prepare(z);
+    if (!bottom_ || !(tx_leg_.direct && rx_leg_.direct && tx_leg_.bottom && rx_leg_.bottom)) return std::numeric_limits<double>::quiet_NaN();
+    return (tx_leg_.t_bottom - tx_leg_.t[0]) + (rx_leg_.t_bottom - rx_leg_.t[0]);
   }
 
   /// The depth whose surface delay is tau, searched from z0 (NaN: none nearby).
@@ -144,12 +155,14 @@ class RayPattern {
 
  private:
   struct Leg {
-    std::vector<double> t, p;
+    std::vector<double> t, p, s_src;
     std::vector<cd> a;
-    bool direct = false, surface = false;
+    double t_surface = std::numeric_limits<double>::quiet_NaN();
+    double t_bottom = std::numeric_limits<double>::quiet_NaN();
+    bool direct = false, surface = false, bottom = false;
   };
   struct One {
-    double t, p;
+    double t, p, s_src;
     cd a;
     int ns, nb;
   };
@@ -172,12 +185,16 @@ class RayPattern {
   // The arrivals of one leg at depth z and horizontal range r: the direct one first, the once-surface-reflected one
   // second, then the rest.
   void leg(const RayFan& fan, double z, double r, Leg& out) const {
+    const RayProfile prof(profile_.depth, profile_.speed, g_.water_depth);
+    const double c_src = prof.c(fan.source_depth());
     std::vector<RayArrival> raw[2];
     std::vector<One> at[2];
     for (std::size_t q = 0; q < 2; ++q) {
       fan.arrivals(q, z, raw[q]);
       for (const RayArrival& x : raw[q]) {
-        if (allowed(x.n_surface, x.n_bottom)) at[q].push_back({x.time, x.p, coefficient(x), x.n_surface, x.n_bottom});
+        if (allowed(x.n_surface, x.n_bottom)) {
+          at[q].push_back({x.time, x.p, -std::sin(x.launch) / c_src, coefficient(x), x.n_surface, x.n_bottom});
+        }
       }
       std::stable_sort(at[q].begin(), at[q].end(), [](const One& a, const One& b) {
         return a.ns != b.ns ? a.ns < b.ns : a.nb != b.nb ? a.nb < b.nb : a.t < b.t;
@@ -203,6 +220,7 @@ class RayPattern {
           One x;
           x.t = (2.0 * u3 - 3.0 * u2 + 1.0) * a.t + (u3 - 2.0 * u2 + u) * h * a.p + (-2.0 * u3 + 3.0 * u2) * b.t + (u3 - u2) * h * b.p;
           x.p = ((6.0 * u2 - 6.0 * u) * a.t + (3.0 * u2 - 4.0 * u + 1.0) * h * a.p + (-6.0 * u2 + 6.0 * u) * b.t + (3.0 * u2 - 2.0 * u) * h * b.p) / h;
+          x.s_src = a.s_src + u * (b.s_src - a.s_src);
           x.a = a.a + u * (b.a - a.a);
           x.ns = ns;
           x.nb = nb;
@@ -221,21 +239,26 @@ class RayPattern {
       j += n1;
     }
     out = Leg{};
-    std::ptrdiff_t direct = -1, surface = -1;
+    std::ptrdiff_t direct = -1, surface = -1, bot = -1;
     for (std::size_t k = 0; k < all.size(); ++k) {
       if (direct < 0 && all[k].ns == 0 && all[k].nb == 0) direct = static_cast<std::ptrdiff_t>(k);
       if (surface < 0 && all[k].ns == 1 && all[k].nb == 0) surface = static_cast<std::ptrdiff_t>(k);
+      if (bot < 0 && all[k].ns == 0 && all[k].nb == 1) bot = static_cast<std::ptrdiff_t>(k);
     }
     out.direct = direct >= 0;
     out.surface = surface >= 0;
+    out.bottom = bot >= 0;
+    if (surface >= 0) out.t_surface = all[static_cast<std::size_t>(surface)].t;
+    if (bot >= 0) out.t_bottom = all[static_cast<std::size_t>(bot)].t;
     auto push = [&](const One& x) {
       out.t.push_back(x.t);
       out.p.push_back(x.p);
+      out.s_src.push_back(x.s_src);
       out.a.push_back(x.a);
     };
     if (direct >= 0) push(all[static_cast<std::size_t>(direct)]);
     if (surface >= 0) push(all[static_cast<std::size_t>(surface)]);
-    if (!(out.direct && out.surface)) return;
+    if (!(out.direct && (out.surface || (bottom_ && out.bottom)))) return;
     const double floor = o_.ray_min_amplitude * std::abs(out.a[0]);
     for (std::size_t k = 0; k < all.size(); ++k) {
       if (static_cast<std::ptrdiff_t>(k) == direct || static_cast<std::ptrdiff_t>(k) == surface) continue;
@@ -279,10 +302,12 @@ std::shared_ptr<const RayPattern> multipath_rays(const MultipathProfile& profile
 int multipath_ray_paths(const RayPattern& rays, double z) { return rays.paths(z); }
 double multipath_ray_sigma(const RayPattern& rays, double z) { return rays.sigma(z); }
 std::vector<double> multipath_ray_ensemble(const RayPattern& rays, double z) { return rays.ensemble(z); }
-bool multipath_ray_pattern(const RayPattern& rays, double z, double t0, std::vector<double>& delay, std::vector<cd>& amp) {
-  return rays.pattern(z, t0, delay, amp);
+bool multipath_ray_pattern(const RayPattern& rays, double z, double t0, std::vector<double>& delay, std::vector<cd>& amp,
+                           std::vector<double>* rx_dz_slowness) {
+  return rays.pattern(z, t0, delay, amp, rx_dz_slowness);
 }
 double multipath_ray_surface_delay(const RayPattern& rays, double z) { return rays.surface_delay(z); }
+double multipath_ray_bottom_delay(const RayPattern& rays, double z) { return rays.bottom_delay(z); }
 double multipath_ray_z_hi(const RayPattern& rays) { return rays.z_hi(); }
 const MultipathProfile& multipath_ray_profile(const RayPattern& rays) { return rays.profile(); }
 

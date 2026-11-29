@@ -259,7 +259,9 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
   std::vector<std::int64_t> n_lo(hits.size()), first_point(hits.size() + 1, 0);
   for (std::size_t i = 0; i < hits.size(); ++i) {
     double lead = half;
-    if (std::isfinite(hits[i].first_range)) lead = std::min(std::max(hits[i].range - hits[i].first_range + range_cell, half), 8.0 * half);
+    if (std::isfinite(hits[i].first_range)) {
+      lead = std::min(std::max(hits[i].range - hits[i].first_range + range_cell, half), std::max(8.0 * half, 160.0));
+    }
     n_lo[i] = static_cast<std::int64_t>(std::ceil(lead / dr));
     first_point[i + 1] = first_point[i] + n_e * (n_lo[i] + n_hi + 1);
   }
