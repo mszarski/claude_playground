@@ -138,9 +138,9 @@ def test_two_rows_at_three_kilometres_say_that_they_read_a_boundary(tmp_path):
     without = dict(chain, elevation={k: v for k, v in chain["elevation"].items() if k != "multipath_sigma"})
     before = gen._run(records, without, "cpp")
     old = [gen._check_depth(r, target, truth["water_depth"]) for r in before]
-    # D-272 (`exp_plus_iwt` sub-critical sand reflection phase `+Phi`; under pre-D-272 `legacy_d36` `-Phi` this read [98, 97, 11]):
-    assert [round(c["depth_m"]) for c in old] == [26, 24, 18] and target[2] == 60.0
-    assert all(c["depth_error_sigmas"] > 2.5 and c["depth_sigma_m"] < 15.0 and not c["honest"] for c in old)      # the defect: 11 m stated, 34 to 42 m wrong
+    # D-272 + D-273 (`exp_plus_iwt` sub-critical sand reflection phase `+Phi` + `0.125 c / B` coherence-gated elevation; pre-D-272 `legacy_d36` read [98, 97, 11]):
+    assert [round(c["depth_m"]) for c in old] == [20, 10, 9] and target[2] == 60.0
+    assert all(c["depth_error_sigmas"] > 2.5 and c["depth_sigma_m"] < 15.0 and not c["honest"] for c in old)      # the defect: <15 m stated, 40 to 51 m wrong
     after = {engine: gen._run(records, chain, engine) for engine in ("python", "cpp")}
     for engine, reports in after.items():
         new = [gen._check_depth(r, target, truth["water_depth"]) for r in reports]

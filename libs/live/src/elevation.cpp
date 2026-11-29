@@ -407,7 +407,13 @@ std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, cons
       if (col(ee) > col(e)) e = ee;
     }
     ElevationEstimate& el = out[static_cast<std::size_t>(i)];
-    el.range = rho[base + static_cast<std::size_t>(e * n_r + j)];
+    double dr_sub = 0.0;
+    if (j > 0 && j + 1 < n_r) {
+      const auto row_at = [&](std::int64_t jj) { return static_cast<std::size_t>(e * n_r + jj); };
+      const double step_r = 0.5 * (rho[base + row_at(j + 1)] - rho[base + row_at(j - 1)]);
+      dr_sub = parabola(p[row_at(j - 1)], p[row_at(j)], p[row_at(j + 1)]) * step_r;
+    }
+    el.range = rho[base + static_cast<std::size_t>(e * n_r + j)] + dr_sub;
     auto refined = [&](std::int64_t k) {             // sub-grid peak: a parabola through the three points about a maximum
       if (k == 0 || k == n_e - 1) return grid[static_cast<std::size_t>(k)];
       return grid[static_cast<std::size_t>(k)] + parabola(col(k - 1), col(k), col(k + 1)) * o.step_deg * kDeg;

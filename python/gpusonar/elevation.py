@@ -586,7 +586,12 @@ def estimate(record, rows, subs, hits, backgrounds, frame: Frame, cfg: dict, *, 
                     break
         e = int(np.argmax(p[:, j]))
         col = p[:, j]
-        el.range = float(rho[e, j])
+        dr_sub = 0.0
+        if 0 < j < p.shape[1] - 1:
+            den_r = p[e, j - 1] - 2.0 * p[e, j] + p[e, j + 1]
+            if den_r < 0.0:
+                dr_sub = float(0.5 * (p[e, j - 1] - p[e, j + 1]) / den_r) * float(0.5 * (rho[e, j + 1] - rho[e, j - 1]))
+        el.range = float(rho[e, j]) + dr_sub
 
         def refined(k):
             """Sub-grid peak: a parabola through the three points about a maximum."""
