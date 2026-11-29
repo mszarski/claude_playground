@@ -295,6 +295,11 @@ def array_frame(record, rows, look: str = "starboard", rpy=None) -> Frame:
     up = rot @ np.array([0.0, 0.0, -1.0])
     up = up - along * (along @ up)
     up /= np.linalg.norm(up)
+    if look not in ("starboard", "port", "boresight"):
+        raise ValueError(f"look must be 'starboard', 'port' or 'boresight', got {look!r}")
+    if look == "boresight":
+        from .live import look_side
+        look = look_side(record, look, axis=along[:2])
     side = 1.0 if look == "starboard" else -1.0
     return Frame(origin, along, up, side * np.cross(along, up), (pos - origin) @ up)
 

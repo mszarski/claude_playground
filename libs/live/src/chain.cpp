@@ -390,6 +390,14 @@ Report LiveChain::process(PingRecord& record) {
     tracker_ = Tracker(opt_.tracker);
     resolved_ = true;
   }
+  if (opt_.look_boresight && record.geometry.rx.size() >= 2) {
+    const auto pre_rows = find_rows(record, opt_.elevation.row_tolerance_m, opt_.elevation.min_row_elements);
+    const std::size_t i0 = pre_rows.size() >= 2 ? pre_rows[0].front() : 0;
+    const std::size_t i1 = pre_rows.size() >= 2 ? pre_rows[0].back() : (record.geometry.rx.size() - 1);
+    const Vec3d p0 = world_position(record.geometry.rx_pose, record.geometry.rx[i0].lever_arm);
+    const Vec3d p1 = world_position(record.geometry.rx_pose, record.geometry.rx[i1].lever_arm);
+    (void)look_starboard(record, p1 - p0, opt_.starboard, true);
+  }
   // The sweep's Doppler bank (doppler.hpp; D4), opt-in: its plan from this record, the baseband with the room its
   // hypotheses need, and the baseband record kept before compression for the other hypotheses.
   const bool tone_on = opt_.doppler.tone.enabled;       // the tone's Doppler filter bank (D3), opt-in
@@ -1409,6 +1417,7 @@ std::vector<PassiveFrame> passive_bearings(const PingRecord& record, const Passi
   std::vector<std::vector<std::int64_t>> rows = find_rows(record, row_tolerance(record, o.elevation.row_tolerance_m), o.elevation.min_row_elements);
   if (rows.size() < 2) rows.clear();
   if (rows.empty()) {
+    if (o.look_boresight) (void)look_starboard(record, array_axes(record).across, o.starboard, true);
     const std::vector<double> u = element_offsets(record);
     const std::vector<DoaFrame> frames = passive_frames(record, o.n_fft, o.hop, o.n_average, f_low, f_high);
     std::vector<PassiveFrame> out(frames.size());

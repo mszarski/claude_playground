@@ -1326,8 +1326,12 @@ void bind_live(py::module_& m) {
       [](const PingRecord& record, const std::vector<std::vector<std::int64_t>>& rows, double bearing, double f_low, double f_high,
          std::int64_t n_fft, std::int64_t hop, std::int64_t first, std::int64_t n_blocks, double first_deg, double last_deg,
          double step_deg, const std::string& look) {
+        if (look != "starboard" && look != "port" && look != "boresight") {
+          throw std::invalid_argument("look must be 'starboard', 'port' or 'boresight', got '" + look + "'");
+        }
+        const bool sb = live::look_starboard(record, live::array_axes(record).across, look != "port", look == "boresight");
         const live::PassiveElevation e = live::passive_elevation(record, rows, bearing, f_low, f_high, n_fft, hop, first, n_blocks,
-                                                                 first_deg, last_deg, step_deg, look != "port");
+                                                                 first_deg, last_deg, step_deg, sb);
         return py::make_tuple(e.elevation, e.quality);
       },
       py::arg("record"), py::arg("rows"), py::arg("bearing"), py::arg("f_low"), py::arg("f_high"), py::arg("n_fft") = 1024,

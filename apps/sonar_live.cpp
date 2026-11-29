@@ -147,8 +147,17 @@ int main(int argc, char** argv) {
       else if (a == "--recording") recording_path = stamped(next());
       else if (a == "--report-udp") {
         const std::string hp = next();
-        report_host = hp.substr(0, hp.find(':'));
-        report_port = std::atoi(hp.substr(hp.find(':') + 1).c_str());
+        const auto colon = hp.rfind(':');
+        if (colon == std::string::npos || colon == 0 || colon + 1 >= hp.size()) {
+          throw std::invalid_argument("--report-udp expects HOST:PORT, got '" + hp + "'");
+        }
+        report_host = hp.substr(0, colon);
+        char* end = nullptr;
+        const long p = std::strtol(hp.substr(colon + 1).c_str(), &end, 10);
+        if (!end || *end != '\0' || p < 1 || p > 65535) {
+          throw std::invalid_argument("--report-udp port must be 1..65535, got '" + hp + "'");
+        }
+        report_port = static_cast<int>(p);
       } else if (a == "--pings") max_pings = std::atoll(next().c_str());
       else if (a == "--options") {
         live::load_options(chain_options, passive_options, next());
@@ -158,7 +167,10 @@ int main(int argc, char** argv) {
       } else live::set_pair(chain_options, passive_options, a);
     }
     std::ofstream report_file;
-    if (!report_path.empty()) report_file.open(report_path);
+    if (!report_path.empty()) {
+      report_file.open(report_path);
+      if (!report_file.is_open()) throw std::runtime_error("cannot open report file: " + report_path);
+    }
     std::ostream& report = report_path.empty() ? std::cout : report_file;
 
     // Passive report lines of one stretch of data; with tonal=1 the Goertzel lines and DEMON results too (tonal.hpp).

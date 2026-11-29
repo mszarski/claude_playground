@@ -76,18 +76,22 @@ class SonarEquation:
         return self.source_level_db - 2.0 * self.transmission_loss(range_m) + self.target_strength_db
 
     def noise_level_in_band(self) -> float:
-        return self.noise_spectrum_db + 10.0 * np.log10(self.bandwidth)
+        bw = self.bandwidth if self.bandwidth > 0.0 else (1.0 / self.pulse_duration if self.pulse_duration > 0.0 else 0.0)
+        return self.noise_spectrum_db + 10.0 * np.log10(bw)
 
     def processing_gain(self) -> float:
+        if self.bandwidth <= 0.0:
+            return 0.0
         return 10.0 * np.log10(self.bandwidth * self.pulse_duration)
 
     def signal_to_noise(self, range_m):
         """Output SNR (dB) against noise alone, after pulse compression and beamforming."""
-        return (self.echo_level(range_m) - self.noise_level_in_band() + self.processing_gain()
-                + self.array_gain())
+        return self.echo_level(range_m) - self.noise_equivalent_db()
 
     def noise_equivalent_db(self) -> float:
         """The noise after processing in the echo's units (dB re 1 uPa^2): what the echo level is compared with."""
+        if self.bandwidth <= 0.0 and self.pulse_duration > 0.0:
+            return self.noise_spectrum_db - 10.0 * np.log10(self.pulse_duration) - self.array_gain()
         return self.noise_level_in_band() - self.processing_gain() - self.array_gain()
 
     def reverberation_level(self, range_m):

@@ -359,12 +359,14 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
             fchi2, fspeed, fsigma, fv = filter_speed(tr.state, tr.cov)
             rate_mover = fspeed >= min_speed and fchi2 >= significance**2 and seen >= min_seen
         fit_mover = speed >= min_speed and speed >= need * sigma and seen >= min_seen
-        if n_obs < min_points or not steady:
+        if n_obs < min_points or (not steady and not rate_mover):
             kind = "uncertain"
-        elif fit_mover:
+        elif steady and fit_mover:
             kind = "mover"                       # a real object is there on most pings; a glint that comes and goes is not
         elif rate_mover:
             kind = "mover"                       # D5: the filter's velocity, which the range rate informs (mover_range_rate)
+            if not steady and state is not None and len(state) >= 2:
+                pos = (float(state[0]), float(state[1]))
             v, speed, sigma = fv, fspeed, fsigma
         elif speed < static_speed and seen >= min_seen:
             kind = "static"
@@ -377,8 +379,8 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
         out.append(TrackClass(tr.id, kind, (float(pos[0]), float(pos[1])), (float(v[0]), float(v[1])), speed,
                               sigma, rms, float(seen), snr, extent_cells=extent))
         if evidence is not None:                 # the tap: reads only
-            rule = ("few_points" if n_obs < min_points else "scatter" if not steady else
-                    ("mover" if fit_mover or not rate_mover else "mover_range_rate") if kind == "mover" else
+            rule = ("few_points" if n_obs < min_points else "scatter" if (not steady and not rate_mover) else
+                    ("mover" if (steady and fit_mover) or not rate_mover else "mover_range_rate") if kind == "mover" else
                     {"uncertain": "uncertain_otherwise"}.get(kind) or
                     ("static_slow" if speed < static_speed and seen >= min_seen else "static_insignificant"))
             evidence.append({"id": tr.id, "rows": int(n), "fitted": int(n_fit), "speed": speed, "speed_sigma": float(sigma),

@@ -26,15 +26,17 @@ def _window_mean(power: np.ndarray, guard: int, train: int) -> np.ndarray:
 
     left, n_left = span(idx - guard - train, idx - guard)
     right, n_right = span(idx + guard + 1, idx + guard + 1 + train)
-    count = np.maximum(n_left + n_right, 1)
-    return (left + right) / count, count
+    raw = n_left + n_right
+    count = np.maximum(raw, 1)
+    return (left + right) / count, raw
 
 
 def normalise(power: np.ndarray, guard: int = 4, train: int = 32) -> np.ndarray:
     """Split-window normaliser: each cell divided by the mean of its range neighbours.
     The output is a signal-to-background ratio that is flat over range."""
-    mean, _ = _window_mean(np.asarray(power, dtype=float), guard, train)
-    return power / np.maximum(mean, 1e-300)
+    p = np.asarray(power, dtype=float)
+    mean, raw = _window_mean(p, guard, train)
+    return np.where(raw > 0, p / np.maximum(mean, 1e-300), 0.0)
 
 
 def cfar_threshold_factor(pfa: float, n_train: int) -> float:
@@ -57,9 +59,10 @@ def cfar(power: np.ndarray, pfa: float = 1e-4, guard: int = 4, train: int = 32, 
         return core.cfar(np.ascontiguousarray(power, dtype=np.float32), pfa=pfa, guard=guard, train=train,
                          backend=backend, device=device)
     power = np.asarray(power, dtype=float)
-    mean, count = _window_mean(power, guard, train)
-    factor = count * (pfa ** (-1.0 / count) - 1.0)
-    return power > factor * mean
+    mean, raw = _window_mean(power, guard, train)
+    safe = np.maximum(raw, 1)
+    factor = safe * (pfa ** (-1.0 / safe) - 1.0)
+    return (raw > 0) & (power > factor * mean)
 
 
 @dataclass

@@ -141,8 +141,11 @@ def view_plan(cfg: dict, quick: bool = False) -> dict:
                                        "y": [track[k, 1], track[k, 1] + 0.5 * sy, sy]}}
         note = f"raster position {k} of {len(track)} (the middle), simulated alone"
     else:
+        from ..sonar import ping_schedule, short_range_block
         count = int(pings.get("count", 1))
-        track = np.array([pos + vel * i * interval for i in range(count)])
+        sm = SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides"))
+        pt = [t for _, t in ping_schedule(count, interval, short_range_block(sm.config))]
+        track = np.array([pos + vel * t for t in pt])
         k = count // 2 if (mode == "sas" and count > 1) else 0
         over["pings"] = {"count": 1}
         if k:

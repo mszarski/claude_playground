@@ -1545,6 +1545,12 @@ class LiveChain:
                                               float(cfg["cfar"]["false_alarms_per_ping"]))["tone_only"])
         if self.resolved is None and not tone_only_ping:
             self._resolve(record)
+        if cfg["look"] == "boresight" and len(record.geometry.rx) >= 2:
+            from . import elevation
+            rows_pre = elevation.find_rows(record, self._row_tolerance, (self._elevation or {}).get("min_row_elements", 3))
+            rx_all = record.rx_positions()
+            ax_pre = (rx_all[rows_pre[0][-1], :2] - rx_all[rows_pre[0][0], :2]) if len(rows_pre) >= 2 else (rx_all[-1, :2] - rx_all[0, :2])
+            look_side(record, "boresight", axis=ax_pre)
         from . import recon
         bank = base = None
         self._tone = None

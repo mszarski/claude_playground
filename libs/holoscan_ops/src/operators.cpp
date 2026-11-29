@@ -268,7 +268,10 @@ void ReportSinkOp::setup(holoscan::OperatorSpec& spec) {
 }
 
 void ReportSinkOp::start() {
-  if (!path_.get().empty()) file_.open(path_.get());
+  if (!path_.get().empty()) {
+    file_.open(path_.get());
+    if (!file_.is_open()) throw std::runtime_error("ReportSinkOp: cannot open report file: " + path_.get());
+  }
   if (!udp_host_.get().empty()) socket_ = std::make_unique<live::UdpSocket>("0.0.0.0", 0);
 }
 

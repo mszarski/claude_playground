@@ -64,3 +64,17 @@ TEST(Cfar, RejectsBadOptions) {
   o.pfa = 0.0;
   EXPECT_THROW(cfar(Backend::Host, power.data(), 1, 10, o, det.data()), std::invalid_argument);
 }
+
+TEST(Cfar, ZeroTrainingCellsGiveZeroDetectionsAndRatio) {
+  std::vector<float> power = {10.0F, 500.0F, 20.0F};
+  std::vector<unsigned char> det(power.size(), 1);
+  std::vector<float> ratio(power.size(), -1.0F);
+  CfarOptions o;
+  o.guard = 4;
+  o.train = 8;
+  cfar(Backend::Host, power.data(), 1, static_cast<std::int64_t>(power.size()), o, det.data(), ratio.data());
+  for (std::size_t i = 0; i < power.size(); ++i) {
+    EXPECT_EQ(det[i], 0);
+    EXPECT_FLOAT_EQ(ratio[i], 0.0F);
+  }
+}

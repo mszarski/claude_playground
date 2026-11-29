@@ -29,8 +29,12 @@ struct CfarKernel {
     double sum = 0.0;
     for (std::int64_t k = lo0; k < lo1; ++k) sum += static_cast<double>(row[k]);
     for (std::int64_t k = hi0; k < hi1; ++k) sum += static_cast<double>(row[k]);
-    std::int64_t count = (lo1 - lo0) + (hi1 - hi0);
-    if (count < 1) count = 1;
+    const std::int64_t count = (lo1 - lo0) + (hi1 - hi0);
+    if (count < 1) {
+      detections[i] = 0;
+      if (ratio != nullptr) ratio[i] = 0.0f;
+      return;
+    }
     const double mean = sum / static_cast<double>(count);
     const double p = static_cast<double>(row[col]);
     detections[i] = p > factor[count] * mean ? 1 : 0;

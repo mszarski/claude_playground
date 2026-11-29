@@ -328,6 +328,14 @@ def test_target_motion_over_the_pings():
     v = (pos[-1] - pos[0]) / (m["times"][-1] - m["times"][0])
     assert np.linalg.norm(v) > 0.1
     assert np.allclose(pos[0], trace["targets"][i]["position"], atol=0.01)
+    # short_range mode: alternating long/short intervals follow SonarModel.ping_schedule rather than uniform i * interval.
+    sr_trace = tr.static_trace("popoto_short_range_mode")
+    sr_cfg, _, sr_scene = scene3d.resolved("popoto_short_range_mode")
+    sr_m = scene3d.motion(sr_trace, sr_cfg, sr_scene)
+    from gpusonar.sonar import SonarModel, ping_schedule, short_range_block
+    sm = SonarModel.load(sr_cfg["sonar"], sr_cfg.get("sonar_overrides"))
+    want_times = [t for _, t in ping_schedule(sr_trace["view"]["n_pings"], sr_cfg["pings"]["interval"], short_range_block(sm.config))]
+    assert np.allclose(sr_m["times"], want_times, atol=1e-3)
 
 
 # --- the pages in a browser (opt-in: Node and Playwright with Chromium) ----------------------------------------------

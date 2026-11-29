@@ -381,12 +381,16 @@ std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks,
     const FilterSpeed fs = rated ? filter_speed(*tr) : FilterSpeed{};
     const bool rate_mover = rated && fs.speed >= o.min_speed && fs.chi2 >= o.significance * o.significance && c.seen >= o.min_seen;
     const bool fit_mover = c.speed >= o.min_speed && c.speed >= need * f.sigma && c.seen >= o.min_seen;
-    if (n_obs < o.min_points || !steady) {
+    if (n_obs < o.min_points || (!steady && !rate_mover)) {
       c.kind = Kind::Uncertain;
-    } else if (fit_mover) {
+    } else if (steady && fit_mover) {
       c.kind = Kind::Mover;
     } else if (rate_mover) {
       c.kind = Kind::Mover;   // mover_range_rate: the filter's velocity, speed and sigma
+      if (!steady) {
+        c.x = tr->state[0];
+        c.y = tr->state[1];
+      }
       c.vx = fs.vx;
       c.vy = fs.vy;
       c.speed = fs.speed;
@@ -415,8 +419,8 @@ std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks,
       e.extent_cells = c.extent_cells;
       e.kind = kind_name(c.kind);
       if (n_obs < o.min_points) e.rule = "few_points";
-      else if (!steady) e.rule = "scatter";
-      else if (c.kind == Kind::Mover) e.rule = fit_mover ? "mover" : "mover_range_rate";
+      else if (!steady && !rate_mover) e.rule = "scatter";
+      else if (c.kind == Kind::Mover) e.rule = (steady && fit_mover) ? "mover" : "mover_range_rate";
       else if (c.kind == Kind::Uncertain) e.rule = "uncertain_otherwise";
       else e.rule = (c.speed < o.static_speed && c.seen >= o.min_seen) ? "static_slow" : "static_insignificant";
       if (o.range_rate) {   // D5: written out only with the rate on
