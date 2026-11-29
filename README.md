@@ -13,9 +13,9 @@ of every other document).
 described in it is built, and nothing has run on a vehicle, on the Popoto boards, on a DGX
 Spark, a Jetson or Sensor Bridge hardware. Milestones 1 to 10 of 13 are done on the CPU, 12
 (propagation and reverberation) as far as open literature allows (audited 2026-11-25), and
-the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, on branch `claude/post-d267-audit-fixes`
-(D-268 to D-273 at `1c9399c0`, CUDA verified across 3 shards on `l4x1`/`l40sx1`/`a10g-large`: `3680 passed, 40 skipped, 4 xfailed, none failed`; `claude/gpu-sonar-suite-u289p5` stays
-at `d120c44d` / D-267): as deployed, depth still cannot tell a submerged target from a ship at 12 km**: the sound-speed
+the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, on branch `claude/gpu-sonar-suite-u289p5`
+(D-268 to D-274, merged as `a8d0544`, CUDA verified at `1c9399c0` across 3 shards on `l4x1`/`l40sx1`/`a10g-large`: `3680 passed, 40 skipped, 4 xfailed, none failed`):
+as deployed, depth still cannot tell a submerged target from a ship at 12 km**: the sound-speed
 gradient prior adds 2400 m of sigma there (48 m at 1.7 km), and the rows' 1.5 m aperture separates the direct and
 surface paths only for a target deeper than a tenth of the range; and on the D-273 regenerated gallery (job
 `6b0c0bef54072e8b71703d2d`, `625 s`, under `exp(+i omega t)` reflection phase, D-272), `popoto_env_gravel_30m`

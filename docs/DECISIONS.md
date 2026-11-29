@@ -6307,3 +6307,11 @@ cross-check: ours (`docs/PHYSICS_NOTES.md` Sec. 34, `tools/reflection_phase_stud
        unchanged), and refreshed `tests/python/shard_weights.json` (`180` files, `8942 s`, `2981 / 2980 / 2981 s`).
 - **Final three-shard CUDA verification (`1c9399c0`, jobs `6b0c8ee16c5d61fff18fec55` on `l4x1`, `6b0c943254072e8b717120f0` on `l40sx1`, and `6b0c793d54072e8b7170e2bd` on `a10g-large` while multi-node `l4x1` capacity was constrained):** **3680 passed, 40 skipped, 4 xfailed, none failed** (`1320 + 1127 + 1233` passed, `6 + 15 + 19` skipped, `2 + 1 + 1` xfailed; GoogleTest `224/224` C++ cases in `ctest -E pytest`, `0` failed across all three shards; an earlier `a10g-large` shard-1 run `6b0c793b54072e8b7170e2b9` hit the known `sonar-4zx`/`sonar-a75` cgroup-throttled UDP loopback jitter in `test_hsb.py`, which passed cleanly on `l4x1` `6b0c8ee16c5d61fff18fec55`). The final commit on `claude/post-d267-audit-fixes` differs from tested tree `1c9399c0` in
   documentation files only (`git diff --stat 1c9399c0 HEAD`).
+
+### D-274 The merge of D-268 to D-273 (`claude/post-d267-audit-fixes` into `claude/gpu-sonar-suite-u289p5`, commit `a8d0544`)
+
+2026-11-29.
+
+- Merged `claude/post-d267-audit-fixes` (`34cd320`, tested tree `1c9399c`) onto `claude/gpu-sonar-suite-u289p5` (`d120c44`) as `a8d0544` (no conflict; `34cd320` differs from `1c9399c` in documentation only).
+- Full GPU suite on `1c9399c` (three CUDA shards, Hugging Face jobs `6b0c8ee16c5d61fff18fec55` `l4x1`, `6b0c943254072e8b717120f0` `l40sx1`, `6b0c793d54072e8b7170e2bd` `a10g-large`): **3680 passed, 40 skipped, 4 xfailed, none failed** (GoogleTest `224/224` C++ `ctest` cases; before: `3567 passed, 126 skipped, 9 xfailed` at D-267).
+- Closed resolved `bd` issues `sonar-4e2h` (P1), `sonar-hygi` (P1), `sonar-1l0m` (P2; F4 and Q71 deployment split to `sonar-ehf2`), and `sonar-qsna` (P2; `buildspec.py` key and Q73–Q75 split to `sonar-2fm5`) in `13cf4bc` (`110` not closed of `244`: P1 `9`, P2 `20`, P3 `54`, P4 `27`).

@@ -2,11 +2,11 @@
 
 What exists, how each part was checked, and what is open or known to be wrong. Numbers and
 the commands that produce them are in `RESULTS.md`; reasons for choices in `DECISIONS.md`
-(now to D-273 on branch `claude/post-d267-audit-fixes`; `claude/gpu-sonar-suite-u289p5` stays untouched at `d120c44d` / D-267); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 34); keys in
+(now to D-274 on branch `claude/gpu-sonar-suite-u289p5`, merging `claude/post-d267-audit-fixes` as `a8d0544`); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 34); keys in
 `CONFIGURATION.md`.
 
-**Read first (D-268 to D-273 on branch `claude/post-d267-audit-fixes`, NVIDIA L4 GPU suite and all D-272 outputs
-regenerated and verified at `bd3fa6f0`):**
+**Read first (D-268 to D-274, merged as `a8d0544`, NVIDIA L4 GPU suite and D-272 outputs
+regenerated and verified at `1c9399c0`):**
 - **What remains genuine physics or got worse in D-272/D-273's L4 regeneration, first:** at 12 km, **as deployed, depth
   still cannot tell a submerged target from a ship** (the sound-speed gradient prior `0.05 / s` adds 48 m of sigma at
   1.7 km and 2400 m at 12 km, and the rows' 1.5 m vertical aperture separates direct and surface paths only for a target
@@ -1876,8 +1876,7 @@ from a deep own depth out to the ranges of D-266's table (300 m to 12 km from 22
     D-264 on its base too; issue `sonar-hygi`, P1): C++ reported 2 detections, Python 1 (caused by `chain.cpp:48` using
     the 3-D corner diagonal across stacked rows, tilting the fan `17.88 deg`, while Python used SVD; both now match SVD
     and report 1 detection).
-106. **Nothing is on a side branch at `claude/gpu-sonar-suite-u289p5`** (D-267; post-D-267 audit fixes and L4
-    regeneration are on `claude/post-d267-audit-fixes`, item 108). The three branches of item 98 (`depthrange`,
+106. **Nothing is on a side branch at `claude/gpu-sonar-suite-u289p5`** (D-267, and again at D-274 after merging `claude/post-d267-audit-fixes` as `a8d0544`, item 108). The three branches of item 98 (`depthrange`,
     `rangeedge`, `shortmode`) are merged as the tenth batch (`batch10` at `904c744`, merged as `cd620b4`); the suite at
     D-267: 3567 passed, 126 skipped, 9 xfailed, none failed (the five more expected failures are D-266's). New: the GPU
     job mode `GPUSONAR_JOB=depthrange` (`tools/gpu_job.sh --help`), `tools/depth_range_sweep.py`,
@@ -1891,11 +1890,10 @@ from a deep own depth out to the ranges of D-266's table (300 m to 12 km from 22
     `docs/design/popoto_12km.json` and `docs/tasks/doppler_{bank_eval,d3_eval,large_submerged_eval,baseline}.json` (job
     `6b0c0bef6c5d61fff18f23ba`), `docs/design/popoto_trade_study.{json,md}` (job `6b0c63cf6c5d61fff18f9556`), and `docs/design/{popoto_depth_planner,derived}.*` + `docs/DESIGN.md`.
 
-### Post-D-267 audit fixes and L4 verification (`claude/post-d267-audit-fixes`, D-268 to D-273)
+### Post-D-267 audit fixes and L4 verification (merged as `a8d0544`, D-268 to D-274)
 
-108. **Audit fixes D-268 to D-273 verified on NVIDIA L4 and all gallery, depth-range, Doppler and design outputs
-     regenerated** (`1c9399c0`; `claude/gpu-sonar-suite-u289p5` left untouched at `d120c44d`; `docs/DECISIONS.md` D-268 to
-     D-273). **Worse or moved first:** on the regenerated gallery (job `6b0c0bef54072e8b71703d2d`, `625 s`),
+108. **Audit fixes D-268 to D-273 verified on NVIDIA L4, regenerated, and merged onto `claude/gpu-sonar-suite-u289p5`** (`a8d0544`, CUDA verified at `1c9399c0`; `sonar-4e2h`, `sonar-hygi`, `sonar-1l0m`, `sonar-qsna` closed in `13cf4bc`; `docs/DECISIONS.md` D-268 to
+     D-274). **Worse or moved first:** on the regenerated gallery (job `6b0c0bef54072e8b71703d2d`, `625 s`),
      `popoto_env_gravel_30m` ship track `8.37 -> 15.02 m` from its outline (confirmed tracks `3 -> 1`, speed `4.41 ->
      4.71 m/s`, true `6.0`), `flank_patrol` wreck `3.41 -> 14.13 m` (`static`), `popoto_far_mover` ship `0.91 -> 1.16 m`,
      `popoto_env_deep_silt_1000m` `304.6 -> 304.3 m` off (`2` tracks, wrong before and after), while
