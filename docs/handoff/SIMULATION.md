@@ -27,14 +27,17 @@ face builds) transmits a sampled hyperbolic sweep of 2 s at 197 dB** (`{type: sa
 simulator is 5 to 17 times slower on a CPU with it than with the analytic 1 s sweep; the scenes that exist for the
 linear sweep state the 1 s sweep by override (the three elevation scenes, `popoto_12km_large_submerged`); the
 trains and the 0.1 s builds are unchanged; FLS, SAS and flank records hash identical (D-262, `docs/STATUS.md` items
-96 to 100). Brought to D-267 the same day (the merge `cd620b4` of the tenth batch): **the depth study (D-266) put
-the stacked rows' depth through the simulator from 1 to 12 km and found it dishonest in 100 m of water at 1 to 2 km**
-(a ship 4 m deep at 1.7 km read 95.7 +- 27.4 m, called submerged); its cases are image source with a flat surface
-that reflects -1 (the worst case for the surface pair), a point target, no profile and no sea state, so what it
-measured is the chain's response to the simulator's cleanest multipath. The short-range mode (D-265) runs two kinds
-of ping in one record set; **the simulator makes each ping on its own, so the short ping's echoes from beyond its
-window that arrive in the next long ping's window are not simulated** (the same holds today for the long ping's
-echoes from beyond 12.7 km). Two scenes (102 files): `popoto_short_range_mode`, `popoto_elevation_short_range`.
+96 to 100). Brought to D-267 the same day (the merge `cd620b4` of the tenth batch), and to **D-271 on branch
+`claude/post-d267-audit-fixes`**: the depth study (D-266) found the stacked rows' depth dishonest in 100 m of water at
+1 to 2 km on clean image-source multipath; **D-268 (`c0ae437c`) fixed the stacked-row 24 m `lead` truncation, shoulder
+search and water-column fallback (`sonar-4e2h`) and the multipath-timing vertical steering and floor guard
+(`sonar-1l0m`)** (0 dishonest of 16 pooled cases on `test_depth_range_sweep.py`). The short-range mode (D-265; tracker
+and classifier observable windows fixed in D-269, `40b88ebd`) runs two kinds of ping in one record set; **by default
+each ping is simulated on its own, and since D-271 (`084ff30c`) opt-in `short_range.cross_ping` / `pings.cross_ping`
+synthesises preceding transmissions' echoes, basin tails and boundary reverberation arriving in the next ping's window**
+(sign slip corrected: at range `R`, ping `k - 1`'s scatterers sit at farther range `R + c dt / 2 = R + 3.19 km`, raising
+`shelf_100m_sand` background by at most `+0.077 dB`). Two scenes (102 files): `popoto_short_range_mode`,
+`popoto_elevation_short_range`.
 
 Everything in this project that looks like a result is a result on simulated data. This file says
 what makes that data, which parts were checked against what, and which parts are known to be wrong
@@ -82,7 +85,8 @@ placeholder or a class default until then.
 | The basin's late reverberation tail (D-106) | No Doppler; none behind the direct sound or the boundary reverberation; its numbers are one fjord, one night, 4 to 8 kHz | `STATUS.md` "Simulator limits so far" |
 | Direct sound and receiver overload (D-125) | The model exists; no hardware value in it is measured | `SCENARIOS.md`, direct-overload group |
 | `fls_300k` analogue gain ramp | A placeholder so that a 300 m echo registers in 16 bits; flagged unconfirmed in its config | `STATUS.md` |
-| Each ping is simulated on its own (D-265) | One ping's echoes arriving in the next ping's window are not made. With the short-range mode the short ping's echoes from 3 km out to the long range would fall in the next long window: uncounted; by the model it matters where the bottom reverberates. Also the long ping's echoes from beyond 12.7 km today | `docs/design/short_range_mode.md`, item 1; `STATUS.md` item 104; `sonar-qsna` |
+| Each ping is simulated on its own by default (D-265; opt-in `cross_ping` since D-271) | With `cross_ping` off (default), one ping's echoes arriving in the next ping's window are not made. With opt-in `short_range.cross_ping` or `pings.cross_ping` (`084ff30c`), `simulate_ping` and `run_scenario` synthesise up to `lookback_pings` preceding transmissions' `scene` echoes, `basin` tails and `reverberation` items in pre-TVG/pre-ADC units (`platform.motion` refused). At long-ping range `R`, the preceding short ping's scatterers sit at `r_short = R + c dt / 2 = R + 3.19 km` (`+0.077 dB` max diffuse rise on `shelf_100m_sand`; discrete ridges or convergence zones at `R + 3.19 km` can still matter) | `docs/design/short_range_mode.md` section 8; D-271; `sonar-qsna` |
+| Sub-critical fluid bottom reflection phase sign (`M-1`, open for owner sign-off) | `rayleigh_reflection` (`libs/sim/include/sonar/sim/reflection.hpp`) uses `sqrt(sin^2 theta - n^2) = +i sqrt(n^2 - sin^2 theta)` (`exp(-i omega t)` convention) while synthesis uses `exp(+i omega (t - tau))`, and D-36 conjugated Bellhop's right phase in `bellhop.py` to match it (`tools/reflection_phase_study.py` quantifies up to 22 dB coherent error at deep interference nulls while mean incoherently averaged TL shifts `< 0.5 dB`; left unchanged pending owner approval because fixing it regenerates 33+ gallery/Bellhop records) | `STATUS.md` item 106; `tools/reflection_phase_study.py` |
 | Navigation errors | Sway and heave unknown to navigation, DVL altitude noise, rail position errors and attitude rates are simulated. An along-track (surge) error is not simulated (estimating one is issue `sonar-7k2`), nor a drifting INS, nor a navigation-to-sonar clock offset | `sim/simulator.py` `simulate_collection` |
 | What no scenario has | Wall multipath in the gallery pool scenes (`pool_fls_p4_2v_walls`, not in the gallery, has it); bounce paths to objects in the free-field FLS sea scenes (the four at `image_source` have first-order ones); multipath in a gallery SAS scene (`sas_auv_multipath` has it); waves that move as waves; a long-range clutter scene (`sonar-kal`); a sampled transmit pulse in a shipped scenario | `SCENARIOS.md` "What no scenario has yet" |
 | Parts still in NumPy | Ambient noise (2.0 s of a 15 to 31 s ping), the reverberation's random draws, time spreading's taps, scene modifiers, ADC, board clocks. Path pairing has no CUDA backend | `RESULTS.md` "What in the simulator still runs in NumPy" |
@@ -344,9 +348,9 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 
 These scenes show the stacked rows' depth at about 1 km with the short pulse (`popoto_elevation_short_range`:
 within 2 m from the short pings, D-265). They are not a measurement against range: `tools/depth_range_sweep.py`
-(D-266, `docs/tasks/DEPTH_RANGE.md`) builds its own cases from 1 to 12 km and found the deployed depth dishonest in
-100 m of water at 1 to 2 km and, with the deployed gradient prior, uninformative beyond about 2 km
-(`docs/STATUS.md` item 101).
+(D-266, `docs/tasks/DEPTH_RANGE.md`) builds its own cases from 1 to 12 km and found the pre-D-268 depth dishonest in
+100 m of water at 1 to 2 km (**fixed in D-268**, `c0ae437c`: 0 dishonest on `test_depth_range_sweep.py`) and, with the
+deployed gradient prior, uninformative beyond about 2 km (`docs/STATUS.md` item 101).
 
 ### Staged builds: trials in open water (5)
 

@@ -533,19 +533,22 @@ is recorded only there (not in `RESULTS.md`, and with no committed JSON); that i
 
 ### 2.1 Detection at the 12 km design point
 
-**What is wrong first: depth (D-266, `docs/tasks/DEPTH_RANGE.md`, `docs/tasks/depth_range_sweep.json`; simulation
-through both engines).** The deployed stacked-row depth is dishonest in 100 m of water at 1 to 2 km (22 of 28
-depths; a ship 4 m deep at 1.7 km reads 95.7 +- 27.4 m and is called submerged on 4 of 4 pings) and, as deployed,
-cannot tell a submerged target from a ship at 12 km: the gradient prior gives a sigma of 2400 m there. With the water
-known, from own depth 225 m in deep water, the rows tell 300 m from the surface to 12 km and 30 m only to 2 km. Not
-fixed (`sonar-4e2h`). The GPU grid with the 2 s sweep (job 6b0aaa826c5d61fff18c3ee2) agrees, by D-266; its tables
-are not committed.
+**What is wrong first: long-range depth uncertainty and shallow-water boundary overlap (D-266, shallow-water dishonesty
+fixed in D-268 `c0ae437c`; `docs/tasks/DEPTH_RANGE.md`, `docs/tasks/depth_range_sweep.json`; simulation through both
+engines).** Before D-268, the deployed stacked-row depth was dishonest in 100 m of water at 1 to 2 km (`sonar-4e2h`; 22
+of 28 depths, e.g. a 4 m ship at 1.7 km read `95.7 +- 27.4 m`, called submerged 4/4). Since D-268 it is honest across
+`test_depth_range_sweep.py` (0 dishonest of 16 pooled cases: ship at 1.7 km `0.62–0.77 +- 39.5 m`, 0 wrong calls; 60 m at
+1 to 2 km honest `submerged`), while `docs/tasks/depth_range_sweep.json` retains the pre-D-268 snapshot until refreshed
+via `GPUSONAR_JOB=depthrange tools/gpu_job.sh`. As deployed, depth still cannot tell a submerged target from a ship at
+12 km: the gradient prior gives a sigma of 2400 m there. With the water known, from own depth 225 m in deep water, the
+rows tell 300 m from the surface to 12 km and 30 m only to 2 km.
 
 **Then: the 12 km baseline since D-262, a 2 s hyperbolic sweep at 197 dB with the plain filter,
 holds the resolved hull at the deep site only thinly, and costs range.** Nothing is seen inside 1.5 km (0.75 km
-with the 1 s pulse; the opt-in short-range mode of D-265 sees inside it); depth against range measured since (D-266,
-above); two face self-checks fail (the three-row rehearsal's depth at 1.7 km, D-266's F1; the one- and two-row 3 m
-range check, -3.06 / -3.31 m by D-264, which passes with the opt-in `cfar.range_edge_correction: pulse`); a mover's
+with the 1 s pulse; the opt-in short-range mode of D-265/D-269/D-271 sees inside it and classifies both regimes); depth
+against range measured since (D-266, D-268, above); at D-267 two face self-checks failed (the three-row rehearsal's depth
+at 1.7 km, D-266's F1, repaired on `test_depth_range_sweep.py` in D-268; and the one- and two-row 3 m range check, -3.06
+/ -3.31 m by D-264, which passes with the opt-in `cfar.range_edge_correction: pulse`); a mover's
 range reads 6 m per m/s off, with no range rate. Measured from its own configuration (D-262; L4, one seed, 6 pings;
 illustrative site, assumed class values): at sea state 3 with the apl_1994 bubble law every target 6 of 6, closing
 hull +1.28 dB, crossing +5.13, point +6.12, ship +6.26, the oblique hull +0.73 dB as D-260's `ss3_hfm2` (detected

@@ -2252,5 +2252,55 @@
     }
    }
   }
+ },
+ "carryover": {
+  "t_short_s": 0.25,
+  "dt_short_to_long_s": 4.25,
+  "dt_long_to_short_s": 18.933333333333334,
+  "dt_long_to_long_s": 23.183333333333334,
+  "range_shift_short_to_long_m": 3187.5,
+  "range_shift_long_to_short_m": 14200.0,
+  "range_shift_long_to_long_m": 17387.5,
+  "sites": {
+   "deep_no_bottom_return": {
+    "own_depth_m": 50.0,
+    "reverberation": "bottom: not included: the environment states no bottom (no water_depth_m); surface: included, derived: Chapman-Harris at the wind of the site, 5 m/s",
+    "short_into_next_long_max_rise_db": 4.730890177305468e-05,
+    "short_into_next_long_worst_range_m": 1500.0,
+    "long_into_next_short_max_rise_db": 2.360193502846866e-07,
+    "long_into_next_short_worst_range_m": 950.0,
+    "long_into_next_long_max_rise_db": 4.887777729642866e-08,
+    "long_into_next_long_worst_range_m": 1500.0
+   },
+   "deep_no_bottom_return_sea_state_5": {
+    "own_depth_m": 50.0,
+    "reverberation": "bottom: not included: the environment states no bottom (no water_depth_m); surface: included, derived: Chapman-Harris at the wind of the site, 12.6 m/s",
+    "short_into_next_long_max_rise_db": 0.000709960582448698,
+    "short_into_next_long_worst_range_m": 1500.0,
+    "long_into_next_short_max_rise_db": 8.290964169480445e-06,
+    "long_into_next_short_worst_range_m": 1400.0,
+    "long_into_next_long_max_rise_db": 1.8135586286647999e-06,
+    "long_into_next_long_worst_range_m": 2050.0
+   },
+   "shelf_100m_sand": {
+    "own_depth_m": 50.0,
+    "reverberation": "bottom: included, stated (bottom_scattering); surface: included, derived: Chapman-Harris at the wind of the site, 5 m/s",
+    "short_into_next_long_max_rise_db": 0.07691133392004021,
+    "short_into_next_long_worst_range_m": 6950.0,
+    "long_into_next_short_max_rise_db": 0.015145533888267814,
+    "long_into_next_short_worst_range_m": 3000.0,
+    "long_into_next_long_max_rise_db": 0.004590603691632301,
+    "long_into_next_long_worst_range_m": 9250.0
+   },
+   "slope_1000m_silt_profile": {
+    "skipped": "a sound-speed profile needs Bellhop (GPUSONAR_BELLHOP)"
+   },
+   "winter_200m_sand_profile": {
+    "skipped": "a sound-speed profile needs Bellhop (GPUSONAR_BELLHOP)"
+   },
+   "summer_60m_mud_profile": {
+    "skipped": "a sound-speed profile needs Bellhop (GPUSONAR_BELLHOP)"
+   }
+  }
  }
 }
