@@ -569,7 +569,12 @@ as a separate process), `test_reverberation.py`, `test_noise.py`. CPU.
 | Coherence between hydrophones in isotropic noise against sin(kd)/(kd) | within 0.12 | — |
 
 - Bellhop writes bounce phases for the opposite time convention; the reader conjugates
-  them. Before that the coherent comparison was off by 4 dB median.
+  them. Before that the coherent comparison was off by 4 dB median. **(Amended in D-272,
+  `claude/post-d267-audit-fixes`:** Bellhop's `.arr` phase was already in `exp(+i omega t)`
+  (`+Phi > 0`); it was `rayleigh_reflection` that returned J&R's `exp(-i omega t)` `-Phi`
+  un-conjugated, so D-36 conjugated `bellhop.py` backwards to match it. Against exact 3-D
+  Pekeris normal modes, `exp_plus_iwt` (`+Phi` / `+1j`, now the default) gives `0.59 dB`
+  median error vs `4.44 dB` median under `legacy_d36`; `PHYSICS_NOTES.md` Sec. 34.)
 - The Munk-profile test checks Bellhop's own output for sound-channel behaviour. No
   provider of ours claims a refracting profile except the Bellhop one, so there is nothing
   independent to compare there.
@@ -627,8 +632,10 @@ provider; 0.21 dB is the value measured when this was written, and no test asser
   upslope wedge at 6, 8 and 10 kHz, in 500 m range windows from 0.5 to 5 km. Measured, as its
   docstring records (2026-11-21): the largest window difference 1.42 dB (Pekeris, 6 kHz,
   82 m), the mean over the windows of one depth at most 0.44 dB in magnitude (Pekeris, 8 kHz,
-  50 m); bounds 3 dB and 1 dB (ours). Point by point the two do not compare. The test skips
-  without PyRAM and Bellhop; the GPU job installs both.
+  50 m); bounds 3 dB and 1 dB (ours). Point by point the two do not compare (in large part
+  because before D-272 `bellhop.py` carried D-36's inverted `-Phi` sub-critical phase,
+  accounting for the `4.6 to 4.8 dB` median point difference noted in `test_ram_crosscheck.py`).
+  The test skips without PyRAM and Bellhop; the GPU job installs both.
 
 ## Long-range scenarios at the eigenray tier
 

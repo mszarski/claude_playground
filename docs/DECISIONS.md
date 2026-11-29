@@ -6176,4 +6176,56 @@ emulator guards, and fix simulator/mux/coverage/WAV/detector bugs; both engines 
   through both C++ and Python `LiveChain` engines on a reverberant 100 m sand shelf
   (`tests/python/test_short_range_mode.py`).
 
+### D-272 Sub-critical reflection and Bellhop arrival phase fixed to `exp(+i omega t)` by default (`M-1`, `propagation.reflection_phase: exp_plus_iwt`, `legacy_d36` option; amends D-36 and D-270; commit `de001e1b`)
 
+2026-11-29. Status of formulas: confirmed (`exp(+i omega t)` synthesis convention, APL-UW TR 0702 Sec. 4.1;
+Jackson & Richardson 2007 Chs. 8-9 conjugated into `exp(+i omega t)`); exact 3-D Pekeris normal-mode
+cross-check: ours (`docs/PHYSICS_NOTES.md` Sec. 34, `tools/reflection_phase_study.py`). Approved by the owner:
+"yes implement on this branch" (`claude/post-d267-audit-fixes`).
+
+- **Worse or stale until regenerated on L4, first.**
+  - Every committed result simulated before this entry with sub-critical fluid or elastic bottom bounces
+    (`image_source`, `sediment` with `penetration: fluid`, `eigenray` Bellhop, `eigenray3d` Bellhop3D) used
+    the inverted `-Phi` sub-critical phase now called `legacy_d36`. Regenerating `docs/figures/gallery.json`
+    (the 33+ Bellhop and image-source scenes) and the Bellhop-backed evaluation JSONs (`popoto_12km.json`,
+    `doppler_*_eval.json`, `depth_range_sweep.json`) requires the L4 GPU job (`tools/gpu_job.sh`) once pushed.
+    Free-field scenes, pure surface-image scenes, constant-coefficient bottoms (`bottom_coefficient: 0.5`),
+    and incoherent scattering-strength reverberation (`|...| ^ 2`) are unaffected.
+  - One existing test assertion changed with the default, said plainly: in
+    `tests/python/test_multipath_sigma.py::test_two_rows_at_three_kilometres_say_that_they_read_a_boundary`
+    (`popoto_face_2x32` at `3 km` in `100 m` sand water, `max_order: 1`, sub-critical grazing `1.9 deg`), the
+    un-widened rounded depths for the `60 m` target moved from `[98, 97, 11]` (under `legacy_d36` `-Phi`) to
+    `[26, 24, 18]` (`3.11..3.92` sigmas off without `multipath_sigma`, `1.07..1.16` sigmas and honest with it in
+    both engines). No tolerance was loosened. Every shallow-water honesty and multipath-timing case in
+    `tests/python/test_depth_range_sweep.py` (`16/16`), `test_elevation.py`, `test_multipath_depth.py`,
+    `test_multipath_sigma.py` (`7/7`), `test_raytrace_cpp.py`, `test_sim_cpp.py` and GoogleTest (`223/223`) passes
+    under the new default on both engines.
+- **Root cause (`M-1`) and historical mysteries explained (`D-36` and `test_ram_crosscheck`).** Every
+  synthesiser and coherent field sum in the suite uses `exp(+i omega t)` (delay `tau` carries
+  `exp(-i omega tau)`), where total internal reflection (`theta < theta_c`) has phase advance `+Phi > 0`
+  (`cos(omega (t - tau_r) + Phi)`, the causal lateral head-wave precursor). `rayleigh_reflection`,
+  `elastic_reflection` and `fluid_transmission` had transcribed J&R (2007) eqs. (8.49)-(8.55) and
+  (9.34)-(9.40) verbatim in J&R's `exp(-i omega t)` convention (`-Phi`) without conjugating. Acoustics Toolbox
+  `bellhop.exe` writes `.arr` phases with `+Phi > 0`; when D-36 saw a `4 dB` median coherent discrepancy
+  between `bellhop.py` and `ImageSourceProvider` (`RESULTS.md` line 572), it conjugated `bellhop.py` (`-1j`)
+  backwards to match `rayleigh_reflection`, which also caused the `4.6 to 4.8 dB` median point-by-point
+  mismatch against PyRAM in `test_ram_crosscheck.py`.
+- **Exact convention-free proof (`tools/reflection_phase_study.py`).** Against an exact 3-D lossless Pekeris
+  normal-mode Helmholtz solver (`H = 100 m`, `c_w = 1500 m/s`, `c_b = 1600 m/s`, `m = 1.8`, `z_s = 30 m`,
+  `z_r = 50 m`, `2.5..4.0 km`, whose real eigenvalue equation `sin(k_wz H) gamma + m k_wz cos(k_wz H) = 0` is
+  independent of `exp(+-i omega t)`):
+  - **`exp_plus_iwt` (default, `+Phi`):** `0.59 dB` median error (`1.03 dB` RMS at `1 kHz`; `0.59 dB` median /
+    `1.52 dB` RMS at `5 kHz` — solely the `O(1 / kH)` lateral-wave residual), and matches Bellhop's native
+    coherent `'C'` `.shd` field (`test_propagation.py::test_coherent_pekeris_matches_bellhop_shade`).
+  - **`legacy_d36` (pre-D-272 `-Phi`):** `4.44 dB` median error (`6.35 dB` RMS) at `1 kHz` and `3.76 dB`
+    median / `22.73 dB` max error at `5 kHz`.
+- **Implementation and compatibility (`propagation.reflection_phase: exp_plus_iwt | legacy_d36`).** Conjugated
+  `elastic_reflection` (`libs/core/include/sonar/core/reflection.hpp`), `sim::rayleigh_reflection`
+  (`libs/sim/src/paths.cpp`, propagating to `image_source_eigenrays`, `plane_image_eigenrays`,
+  `image_series_truncation` and `sediment_eigenrays`), `live::rayleigh_reflection`
+  (`libs/live/src/raytrace.cpp`, matching Python `raytrace.py` / `multipath_depth.py`), and Python
+  `rayleigh_reflection` + `fluid_transmission` (`sim/propagation.py`), and switched `bellhop.py` and
+  `bellhop3d.py` `.arr` readers from `-1j` to `+1j` by default. `reflection_phase: legacy_d36`
+  (`legacy_phase=True` in C++) reproduces pre-D-272 phases bit for bit; `sim/bottom.py` and
+  `sim/penetration.py` stay internal `exp(-i omega t)` helpers (`|...| ^ 2` cross-sections and
+  `exp(-i omega (t - t_b))` bin sums).

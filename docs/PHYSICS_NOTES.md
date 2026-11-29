@@ -4666,3 +4666,55 @@ it is [MJ89] (18)'s), [JB]'s text k h_s = 1. On our `composite` at 5 deg: -1.2 t
 
 Sec. 23.2 (later, 2026-11-26): the published bistatic model ([WJ] (10)) is up to 6-7 dB below our default at
 20-45 deg backscatter for sands; see the first item above.
+
+---
+
+## 34. Boundary reflection phase sign in `exp(+i omega t)` vs `exp(-i omega t)` (D-272, amends D-36) [CONFIRMED convention; OURS exact Pekeris cross-check]
+
+Every time-domain synthesiser and coherent field sum in the suite follows APL-UW TR 0702 Sec. 4.1 (4)-(5) and
+(55) (`Sec. 1.5` above): time harmonic `exp(+i omega t)`, so a positive travel delay `tau` carries the phase
+factor `exp(-i omega tau)` (`libs/sim/include/sonar/sim/synth_kernel.hpp`, `sim/bellhop.py`, `lloyd.py`,
+`libs/live/src/coverage.cpp`). For any real causal impulse response `g(t)`, its `exp(+i omega t)` transfer
+function `G_+(omega) = Int g(t) exp(-i omega t) dt` is the complex conjugate `conj(G_-(omega))` of the
+`exp(-i omega t)` transfer function `G_-(omega) = Int g(t) exp(+i omega t) dt`.
+
+Solving the flat fluid-fluid Helmholtz boundary value problem directly in `exp(+i omega t)` with evanescent
+sediment decay `p_2 ~ exp(-i k_x x - kappa z)` (`kappa = (omega / c_1) alpha > 0` for `theta < theta_c`,
+`alpha = sqrt(cos^2 theta - n^2)`) and Euler normal velocity `v_z = -(1 / (i omega rho)) dp/dz` gives:
+
+```
+R_+(theta) = (m sin theta + i alpha) / (m sin theta - i alpha) = exp(+i Phi),
+Phi = 2 arctan(alpha / (m sin theta)) in (0, pi)
+```
+
+producing the physical phase advance `+Phi > 0` (`cos(omega (t - tau_r) + Phi)`, the causal lateral head-wave /
+Hilbert precursor). With loss (`delta > 0`), attenuation along `+x` requires `Im(k_2) < 0` in `exp(+i omega t)`,
+so `c_2(+) = c_b / (1 - i delta) = conj(c_2(-))` and `R_+(theta) = conj(R_-(theta))` for all grazing angles and
+for both fluid (`J&R (8.49)-(8.53)`, transmission `V_wp(+) = 1 + R_+ = conj(V_wp(-))` of `(8.55)`) and elastic
+(`J&R (9.34)-(9.40)`) half-spaces.
+
+**What was wrong before D-272 (`M-1`) and why D-36 missed it.** `rayleigh_reflection` and `elastic_reflection`
+transcribed Jackson & Richardson (2007) Chs. 8-9 verbatim in J&R's `exp(-i omega t)` convention (`R_- = exp(-i Phi)`)
+without conjugating at the `exp(+i omega t)` interface. Acoustics Toolbox `bellhop.exe` writes `.arr` arrival
+angles with `+Phi > 0` (`delayandsum.m`); when D-36 compared coherent Pekeris TL between `ImageSourceProvider`
+and `bellhop.py`, they disagreed by `4 dB` median (`RESULTS.md` line 572), and D-36 misdiagnosed Bellhop,
+changing `bellhop.py` (`read_arrivals`, `run_bellhop`) and later `bellhop3d.py` to `exp(-1j * radians(phase))` so
+both shared the inverted `-Phi` phase.
+
+**Exact convention-free verification (`tools/reflection_phase_study.py`).** In a 3-D lossless Pekeris waveguide
+(`H = 100 m`, `c_w = 1500 m/s`, `c_b = 1600 m/s`, `m = 1.8`, `z_s = 30 m`, `z_r = 50 m`, `R = 2.5..4.0 km`), the
+trapped normal-mode eigenvalue equation `sin(k_wz H) gamma + m k_wz cos(k_wz H) = 0` is purely real and
+`|-i/4 sum psi_m(z_s) psi_m(z_r) H_0^(1,2)(k_rm R)|` is identical under `exp(+i omega t)` and `exp(-i omega t)`:
+
+- **`exp_plus_iwt` (default since D-272, `+Phi`):** `0.59 dB` median error (`1.03 dB` RMS at `1 kHz`; `0.59 dB`
+  median / `1.52 dB` RMS at `5 kHz` — the expected `O(1 / kH)` lateral branch-cut wave omitted by geometric
+  images), and matches Bellhop's native coherent `'C'` `.shd` field (`test_propagation.py::test_coherent_pekeris_matches_bellhop_shade`).
+- **`legacy_d36` (pre-D-272 `-Phi`):** `4.44 dB` median error (`6.35 dB` RMS) at `1 kHz` and `3.76 dB` median /
+  `22.73 dB` worst error at `5 kHz` — reproducing both D-36's "off by 4 dB median" and `test_ram_crosscheck.py`'s
+  `4.6 to 4.8 dB` point-by-point median error against PyRAM!
+
+**Module boundary:** `sim/bottom.py` (`bottom.reflection`) and `sim/penetration.py` (`penetration.flat_reflection`)
+remain internal `exp(-i omega t)` helpers because J&R Chs. 13-15 scattering cross-sections take real moduli
+`|...| ^ 2` and `RoughPatches.point_rays` merges sub-critical roughness bins with `exp(-i omega (t - t_b))`.
+`propagation.reflection_phase: legacy_d36` (`legacy_phase=True` in `libs/sim`) preserves pre-D-272 reproduction.
+

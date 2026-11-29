@@ -2,23 +2,25 @@
 
 What exists, how each part was checked, and what is open or known to be wrong. Numbers and
 the commands that produce them are in `RESULTS.md`; reasons for choices in `DECISIONS.md`
-(now to D-271 on branch `claude/post-d267-audit-fixes`; `claude/gpu-sonar-suite-u289p5` stays untouched at `d120c44d` / D-267); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 33); keys in
+(now to D-272 on branch `claude/post-d267-audit-fixes`; `claude/gpu-sonar-suite-u289p5` stays untouched at `d120c44d` / D-267); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 34); keys in
 `CONFIGURATION.md`.
 
-**Read first (D-268 to D-271 on branch `claude/post-d267-audit-fixes`, CPU verified; L4 GPU suite and reflection-phase
-gallery comparison still to run before merging into `claude/gpu-sonar-suite-u289p5`):**
-- **What remains genuine physics or deferred, first:** at 12 km, **as deployed, depth still cannot tell a submerged
-  target from a ship** (the sound-speed gradient prior `0.05 / s` adds 48 m of sigma at 1.7 km and 2400 m at 12 km, and
-  the rows' 1.5 m vertical aperture separates direct and surface paths only for a target deeper than a tenth of the
-  range); in `short_range` mode, UDP/Sensor Bridge streaming of mixed windows waits on a GSFB template id
+**Read first (D-268 to D-272 on branch `claude/post-d267-audit-fixes`, CPU verified; L4 GPU suite and gallery
+regeneration still to run before merging into `claude/gpu-sonar-suite-u289p5`):**
+- **What remains genuine physics or awaits L4 regeneration, first:** at 12 km, **as deployed, depth still cannot tell a
+  submerged target from a ship** (the sound-speed gradient prior `0.05 / s` adds 48 m of sigma at 1.7 km and 2400 m at
+  12 km, and the rows' 1.5 m vertical aperture separates direct and surface paths only for a target deeper than a tenth
+  of the range); in `short_range` mode, UDP/Sensor Bridge streaming of mixed windows waits on a GSFB template id
   (`FlankBoardEmulator` and `BoardStreamEmulator` now raise `ValueError` immediately under owner policy A2 instead of
   shifting short-ping echoes by +1.31 km), while **cross-ping echoes and boundary reverberation from beyond 3 km are now
   simulated (`short_range.cross_ping` / `pings.cross_ping`, D-271)** and raise `shelf_100m_sand`'s long-ping background
-  by only **+0.077 dB** (`r_prev = R + 3.19 km`, correcting D-265's `R - 6 km` sign slip); and audit finding `M-1`
-  (`rayleigh_reflection`, `elastic_reflection` and D-36's `bellhop.py` `-1j`
-  conjugation use `-Phi` instead of `+Phi` in an `exp(+i omega t)` synthesiser, up to 22 dB coherent TL error at
-  sub-critical nulls) is measured read-only by `tools/reflection_phase_study.py` and held back until an L4 gallery
-  comparison is brought to the owner.
+  by only **+0.077 dB** (`r_prev = R + 3.19 km`, correcting D-265's `R - 6 km` sign slip); and **since D-272
+  (`de001e1b`, `M-1`, the owner: "yes implement on this branch"), `rayleigh_reflection`,
+  `elastic_reflection`, `fluid_transmission` and Bellhop/Bellhop3D `.arr` phases use the suite's `exp(+i omega t)` time
+  convention by default (`propagation.reflection_phase: exp_plus_iwt`, `+Phi` / `+1j`: `0.59 dB` median error against
+  exact 3-D Pekeris normal modes vs `4.44 dB` median / `22.7 dB` max under pre-D-272 `legacy_d36`, amending D-36)**, so
+  the committed gallery (`docs/figures/gallery.json`) and Bellhop/image-source JSONs await regeneration in one L4 batch
+  (`reflection_phase: legacy_d36` reproduces pre-D-272 records bit for bit).
 - **What was fixed in D-268 (`c0ae437c`, `sonar-4e2h` and `sonar-1l0m`):** D-266's shallow-water dishonesty F1 was a
   24 m `lead` truncation in `elevation.cpp` / `elevation.py` that chopped off the direct arrival whenever multipath
   stretched cluster `extent` to 108 to 118 m, compounded by a missing shoulder candidate in `multipath_depth_limit` and
@@ -131,7 +133,11 @@ Since 2026-11-19 (D-145 to D-201): the results up to D-157 (2026-11-21 and 22, C
 
 - **Generated files known to be out of date with the tree** (see "Open and known
   wrong"; this list was brought up to date on 2026-11-24, and the first three entries were not
-  regenerated then; brought to D-263 on 2026-11-28):
+  regenerated then; brought to D-263 on 2026-11-28, and to D-272 on 2026-11-29):
+  - **Stale with the `exp(+i omega t)` bottom reflection phase (D-272, `M-1`, on `claude/post-d267-audit-fixes`):**
+    `docs/figures/gallery.json` and the 33+ Bellhop/image-source gallery figures (`tools/gallery.py`), plus
+    `docs/tasks/depth_range_sweep.json`, `docs/design/popoto_12km.json` and `docs/tasks/doppler_*_eval.json`, were
+    generated under pre-D-272 `legacy_d36` (`-Phi`) sub-critical phase and await a single L4 GPU regeneration batch.
   - **Stale with the 2 s baseline (D-262; open item 99):** `docs/tasks/doppler_deep12_eval.json` lacks the
     baseline's own three deep-site cases and the shelf case (`acceptance.baseline` is the stand-in `ss3_hfm2`;
     issue `sonar-n8ho`); `docs/handoff/examples/live_popoto_12km_*` are of the 1 s sweep (and older, below);

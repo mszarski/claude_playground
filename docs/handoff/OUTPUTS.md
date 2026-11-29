@@ -23,7 +23,10 @@ entry of `docs/figures/gallery.json` per scene.
   (Hugging Face job 6b0a8a776c5d61fff18bd237, tree `dfe9733`, committed as `4720050`; D-262), with the 12 km
   long-range baseline a 2 s hyperbolic sweep at 197 dB (D-262) and the reverberation's Doppler per frequency
   (D-251): every entry has `backend: "cuda"`, `quick: false`; the `seconds` entries sum to 639 s (498 s in
-  D-253's: the 2 s sampled pulse is slower to simulate).
+  D-253's: the 2 s sampled pulse is slower to simulate). **(On branch `claude/post-d267-audit-fixes`, D-272 moved
+  the sub-critical bottom reflection and Bellhop `.arr` phase default to `exp(+i omega t)`, so the Bellhop,
+  image-source and `buried_objects` entries of `gallery.json` await L4 regeneration; `propagation.reflection_phase:
+  legacy_d36` reproduces this run.)**
 - **Worse against the file before it (D-253's), first:** `popoto_env_winter_sand_200m` the ship's track 2.8 ->
   9.3 m from its outline (one more uncertain track); `popoto_env_deep_silt_1000m` confirmed tracks 3 -> 2 (the
   nearest track 301 -> 305 m off, wrong before and after); `popoto_12km` one multipath track now uncertain;

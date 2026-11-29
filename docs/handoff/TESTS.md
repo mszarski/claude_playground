@@ -35,10 +35,12 @@ recounted); and to D-267 (the merge `cd620b4` of the tenth batch) the same day: 
 `depthrange` job mode, the three new test files (`test_depth_range_sweep.py` with its five strict expected failures,
 `test_range_edge.py`, `test_short_range_mode.py`) in section 2, D-264 to D-266 in section 3, the gaps in section 5
 (counted with grep; the module was not built for this sweep; the other files' per-file counts were not recounted);
-and on branch `claude/post-d267-audit-fixes` to D-271: all five strict expected failures in `test_depth_range_sweep.py`
-removed (`16/16` passed after D-268), new regression and cross-ping reverberation cases in `test_short_range_mode.py`
-(`33/33`), `test_range_edge.py` (`25/25`), `test_sources.py`, `test_live_cpp.py`, `test_doppler.cpp` and
-`test_hardcoded.cpp` (223 GoogleTest cases), and the new read-only `test_reflection_phase_study.py` (`1/1`).
+and on branch `claude/post-d267-audit-fixes` to D-272: all five strict expected failures in `test_depth_range_sweep.py`
+removed (`16/16` passed after D-268 and under D-272), new regression and cross-ping reverberation cases in
+`test_short_range_mode.py` (`33/33`), `test_range_edge.py` (`25/25`), `test_sources.py`, `test_live_cpp.py`,
+`test_doppler.cpp` and `test_hardcoded.cpp` (223 GoogleTest cases), and D-272 `exp(+i omega t)` reflection-phase tests
+in `test_reflection_phase_study.py` (`1/1`, exact 3-D Pekeris normal-mode check + C++/Python parity) and
+`test_propagation.py::test_coherent_pekeris_matches_bellhop_shade`.
 Companions: [SOFTWARE.md](SOFTWARE.md) (architecture and settings),
 [README.md](README.md) (the set).
 
