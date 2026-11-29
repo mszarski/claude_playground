@@ -64,6 +64,7 @@ void UdpSourceOp::start() {
   if (listen_.get() && chunk_samples_.get() < 1) throw std::invalid_argument("UdpSourceOp: chunk_samples is required when listening");
   live::ChainOptions chain;
   live::PassiveOptions unused;
+  live::program_defaults(chain, unused);
   apply_options(options_.get(), chain, unused);
   const live::StreamOptions& so = chain.stream;
   nav_ = live::Navigation(chain.nav);

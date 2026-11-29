@@ -126,32 +126,7 @@ int main(int argc, char** argv) {
     // passive options and, for block sizes left to be derived, from the sonar in the template.
     s.idle_seconds = chain.stream.idle_seconds;
     s.report_max_bytes = chain.stream.report_max_bytes;
-    {
-      std::ostringstream ns;
-      ns << std::setprecision(17)
-         << "stream_sample_bytes=" << chain.stream.sample_bytes
-         << " stream_buffer_bytes=" << chain.stream.buffer_bytes
-         << " stream_queue_mb=" << chain.stream.queue_mb
-         << " bind=" << chain.stream.bind
-         << " nav_keep_s=" << chain.nav.keep_s
-         << " nav_history_margin_s=" << chain.nav.history_margin_s
-         << " nav_lever_arm_m=" << chain.nav.lever_arm.x << "," << chain.nav.lever_arm.y << "," << chain.nav.lever_arm.z
-         << " nav_mount_rpy_deg=" << (chain.nav.mount_rpy.x * 180.0 / 3.14159265358979323846) << ","
-         << (chain.nav.mount_rpy.y * 180.0 / 3.14159265358979323846) << ","
-         << (chain.nav.mount_rpy.z * 180.0 / 3.14159265358979323846);
-      if (std::isfinite(chain.nav.surface_z)) ns << " nav_surface_z=" << chain.nav.surface_z;
-      if (chain.nav.water_depth > 0.0) ns << " nav_water_depth_m=" << chain.nav.water_depth;
-      if (chain.nav.water_depth_sigma > 0.0) ns << " nav_water_depth_sigma_m=" << chain.nav.water_depth_sigma;
-      s.stream_options = ns.str();
-    }
-    if (chain.stream.boards) {          // the merge's keys, numbers written to round trip
-      std::ostringstream b;
-      b << std::setprecision(17) << " stream_boards=1 stream_board_reference=" << chain.stream.board_reference
-        << " stream_board_missing=" << (chain.stream.board_zero ? "zero" : "drop") << " stream_board_wait_s=" << chain.stream.board_wait_s;
-      if (!chain.stream.board_channels.empty()) b << " stream_board_channels=" << chain.stream.board_channels;
-      if (!chain.stream.board_ppm.empty()) b << " stream_board_ppm=" << chain.stream.board_ppm;
-      s.stream_options += b.str();
-    }
+    s.stream_options = s.options;
     if (s.listen) s.chunk = sonar::live::passive_span(passive, sonar::io::RecordReader(s.template_path).read(0));
     auto app = holoscan::make_application<LiveApp>(s);
     app->run();
