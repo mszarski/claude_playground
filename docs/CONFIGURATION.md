@@ -108,8 +108,9 @@ tracker. Read by the simulator's straight run only (`platform.legs`, `motion` an
 | --- | --- |
 | `short_range.waveform` | keys laid over `transmit.waveform` for the short pings; normally only `duration` (s): the same sweep, band and level, shorter (`sonar.short_range_config`) |
 | `short_range.window` | the short pings' receive window (`{range: [near, far]}`, as `receive.window`), replacing the sonar's for them: from the short pulse's blind range c T / 2 to beyond the long pulse's |
-| `short_range.every` | one short ping after every `every` long pings (1: they alternate). The tracker counts a ping that cannot see a track as a miss (`tracker.max_misses`, 2): with `every` above it a track seen only by the short pings is dropped between them (not changed: a follow-up) |
+| `short_range.every` | one short ping after every `every` long pings (1: they alternate). Since D-269, out-of-window pings do not count as misses, so `every` above 2 keeps near-only tracks alive (`sonar-qsna`) |
 | `short_range.interval_s` | s from a short ping to the next long one; it must cover the short window (`2 far / c + duration`), and `pings.interval` (from a long ping to the next ping) the long window: the simulator refuses a schedule whose windows overlap. `pings.count` counts both kinds; ping i's kind and time: `sonar.ping_schedule` |
+| `short_range.cross_ping` | optional (`false` by default; `true`, positive integer `lookback_pings`, or `{enabled, lookback_pings, echoes, reverberation}`; also accepted at `pings.cross_ping`, D-271): synthesise late-arriving echoes and boundary reverberation from preceding pings (`r_prev = R + c dt / 2`) into each ping's receive window |
 
 Hardware facts it rests on, unconfirmed (owner questions): whether the projector and its drive board can change the pulse length
 from one ping to the next, and how soon after a transmission the receiver is usable (`projector.blanking_after_s` in a build
@@ -224,6 +225,7 @@ spec: not known). Example: `configs/scenarios/popoto_short_range_mode.yaml`.
 | `platform.legs`, `platform.speed` | survey legs: each `{start, heading_deg, pings or length}`; yaw follows the heading. For a multi-element SAS, set `speed × pings.interval` to half the array length so phase centres are evenly spaced |
 | `pings.count`, `pings.interval` | number of transmits (1) and seconds between them (1.0) |
 | `pings.start_ns` | the first transmit's `time_ns` (ns since the Unix epoch, UTC); default 1 700 000 000 000 000 000 (2023-11-14 22:13:20 UTC). Ping i is at `start_ns` + i × `interval` (with a sonar `short_range` block: at `start_ns` + its scheduled time, `sonar.ping_schedule`) |
+| `pings.cross_ping` | optional (`false` by default; `true`, positive integer `lookback_pings`, or `{enabled, lookback_pings, echoes, reverberation}`, D-271): add late-arriving echoes and boundary reverberation from preceding pings into each ping's window (straight runs and `legs`; refused with `platform.motion`) |
 | `platform.rates`, `platform.attitude_rate_hz` | `rates: [roll, pitch, yaw]` rates (rad/s): the vehicle turns during each ping from `rpy` at each transmit, and the echoes are made with the turning array; the record then holds what navigation would give, the attitude at the transmit and samples of it over the receive window `attitude_rate_hz` (10) a second (`navigation.ins`), not the rates. Read only for a plain run or a `raster`, not with `legs` or `motion` |
 
 ### `scene`: a list of objects

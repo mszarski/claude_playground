@@ -14,7 +14,7 @@ described in it is built, and nothing has run on a vehicle, on the Popoto boards
 Spark, a Jetson or Sensor Bridge hardware. Milestones 1 to 10 of 13 are done on the CPU, 12
 (propagation and reverberation) as far as open literature allows (audited 2026-11-25), and
 the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, on branch `claude/post-d267-audit-fixes`
-(D-268 to D-270, CPU verified; `claude/gpu-sonar-suite-u289p5` stays at `d120c44d` / D-267 pending a 3-shard L4 run):
+(D-268 to D-271, CPU verified; `claude/gpu-sonar-suite-u289p5` stays at `d120c44d` / D-267 pending a 3-shard L4 run):
 as deployed, depth still cannot tell a submerged target from a ship at 12 km**: the sound-speed gradient prior adds
 2400 m of sigma there (48 m at 1.7 km), and the rows' 1.5 m aperture separates the direct and surface paths only for a
 target deeper than a tenth of the range. However, D-266's shallow-water dishonesty F1 (`sonar-4e2h`, where a 4 m ship at
@@ -22,14 +22,16 @@ target deeper than a tenth of the range. However, D-266's shallow-water dishones
 `lead` at 24 m behind 108 to 118 m multipath clusters) and the timing stage's F2/F3 bugs (`sonar-1l0m`) are fixed in
 D-268 (`c0ae437c`: the 4 m ship at 1.7 km now reads `0.62 to 0.77 +- 39.5 m`, honest with 0 wrong calls, 60 m at 1.0 /
 1.7 / 2.0 km are all honest and `"submerged"`, and all 5 `test_depth_range_sweep.py` xfails are removed). Also fixed in
-D-269 (`40b88ebd`) and D-270: `short_range` mode (`D-265`) now classifies the 12 km ship `"mover"` and 800 m object
-`"static"` (both had been `"uncertain"` at D-265), keeps near tracks at `every: 3` (93 % of long update rate), holds
-`8 m/s` radial movers across 42 m pulse-transition steps in `[1.5, 3.0] km`, refreshes `Coverage` per pulse/window, and
-guards UDP/HSB emulators under policy A2 (while cross-ping reverberation from beyond 3 km remains unsimulated); and
-2-row `sonar-hygi` parity, multi-row `tone_lobe_notch`, and C++/CUDA/pybind safety hazards are fixed, with `M-1`
-sub-critical reflection-phase conjugation staged read-only in `tools/reflection_phase_study.py` for an L4 gallery
-comparison. Also merged since D-264, opt-in: a pulse-referenced leading-edge range (`cfar.range_edge_correction: pulse`:
-the face builds' range self-check passes with it and still fails by default). **Since D-262 (merged
+D-269 (`40b88ebd`), D-270 (`c86c0d0e`) and D-271: `short_range` mode (`D-265`) now classifies the 12 km ship `"mover"`
+and 800 m object `"static"` (both had been `"uncertain"` at D-265), keeps near tracks at `every: 3` (93 % of long update
+rate), holds `8 m/s` radial movers across 42 m pulse-transition steps in `[1.5, 3.0] km`, refreshes `Coverage` per
+pulse/window, guards UDP/HSB emulators under policy A2, and simulates cross-ping echoes and boundary reverberation from
+beyond 3 km (`short_range.cross_ping` / `pings.cross_ping`, `r_prev = R + 3.19 km`, raising `shelf_100m_sand`'s
+long-ping background by at most `+0.077 dB`); and 2-row `sonar-hygi` parity, multi-row `tone_lobe_notch`, and
+C++/CUDA/pybind safety hazards are fixed, with `M-1` sub-critical reflection-phase conjugation staged read-only in
+`tools/reflection_phase_study.py` for an L4 gallery comparison. Also merged since D-264, opt-in: a pulse-referenced
+leading-edge range (`cfar.range_edge_correction: pulse`: the face builds' range self-check passes with it and still
+fails by default). **Since D-262 (merged
 with the ninth batch, D-263) the 12 km long-range baseline is a 2 s hyperbolic sweep at 197 dB with the plain
 filter** (the owner's decision, D-256). Worst first, what it cost: nothing is seen inside 1.5 km (0.75 km
 before); the three elevation scenes keep the 1 s linear sweep (targets at about 1 km); two of the face builds'

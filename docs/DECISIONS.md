@@ -6149,3 +6149,31 @@ emulator guards, and fix simulator/mux/coverage/WAV/detector bugs; both engines 
   `bind_live.cpp` check `py::array::ensure` and input shapes (`PingDecimator.feed`,
   `tonal_harmonic_set`, `live_cluster`).
 
+### D-271 Cross-ping echoes and boundary reverberation simulated (`short_range.cross_ping` / `pings.cross_ping`, opt-in) and timing sign slip corrected on branch `claude/post-d267-audit-fixes` (commit `084ff30c`)
+
+2026-11-29. Ours (requested by the owner for D-265's unsimulated cross-ping reverberation; default
+`false` so every existing record hash is unchanged).
+
+- **Limits, first.** Opt-in (`short_range.cross_ping` or `pings.cross_ping`: `bool`, positive
+  `lookback_pings` default 2, or `{enabled, lookback_pings, echoes, reverberation}`); refused with
+  `platform.motion`. Profile-bearing illustrative sites (`slope_1000m_silt`, `winter_200m_sand`,
+  `summer_60m_mud`) in `tools/short_range_study.py --sections carryover` still need Bellhop on an L4
+  job (`GPUSONAR_BELLHOP`), though a strong discrete feature or convergence zone at
+  `r_prev = R + c dt / 2` can be simulated directly in any scenario with `cross_ping: true`.
+- **Sign slip in `short_range_mode.md` section 2(a) corrected (`R + c dt / 2`, not `R - 6 km`).**
+  When ping `k` transmits `dt` seconds *after* ping `k - 1`, sample time `2 R / c` of ping `k` sits
+  at `dt + 2 R / c` after ping `k - 1`, so ping `k` hears ping `k - 1`'s scatterers at **farther**
+  range `r_prev(R) = R + c dt / 2` (`R + 3.19 km` for `0.25 s` short -> `2.0 s` long at `dt = 4.25 s`,
+  and `r + 14.20 km` for `2.0 s` long -> `0.25 s` short at `dt = 18.93 s`). Because `r_short = R +
+  3.19 km > R` suffers greater spreading/absorption AND `-9.03 dB` less energy, diffuse carryover on
+  `shelf_100m_sand` raises the next long ping's background by at most **+0.077 dB** (`+0.015 dB` for
+  long -> next short, `+0.005 dB` for long -> next long).
+- **Full waveform simulation (`sonar.py`, `sim/simulator.py`).** `simulate_ping` and `run_scenario`
+  now synthesise preceding transmissions' `scene` echoes, `basin` tails and `reverberation` items in
+  pre-TVG, pre-ADC hydrophone units on a shifted `start_time + dt` ghost record with continuous
+  own-ship trajectory, board-clock continuity, `exp(+i 2 pi f_c dt)` complex-baseband carrier
+  alignment (matching `RealPassband -> to_baseband`), and a dedicated RNG stream (`0x4350`). Verified
+  through both C++ and Python `LiveChain` engines on a reverberant 100 m sand shelf
+  (`tests/python/test_short_range_mode.py`).
+
+

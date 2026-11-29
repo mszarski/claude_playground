@@ -241,6 +241,25 @@ Post-D-267 audit and repair on branch `claude/post-d267-audit-fixes` (both engin
   frozen GSFB wire header unchanged (owner choice A2), `FlankBoardEmulator` and `BoardStreamEmulator` now fail fast with
   `ValueError` on mixed-window/mixed-waveform records or non-uniform `time_ns` spacing instead of silently shifting
   short-ping echoes by +1.31 km. Full UDP/Sensor Bridge streaming of `short_range` waits on a per-ping template/mode id
-  in GSFB (owner question 13). **Still unsimulated:** cross-ping reverberation from beyond 3 km arriving in the next
-  long window (item 1).
+  in GSFB (owner question 13).
+
+## 8. Addendum (D-271, branch `claude/post-d267-audit-fixes`): cross-ping echoes and reverberation simulated and measured
+
+- **Timing sign slip in section 2(a) corrected (`R + c dt / 2`, not `R - 6 km`).** When ping `k` is sent `dt` seconds
+  *after* ping `k - 1`, sample time `2 R / c` of ping `k` occurs `dt + 2 R / c` after ping `k - 1` was sent, so ping `k`
+  hears ping `k - 1`'s scatterers at **farther** range `r_prev(R) = R + c dt / 2` (never `R - c dt / 2`).
+  - **Preceding short ping (`0.25 s`) into next long ping (`2.0 s`, `dt = 4.25 s`):** `r_short(R) = R + 3.19 km` (`4.69`
+    to `15.89 km` across `[1.5, 12.7] km`), carrying both greater spreading/absorption loss and `-9.03 dB` less pulse
+    energy. Across the illustrative sites (`tools/short_range_study.py --sections carryover`), diffuse carryover raises
+    the long ping's background by at most **+0.077 dB** on `shelf_100m_sand` (`+0.0007 dB` at deep sea state 5).
+  - **Preceding long ping (`2.0 s`) into next short ping (`0.25 s`, `dt = 18.93 s`):** `R_long(r) = r + 14.20 km`
+    (`14.39` to `17.20 km` across `[0.19, 3.0] km`), raising the short ping's background by at most **+0.015 dB** on
+    `shelf_100m_sand`.
+- **Full waveform simulation (`short_range.cross_ping` / `pings.cross_ping`, opt-in, default `false`).**
+  `gpusonar.sim.simulator` (`simulate_ping` and `run_scenario`) now synthesises late-arriving echoes (`scene` + `basin`)
+  and boundary `reverberation` items from preceding transmissions (`lookback_pings`, default 2) into each ping's pre-TVG,
+  pre-ADC hydrophone samples, phase-aligned (`exp(+i 2 pi f_c dt)`) in complex baseband and using a dedicated RNG stream
+  so primary signals and noise are unperturbed. Tested on both `RealPassband -> to_baseband` vs `ComplexBaseband` and on
+  a reverberant 100 m sand shelf through both C++ and Python `LiveChain` engines (`tests/python/test_short_range_mode.py`).
+
 
