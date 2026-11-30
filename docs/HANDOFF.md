@@ -12,10 +12,8 @@ seventh batch and the regenerated gallery `082dd21`) the same day, the same way;
 the eighth batch) on 2026-11-28, the same way, with the `doppler` job's new sub-runs in section 4; then to D-263 (the
 merge `e16e214` of the ninth batch and the regenerated gallery `4720050`) the same day, the same way; then to D-267
 (the merge `cd620b4` of the tenth batch) the same day, the same way, with the `depthrange` job mode in section 4; and
-then to D-274 (the merge `a8d0544` of `claude/post-d267-audit-fixes`, D-268 to D-273, tested at `1c9399c0`: full 3-shard CUDA verification on `l4x1`/`l40sx1`/`a10g-large` and L4 regeneration of
-gallery, depth-range, Doppler and design outputs; tracker export `13cf4bc`) on 2026-11-29.
-**Read first (D-268 to D-274, merged as `a8d0544`, CUDA verified at `1c9399c0`: `3680 passed, 40 skipped, 4 xfailed, none failed` across
-jobs `6b0c8ee16c5d61fff18fec55` `l4x1`, `6b0c943254072e8b717120f0` `l40sx1`, `6b0c793d54072e8b7170e2bd` `a10g-large`): D-266's shallow-water
+then to D-274 (the merge `a8d0544` of `claude/post-d267-audit-fixes`, D-268 to D-273, tested at `1c9399c0`) and D-278 (the merge `e8d8383` of `regen-d274` D-275, `q72-ssp-anchor` D-276 and `d272-gallery-tracks` D-277, tested at `c7a4783` across three `l4x1` shards `6b0cf3c754072e8b7171b724`, `6b0cf3c76c5d61fff1907fa3`, `6b0cf3c854072e8b7171b728`: `3684 passed, 45 skipped, 4 xfailed, none failed`, `225/225` C++ `ctest`, and `popoto_face_3x32 --self-test` `7/7` PASS on `l4x1` `6b0cf93a6c5d61fff19087ee`) on 2026-11-29.
+**Read first (D-268 to D-278, merged as `a8d0544` and `e8d8383`, CUDA verified at `c7a4783`: `3684 passed, 45 skipped, 4 xfailed, none failed`): D-266's shallow-water
 dishonesty F1 (`sonar-4e2h`: 24 m `lead` truncation in `elevation.cpp` / `elevation.py`, symmetric `3 * half_window`
 gate, shoulder/unexplained sigma) and multipath timing bugs F2/F3 (`sonar-1l0m`: per-arrival 3-row steering,
 bottom-aware floor/window, sub-floor clamping) are fixed in D-268 (`c0ae437c`) and D-273 (`bd3fa6f0`..`1c9399c0`; L4 2 s HFM 90-case

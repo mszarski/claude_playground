@@ -14,13 +14,19 @@ described in it is built, and nothing has run on a vehicle, on the Popoto boards
 Spark, a Jetson or Sensor Bridge hardware. Milestones 1 to 10 of 13 are done on the CPU, 12
 (propagation and reverberation) as far as open literature allows (audited 2026-11-25), and
 the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, on branch `claude/gpu-sonar-suite-u289p5`
-(D-268 to D-274, merged as `a8d0544`, CUDA verified at `1c9399c0` across 3 shards on `l4x1`/`l40sx1`/`a10g-large`: `3680 passed, 40 skipped, 4 xfailed, none failed`):
-as deployed, depth still cannot tell a submerged target from a ship at 12 km**: the sound-speed
+(D-268 to D-278, merged as `a8d0544` and `e8d8383`, CUDA verified at `c7a4783` across 3 `l4x1` shards: `3684 passed, 45 skipped, 4 xfailed, none failed`):
+as deployed (`gradient_prior`), depth still cannot tell a submerged target from a ship at 12 km**: the sound-speed
 gradient prior adds 2400 m of sigma there (48 m at 1.7 km), and the rows' 1.5 m aperture separates the direct and
-surface paths only for a target deeper than a tenth of the range; and on the D-273 regenerated gallery (job
-`6b0c0bef54072e8b71703d2d`, `625 s`, under `exp(+i omega t)` reflection phase, D-272), `popoto_env_gravel_30m`
-moves from `8.4` to `15.0 m` off its ship outline (tracks `3 -> 1`, speed `4.41 -> 4.71 m/s`) and `flank_patrol`'s wreck from `3.4` to
-`14.1 m` (`popoto_env_winter_sand_200m` improves `9.3 -> 4.4 m`, `+13.4 dB`, and `popoto_12km` ship `1.14 -> 0.31 m`, `mover`). D-266's shallow-water dishonesty F1 (`sonar-4e2h`, where a 4 m
+surface paths only for a target deeper than a tenth of the range (**opt-in Q72 anchored pre-mission profile +
+depth-dependent `sigma(z)` + `ensemble`, D-276 `6d327f3`, cuts 12 km median `|dz|` `148.8 -> 16.4 m` and `sigma`
+`±2479 -> ±70 m`, separating `submerged >= 60 m` from the surface in `9/24` cases at 12 km and `15/24` at 8 km vs
+`0/24` deployed**); and on the D-273 regenerated gallery (job `6b0c0bef54072e8b71703d2d`, `625 s`, under `exp(+i omega t)`
+reflection phase, D-272), `popoto_env_gravel_30m` moves from `8.4` to `15.0 m` off its ship outline (tracks `3 -> 1`, speed
+`4.41 -> 4.71 m/s`) and `flank_patrol`'s wreck from `3.4` to `14.1 m` (**opt-in gallery flags `--flank-multipath
+--range-doppler full`, D-277 `28821cd`, L4 job `6b0cf41c54072e8b7171b7b0`, restore `flank_patrol` wreck `14.13 -> 5.57 m` and
+submarine `0.94 -> 0.27 m`, `popoto_env_gravel_30m` `15.02 -> 8.42 m`, `popoto_far_mover` `1.16 -> 0.49 m`, and
+`popoto_env_winter_sand_200m` `4.44 -> 3.64 m`, while moving `popoto_12km` outline `0.31 -> 2.32 m`**; by default
+`popoto_env_winter_sand_200m` improves `9.3 -> 4.4 m`, `+13.4 dB`, and `popoto_12km` ship `1.14 -> 0.31 m`, `mover`). D-266's shallow-water dishonesty F1 (`sonar-4e2h`, where a 4 m
 ship at 1.7 km in 100 m of water read `95.7 +- 27.4 m` and was called `"submerged"` on 4 of 4 pings because `elevation`
 capped `lead` at 24 m behind 108 to 118 m multipath clusters) and the timing stage's F2/F3 bugs (`sonar-1l0m`) are fixed
 in D-268 and D-273 (`c0ae437c`, `bd3fa6f0`; L4 2 s HFM 90-case sweep job `6b0c0bef54072e8b71703d2f`: the 4 m ship at 1.7

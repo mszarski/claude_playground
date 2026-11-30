@@ -2,15 +2,17 @@
 
 What exists, how each part was checked, and what is open or known to be wrong. Numbers and
 the commands that produce them are in `RESULTS.md`; reasons for choices in `DECISIONS.md`
-(now to D-274 on branch `claude/gpu-sonar-suite-u289p5`, merging `claude/post-d267-audit-fixes` as `a8d0544`); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 34); keys in
+(now to D-278 on branch `claude/gpu-sonar-suite-u289p5`, merging `regen-d274`, `q72-ssp-anchor` and `d272-gallery-tracks` as `e8d8383`); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 34); keys in
 `CONFIGURATION.md`.
 
-**Read first (D-268 to D-274, merged as `a8d0544`, NVIDIA L4 GPU suite and D-272 outputs
-regenerated and verified at `1c9399c0`):**
-- **What remains genuine physics or got worse in D-272/D-273's L4 regeneration, first:** at 12 km, **as deployed, depth
+**Read first (D-268 to D-278, merged as `a8d0544` and `e8d8383`, NVIDIA L4 GPU suite verified at `c7a4783`):**
+- **What remains genuine physics or awaits an owner default decision, first:** at 12 km, **as deployed (`gradient_prior`), depth
   still cannot tell a submerged target from a ship** (the sound-speed gradient prior `0.05 / s` adds 48 m of sigma at
   1.7 km and 2400 m at 12 km, and the rows' 1.5 m vertical aperture separates direct and surface paths only for a target
-  deeper than a tenth of the range); in `short_range` mode, UDP/Sensor Bridge streaming of mixed windows waits on a GSFB
+  deeper than a tenth of the range; **opt-in Q72 anchored pre-mission profile + depth-dependent `sigma(z)` + `ensemble`
+  (`D-276`, `6d327f3`, `sonar-q5o4`) cuts 12 km median `|dz|` `148.8 -> 16.4 m` and `sigma` `±2479 -> ±70 m`, separating
+  `submerged >= 60 m` from the surface in `9/24` cases at 12 km and `15/24` at 8 km vs `0/24` deployed, while unmeasured
+  thermocline/eddy structure deeper than `z_own + L_z` still bounds worst-case single-ping `|dz|` to `564 m` at 12 km**); in `short_range` mode, UDP/Sensor Bridge streaming of mixed windows waits on a GSFB
   template id (`FlankBoardEmulator` and `BoardStreamEmulator` raise `ValueError` under owner policy A2 instead of
   shifting short-ping echoes by +1.31 km), while **cross-ping echoes and boundary reverberation from beyond 3 km are now
   simulated (`short_range.cross_ping` / `pings.cross_ping`, D-271)** and raise `shelf_100m_sand`'s long-ping background
@@ -19,15 +21,20 @@ regenerated and verified at `1c9399c0`):**
   and Bellhop/Bellhop3D `.arr` phases use `exp(+i omega t)` by default (`propagation.reflection_phase: exp_plus_iwt`,
   `+Phi` / `+1j`: `0.59 dB` median error against exact 3-D Pekeris normal modes vs `4.44 dB` median / `22.7 dB` max under
   pre-D-272 `legacy_d36`)**: on the regenerated L4 gallery (`job 6b0c0bef54072e8b71703d2d`, `625.3 s`, committed in
-  `bd3fa6f0`), **worse first:** `popoto_env_gravel_30m` ship `8.37 -> 15.02 m` from its hull (while confirmed tracks
+  `bd3fa6f0`), **worse by default first:** `popoto_env_gravel_30m` ship `8.37 -> 15.02 m` from its hull (while confirmed tracks
   improve `3 -> 1` and speed `4.41 -> 4.71 m/s`), `flank_patrol` wreck `3.41 -> 14.13 m` (`static`), `popoto_far_mover`
-  `0.91 -> 1.16 m`; **better:** `popoto_env_winter_sand_200m` ship **`9.29 -> 4.44 m`**, speed **`6.26 ± 0.48 -> 6.03 ±
+  `0.91 -> 1.16 m` (**opt-in gallery remedies `D-277` `28821cd`, `--flank-multipath --range-doppler full` on L4 `job
+  6b0cf41c54072e8b7171b7b0`, restore `flank_patrol` wreck `14.13 -> 5.57 m` and submarine `0.94 -> 0.27 m` with `3`
+  confirmed tracks, `popoto_env_gravel_30m` `15.02 -> 8.42 m`, `popoto_far_mover` `1.16 -> 0.49 m`, and
+  `popoto_env_winter_sand_200m` `4.44 -> 3.64 m`, while moving `popoto_12km` outline `0.31 -> 2.32 m`; `--leading-bearing
+  edge` worsens `gravel_30m` to `26.1 m` on `max_arrivals=64`**); **better by default:** `popoto_env_winter_sand_200m` ship **`9.29 -> 4.44 m`**, speed **`6.26 ± 0.48 -> 6.03 ±
   0.04 m/s`**, 32-ch peak **`31.2 -> 44.6 dB`**, tracks `6 -> 3`; `popoto_12km` **`1.14 -> 0.31 m`**, `uncertain` `1 ->
   0`; on `doppler_large_submerged_eval.json` (`job 6b0c0bef6c5d61fff18f23ba`) `alternate` **recovers the closing hull
   track** (`False -> True`, `kind: mover` with tone path on, fixing `sonar-2bjq`), and on `popoto_depth_planner.json`
   `shelf_100m_sand` `xl_auv` reach rises **`2.56 -> 4.90 km`** (`large_submerged` held at **5 of 6** sites).
 - **What was fixed in D-268 (`c0ae437c`, `sonar-4e2h` and `sonar-1l0m`) and re-measured on L4 (`job
-  6b0c0bef54072e8b71703d2f`, `docs/tasks/depth_range_sweep.json`, both engines equal on all 90 cases):** D-266's
+  6b0c0bef54072e8b71703d2f`, `docs/tasks/depth_range_sweep.json`, both engines equal on all 90 cases; and `job
+  6b0cf93a6c5d61fff19087ee`, `popoto_face_3x32 --self-test` `7/7` PASS on both engines):** D-266's
   shallow-water dishonesty F1 was a 24 m `lead` truncation in `elevation.cpp` / `elevation.py` that chopped off the
   direct arrival behind 108 to 118 m multipath clusters, compounded by a missing shoulder candidate and adding `0` when
   `!lim.explained` (refined in D-273 `bd3fa6f0` with `dr = 0.125 * c / band` integer-anchored range steps and
@@ -39,7 +46,7 @@ regenerated and verified at `1c9399c0`):**
   honest (`0` wrong calls across all `30`), and `multipath_depth` (`sonar-1l0m`) holds `60, 150, 300 m` from `1.7` to
   `12 km` (`6/6` honest) and withholds `4 m` at `1.7` and `3 km` (`below_search_floor`); all 5 strict `xfail`s in
   `tests/python/test_depth_range_sweep.py` are removed (`16/16` pass).
-- **What was fixed in D-269 (`40b88ebd`), D-270 (`c86c0d0e`), and D-273 (`80c96bb1`, `169a7e5f`, `bd3fa6f0`):** in
+- **What was fixed in D-269 (`40b88ebd`), D-270 (`c86c0d0e`), D-273 (`80c96bb1`, `169a7e5f`, `bd3fa6f0`), and D-275 (`10d0c5b`):** in
   `short_range` mode (`D-265`), passing `[r_min_obs, r_max_obs]` and `range_doppler_dt` to `Tracker::update` fixed `M-2`
   (all three targets in `popoto_short_range_mode` had been `"uncertain"`; both engines now classify the 12 km ship
   `"mover"`, the 800 m object `"static"`, and the crossing target `"mover"`, retain near tracks at `every: 3` at 93 % of
@@ -49,14 +56,15 @@ regenerated and verified at `1c9399c0`):**
   `2x32`); D-273 fixed tone-only `!steady` ordering (`M-9`), `sonar_live` / `sonar_live_holoscan` UDP/file/nav handling
   (`M-10.4`), `passive_elevation(look="boresight")` parity (`M-14.1`), `viz` `ping_schedule` timing (`M-16`), CFAR /
   Erlang / CW guards (`M-12`, `M-15`), gitless `test_tools_help.py` (`86` `--help` checks now run in tarball GPU jobs),
-  full `ctest` logs in `gpu_job.sh`, and rebalanced `shard_weights.json`.
+  full `ctest` logs in `gpu_job.sh`, and rebalanced `shard_weights.json`; D-275 (`10d0c5b`) regenerated `doppler_deep12_eval.json`
+  (`ss3_baseline`), `hardware_builds.json` (`at_range` outside `blind_range_m`), `sst_validation.{md,json}` + `sst_pursuit.png`
+  (`CONFORMANCE.md` A11), and `live_popoto_12km_*` (`sonar-n8ho`, `sonar-tmvu`).
 
-**Latest full GPU suite (`1c9399c0`, D-273, three CUDA shards on `l4x1` / `l40sx1` / `a10g-large`, jobs `6b0c8ee16c5d61fff18fec55`,
-`6b0c943254072e8b717120f0`, `6b0c793d54072e8b7170e2bd`):** **3680 passed, 40 skipped, 4 xfailed, none failed** (GoogleTest `224/224` C++ cases in
-`ctest -E pytest` from `222` source cases; `180` Python test files, `2163` `def test_` functions; `102` scenario files).
-Before this branch (`claude/gpu-sonar-suite-u289p5` at `d120c44d`, tenth merge `cd620b4`, D-267): 3567 passed, 126
-skipped, 9 xfailed (5 of those 9 xfails were the `test_depth_range_sweep.py` markers removed in D-268, and 86 of those
-126 skips were gitless `test_tools_help.py` cases now unskipped via `_tree_state()` in `80c96bb1`). Open items 101 to 107.
+**Latest full GPU suite (`c7a4783`, D-278, three NVIDIA L4 `l4x1` shards, jobs `6b0cf3c754072e8b7171b724`,
+`6b0cf3c76c5d61fff1907fa3`, `6b0cf3c854072e8b7171b728`):** **3684 passed, 45 skipped, 4 xfailed, none failed** (GoogleTest `225/225` C++ cases passed in
+`ctest -E pytest`, `1` CPU-only skip; `181` Python test files; `102` scenario files).
+Before (`1c9399c0`, D-273, with `GPUSONAR_NVUS=1`): `3680 passed, 40 skipped, 4 xfailed, none failed`; before D-268 (`d120c44d`, tenth merge `cd620b4`, D-267): `3567 passed, 126
+skipped, 9 xfailed`. Open items 101 to 109.
 
 **Read first too (D-262, D-263): since the ninth merge the 12 km long-range baseline in the tree is a 2 s
 hyperbolic sweep (4-6 kHz) at 197 dB rms with the plain matched filter, every Doppler option off**
@@ -123,10 +131,12 @@ Results after the shallow trials keep their whole bounce series and the self-tes
 
 The C++ live chain on the device takes 0.0155, 0.0282 and 0.0395 s a ping for one, two and three rows (`e10b17f`), against 0.0097, 0.0212 and 0.0310 s at `15f1121`. Measured (`tools/live_chain_ablation.py` on an L4, `docs/benchmarks/live_chain_ablation_l4_e8d30de.json`): the 6 to 7 ms are the multiscale detector of the detector rework (D-93). It runs on the CPU (`libs/live` `multiscale_detect`, no backend) and needs the fine power map back from the device every ping, where the earlier `cell_statistic: mean` ran CFAR on the device: `mean` saves 6.0, 6.3 and 7.2 ms, and the 15f1121 chain section with `mean` gives 9.8, 21.2 and 30.3 ms, the first run's times. Coverage, the ray-limited elevation search, the finer elevation step and the gradient terms each move it by under 0.6 ms. Not a fault: the cost of the detector chosen, 0.04 % of the 17.9 s ping interval; moving it to the device is a possible optimisation (issue `sonar-01u`). `gpu_benchmark_all_l4.json`, which the design report reads, is now that run; the first run is kept as `gpu_benchmark_all_l4_15f1121.*`. Since D-150 the multiscale statistic runs on the device: 12.73, 25.92 and 37.52 ms a ping as deployed (`docs/benchmarks/live_chain_ablation_l4_b2a918e.json`). These benchmark pings have ideal clocks and the benchmark leaves the board synchronisation stage out (`tools/gpu_benchmark_all.py`, `group_live`), so D-190 to D-195, which made that stage and the decimate-first correction faster, do not apply to them and the files were not re-measured. **With board synchronisation, on the Popoto trials' pings** (L4, chain time a ping after the first, median): C++ 0.048 / 0.054 / 0.065 s at 32 / 64 / 96 channels, Python 0.084 / 0.18 / 0.25 s (the one-row build decimates first: D-195; 64 and 96 channels: D-192; `tools/live_chain_timing.py`). Before D-191 the C++ engine took 1.05 to 1.83 s a ping at 64 and 96 channels there. **With the Doppler bank on, on the scenes' pings** (L4, C++ chain, `tools/live_chain_timing.py`, bank off -> `max` -> `cfar`): `flank_patrol` 0.115 -> 0.393 -> 0.418 s, `popoto_far_mover` 0.062 -> 0.349 -> 0.374 s, `popoto_12km` 0.019 -> 0.097 -> 0.108 s with the batched form of D-242 (job 6b090cd56c5d61fff1888217), still 3.4 to 6.0 times the chain (D-245's correction); before it 3.558 -> 3.935, 2.410 -> 2.766 and 0.372 -> 0.532 s with `max` and `cfar` (job 6b08c9d954072e8b71685cd6, D-241).
 
-**Last full suite: 3680 passed, 40 skipped, 4 xfailed, none failed**, as three shards on `claude/post-d267-audit-fixes` at `1c9399c0` (D-268 to
+**Last full suite: 3684 passed, 45 skipped, 4 xfailed, none failed**, as three shards on `c7a4783` (D-275 to D-278, merged onto `claude/gpu-sonar-suite-u289p5` as `e8d8383`; NVIDIA L4 `l4x1`, Hugging Face jobs `6b0cf3c754072e8b7171b724`, `6b0cf3c76c5d61fff1907fa3`, `6b0cf3c854072e8b7171b728`; `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 GPUSONAR_HOLOSCAN_CPP=1 GPUSONAR_HSB=1 GPUSONAR_REQUIRE_ORACLES=1`; GoogleTest `225/225` C++ cases passed in `ctest -E pytest`, `1` CPU-only skip; `181` Python test files; `102` scenario files; D-278).
+
+The suite before it: **3680 passed, 40 skipped, 4 xfailed, none failed**, as three shards on `claude/post-d267-audit-fixes` at `1c9399c0` (D-268 to
 D-273; `l4x1`, `l40sx1` and `a10g-large`, Hugging Face jobs `6b0c8ee16c5d61fff18fec55`, `6b0c943254072e8b717120f0`,
-`6b0c793d54072e8b7170e2bd`; `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 GPUSONAR_HOLOSCAN_CPP=1 GPUSONAR_HSB=1
-GPUSONAR_REQUIRE_ORACLES=1 GPUSONAR_SLOW_ORACLES=1`, the same switches as D-267; GoogleTest `224/224` C++ cases in
+`6b0c793d54072e8b7170e2bd`; `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 GPUSONAR_HOLOSCAN_CPP=1 GPUSONAR_HSB=1 GPUSONAR_NVUS=1
+GPUSONAR_REQUIRE_ORACLES=1`, the same switches as D-267; GoogleTest `224/224` C++ cases in
 `ctest -E pytest` from `222` source cases; `180` Python test files, `2163` `def test_` functions; `102` scenario files;
 D-273). **The first three-shard run on that branch (`169a7e5f`) failed 8 tests** across shards 2 and 3 (`shard1`
 `6b0c0f4554072e8b717041a5` `0` failed, `shard2` `6b0c0f4554072e8b717041a7` `6` failed, `shard3`
@@ -155,28 +165,26 @@ The suite before it: **2933 passed, 113 skipped, 4 xfailed, none failed** on the
 
 Since 2026-11-19 (D-145 to D-201): the results up to D-157 (2026-11-21 and 22, CPU and GPU) are the paragraphs at the end of "Open and known wrong", just before "Open questions for the project owner". From D-158 on, each package's merged tree ran the full GPU suite on an NVIDIA L4 through Hugging Face Jobs before it was merged, and each decision's entry in `DECISIONS.md` names its job and count. The last: **2278 passed, 102 skipped, 1 xfailed, none failed** on the tree of D-201 (job 6b078a26d91f621b93096bc7; the expected failure is one of the six Popoto-rate Sensor Bridge loopback cases, its reason not in the log); the 3-D work after D-201 (the `eigenray3d` tier, `flank_seamount_3d`) is covered by a later job. Each decision from D-183 to D-201 names its own job and count; for example 2232 passed, 101 skipped (D-200 over the tree of D-196, job 6b077ea0d91f621b930950a5), 2183 passed, 101 skipped (D-195, job 6b076d06d91f621b93092f13), 2150 passed, 97 skipped, 4 xfailed (D-186, job 6b06553a1460ffe1d5e9aa10), 2102 passed, 95 skipped (D-183, job 6b060a4b1460ffe1d5e93111) and 2078 passed, 93 skipped, none failed on the tree of D-181 (commit `90f7d29`, job 6b055ee4c97b8ed4fcd799db; CUDA build with Bellhop, Bellhop3D, KRAKEN, PyRAM, Ceres, the Holoscan C++ operators and Sensor Bridge 2.7.0, `GPUSONAR_REQUIRE_ORACLES=1`). Before it: 2065 passed, 93 skipped (D-180, job 6b054bd0c97b8ed4fcd78494); 1925 passed, 93 skipped (D-176 to D-178, job 6b0536c7ca8b51043c3b3ed9); 1875 passed, 92 skipped (D-172, D-173, job 6b04f660c97b8ed4fcd7093a). The Sensor Bridge loopback tests are part of these runs and pass at real time (D-153, D-162, D-173); the Popoto-rate cases (D-186 to D-188) pass when frames are lost only in the first 0.25 s of stream and end as an expected failure otherwise.
 
-**The whole CPU suite has not been rerun at the present tree.** The last whole CPU run on record is on the tree of D-157 (commit `605a4e1`, 2026-11-22): 157 of 157 ctest entries, the whole pytest run among them. Since then (D-158 to D-273) each package ran its affected test files on the CPU (`224/224` C++ `ctest -E pytest` at `bd3fa6f0`), and the whole suite ran on the GPU build.
+**The whole CPU suite has not been rerun at the present tree.** The last whole CPU run on record is on the tree of D-157 (commit `605a4e1`, 2026-11-22): 157 of 157 ctest entries, the whole pytest run among them. Since then (D-158 to D-278) each package ran its affected test files on the CPU (`226/226` C++ `ctest -E pytest` on CPU, `224` run + `2` CUDA skips), and the whole suite ran on the GPU build.
 
 - **Generated files known to be out of date with the tree** (see "Open and known
-  wrong"; brought up to date on 2026-11-24, to D-263 on 2026-11-28, and to D-273 on 2026-11-29):
-  - **No longer stale: all outputs affected by D-272's `exp(+i omega t)` bottom reflection phase (`M-1`) and D-268's
-    depth/timing fixes were regenerated and committed in `bd3fa6f0` (D-273, 2026-11-29):**
+  wrong"; brought up to date on 2026-11-24, to D-263 on 2026-11-28, and to D-275 on 2026-11-29):
+  - **No longer stale: all outputs affected by D-272's `exp(+i omega t)` bottom reflection phase (`M-1`), D-268's
+    depth/timing fixes, D-262's 2 s HFM baseline, and D-216's surface-reverberation / `CONFORMANCE.md` A11 updates
+    are regenerated and committed (`bd3fa6f0` in D-273 and `10d0c5b` in D-275, `sonar-n8ho` and `sonar-tmvu` closed):**
     - `docs/figures/gallery.json` and all 56 figure/animation files (`docs/figures/`, 57 files total) on an NVIDIA L4
       (`job 6b0c0bef54072e8b71703d2d`, `625.3 s`);
     - `docs/tasks/depth_range_sweep.json` on an NVIDIA L4 (`job 6b0c0bef54072e8b71703d2f`, 90 cases of the 2 s HFM
       baseline, both engines equal on all 90);
     - `docs/tasks/doppler_{baseline,bank_eval,d3_eval,large_submerged_eval}.json` and `docs/design/popoto_12km.json` on
-      an NVIDIA L4 (`job 6b0c0bef6c5d61fff18f23ba`; note `popoto_12km.json` keeps the 1 s sweep override encoded in
-      `tools/regen_stale.py`, matching D-260);
+      an NVIDIA L4 (`job 6b0c0bef6c5d61fff18f23ba`, 2 s HFM baseline);
+    - `docs/tasks/doppler_deep12_eval.json` (`ss3_baseline`, `ss4_baseline`, `ss5_baseline` from `job 6b0a8a7854072e8b716cb7a8`
+      merged in D-275, `28` cases total), `docs/handoff/hardware_builds.json` (`at_range` outside `blind_range_m`),
+      `docs/figures/sst_validation.{md,json}`, `sst_pursuit.png`, `sst_asiaex.png` (`CONFORMANCE.md` A11), and
+      `docs/handoff/examples/live_popoto_12km_{report.jsonl,beam.png}` (`job 6b0cfc3b54072e8b7171c521`);
     - `docs/design/popoto_depth_planner.{json,png}`, `docs/design/popoto_trade_study.{json,md}`
       (`shelf_with_measured_gain` + `--report`), `docs/DESIGN.md`, `docs/design/derived.json`, `docs/design/*.png`, and
-      `tests/python/shard_weights.json` (180 files, 8942 s balanced 2981 / 2980 / 2981 s) on CPU with Bellhop.
-  - **Still stale with the 2 s baseline (D-262; open item 99):** `docs/tasks/doppler_deep12_eval.json` lacks the
-    baseline's own three deep-site cases and the shelf case (`acceptance.baseline` is the stand-in `ss3_hfm2`;
-    issue `sonar-n8ho`; free-field deep-site cases have no bottom bounce so D-272 leaves them unchanged);
-    `docs/handoff/examples/live_popoto_12km_*` are of the 1 s sweep (and older, below);
-    `docs/handoff/hardware_builds.json` evaluates the face builds at 1000 m, inside the 1.5 km blind range;
-    `docs/design/popoto_12km.json` uses the 1 s sweep override of `regen_stale.py`.
+      `tests/python/shard_weights.json` (180 files, 8942 s balanced 2981 / 2980 / 2981 s).
   - `docs/figures/fjord_depth_plan.md`: regenerated on 2026-11-19 and 20 for the 0.11 to 0.15 dB
     the detector's thresholds moved (D-134; item 37; commit `53b0693`) and not since. It predates
     the slant range in `lloyd.bellhop_transfer` (API audit, 2026-11-21: at most 0.20 dB at 300 m and
@@ -184,9 +192,6 @@ Since 2026-11-19 (D-145 to D-201): the results up to D-157 (2026-11-21 and 22, C
     the sites' boundary scattering (D-227), and D-272 (`exp_plus_iwt`), none of which has been checked against it.
     `docs/design/popoto_depth_planner.json` and `.png` and `DESIGN.md` were regenerated under D-272 in `bd3fa6f0`
     (with `reach_limited_by` included), so they are current.
-  - `docs/handoff/examples/live_popoto_12km_report.jsonl` was not regenerated after D-227 changed
-    the face deployment files' coverage block (issue `sonar-tmvu`, D-227, D-229; still stale at D-273, and
-    of the 1 s sweep since D-262).
   - The `minefield_sas` echo-synthesis row of the GPU benchmark
     (`docs/benchmarks/gpu_benchmark_all_l4*.json`, 14,870 scatterers) is of the scene before
     D-171 (issue `sonar-egj`).
@@ -199,11 +204,8 @@ Since 2026-11-19 (D-145 to D-201): the results up to D-157 (2026-11-21 and 22, C
     and `SCENARIOS.md`, `RESULTS.md` and `handoff/OUTPUTS.md` quote it (see `RESULTS.md` "Gallery regenerated with the
     `exp(+i omega t)` reflection phase" for the differences against D-262's `4720050` and D-253's `082dd21`, and item 16
     for earlier regenerations).
-  - Stale since D-216 (2026-11-26; issue `sonar-tmvu`, still stale at D-273): `docs/figures/sst_validation.{md,json}` carry D-217's (A4)
-    numbers but the pursuit rows from before A3 (streak 16.7 dB on its track; 15.6 dB now), and the
-    matrix row "Sec. 6.4.2" still says "Chapman-Harris at the MEAN grazing angle" (CONFORMANCE A11 not
-    applied); `docs/figures/sst_pursuit.png` dates from 2026-11-20. `channel_validation_*` were not
-    regenerated with the new slope law (they need the UACR and Smart Ocean data).
+  - `docs/figures/channel_validation_*` were not regenerated with D-217's slope law (they need the licensed UACR and
+    Smart Ocean data sets).
   - `docs/figures/fjord_rehearsal.md` was regenerated with the shipped deployment files on 2026-11-18 (commit
     `506e959`; item 5) and predates D-272.
 
@@ -1882,15 +1884,19 @@ from a deep own depth out to the ranges of D-266's table (300 m to 12 km from 22
     job mode `GPUSONAR_JOB=depthrange` (`tools/gpu_job.sh --help`), `tools/depth_range_sweep.py`,
     `tools/short_range_study.py`, the scenes `popoto_short_range_mode` and `popoto_elevation_short_range` (102 scenario
     files), the test files `test_depth_range_sweep.py`, `test_range_edge.py`, `test_short_range_mode.py`.
-107. **Still stale after D-273** (item 99, issue `sonar-n8ho`, narrowed): `docs/tasks/doppler_deep12_eval.json` still
-    lacks the baseline's own deep-site and shelf cases; `docs/handoff/examples/live_popoto_12km_*` (`sonar-tmvu`);
-    `docs/handoff/hardware_builds.json` evaluates the face builds at 1000 m, inside the 1.5 km blind range. **Regenerated
-    in D-273 (`bd3fa6f0`, `1c9399c0`):** `docs/figures/*` (job `6b0c0bef54072e8b71703d2d`), `docs/tasks/depth_range_sweep.json` with
-    the 2 s hyperbolic baseline across 90 L4 cases (job `6b0c0bef54072e8b71703d2f`, `DEPTH_RANGE.md` DR.8),
-    `docs/design/popoto_12km.json` and `docs/tasks/doppler_{bank_eval,d3_eval,large_submerged_eval,baseline}.json` (job
-    `6b0c0bef6c5d61fff18f23ba`), `docs/design/popoto_trade_study.{json,md}` (job `6b0c63cf6c5d61fff18f9556`), and `docs/design/{popoto_depth_planner,derived}.*` + `docs/DESIGN.md`.
+107. **Resolved in D-275 (`10d0c5b`, `sonar-n8ho` and `sonar-tmvu` closed):** `docs/tasks/doppler_deep12_eval.json` now
+    carries `ss3_baseline`, `ss4_baseline` and `ss5_baseline` from D-262's L4 run (`job 6b0a8a7854072e8b716cb7a8`, `28`
+    cases total, `acceptance.baseline.case == "ss3_baseline"`); `docs/handoff/hardware_builds.json` evaluates `at_range`
+    outside `blind_range_m` (`1700 m` on the 2 s face builds, `4000 m` on `popoto_face_3x32_ss5`);
+    `docs/figures/sst_validation.{md,json}`, `sst_pursuit.png` and `sst_asiaex.png` are regenerated with `CONFORMANCE.md`
+    A11 applied; `docs/handoff/examples/live_popoto_12km_{report.jsonl,beam.png}` and `EXAMPLES.md` sections 5b/5c/6 are
+    regenerated (`job 6b0cfc3b54072e8b7171c521`); and `popoto_face_3x32 --self-test` passes all `7/7` trials on NVIDIA L4
+    (`job 6b0cf93a6c5d61fff19087ee`). **Earlier regenerated in D-273 (`bd3fa6f0`, `1c9399c0`):** `docs/figures/*` (`job
+    6b0c0bef54072e8b71703d2d`), `docs/tasks/depth_range_sweep.json` (`job 6b0c0bef54072e8b71703d2f`, `DEPTH_RANGE.md` DR.8),
+    `docs/design/popoto_12km.json` (already on the 2 s HFM baseline) and `docs/tasks/doppler_{bank_eval,d3_eval,large_submerged_eval,baseline}.json` (`job
+    6b0c0bef6c5d61fff18f23ba`), `docs/design/popoto_trade_study.{json,md}` (`job 6b0c63cf6c5d61fff18f9556`), and `docs/design/{popoto_depth_planner,derived}.*` + `docs/DESIGN.md`.
 
-### Post-D-267 audit fixes and L4 verification (merged as `a8d0544`, D-268 to D-274)
+### Post-D-267 audit fixes, Q72 anchored profile, D-272 gallery remedies, and L4 verification (merged as `a8d0544` and `e8d8383`, D-268 to D-278)
 
 108. **Audit fixes D-268 to D-273 verified on NVIDIA L4, regenerated, and merged onto `claude/gpu-sonar-suite-u289p5`** (`a8d0544`, CUDA verified at `1c9399c0`; `sonar-4e2h`, `sonar-hygi`, `sonar-1l0m`, `sonar-qsna` closed in `13cf4bc`; `docs/DECISIONS.md` D-268 to
      D-274). **Worse or moved first:** on the regenerated gallery (job `6b0c0bef54072e8b71703d2d`, `625 s`),
@@ -1908,9 +1914,24 @@ from a deep own depth out to the ranges of D-266's table (300 m to 12 km from 22
      False -> True`, `mover` on `6/6` pings with tone path on, fixing D-260's `sonar-2bjq` regression there), and
      `combine: cfar` classifies all 3 `large_submerged` hulls as `mover`. **Earlier 3-shard L4 runs on `169a7e5f` and
      `bd3fa6f0` failed 8 and 4 cases respectively** (see D-273), all fixed in `bd3fa6f0`..`1c9399c0` without weakening a
-     tolerance. **Final 3-shard CUDA run on `1c9399c0` (`l4x1`, `l40sx1`, `a10g-large`, jobs `6b0c8ee16c5d61fff18fec55`,
+     tolerance. **3-shard CUDA run on `1c9399c0` (`l4x1`, `l40sx1`, `a10g-large`, jobs `6b0c8ee16c5d61fff18fec55`,
      `6b0c943254072e8b717120f0`, `6b0c793d54072e8b7170e2bd`):** **3680 passed, 40 skipped, 4 xfailed, none failed** (`224/224` C++ GoogleTests, `86`
      `test_tools_help.py` checks unskipped via gitless `_tree_state()`).
+109. **Regenerations D-275 (`10d0c5b`), opt-in Q72 anchored pre-mission profile D-276 (`6d327f3`, `sonar-q5o4`), and opt-in
+     D-272 gallery remedies D-277 (`28821cd`, `sonar-l6oz`) verified on NVIDIA L4 and merged as `e8d8383` (D-278):**
+     - **Worst first:** unmeasured thermocline/eddy structure deeper than `z_own + L_z` still bounds Q72's worst-case
+       single-ping `|dz|` to `60 / 93 / 187 / 296 / 636 / 564 m` across `1.7–12.0 km` (`tools/refraction_depth_study.py
+       --q72 --bellhop`, `237` cases, `97.5 %` within `2*sigma` or `depth_ensemble_m`, `1/46` false `2*sigma` submerged call
+       on a `4 m` ship vs `4/46` unanchored `supplied`); on the L4 gallery ablation (`job 6b0cf41c54072e8b7171b7b0`,
+       `max_arrivals=64`), `--leading-bearing edge` (`4 m` slice) worsens `popoto_env_gravel_30m` `15.02 -> 26.10 m` and
+       `flank_patrol` `wreck` `14.13 -> 17.48 m`, whereas `--flank-multipath --range-doppler full` (with default `cluster`
+       bearing) restores `flank_patrol` `wreck` `14.13 -> 5.57 m` and `submarine` `0.94 -> 0.27 m` (`confirmed_tracks`
+       `5 -> 3`), `popoto_env_gravel_30m` `15.02 -> 8.42 m`, `popoto_far_mover` `1.16 -> 0.49 m`, and
+       `popoto_env_winter_sand_200m` `4.44 -> 3.64 m` while moving `popoto_12km` outline `0.31 -> 2.32 m`.
+     - **3-shard L4 CUDA suite on `c7a4783` (`l4x1` jobs `6b0cf3c754072e8b7171b724`, `6b0cf3c76c5d61fff1907fa3`,
+       `6b0cf3c854072e8b7171b728`):** **3684 passed, 45 skipped, 4 xfailed, none failed** (`225/225` C++ `ctest` cases
+       passed, `0` failed). No shipped default moved; flipping `popoto_face_3x32` to `sound_speed.rung: pre_mission` (Q72)
+       or `tools/gallery.py` to `--flank-multipath --range-doppler full` awaits owner decision.
 
 API audit (2026-11-20/21, `API_AUDIT.md`): every approved group is merged (D-145, D-146);
 what is left undone is listed at the top of that file. One result moved, none committed:
@@ -2282,18 +2303,21 @@ range offset ("do all 3", D-263; question 66, item 98).
 **Raised by the tenth merge** (D-264 to D-267). Answered and done: the short-range mode (question 66; built,
 opt-in, D-265).
 
-70. **Fix the shallow-water depth dishonesty?** (D-266 F1; issue `sonar-4e2h`, P1; open item 101): change the
-    multipath term so that a reading no echo explains widens the sigma or withholds the depth. It moves a default
-    result in every stacked-row deployment file (a ship 4 m deep at 1.7 km in 100 m of water now reads 95.7 +-
-    27.4 m, called submerged); the orchestrator recommends it. Before -> after on the cases of DR.4 to come with the
-    change.
-71. **Fix and deploy the multipath timing stage?** (D-266 F2 to F4; issue `sonar-1l0m`; open item 102): with the
-    water known and from own depth 225 m in deep water it tells 30 to 300 m from 1.7 to 12 km (0.2 to 1.2 m of
-    sigma), where the rows tell only 300 m at 12 km; first its search floor, its shallow-water pairing and fringe
-    slips must be fixed. Deploying it on the face would move a default.
-72. **A source for the sound speed through the water column that needs no dive** (D-266; open item 101): the
-    deployed gradient prior ends depth by about 2 km (48 m of sigma at 1.7 km, 2400 m at 12 km); the owner has said
-    a dive must never be needed. What source is there (a cast before the mission, a model, a sensor)?
+70. **Fix the shallow-water depth dishonesty?** *(done in D-268 `c0ae437c` and D-273 `bd3fa6f0`; `sonar-4e2h` closed;
+    `popoto_face_3x32 --self-test` `7/7` PASS on L4 `job 6b0cf93a6c5d61fff19087ee`):* 4 m ship at 1.7 km in 100 m sand
+    now reads `0.9 +- 39.3 m` (`6/6` honest, `0` wrong calls across all physical `shelf100_own30` cases).
+71. **Deploy the multipath timing stage on the face?** (D-266 F2 to F4; F2/F3 fixed in D-268 `c0ae437c`, `sonar-1l0m`
+    closed; F4 surface-pair ghost guard, `2/30` deep carrier-fringe pulls, and deployment tracked in `sonar-ehf2`): with
+    water depth known and own depth 225 m in deep water it holds `60, 150, 300 m` from `1.7` to `12 km` (`6/6` honest,
+    `0.2–1.2 m` sigma) and withholds `4 m` at `1.7` and `3 km` (`below_search_floor`). Deploying it on `popoto_face_3x32`
+    moves a default and awaits owner approval.
+72. **Enable the anchored pre-mission sound-speed profile by default, and what pre-mission source will the vehicle carry?**
+    (D-266, **opt-in implemented in D-276 `6d327f3`, `sonar-q5o4`**): `supplied.{anchor_local, anchor_decay_m,
+    sample_sigma_m_s, sigma_profile_m_s}` + `ensemble` (`buildspec.py` `sound_speed.rung: "pre_mission"`) anchors a
+    pre-mission cast or ocean-model profile to live own-ship `c(z_own)` with zero slope kink, cutting 12 km median `|dz|`
+    `148.8 -> 16.4 m` (`sigma` `±2479 -> ±70 m`, `submerged >= 60 m` 2-sigma separation `0/24 -> 9/24` at 12 km and
+    `0/24 -> 15/24` at 8 km), while unmeasured thermocline/eddy structure deeper than `z_own + L_z` still bounds worst-case
+    single-ping `|dz|` to `564 m` at 12 km. Flipping `popoto_face_3x32` and naming the operational profile source await the owner.
 73. **Can the projector and its drive board send 2 s and 0.25 s pulses in turn?** (D-265; issue `sonar-qsna`;
     open item 104): the short-range mode needs the pulse length to change from one ping to the next.
 74. **The receiver's recovery time after a transmission** (D-265; `sonar-qsna`): how soon after transmitting can
