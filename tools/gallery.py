@@ -11,6 +11,9 @@ numbers for each: simulate, condition, (estimate motion,) image, (detect, track)
 
 Usage: tools/gallery.py [--backend cuda|host] [--only name,name] [--out DIR]
                         [--quick]   thinned scenes and fewer pings, for a CPU
+                        [--leading-bearing cluster|edge]  bearing of leading-edge detections (opt-in)
+                        [--range-doppler off|ownship|full]  LFM/HFM sweep range-Doppler coupling correction (opt-in)
+                        [--flank-multipath]  multipath merge, soft-pedestal bearing and echo grouping in flank_patrol (opt-in)
                         [--evidence]  each track's classifier evidence in gallery.json (opt-in)
                         [--reverb doppler=centre] [--reverb bistatic_rule=mean_angle]  an old reverberation law (opt-in)
 
@@ -36,8 +39,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 import gpusonar as gs  # noqa: E402
-from gpusonar import classify, detect, flank, motion, recon  # noqa: E402
-from gpusonar.config import load_scenario_config  # noqa: E402
+from gpusonar import classify, detect, doppler, flank, motion, recon  # noqa: E402
+from gpusonar.config import load_scenario_config, load_sonar_config  # noqa: E402
 from gpusonar.sim import find_bellhop, run_scenario  # noqa: E402
 
 core = gs.core
@@ -364,40 +367,160 @@ def set_range_estimate(hits, estimate=None):
     return hits
 
 
-# The LFM range-Doppler coupling correction (sonar-fyj; the live chain's `range_doppler`, opt-in) in the tracking scenes
-# (run_flank, run_popoto_far, run_fls_transit): "off" (the default: not corrected, the gallery as before), "ownship"
-# (each detection's range + f0 T / B x the ownship's closing speed along its line of sight, detect.lfm_range_doppler_factor
-# and the record's transmit and receive velocities) or "full" (that, and each classified track's position moved along
-# the line of sight from the ownship by the factor x its own closing speed, classify.shift_for_target_doppler, through
-# classify_and_score's `range_doppler`). `--range-doppler`.
+# The bearing of a leading-edge detection in run_flank and run_popoto_far (sonar-l6oz, opt-in `--leading-bearing`):
+# "cluster" (the default: detect.cluster's bearing over all flagged cells, or subgrid_bearings over all range cells of
+# the cluster with POPOTO_BEARING == "parabola") or "edge" (when RANGE_ESTIMATE == "first", the bearing over the
+# cluster's leading LEADING_EDGE_M = 4 m of range cells only, weighted by detect.multiscale's half-power pedestal, or
+# the dB parabola on that leading slice when POPOTO_BEARING == "parabola"). On an angled extended hull whose highlights
+# and multipath tail merge into one cluster (popoto_env_gravel_30m: 5 highlights along 120 m + 100 m waveguide tail),
+# pairing first_range (the near end's range) with the whole cluster's mean bearing places a point 9-15 m in front of
+# the hull and foreshortens the fitted speed; pairing first_range with the leading slice's bearing places it on the
+# near end.
+LEADING_BEARINGS = ("cluster", "edge")
+LEADING_BEARING = "cluster"
+LEADING_EDGE_M = 4.0
+
+
+def cluster_labels(flags, bearings, merge=None):
+    """The label map (1..n) and group count `detect.cluster` builds for `flags` and `merge`."""
+    from scipy import ndimage
+    if merge is None:
+        return ndimage.label(np.asarray(flags), structure=np.ones((3, 3), dtype=int))
+    fb, fj = np.nonzero(flags)
+    labels = np.zeros(np.shape(flags), dtype=int)
+    if not len(fb):
+        return labels, 0
+    member = detect.group_flagged(fb, fj, bearings, int(merge[0]), float(merge[1]))
+    labels[fb, fj] = member + 1
+    return labels, int(member.max()) + 1
+
+
+def soft_pedestal_bearing(ib, ir, power, bearings) -> float:
+    """Bearing (rad) of cells `(ib, ir)` weighted by each bearing row's energy above half the strongest row's (or the
+    outer rows' when higher; plain energy when nothing lies above): detect.multiscale's rule (detect.py:383), so a beam
+    clipped at the CFAR threshold on a 0.5 deg grid is not pulled towards the grid."""
+    b = np.asarray(bearings, dtype=float)
+    rows_ = np.unique(ib)
+    energy = np.array([power[b_, ir[ib == b_]].sum() for b_ in rows_], dtype=float)
+    soft = np.maximum(energy - max(0.5 * energy.max(), energy[0], energy[-1]), 0.0)
+    if soft.sum() <= 0.0:
+        soft = energy
+    return float((soft * b[rows_]).sum() / soft.sum())
+
+
+def leading_edge_bearings(flags, power, ranges, bearings, hits, merge=None, mode: str = "soft",
+                          edge_m: float | None = LEADING_EDGE_M) -> list[float]:
+    """Per hit of `detect.cluster(flags, power, ranges, bearings, ..., merge=merge)`, its bearing from the group's
+    leading `edge_m` m of range cells (`edge_m` None: all range cells of the group), by `soft_pedestal_bearing`
+    (`mode == "soft"`) or a dB parabola across the bearing profile of that range slice (`mode == "parabola"`)."""
+    labels, n = cluster_labels(flags, bearings, merge=merge)
+    if n != len(hits):
+        raise ValueError(f"leading_edge_bearings: {n} groups of flagged cells for {len(hits)} hits")
+    power = np.asarray(power, dtype=float)
+    ranges = np.asarray(ranges, dtype=float)
+    b = np.asarray(bearings, dtype=float)
+    edge_cells = None
+    if edge_m is not None:
+        cell_m = float(ranges[1] - ranges[0]) if len(ranges) > 1 else float(edge_m)
+        edge_cells = max(int(round(float(edge_m) / max(cell_m, 1e-9))) - 1, 0)
+    out = []
+    for k, h in enumerate(hits, start=1):
+        ib, ir = np.nonzero(labels == k)
+        if edge_cells is not None:
+            sel = ir <= ir.min() + edge_cells
+            ib, ir = ib[sel], ir[sel]
+        if mode == "parabola":
+            prof = power[:, np.unique(ir)].sum(axis=1)
+            rows = np.unique(ib)
+            j = int(rows[np.argmax(prof[rows])])
+            if 0 < j < len(b) - 1 and np.all(prof[j - 1:j + 2] > 0.0):
+                y = 10.0 * np.log10(prof[j - 1:j + 2])
+                out.append(float(b[j] + parabola_vertex(*y) * (b[j + 1] - b[j])))
+            else:
+                out.append(float(h.bearing) if edge_cells is None else soft_pedestal_bearing(ib, ir, power, b))
+        else:
+            out.append(soft_pedestal_bearing(ib, ir, power, b))
+    return out
+
+
+# Opt-in multipath merging, soft-pedestal bearing and echo grouping in run_flank (`--flank-multipath`, sonar-l6oz):
+# False by default. Under D-272 (`exp_plus_iwt`), sub-critical bounces on flank_patrol's stationary wreck focus +2..3.6 dB
+# into its right CA-CFAR training window and split across cell 3610 m into multiple static tracks with a +0.225 deg
+# CFAR-clipped bearing shift. With FLANK_MULTIPATH True, flagged cells within the tracker's 20 m range gate and half-HPBW
+# in sin(bearing) merge by the live chain's rule (D-95), take soft-pedestal bearings, classify with multipath grouping
+# and score through score_tracks / object_track (D-155).
+FLANK_MULTIPATH = False
+FLANK_MERGE_M = 20.0
+
+
+def flank_merge(record, n_cells, samples_per_cell, step, bearings, guard=15, train=60, merge_m=FLANK_MERGE_M):
+    """(merge_cells, merge_u) for run_flank when FLANK_MULTIPATH is True: core.live_detector_plan's rule (D-95)."""
+    plan = gs.core.live_detector_plan(record, int(n_cells), int(samples_per_cell), float(step), [float(b) for b in bearings],
+                                      1, int(guard), int(train), True, {"merge_m": float(merge_m)})
+    return int(plan["merge_cells"]), float(plan["merge_u"])
+
+
+# The sweep range-Doppler coupling correction (sonar-fyj, sonar-l6oz; the live chain's `range_doppler`, opt-in) in the
+# tracking scenes (run_flank, run_popoto_far, run_fls_transit): "off" (the default: not corrected, the gallery as before),
+# "ownship" (each detection's range + factor x the ownship's closing speed along its line of sight: f0 T / B for LFM via
+# detect.lfm_range_doppler_factor, or f_stop T / B via doppler.hfm_range_factor when the scenario's resolved sonar_cfg
+# states `type: sampled, source: hfm`) or "full" (that, and each classified and scored track's position moved along the
+# line of sight from the ownship by factor x its own closing speed). `--range-doppler`.
 RANGE_DOPPLERS = detect.RANGE_DOPPLER
 RANGE_DOPPLER = "off"
 
 
-def doppler_range(record, rng, look):
-    """Range `rng` (m) of a detection seen along the world unit vector `look` (x, y) with the ownship's part of the LFM
-    coupling taken out when RANGE_DOPPLER is not "off" (as the live chain does: range + factor x (v_tx + v_rx) / 2 . look);
+def scenario_sonar_config(cfg: dict | None) -> dict | None:
+    """Resolved sonar mapping of scenario `cfg` (`cfg["sonar"]` + `cfg["sonar_overrides"]`), or None."""
+    if not isinstance(cfg, dict) or "sonar" not in cfg:
+        return None
+    if isinstance(cfg["sonar"], dict):
+        return cfg["sonar"]
+    return load_sonar_config(cfg["sonar"], cfg.get("sonar_overrides"))
+
+
+def sweep_range_doppler_factor(record, mode: str, sonar_cfg: dict | None = None) -> float:
+    """s: what a closing speed (m/s) is multiplied by to undo the pulse's range-Doppler coupling in `mode` ("ownship" or
+    "full"): detect.lfm_range_doppler_factor (f0 T / B) on a linear sweep, doppler.hfm_range_factor (f_stop T / B) when
+    `sonar_cfg` states `type: sampled, source: hfm` of the same duration for an Arbitrary record (D-256's hyperbolic
+    sweep, whose record holds the samples alone), and detect.refuse_unmodelled_coupling otherwise."""
+    wf = record.transmit.waveform
+    if wf.type == core.WaveformType.Arbitrary:
+        tx_wf = ((sonar_cfg or {}).get("transmit") or {}).get("waveform") or {}
+        if (tx_wf.get("type") == "sampled" and tx_wf.get("source") == "hfm"
+                and abs(float(wf.duration) - float(tx_wf["duration"])) <= 1e-6):
+            return float(doppler.hfm_range_factor(tx_wf["f_start"], tx_wf["f_stop"], tx_wf["duration"]))
+    detect.refuse_unmodelled_coupling(wf, mode)     # D-256: not a linear or stated hyperbolic sweep: refused, not 0
+    return float(detect.lfm_range_doppler_factor(wf))
+
+
+def doppler_range(record, rng, look, sonar_cfg: dict | None = None):
+    """Range `rng` (m) of a detection seen along the world unit vector `look` (x, y) with the ownship's part of the
+    sweep range-Doppler coupling taken out when RANGE_DOPPLER is not "off" (range + factor x (v_tx + v_rx) / 2 . look);
     unchanged otherwise."""
     if RANGE_DOPPLER not in RANGE_DOPPLERS:
         raise ValueError(f"RANGE_DOPPLER = {RANGE_DOPPLER!r}: one of {RANGE_DOPPLERS}")
     if RANGE_DOPPLER == "off":
         return float(rng)
-    detect.refuse_unmodelled_coupling(record.transmit.waveform, RANGE_DOPPLER)     # D-256: not a linear sweep: refused, not corrected as 0
+    factor = sweep_range_doppler_factor(record, RANGE_DOPPLER, sonar_cfg)
     g = record.geometry
     v = 0.5 * (np.asarray(g.tx_pose.velocity, dtype=float) + np.asarray(g.rx_pose.velocity, dtype=float))
-    return float(rng) + detect.lfm_range_doppler_factor(record.transmit.waveform) * float(v[:2] @ np.asarray(look, dtype=float)[:2])
+    return float(rng) + factor * float(v[:2] @ np.asarray(look, dtype=float)[:2])
 
 
-def target_doppler(record, origin_yx):
+def target_doppler(record, origin_yx, sonar_cfg: dict | None = None):
     """classify_and_score's `range_doppler` for a run (the target's part, "full" only): {"factor": s, "origin": the
     ownship in the tracker's (y, x) order}; None otherwise."""
     if RANGE_DOPPLER != "full":
         return None
-    detect.refuse_unmodelled_coupling(record.transmit.waveform, RANGE_DOPPLER)
-    return {"factor": detect.lfm_range_doppler_factor(record.transmit.waveform), "origin": [float(v) for v in origin_yx]}
+    return {"factor": sweep_range_doppler_factor(record, RANGE_DOPPLER, sonar_cfg),
+            "origin": [float(v) for v in origin_yx]}
 
 
 def run_flank(name, cfg, backend, quick):
+    if LEADING_BEARING not in LEADING_BEARINGS:
+        raise ValueError(f"LEADING_BEARING = {LEADING_BEARING!r}: one of {LEADING_BEARINGS}")
+    sonar_cfg = scenario_sonar_config(cfg) if RANGE_DOPPLER != "off" else None
     result = run_scenario(cfg, backend=backend)
     interval = float(cfg["pings"]["interval"])
     bearings = np.radians(np.arange(-40.0, 40.01, 0.5))
@@ -415,11 +538,18 @@ def run_flank(name, cfg, backend, quick):
         n = fine.shape[1] // k * k
         power = fine[:, :n].reshape(len(bearings), -1, k).mean(axis=2)
         ranges = bm.ranges[:n].reshape(-1, k).mean(axis=1)
-        hits = detect.cluster(detect.cfar(power, pfa=1e-6, guard=15, train=60), power, ranges, bearings,
-                              guard=15, train=60)
+        flags = detect.cfar(power, pfa=1e-6, guard=15, train=60)
+        merge = flank_merge(rec, len(ranges), k, bm.ranges[1] - bm.ranges[0], bearings) if FLANK_MULTIPATH else None
+        hits = (detect.cluster(flags, power, ranges, bearings, guard=15, train=60) if merge is None
+                else detect.cluster(flags, power, ranges, bearings, guard=15, train=60, merge=merge))
+        use_edge = LEADING_BEARING == "edge" and RANGE_ESTIMATE == "first"
+        if use_edge or FLANK_MULTIPATH:
+            edge_m = LEADING_EDGE_M if use_edge else None
+            for h, b in zip(hits, leading_edge_bearings(flags, power, ranges, bearings, hits, merge=merge, edge_m=edge_m)):
+                h.bearing = b
         hits = set_range_estimate([h for h in hits if h.snr_db > 12.0])
         for h in hits:
-            h.range = doppler_range(rec, h.range, (np.sin(h.bearing), np.cos(h.bearing)))     # sonar-fyj, opt-in
+            h.range = doppler_range(rec, h.range, (np.sin(h.bearing), np.cos(h.bearing)), sonar_cfg=sonar_cfg)
             h.time = i * interval + echo_delay(rec, h.range)      # where the echo shows the target (D-156)
         counts.append(len(hits))
         tracks = tracker.update(i * interval, hits)
@@ -435,29 +565,47 @@ def run_flank(name, cfg, backend, quick):
         truth[item["label"]] = TrueObject(np.asarray(item["positions"], dtype=float).mean(axis=0), v, item_footprint(item))
         start += n
     metrics = {"pings": len(result.records), "detections_per_ping": counts, "confirmed_tracks": len(tracks), "targets": {}}
+    yx = flank_tracks_yx(tracks)
+    rd = target_doppler(result.records[-1], (0.0, 0.0), sonar_cfg=sonar_cfg)
+    cls_kw = {"origin": (0.0, 0.0), "range_doppler": rd}
+    if FLANK_MULTIPATH:
+        cls_kw["multipath"] = {"max_excess_range": 400.0, "bearing": np.radians(3.0), "velocity": 2.5, "origin": (0.0, 0.0)}
     # Classified as the other world-frame scenes are, through classify_and_score in the tracker order the scoring reads
-    # (flank_tracks_yx: this tracker's state is (x, y)); the classify options are classify_tracks' defaults, the gate
-    # this scene's own 60 m, the array (the origin) the sonar for the outlier test (sonar-a98). Added; the targets
-    # scored below are unchanged.
-    _, metrics["classification"] = classify_and_score(flank_tracks_yx(tracks), truth, t_last, 60.0, origin=(0.0, 0.0),
-                                                      range_doppler=target_doppler(result.records[-1], (0.0, 0.0)))
-    for label, obj in truth.items():
-        pos, vel = obj
+    # (flank_tracks_yx: this tracker's state is (x, y)); the classify options are classify_tracks' defaults (plus
+    # multipath grouping when FLANK_MULTIPATH is True), the gate this scene's own 60 m, the array (the origin) the sonar
+    # for the outlier test (sonar-a98).
+    classes, metrics["classification"] = classify_and_score(yx, truth, t_last, 60.0, **cls_kw)
+    if FLANK_MULTIPATH:
+        scored = score_tracks(yx, truth, t_last, 60.0, kinds={c.id: c.kind for c in classes},
+                              range_doppler=rd, classes=classes)
+        for label, sc in scored.items():
+            if "position_error_m" not in sc:
+                metrics["targets"][label] = {"tracked": False}
+            else:
+                metrics["targets"][label] = {
+                    "tracked": sc["tracked"], "position_error_m": sc["position_error_m"],
+                    "centroid_error_m": sc["centroid_error_m"],
+                    "true_velocity": sc["true_velocity_xy"], "track_velocity": sc["track_velocity_xy"]}
+    else:
+        shifted_yx = shift_tracks_for_target_doppler(yx, classes, rd)
+        for label, obj in truth.items():
+            pos, vel = obj
 
-        def miss(t, centre=False):                     # against the truth where the track's state holds (D-156)
-            # This tracker's state is (x, y) in the world frame: from the object's outline (D-157), or its centre.
-            if centre:
-                return float(np.linalg.norm(t.state[:2] - (pos[:2] + vel[:2] * state_time(t))))
-            return outline_distance(t.state[:2], object_outline(obj, state_time(t)))[0]
-        best = min(tracks, key=lambda t: (miss(t), miss(t, True)), default=None)
-        if best is None:
-            metrics["targets"][label] = {"tracked": False}
-            continue
-        metrics["targets"][label] = {
-            "tracked": bool(miss(best) < 60.0),
-            "position_error_m": miss(best), "centroid_error_m": miss(best, True),
-            "true_velocity": [float(vel[0]), float(vel[1])],
-            "track_velocity": [float(best.state[2]), float(best.state[3])]}
+            def miss(t, centre=False):                     # against the truth where the track's state holds (D-156)
+                # In yx order, state[:2] is (y, x): world (x, y) is (t.state[1], t.state[0]).
+                xy = np.array([t.state[1], t.state[0]], dtype=float)
+                if centre:
+                    return float(np.linalg.norm(xy - (pos[:2] + vel[:2] * state_time(t))))
+                return outline_distance(xy, object_outline(obj, state_time(t)))[0]
+            best = min(shifted_yx, key=lambda t: (miss(t), miss(t, True)), default=None)
+            if best is None:
+                metrics["targets"][label] = {"tracked": False}
+                continue
+            metrics["targets"][label] = {
+                "tracked": bool(miss(best) < 60.0),
+                "position_error_m": miss(best), "centroid_error_m": miss(best, True),
+                "true_velocity": [float(vel[0]), float(vel[1])],
+                "track_velocity": [float(best.state[3]), float(best.state[2])]}
     ranges, power, hits = first
     fig, axes = plt.subplots(1, 2, figsize=(14, 5.6), constrained_layout=True)
     floor = np.median(power)
@@ -597,23 +745,50 @@ def state_time(tr):
     return float(tr.history[-1][0])
 
 
-def score_tracks(tracks, truth, t_last, gate, kinds=None):
+def shift_tracks_for_target_doppler(tracks, classes, rd):
+    """Shallow views of `tracks` (tracker [y, x, vy, vx] order) with each state's position moved along the line of
+    sight from `rd["origin"]` by `rd["factor"]` x its closing speed (from its fitted `TrackClass.velocity`, as
+    classify.shift_for_target_doppler moves the reported positions), so score_tracks and object_track score the
+    target-corrected positions under RANGE_DOPPLER == "full" without mutating the tracker's tracks. `rd` None: `tracks`
+    unchanged."""
+    if rd is None:
+        return tracks
+    from types import SimpleNamespace
+    o = np.asarray(rd["origin"], dtype=float)
+    factor = float(rd["factor"])
+    by_id = {c.id: c for c in (classes or ())}
+    out = []
+    for tr in tracks:
+        s = np.asarray(tr.state, dtype=float).copy()
+        d = s[:2] - o
+        r = float(np.hypot(d[0], d[1]))
+        v = np.asarray(by_id[tr.id].velocity if tr.id in by_id else s[2:4], dtype=float)
+        if r > 0.0 and np.all(np.isfinite(v)):
+            u = d / r
+            s[:2] = s[:2] + factor * -float(v @ u) * u
+        out.append(SimpleNamespace(id=tr.id, state=s, history=tr.history))
+    return out
+
+
+def score_tracks(tracks, truth, t_last, gate, kinds=None, *, range_doppler=None, classes=None):
     """For each true object (position at t = 0, velocity), its track at the last ping: the one `object_track` picks
     with the classes `kinds` (track id -> kind; D-155), so that the position, the velocity and the class reported for
     an object come from the same track. Without `kinds`, the nearest track within `gate`. No track within `gate`: the
     nearest track's error, not tracked. Each track is compared with the object where it was when the track's state
     holds (`state_time`; D-156): `position_error_m` (and the gate) from its outline for an extended object (`_miss`,
-    D-157), `centroid_error_m` from its centre (the score before D-157; the same for a point object). `t_last` is kept
-    for the callers. The states do not all hold at it: a track that took a detection on the last ping holds at
-    t_last + R/c, its reflection time, and one that missed it at t_last or, with a ping interval shorter than R/c, at
-    its last detection's reflection time if that is later."""
-    kinds = kinds if kinds is not None else {tr.id: "uncertain" for tr in tracks}
+    D-157), `centroid_error_m` from its centre (the score before D-157; the same for a point object). With
+    `range_doppler` (target_doppler, "full" only), each track's state position is shifted by its own closing speed
+    (`shift_tracks_for_target_doppler`) before scoring. `t_last` is kept for the callers. The states do not all hold at
+    it: a track that took a detection on the last ping holds at t_last + R/c, its reflection time, and one that missed
+    it at t_last or, with a ping interval shorter than R/c, at its last detection's reflection time if that is later."""
+    scored_tracks = shift_tracks_for_target_doppler(tracks, classes, range_doppler)
+    kinds = kinds if kinds is not None else {tr.id: "uncertain" for tr in scored_tracks}
     out = {}
     for label, obj in truth.items():
         pos, vel = obj
-        best = object_track(tracks, kinds, obj, gate)
+        best = object_track(scored_tracks, kinds, obj, gate)
         if best is None:
-            best = min(tracks, key=lambda tr: (_miss(tr, obj), _centroid_miss(tr, obj)), default=None)
+            best = min(scored_tracks, key=lambda tr: (_miss(tr, obj), _centroid_miss(tr, obj)), default=None)
         if best is None:
             out[label] = {"tracked": False}
             continue
@@ -828,14 +1003,15 @@ def classify_and_score(tracks, truth, t_last, gate, **kw):
     the kind given to each true object's track (object_track) and how many tracks called
     movers are not on an object that moves (count_false_movers, against each moving object's outline at the last
     ping: D-157). The classes' positions are taken at the last ping (`t_last`), as the live report gives them (D-156).
-    `range_doppler` ({"factor", "origin"}, target_doppler; None: off): the target's part of the LFM coupling correction
-    (sonar-fyj), applied to the classes' positions before they are scored. With EVIDENCE, also `evidence`
-    (class_evidence), after the shift."""
+    `range_doppler` ({"factor", "origin"}, target_doppler; None: off): the target's part of the sweep coupling
+    correction (sonar-fyj, sonar-l6oz), applied to the classes' positions before they are scored. With EVIDENCE, also
+    `evidence` (class_evidence), after the shift."""
     rd = kw.pop("range_doppler", None)
     evidence = [] if EVIDENCE else None
     classes = classify.classify_tracks(tracks, time=t_last, evidence=evidence, **kw)
     if rd is not None:
         classify.shift_for_target_doppler(classes, float(rd["factor"]), tuple(rd["origin"]))
+    scored_tracks = shift_tracks_for_target_doppler(tracks, classes, rd)
     by_id = {c.id: c for c in classes}
     out = {"counts": classify.summary(classes), "targets": {}}
     moving_ends = []
@@ -843,7 +1019,7 @@ def classify_and_score(tracks, truth, t_last, gate, **kw):
         pos, vel = obj
         if np.hypot(*vel[:2]) > 0.0:
             moving_ends.append(object_outline(obj, t_last))
-        best = object_track(tracks, {c.id: c.kind for c in classes}, obj, gate)
+        best = object_track(scored_tracks, {c.id: c.kind for c in classes}, obj, gate)
         if best is not None:
             c = by_id[best.id]
             out["targets"][label] = {"kind": c.kind, "speed_m_s": c.speed, "speed_sigma_m_s": c.speed_sigma,
@@ -943,6 +1119,7 @@ def fls_merge(record, n_cells, samples_per_cell, step, bearings, guard, train, r
 def run_fls_transit(name, cfg, backend, quick):
     p = dict(FLS_TRANSIT[name])
     s = fls_settings(cfg["sonar"])
+    sonar_cfg = scenario_sonar_config(cfg) if RANGE_DOPPLER != "off" else None
     if quick:                                             # half the range sampling, same cell size
         p["r"] = (p["r"][0], p["r"][1], 2 * p["r"][2])
     p["cell"] = int(round(s["range_cell_m"] / p["r"][2]))   # samples of the image a cell
@@ -969,7 +1146,7 @@ def run_fls_transit(name, cfg, backend, quick):
                               guard=guard, train=train, merge=merge)
         hits = [h for h in hits if h.snr_db > s["min_snr_db"] and h.cells >= 2]
         for h in hits:
-            h.range = doppler_range(rec, h.range, (np.cos(h.bearing), np.sin(h.bearing)))     # sonar-fyj, opt-in
+            h.range = doppler_range(rec, h.range, (np.cos(h.bearing), np.sin(h.bearing)), sonar_cfg=sonar_cfg)
         per_ping.append([(origin[0] + h.range * np.cos(h.bearing), origin[1] + h.range * np.sin(h.bearing), h.snr_db,
                           echo_delay(rec, h.range)) for h in hits])
         if first is None:
@@ -984,11 +1161,13 @@ def run_fls_transit(name, cfg, backend, quick):
     # A track counts in a mover's row only if its mean SNR is at most 6 dB below the mover's (D-154, owner's
     # ruling after the ten-seed evaluation: no target lost, the cluttered boat a mover on every seed).
     own_last = result.records[-1].rx_positions().mean(axis=0)
+    rd = target_doppler(result.records[-1], (own_last[1], own_last[0]), sonar_cfg=sonar_cfg)
     classes, metrics["classification"] = classify_and_score(
         tracks, truth, t_last, 15.0, **s["classify"],
         linear={"length": 40.0, "width": 2.0}, detections={"row_snr_db": 6.0},
-        range_doppler=target_doppler(result.records[-1], (own_last[1], own_last[0])))
-    metrics["targets"] = score_tracks(tracks, truth, t_last, 15.0, kinds={c.id: c.kind for c in classes})
+        range_doppler=rd)
+    metrics["targets"] = score_tracks(tracks, truth, t_last, 15.0, kinds={c.id: c.kind for c in classes},
+                                      range_doppler=rd, classes=classes)
     for label, m in metrics["targets"].items():
         if m.get("tracked"):
             m["track_speed_m_s"] = float(np.hypot(*m["track_velocity_xy"]))
@@ -1068,7 +1247,7 @@ def run_sas_survey(name, cfg, backend, quick):
     full_res = None
     # Strips of seabed just north and just south of the wreck: each leg shadows one of them.
     north = (X > 17.0) & (X < 24.0) & (Y > 53.0) & (Y < 55.5)
-    south = (X > 17.0) & (X < 24.0) & (Y > 44.5) & (Y < 47.0)
+    south = (X > 17.0) & (X < 24.0) & (Y < 44.5) & (Y < 47.0)
     anim = None
     for ax, leg in zip(axes, legs):
         recs = [r for r, k in zip(result.records, result.legs) if k == leg]
@@ -1197,6 +1376,11 @@ def subgrid_bearings(flags, power, bearings, hits):
 
 def run_popoto_far(name, cfg, backend, quick):
     from gpusonar import sync
+    if LEADING_BEARING not in LEADING_BEARINGS:
+        raise ValueError(f"LEADING_BEARING = {LEADING_BEARING!r}: one of {LEADING_BEARINGS}")
+    if POPOTO_BEARING not in POPOTO_BEARINGS:
+        raise ValueError(f"POPOTO_BEARING = {POPOTO_BEARING!r}: one of {POPOTO_BEARINGS}")
+    sonar_cfg = scenario_sonar_config(cfg) if RANGE_DOPPLER != "off" else None
     result = run_scenario(cfg, backend=backend)
     bearings = np.radians(np.arange(-40.0, 40.01, 0.5))
     per_ping, first = [], None
@@ -1224,14 +1408,16 @@ def run_popoto_far(name, cfg, backend, quick):
         ranges = bm.ranges[:n].reshape(-1, k).mean(axis=1)
         flags = detect.cfar(power, pfa=1e-5, guard=50, train=150)
         hits = detect.cluster(flags, power, ranges, bearings, guard=50, train=150)
-        if POPOTO_BEARING == "parabola":
+        if LEADING_BEARING == "edge" and RANGE_ESTIMATE == "first":
+            b_mode = "parabola" if POPOTO_BEARING == "parabola" else "soft"
+            for h, b in zip(hits, leading_edge_bearings(flags, power, ranges, bearings, hits, mode=b_mode)):
+                h.bearing = b
+        elif POPOTO_BEARING == "parabola":
             for h, b in zip(hits, subgrid_bearings(flags, power, bearings, hits)):
                 h.bearing = b
-        elif POPOTO_BEARING != "centroid":
-            raise ValueError(f"POPOTO_BEARING = {POPOTO_BEARING!r}: one of {POPOTO_BEARINGS}")
         hits = set_range_estimate([h for h in hits if h.snr_db > 9.0])
         for h in hits:
-            h.range = doppler_range(rec, h.range, (np.sin(h.bearing), np.cos(h.bearing)))     # sonar-fyj, opt-in
+            h.range = doppler_range(rec, h.range, (np.sin(h.bearing), np.cos(h.bearing)), sonar_cfg=sonar_cfg)
         # Bearing is from broadside (+y) towards +x, the array's own axis; placed from where the array is when the echo
         # arrives (echo_position; sonar-960: from the array at transmit the ship's echoes lay 24 m behind it).
         v_rx, c = rec.geometry.rx_pose.velocity, rec.environment.sound_speed
@@ -1249,11 +1435,13 @@ def run_popoto_far(name, cfg, backend, quick):
                "detections_per_ping": [len(h) for h in per_ping], "confirmed_tracks": len(tracks),
                "peak_over_median_db_by_hydrophone_count": scaling}
     own_last = result.true_positions[-1]
+    rd = target_doppler(result.records[-1], (own_last[1], own_last[0]), sonar_cfg=sonar_cfg)
     classes, metrics["classification"] = classify_and_score(
         tracks, truth, t_last, 200.0, min_speed=1.0, static_speed=1.0, max_fit_rms=60.0,
         multipath={"max_excess_range": 800.0, "bearing": np.radians(3.0), "velocity": 2.5, "origin": (own_last[1], own_last[0])},
-        range_doppler=target_doppler(result.records[-1], (own_last[1], own_last[0])))
-    metrics["targets"] = score_tracks(tracks, truth, t_last, 200.0, kinds={c.id: c.kind for c in classes})
+        range_doppler=rd)
+    metrics["targets"] = score_tracks(tracks, truth, t_last, 200.0, kinds={c.id: c.kind for c in classes},
+                                      range_doppler=rd, classes=classes)
     ranges, power = first
     fig, axes = plt.subplots(1, 2, figsize=(15, 5.8), constrained_layout=True)
     m = axes[0].imshow(db(power, np.median(power)), extent=[ranges[0], ranges[-1], np.degrees(bearings[-1]), np.degrees(bearings[0])],
@@ -1362,17 +1550,25 @@ def main():
     ap.add_argument("--no-animation", action="store_true", help="figures and numbers only")
     ap.add_argument("--range-estimate", choices=RANGE_ESTIMATES, default="first",
                     help="detection range in flank_patrol and the Popoto tracking scenes (RANGE_ESTIMATE; default %(default)s)")
+    ap.add_argument("--leading-bearing", choices=LEADING_BEARINGS, default="cluster",
+                    help="bearing of a leading-edge detection in flank_patrol and the Popoto tracking scenes: "
+                         "cluster (all flagged cells, as before) or edge (leading 4 m range slice with half-power "
+                         "pedestal weighting; LEADING_BEARING, sonar-l6oz; default %(default)s)")
     ap.add_argument("--range-doppler", choices=RANGE_DOPPLERS, default="off",
-                    help="LFM range-Doppler coupling correction in the tracking scenes (RANGE_DOPPLER, sonar-fyj; default %(default)s)")
+                    help="LFM/HFM sweep range-Doppler coupling correction in the tracking scenes (RANGE_DOPPLER, sonar-fyj, sonar-l6oz; default %(default)s)")
+    ap.add_argument("--flank-multipath", action="store_true",
+                    help="merge split multipath clusters, apply soft-pedestal bearings and group multipath tracks in flank_patrol (FLANK_MULTIPATH, sonar-l6oz)")
     ap.add_argument("--evidence", action="store_true",
                     help="add each track's classifier evidence to the tracking scenes' classification (EVIDENCE, sonar-4pon)")
     ap.add_argument("--reverb", action="append", default=[], metavar="KEY=VALUE",
                     help="a law on every reverberation item that reads it: doppler=centre (before D-251), "
                          "bistatic_rule=mean_angle (before D-216 A3); repeatable (REVERB_OPTIONS, sonar-4pon)")
     args = ap.parse_args()
-    global RANGE_ESTIMATE, RANGE_DOPPLER, EVIDENCE
+    global RANGE_ESTIMATE, LEADING_BEARING, RANGE_DOPPLER, FLANK_MULTIPATH, EVIDENCE
     RANGE_ESTIMATE = args.range_estimate
+    LEADING_BEARING = args.leading_bearing
     RANGE_DOPPLER = args.range_doppler
+    FLANK_MULTIPATH = args.flank_multipath
     EVIDENCE = args.evidence
     backend = core.Backend.Cuda if args.backend == "cuda" else core.Backend.Host
     out = output_dir(args.out, args.quick)
@@ -1406,8 +1602,12 @@ def main():
         metrics["quick"] = bool(args.quick)
         if RUNNERS[name] in (run_flank, run_popoto_far):
             metrics["range_estimate"] = args.range_estimate                # a gallery.json without it: centroid
+        if args.leading_bearing != "cluster" and RUNNERS[name] in (run_flank, run_popoto_far):
+            metrics["leading_bearing"] = args.leading_bearing              # opt-in: said only when on
         if args.range_doppler != "off" and RUNNERS[name] in (run_flank, run_popoto_far, run_fls_transit):
             metrics["range_doppler"] = args.range_doppler                  # opt-in: said only when on
+        if args.flank_multipath and RUNNERS[name] is run_flank:
+            metrics["flank_multipath"] = True                              # opt-in: said only when on
         if args.reverb:
             metrics["reverb"] = list(args.reverb)                          # opt-in: said only when given
         fig.savefig(out / f"{name}.png", dpi=110)
