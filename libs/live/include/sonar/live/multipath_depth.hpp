@@ -123,7 +123,13 @@ struct MultipathGeometry {
   double water_depth = 0.0;            ///< m; 0: unknown
   double slack = 0.0;                  ///< m: how far `range` may be from any one arrival (0: the options' range_slack)
   std::shared_ptr<const RayPattern> rays{};   ///< rays through a profile (options.rays); null: flat boundaries, straight rays
+  std::vector<std::complex<double>> pulse_corr{};    ///< baseband replica autocorrelation at lags k * corr_dt (peak 1); empty: flat-band sinc
+  double corr_dt = 0.0;                ///< s: lag step of pulse_corr
 };
+
+/// Complex baseband autocorrelation of `waveform` about `f_centre` (peak 1) at non-negative lags 0..max_lag, step `corr_dt_out` (s).
+std::vector<std::complex<double>> multipath_pulse_correlation(const Waveform& waveform, double f_centre, double bandwidth, double max_lag,
+                                                              double& corr_dt_out);
 
 struct MultipathEstimate {
   bool valid = false;
@@ -187,6 +193,11 @@ double multipath_ray_z_hi(const RayPattern& rays);
 const MultipathProfile& multipath_ray_profile(const RayPattern& rays);
 /// dB lost at one surface reflection at a grazing angle (rad): surface_loss_db plus the table's value there.
 double multipath_surface_loss_db(const MultipathOptions& o, double grazing);
+/// Whether a detection at (r_i, b_i, snr_i) is within the physical surface/bottom multipath lag and bearing gate of an
+/// earlier in-water primary detection at (r_j, b_j, snr_j) on the same ping.
+bool is_secondary_multipath_arrival(double r_i, double b_i, double snr_i, double r_j, double b_j, double snr_j, bool outside_water_j,
+                                    double own_depth, double water_depth, double max_depth, int bounces, double bearing_gate,
+                                    double range_slack = 8.0);
 
 /// The fit's geometry for a detection at slant range `range` from `origin`. `first_range`, `extent` (m; NaN: not known):
 /// where the detection's arrivals lie, as a merging detector reports them; the fit is then centred on that stretch and
@@ -225,6 +236,7 @@ struct MultipathHit {
   bool has_depth = false;              ///< a depth from the rows' elevation, m below the surface, with its sigma
   double depth = 0.0, depth_sigma = 0.0, depth_refraction_sigma = 0.0;
   std::vector<double> depth_alternatives;   ///< depths (below the surface, folded into the water) of the other candidate elevations
+  bool outside_water = false;          ///< straight-line elevation depth lies outside the water column (a bounce, not an in-water target)
 };
 struct MultipathTrack {
   std::int64_t id = 0;
@@ -244,7 +256,7 @@ class MultipathDepth {
   explicit MultipathDepth(const MultipathOptions& options = {}) : opt_(options) {}
   MultipathReport process(const PingRecord& record, const Vec3d& origin, const std::vector<MultipathHit>& hits,
                           const std::vector<MultipathTrack>& tracks, const std::vector<std::vector<std::int64_t>>& rows = {},
-                          Backend backend = Backend::Host, int device = 0);
+                          Backend backend = Backend::Host, int device = 0, double bearing_gate = kNaN);
   /// One ping's envelope into a track's sum, and what the sum says now (for tests and the Python reference).
   void add(std::int64_t track, const MultipathEstimate& estimate, const MultipathGeometry& g);
   MultipathEstimate track(std::int64_t id) const;

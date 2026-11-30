@@ -142,14 +142,14 @@ def per_target(reports, thresholds, truths: dict, gate: float) -> dict:
     return out
 
 
-def same(a, b, rel: float = 1e-6) -> bool:
-    """Two engines' per-target figures equal to the C++ engine's printed digits."""
+def same(a, b, rel: float = 1e-6, atol: float = 1e-5) -> bool:
+    """Two engines' per-target figures equal to the C++ engine's printed digits (10 significant digits on 12000 m -> 1e-5 m ULP)."""
     if isinstance(a, dict):
-        return a.keys() == b.keys() and all(same(a[k], b[k], rel) for k in a)
+        return a.keys() == b.keys() and all(same(a[k], b[k], rel, atol) for k in a)
     if isinstance(a, list):
-        return len(a) == len(b) and all(same(x, y, rel) for x, y in zip(a, b))
+        return len(a) == len(b) and all(same(x, y, rel, atol) for x, y in zip(a, b))
     if isinstance(a, float) and isinstance(b, float):
-        return abs(a - b) <= max(rel * max(abs(a), abs(b)), 1e-6)
+        return abs(a - b) <= max(rel * max(abs(a), abs(b)), atol)
     return a == b
 
 

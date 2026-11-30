@@ -249,9 +249,11 @@ TEST(Doppler, OneHypothesisIsTheChainWithoutTheBankLineForLine) {
   add_echo(a, 250.0, 1.0, 1.0);
   add_noise(a, 0.05, 3);
   PingRecord b = a;
+  ChainOptions no_bank = options(false);
+  no_bank.range_edge = RangeEdge::Off;   // sweep_bank resolves unset range_edge to Off; compare on the same edge setting
   ChainOptions zero = options(true, 0.0);
   zero.doppler.report = false;
-  LiveChain off(options(false)), one(zero);
+  LiveChain off(no_bank), one(zero);
   Report ra = off.process(a), rb = one.process(b);
   ra.processing_seconds = rb.processing_seconds = 0.0;
   EXPECT_EQ(ra.json(), rb.json());

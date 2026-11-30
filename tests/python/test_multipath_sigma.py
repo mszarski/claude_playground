@@ -173,3 +173,50 @@ def test_three_rows_at_one_kilometre_resolve_the_target_and_the_term_stays_small
     for c in (gen._check_depth(r, target, truth["water_depth"]) for r in gen._run(records, chain, "cpp")):
         assert c["honest"] and not c["multipath_limited"] and not c["ambiguous"]
         assert abs(c["depth_error_m"]) < 3.0 and c["multipath_sigma_m"] < 2.5 and c["depth_sigma_m"] < 5.0       # 3.5 m of it is the 0.2 degree roll sigma at 1 km
+
+
+def test_secondary_surface_pair_ghost_detection_widens_stacked_row_sigma_in_both_engines():
+    """sonar-ehf2 (F4): at 2 km from 225 m in deep water, a 300 m target's direct-surface / surface-direct bounce pair
+    arrives 33.7 m behind the direct echo as a separate detection on the same bearing, steering the 3 rows to an aliased
+    downward lobe (~386 m). With elevation.multipath_sigma on, both engines recognise the secondary multipath arrival
+    behind the earlier in-water primary detection and widen its depth_sigma_m across the column rather than stating 7 m."""
+    from gpusonar.live import LiveChain
+    from gpusonar.sim import run_scenario
+    spec = bs.load("popoto_face_3x32")
+    sc = bs.scenario_configs(spec)["shallow"]
+    sc.pop("truth", None)
+    rh = float(np.sqrt(2000.0**2 - (300.0 - 225.0) ** 2))
+    pos = [0.0, rh, 300.0]
+    sc["sonar_overrides"] = {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [1800.0, 2300.0]}},
+                             "transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0, "window_alpha": 0.1}}}
+    sc["scene"] = [{"type": "points", "label": "target", "positions": [pos], "target_strength_db": 25.0}]
+    sc["platform"] = dict(sc["platform"], position=[0.0, 0.0, 225.0], rpy=[0.0, 0.0, 0.0], velocity=[0.0, 0.0, 0.0])
+    sc["environment"] = {k: v for k, v in sc["environment"].items() if k != "water_depth"}
+    sc["propagation"] = {"surface_z": 0.0, "max_order": 1}
+    sc["pings"] = {"count": 1, "interval": 5.0}
+    sc["seed"] = 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        rec = run_scenario(sc).records[0]
+    chain = bs.chain_config(spec, sync=False)
+    chain.pop("coverage", None)
+    chain["bearings_deg"] = [-10.0, 10.0, 0.5]
+    chain["elevation"] = dict(chain["elevation"], attitude_time="transmit", gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=None)
+    chain.pop("sector_from_depth", None)
+    chain["elevation"].pop("sector_from_depth", None)
+    out = {}
+    for eng in ("python", "cpp"):
+        with LiveChain(dict(chain, engine=eng, backend="host")) as live:
+            out[eng] = live.process(rec.copy())["detections"]
+        dets = sorted(out[eng], key=lambda d: d["range_m"])
+        assert len(dets) >= 2, (eng, dets)
+        primary = dets[0]
+        assert abs(primary["depth_m"] - 300.0) < 2.0 and primary["depth_sigma_m"] < 10.0 and not primary["depth_multipath_limited"]
+        for ghost in dets[1:]:
+            if ghost.get("depth_m") is not None:
+                assert ghost["depth_multipath_limited"] is True and ghost["depth_sigma_m"] > 100.0, (eng, ghost)
+                assert abs(ghost["depth_m"] - 300.0) <= 2.0 * ghost["depth_sigma_m"], (eng, ghost)
+    for da, db in zip(out["python"], out["cpp"]):
+        assert da["depth_sigma_m"] == pytest.approx(db["depth_sigma_m"], rel=1e-4, abs=1e-4)
+        assert da["depth_multipath_limited"] == db["depth_multipath_limited"]
+

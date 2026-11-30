@@ -142,7 +142,7 @@ def test_the_option_is_refused_when_unknown_and_said_only_when_not_max():
 @pytest.mark.parametrize("engine", ["python", "cpp"])
 def test_one_hypothesis_with_cfar_is_the_chain_without_the_bank_byte_for_byte(engine):
     recs = [ping((30.0, 250.0, 0.0), velocity=(0.0, 1.0, 0.0), noise_rms=1e-5, seed=s, sequence=s) for s in range(2)]
-    with LiveChain(dict(CHAIN, engine=engine)) as off:
+    with LiveChain(dict(CHAIN, engine=engine, cfar={"range_edge_correction": "off"})) as off:
         want = [strip(off.process(r.copy())) for r in recs]
     with LiveChain(dict(CHAIN, engine=engine, doppler={"mode": "sweep_bank", "combine": "cfar", "max_range_rate_m_s": 0.0})) as one:
         got = [strip(one.process(r.copy())) for r in recs]

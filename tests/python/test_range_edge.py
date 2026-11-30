@@ -66,15 +66,15 @@ POINT_CASES = [dict(T=T, shape=s) for s in ("lfm", "hfm") for T in (0.1, 0.5, 1.
 @pytest.mark.parametrize("case", POINT_CASES, ids=lambda c: "-".join(f"{k}{v}" for k, v in c.items()))
 def test_a_still_point_echo_reads_at_its_peak_with_the_pulse_reference(case):
     """A target 20 dB TS at 4 km broadside (S 24 to 40 dB over the background): off, the leading edge reads 0.25 to 2.5 m
-    short, more for the longer pulses (their SNR); pulse, within 4 cm of the truth on both engines, the same range."""
+    short, more for the longer pulses (their SNR); pulse (the default), within 4 cm of the truth on both engines, the same range."""
     sonar = sonar_for(**case)
     p = np.array([0.0, R, 0.0])
     rec = ping(sonar, [p], 20.0, seed=3)
     truth = two_way_range(rec, p)
     got = {}
     for engine in ("cpp", "python"):
-        off = detect(rec, engine)
-        on = detect(rec, engine, "pulse")
+        off = detect(rec, engine, "off")
+        on = detect(rec, engine)
         assert len(off) == len(on) == 1, (engine, off, on)
         got[engine] = on[0]["range_m"]
         assert off[0]["range_m"] - truth <= -0.2, (engine, off[0]["range_m"] - truth)     # the offset the option removes
@@ -87,7 +87,7 @@ def test_a_still_point_echo_reads_at_its_peak_with_the_pulse_reference(case):
 @pytest.mark.parametrize("ts", [0.0, 10.0, 30.0])
 def test_the_offset_grows_with_the_snr_and_the_reference_removes_it_at_every_snr(ts):
     """The leading edge's offset is a function of the echo's SNR (the 2 s hyperbolic sweep, 4 km): the plain edge reads
-    earlier the stronger the echo; with pulse it is within 4 cm at 10 and 30 dB TS (S about 27, 47 dB), and at 0 dB TS
+    earlier the stronger the echo; with pulse (the default) it is within 4 cm at 10 and 30 dB TS (S about 27, 47 dB), and at 0 dB TS
     (S about 17 dB, 4 dB over the threshold) within 15 cm, what noise leaves of a peak's position there (6 cm on this
     seed; the centroid of the same echo reads 12 cm off on average, docs/CONFIGURATION.md)."""
     sonar = sonar_for()
@@ -95,9 +95,9 @@ def test_the_offset_grows_with_the_snr_and_the_reference_removes_it_at_every_snr
     rec = ping(sonar, [p], ts, seed=5)
     truth = two_way_range(rec, p)
     for engine in ("cpp", "python"):
-        on = detect(rec, engine, "pulse")
+        on = detect(rec, engine)
         assert len(on) == 1 and abs(on[0]["range_m"] - truth) < (0.04 if ts >= 10.0 else 0.15), (engine, on, truth)
-    off = detect(rec, "cpp")[0]["range_m"] - truth
+    off = detect(rec, "cpp", "off")[0]["range_m"] - truth
     assert off < (-0.3 if ts >= 10.0 else 0.05)
     if ts >= 30.0:
         assert off < -1.9      # the skirt reaches 6 m (S 47 dB); the edge stops at the start of the cell before the peak's
@@ -115,8 +115,8 @@ def test_an_extended_echo_still_reads_its_nearest_highlight():
     truth = two_way_range(rec, p0)
     got = {}
     for engine in ("cpp", "python"):
-        on = detect(rec, engine, "pulse")
-        off = detect(rec, engine)
+        on = detect(rec, engine)
+        off = detect(rec, engine, "off")
         cen = detect(rec, engine, range_estimate="centroid")
         assert len(on) == len(off) == len(cen) == 1, (engine, on, off, cen)
         assert abs(on[0]["range_m"] - truth) < 0.04, (engine, on[0]["range_m"] - truth)
@@ -136,8 +136,8 @@ def test_a_strong_highlight_close_behind_a_weak_one_is_reported_at_the_weak_one(
     rec = ping(sonar, [p0, p0 + np.array([0.0, 2.0, 0.0])], [10.0, 25.0], seed=9)
     truth = two_way_range(rec, p0)
     for engine in ("cpp", "python"):
-        on = detect(rec, engine, "pulse")
-        off = detect(rec, engine)
+        on = detect(rec, engine)
+        off = detect(rec, engine, "off")
         assert len(on) == len(off) == 1 and abs(on[0]["range_m"] - truth) < 0.04, (engine, on, truth)
         assert off[0]["range_m"] - truth < -0.1, (engine, off, truth)
 
@@ -156,8 +156,8 @@ def test_a_direct_arrival_ahead_of_stronger_paths_close_behind_is_still_the_rang
     truth = two_way_range(rec, p0)
     got = {}
     for engine in ("cpp", "python"):
-        on = detect(rec, engine, "pulse")
-        off = detect(rec, engine)
+        on = detect(rec, engine)
+        off = detect(rec, engine, "off")
         assert len(on) == len(off) == 1, (engine, on, off)
         assert abs(on[0]["range_m"] - truth) < 0.1, (engine, on[0]["range_m"] - truth, off[0]["range_m"] - truth)
         assert off[0]["range_m"] - truth < -0.3
@@ -165,20 +165,30 @@ def test_a_direct_arrival_ahead_of_stronger_paths_close_behind_is_still_the_rang
     assert got["python"] == pytest.approx(got["cpp"], abs=1e-6)
 
 
-def test_off_is_the_default_bit_for_bit_and_the_plan_says_the_option_only_when_on():
+def test_pulse_is_the_default_and_off_opts_out_of_the_plan():
     sonar = sonar_for()
     p = np.array([0.0, R, 0.0])
     rec = ping(sonar, [p, p + np.array([300.0, 40.0, 0.0])], [20.0, 5.0], seed=11)
     for engine in ("cpp", "python"):
-        assert detect(rec, engine, "off") == detect(rec, engine)
+        assert detect(rec, engine, "pulse") == detect(rec, engine)
     with LiveChain({"cell_statistic": "multiscale", "backend": "host"}) as chain:
         chain.process(rec.copy())
-        plain = chain.detector
-    with LiveChain({"cell_statistic": "multiscale", "backend": "host", "cfar": {"range_edge_correction": "pulse"}}) as chain:
-        chain.process(rec.copy())
         edged = chain.detector
+    with LiveChain({"cell_statistic": "multiscale", "backend": "host", "cfar": {"range_edge_correction": "off"}}) as chain:
+        chain.process(rec.copy())
+        plain = chain.detector
     assert "range_edge_correction" not in plain
     assert edged.pop("range_edge_correction") == "pulse" and edged == plain
+    # Unset range_edge_correction resolves to "off" without raising when range_estimate != "first" or sweep_bank is on.
+    for cfg in ({"cell_statistic": "mean"}, {"cell_statistic": "peak"},
+                {"cell_statistic": "multiscale", "cfar": {"range_estimate": "centroid"}},
+                {"cell_statistic": "multiscale", "doppler": {"mode": "sweep_bank"}}):
+        assert live.chain_range_edge(cfg) == "off"
+        for engine in ("cpp", "python"):
+            with LiveChain(dict(cfg, backend="host", engine=engine)):
+                pass
+    # Standalone live_detector_plan keeps RangeEdge::Off unless range_edge_correction is passed in options.
+    assert core.live_detector_plan(rec, 64, 4, 0.5, [0.0])["range_edge_correction"] == "off"
 
 
 def test_the_pulse_envelope_is_the_replicas_compressed_pulse():
@@ -212,11 +222,13 @@ def test_the_option_is_checked_alike_and_reaches_the_program():
         core.LiveChainCpp({"cfar_range_edge_correction": "pulse", "cfar_range_estimate": "centroid", "cell_multiscale": True})
     with pytest.raises(ValueError, match="range_edge_correction"):
         core.LiveChainCpp({"cfar_range_edge_correction": "pulse", "cell_multiscale": True, "doppler_mode": "sweep_bank"})
-    flat = live.program_options({"cell_statistic": "multiscale", "cfar": {"range_edge_correction": "pulse"}})
+    flat = live.program_options({"cell_statistic": "multiscale"})
     assert flat["cfar_range_edge_correction"] == "pulse"
     assert json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in flat.items())))["cfar_range_edge_correction"] == "pulse"
-    assert "cfar_range_edge_correction" not in live.program_options({"cell_statistic": "multiscale"})
-    assert "cfar_range_edge_correction" not in json.loads(core.live_options_from_text(""))
+    assert json.loads(core.live_options_from_text(""))["cfar_range_edge_correction"] == "pulse"
+    flat_off = live.program_options({"cell_statistic": "multiscale", "cfar": {"range_edge_correction": "off"}})
+    assert flat_off["cfar_range_edge_correction"] == "off"
+    assert json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in flat_off.items())))["cfar_range_edge_correction"] == "off"
 
 
 @pytest.mark.parametrize("engine", ["python", "cpp"])

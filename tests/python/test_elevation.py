@@ -569,8 +569,8 @@ def test_local_sound_speed_from_config_replaces_the_records_in_both_engines():
     env = rec.environment
     env.sound_speed = 1500.0
     rec.environment = env
-    # The centroid is held to 1 m of the true range (given; D-158). The default, the leading edge of this strong echo, is
-    # 2.1 m nearer, and `sound_speed` scales it the same way: the two ranges in the ratio of the speeds within a sample.
+    # Both centroid (given; D-158) and the default pulse-referenced leading edge read the 1000.0 m point target at its
+    # peak, and `sound_speed` scales both ranges in the ratio of the speeds within a sample.
     chain = dict(CHAIN, cfar=dict(CHAIN["cfar"], range_estimate="centroid"))
     for engine in ("python", "cpp"):
         assert strongest(run([rec], chain, engine)[0])["range_m"] == pytest.approx(1000.0 * 1500.0 / 1470.0, abs=1.0), engine
@@ -578,7 +578,7 @@ def test_local_sound_speed_from_config_replaces_the_records_in_both_engines():
         record_c, local_c = (strongest(run([rec], c, engine)[0])["range_m"] for c in (CHAIN, dict(CHAIN, sound_speed=1470.0)))
         sample = 1500.0 / (2.0 * rec.samples.sample_rate)                  # one sample in range at the record's speed
         assert abs(record_c - local_c * 1500.0 / 1470.0) < sample, engine
-        assert -3.0 < local_c - 1000.0 < 0.0, engine
+        assert abs(local_c - 1000.0) < sample, engine
 
 
 def test_cpp_chain_gives_the_python_chains_elevation_and_depth(free_field):

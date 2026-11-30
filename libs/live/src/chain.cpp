@@ -259,6 +259,11 @@ RangeEstimate chain_range_estimate(const ChainOptions& c) {
   return c.cell_multiscale ? RangeEstimate::First : RangeEstimate::Centroid;
 }
 
+RangeEdge chain_range_edge(const ChainOptions& c) {
+  if (c.range_edge) return *c.range_edge;
+  return chain_range_estimate(c) == RangeEstimate::First && c.doppler.mode == DopplerMode::Off ? RangeEdge::Pulse : RangeEdge::Off;
+}
+
 LiveChain::LiveChain(const ChainOptions& options)
     : opt_(options), tracker_(options.tracker), ladder_(options.elevation.profile), multipath_(options.multipath_depth), coverage_(options.coverage) {
   bearings = grid(opt_.bearing_first_deg, opt_.bearing_last_deg, opt_.bearing_step_deg);
@@ -288,12 +293,15 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.range_estimate && *opt_.range_estimate != RangeEstimate::Centroid && !opt_.cell_multiscale) {
     throw std::invalid_argument(std::string("LiveChain: cfar_range_estimate ") + range_estimate_name(*opt_.range_estimate) + " is a setting of cell_statistic multiscale");
   }
-  // RangeEdge::Pulse (opt-in, sonar-8h09): the leading edge's own setting, from the zero-Doppler replica's pulse; live.py
-  // check_choices refuses the same cases with the same words.
-  if (opt_.detector.range_edge != RangeEdge::Off && chain_range_estimate(opt_) != RangeEstimate::First) {
+  // RangeEdge::Pulse: the leading edge's default (from the zero-Doppler replica's pulse); live.py check_choices refuses
+  // the same explicit incompatible combinations with the same words.
+  if (opt_.detector.range_edge != RangeEdge::Off) {
+    throw std::invalid_argument("LiveChain: set the range edge correction in ChainOptions::range_edge (cfar_range_edge_correction), not detector.range_edge");
+  }
+  if (opt_.range_edge && *opt_.range_edge != RangeEdge::Off && chain_range_estimate(opt_) != RangeEstimate::First) {
     throw std::invalid_argument("LiveChain: cfar_range_edge_correction pulse is a setting of the leading edge (cfar_range_estimate first, cell_statistic multiscale)");
   }
-  if (opt_.detector.range_edge != RangeEdge::Off && opt_.doppler.mode != DopplerMode::Off) {
+  if (opt_.range_edge && *opt_.range_edge != RangeEdge::Off && opt_.doppler.mode != DopplerMode::Off) {
     throw std::invalid_argument("LiveChain: cfar_range_edge_correction pulse is not made for doppler sweep_bank (its hypotheses' pulses are not the replica's)");
   }
   if (opt_.doppler.mode != DopplerMode::Off && !opt_.cell_multiscale) {
@@ -654,6 +662,7 @@ Report LiveChain::process(PingRecord& record) {
       DetectorOptions detector = opt_.detector;
       detector.false_alarms_per_ping /= doppler_.budget_divisor;   // combine cfar: the union bound over the hypotheses; 1 otherwise
       detector.range_estimate = chain_range_estimate(opt_);
+      detector.range_edge = chain_range_edge(opt_);
       detector.threshold_offset_db = doppler_.threshold_db;        // the Doppler bank's shift (doppler.hpp); 0 without it
       detector.pedestal_m = doppler_.pedestal_m;                   // and its pedestal along range; 0 without it
       plan_ = plan_detector(record, defaults_.facts, detector, n_cells, cell_samples_, cell / static_cast<double>(cell_samples_), bearings,
@@ -967,8 +976,25 @@ Report LiveChain::process(PingRecord& record) {
   };
   // What echoes sharing the range cell add to a depth read at `level` with the angle's own sigma `sigma` (rad): the
   // term in metres, and its members appended to the report's extra ones (elevation.multipath_sigma; 0 when off).
-  auto multipath_term = [&](double level, double range, double sigma, double depth_m, std::string& extra) {
+  auto multipath_term = [&](double level, double range, double sigma, double depth_m, std::string& extra, bool secondary = false) {
     if (!eo.multipath_sigma || limit_depth.empty()) return 0.0;
+    if (secondary) {
+      MultipathLimit lim;
+      lim.explained = true;
+      lim.bottom = std::isfinite(water) && water > 0.0;
+      lim.deepest = lim.bottom ? water : eo.multipath_sigma_max_depth;
+      const double d_rel = std::clamp(depth_m - eo.surface_z, 0.0, lim.deepest);
+      lim.extra = lim.deepest > 0.0 ? std::hypot(0.5 * lim.deepest - d_rel, lim.deepest / std::sqrt(12.0)) : 0.0;
+      const double own_sig = range * std::cos(level) * sigma;
+      lim.depth_sigma = std::hypot(own_sig, lim.extra);
+      lim.limited = lim.extra >= own_sig;
+      lim.echoes = 2;
+      lim.depth_lo = 0.0;
+      lim.depth_hi = lim.deepest;
+      const std::string members = multipath_limit_members(lim);
+      extra = extra.empty() ? members : extra + ", " + members;
+      return lim.extra;
+    }
     const MultipathLimit lim = multipath_depth_limit(limit_depth, limit_speed, water, f.origin.z - eo.surface_z, range, level, sigma, depth_m - eo.surface_z,
                                                      limit_range_resolution, limit_aperture, eo.first_arrival, eo.first_arrival_db, eo.ambiguity_sigma,
                                                      static_cast<int>(eo.multipath_sigma_bounces), eo.multipath_sigma_max_depth);
@@ -980,6 +1006,37 @@ Report LiveChain::process(PingRecord& record) {
     }
     return lim.extra;
   };
+  std::vector<char> hit_outside_water(hits.size(), 0), hit_secondary(hits.size(), 0);
+  if (stacked && eo.depth) {
+    for (std::size_t j = 0; j < hits.size(); ++j) {
+      const ElevationEstimate& ej = els[j];
+      if (!ej.valid || ej.ambiguous) continue;
+      const double level_j = std::asin(std::clamp(-ej.world.z, -1.0, 1.0));
+      const double image_j = f.origin.z + ej.range * ej.world.z;
+      const double sig_j = std::hypot(ej.range * std::cos(level_j) * ej.sigma, bend(level_j, ej.range));
+      hit_outside_water[j] = outside_water(image_j, sig_j, water, eo.surface_z, eo.classify_sigma, eo.water_depth_sigma) ? 1 : 0;
+    }
+  }
+  {
+    const double tx_z = world_position(record.geometry.tx_pose, record.geometry.tx.lever_arm).z - eo.surface_z;
+    const double own_mp_depth = std::max({0.0, f.origin.z - eo.surface_z, tx_z});
+    const double water_mp = std::isfinite(water) && water > 0.0 ? water : 0.0;
+    const double max_mp_depth = water_mp > 0.0 ? water_mp : eo.multipath_sigma_max_depth;
+    const int mp_bounces = std::max(1, static_cast<int>(eo.multipath_sigma_bounces));
+    for (std::size_t i = 0; i < hits.size(); ++i) {
+      const double r_i = std::isfinite(hits[i].first_range) ? hits[i].first_range : hits[i].range;
+      for (std::size_t j = 0; j < hits.size(); ++j) {
+        if (i == j) continue;
+        const double r_j = std::isfinite(hits[j].first_range) ? hits[j].first_range : hits[j].range;
+        if (is_secondary_multipath_arrival(r_i, hits[i].bearing, hits[i].snr_db, r_j, hits[j].bearing, hits[j].snr_db,
+                                           hit_outside_water[j] != 0, own_mp_depth, water_mp, max_mp_depth, mp_bounces,
+                                           opt_.classify.multipath_bearing)) {
+          hit_secondary[i] = 1;
+          break;
+        }
+      }
+    }
+  }
   std::vector<Detection> local;
   const bool placed_by_elevation = chain_range_estimate(opt_) == RangeEstimate::First;
   // sonar-fyj (opt-in): the LFM coupling of the ownship's own motion, factor x its closing speed along each line of sight
@@ -1102,7 +1159,7 @@ Report LiveChain::process(PingRecord& record) {
         const double fold_sigma = (d.path == "bottom" || d.path == "multiple") ? 2.0 * eo.water_depth_sigma : 0.0;
         // What the rows cannot know: which of the echoes sharing the range cell they read (opt-in). It is the same
         // boundary ping after ping, so the track's filter is not given it to average: the track's own sigma gains it below.
-        const double multipath_sigma = multipath_term(level, e.range, e.sigma, d.depth_m, d.extra);
+        const double multipath_sigma = multipath_term(level, e.range, e.sigma, d.depth_m, d.extra, hit_secondary[i] != 0);
         d.depth_sigma_m = std::sqrt(sigma_z * sigma_z + d.depth_refraction_sigma_m * d.depth_refraction_sigma_m + fold_sigma * fold_sigma +
                                     multipath_sigma * multipath_sigma);
         m.depth = d.image_depth_m;
@@ -1222,13 +1279,14 @@ Report LiveChain::process(PingRecord& record) {
       // it takes their middle anyway; an SBL detection has only its range).
       const double mh_range = std::isfinite(hits[i].centroid_range) ? hits[i].centroid_range : hits[i].range;
       mh[i] = {mh_range, hits[i].bearing, hits[i].first_range, hits[i].extent, local[i].range * std::sin(local[i].bearing),
-               local[i].range * std::cos(local[i].bearing), hits[i].snr_db, d.has_depth, d.depth_m - eo.surface_z, d.depth_sigma_m, d.depth_refraction_sigma_m, {}};
+               local[i].range * std::cos(local[i].bearing), hits[i].snr_db, d.has_depth, d.depth_m - eo.surface_z, d.depth_sigma_m,
+               d.depth_refraction_sigma_m, {}, hit_outside_water[i] != 0};
       for (double z : local[i].depth_alternatives) mh[i].depth_alternatives.push_back(fold_depth(z, water, eo.surface_z).first - eo.surface_z);
     }
     std::vector<MultipathTrack> mt;
     for (const ReportTrack& t : rep.tracks) mt.push_back({t.id, t.y - origin_.y, t.x - origin_.x, t.has_depth, t.depth_m - eo.surface_z, t.depth_sigma_m});
     if (opt_.multipath_depth.rays) multipath_.set_profile(rays_water);
-    const MultipathReport mr = multipath_.process(record, f.origin, mh, mt, rows, opt_.backend, opt_.device);
+    const MultipathReport mr = multipath_.process(record, f.origin, mh, mt, rows, opt_.backend, opt_.device, opt_.classify.multipath_bearing);
     auto add = [](std::string& extra, const std::string& more) {
       if (!more.empty()) extra = extra.empty() ? more : extra + ", " + more;
     };
