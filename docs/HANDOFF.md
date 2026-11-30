@@ -105,14 +105,16 @@ Set by the owner since (each is in `docs/DECISIONS.md`):
   ping (`missing: drop`, D-184); the Sensor Bridge receiver's queue holds 4 s of stream
   (D-187); a frame damaged in the first 0.25 s of a Popoto-rate loopback is start-up loss
   (D-188); `flank_patrol`'s small vehicle stays a hard target (D-198); the long-range baseline is the
-  plain filter with every Doppler option off and the tone path off (D-244); its waveform is a 2 s hyperbolic
-  sweep at 197 dB (D-256 decided, D-262 done; the 1 s linear sweep until then): blind inside 1.5 km, a mover's
-  range 6 m per m/s off, no range rate. The scenes and tests made for the 1 s linear sweep (the three elevation
-  scenes, the bank's scene `popoto_12km_large_submerged`, the 0.1 s builds, the sea-state-5 placeholder) state it.
+  plain filter with Doppler filter banks (`doppler.mode`, `doppler.tone`) off (D-244), `cfar.range_edge_correction: pulse`
+  on by default on modulated leading-edge pings (D-280), and `range_doppler: full` on by default on LFM/HFM sweeps
+  with `range_doppler: off` opt-out (D-283); its waveform is a 2 s hyperbolic sweep at 197 dB (D-256 decided,
+  D-262 done, carried natively as `WaveformType::Hfm = 4` in schema `1.1.0` since D-283): blind inside 1.5 km,
+  no single-ping range rate, range-Doppler coupling `f_stop T / B = 6 m` per m/s corrected from ownship nav +
+  fitted track velocity by default (`range_doppler: full`). The scenes and tests made for the 1 s linear sweep
+  (the three elevation scenes, the bank's scene `popoto_12km_large_submerged`, the 0.1 s builds, the sea-state-5 placeholder) state it.
 - **Left opt-in on purpose** (each measured better on some scenes and worse on others):
   the per-axis outlier test `classify.outlier_alpha` (D-159), the classification rules from
-  detections (D-152), the sub-grid Popoto bearing (D-176), the LFM range-Doppler correction
-  `range_doppler` (D-181), merging FLS detections before tracking (D-135), a board clock's
+  detections (D-152), the sub-grid Popoto bearing (D-176), merging FLS detections before tracking (D-135), a board clock's
   rate and its estimate's discipline (`source.clock_ppm`, `source.clock`, D-185), the K
   reverberation shape from a density (D-196), image sources off a tilted bed and walls as any
   plane (D-201), the `eigenray3d` tier (2026-11-26), the range integration

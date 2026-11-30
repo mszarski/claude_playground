@@ -663,7 +663,7 @@ entries only; the latest committed evaluation file,
 Median distance from the track to the hull, metres, ten seeds (L4 jobs named in the
 entries):
 
-| Scene | Before D-172 | D-172: echoes placed from the array at reception | D-178: leading edge (**the default now**) | D-181: plus `range_doppler: full` (opt-in) |
+| Scene | Before D-172 | D-172: echoes placed from the array at reception | D-178: leading edge | D-181: plus `range_doppler: full` (**default since D-279 / D-283**) |
 | --- | --- | --- | --- | --- |
 | `popoto_12km` | 8.2 | 2.3 | 3.4 (seed 60: 3.0 -> 65.4; seeds 56, 57: 34.8 -> 5.4, 18.6 -> 7.0) | 2.7 |
 | `popoto_far_mover` | | 36.9 | 0.4 | 0.9 (worse) |
