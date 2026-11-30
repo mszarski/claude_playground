@@ -257,23 +257,23 @@ ping    4  detections   1  tracks {"mover": 1}  85 ms
 ping    5  detections   2  tracks {"mover": 1, "multipath": 1}  82 ms
 ```
 
-The whole report is committed as `examples/live_popoto_12km_report.jsonl` (HF L4 job `6b0cfc3b54072e8b7171c521`, post-D-262 2 s hyperbolic sweep and post-D-272 bottom-reflection phase). Its last line, the
+The whole report is committed as `examples/live_popoto_12km_report.jsonl` (HF GPU job `6b0d63d954072e8b71728695`, post-D-262 2 s hyperbolic sweep, post-D-272 bottom-reflection phase, and post-D-280 `cfar.range_edge_correction: pulse` default). Its last line, the
 `arrivals` list and the `coverage` object trimmed:
 
 ```json
 {"ping": 5, "sequence": 5, "time_ns": 1700000099500000000, "ownship_xyz": [149.25, 0.0, 10.0], "pings_without_nav": 0, "sync": null,
  "detections": [{"range_m": 12001.0, "bearing_deg": -0.1924, "snr_db": 23.69, "extent_m": 126.0, "first_range_m": 12000.875, "arrivals": [[12009.0, 19.51], "..."]}, {"range_m": 12148.875, "bearing_deg": -0.1397, "snr_db": 11.61, "extent_m": 2.0, "first_range_m": 12148.875}],
- "tracks": [{"id": 1, "kind": "mover", "parent": null, "x": 176.11, "y": 12001.02, "vx": -6.386, "vy": 0.0596, "speed_m_s": 6.387, "range_m": 12001.05, "mean_snr_db": 25.00, "seen": 1.0}, {"id": 2, "kind": "multipath", "parent": 1, "x": 183.22, "y": 12148.36, "vx": -7.284, "vy": 0.0299, "speed_m_s": 7.284, "range_m": 12148.41, "mean_snr_db": 11.49, "seen": 0.6}],
- "processing_seconds": 0.082, "coverage": {"...": "..."}}
+ "tracks": [{"id": 1, "kind": "mover", "parent": null, "x": 176.11, "y": 12001.12, "vx": -6.386, "vy": 0.0561, "speed_m_s": 6.387, "range_m": 12001.15, "mean_snr_db": 25.00, "seen": 1.0}, {"id": 2, "kind": "multipath", "parent": 1, "x": 183.22, "y": 12148.36, "vx": -7.284, "vy": 0.0299, "speed_m_s": 7.284, "range_m": 12148.41, "mean_snr_db": 11.49, "seen": 0.6}],
+ "processing_seconds": 0.108, "coverage": {"...": "..."}}
 ```
 
-- These are the **current defaults**: `range_m` is the detection's leading edge
-  (`chain.cfar.range_estimate: first`, the default since D-158). The echo of the ship is spread
-  over 126 m of multipath (`extent_m`), and the range reported is where it starts, 12001.0 m; the
+- These are the **current defaults**: `range_m` is the detection's pulse-referenced leading edge
+  (`chain.cfar.range_estimate: first`, D-158, with `chain.cfar.range_edge_correction: pulse`, the default since D-280). The echo of the ship is spread
+  over 126 m of multipath (`extent_m`), and the range reported is where its first arrival sits, 12001.0 m (`12019.245`, `12012.238`, `12006.754`, `12003.743` and `12001.5` m on pings 0 to 4); the
   ship is at 12 km, and a late multipath bounce at 12148.9 m is grouped under `parent: 1` as
   `kind: "multipath"`.
 - The true ship is 120 m long, at y = 12000 m, moving at −6.0 m/s in x; at this ping's transmit
-  time its hull spans x = 143 to 263 m. The track says x = 176.1 m, y = 12001.0 m, vx −6.39 m/s
+  time its hull spans x = 143 to 263 m. The track says x = 176.1 m, y = 12001.1 m, vx −6.39 m/s
   (−6.08 and −6.15 m/s on pings 3 and 4).
 - `sync` is `null`: this sonar config has one board. `coverage` is there because the deployment
   file switches it on (`docs/DEPLOYMENT.md`, "The coverage picture"), and includes the shelf's
@@ -290,21 +290,21 @@ the smear from 12.02 to 12.15 km near broadside, and the circle marks its leadin
 
 ### 5c. Changing one option, in YAML and as key=value
 
-An opt-in from D-264: the pulse-autocorrelation reference for the leading-edge range,
-`cfar.range_edge_correction: off | pulse`, default `off` (`range_doppler: ownship | full` from D-181
+The leading-edge pulse-autocorrelation reference from D-264 and D-280,
+`cfar.range_edge_correction: pulse | off`, defaults to `pulse` on modulated pings (`range_doppler: ownship | full` from D-181
 is for linear sweeps only and is refused on `popoto_long_range`'s 2 s sampled hyperbolic sweep since
-D-262). In the deployment file it is a key of `chain.cfar`:
+D-262); setting `off` restores the pre-D-280 plain threshold-crossing sample. In the deployment file it is a key of `chain.cfar`:
 
 ```yaml
 chain:
   bearings_deg: [-60.0, 60.0, 0.5]
   look: starboard
   cfar:
-    range_edge_correction: pulse   # opt-in (D-264); default off
+    range_edge_correction: off   # opt-out of D-280's pulse default
 ```
 
 ```bash
-python3 tools/sonar_live.py $OUT/popoto_vehicle_edge.yaml --replay $OUT/live12/recording.h5 --out $OUT/edge_py --quiet
+python3 tools/sonar_live.py $OUT/popoto_vehicle_edge_off.yaml --replay $OUT/live12/recording.h5 --out $OUT/edge_off_py --quiet
 ```
 
 For the standalone C++ program the same settings are `key=value` arguments, or lines of a file
@@ -316,20 +316,20 @@ deployment file; for a replay only its `key=value` part is needed:
 python3 tools/sonar_live.py configs/deploy/popoto_vehicle.yaml --export-template $OUT/template.h5 --program sonar_live \
     | tr ' ' '\n' | grep '=' | tr -d '\047' > $OUT/options.txt       # 76 settings, one per line
 $B/bin/sonar_live --replay $OUT/live12/recording.h5 --report $OUT/prog.jsonl --options $OUT/options.txt
-$B/bin/sonar_live --replay $OUT/live12/recording.h5 --report $OUT/edge_prog.jsonl --options $OUT/options.txt cfar_range_edge_correction=pulse
+$B/bin/sonar_live --replay $OUT/live12/recording.h5 --report $OUT/edge_off_prog.jsonl --options $OUT/options.txt cfar_range_edge_correction=off
 ```
 
 **12.6 s** for the program on the six 2 s pings (including building the matched-filter plan on ping 0). What moved (first detection of each ping, and the mover track):
 
 ```
-            default (off)                          cfar.range_edge_correction: pulse
-ping 0  range_m 12019.0                        range_m 12019.245
-ping 2  range_m 12006.5   track y 11997.7      range_m 12006.754   track y 11998.0
-ping 3  range_m 12003.25  track y 11998.9      range_m 12003.743   track y 11999.4
-ping 5  range_m 12001.0   track y 12001.0      range_m 12001.000   track y 12001.1
+            default (pulse)                        cfar.range_edge_correction: off
+ping 0  range_m 12019.245                      range_m 12019.0
+ping 2  range_m 12006.754 track y 11998.0      range_m 12006.5   track y 11997.7
+ping 3  range_m 12003.743 track y 11999.4      range_m 12003.25  track y 11998.9
+ping 5  range_m 12001.000 track y 12001.1      range_m 12001.0   track y 12001.0
 ```
 
-The Python chain with the YAML key and the C++ program with `cfar_range_edge_correction=pulse` give the same
+The Python chain with the YAML key and the C++ program with `cfar_range_edge_correction=off` give the same
 report to 5.6e-7 relative. A misspelt key is refused by name in both (D-166):
 
 ```

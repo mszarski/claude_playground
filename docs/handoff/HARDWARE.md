@@ -335,14 +335,15 @@ variant (every board on its own clock, for rehearsals), a deployment file and si
 `tools/build_from_spec.py configs/builds/<build>.yaml --out DIR`, and `--self-test` to run its simulated trials
 through both engines. The self-tests are not part of the test suite; all six builds passed them, 42 of 42 on
 both engines, at D-142 and D-143 with the 1 s sweep (`docs/STATUS.md`, milestone 14). **With the 2 s baseline
-(D-262) two failed at D-267** (not loosened): the three-row rehearsal's depth honesty at 1.7 km (28 m, 35 m and none for
-60 m true; the geometry the blind range forces; D-266 found it the deployed depth's dishonesty in shallow water, F1,
-`sonar-4e2h`, **fixed in D-268** `c0ae437c`: on an NVIDIA L4, HF job `6b0cf93a6c5d61fff19087ee`, `popoto_face_3x32 --self-test`
-now **passes all 7 of 7 trials** — `free`, `shallow`, `rehearsal`, `passing`, `submerged`, `passive`, `stream` — on both engines)
-and the one- and two-row "free" range check, -3.06 m and -3.31 m against its
-3 m limit (D-264: the offset depends on the echo's SNR, not on the pulse length; with the opt-in
-`cfar.range_edge_correction: pulse` both pass, within 0.06 m; by default they still fail, HF job `6b0cf93a6c5d61fff19087ee`); the three-row "free" range
-check compares with the truth displaced by the predicted bias. The trials' near target moved from 1000 m to
+(D-262) two failed at D-267 and now pass again out of the box (42 of 42 across all six builds, both engines; D-268, D-280):**
+(i) the three-row rehearsal's depth honesty at 1.7 km (28 m, 35 m and none for 60 m true at D-267; D-266 found it the
+deployed depth's dishonesty in shallow water, F1, `sonar-4e2h`, **fixed in D-268** `c0ae437c`: `popoto_face_3x32 --self-test`
+passes all 7 of 7 trials on both engines, HF jobs `6b0cf93a6c5d61fff19087ee` and `6b0d4ade54072e8b71724a3d`)
+and (ii) the one- and two-row "free" range check, which missed its 3 m limit at -3.06 m and -3.31 m with `range_edge_correction: off`
+(D-264: the offset depends on the echo's SNR, not on the pulse length) and **now passes by default under D-280**
+(`cfar.range_edge_correction: pulse` on `LiveChain`, `sonar-ittr` / `sonar-82nx`: within 0.056 m and 0.059 m of the
+Doppler-displaced truth on `popoto_face_1x32` and `popoto_face_2x32`, HF job `6b0d4ade54072e8b71724a3d`); all three face builds' "free" range
+checks compare with the truth displaced by the predicted HFM range-Doppler bias. The trials' near target moved from 1000 m to
 1700 m, outside the 1.5 km blind range (4000 m outside the 3.0 km blind range of `popoto_face_3x32_ss5`), and
 `hardware_builds.json` evaluates `at_range` at that near trial range whenever 1000 m lies inside `blind_range_m`.
 
@@ -527,7 +528,7 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 
 ### 4.4 `popoto_face_1x32` (stage 4: full face, 1 x 32)
 
-**At risk:** Blind inside 1.5 km with the 2 s baseline (D-262). At 12 km one row has +1.9 dB of margin: a detection probability of 0.94 on one ping (−1.1 dB, 0.22, with the 1 s sweep); at the far end of its own 12.7 km window +0.5 dB (0.64). Its self-test's 3 m range check fails with the 2 s pulse: -3.06 m against the 3 m limit (D-264; the offset is set by the echo's SNR, not the pulse length); it passes with the opt-in `cfar.range_edge_correction: pulse` (within 0.06 m; `sonar-82nx`). No elevation.
+**At risk:** Blind inside 1.5 km with the 2 s baseline (D-262). At 12 km one row has +1.9 dB of margin: a detection probability of 0.94 on one ping (−1.1 dB, 0.22, with the 1 s sweep); at the far end of its own 12.7 km window +0.5 dB (0.64). Its self-tests pass 7 of 7 on both engines under D-280 (`cfar.range_edge_correction: pulse` default, within 0.056 m of the Doppler-displaced truth; with `range_edge_correction: off` it read -3.06 m against the 3 m limit, D-264, `sonar-82nx`). No elevation.
 
 **For:** The face to start with: one long row on the vehicle with the vehicle's navigation and the projector in its place (what the direct sound does); the 12 km detection.
 
@@ -575,7 +576,7 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 
 ### 4.5 `popoto_face_2x32` (stage 5: full face, 2 x 32)
 
-**At risk:** Two rows are ambiguous in deep water at short range (a list of angles, not a depth). Blind inside 1.5 km with the 2 s baseline (D-262). At 12 km the margin is +4.4 dB (+1.4 dB with the 1 s sweep); at the far end of the window +3.0 dB (zero with the 1 s sweep). Its self-test's 3 m range check fails with the 2 s pulse: -3.31 m against the 3 m limit (D-264; D-262's "about 0.06 m" was the one-row build's miss); it passes with the opt-in `cfar.range_edge_correction: pulse` (`sonar-82nx`).
+**At risk:** Two rows are ambiguous in deep water at short range (a list of angles, not a depth). Blind inside 1.5 km with the 2 s baseline (D-262). At 12 km the margin is +4.4 dB (+1.4 dB with the 1 s sweep); at the far end of the window +3.0 dB (zero with the 1 s sweep). Its self-tests pass 7 of 7 on both engines under D-280 (`cfar.range_edge_correction: pulse` default, within 0.059 m of the Doppler-displaced truth; with `range_edge_correction: off` it read -3.31 m against the 3 m limit, D-264, `sonar-82nx`).
 
 **For:** Elevation on the vehicle where water is shallow against the range: attitude at each echo's arrival, the list of possible elevation angles and the water-depth bound that reduces it to one, under way.
 
