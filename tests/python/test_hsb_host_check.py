@@ -182,3 +182,11 @@ def test_the_tool_runs_on_this_machine(tmp_path):
     assert report["ready"] is (p.returncode == 0) and isinstance(report["missing"], list)
     assert report["readings"]["socket_buffer_granted"] is None or report["readings"]["socket_buffer_granted"] > 0
     assert sorted(f.name for f in tmp_path.iterdir()) == ["check.json"]
+
+
+def test_hardware_builds_at_range_points_are_outside_the_blind_range():
+    """Every range evaluated in hardware_builds.json `at_range` lies outside the build's blind range."""
+    for b in BUILDS:
+        assert b["at_range"], b["build"]
+        for r in b["at_range"]:
+            assert float(r) > b["blind_range_m"], (b["build"], r, b["blind_range_m"])

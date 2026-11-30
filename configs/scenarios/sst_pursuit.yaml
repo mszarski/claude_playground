@@ -24,9 +24,9 @@
 # Not in this scenario: the noise radiated by the fleeing target, which SST's example includes.
 # One-way sources exist (`sources:`, D-123), but TR 0702 gives no level for that noise.
 # Surface reverberation is Chapman-Harris at 9.9 kHz, above its fitted 0.4-6.4 kHz (McDaniel 1993
-# eq. (27), via secondary). For a bistatic pair it is taken at the mean grazing angle; TR 0702
-# Sec. 6.4.2 takes the geometric mean of the two strengths. Equal for equal angles; on legs with a
-# bottom bounce ours is higher, up to about 6 dB (docs/references/CONFORMANCE.md).
+# eq. (27), via secondary). For a bistatic pair it takes the geometric mean of the two
+# backscattering strengths, as TR 0702 Sec. 6.4.2 states (docs/references/CONFORMANCE.md A3, D-210;
+# before A3, the mean grazing angle gave up to 5.9 dB more on legs with a bottom bounce).
 # Frame: x ahead of the vehicle at transmit, z down, z = 0 the sea surface.
 name: sst_pursuit
 sonar: flank_32

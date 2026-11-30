@@ -337,13 +337,14 @@ through both engines. The self-tests are not part of the test suite; all six bui
 both engines, at D-142 and D-143 with the 1 s sweep (`docs/STATUS.md`, milestone 14). **With the 2 s baseline
 (D-262) two failed at D-267** (not loosened): the three-row rehearsal's depth honesty at 1.7 km (28 m, 35 m and none for
 60 m true; the geometry the blind range forces; D-266 found it the deployed depth's dishonesty in shallow water, F1,
-`sonar-4e2h`, **fixed in D-268** `c0ae437c` on `test_depth_range_sweep.py`; the full 96-channel 102.4 kHz `rehearsal`
-self-test awaits a GPU/high-memory rerun) and the one- and two-row "free" range check, -3.06 m and -3.31 m against its
+`sonar-4e2h`, **fixed in D-268** `c0ae437c`: on an NVIDIA L4, HF job `6b0cf93a6c5d61fff19087ee`, `popoto_face_3x32 --self-test`
+now **passes all 7 of 7 trials** — `free`, `shallow`, `rehearsal`, `passing`, `submerged`, `passive`, `stream` — on both engines)
+and the one- and two-row "free" range check, -3.06 m and -3.31 m against its
 3 m limit (D-264: the offset depends on the echo's SNR, not on the pulse length; with the opt-in
-`cfar.range_edge_correction: pulse` both pass, within 0.06 m; by default they fail); the three-row "free" range
+`cfar.range_edge_correction: pulse` both pass, within 0.06 m; by default they still fail, HF job `6b0cf93a6c5d61fff19087ee`); the three-row "free" range
 check compares with the truth displaced by the predicted bias. The trials' near target moved from 1000 m to
-1700 m, outside the 1.5 km blind range. `hardware_builds.json` still evaluates the face builds `at_range` 1000 m,
-inside it.
+1700 m, outside the 1.5 km blind range (4000 m outside the 3.0 km blind range of `popoto_face_3x32_ss5`), and
+`hardware_builds.json` evaluates `at_range` at that near trial range whenever 1000 m lies inside `blind_range_m`.
 
 Common to all six (section 3 has the status of each): Popoto PMM6081 boards of 8 inputs at 102.4 kHz and
 24 bits, 43 dB gain, 2.61 V full scale at the ADC; hydrophones at −208 dB re 1 V/µPa; one projector at 197 dB
