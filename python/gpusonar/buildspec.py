@@ -119,11 +119,17 @@ SCHEMA = {
     },
     "sound_speed": {
         "nominal_m_s": ("num", "m/s", False, "value used when nothing better is known", "", "1500"),
-        "rung": (("local_sensor", "typed", "gradient_prior", "profile"), "", False, "the best knowledge available: local_sensor (navigation sends it), typed (measured once), gradient_prior (a mean gradient and its sigma), profile (a measured profile)", "platform sensors / trial plan", "gradient_prior"),
+        "rung": (("local_sensor", "typed", "gradient_prior", "profile", "pre_mission"), "", False, "the best knowledge available: local_sensor (navigation sends it), typed (measured once), gradient_prior (a mean gradient and its sigma), profile (a measured profile), pre_mission (an ocean model or pre-deployment cast in `profile`, with optional `sigma_m_s` / `sigma_profile_m_s`, `anchor_local` and `ensemble`)", "platform sensors / trial plan", "gradient_prior"),
         "value_m_s": ("num", "m/s", False, "typed: the measured local sound speed", "CTD / SVP cast", F),
         "gradient_per_s": ("num", "1/s", False, "assumed mean vertical gradient along the path (0.017: isothermal)", "climatology", "0.017, flagged"),
         "gradient_sigma_per_s": ("num", "1/s", False, "how wrong that may be: range^2 x this / 2c into every depth sigma", "climatology", "0.05, flagged"),
-        "profile": ("map", "", False, "{depth: [...], speed: [...]} a measured profile", "SVP cast", F),
+        "profile": ("map", "", False, "{depth: [...], speed: [...]} a measured or pre-mission profile", "SVP cast / ocean model", F),
+        "sigma_m_s": ("num", "m/s", False, "pre_mission / profile: uniform 1-sigma uncertainty of `profile` along the path", "ocean model skill / cast variability", F),
+        "sigma_profile_m_s": ("list", "m/s", False, "pre_mission / profile: depth-dependent 1-sigma uncertainty (> 0) at each knot of `profile`", "ocean model skill / cast variability", F),
+        "anchor_local": ("bool", "", False, "pre_mission / profile: shift `profile` smoothly to match live own-ship sound speed when measured", "platform sound-speed sensor", "false"),
+        "anchor_decay_m": ("num", "m", False, "vertical Gaussian correlation scale L_z (>= 0) of `anchor_local` (0: uniform column shift)", "regional hydrography", "0"),
+        "sample_sigma_m_s": ("num", "m/s", False, "accuracy (1-sigma, >= 0) of the own-ship sound-speed sensor at own depth when `anchor_local` is on", "sound-speed sensor datasheet", F),
+        "ensemble": ("map", "", False, "opt-in profile ensemble `{gradients_per_s: [...], extent_m: ..., sigma_members: true}` evaluated alongside `profile`", "regional hydrography", F),
     },
     "water_depth": {
         "source": (("navigation", "typed", "unknown"), "", False, "where the chain gets it: the navigation datagram, a typed value, or nowhere", "platform sensors (altitude + depth)", "unknown: no folding of bottom bounces, no depth bound for two rows"),
@@ -525,10 +531,38 @@ def validate(spec: dict) -> list[Issue]:
     pd_design = op.get("detection_probability")
     if pd_design is not None and not 0.0 < float(pd_design) < 1.0:
         err("operation.detection_probability", f"{pd_design}: a probability between 0 and 1 (the detection probability on one ping the budget's margins are stated for)")
-    if op.get("site_kind") == "enclosed" and int(a.get("rows") or 1) > 1 and get(spec, "sound_speed", "rung") != "profile":
+    if op.get("site_kind") == "enclosed" and int(a.get("rows") or 1) > 1 and get(spec, "sound_speed", "rung") not in ("profile", "pre_mission"):
         warn("operation.site_kind", "enclosed water (a fjord, a harbour) and stacked rows: depth from the rows needs the site's sound-speed profile from a cast "
                                     "(sound_speed.rung: profile with sound_speed.profile; it becomes chain.elevation.ssp). Without it the three-row depth at 150 m was "
                                     "3 to 4 m off in the fjord rehearsal with a stated sigma of 2.6 m. The profile is site data: nothing stands in for it")
+    ss = spec.get("sound_speed") or {}
+    ss_rung = ss.get("rung", "gradient_prior")
+    norm_ssp = None
+    if ss_rung in ("profile", "pre_mission") and ss.get("profile") is None:
+        err("sound_speed.profile", f"rung {ss_rung!r} needs sound_speed.profile ({{depth: [...], speed: [...]}})")
+    if ss.get("profile") is not None:
+        from .elevation import normalise_ssp
+        try:
+            if not isinstance(ss["profile"], dict) or ("file" not in ss["profile"] and ("depth" not in ss["profile"] or "speed" not in ss["profile"])):
+                raise ValueError("give {depth: [...], speed: [...]} (or {file: path})")
+            norm_ssp = normalise_ssp(ss["profile"])
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            err("sound_speed.profile", str(exc))
+    for k_ss in ("sigma_m_s", "anchor_decay_m", "sample_sigma_m_s"):
+        if ss.get(k_ss) is not None and not (np.isfinite(float(ss[k_ss])) and float(ss[k_ss]) >= 0.0):
+            err(f"sound_speed.{k_ss}", f"{ss[k_ss]}: must be finite and >= 0")
+    if ss.get("sigma_profile_m_s") is not None:
+        sp = ss["sigma_profile_m_s"]
+        if len(sp) == 0 or not all(isinstance(x, (int, float)) and not isinstance(x, bool) and np.isfinite(float(x)) and float(x) > 0.0 for x in sp):
+            err("sound_speed.sigma_profile_m_s", "give finite positive numbers (> 0), one per knot of sound_speed.profile")
+        elif norm_ssp is not None and len(sp) != len(norm_ssp["depth"]):
+            err("sound_speed.sigma_profile_m_s", f"length ({len(sp)}) must match sound_speed.profile ({len(norm_ssp['depth'])})")
+    if ss.get("ensemble") is not None:
+        from .elevation import profile_options
+        try:
+            profile_options({"ensemble": ss["ensemble"]})
+        except (ValueError, TypeError) as exc:
+            err("sound_speed.ensemble", str(exc))
     r0, r1 = op["range_m"]
     blind = 0.5 * c * pulse
     if r1 is None or (r0 is not None and float(r0) >= float(r1)):
@@ -889,12 +923,31 @@ def chain_config(spec: dict, sync: bool | None = None) -> dict:
         el["roll_sigma_deg"] = float(get(spec, "navigation", "roll_sigma_deg", 1.0 if static else 0.2))
         el["water_depth"] = float(spec["water_depth"]["value_m"]) if get(spec, "water_depth", "value_m") is not None else None
         el["water_depth_sigma_m"] = float(get(spec, "water_depth", "sigma_m", 5.0))
-        if get(spec, "sound_speed", "rung") == "profile":
-            el["ssp"] = spec["sound_speed"]["profile"]
+        ss = spec.get("sound_speed") or {}
+        ss_rung = ss.get("rung")
+        if ss_rung in ("profile", "pre_mission") and ss.get("profile") is not None:
+            el["ssp"] = ss["profile"]
             el["gradient_per_s"] = None
         else:
             el["gradient_per_s"] = float(get(spec, "sound_speed", "gradient_per_s", 0.017))
         el["gradient_sigma_per_s"] = float(get(spec, "sound_speed", "gradient_sigma_per_s", 0.05))
+        has_ladder_opts = any(ss.get(k) is not None for k in ("sigma_m_s", "sigma_profile_m_s", "anchor_local", "anchor_decay_m", "sample_sigma_m_s", "ensemble"))
+        if ss_rung == "pre_mission" or (ss_rung == "profile" and has_ladder_opts):
+            sup: dict = {}
+            if ss.get("sigma_m_s") is not None:
+                sup["sigma_m_s"] = float(ss["sigma_m_s"])
+            if ss.get("sigma_profile_m_s") is not None:
+                sup["sigma_profile_m_s"] = [float(x) for x in ss["sigma_profile_m_s"]]
+            if ss.get("anchor_local") is not None:
+                sup["anchor_local"] = bool(ss["anchor_local"])
+            if ss.get("anchor_decay_m") is not None:
+                sup["anchor_decay_m"] = float(ss["anchor_decay_m"])
+            if ss.get("sample_sigma_m_s") is not None:
+                sup["sample_sigma_m_s"] = float(ss["sample_sigma_m_s"])
+            el_prof: dict = {"supplied": sup}
+            if ss.get("ensemble") is not None:
+                el_prof["ensemble"] = copy.deepcopy(ss["ensemble"])
+            el["profile"] = el_prof
         chain["elevation"] = el
     if get(spec, "operation", "coverage") is not None:
         from . import coverage
@@ -943,13 +996,23 @@ def deploy_config(spec: dict) -> dict:
     if "static" in cfg["nav"] and status(spec, "navigation", "static_pose") != "confirmed" and status(spec, "platform", "depth_m") != "confirmed":
         flags.append("nav.static")
     if rows > 1:
+        el_c = cfg["chain"]["elevation"]
         for section, key, target in (("navigation", "roll_sigma_deg", "chain.elevation.roll_sigma_deg"),
                                      ("navigation", "attitude_rate_sigma_deg_s", "chain.elevation.attitude_rate_sigma_deg_s"),
                                      ("water_depth", "sigma_m", "chain.elevation.water_depth_sigma_m"),
                                      ("sound_speed", "gradient_per_s", "chain.elevation.gradient_per_s"),
                                      ("sound_speed", "gradient_sigma_per_s", "chain.elevation.gradient_sigma_per_s")):
-            if target.split(".")[-1] in cfg["chain"]["elevation"] and cfg["chain"]["elevation"][target.split(".")[-1]] is not None:
+            if target.split(".")[-1] in el_c and el_c[target.split(".")[-1]] is not None:
                 _flag(spec, flags, section, key, target)
+        if "profile" in el_c and isinstance(el_c["profile"], dict):
+            if el_c.get("ssp") is not None:
+                _flag(spec, flags, "sound_speed", "profile", "chain.elevation.ssp")
+            sup_c = el_c["profile"].get("supplied") or {}
+            for key in ("sigma_m_s", "sigma_profile_m_s", "anchor_local", "anchor_decay_m", "sample_sigma_m_s"):
+                if key in sup_c and sup_c[key] is not None:
+                    _flag(spec, flags, "sound_speed", key, f"chain.elevation.profile.supplied.{key}")
+            if el_c["profile"].get("ensemble") is not None:
+                _flag(spec, flags, "sound_speed", "ensemble", "chain.elevation.profile.ensemble")
     if get(spec, "operation", "coverage") is not None:     # the site, the classes and the levels: flagged unless somebody vouches for them
         site = spec["operation"]["coverage"]["environment"]
         env = next(e for e in environments_of(spec) if e["name"] == site) if isinstance(site, str) else site

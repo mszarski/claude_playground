@@ -230,11 +230,17 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `navigation.static_pose` | — | no | static only: {x, y, z, roll, pitch, yaw} north, east, down in m; radians | trial plan | level at depth_m, heading north |
 | `navigation.tilt_sensor` | — | no | static only: the frame sends navigation datagrams from a tilt and compass sensor | frame design | false: the typed-in pose |
 | `sound_speed.nominal_m_s` | m/s | no | value used when nothing better is known | — | 1500 |
-| `sound_speed.rung` | — | no | the best knowledge available: local_sensor (navigation sends it), typed (measured once), gradient_prior (a mean gradient and its sigma), profile (a measured profile) (one of: local_sensor, typed, gradient_prior, profile) | platform sensors / trial plan | gradient_prior |
+| `sound_speed.rung` | — | no | the best knowledge available: local_sensor (navigation sends it), typed (measured once), gradient_prior (a mean gradient and its sigma), profile (a measured profile), pre_mission (an ocean model or pre-deployment cast in `profile`, with optional `sigma_m_s` / `sigma_profile_m_s`, `anchor_local` and `ensemble`) (one of: local_sensor, typed, gradient_prior, profile, pre_mission) | platform sensors / trial plan | gradient_prior |
 | `sound_speed.value_m_s` | m/s | no | typed: the measured local sound speed | CTD / SVP cast | leave it out: it is listed as unknown |
 | `sound_speed.gradient_per_s` | 1/s | no | assumed mean vertical gradient along the path (0.017: isothermal) | climatology | 0.017, flagged |
 | `sound_speed.gradient_sigma_per_s` | 1/s | no | how wrong that may be: range^2 x this / 2c into every depth sigma | climatology | 0.05, flagged |
-| `sound_speed.profile` | — | no | {depth: [...], speed: [...]} a measured profile | SVP cast | leave it out: it is listed as unknown |
+| `sound_speed.profile` | — | no | {depth: [...], speed: [...]} a measured or pre-mission profile | SVP cast / ocean model | leave it out: it is listed as unknown |
+| `sound_speed.sigma_m_s` | m/s | no | pre_mission / profile: uniform 1-sigma uncertainty of `profile` along the path | ocean model skill / cast variability | leave it out: it is listed as unknown |
+| `sound_speed.sigma_profile_m_s` | m/s | no | pre_mission / profile: depth-dependent 1-sigma uncertainty (> 0) at each knot of `profile` | ocean model skill / cast variability | leave it out: it is listed as unknown |
+| `sound_speed.anchor_local` | — | no | pre_mission / profile: shift `profile` smoothly to match live own-ship sound speed when measured | platform sound-speed sensor | false |
+| `sound_speed.anchor_decay_m` | m | no | vertical Gaussian correlation scale L_z (>= 0) of `anchor_local` (0: uniform column shift) | regional hydrography | 0 |
+| `sound_speed.sample_sigma_m_s` | m/s | no | accuracy (1-sigma, >= 0) of the own-ship sound-speed sensor at own depth when `anchor_local` is on | sound-speed sensor datasheet | leave it out: it is listed as unknown |
+| `sound_speed.ensemble` | — | no | opt-in profile ensemble `{gradients_per_s: [...], extent_m: ..., sigma_members: true}` evaluated alongside `profile` | regional hydrography | leave it out: it is listed as unknown |
 | `water_depth.source` | — | no | where the chain gets it: the navigation datagram, a typed value, or nowhere (one of: navigation, typed, unknown) | platform sensors (altitude + depth) | unknown: no folding of bottom bounces, no depth bound for two rows |
 | `water_depth.value_m` | m | no | typed: the water depth | chart / echo sounder | leave it out: it is listed as unknown |
 | `water_depth.sigma_m` | m | no | how well it is known | — | 5, flagged |

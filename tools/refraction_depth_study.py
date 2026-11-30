@@ -308,11 +308,296 @@ def bellhop_pings():
     return rows
 
 
+def q72_perturbed_profiles():
+    """Pre-mission reference profile (`slope_1000m_silt_profile`, 1000 m water) and four realistic true-ocean departures."""
+    ref_d = np.array([0.0, 50.0, 200.0, 250.0, 600.0, 1000.0], dtype=float)
+    base_d = np.array([0.0, 50.0, 200.0, 600.0, 1000.0], dtype=float)
+    base_c = np.array([1510.0, 1509.0, 1492.0, 1486.0, 1492.0], dtype=float)
+    ref_c = np.interp(ref_d, base_d, base_c)
+    ref_sigma = np.array([2.0, 2.5, 2.5, 0.4, 0.4, 0.4], dtype=float)
+    z_fine = np.unique(np.concatenate([np.arange(0.0, 260.0, 5.0), np.arange(260.0, 1001.0, 20.0), [1000.0]]))
+    c_base = np.interp(z_fine, ref_d, ref_c)
+    # 1) +3.0 m/s surface seasonal/diurnal warming decaying over upper 80 m.
+    c_warm = c_base + 3.0 * np.exp(-z_fine / 80.0)
+    # 2) +15 m deeper mixed layer and 25% steeper thermocline gradient.
+    d_plus = np.array([0.0, 65.0, 215.0, 600.0, 1000.0])
+    g_th = (1492.0 - 1509.0) / 150.0
+    c_plus_k = np.array([1511.2, 1510.2, 1510.2 + 1.25 * g_th * 150.0, 1486.0, 1492.0])
+    c_shift_plus = np.interp(z_fine, d_plus, c_plus_k)
+    # 3) -15 m shallower mixed layer and 25% weaker thermocline gradient.
+    d_minus = np.array([0.0, 35.0, 185.0, 600.0, 1000.0])
+    c_minus_k = np.array([1508.5, 1507.8, 1507.8 + 0.75 * g_th * 150.0, 1486.0, 1492.0])
+    c_shift_minus = np.interp(z_fine, d_minus, c_minus_k)
+    # 4) Mode-1 baroclinic eddy / internal-tide anomaly + surface offset.
+    c_mode1 = c_base + 2.2 * np.cos(np.pi * z_fine / 180.0) * np.exp(-z_fine / 200.0)
+    waters = [
+        ("surface_warming_3m_s", z_fine, c_warm),
+        ("thermocline_deeper_15m_steeper_25pct", z_fine, c_shift_plus),
+        ("thermocline_shallower_15m_weaker_25pct", z_fine, c_shift_minus),
+        ("baroclinic_mode1_anomaly", z_fine, c_mode1),
+    ]
+    return ref_d, ref_c, ref_sigma, waters
+
+
+def q72_bellhop_chain():
+    """Multi-range Bellhop `eigenray` 96-channel waveform check on `popoto_long_range_3row` (`popoto_face_3x32`) in
+    `slope_1000m_silt_profile` with +3 m/s surface warming in the true ocean vs the unperturbed reference SSP in the chain,
+    comparing Arm 0, Arm 1 and Arm 2 across BOTH Python and C++ LiveChain engines."""
+    from gpusonar import elevation as elev
+    from gpusonar import live
+    from gpusonar.live import LiveChain
+    from gpusonar.sim import run_scenario
+
+    ref_d, ref_c, ref_sigma, waters = q72_perturbed_profiles()
+    z_true_prof, c_true_prof = waters[0][1], waters[0][2]  # +3.0 m/s surface warming
+    z_sub = z_true_prof[::2]
+    c_sub = c_true_prof[::2]
+    if z_sub[-1] != 1000.0:
+        z_sub = np.append(z_sub, 1000.0)
+        c_sub = np.append(c_sub, c_true_prof[-1])
+    own_z, water = 50.0, 1000.0
+    c_own = float(np.interp(own_z, z_true_prof, c_true_prof))
+    arms = {
+        "arm0_gradient_prior": {"gradient_per_s": PRESSURE, "gradient_sigma_per_s": GRADIENT_SIGMA,
+                                "water_depth": water, "sector_from_rays": {}, "multipath_sigma": {}},
+        "arm1_unanchored_supplied": {"ssp": {"depth": ref_d.tolist(), "speed": ref_c.tolist()},
+                                     "gradient_per_s": None, "gradient_sigma_per_s": GRADIENT_SIGMA,
+                                     "water_depth": water, "sector_from_rays": {}, "multipath_sigma": {},
+                                     "profile": {"supplied": {"sigma_m_s": 2.5}}},
+        "arm2_anchored_supplied_ens": {"ssp": {"depth": ref_d.tolist(), "speed": ref_c.tolist()},
+                                       "gradient_per_s": None, "gradient_sigma_per_s": GRADIENT_SIGMA,
+                                       "water_depth": water, "sector_from_rays": {}, "multipath_sigma": {},
+                                       "profile": {"supplied": {"sigma_profile_m_s": ref_sigma.tolist(),
+                                                                "anchor_local": True, "anchor_decay_m": 75.0,
+                                                                "sample_sigma_m_s": 0.1},
+                                                   "ensemble": {"gradients_per_s": [-0.18, -0.08, PRESSURE],
+                                                                "extent_m": [40.0, 80.0], "sigma_members": True}}},
+    }
+    out = []
+    for rng, z_target, ts in ((2000.0, 60.0, 15.0), (5000.0, 150.0, 20.0), (8000.0, 150.0, 25.0)):
+        sc = {
+            "name": f"q72_bellhop_{int(rng)}",
+            "sonar": "popoto_long_range_3row",
+            "fidelity": "eigenray",
+            "sonar_overrides": {"receive": {"kind": "baseband", "sample_rate": 8.0e3,
+                                            "window": {"range": [max(1000.0, rng - 700.0), rng + 700.0]}},
+                                "transmit": {"waveform": {"duration": 1.0}}},
+            "environment": {"sound_speed": c_own, "water_depth": water},
+            "propagation": {"environment": {"depth": water, "ssp_depth": z_sub.tolist(), "ssp_speed": c_sub.tolist(),
+                                            "bottom_speed": 1575.0, "bottom_density": 1.7, "bottom_attenuation": 1.0},
+                            "frequency": FC, "max_range": rng + 800.0, "range_step": 50.0, "depth_step": 10.0, "max_arrivals": 12},
+            "platform": {"position": [0.0, 0.0, own_z], "rpy": [0.0, 0.0, 0.0], "velocity": [0.0, 0.0, 0.0]},
+            "pings": {"count": 1, "interval": 18.0},
+            "scene": [{"type": "points", "label": "target", "positions": [[0.0, rng, z_target]], "target_strength_db": ts + 10.0}],
+            "absorption": "ainslie_mccolm",
+            "receiver": {"adc": False, "noise_rms": 1.0e-8},
+            "seed": 72,
+        }
+        rec = run_scenario(sc).records[0]
+        live.apply_nav_facts(rec, {"sound_speed_measured": 1})
+        row_out = {"range_m": rng, "own_depth_m": own_z, "target_depth_m": z_target, "c_own_true_m_s": c_own,
+                   "c_own_ref_m_s": float(np.interp(own_z, ref_d, ref_c)), "arms": {}}
+        for arm_name, el_cfg in arms.items():
+            per_eng = {}
+            for eng in ("python", "cpp"):
+                with LiveChain({"bearings_deg": [-20.0, 20.0, 0.5], "cfar": {"pfa": 1e-6, "guard_m": 20.0, "train_m": 120.0},
+                                "backend": "host", "engine": eng, "elevation": el_cfg}) as ch:
+                    rep = ch.process(rec.copy())
+                det = max(rep["detections"], key=lambda d: d["snr_db"])
+                per_eng[eng] = det
+            py_d, cpp_d = per_eng["python"], per_eng["cpp"]
+            row_out["arms"][arm_name] = {
+                "range_m_reported": cpp_d["range_m"],
+                "depth_m_cpp": cpp_d["depth_m"],
+                "depth_m_py": py_d["depth_m"],
+                "py_cpp_depth_diff_m": abs(py_d["depth_m"] - cpp_d["depth_m"]),
+                "error_m": cpp_d["depth_m"] - z_target,
+                "depth_refraction_sigma_m": cpp_d["depth_refraction_sigma_m"],
+                "depth_sigma_m": cpp_d["depth_sigma_m"],
+                "py_cpp_sigma_diff_m": abs(py_d["depth_sigma_m"] - cpp_d["depth_sigma_m"]),
+                "depth_ensemble_m": cpp_d.get("depth_ensemble_m"),
+                "profile_source": cpp_d.get("depth_profile_source", "gradient_prior"),
+            }
+        out.append(row_out)
+    return out
+
+
+def q72_study(bellhop=False):
+    """Q72 before->after evaluation for `popoto_face_3x32` across `[1.7, 2.0, 3.0, 5.0, 8.0, 12.0] km` and
+    `z_true in [4, 30, 60, 150, 300] m` under four perturbed ocean states vs a pre-mission ocean model."""
+    from gpusonar import buildspec as bs
+    from gpusonar import elevation as elev
+
+    spec = bs.load("popoto_face_3x32")
+    derived = bs.derive(spec)
+    perf = bs.performance(derived, ranges=(1700.0, 2000.0, 3000.0, 5000.0, 8000.0, 12000.0))
+    heights = np.repeat(derived["heights_m"], derived["per_row"][0])
+    roll_rad = np.radians(0.2)
+    q72_ranges = (1700.0, 2000.0, 3000.0, 5000.0, 8000.0, 12000.0)
+    z_targets = (4.0, 30.0, 60.0, 150.0, 300.0)
+    own_depths = (50.0, 225.0)
+    water = 1000.0
+    ref_d, ref_c, ref_sigma, waters = q72_perturbed_profiles()
+
+    ens_cfg = {"ensemble": True, "ensemble_gradients": [-0.18, -0.08, PRESSURE], "ensemble_extents": [40.0, 80.0],
+               "ensemble_sigma_members": True}
+    po_arm1 = elev.profile_options({"supplied": {"sigma_m_s": 2.5}})
+    po_arm2 = elev.profile_options({"supplied": {"sigma_profile_m_s": ref_sigma.tolist(), "anchor_local": True,
+                                                 "anchor_decay_m": 75.0, "sample_sigma_m_s": 0.1}})
+    po_arm2_ens = elev.profile_options({"supplied": {"sigma_profile_m_s": ref_sigma.tolist(), "anchor_local": True,
+                                                     "anchor_decay_m": 75.0, "sample_sigma_m_s": 0.1},
+                                        "ensemble": {"gradients_per_s": [-0.18, -0.08, PRESSURE],
+                                                     "extent_m": [40.0, 80.0], "sigma_members": True}})
+
+    angles_coarse = np.radians(np.linspace(-25.0, 25.0, 4001))
+
+    def first_paths_from_fan(depth, speed, z_own, fan, z_target):
+        res = {}
+        for r in q72_ranges:
+            z, t, ns, nb = fan[r]
+            miss = z - z_target
+            same_bounces = (ns[:-1] == ns[1:]) & (nb[:-1] == nb[1:])
+            pairs = np.nonzero((miss[:-1] * miss[1:] <= 0.0) & same_bounces & (np.abs(z[1:] - z[:-1]) < 25.0))[0]
+            best = None
+            for idx in sorted(pairs, key=lambda q: t[q])[:4]:
+                fine = np.linspace(angles_coarse[idx], angles_coarse[idx + 1], 101)
+                zf, tf, nsf, nbf = shoot(depth, speed, z_own, fine, (r,), water)[r]
+                keep = (nsf == ns[idx]) & (nbf == nb[idx])
+                if not keep.any():
+                    continue
+                k = np.flatnonzero(keep)[np.argmin(np.abs(zf[keep] - z_target))]
+                if abs(zf[k] - z_target) < 0.25:
+                    best = (float(tf[k]), float(fine[k]), int(nsf[k] + nbf[k]))
+                    break
+            res[r] = best
+        return res
+
+    cases = []
+    for w_name, z_true, c_true in waters:
+        for z_own in own_depths:
+            c_own = float(np.interp(z_own, z_true, c_true))
+            fan = shoot(z_true, c_true, z_own, angles_coarse, q72_ranges, water)
+            d0, c0 = elev.gradient_profile(z_own, c_own, PRESSURE, water)
+            lad1 = core.SoundSpeedLadder(po_arm1).evaluate(0, 0.0, 0.0, z_own, c_own, True, water,
+                                                           ref_d.tolist(), ref_c.tolist(), 0.0, GRADIENT_SIGMA)
+            lad2 = core.SoundSpeedLadder(po_arm2).evaluate(0, 0.0, 0.0, z_own, c_own, True, water,
+                                                           ref_d.tolist(), ref_c.tolist(), 0.0, GRADIENT_SIGMA)
+            lad2e = core.SoundSpeedLadder(po_arm2_ens).evaluate(0, 0.0, 0.0, z_own, c_own, True, water,
+                                                                ref_d.tolist(), ref_c.tolist(), 0.0, GRADIENT_SIGMA)
+            wp2e = core.live_water_profile(po_arm2_ens, lad2e, ref_d.tolist(), ref_c.tolist(), False, 0.0,
+                                           GRADIENT_SIGMA, z_own, c_own, water)
+            for z_t in z_targets:
+                paths = first_paths_from_fan(z_true, c_true, z_own, fan, z_t)
+                for r in q72_ranges:
+                    p_ = paths[r]
+                    if p_ is None:
+                        continue
+                    t_arr, angle, n_surf = p_
+                    slant = c_own * t_arr
+                    row_snr = perf["row_snr_db"]["ship"][str(float(r))]
+                    sig_ang = float(elev.sin_elevation_sigma(heights, 10.0 ** (min(row_snr, 40.0) / 10.0) / 32.0,
+                                                             4000.0, 6000.0, c_own))
+                    sig_z_ang = float(slant * np.cos(angle) * np.hypot(sig_ang / max(np.cos(angle), 1e-6), roll_rad))
+
+                    # Arm 0: deployed gradient prior (0.017 /s, sigma_g = 0.05 /s)
+                    z0 = core.ray_depth_arcs(z_own, angle, slant, d0, c0, water)
+                    s0_ref = elev.refraction_sigma(slant, c_own, GRADIENT_SIGMA)
+                    s0_tot = float(np.hypot(sig_z_ang, s0_ref))
+
+                    # Arm 1: unanchored supplied (scalar sigma = 2.5 m/s)
+                    z1 = core.ray_depth_arcs(z_own, angle, slant, lad1["depth"], lad1["speed"], water)
+                    s1_ref = core.live_profile_depth_sigma(z_own, angle, slant, lad1["depth"], lad1["speed"],
+                                                           lad1["sigma"], GRADIENT_SIGMA, water, True)
+                    s1_tot = float(np.hypot(sig_z_ang, s1_ref))
+
+                    # Arm 2a: anchored supplied + depth-dependent sigma_profile_m_s
+                    z2 = core.ray_depth_arcs(z_own, angle, slant, lad2["depth"], lad2["speed"], water)
+                    s2_ref = core.live_profile_depth_sigma(z_own, angle, slant, lad2["depth"], lad2["speed"],
+                                                           lad2["sigma"], GRADIENT_SIGMA, water, True)
+                    s2_tot = float(np.hypot(sig_z_ang, s2_ref))
+
+                    # Arm 2b: anchored supplied + sigma_profile_m_s + ensemble
+                    zs_ens = [z2] + [core.ray_depth_arcs(z_own, angle, slant, wp2e["depth"], m, water) for m in wp2e["ensemble"]]
+                    ens_lo, ens_hi = float(min(zs_ens)), float(max(zs_ens))
+
+                    cases.append({
+                        "water": w_name, "own_depth_m": z_own, "target_depth_m": z_t, "range_m": r, "surface_bounces": n_surf,
+                        "arm0_prior": {"depth_m": z0, "error_m": z0 - z_t, "refraction_sigma_m": s0_ref, "depth_sigma_m": s0_tot},
+                        "arm1_unanchored": {"depth_m": z1, "error_m": z1 - z_t, "refraction_sigma_m": s1_ref, "depth_sigma_m": s1_tot},
+                        "arm2_anchored": {"depth_m": z2, "error_m": z2 - z_t, "refraction_sigma_m": s2_ref, "depth_sigma_m": s2_tot,
+                                          "ensemble_m": [ens_lo, ens_hi]},
+                    })
+
+    by_range = {}
+    for r in q72_ranges:
+        rc = [c for c in cases if c["range_m"] == r]
+        entry = {"cases": len(rc)}
+        for arm in ("arm0_prior", "arm1_unanchored", "arm2_anchored"):
+            errs = np.array([abs(c[arm]["error_m"]) for c in rc])
+            rsigs = np.array([c[arm]["refraction_sigma_m"] for c in rc])
+            tsigs = np.array([c[arm]["depth_sigma_m"] for c in rc])
+            honest_2sig = int(np.sum(errs <= 2.0 * tsigs + 0.5))
+            # Submerged (>= 60 m) separated from surface (<= 10 m) at 2-sigma without misclassifying a 4 m surface ship as submerged:
+            sub_cases = [c for c in rc if c["target_depth_m"] >= 60.0]
+            surf_cases = [c for c in rc if c["target_depth_m"] == 4.0]
+            sub_clear = sum(1 for c in sub_cases if c[arm]["depth_m"] - 2.0 * c[arm]["depth_sigma_m"] > 10.0)
+            surf_false_sub = sum(1 for c in surf_cases if c[arm]["depth_m"] - 2.0 * c[arm]["depth_sigma_m"] > 10.0)
+            d_arm = {
+                "median_abs_error_m": float(np.median(errs)),
+                "worst_abs_error_m": float(np.max(errs)),
+                "median_refraction_sigma_m": float(np.median(rsigs)),
+                "median_depth_sigma_m": float(np.median(tsigs)),
+                "within_2sigma": honest_2sig,
+                "within_2sigma_frac": float(honest_2sig / len(rc)),
+                "submerged_ge60m_separated_2sigma": f"{sub_clear}/{len(sub_cases)}",
+                "surface_4m_false_submerged_2sigma": f"{surf_false_sub}/{len(surf_cases)}",
+            }
+            if arm == "arm2_anchored":
+                in_ens_or_2sig = int(sum(
+                    1 for c in rc
+                    if abs(c[arm]["error_m"]) <= 2.0 * c[arm]["depth_sigma_m"] + 0.5
+                    or (c[arm]["ensemble_m"][0] - 2.0 * (c[arm]["depth_sigma_m"] - c[arm]["refraction_sigma_m"]) - 0.5
+                        <= c["target_depth_m"]
+                        <= c[arm]["ensemble_m"][1] + 2.0 * (c[arm]["depth_sigma_m"] - c[arm]["refraction_sigma_m"]) + 0.5)
+                ))
+                spans = np.array([c[arm]["ensemble_m"][1] - c[arm]["ensemble_m"][0] for c in rc])
+                d_arm["median_ensemble_span_m"] = float(np.median(spans))
+                d_arm["within_ensemble_or_2sigma"] = in_ens_or_2sig
+                d_arm["within_ensemble_or_2sigma_frac"] = float(in_ens_or_2sig / len(rc))
+            entry[arm] = d_arm
+        by_range[str(int(r))] = entry
+
+    out = {"build": "popoto_face_3x32", "ranges_m": list(q72_ranges), "target_depths_m": list(z_targets),
+           "own_depths_m": list(own_depths), "by_range": by_range, "cases_count": len(cases)}
+    if bellhop and os.environ.get("GPUSONAR_BELLHOP"):
+        out["bellhop_livechain_parity"] = q72_bellhop_chain()
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--bellhop", action="store_true")
     ap.add_argument("--no-write", action="store_true")
+    ap.add_argument("--q72", action="store_true", help="run the Q72 1.7-12 km anchored pre-mission profile study")
+    ap.add_argument("--q72-out", help="optional JSON output path for --q72")
     a = ap.parse_args()
+    if a.q72:
+        Q = q72_study(bellhop=a.bellhop)
+        print("Q72 popoto_face_3x32 (1.7-12 km, z_true in [4,30,60,150,300] m, z_own in [50,225] m, 4 ocean perturbations):")
+        print("Range | Arm 0 (prior 0.05/s) med/worst |dz|, sig, 2sig, sub_sep | Arm 1 (unanc 2.5 m/s) med/worst |dz|, sig, 2sig, sub_sep | Arm 2 (anc+sig(z)+ens) med/worst |dz|, sig, 2sig/ens, sub_sep")
+        for r_key, e in Q["by_range"].items():
+            a0, a1, a2 = e["arm0_prior"], e["arm1_unanchored"], e["arm2_anchored"]
+            print(f"{float(r_key)/1000:4.1f}k | "
+                  f"{a0['median_abs_error_m']:5.1f}/{a0['worst_abs_error_m']:5.1f} m, ±{a0['median_depth_sigma_m']:6.1f} m, {a0['within_2sigma']:2d}/{e['cases']}, {a0['submerged_ge60m_separated_2sigma']} | "
+                  f"{a1['median_abs_error_m']:5.1f}/{a1['worst_abs_error_m']:5.1f} m, ±{a1['median_depth_sigma_m']:6.1f} m, {a1['within_2sigma']:2d}/{e['cases']}, {a1['submerged_ge60m_separated_2sigma']} | "
+                  f"{a2['median_abs_error_m']:5.1f}/{a2['worst_abs_error_m']:5.1f} m, ±{a2['median_depth_sigma_m']:6.1f} m, {a2['within_2sigma']:2d}({a2['within_ensemble_or_2sigma']:2d})/{e['cases']}, {a2['submerged_ge60m_separated_2sigma']}")
+        for b in Q.get("bellhop_livechain_parity", []):
+            print(f"Bellhop 3x32 {b['range_m']/1000:.1f} km (z_true={b['target_depth_m']:.0f} m): " +
+                  " | ".join(f"{k}: z={v['depth_m_cpp']:.2f}±{v['depth_sigma_m']:.2f} m (err={v['error_m']:+.2f} m, |py-cpp|={v['py_cpp_depth_diff_m']:.4f} m)"
+                             for k, v in b["arms"].items()))
+        if a.q72_out:
+            Path(a.q72_out).write_text(json.dumps(Q, indent=2) + "\n")
+        return
     R = study()
     if a.bellhop:
         if not os.environ.get("GPUSONAR_BELLHOP"):

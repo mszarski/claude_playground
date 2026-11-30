@@ -525,3 +525,55 @@ def test_array_gain_against_isotropic_noise_closed_forms():
     assert eq_l.array_gain() == pytest.approx(10 * np.log10(32), abs=1e-6) and eq_s.array_gain() == pytest.approx(bs.directivity_db(32, 0.09, 5000.0), abs=1e-9)
     assert eq_l.array_gain() - eq_s.array_gain() == pytest.approx(2.2, abs=0.1)
     assert SonarEquation.from_sonar(short, 50.0, array_gain_db=7.0).array_gain() == 7.0                                                # a given gain is kept
+
+
+def test_q72_pre_mission_anchored_profile_spec_validates_and_generates_for_both_engines():
+    """Q72: opt-in `sound_speed.rung: pre_mission` emits `chain.elevation.ssp` + `chain.elevation.profile` only when
+    opted in, validates inputs, marks unconfirmed fields, and instantiates both LiveChain engines."""
+    from gpusonar import live
+    from gpusonar.live import LiveChain
+    spec = copy.deepcopy(bs.load("popoto_face_3x32"))
+    assert "profile" not in bs.chain_config(spec)["elevation"]
+    spec["sound_speed"] = {
+        "nominal_m_s": 1500.0,
+        "rung": "pre_mission",
+        "profile": {"depth": [0.0, 50.0, 200.0, 1000.0], "speed": [1510.0, 1509.0, 1492.0, 1492.0]},
+        "sigma_profile_m_s": [2.0, 2.5, 1.0, 0.4],
+        "anchor_local": True,
+        "anchor_decay_m": 75.0,
+        "sample_sigma_m_s": 0.1,
+        "gradient_sigma_per_s": 0.05,
+        "ensemble": {"gradients_per_s": [-0.15, 0.017], "extent_m": [30.0, 60.0], "sigma_members": True},
+        "confirmed": ["sample_sigma_m_s"],
+    }
+    assert not [i for i in bs.validate(spec) if i.level == "error"]
+    deploy = bs.deploy_config(spec)
+    el = deploy["chain"]["elevation"]
+    assert el["ssp"] == spec["sound_speed"]["profile"] and el["gradient_per_s"] is None
+    assert el["profile"]["supplied"] == {"sigma_profile_m_s": [2.0, 2.5, 1.0, 0.4], "anchor_local": True,
+                                         "anchor_decay_m": 75.0, "sample_sigma_m_s": 0.1}
+    assert el["profile"]["ensemble"] == spec["sound_speed"]["ensemble"]
+    flags = set(deploy["unconfirmed"])
+    assert {"chain.elevation.ssp", "chain.elevation.profile.supplied.sigma_profile_m_s",
+            "chain.elevation.profile.supplied.anchor_local", "chain.elevation.profile.supplied.anchor_decay_m",
+            "chain.elevation.profile.ensemble"} <= flags
+    assert "chain.elevation.profile.supplied.sample_sigma_m_s" not in flags
+    for engine in ("python", "cpp"):
+        with LiveChain(dict(deploy["chain"], sync=None, engine=engine, backend="host")):
+            pass
+    flat = live.program_options(deploy["chain"], None, deploy)
+    assert flat["elevation_profile"] == 1 and flat["elevation_profile_supplied_anchor_local"] == 1
+
+    # Invalid pre_mission specs are caught by validate().
+    no_prof = copy.deepcopy(spec)
+    no_prof["sound_speed"].pop("profile")
+    assert any(i.where == "sound_speed.profile" and i.level == "error" for i in bs.validate(no_prof))
+    bad_len = copy.deepcopy(spec)
+    bad_len["sound_speed"]["sigma_profile_m_s"] = [2.0, 2.5]
+    assert any(i.where == "sound_speed.sigma_profile_m_s" and i.level == "error" for i in bs.validate(bad_len))
+    bad_dec = copy.deepcopy(spec)
+    bad_dec["sound_speed"]["anchor_decay_m"] = -10.0
+    assert any(i.where == "sound_speed.anchor_decay_m" and i.level == "error" for i in bs.validate(bad_dec))
+    bad_ens = copy.deepcopy(spec)
+    bad_ens["sound_speed"]["ensemble"] = {"gradients_per_s": [-0.1]}
+    assert any(i.where == "sound_speed.ensemble" and i.level == "error" for i in bs.validate(bad_ens))

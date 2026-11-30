@@ -119,8 +119,14 @@ struct ProfileOptions {
   double extrapolation_sigma_per_s = 0.0;
   std::string file;                  ///< the bins are kept here (read at start, written as they change): a restart keeps the profile
   std::string cast;                  ///< a cast to start from (static array): text lines "depth speed", m and m/s
+  bool cast_anchor_local = false;    ///< opt-in: shift a pre-mission cast smoothly to match live sound speed at own depth
+  double cast_anchor_decay_m = 0.0;  ///< m: vertical Gaussian correlation scale of cast_anchor_local (0: uniform shift)
   // supplied
   double supplied_sigma = 0.0;       ///< m/s: how well the supplied profile holds along the path (0: no claim, the prior)
+  std::vector<double> supplied_sigma_profile;  ///< m/s: depth-dependent 1-sigma (> 0) at each knot of elevation.ssp
+  bool supplied_anchor_local = false;          ///< opt-in: shift elevation.ssp smoothly to match live sound speed at own depth
+  double supplied_anchor_decay_m = 0.0;        ///< m: vertical Gaussian correlation scale L_z of supplied_anchor_local (0: uniform shift)
+  double supplied_sample_sigma = 0.0;          ///< m/s: own-ship sound-speed sensor 1-sigma for supplied_anchor_local (0: sample_sigma)
   // family
   std::string family;                ///< "" none, "isothermal", "mixed_layer"
   double family_gradient = kNaN;     ///< 1/s: isothermal: the gradient; mixed_layer: the gradient in the layer and below the thermocline
@@ -144,9 +150,12 @@ struct ProfileOptions {
 struct LadderProfile {
   std::string rung = "prior";
   std::vector<double> depth, speed, sigma;  ///< knots, m and m/s; empty on the "local" and "prior" rungs
-  double span_lo = kNaN, span_hi = kNaN;    ///< built: the depths sampled
+  double span_lo = kNaN, span_hi = kNaN;    ///< built (or anchored supplied with ensemble_gradients): the depths anchored/sampled
   std::int64_t bins = 0;
 };
+
+/// Check `options` (and `supplied_sigma_profile` length against `ssp_depth` when non-empty); throws std::invalid_argument.
+void validate_profile_options(const ProfileOptions& options, const std::vector<double>& ssp_depth = {});
 
 /// The depths and speeds of an assumed family through (own_depth, sound_speed), surface to `bottom`.
 void family_profile(const ProfileOptions& options, double own_depth, double sound_speed, double bottom, std::vector<double>& depth,
@@ -178,7 +187,8 @@ class SoundSpeedLadder {
     bool fixed;              ///< from a cast: no age, no place
   };
   ProfileOptions opt_;
-  std::vector<Bin> bins_;    ///< sorted by index
+  std::vector<Bin> bins_;       ///< sorted by index
+  std::vector<Bin> cast_bins_;  ///< unmodified cast bins from `opt_.cast`, for `cast_anchor_local`
   std::int64_t unsaved_ = 0;
 };
 

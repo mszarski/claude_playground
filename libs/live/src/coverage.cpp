@@ -449,6 +449,11 @@ MultipathProfile water_profile(const ProfileOptions& po, const LadderProfile* la
     base.rung = "supplied";
     base.depth = ssp_depth;
     base.speed = ssp_speed;
+    if (!po.supplied_sigma_profile.empty() && po.supplied_sigma_profile.size() == ssp_depth.size()) {
+      base.sigma = po.supplied_sigma_profile;
+    } else if (po.supplied_sigma > 0.0) {
+      base.sigma.assign(ssp_depth.size(), po.supplied_sigma);
+    }
   } else {
     base.rung = use_gradient ? "gradient" : "none";
   }

@@ -262,6 +262,12 @@ RangeEstimate chain_range_estimate(const ChainOptions& c) {
 LiveChain::LiveChain(const ChainOptions& options)
     : opt_(options), tracker_(options.tracker), ladder_(options.elevation.profile), multipath_(options.multipath_depth), coverage_(options.coverage) {
   bearings = grid(opt_.bearing_first_deg, opt_.bearing_last_deg, opt_.bearing_step_deg);
+  if (opt_.elevation.ssp_depth.size() != opt_.elevation.ssp_speed.size()) {
+    throw std::invalid_argument("elevation.ssp: depth and speed must be as long as each other");
+  }
+  if (opt_.elevation.profile.enabled) {
+    validate_profile_options(opt_.elevation.profile, opt_.elevation.ssp_depth);
+  }
   // classify.py `detections` rules: the row rule acts only in the corridor test, which the chain never runs.
   if (!(opt_.classify.row_snr_db < 0.0)) throw std::invalid_argument("LiveChain: classify row_snr_db: the live chain never runs the row (corridor) test, so this rule would do nothing there; it applies only to classify_tracks with linear (the gallery)");
   if (!(std::isfinite(opt_.tracker_ping_interval_s) && opt_.tracker_ping_interval_s >= 0.0)) {

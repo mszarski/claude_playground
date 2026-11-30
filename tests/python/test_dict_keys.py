@@ -112,6 +112,14 @@ def test_python_decimate_nav_and_profile_sections_name_the_nearest_key():
         profile_options({"built": {"sample_sigma": 0.1}})                             # before: passed over
     with pytest.raises(ValueError, match=refused("elevation.profile.supplied.", "sigma", "sigma_m_s")):
         profile_options({"supplied": {"sigma": 0.1}})                                 # before: passed over
+    with pytest.raises(ValueError, match=refused("elevation.profile.supplied.", "anchor_locl", "anchor_local")):
+        profile_options({"supplied": {"anchor_locl": True}})
+    with pytest.raises(ValueError, match=refused("elevation.profile.supplied.", "sigma_profile_m", "sigma_profile_m_s")):
+        profile_options({"supplied": {"sigma_profile_m": [1.0, 2.0]}})
+    with pytest.raises(ValueError, match=refused("elevation.profile.built.", "anchor_cst", "anchor_cast")):
+        profile_options({"built": {"anchor_cst": True}})
+    with pytest.raises(ValueError, match=refused("SoundSpeedLadder: ", "supplied_anchor_locl", "supplied_anchor_local")):
+        core.SoundSpeedLadder({"supplied_anchor_locl": True})
 
 
 def test_python_detector_plan_and_budget_refuse_an_unknown_chain_key(record):

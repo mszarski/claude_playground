@@ -111,8 +111,16 @@ PROFILE_DEFAULTS = {
         "extrapolation_sigma_per_s": None,  # outside the sampled depths sigma grows by this per metre; None: gradient_sigma_per_s
         "file": None,                   # the bins are kept in this file, so a restart keeps the profile
         "cast": None,                   # a cast to start from (a static array): text lines "depth speed"
+        "anchor_cast": False,           # opt-in: shift the cast smoothly to match live own-ship sound speed (no 1-bin dc/dz spike)
+        "anchor_decay_m": 0.0,          # vertical Gaussian correlation scale L_z (m, >= 0) of anchor_cast (0: uniform shift)
     },
-    "supplied": {"sigma_m_s": None},    # how well elevation.ssp holds along the path; None: no claim (the gradient prior)
+    "supplied": {                       # how elevation.ssp holds along the path, and opt-in anchoring to live own-ship sound speed
+        "sigma_m_s": None,              # uniform 1-sigma along the path; None: no claim (unless sigma_profile_m_s is given)
+        "sigma_profile_m_s": None,      # opt-in: depth-dependent 1-sigma (m/s, > 0) at each knot of elevation.ssp
+        "anchor_local": False,          # opt-in: shift elevation.ssp smoothly to match live own-ship sound speed when measured
+        "anchor_decay_m": 0.0,          # vertical Gaussian correlation scale L_z (m, >= 0) of anchor_local (0: uniform shift)
+        "sample_sigma_m_s": None,       # own-ship sound-speed sensor 1-sigma (m/s, >= 0) for anchor_local (None/0: built.sample_sigma_m_s)
+    },
     "ensemble": None,                   # {gradients_per_s: [...], extent_m: ..., sigma_members: true}: where the vehicle has not
                                         # sampled the water, depths (and the coverage picture) are also evaluated through a small
                                         # set of profiles: the unsampled water continued with each of these gradients for extent_m
@@ -164,6 +172,12 @@ def profile_options(profile: dict | None) -> dict | None:
         _refuse_unknown(profile.get(name) or {}, PROFILE_DEFAULTS[name], f"elevation.profile.{name}.")
     b = dict(PROFILE_DEFAULTS["built"], **(profile.get("built") or {}))
     s = dict(PROFILE_DEFAULTS["supplied"], **(profile.get("supplied") or {}))
+    for where, val in (("elevation.profile.supplied.sigma_m_s", s["sigma_m_s"]),
+                       ("elevation.profile.supplied.anchor_decay_m", s["anchor_decay_m"]),
+                       ("elevation.profile.supplied.sample_sigma_m_s", s["sample_sigma_m_s"]),
+                       ("elevation.profile.built.anchor_decay_m", b["anchor_decay_m"])):
+        if val is not None and not (np.isfinite(float(val)) and float(val) >= 0.0):
+            raise ValueError(f"{where}: must be finite and >= 0")
     out = {"ladder": [str(r) for r in profile.get("ladder", PROFILE_DEFAULTS["ladder"])], "bin_m": float(b["bin_m"]),
            "sample_sigma": float(b["sample_sigma_m_s"] or 0.0), "age_sigma_per_hour": float(b["age_sigma_m_s_per_hour"]),
            "distance_sigma_per_km": float(b["distance_sigma_m_s_per_km"]), "max_age_s": float(b["max_age_s"] or 0.0),
@@ -172,6 +186,22 @@ def profile_options(profile: dict | None) -> dict | None:
     for key in ("file", "cast"):
         if b[key]:
             out[key] = str(b[key])
+    if b["anchor_cast"]:
+        out["cast_anchor_local"] = True
+    if b["anchor_decay_m"]:
+        out["cast_anchor_decay_m"] = float(b["anchor_decay_m"])
+    if s["sigma_profile_m_s"] is not None:
+        sp = [float(v) for v in s["sigma_profile_m_s"]]
+        if any(not (np.isfinite(v) and v > 0.0) for v in sp):
+            raise ValueError("elevation.profile.supplied.sigma_profile_m_s: every value must be finite and > 0")
+        if sp:
+            out["supplied_sigma_profile"] = sp
+    if s["anchor_local"]:
+        out["supplied_anchor_local"] = True
+    if s["anchor_decay_m"]:
+        out["supplied_anchor_decay_m"] = float(s["anchor_decay_m"])
+    if s["sample_sigma_m_s"]:
+        out["supplied_sample_sigma"] = float(s["sample_sigma_m_s"])
     ens = profile.get("ensemble")
     if ens is not None:
         unknown = set(ens) - {"gradients_per_s", "extent_m", "sigma_members"}

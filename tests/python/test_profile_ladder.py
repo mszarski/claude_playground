@@ -344,3 +344,119 @@ def test_study_writes_the_ladder_numbers_the_plan_reads():
     assert s["supplied: the true profile"]["6000"]["worst_abs_error_m"] < 3.0
     assert s["prior / local (straight line)"]["6000"]["median_abs_error_m"] > 20.0
     assert s["built: dived through the whole column"]["3000"]["median_abs_error_m"] < 2.0
+
+
+def test_q72_supplied_sigma_profile_anchor_local_cast_anchor_and_ensemble(tmp_path):
+    """Q72: depth-dependent sigma_profile_m_s, smooth Gaussian anchor_local on supplied, anchor_cast eliminating the
+    single-bin dc/dz spike on built, graceful fallback when unmeasured, ensemble members, and option validation."""
+    ref_d = [0.0, 30.0, 70.0, 250.0, 1000.0]
+    ref_c = [1500.0, 1500.5, 1494.5, 1488.0, 1500.75]
+    ref_s = [2.0, 2.5, 2.5, 0.4, 0.4]
+    kw = dict(time_ns=0, x=0.0, y=0.0, own_depth=50.0, water_depth=1000.0, supplied_depth=ref_d, supplied_speed=ref_c,
+              gradient=0.0, gradient_sigma=0.05)
+
+    # Default behaviour is bit-identical when Q72 options are not opted in.
+    plain_po = elevation.profile_options({"supplied": {"sigma_m_s": 2.5}})
+    assert set(plain_po) == {"ladder", "bin_m", "sample_sigma", "age_sigma_per_hour", "distance_sigma_per_km",
+                             "max_age_s", "max_distance_m", "min_span_m", "extrapolation_sigma_per_s", "supplied_sigma"}
+    plain = core.SoundSpeedLadder(plain_po).evaluate(sound_speed=1500.5, measured=True, **kw)
+    assert plain["depth"] == ref_d and plain["speed"] == ref_c and plain["sigma"] == [2.5] * 5 and np.isnan(plain["span_lo"])
+
+    # Depth-dependent sigma_profile_m_s without anchoring.
+    unanc_po = elevation.profile_options({"supplied": {"sigma_profile_m_s": ref_s}})
+    unanc = core.SoundSpeedLadder(unanc_po).evaluate(sound_speed=1500.5, measured=True, **kw)
+    assert unanc["depth"] == ref_d and unanc["speed"] == ref_c and unanc["sigma"] == ref_s
+    # Deep ray (own = 300 m, sigma_ref = 0.4 m/s) gets a much tighter refraction sigma than scalar 2.5 m/s.
+    sig_deep_prof = core.live_profile_depth_sigma(300.0, np.radians(-1.0), 8000.0, unanc["depth"], unanc["speed"], unanc["sigma"], 0.05, 1000.0, True)
+    sig_deep_flat = core.live_profile_depth_sigma(300.0, np.radians(-1.0), 8000.0, plain["depth"], plain["speed"], plain["sigma"], 0.05, 1000.0, True)
+    assert sig_deep_prof < 0.4 * sig_deep_flat
+
+    # Gaussian-anchored supplied (L_z = 75 m, sample_sigma = 0.1 m/s) with +3 m/s offset at own_depth = 50 m.
+    c_ref_50 = float(np.interp(50.0, ref_d, ref_c))
+    c_meas = c_ref_50 + 3.0
+    anc_po = elevation.profile_options({"supplied": {"sigma_profile_m_s": ref_s, "anchor_local": True,
+                                                     "anchor_decay_m": 75.0, "sample_sigma_m_s": 0.1}})
+    anc = core.SoundSpeedLadder(anc_po).evaluate(sound_speed=c_meas, measured=True, **kw)
+    assert 50.0 in anc["depth"]
+    assert float(np.interp(50.0, anc["depth"], anc["speed"])) == c_meas
+    assert float(np.interp(50.0, anc["depth"], anc["sigma"])) == pytest.approx(0.1, abs=1e-12)
+    # Zero artificial derivative kink across own_depth = 50 m (inside thermocline segment [30, 70] where dc_ref/dz = -0.15 /s).
+    g_left = (np.interp(50.0, anc["depth"], anc["speed"]) - np.interp(48.0, anc["depth"], anc["speed"])) / 2.0
+    g_right = (np.interp(52.0, anc["depth"], anc["speed"]) - np.interp(50.0, anc["depth"], anc["speed"])) / 2.0
+    assert g_left == pytest.approx(-0.15, abs=5e-3) and g_right == pytest.approx(-0.15, abs=5e-3)
+    assert abs(g_right - g_left) < 6e-3
+    # Deep water (> 7 L_z below own_depth) reverts to the reference profile and its 0.4 m/s deep sigma.
+    assert np.interp(650.0, anc["depth"], anc["speed"]) == pytest.approx(np.interp(650.0, ref_d, ref_c), abs=1e-6)
+    assert np.interp(650.0, anc["depth"], anc["sigma"]) == pytest.approx(0.4, abs=1e-6)
+    # Graceful degradation when local sound speed is unmeasured.
+    unmeas = core.SoundSpeedLadder(anc_po).evaluate(sound_speed=c_meas, measured=False, **kw)
+    assert unmeas["depth"] == ref_d and unmeas["speed"] == ref_c and unmeas["sigma"] == ref_s
+    # Uniform column shift (anchor_decay_m = 0).
+    uni_po = elevation.profile_options({"supplied": {"sigma_profile_m_s": ref_s, "anchor_local": True,
+                                                     "anchor_decay_m": 0.0, "sample_sigma_m_s": 0.1}})
+    uni = core.SoundSpeedLadder(uni_po).evaluate(sound_speed=c_meas, measured=True, **kw)
+    assert np.allclose(uni["speed"], np.interp(uni["depth"], ref_d, ref_c) + 3.0)
+    assert np.allclose(uni["sigma"], np.minimum(np.interp(uni["depth"], ref_d, ref_s),
+                                                np.hypot(0.1, 0.05 * np.abs(np.asarray(uni["depth"]) - 50.0))))
+
+    # Ensemble on anchored supplied: outside gradient-anomaly members + depth-dependent +-sigma(z) members.
+    ens_po = elevation.profile_options({"supplied": {"sigma_profile_m_s": ref_s, "anchor_local": True,
+                                                     "anchor_decay_m": 75.0, "sample_sigma_m_s": 0.1},
+                                        "ensemble": {"gradients_per_s": [-0.15, 0.017], "extent_m": 40.0, "sigma_members": True}})
+    ens_lad = core.SoundSpeedLadder(ens_po).evaluate(sound_speed=c_meas, measured=True, **kw)
+    assert (ens_lad["span_lo"], ens_lad["span_hi"]) == (0.0, 125.0)
+    wp = core.live_water_profile(ens_po, ens_lad, ref_d, ref_c, False, 0.0, 0.05, 50.0, c_meas, 1000.0)
+    assert len(wp["ensemble"]) == 4  # 2 gradient-anomaly members below 125 m + 2 sigma members
+    assert (np.interp(165.0, wp["depth"], wp["ensemble"][0]) - np.interp(125.0, wp["depth"], wp["ensemble"][0])) / 40.0 == pytest.approx(-0.15, abs=1e-9)
+
+    # anchor_cast on built: eliminates the +/-1.5 /s single-bin dc/dz spike when absorb() sees only own_depth.
+    cast_file = tmp_path / "pre_mission_cast.csv"
+    cast_file.write_text("\n".join(f"{z},1500.0" for z in range(0, 102, 2)) + "\n")
+    spiked_lad = core.SoundSpeedLadder(elevation.profile_options({"built": {"sample_sigma_m_s": 0.1, "cast": str(cast_file)}}))
+    spiked_lad.add(1000, 0.0, 0.0, 50.0, 1503.0)
+    spiked = spiked_lad.evaluate(1000, 0.0, 0.0, 50.0, 1503.0, True, 100.0)
+    d_sp, c_sp = np.asarray(spiked["depth"]), np.asarray(spiked["speed"])
+    in_col = d_sp <= 100.0
+    assert np.max(np.abs(np.diff(c_sp[in_col]) / np.diff(d_sp[in_col]))) > 1.4
+
+    smooth_lad = core.SoundSpeedLadder(elevation.profile_options({"built": {"sample_sigma_m_s": 0.1, "cast": str(cast_file),
+                                                                            "anchor_cast": True, "anchor_decay_m": 50.0}}))
+    smooth_lad.add(1000, 0.0, 0.0, 50.0, 1503.0)
+    smooth = smooth_lad.evaluate(1000, 0.0, 0.0, 50.0, 1503.0, True, 100.0)
+    d_sm, c_sm = np.asarray(smooth["depth"]), np.asarray(smooth["speed"])
+    assert float(np.interp(50.0, d_sm, c_sm)) == 1503.0
+    near_own = (d_sm >= 44.0) & (d_sm <= 56.0)
+    assert np.max(np.abs(np.diff(c_sm[near_own]) / np.diff(d_sm[near_own]))) < 0.015
+
+    # Validation parity across Python and C++.
+    for bad_sp in ([], None):
+        assert "supplied_sigma_profile" not in elevation.profile_options({"supplied": {"sigma_profile_m_s": bad_sp}})
+    for bad_sp in ([0.0, 1.0], [-1.0, 1.0], [float("nan"), 1.0]):
+        with pytest.raises(ValueError, match="sigma_profile_m_s"):
+            elevation.profile_options({"supplied": {"sigma_profile_m_s": bad_sp}})
+    for engine in ("python", "cpp"):
+        with pytest.raises(ValueError, match="sigma_profile_m_s.*length"):
+            LiveChain(dict(CHAIN, engine=engine, elevation={"ssp": {"depth": [0.0, 100.0], "speed": [1500.0, 1501.0]},
+                                                            "profile": {"supplied": {"sigma_profile_m_s": [1.0, 2.0, 3.0]}}}))
+
+
+def test_q72_both_engines_agree_on_anchored_supplied_profile_and_ensemble(diving_pings):
+    """Both LiveChain engines produce matching depths, sigmas and ensemble spans on an anchored pre-mission profile."""
+    recs, target = diving_pings
+    # Reference SSP is 3 m/s cooler than the true 1500 m/s water; live sensor measures 1500 m/s at own depth.
+    el_cfg = {"ssp": {"depth": [0.0, 40.0, 100.0], "speed": [1497.0, 1497.0, 1497.0]},
+              "gradient_sigma_per_s": 0.05,
+              "profile": {"supplied": {"sigma_profile_m_s": [2.0, 2.5, 0.4], "anchor_local": True,
+                                       "anchor_decay_m": 75.0, "sample_sigma_m_s": 0.1},
+                          "ensemble": {"gradients_per_s": [-0.08, 0.017], "extent_m": 20.0, "sigma_members": True}}}
+    py, cpp = run("python", recs[:2], el_cfg), run("cpp", recs[:2], el_cfg)
+    for a, b in zip(py, cpp):
+        assert a["profile"] == b["profile"] == {"rung": "supplied"}
+        da, db = (max(r["detections"], key=lambda d: d["snr_db"]) for r in (a, b))
+        assert da["depth_profile_source"] == db["depth_profile_source"] == "supplied"
+        assert da["depth_m"] == pytest.approx(db["depth_m"], abs=0.02)
+        assert da["depth_sigma_m"] == pytest.approx(db["depth_sigma_m"], rel=0.02, abs=0.02)
+        assert da["depth_refraction_sigma_m"] == pytest.approx(db["depth_refraction_sigma_m"], rel=0.02, abs=0.02)
+        assert da["depth_ensemble_m"] == pytest.approx(db["depth_ensemble_m"], abs=0.05)
+        assert da["depth_ensemble_m"][0] <= da["depth_m"] <= da["depth_ensemble_m"][1]
+        assert da["depth_m"] == pytest.approx(target[2], abs=1.5)

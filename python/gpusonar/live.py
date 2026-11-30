@@ -703,7 +703,9 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
         if e["row_tolerance_m"] is not None:
             o["elevation"]["row_tolerance_m"] = float(e["row_tolerance_m"])
         if e["profile"] is not None:
-            o["elevation"]["profile"] = profile_options(e["profile"])
+            po = profile_options(e["profile"])
+            _check_profile_ssp(e["ssp"], po)
+            o["elevation"]["profile"] = po
     if reference is not None:
         o["sync"] = {k: (bool(reference[k]) if k == "dedicated" else float(reference[k]))
                      for k in ("f_start", "f_stop", "duration", "lead", "tail", "dedicated", "min_quality", "search_time", "tolerance_us",
@@ -1324,6 +1326,13 @@ def _write_chain_tap(tap: TapWriter, name: str, obj) -> None:
         tap.json(name, obj)
 
 
+def _check_profile_ssp(ssp: dict | None, po: dict | None) -> None:
+    if ssp and po and po.get("supplied_sigma_profile"):
+        n_sig, n_ssp = len(po["supplied_sigma_profile"]), len(ssp["depth"])
+        if n_sig != n_ssp:
+            raise ValueError(f"elevation.profile.supplied.sigma_profile_m_s: length ({n_sig}) must match elevation.ssp ({n_ssp})")
+
+
 class LiveChain:
     """Process ping records as they arrive. `process(record)` returns the report for that ping."""
 
@@ -1354,8 +1363,11 @@ class LiveChain:
             from .elevation import normalise_ssp, profile_options
             self._elevation = _merge(EL, self.cfg["elevation"])
             self._elevation["ssp"] = normalise_ssp(self._elevation["ssp"])
-            if self._elevation["profile"] is not None and self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
-                self._ladder = core.SoundSpeedLadder(profile_options(self._elevation["profile"]))
+            if self._elevation["profile"] is not None:
+                po = profile_options(self._elevation["profile"])
+                _check_profile_ssp(self._elevation["ssp"], po)
+                if self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
+                    self._ladder = core.SoundSpeedLadder(po)
         self.tracker = None                    # built at the first ping, once its sigmas are known (Python engine)
         self._multipath = None                 # hook: depth from multipath timing, Python engine (the C++ engine runs it itself)
         if self.cfg.get("multipath_depth") is not None and self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
