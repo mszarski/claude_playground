@@ -356,7 +356,7 @@ Exposure: `tests/python/test_sediment_fit.py` (the G-9 agent's), `docs/CONFIGURA
 **Applied 2026-11-26: `a2e7fbe`, D-210;** the tool also applies the row's grain-size prior by default with sigma2 up to 0.005 (`e841add`, `1269be6`; D-211). D-230: the library `sediment_fit.fit(..., sediment=NAME)` applies the same row and prior (opt-in; without the argument a call is unchanged), and the tool calls it (one implementation).
 
 **A11. TR 0702 matrix wording** (set S7, after S2; `tools/sst_validation.py` writes `docs/figures/sst_validation.md`).
-**Not applied (2026-11-26):** row "Sec. 6.4.2" of `docs/figures/sst_validation.md` still says "Chapman-Harris at the MEAN grazing angle", false since A3; it waits for a regeneration of that file.
+**Applied 2026-11-29:** `tools/sst_validation.py` (`Sec. 6.4.2`, `Sec. 6.4.3, Table 6`, `Sec. 12.6`, `Sec. 12.2-12.5`) and `configs/scenarios/sst_pursuit.yaml` updated and `docs/figures/sst_validation.{md,json}`, `sst_pursuit.png` and `sst_asiaex.png` regenerated.
 - Row "Sec. 6.4.2": after A3, "the geometric mean of the two strengths, as TR 0702 states"; before A3 it should
   read "Chapman-Harris at the MEAN grazing angle; TR 0702's geometric mean is 0 to 5.9 dB lower for the angle pairs
   of `docs/references/CONFORMANCE.md` A3" (it now says "not checked numerically").

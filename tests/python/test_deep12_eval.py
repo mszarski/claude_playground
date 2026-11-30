@@ -97,9 +97,9 @@ def test_the_committed_measurement_states_both_designs_verdicts():
     every ping; the resolved hulls fall 2 to 7 dB under their own prediction with the filters that take no Doppler loss."""
     S = json.loads((ROOT / "docs" / "tasks" / "doppler_deep12_eval.json").read_text())
     A = S["acceptance"]
-    # D-256: the baseline is the 2 s hyperbolic sweep, measured as the candidate ss3_hfm2 (the same transmission): accepted, every
-    # target 6 of 6; the former 1 s linear baseline (ss3_lfm1, `former_baseline`) fails the closing and oblique hulls and the ship
-    assert A["baseline"]["accepted"] and A["baseline"]["case"] == "ss3_hfm2" and "measured_as" in A["baseline"]
+    # D-256 / D-262: the baseline is the 2 s hyperbolic sweep (ss3_baseline, measured from its own config in job 6b0a8a7854072e8b716cb7a8):
+    # accepted, every target 6 of 6; the former 1 s linear baseline (ss3_lfm1, `former_baseline`) fails the closing and oblique hulls and the ship
+    assert A["baseline"]["accepted"] and A["baseline"]["case"] == "ss3_baseline" and "measured_as" not in A["baseline"]
     assert all(v["detected"] == 6 for v in A["baseline"]["targets"].values())
     assert not A["former_baseline"]["accepted"] and not A["alternate"]["accepted"]
     assert [lb for lb, v in A["former_baseline"]["targets"].items() if v["verdict"] == "FAIL"] == ["closing", "oblique", "ship"]

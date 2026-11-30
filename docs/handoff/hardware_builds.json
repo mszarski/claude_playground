@@ -716,11 +716,11 @@
    "noise_spectrum_db": 51.5,
    "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 15.8 dB of one row's SNR (17.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
-    "1000": {
-     "row_snr_ship_db": 68.0,
-     "margin_ship_db": 52.2,
+    "1700": {
+     "row_snr_ship_db": 58.3,
+     "margin_ship_db": 42.5,
      "pd_ship": 1.0,
-     "margin_small_db": 32.2,
+     "margin_small_db": 22.5,
      "pd_small": 1.0
     },
     "12000": {
@@ -914,11 +914,11 @@
    "noise_spectrum_db": 51.5,
    "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 13.2 dB of one row's SNR with 2 rows added (14.8 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
-    "1000": {
-     "row_snr_ship_db": 68.0,
-     "margin_ship_db": 54.7,
+    "1700": {
+     "row_snr_ship_db": 58.3,
+     "margin_ship_db": 45.1,
      "pd_ship": 1.0,
-     "margin_small_db": 34.7,
+     "margin_small_db": 25.1,
      "pd_small": 1.0
     },
     "12000": {
@@ -1122,11 +1122,11 @@
    "noise_spectrum_db": 51.5,
    "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 11.8 dB of one row's SNR with 3 rows added (13.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
-    "1000": {
-     "row_snr_ship_db": 68.0,
-     "margin_ship_db": 56.2,
+    "1700": {
+     "row_snr_ship_db": 58.3,
+     "margin_ship_db": 46.5,
      "pd_ship": 1.0,
-     "margin_small_db": 36.2,
+     "margin_small_db": 26.5,
      "pd_small": 1.0
     },
     "12000": {
@@ -1330,11 +1330,11 @@
    "noise_spectrum_db": 51.5,
    "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 11.7 dB of one row's SNR with 3 rows added (13.3 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
-    "1000": {
-     "row_snr_ship_db": 74.0,
-     "margin_ship_db": 62.2,
+    "4000": {
+     "row_snr_ship_db": 47.9,
+     "margin_ship_db": 36.2,
      "pd_ship": 1.0,
-     "margin_small_db": 42.2,
+     "margin_small_db": 16.2,
      "pd_small": 1.0
     },
     "12000": {

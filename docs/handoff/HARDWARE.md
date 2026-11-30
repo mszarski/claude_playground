@@ -342,8 +342,8 @@ self-test awaits a GPU/high-memory rerun) and the one- and two-row "free" range 
 3 m limit (D-264: the offset depends on the echo's SNR, not on the pulse length; with the opt-in
 `cfar.range_edge_correction: pulse` both pass, within 0.06 m; by default they fail); the three-row "free" range
 check compares with the truth displaced by the predicted bias. The trials' near target moved from 1000 m to
-1700 m, outside the 1.5 km blind range. `hardware_builds.json` still evaluates the face builds `at_range` 1000 m,
-inside it.
+1700 m, outside the 1.5 km blind range (4000 m outside the 3.0 km blind range of `popoto_face_3x32_ss5`), and
+`hardware_builds.json` evaluates `at_range` at that near trial range whenever 1000 m lies inside `blind_range_m`.
 
 Common to all six (section 3 has the status of each): Popoto PMM6081 boards of 8 inputs at 102.4 kHz and
 24 bits, 43 dB gain, 2.61 V full scale at the ADC; hydrophones at −208 dB re 1 V/µPa; one projector at 197 dB

@@ -1357,11 +1357,12 @@ def matrix(results: dict | None = None) -> list[dict]:
         t + "test_timespread.py::test_coherent_part_is_the_rayleigh_parameter_factor",
         "Structure as stated; the split's formula is in TR 9407 (not available): ours is the Rayleigh-parameter factor")
     row("Sec. 6.4.2", "Bistatic strength; monostatic models made bistatic by the geometric mean of the two backscattering strengths",
-        "`fluid_sediment` at the true angles and bistatic azimuth; Chapman-Harris at the MEAN grazing angle",
-        t + "test_reverb_bistatic.py::test_fluid_sediment_model_is_used_at_the_bistatic_azimuth", "The geometric-mean rule is not what Chapman-Harris "
-        "gets here (difference in reading, not checked numerically)")
+        "`fluid_sediment` at the true angles and bistatic azimuth; monostatic surface and bottom laws at the geometric mean of the two backscattering strengths, as TR 0702 states (`bistatic_rule: mean_angle` for the mean grazing angle before A3)",
+        t + "test_reverb_bistatic.py::test_fluid_sediment_model_is_used_at_the_bistatic_azimuth; "
+        + t + "test_surface_models.py::test_bistatic_rule_is_the_geometric_mean_of_the_backscattering_strengths, ::test_scenario_key_bistatic_rule",
+        "Equal for equal angles; before A3 ours took Chapman-Harris at the MEAN grazing angle, and TR 0702's geometric mean is 0 to 5.9 dB lower for the angle pairs of `docs/references/CONFORMANCE.md` A3")
     row("Sec. 6.4.3, Table 6", "APLSurface, GilbertSurface, McDanielSurface, APLBottom, JacksonBottom", "open-literature substitutes (PHYSICS_NOTES Sec. 13)",
-        "cannot be checked", "Needs TR 9407 and the McDaniel / Gilbert / Jackson papers; TR 0702 gives no formulas")
+        "cannot be checked", "Needs TR 9407 and the Gilbert / Jackson papers; McDaniel 1986 was read and is not `McDanielSurface` (TR 0702 cites ARL-PSU TM 90-88, not available); TR 0702 gives no formulas")
     row("Sec. 6.4.3", "Named bottom types (e.g. MediumSand)", "`configs/sediments.yaml` `medium_sand` (arXiv:1809.08459 Table 1)",
         mine + "test_sediment_reverberation_follows_the_scattering_strength_integral",
         m(C, lambda c: f"through run_scenario, level vs integral of the model's strength: mean {c['sediment_reverberation']['scattering_function_vs_integral_db']['mean']:+.2f} dB, "
@@ -1460,7 +1461,7 @@ def matrix(results: dict | None = None) -> list[dict]:
         m(A, lambda a: "std of level across 20 pings: " + ", ".join(f"{k} {v:.2f} dB" for k, v in a["time_spread"]["ping_to_ping_std_db"].items())
                        + "; 0.3-0.7 ms after the pulse: " + ", ".join(f"{k} {v:.0f} dB" for k, v in a["time_spread"]["db_after_pulse_re_peak"].items() if k != "direct")))
     row("Sec. 12.6", "Wind 3 m/s fits the tail, 4 m/s the variability (McDanielSurface)", "Pierson-Moskowitz height, long-wave slope of Dahl 1996 eq. (A7) (Cox-Munk total until CONFORMANCE.md A4)", "cannot be checked",
-        "Needs the McDaniel laws and the data of Dahl (2002); only figures in TR 0702")
+        "Needs the McDaniel laws and the data of Dahl (2002); Dahl 2004 prints 7 m/s for the 2001 sets 6-8; TR 0702's Set 22 is not said to be one of them (asiaex_dahl_2004.yaml, A7); only figures in TR 0702")
     row("Sec. 12.6", "Multiple-bounce peaks: intensity too high immediately after the pulse and too low later",
         "`multi_bounce: sum` against `convolve` (default)", mine + "test_asiaex_two_bounce_tail_sum_against_convolve",
         m(A, lambda a: f"ASIAEX parameters (bottom {a['two_bounces']['coherent_fraction_bottom']:.2f} coherent): `sum` is {a['two_bounces']['sum_over_convolve_early_db']:+.1f} dB "
@@ -1470,7 +1471,7 @@ def matrix(results: dict | None = None) -> list[dict]:
                        f"first half of the pulse, {a['two_rough_bounces']['sum_over_convolve_2_to_5_ms_after_pulse_db']:+.1f} dB 2-5 ms after it - "
                        f"the defect as TR 0702 describes it"))
     row("Sec. 12.2-12.5, Figs. 3-4 panels 3-5", "Scattering function at 1.5 and 0.1 ms updates; forward-scatter reverberation; total",
-        "-", "cannot be checked", "No near-specular surface scattering model here (TR 0702's is McDaniel's); the removal exists (`exclude_specular`, Sec. 12.4 row) "
+        "-", "cannot be checked", "No near-specular surface scattering model here (TR 0702's is McDaniel's; McDaniel 1986 was read and is not `McDanielSurface` (TR 0702 cites ARL-PSU TM 90-88, not available)); the removal exists (`exclude_specular`, Sec. 12.4 row) "
         "but `sst_asiaex` has no reverberation item; only figures, no numbers")
     row("Sec. 12.2, Fig. 3 panel 1", "Measured ASIAEX data", "-", "cannot be checked", "Data of Dahl (2002) not used; no numbers in TR 0702")
     return rows
