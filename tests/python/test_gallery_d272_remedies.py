@@ -1,22 +1,24 @@
-"""Opt-in gallery remedies for D-272's shallow-waveguide track shifts (issue sonar-l6oz):
+"""Gallery remedies for D-272's shallow-waveguide track shifts (issues sonar-l6oz, sonar-ittr):
 
-1. `LEADING_BEARING = "edge"` (`--leading-bearing edge`): pairs `first_range` with the leading 4 m range slice's
+1. `LEADING_BEARING = "edge"` (`--leading-bearing edge`, opt-in): pairs `first_range` with the leading 4 m range slice's
    half-power-pedestal (or parabolic) bearing instead of the whole extended-hull + multipath cluster's mean bearing,
    eliminating the 9-15 m inward projection and ~0.4 m/s speed foreshortening on angled hulls (`popoto_env_gravel_30m`).
-2. `sweep_range_doppler_factor` (`--range-doppler ownship|full` with `sonar_cfg`): applies `doppler.hfm_range_factor`
-   (`f_stop T / B = 6.0 s` for the 2 s 4-6 kHz HFM baseline) when the scenario's resolved sonar config states
-   `type: sampled, source: hfm`, shifts scored track states under `"full"` without mutating tracker state, and still
-   refuses unmodelled `Arbitrary` pulses (bare record, phase codes, pulse trains; D-256).
-3. `FLANK_MULTIPATH = True` (`--flank-multipath`): merges split multipath clusters within the tracker's 20 m range gate
-   and half-HPBW `sin(bearing)` (D-95), applies soft-pedestal bearings, passes `multipath` echo grouping to
-   `classify_and_score`, scores `run_flank` targets through `score_tracks` / `object_track` (D-155), and keeps the
-   reverberation-limited `small_vehicle` untracked.
+2. `sweep_range_doppler_factor` (`RANGE_DOPPLER = "full"` by default since sonar-ittr; `--range-doppler off|ownship|full`
+   with `sonar_cfg`): applies `doppler.hfm_range_factor` (`f_stop T / B = 6.0 s` for the 2 s 4-6 kHz HFM baseline) when
+   the scenario's resolved sonar config states `type: sampled, source: hfm`, shifts scored track states under `"full"`
+   without mutating tracker state, and still refuses unmodelled `Arbitrary` pulses (bare record, phase codes, pulse
+   trains; D-256).
+3. `FLANK_MULTIPATH = True` (default since sonar-ittr; `--flank-multipath` / `--no-flank-multipath`): merges split
+   multipath clusters within the tracker's 20 m range gate and half-HPBW `sin(bearing)` (D-95), applies soft-pedestal
+   bearings, passes `multipath` echo grouping to `classify_and_score`, scores `run_flank` targets through
+   `score_tracks` / `object_track` (D-155), and keeps the reverberation-limited `small_vehicle` untracked.
 
-All defaults (`RANGE_ESTIMATE = "first"`, `LEADING_BEARING = "cluster"`, `RANGE_DOPPLER = "off"`,
-`FLANK_MULTIPATH = False`, `POPOTO_BEARING = "centroid"`) stay unchanged.
+Defaults: `RANGE_ESTIMATE = "first"`, `LEADING_BEARING = "cluster"`, `RANGE_DOPPLER = "full"`,
+`FLANK_MULTIPATH = True`, `POPOTO_BEARING = "centroid"`.
 """
 
 import importlib.util
+import json
 import pathlib
 import subprocess
 import sys
@@ -49,17 +51,65 @@ def _hann_beam_power(bearings: np.ndarray, b0: float, hpbw_deg: float = 5.2) -> 
     return np.exp(-0.5 * ((bearings - b0) / sigma) ** 2)
 
 
-def test_defaults_are_unchanged_and_help_lists_opt_in_flags(gallery):
+def test_defaults_and_cli_flags_toggle_default_and_legacy_modes(gallery, monkeypatch, tmp_path):
     assert gallery.RANGE_ESTIMATE == "first"
     assert gallery.LEADING_BEARING == "cluster"
-    assert gallery.RANGE_DOPPLER == "off"
-    assert gallery.FLANK_MULTIPATH is False
+    assert gallery.RANGE_DOPPLER == "full"
+    assert gallery.FLANK_MULTIPATH is True
     assert gallery.POPOTO_BEARING == "centroid"
 
     out = subprocess.run([sys.executable, str(ROOT / "tools" / "gallery.py"), "--help"],
                          cwd=ROOT, capture_output=True, text=True, check=True, timeout=60)
-    for flag in ("--leading-bearing", "--range-doppler", "--flank-multipath"):
+    for flag in ("--leading-bearing", "--range-doppler", "--flank-multipath", "--no-flank-multipath"):
         assert flag in out.stdout
+
+    def make_stub(tag):
+        def _stub(name, cfg, backend, quick):
+            fig, _ = gallery.plt.subplots(figsize=(2.0, 2.0))
+            return fig, {"runner": tag, "seen": [gallery.FLANK_MULTIPATH, gallery.RANGE_DOPPLER,
+                                                 gallery.LEADING_BEARING, gallery.RANGE_ESTIMATE]}, None
+        return _stub
+
+    s_flank, s_popoto, s_fls_tr, s_fls = (make_stub(k) for k in ("flank", "popoto_far", "fls_transit", "fls"))
+    monkeypatch.setattr(gallery, "run_flank", s_flank)
+    monkeypatch.setattr(gallery, "run_popoto_far", s_popoto)
+    monkeypatch.setattr(gallery, "run_fls_transit", s_fls_tr)
+    monkeypatch.setattr(gallery, "run_fls", s_fls)
+    monkeypatch.setattr(gallery, "RUNNERS", {"flank_patrol": s_flank, "popoto_far_mover": s_popoto,
+                                             "fls_120k_transit": s_fls_tr, "pool_fls_l12_5d": s_fls})
+    monkeypatch.setattr(gallery, "NEEDS_BELLHOP", set())
+
+    # Default CLI invocation: FLANK_MULTIPATH=True, RANGE_DOPPLER="full", LEADING_BEARING="cluster"
+    d_def = tmp_path / "def"
+    gallery.main(["--backend", "host", "--no-animation", "--out", str(d_def)])
+    g_def = json.loads((d_def / "gallery.json").read_text())
+    assert g_def["flank_patrol"]["seen"] == [True, "full", "cluster", "first"]
+    assert g_def["flank_patrol"]["flank_multipath"] is True
+    assert g_def["flank_patrol"]["range_doppler"] == "full"
+    assert "leading_bearing" not in g_def["flank_patrol"]
+    assert g_def["popoto_far_mover"]["range_doppler"] == "full" and "flank_multipath" not in g_def["popoto_far_mover"]
+    assert g_def["fls_120k_transit"]["range_doppler"] == "full" and "flank_multipath" not in g_def["fls_120k_transit"]
+    assert "range_doppler" not in g_def["pool_fls_l12_5d"] and "flank_multipath" not in g_def["pool_fls_l12_5d"]
+
+    # Legacy CLI invocation: --no-flank-multipath --range-doppler off restores pre-sonar-ittr settings and metadata
+    d_leg = tmp_path / "leg"
+    gallery.main(["--backend", "host", "--no-animation", "--out", str(d_leg),
+                  "--no-flank-multipath", "--range-doppler", "off"])
+    g_leg = json.loads((d_leg / "gallery.json").read_text())
+    assert g_leg["flank_patrol"]["seen"] == [False, "off", "cluster", "first"]
+    assert g_leg["flank_patrol"]["flank_multipath"] is False
+    for sc in ("flank_patrol", "popoto_far_mover", "fls_120k_transit", "pool_fls_l12_5d"):
+        assert "range_doppler" not in g_leg[sc]
+
+    # Explicit --flank-multipath after --no-flank-multipath, --range-doppler ownship, and --leading-bearing edge
+    d_opt = tmp_path / "opt"
+    gallery.main(["--backend", "host", "--no-animation", "--out", str(d_opt),
+                  "--no-flank-multipath", "--flank-multipath", "--range-doppler", "ownship", "--leading-bearing", "edge"])
+    g_opt = json.loads((d_opt / "gallery.json").read_text())
+    assert g_opt["flank_patrol"]["seen"] == [True, "ownship", "edge", "first"]
+    assert g_opt["flank_patrol"]["flank_multipath"] is True
+    assert g_opt["flank_patrol"]["range_doppler"] == "ownship"
+    assert g_opt["flank_patrol"]["leading_bearing"] == "edge"
 
 
 def test_leading_edge_bearing_places_an_angled_extended_hull_on_its_near_end(gallery, monkeypatch):
@@ -170,6 +220,11 @@ def test_hfm_range_doppler_removes_closing_bias_and_refuses_unmodelled_arbitrary
     assert rec_up.transmit.waveform.type == gs.core.WaveformType.Arbitrary
 
     look = (np.sin(b_true), np.cos(b_true))
+    assert gallery.RANGE_DOPPLER == "full"
+    assert gallery.doppler_range(rec_up, 3000.0, look, sonar_cfg=up_cfg) == pytest.approx(3000.0 + 6.0 * v_own[0] * np.sin(b_true))
+    assert gallery.target_doppler(rec_up, (0.0, 0.0), sonar_cfg=up_cfg) == {"factor": pytest.approx(6.0), "origin": [0.0, 0.0]}
+
+    monkeypatch.setattr(gallery, "RANGE_DOPPLER", "off")
     assert gallery.doppler_range(rec_up, 3000.0, look, sonar_cfg=up_cfg) == 3000.0
     assert gallery.target_doppler(rec_up, (0.0, 0.0), sonar_cfg=up_cfg) is None
 
@@ -241,9 +296,10 @@ def test_flank_multipath_merges_split_bounces_removes_grid_bias_and_groups_echoe
       with a noise bump on +25.0..+25.5 deg (~15 m cross-range shift), plus a sub-critical bounce at +16 m (3614 m)
       separated by unflagged 3602..3610 m;
     - a weak 8 dB small_vehicle at (900, 2000) below the 12 dB SNR cut.
-    FLANK_MULTIPATH = True merges 3598 m and 3614 m into 1 static wreck track at first_range = 3598 m, recovers true
-    bearing (< 1.5 m error), classifies the 3698 m track as multipath, scores the static object_track, and keeps
-    small_vehicle untracked."""
+    FLANK_MULTIPATH = True (the default since sonar-ittr) merges 3598 m and 3614 m into 1 static wreck track at
+    first_range = 3598 m, recovers true bearing (< 1.5 m error), classifies the 3698 m track as multipath, scores the
+    static object_track, and keeps small_vehicle untracked; FLANK_MULTIPATH = False (--no-flank-multipath) reproduces
+    the unmerged 4-track pathology."""
     cfg = load_scenario_config("flank_patrol")
     sonar = SonarModel.load("flank_32", {"receive": {"window": {"range": [1800.0, 4200.0]}}})
     rec_template = sonar.make_record(gs.core.Pose(), environment={"sound_speed": 1496.8})
@@ -286,22 +342,23 @@ def test_flank_multipath_merges_split_bounces_removes_grid_bias_and_groups_echoe
     monkeypatch.setattr(gallery, "run_scenario", lambda *a, **k: make_fake_result())
     monkeypatch.setattr(gallery.flank, "farfield_beamform", fake_beamform)
 
+    assert gallery.FLANK_MULTIPATH is True
     fake_beamform.call = 0
-    fig0, m_off, _ = gallery.run_flank("flank_patrol", cfg, HOST, True)
-    gallery.plt.close(fig0)
-
-    fake_beamform.call = 0
-    monkeypatch.setattr(gallery, "FLANK_MULTIPATH", True)
     fig1, m_on, _ = gallery.run_flank("flank_patrol", cfg, HOST, True)
     gallery.plt.close(fig1)
 
-    # Default off: unmerged 3598 m, 3614 m and 3698 m make 3 static wreck tracks (4 total), 0 multipath, > 8 m wreck error
+    fake_beamform.call = 0
+    monkeypatch.setattr(gallery, "FLANK_MULTIPATH", False)
+    fig0, m_off, _ = gallery.run_flank("flank_patrol", cfg, HOST, True)
+    gallery.plt.close(fig0)
+
+    # FLANK_MULTIPATH False (--no-flank-multipath): unmerged 3598 m, 3614 m and 3698 m make 3 static wreck tracks (4 total), 0 multipath, > 8 m wreck error
     assert m_off["confirmed_tracks"] == 4
     assert m_off["classification"]["counts"]["static"] == 3 and m_off["classification"]["counts"]["multipath"] == 0
     assert m_off["targets"]["wreck"]["position_error_m"] > 8.0
     assert not m_off["targets"]["small_vehicle"]["tracked"]
 
-    # FLANK_MULTIPATH on: 3598 m + 3614 m merge into 1 static track, 3698 m is classed multipath, wreck error < 2 m
+    # Default FLANK_MULTIPATH True: 3598 m + 3614 m merge into 1 static track, 3698 m is classed multipath, wreck error < 2 m
     assert m_on["confirmed_tracks"] == 3
     assert m_on["classification"]["counts"] == {"mover": 1, "static": 1, "line": 0, "multipath": 1, "uncertain": 0}
     assert m_on["classification"]["targets"]["wreck"]["kind"] == "static"
@@ -322,16 +379,28 @@ def test_quick_flank_patrol_is_bit_identical_by_default_and_clean_with_remedies(
     fig1, m_def, _ = gallery.run_flank("flank_patrol", cfg, HOST, True)
     gallery.plt.close(fig1)
     assert "leading_bearing" not in m_def and "flank_multipath" not in m_def and "range_doppler" not in m_def
+    assert m_def["targets"]["submarine"]["tracked"] and m_def["classification"]["targets"]["submarine"]["kind"] == "mover"
+    assert m_def["targets"]["wreck"]["tracked"] and m_def["classification"]["targets"]["wreck"]["kind"] == "static"
+    assert not m_def["targets"]["small_vehicle"]["tracked"]
 
     # Explicit default globals give bit-identical metrics
     monkeypatch.setattr(gallery, "LEADING_BEARING", "cluster")
-    monkeypatch.setattr(gallery, "RANGE_DOPPLER", "off")
-    monkeypatch.setattr(gallery, "FLANK_MULTIPATH", False)
+    monkeypatch.setattr(gallery, "RANGE_DOPPLER", "full")
+    monkeypatch.setattr(gallery, "FLANK_MULTIPATH", True)
     fig2, m_def2, _ = gallery.run_flank("flank_patrol", cfg, HOST, True)
     gallery.plt.close(fig2)
     assert m_def2 == m_def
 
-    # Opt-in remedies run end to end on quick Bellhop flank_patrol without tracking small_vehicle
+    # Legacy globals (--no-flank-multipath --range-doppler off) and opt-in LEADING_BEARING = "edge" run cleanly
+    monkeypatch.setattr(gallery, "FLANK_MULTIPATH", False)
+    monkeypatch.setattr(gallery, "RANGE_DOPPLER", "off")
+    fig_leg, m_leg, _ = gallery.run_flank("flank_patrol", cfg, HOST, True)
+    gallery.plt.close(fig_leg)
+    assert m_leg != m_def
+    assert m_leg["targets"]["submarine"]["tracked"] and m_leg["classification"]["targets"]["submarine"]["kind"] == "mover"
+    assert m_leg["targets"]["wreck"]["tracked"] and m_leg["classification"]["targets"]["wreck"]["kind"] == "static"
+    assert not m_leg["targets"]["small_vehicle"]["tracked"]
+
     monkeypatch.setattr(gallery, "FLANK_MULTIPATH", True)
     monkeypatch.setattr(gallery, "LEADING_BEARING", "edge")
     monkeypatch.setattr(gallery, "RANGE_DOPPLER", "full")

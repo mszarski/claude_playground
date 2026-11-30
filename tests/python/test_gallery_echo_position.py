@@ -103,9 +103,10 @@ def test_the_leading_edge_of_a_merged_multipath_echo_is_its_direct_arrival(galle
 
 
 def test_doppler_range_takes_out_the_ownships_lfm_coupling_only_when_asked(gallery, monkeypatch):
-    """sonar-fyj, the gallery's opt-in RANGE_DOPPLER: off (the default) leaves a range as it is; ownship and full add
+    """sonar-fyj / sonar-ittr, the gallery's RANGE_DOPPLER: full (the default since sonar-ittr) and ownship add
     f0 T / B times the ownship's closing speed along the look direction (popoto_long_range's 4-6 kHz, 1 s up-chirp: 2.5 s;
-    1.5 m/s along x seen 30 degrees off +y: 0.75 m/s, 1.875 m); target_doppler is given only with full."""
+    1.5 m/s along x seen 30 degrees off +y: 0.75 m/s, 1.875 m), with target_doppler given only under full; off
+    (--range-doppler off) leaves a range as it is and gives None for target_doppler."""
     from types import SimpleNamespace
     from gpusonar import core
     w = core.Waveform()
@@ -113,12 +114,14 @@ def test_doppler_range_takes_out_the_ownships_lfm_coupling_only_when_asked(galle
     pose = SimpleNamespace(velocity=(1.5, 0.0, 0.0))
     rec = SimpleNamespace(transmit=SimpleNamespace(waveform=w), geometry=SimpleNamespace(tx_pose=pose, rx_pose=pose))
     look = (np.sin(np.radians(30.0)), np.cos(np.radians(30.0)))
-    assert gallery.RANGE_DOPPLER == "off"
-    assert gallery.doppler_range(rec, 3000.0, look) == 3000.0 and gallery.target_doppler(rec, (0.0, 0.0)) is None
-    for mode in ("ownship", "full"):
-        monkeypatch.setattr(gallery, "RANGE_DOPPLER", mode)
-        assert gallery.doppler_range(rec, 3000.0, look) == pytest.approx(3001.875)
+    assert gallery.RANGE_DOPPLER == "full"
+    assert gallery.doppler_range(rec, 3000.0, look) == pytest.approx(3001.875)
     assert gallery.target_doppler(rec, (1.0, 2.0)) == {"factor": pytest.approx(2.5), "origin": [1.0, 2.0]}
+    monkeypatch.setattr(gallery, "RANGE_DOPPLER", "ownship")
+    assert gallery.doppler_range(rec, 3000.0, look) == pytest.approx(3001.875)
+    assert gallery.target_doppler(rec, (1.0, 2.0)) is None
+    monkeypatch.setattr(gallery, "RANGE_DOPPLER", "off")
+    assert gallery.doppler_range(rec, 3000.0, look) == 3000.0 and gallery.target_doppler(rec, (0.0, 0.0)) is None
     monkeypatch.setattr(gallery, "RANGE_DOPPLER", "on")
     with pytest.raises(ValueError, match="RANGE_DOPPLER"):
         gallery.doppler_range(rec, 3000.0, look)
