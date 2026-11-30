@@ -1382,3 +1382,43 @@ TEST(CoverageReverb, BeamIntegralOfALineIsTwiceLambdaOverItsLength) {
   EXPECT_NEAR(psi, 2.0 * kPi * (32.0 + cross) / (32.0 * 32.0), 1e-6);
   EXPECT_NEAR(coverage_beam_integral({0.0}, {0.0}, f, c, 0.0), 2.0 * kPi, 1e-9);
 }
+
+TEST(Options, Q72ProfileAnchorAndSigmaProfileOptionsRoundTripAndValidate) {
+  ChainOptions c;
+  PassiveOptions p;
+  std::istringstream in(
+      "elevation=1\nelevation_ssp_depth=0,50,200\nelevation_ssp_speed=1500,1498,1492\n"
+      "elevation_profile=1\nelevation_profile_supplied_sigma_profile=2.0,2.5,0.4\n"
+      "elevation_profile_supplied_anchor_local=1\nelevation_profile_supplied_anchor_decay_m=75\n"
+      "elevation_profile_supplied_sample_sigma=0.1\nelevation_profile_cast_anchor_local=1\n"
+      "elevation_profile_cast_anchor_decay_m=50\n");
+  read_options(c, p, in);
+  EXPECT_EQ(c.elevation.profile.supplied_sigma_profile, (std::vector<double>{2.0, 2.5, 0.4}));
+  EXPECT_TRUE(c.elevation.profile.supplied_anchor_local);
+  EXPECT_DOUBLE_EQ(c.elevation.profile.supplied_anchor_decay_m, 75.0);
+  EXPECT_DOUBLE_EQ(c.elevation.profile.supplied_sample_sigma, 0.1);
+  EXPECT_TRUE(c.elevation.profile.cast_anchor_local);
+  EXPECT_DOUBLE_EQ(c.elevation.profile.cast_anchor_decay_m, 50.0);
+  EXPECT_NO_THROW(LiveChain{c});
+  const std::string j = options_json(c);
+  EXPECT_NE(j.find("\"elevation_profile_supplied_sigma_profile\": [2, 2.5, 0.4"), std::string::npos) << j;
+  EXPECT_NE(j.find("\"elevation_profile_supplied_anchor_local\": true"), std::string::npos) << j;
+  EXPECT_NE(j.find("\"elevation_profile_supplied_anchor_decay_m\": 75"), std::string::npos) << j;
+  EXPECT_NE(j.find("\"elevation_profile_supplied_sample_sigma\": 0.1"), std::string::npos) << j;
+  EXPECT_NE(j.find("\"elevation_profile_cast_anchor_local\": true"), std::string::npos) << j;
+  EXPECT_NE(j.find("\"elevation_profile_cast_anchor_decay_m\": 50"), std::string::npos) << j;
+
+  // Length mismatch between supplied_sigma_profile and ssp_depth is refused at LiveChain construction.
+  ChainOptions bad = c;
+  bad.elevation.profile.supplied_sigma_profile = {2.0, 2.5};
+  EXPECT_THROW(LiveChain{bad}, std::invalid_argument);
+  for (const char* line : {"elevation_profile_supplied_sigma_profile=2.0,0.0\n",
+                           "elevation_profile_supplied_sigma_profile=2.0,-1.0\n",
+                           "elevation_profile_supplied_anchor_decay_m=-5\n",
+                           "elevation_profile_supplied_sample_sigma=-0.1\n",
+                           "elevation_profile_cast_anchor_decay_m=-1\n"}) {
+    ChainOptions q;
+    std::istringstream tin(line);
+    EXPECT_THROW(read_options(q, p, tin), std::invalid_argument) << line;
+  }
+}

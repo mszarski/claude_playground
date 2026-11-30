@@ -50,7 +50,10 @@
 //   elevation_profile_bin_m elevation_profile_sample_sigma elevation_profile_age_sigma_per_hour
 //   elevation_profile_distance_sigma_per_km elevation_profile_max_age_s elevation_profile_max_distance_m
 //   elevation_profile_min_span_m elevation_profile_extrapolation_sigma_per_s elevation_profile_file
-//   elevation_profile_cast elevation_profile_supplied_sigma elevation_profile_family (isothermal | mixed_layer)
+//   elevation_profile_cast elevation_profile_cast_anchor_local (0 | 1) elevation_profile_cast_anchor_decay_m
+//   elevation_profile_supplied_sigma elevation_profile_supplied_sigma_profile (comma-separated > 0)
+//   elevation_profile_supplied_anchor_local (0 | 1) elevation_profile_supplied_anchor_decay_m
+//   elevation_profile_supplied_sample_sigma elevation_profile_family (isothermal | mixed_layer)
 //   elevation_profile_family_gradient elevation_profile_layer_depth elevation_profile_thermocline_gradient
 //   elevation_profile_thermocline_thickness elevation_profile_family_sigma
 //   the program itself (docs/DEPLOYMENT.md, "Keys a new sonar must review"): bind (address the sockets listen on)

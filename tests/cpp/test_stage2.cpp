@@ -9,6 +9,7 @@
 #include <cmath>
 #include <complex>
 #include <cstdio>
+#include <fstream>
 #include <limits>
 #include <string>
 #include <utility>
@@ -599,4 +600,113 @@ TEST(Ladder, RungsInOrderABuiltProfileAndTheSigmasLimit) {
   family.ladder = {"family"};
   family.family = "mixed_layer";
   EXPECT_THROW(SoundSpeedLadder(family).evaluate(0, 0.0, 0.0, 50.0, 1490.0, true, 200.0, none, none, 0.0, 0.05), std::invalid_argument);
+}
+
+TEST(Ladder, SuppliedSigmaProfileAnchorLocalCastAnchorAndEnsemble) {
+  const std::vector<double> ref_d{0.0, 30.0, 70.0, 250.0, 1000.0};
+  const std::vector<double> ref_c{1500.0, 1500.5, 1494.5, 1488.0, 1500.75};
+  const std::vector<double> ref_s{2.0, 2.5, 2.5, 0.4, 0.4};
+  auto interp_vec = [](const std::vector<double>& x, const std::vector<double>& y, double at) {
+    if (at <= x.front()) return y.front();
+    if (at >= x.back()) return y.back();
+    const auto hi = static_cast<std::size_t>(std::upper_bound(x.begin(), x.end(), at) - x.begin());
+    const double w = (at - x[hi - 1]) / (x[hi] - x[hi - 1]);
+    return y[hi - 1] + w * (y[hi] - y[hi - 1]);
+  };
+  // Unanchored depth-dependent sigma_profile: exact knot values and length/positivity checks.
+  ProfileOptions sup;
+  sup.enabled = true;
+  sup.supplied_sigma_profile = ref_s;
+  const LadderProfile unanchored = SoundSpeedLadder(sup).evaluate(0, 0.0, 0.0, 50.0, 1500.5, true, 1000.0, ref_d, ref_c, 0.0, 0.05);
+  ASSERT_EQ(unanchored.rung, "supplied");
+  EXPECT_EQ(unanchored.depth, ref_d);
+  EXPECT_EQ(unanchored.speed, ref_c);
+  EXPECT_EQ(unanchored.sigma, ref_s);
+  EXPECT_TRUE(std::isnan(unanchored.span_lo));
+  ProfileOptions bad_len = sup;
+  bad_len.supplied_sigma_profile = {2.0, 2.5};
+  EXPECT_THROW(SoundSpeedLadder(bad_len).evaluate(0, 0.0, 0.0, 50.0, 1500.5, true, 1000.0, ref_d, ref_c, 0.0, 0.05), std::invalid_argument);
+  ProfileOptions bad_val = sup;
+  bad_val.supplied_sigma_profile = {2.0, 0.0, 2.5, 0.4, 0.4};
+  EXPECT_THROW(SoundSpeedLadder{bad_val}, std::invalid_argument);
+
+  // Gaussian-anchored supplied profile (L_z = 75 m, sigma_s = 0.1 m/s): exact at own depth, zero kink, decays to deep ref.
+  ProfileOptions anc = sup;
+  anc.supplied_anchor_local = true;
+  anc.supplied_anchor_decay_m = 75.0;
+  anc.supplied_sample_sigma = 0.1;
+  const double own = 50.0, c_ref_own = interp_vec(ref_d, ref_c, own), c_meas = c_ref_own + 3.0;
+  const LadderProfile got = SoundSpeedLadder(anc).evaluate(0, 0.0, 0.0, own, c_meas, true, 1000.0, ref_d, ref_c, 0.0, 0.05);
+  ASSERT_EQ(got.rung, "supplied");
+  ASSERT_TRUE(std::binary_search(got.depth.begin(), got.depth.end(), own));
+  EXPECT_DOUBLE_EQ(interp_vec(got.depth, got.speed, own), c_meas);
+  EXPECT_NEAR(interp_vec(got.depth, got.sigma, own), 0.1, 1e-12);
+  // Zero artificial derivative kink at own = 50 m (inside linear segment [30, 70] where dc_ref/dz = -0.15 /s).
+  const double slope_left = (interp_vec(got.depth, got.speed, own) - interp_vec(got.depth, got.speed, own - 2.0)) / 2.0;
+  const double slope_right = (interp_vec(got.depth, got.speed, own + 2.0) - interp_vec(got.depth, got.speed, own)) / 2.0;
+  EXPECT_NEAR(slope_left, -0.15, 0.005);
+  EXPECT_NEAR(slope_right, -0.15, 0.005);
+  EXPECT_NEAR(slope_right - slope_left, 0.0, 0.006);
+  // Deep water (z = 600 m, > 7 L_z below own): speed and sigma revert to the deep ocean reference.
+  EXPECT_NEAR(interp_vec(got.depth, got.speed, 600.0), interp_vec(ref_d, ref_c, 600.0), 1e-6);
+  EXPECT_NEAR(interp_vec(got.depth, got.sigma, 600.0), 0.4, 1e-6);
+  // Graceful fallback when local sound speed is unmeasured.
+  const LadderProfile unmeas = SoundSpeedLadder(anc).evaluate(0, 0.0, 0.0, own, c_meas, false, 1000.0, ref_d, ref_c, 0.0, 0.05);
+  EXPECT_EQ(unmeas.depth, ref_d);
+  EXPECT_EQ(unmeas.speed, ref_c);
+  EXPECT_EQ(unmeas.sigma, ref_s);
+
+  // Ensemble on anchored supplied: span [0, 125], outside gradient-anomaly members below 125 m + depth-dependent +-sigma(z) members.
+  anc.ensemble = true;
+  anc.ensemble_gradients = {-0.15, 0.017};
+  anc.ensemble_extents = {40.0};
+  const LadderProfile got_ens = SoundSpeedLadder(anc).evaluate(0, 0.0, 0.0, own, c_meas, true, 1000.0, ref_d, ref_c, 0.0, 0.05);
+  EXPECT_DOUBLE_EQ(got_ens.span_lo, 0.0);
+  EXPECT_DOUBLE_EQ(got_ens.span_hi, 125.0);
+  std::vector<double> knots;
+  std::vector<std::vector<double>> speeds;
+  profile_ensemble(anc, got_ens, own, c_meas, 0.0, 0.05, 1000.0, knots, speeds);
+  ASSERT_EQ(speeds.size(), 5U);   // member 0 + 2 gradient members below 125 m + 2 sigma members
+  // Member 1 has gb = -0.15 /s on [125, 165], parallel to member 0 beyond 165 m.
+  EXPECT_NEAR((interp_vec(knots, speeds[1], 165.0) - interp_vec(knots, speeds[1], 125.0)) / 40.0, -0.15, 1e-9);
+  EXPECT_NEAR((interp_vec(knots, speeds[1], 400.0) - interp_vec(knots, speeds[0], 400.0)),
+              (interp_vec(knots, speeds[1], 165.0) - interp_vec(knots, speeds[0], 165.0)), 1e-9);
+
+  // Cast anchoring on built: eliminates single-bin dc/dz spike when absorb/add sees only own depth.
+  const std::string cast_path = ::testing::TempDir() + "q72_cast_test.txt";
+  {
+    std::ofstream f(cast_path);
+    for (int z = 0; z <= 100; z += 2) f << z << " 1500.0\n";
+  }
+  ProfileOptions plain_cast;
+  plain_cast.enabled = true;
+  plain_cast.sample_sigma = 0.1;
+  plain_cast.cast = cast_path;
+  SoundSpeedLadder spiked(plain_cast);
+  spiked.add(1000, 0.0, 0.0, 50.0, 1503.0);
+  const LadderProfile lp_spiked = spiked.evaluate(1000, 0.0, 0.0, 50.0, 1503.0, true, 100.0, {}, {}, 0.0, 0.05);
+  double max_grad_spiked = 0.0;
+  for (std::size_t i = 0; i + 1 < lp_spiked.depth.size(); ++i) {
+    if (lp_spiked.depth[i + 1] <= 100.0) {
+      max_grad_spiked = std::max(max_grad_spiked, std::abs((lp_spiked.speed[i + 1] - lp_spiked.speed[i]) / (lp_spiked.depth[i + 1] - lp_spiked.depth[i])));
+    }
+  }
+  EXPECT_GT(max_grad_spiked, 1.4);   // without cast_anchor_local: +/-1.5 /s artificial kink around 50 m
+
+  ProfileOptions smooth_cast = plain_cast;
+  smooth_cast.cast_anchor_local = true;
+  smooth_cast.cast_anchor_decay_m = 50.0;
+  SoundSpeedLadder smooth(smooth_cast);
+  smooth.add(1000, 0.0, 0.0, 50.0, 1503.0);
+  const LadderProfile lp_smooth = smooth.evaluate(1000, 0.0, 0.0, 50.0, 1503.0, true, 100.0, {}, {}, 0.0, 0.05);
+  std::remove(cast_path.c_str());
+  EXPECT_DOUBLE_EQ(interp_vec(lp_smooth.depth, lp_smooth.speed, 50.0), 1503.0);
+  double max_grad_near_own = 0.0;
+  for (std::size_t i = 0; i + 1 < lp_smooth.depth.size(); ++i) {
+    if (lp_smooth.depth[i] >= 44.0 && lp_smooth.depth[i + 1] <= 56.0) {
+      max_grad_near_own = std::max(max_grad_near_own,
+                                   std::abs((lp_smooth.speed[i + 1] - lp_smooth.speed[i]) / (lp_smooth.depth[i + 1] - lp_smooth.depth[i])));
+    }
+  }
+  EXPECT_LT(max_grad_near_own, 0.015);   // smooth Gaussian shift: zero derivative at 50 m
 }

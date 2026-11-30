@@ -1222,8 +1222,10 @@ def _every_option_chain(tmp_path):
                    "profile": {"ladder": ["built", "family", "prior"],
                                "built": {"bin_m": 3.0, "sample_sigma_m_s": 0.3, "age_sigma_m_s_per_hour": 0.6, "distance_sigma_m_s_per_km": 0.7,
                                          "max_age_s": 3600.0, "max_distance_m": 5000.0, "min_span_m": 6.0, "extrapolation_sigma_per_s": 0.01,
-                                         "file": str(tmp_path / "profile_bins.txt"), "cast": str(tmp_path / "cast.txt")},
-                               "supplied": {"sigma_m_s": 0.4},
+                                         "file": str(tmp_path / "profile_bins.txt"), "cast": str(tmp_path / "cast.txt"),
+                                         "anchor_cast": True, "anchor_decay_m": 45.0},
+                               "supplied": {"sigma_m_s": 0.4, "sigma_profile_m_s": [2.0, 2.5, 0.4], "anchor_local": True,
+                                            "anchor_decay_m": 75.0, "sample_sigma_m_s": 0.1},
                                "ensemble": {"gradients_per_s": [0.0, 0.017, -0.05], "extent_m": [20.0, 50.0], "sigma_members": False},
                                "family": {"kind": "mixed_layer", "gradient_per_s": 0.016, "layer_depth_m": 30.0, "thermocline_gradient_per_s": -0.2,
                                           "thermocline_thickness_m": 40.0, "sigma_m_s": 0.5}}})
@@ -1280,8 +1282,11 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
         else:
             assert str(text) == got, key
     # The stages a deployment can switch on are on, and most settings are away from the defaults (the test means something).
-    for key in ("decimate", "blanking", "sync", "elevation", "elevation_profile", "elevation_profile_ensemble", "multipath_depth", "coverage"):
+    for key in ("decimate", "blanking", "sync", "elevation", "elevation_profile", "elevation_profile_ensemble", "multipath_depth", "coverage",
+                "elevation_profile_supplied_anchor_local", "elevation_profile_cast_anchor_local"):
         assert via_text[key] is True and defaults[key] is False, key
+    assert via_text["elevation_profile_supplied_sigma_profile"] == pytest.approx([2.0, 2.5, 0.4]) and defaults["elevation_profile_supplied_sigma_profile"] == []
+    assert via_text["elevation_profile_supplied_anchor_decay_m"] == pytest.approx(75.0) and via_text["elevation_profile_cast_anchor_decay_m"] == pytest.approx(45.0)
     assert via_text["elevation_profile_ensemble_gradients"] == pytest.approx([0.0, 0.017, -0.05])
     assert via_text["backend"] == "host" and via_text["look"] == "port" and via_text["window"] == "rect"
     assert via_text["range_doppler"] == "full" and defaults["range_doppler"] == "off"

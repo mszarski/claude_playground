@@ -369,7 +369,18 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("elevation_profile_ensemble_sigma_members")) c.elevation.profile.ensemble_sigma_members = on();
   else if (is("elevation_profile_file")) c.elevation.profile.file = value;
   else if (is("elevation_profile_cast")) c.elevation.profile.cast = value;
-  else if (is("elevation_profile_supplied_sigma")) c.elevation.profile.supplied_sigma = v();
+  else if (is("elevation_profile_cast_anchor_local")) c.elevation.profile.cast_anchor_local = on();
+  else if (is("elevation_profile_cast_anchor_decay_m")) c.elevation.profile.cast_anchor_decay_m = option_nonnegative(key, value);
+  else if (is("elevation_profile_supplied_sigma")) c.elevation.profile.supplied_sigma = option_nonnegative(key, value);
+  else if (is("elevation_profile_supplied_sigma_profile")) {
+    c.elevation.profile.supplied_sigma_profile = option_numbers(key, value);
+    for (double x : c.elevation.profile.supplied_sigma_profile) {
+      if (!(std::isfinite(x) && x > 0.0)) refuse(key, value, "positive finite numbers separated by commas");
+    }
+  }
+  else if (is("elevation_profile_supplied_anchor_local")) c.elevation.profile.supplied_anchor_local = on();
+  else if (is("elevation_profile_supplied_anchor_decay_m")) c.elevation.profile.supplied_anchor_decay_m = option_nonnegative(key, value);
+  else if (is("elevation_profile_supplied_sample_sigma")) c.elevation.profile.supplied_sample_sigma = option_nonnegative(key, value);
   else if (is("elevation_profile_family")) c.elevation.profile.family = value;
   else if (is("elevation_profile_family_gradient")) c.elevation.profile.family_gradient = v();
   else if (is("elevation_profile_layer_depth")) c.elevation.profile.layer_depth = v();
@@ -633,7 +644,12 @@ std::string options_json(const ChainOptions& c) {
       .num("elevation_profile_distance_sigma_per_km", f.distance_sigma_per_km).num("elevation_profile_max_age_s", f.max_age_s)
       .num("elevation_profile_max_distance_m", f.max_distance_m).num("elevation_profile_min_span_m", f.min_span_m)
       .num("elevation_profile_extrapolation_sigma_per_s", f.extrapolation_sigma_per_s).text("elevation_profile_file", f.file)
-      .text("elevation_profile_cast", f.cast).num("elevation_profile_supplied_sigma", f.supplied_sigma).text("elevation_profile_family", f.family)
+      .text("elevation_profile_cast", f.cast).flag("elevation_profile_cast_anchor_local", f.cast_anchor_local)
+      .num("elevation_profile_cast_anchor_decay_m", f.cast_anchor_decay_m).num("elevation_profile_supplied_sigma", f.supplied_sigma)
+      .list("elevation_profile_supplied_sigma_profile", f.supplied_sigma_profile)
+      .flag("elevation_profile_supplied_anchor_local", f.supplied_anchor_local)
+      .num("elevation_profile_supplied_anchor_decay_m", f.supplied_anchor_decay_m)
+      .num("elevation_profile_supplied_sample_sigma", f.supplied_sample_sigma).text("elevation_profile_family", f.family)
       .num("elevation_profile_family_gradient", f.family_gradient).num("elevation_profile_layer_depth", f.layer_depth)
       .num("elevation_profile_thermocline_gradient", f.thermocline_gradient).num("elevation_profile_thermocline_thickness", f.thermocline_thickness)
       .num("elevation_profile_family_sigma", f.family_sigma).flag("elevation_profile_ensemble", f.ensemble)

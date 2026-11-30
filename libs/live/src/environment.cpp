@@ -156,8 +156,80 @@ void family_profile(const ProfileOptions& o, double own, double c_own, double bo
   }
 }
 
+void validate_profile_options(const ProfileOptions& opt, const std::vector<double>& ssp_depth) {
+  if (!(std::isfinite(opt.supplied_sigma) && opt.supplied_sigma >= 0.0)) {
+    throw std::invalid_argument("elevation.profile.supplied.sigma_m_s: must be finite and >= 0");
+  }
+  if (!opt.supplied_sigma_profile.empty()) {
+    for (double v : opt.supplied_sigma_profile) {
+      if (!(std::isfinite(v) && v > 0.0)) {
+        throw std::invalid_argument("elevation.profile.supplied.sigma_profile_m_s: every value must be finite and > 0");
+      }
+    }
+    if (!ssp_depth.empty() && opt.supplied_sigma_profile.size() != ssp_depth.size()) {
+      throw std::invalid_argument("elevation.profile.supplied.sigma_profile_m_s: length (" +
+                                  std::to_string(opt.supplied_sigma_profile.size()) + ") must match elevation.ssp (" +
+                                  std::to_string(ssp_depth.size()) + ")");
+    }
+  }
+  if (!(std::isfinite(opt.supplied_anchor_decay_m) && opt.supplied_anchor_decay_m >= 0.0)) {
+    throw std::invalid_argument("elevation.profile.supplied.anchor_decay_m: must be finite and >= 0");
+  }
+  if (!(std::isfinite(opt.supplied_sample_sigma) && opt.supplied_sample_sigma >= 0.0)) {
+    throw std::invalid_argument("elevation.profile.supplied.sample_sigma_m_s: must be finite and >= 0");
+  }
+  if (!(std::isfinite(opt.cast_anchor_decay_m) && opt.cast_anchor_decay_m >= 0.0)) {
+    throw std::invalid_argument("elevation.profile.built.anchor_decay_m: must be finite and >= 0");
+  }
+}
+
+namespace {
+
+std::vector<double> anchored_knots(const std::vector<double>& ref_depth, double own, double decay_m) {
+  std::vector<double> base = ref_depth;
+  auto insert_unique = [&](double z, bool exact) {
+    if (!(z > base.front() && z < base.back())) return;
+    auto it = std::lower_bound(base.begin(), base.end(), z);
+    if (it != base.end() && std::abs(*it - z) <= 1e-9) {
+      if (exact) *it = z;
+      return;
+    }
+    if (it != base.begin() && std::abs(*(it - 1) - z) <= 1e-9) {
+      if (exact) *(it - 1) = z;
+      return;
+    }
+    base.insert(it, z);
+  };
+  insert_unique(own, true);
+  if (!(decay_m > 0.0)) return base;
+  const double win_lo = own - 2.5 * decay_m;
+  const double win_hi = own + 2.5 * decay_m;
+  for (double mult : {2.5, 3.25, 4.0, 5.5}) {
+    insert_unique(own - mult * decay_m, false);
+    insert_unique(own + mult * decay_m, false);
+  }
+  const double max_step = std::max(2.0, 0.25 * decay_m);
+  std::vector<double> out;
+  out.push_back(base.front());
+  for (std::size_t i = 0; i + 1 < base.size(); ++i) {
+    const double a = base[i], b = base[i + 1];
+    const double mid = 0.5 * (a + b);
+    if (mid >= win_lo - 1e-9 && mid <= win_hi + 1e-9 && b - a > max_step + 1e-9) {
+      const auto n = static_cast<std::size_t>(std::ceil((b - a) / max_step));
+      for (std::size_t k = 1; k < n; ++k) {
+        out.push_back(a + (b - a) * (static_cast<double>(k) / static_cast<double>(n)));
+      }
+    }
+    out.push_back(b);
+  }
+  return out;
+}
+
+}  // namespace
+
 SoundSpeedLadder::SoundSpeedLadder(const ProfileOptions& options) : opt_(options) {
   if (!opt_.enabled) return;
+  validate_profile_options(opt_);
   bool built = false;
   for (const std::string& r : opt_.ladder) {
     if (r != "supplied" && r != "built" && r != "family" && r != "local" && r != "prior") {
@@ -215,35 +287,157 @@ LadderProfile SoundSpeedLadder::evaluate(std::int64_t time_ns, double x, double 
   for (const std::string& rung : opt_.ladder) {
     if (rung == "supplied") {
       if (supplied_depth.empty()) continue;
+      if (supplied_speed.size() != supplied_depth.size()) {
+        throw std::invalid_argument("elevation.ssp: depth and speed must be as long as each other");
+      }
+      validate_profile_options(opt_, supplied_depth);
       out.rung = rung;
-      out.depth = supplied_depth;
-      out.speed = supplied_speed;
-      out.sigma.assign(out.depth.size(), opt_.supplied_sigma > 0.0 ? opt_.supplied_sigma : kNoClaim);
+      const bool has_sig_prof = !opt_.supplied_sigma_profile.empty();
+      const bool honest = has_sig_prof || opt_.supplied_sigma > 0.0;
+      auto s_ref_at = [&](double z) {
+        if (has_sig_prof) return interp(supplied_depth, opt_.supplied_sigma_profile, z);
+        return opt_.supplied_sigma > 0.0 ? opt_.supplied_sigma : kNoClaim;
+      };
+      const bool can_anchor = opt_.supplied_anchor_local && measured && std::isfinite(own) && std::isfinite(sound) && sound > 0.0;
+      if (!can_anchor) {
+        out.depth = supplied_depth;
+        out.speed = supplied_speed;
+        if (has_sig_prof) {
+          out.sigma = opt_.supplied_sigma_profile;
+        } else {
+          out.sigma.assign(out.depth.size(), opt_.supplied_sigma > 0.0 ? opt_.supplied_sigma : kNoClaim);
+        }
+        return out;
+      }
+      const double lz = opt_.supplied_anchor_decay_m;
+      out.depth = anchored_knots(supplied_depth, own, lz);
+      const double dc = sound - interp(supplied_depth, supplied_speed, own);
+      const double sigma_s = opt_.supplied_sample_sigma > 0.0 ? opt_.supplied_sample_sigma : opt_.sample_sigma;
+      const double widen = opt_.extrapolation_sigma_per_s > 0.0 ? opt_.extrapolation_sigma_per_s : std::abs(gradient_sigma);
+      out.speed.reserve(out.depth.size());
+      out.sigma.reserve(out.depth.size());
+      for (double z : out.depth) {
+        const double dz = z - own;
+        const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
+        const double c_z = (z == own && own >= supplied_depth.front() && own <= supplied_depth.back())
+                               ? sound
+                               : interp(supplied_depth, supplied_speed, z) + rho * dc;
+        out.speed.push_back(c_z);
+        const double sr = s_ref_at(z);
+        double sig = sr;
+        if (honest && sigma_s > 0.0) {
+          if (lz > 0.0) {
+            const double r2 = rho * rho;
+            const double sl = std::min(sigma_s, sr);
+            sig = std::sqrt(r2 * sl * sl + (1.0 - r2) * sr * sr);
+          } else if (widen > 0.0) {
+            sig = std::min(sr, std::hypot(sigma_s, widen * std::abs(dz)));
+          }
+        }
+        out.sigma.push_back(sig);
+      }
+      if (lz > 0.0 && !opt_.ensemble_gradients.empty()) {
+        out.span_lo = std::max(out.depth.front(), own - lz);
+        out.span_hi = std::min(out.depth.back(), own + lz);
+      }
       return out;
     }
     if (rung == "built") {
       std::vector<double> d, c, s;
-      for (const Bin& b : bins_) {
-        double age = 0.0, far = 0.0;
-        if (!b.fixed) {
-          age = std::abs(static_cast<double>(time_ns - b.time_ns)) * 1e-9;
-          far = std::hypot(x - b.x, y - b.y);
-          if ((opt_.max_age_s > 0.0 && age > opt_.max_age_s) || (opt_.max_distance_m > 0.0 && far > opt_.max_distance_m)) continue;
+      std::int64_t n_bins = 0;
+      if (opt_.cast_anchor_local && !cast_bins_.empty()) {
+        std::vector<double> cast_d, cast_c, live_d, live_c, live_s;
+        for (const Bin& b : cast_bins_) {
+          if (!cast_d.empty() && !(b.depth > cast_d.back())) continue;
+          cast_d.push_back(b.depth);
+          cast_c.push_back(b.speed);
         }
-        if (!d.empty() && !(b.depth > d.back())) continue;      // bin means are ordered like the bins; guard the profile anyway
-        d.push_back(b.depth);
-        c.push_back(b.speed);
-        s.push_back(std::sqrt(opt_.sample_sigma * opt_.sample_sigma + std::pow(opt_.age_sigma_per_hour * age / 3600.0, 2) +
-                              std::pow(opt_.distance_sigma_per_km * far / 1000.0, 2)));
-      }
-      if (d.size() < 2 || d.back() - d.front() < opt_.min_span_m) continue;
-      if (!(opt_.sample_sigma > 0.0)) {
-        throw std::invalid_argument("elevation.profile.built.sample_sigma_m_s is not set: the sound-speed sensor's accuracy has no default");
+        for (const Bin& b : bins_) {
+          if (b.fixed) continue;
+          const double age = std::abs(static_cast<double>(time_ns - b.time_ns)) * 1e-9;
+          const double far = std::hypot(x - b.x, y - b.y);
+          if ((opt_.max_age_s > 0.0 && age > opt_.max_age_s) || (opt_.max_distance_m > 0.0 && far > opt_.max_distance_m)) continue;
+          if (!live_d.empty() && !(b.depth > live_d.back())) continue;
+          live_d.push_back(b.depth);
+          live_c.push_back(b.speed);
+          live_s.push_back(std::sqrt(opt_.sample_sigma * opt_.sample_sigma + std::pow(opt_.age_sigma_per_hour * age / 3600.0, 2) +
+                                     std::pow(opt_.distance_sigma_per_km * far / 1000.0, 2)));
+        }
+        const double lz = opt_.cast_anchor_decay_m;
+        const bool have_dive = live_d.size() >= 2 && live_d.back() - live_d.front() >= opt_.min_span_m;
+        if (!have_dive) {
+          if (cast_d.size() < 2 || cast_d.back() - cast_d.front() < opt_.min_span_m) continue;
+          if (!(opt_.sample_sigma > 0.0)) {
+            throw std::invalid_argument("elevation.profile.built.sample_sigma_m_s is not set: the sound-speed sensor's accuracy has no default");
+          }
+          if (measured && std::isfinite(own) && std::isfinite(sound) && sound > 0.0) {
+            d = anchored_knots(cast_d, own, lz);
+            const double dc = sound - interp(cast_d, cast_c, own);
+            for (double z : d) {
+              const double dz = z - own;
+              const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
+              c.push_back((z == own && own >= cast_d.front() && own <= cast_d.back()) ? sound : interp(cast_d, cast_c, z) + rho * dc);
+              s.push_back(opt_.sample_sigma);
+            }
+          } else {
+            d = cast_d;
+            c = cast_c;
+            s.assign(d.size(), opt_.sample_sigma);
+          }
+          n_bins = static_cast<std::int64_t>(cast_d.size());
+        } else {
+          if (!(opt_.sample_sigma > 0.0)) {
+            throw std::invalid_argument("elevation.profile.built.sample_sigma_m_s is not set: the sound-speed sensor's accuracy has no default");
+          }
+          const double dc_lo = live_c.front() - interp(cast_d, cast_c, live_d.front());
+          const double dc_hi = live_c.back() - interp(cast_d, cast_c, live_d.back());
+          for (std::size_t i = 0; i < cast_d.size(); ++i) {
+            if (cast_d[i] < live_d.front() - 1e-6) {
+              const double dz = live_d.front() - cast_d[i];
+              const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
+              d.push_back(cast_d[i]);
+              c.push_back(cast_c[i] + rho * dc_lo);
+              s.push_back(opt_.sample_sigma);
+            }
+          }
+          d.insert(d.end(), live_d.begin(), live_d.end());
+          c.insert(c.end(), live_c.begin(), live_c.end());
+          s.insert(s.end(), live_s.begin(), live_s.end());
+          for (std::size_t i = 0; i < cast_d.size(); ++i) {
+            if (cast_d[i] > live_d.back() + 1e-6) {
+              const double dz = cast_d[i] - live_d.back();
+              const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
+              d.push_back(cast_d[i]);
+              c.push_back(cast_c[i] + rho * dc_hi);
+              s.push_back(opt_.sample_sigma);
+            }
+          }
+          n_bins = static_cast<std::int64_t>(d.size());
+        }
+      } else {
+        for (const Bin& b : bins_) {
+          double age = 0.0, far = 0.0;
+          if (!b.fixed) {
+            age = std::abs(static_cast<double>(time_ns - b.time_ns)) * 1e-9;
+            far = std::hypot(x - b.x, y - b.y);
+            if ((opt_.max_age_s > 0.0 && age > opt_.max_age_s) || (opt_.max_distance_m > 0.0 && far > opt_.max_distance_m)) continue;
+          }
+          if (!d.empty() && !(b.depth > d.back())) continue;      // bin means are ordered like the bins; guard the profile anyway
+          d.push_back(b.depth);
+          c.push_back(b.speed);
+          s.push_back(std::sqrt(opt_.sample_sigma * opt_.sample_sigma + std::pow(opt_.age_sigma_per_hour * age / 3600.0, 2) +
+                                std::pow(opt_.distance_sigma_per_km * far / 1000.0, 2)));
+        }
+        if (d.size() < 2 || d.back() - d.front() < opt_.min_span_m) continue;
+        if (!(opt_.sample_sigma > 0.0)) {
+          throw std::invalid_argument("elevation.profile.built.sample_sigma_m_s is not set: the sound-speed sensor's accuracy has no default");
+        }
+        n_bins = static_cast<std::int64_t>(d.size());
       }
       out.rung = rung;
       out.span_lo = d.front();
       out.span_hi = d.back();
-      out.bins = static_cast<std::int64_t>(d.size());
+      out.bins = n_bins;
       // Outside the sampled depths: the assumed gradient (or none), less certain with every metre.
       const double widen = opt_.extrapolation_sigma_per_s > 0.0 ? opt_.extrapolation_sigma_per_s : gradient_sigma;
       if (d.front() > 0.0) {
@@ -313,6 +507,7 @@ void SoundSpeedLadder::load(const std::string& path, bool cast) {
     if (it != bins_.end() && it->index == b.index) *it = b;
     else bins_.insert(it, b);
   }
+  if (cast) cast_bins_ = bins_;
 }
 
 void tilted_profiles(double own, const std::vector<double>& depth, const std::vector<double>& speed, const std::vector<double>& sigma,
@@ -371,7 +566,8 @@ void profile_ensemble(const ProfileOptions& o, const LadderProfile& ladder, doub
   knots.clear();
   speeds.clear();
   const bool have_water = std::isfinite(water) && water > 0.0;
-  // The rung's own profile, and the depths it has sampled (everything, for a supplied or an assumed one; nothing below).
+  const bool supplied_rung = ladder.rung == "supplied";
+  // The rung's own profile, and the depths it has sampled (everything, for an unanchored supplied one; nothing below).
   std::vector<double> d = ladder.depth, c = ladder.speed, s = ladder.sigma;
   double lo = 0.0, hi = 1e300;
   if (d.empty()) {
@@ -386,7 +582,7 @@ void profile_ensemble(const ProfileOptions& o, const LadderProfile& ladder, doub
     lo = hi = own;                                   // an assumed shape is not a sample: only the vehicle's own sound speed is
   }
   if (s.size() != d.size()) s.assign(d.size(), kNoClaim);
-  auto interp = [&](const std::vector<double>& y, double z) {
+  auto interp_on = [&](const std::vector<double>& y, double z) {
     if (z <= d.front()) return y.front();
     if (z >= d.back()) return y.back();
     const auto k = static_cast<std::size_t>(std::upper_bound(d.begin(), d.end(), z) - d.begin());
@@ -401,39 +597,66 @@ void profile_ensemble(const ProfileOptions& o, const LadderProfile& ladder, doub
       if (extent > 0.0 && z > d.front() && z < d.back()) all.push_back(z);
     }
   }
+  if (supplied_rung && (!o.supplied_sigma_profile.empty() || o.supplied_anchor_local)) {
+    std::sort(all.begin(), all.end());
+    all.erase(std::unique(all.begin(), all.end(), [](double a, double b) { return std::abs(a - b) < 1e-6; }), all.end());
+    const double g_lim = std::abs(gradient_sigma);
+    auto excess = [&](double z) { return interp_on(s, z) - g_lim * std::abs(z - own); };
+    const std::size_t n_base = all.size();
+    for (std::size_t i = 0; i + 1 < n_base; ++i) {
+      const double a = excess(all[i]), b = excess(all[i + 1]);
+      if ((a < 0.0) != (b < 0.0) && a != b) {
+        const double z = all[i] + (all[i + 1] - all[i]) * a / (a - b);
+        if (z > all[i] && z < all[i + 1]) all.push_back(z);
+      }
+    }
+  }
   std::sort(all.begin(), all.end());
   all.erase(std::unique(all.begin(), all.end(), [](double a, double b) { return std::abs(a - b) < 1e-6; }), all.end());
   knots = all;
-  auto member = [&](double tilt, double g_above, double g_below, double extent) {
+  auto member = [&](double tilt, bool apply_grad, double g_above, double g_below, double extent) {
     std::vector<double> out(knots.size());
     for (std::size_t i = 0; i < knots.size(); ++i) {
       const double z = knots[i];
       // what the rung claims of its own profile, as one tilt about the vehicle, never more than the prior allows
-      const double zc = std::clamp(z, lo, hi);
-      const double e = (zc < own ? -1.0 : 1.0) * std::min(interp(s, zc), std::abs(gradient_sigma) * std::abs(zc - own));
-      double v = interp(c, z) + tilt * e;
-      if (z < lo) v -= (g_above - gradient) * std::min(lo - z, extent);       // dc/dz = g_above there
-      if (z > hi) v += (g_below - gradient) * std::min(z - hi, extent);
+      const double zc = supplied_rung ? z : std::clamp(z, lo, hi);
+      const double e = (zc < own ? -1.0 : 1.0) * std::min(interp_on(s, zc), std::abs(gradient_sigma) * std::abs(zc - own));
+      double v = interp_on(c, z) + tilt * e;
+      if (apply_grad) {
+        if (supplied_rung) {
+          if (z < lo) {
+            const double za = std::max(d.front(), std::max(z, lo - extent));
+            v -= g_above * (lo - za) - (interp_on(c, lo) - interp_on(c, za));
+          }
+          if (z > hi) {
+            const double zb = std::min(d.back(), std::min(z, hi + extent));
+            v += g_below * (zb - hi) - (interp_on(c, zb) - interp_on(c, hi));
+          }
+        } else {
+          if (z < lo) v -= (g_above - gradient) * std::min(lo - z, extent);       // dc/dz = g_above there
+          if (z > hi) v += (g_below - gradient) * std::min(z - hi, extent);
+        }
+      }
       out[i] = v;
     }
     return out;
   };
-  speeds.push_back(member(0.0, gradient, gradient, 0.0));
+  speeds.push_back(member(0.0, false, gradient, gradient, 0.0));
   const bool outside = lo > d.front() + 1e-6 || hi < d.back() - 1e-6;
   for (double extent : o.ensemble_extents) {
     if (!outside || !(extent > 0.0)) continue;
     for (double ga : o.ensemble_gradients) {
       for (double gb : o.ensemble_gradients) {
-        if (ga == gradient && gb == gradient) continue;
+        if (!supplied_rung && ga == gradient && gb == gradient) continue;
         if (!(lo > d.front() + 1e-6) && ga != o.ensemble_gradients.front()) continue;   // nothing above: one pass
         if (!(hi < d.back() - 1e-6) && gb != o.ensemble_gradients.front()) continue;
-        speeds.push_back(member(0.0, ga, gb, extent));
+        speeds.push_back(member(0.0, true, ga, gb, extent));
       }
     }
   }
-  if (o.ensemble_sigma_members && lo < hi) {
-    speeds.push_back(member(1.0, gradient, gradient, 0.0));
-    speeds.push_back(member(-1.0, gradient, gradient, 0.0));
+  if (o.ensemble_sigma_members && (supplied_rung ? d.front() < d.back() : lo < hi)) {
+    speeds.push_back(member(1.0, false, gradient, gradient, 0.0));
+    speeds.push_back(member(-1.0, false, gradient, gradient, 0.0));
   }
 }
 

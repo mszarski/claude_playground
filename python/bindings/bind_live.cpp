@@ -397,7 +397,15 @@ live::ProfileOptions profile_options(const Keys& d) {
   number(d, "max_distance_m", o.max_distance_m);
   number(d, "min_span_m", o.min_span_m);
   number(d, "extrapolation_sigma_per_s", o.extrapolation_sigma_per_s);
+  if (d.contains("cast_anchor_local")) o.cast_anchor_local = d["cast_anchor_local"].cast<bool>();
+  number(d, "cast_anchor_decay_m", o.cast_anchor_decay_m);
   number(d, "supplied_sigma", o.supplied_sigma);
+  if (d.contains("supplied_sigma_profile") && !d["supplied_sigma_profile"].is_none()) {
+    o.supplied_sigma_profile = d["supplied_sigma_profile"].cast<std::vector<double>>();
+  }
+  if (d.contains("supplied_anchor_local")) o.supplied_anchor_local = d["supplied_anchor_local"].cast<bool>();
+  number(d, "supplied_anchor_decay_m", o.supplied_anchor_decay_m);
+  number(d, "supplied_sample_sigma", o.supplied_sample_sigma);
   number(d, "family_gradient", o.family_gradient);
   number(d, "layer_depth", o.layer_depth);
   number(d, "thermocline_gradient", o.thermocline_gradient);
