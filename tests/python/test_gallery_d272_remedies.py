@@ -217,32 +217,38 @@ def test_hfm_range_doppler_removes_closing_bias_and_refuses_unmodelled_arbitrary
     rec_down = simulate_ping(sonar_down, make_pose(position=(0.0, 0.0, 8.0), velocity=v_own), scene,
                              environment={"sound_speed": c}, sequence=0, scenario_time=0.0, noise_rms=1e-9,
                              rng=np.random.default_rng(7))
-    assert rec_up.transmit.waveform.type == gs.core.WaveformType.Arbitrary
+    assert rec_up.transmit.waveform.type == gs.core.WaveformType.Hfm
 
     look = (np.sin(b_true), np.cos(b_true))
     assert gallery.RANGE_DOPPLER == "full"
-    assert gallery.doppler_range(rec_up, 3000.0, look, sonar_cfg=up_cfg) == pytest.approx(3000.0 + 6.0 * v_own[0] * np.sin(b_true))
-    assert gallery.target_doppler(rec_up, (0.0, 0.0), sonar_cfg=up_cfg) == {"factor": pytest.approx(6.0), "origin": [0.0, 0.0]}
+    # Analytic WaveformType.Hfm (schema 1.1.0) is self-describing: works with or without sonar_cfg
+    assert gallery.doppler_range(rec_up, 3000.0, look) == pytest.approx(3000.0 + 6.0 * v_own[0] * np.sin(b_true))
+    assert gallery.target_doppler(rec_up, (0.0, 0.0)) == {"factor": pytest.approx(6.0), "origin": [0.0, 0.0]}
 
     monkeypatch.setattr(gallery, "RANGE_DOPPLER", "off")
-    assert gallery.doppler_range(rec_up, 3000.0, look, sonar_cfg=up_cfg) == 3000.0
-    assert gallery.target_doppler(rec_up, (0.0, 0.0), sonar_cfg=up_cfg) is None
+    assert gallery.doppler_range(rec_up, 3000.0, look) == 3000.0
+    assert gallery.target_doppler(rec_up, (0.0, 0.0)) is None
 
     monkeypatch.setattr(gallery, "RANGE_DOPPLER", "full")
-    # Without sonar_cfg, Arbitrary is still refused (D-256)
+    # Sampled Arbitrary records still require a matching HFM sonar_cfg; unmodelled Arbitrary pulses are refused (D-256)
+    sampled_hfm_cfg = {**up_cfg, "transmit": {"lever_arm": [0.0, 0.0, 0.0],
+                                              "waveform": {**up_cfg["transmit"]["waveform"], "type": "sampled", "source": "hfm"}}}
+    rec_arb = SonarModel.from_config(sampled_hfm_cfg).make_record(make_pose(position=(0.0, 0.0, 8.0), velocity=v_own),
+                                                                  environment={"sound_speed": c})
+    assert rec_arb.transmit.waveform.type == gs.core.WaveformType.Arbitrary
+    assert gallery.sweep_range_doppler_factor(rec_arb, "full", sampled_hfm_cfg) == pytest.approx(6.0)
     with pytest.raises(ValueError, match="sampled waveform"):
-        gallery.doppler_range(rec_up, 3000.0, look)
+        gallery.doppler_range(rec_arb, 3000.0, look)
     with pytest.raises(ValueError, match="sampled waveform"):
-        gallery.target_doppler(rec_up, (0.0, 0.0))
-    # Non-HFM sampled waveforms (e.g. Barker phase code) are also refused even with sonar_cfg
+        gallery.target_doppler(rec_arb, (0.0, 0.0))
     barker_cfg = {**up_cfg, "transmit": {"waveform": {"type": "sampled", "source": "barker", "code": 13,
                                                        "f_start": 4000.0, "f_stop": 6000.0, "duration": 2.0,
                                                        "source_level_db_rms": 197.0}}}
     with pytest.raises(ValueError, match="sampled waveform"):
-        gallery.doppler_range(rec_up, 3000.0, look, sonar_cfg=barker_cfg)
+        gallery.doppler_range(rec_arb, 3000.0, look, sonar_cfg=barker_cfg)
 
-    assert gallery.sweep_range_doppler_factor(rec_up, "full", up_cfg) == pytest.approx(6.0)
-    assert gallery.sweep_range_doppler_factor(rec_down, "full", down_cfg) == pytest.approx(-4.0)
+    assert gallery.sweep_range_doppler_factor(rec_up, "full") == pytest.approx(6.0)
+    assert gallery.sweep_range_doppler_factor(rec_down, "full") == pytest.approx(-4.0)
 
     # Up-sweep (+6.0 s) and down-sweep (-4.0 s) differ by 10.0 * v_close = 35.0 m before correction, < 0.5 m after!
     bm_u = flank.farfield_beamform(rec_up, np.array([b_true]), window="hann").valid()

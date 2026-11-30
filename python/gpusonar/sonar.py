@@ -18,6 +18,7 @@ _MODES = {"fls": core.Mode.Fls, "sas": core.Mode.Sas, "flank": core.Mode.Flank}
 _WAVEFORMS = {
     "cw": core.WaveformType.Cw,
     "lfm": core.WaveformType.Lfm,
+    "hfm": core.WaveformType.Hfm,
     "gaussian": core.WaveformType.Gaussian,
     # A sampled pulse (a file, a list of samples, or a built-in built from samples):
     # sim/waveform.py. The record carries it as its real replica.
@@ -83,11 +84,11 @@ SOURCE_ENERGY_KEY = "source_energy_db"
 
 def envelope_energy_s(waveform: dict, sampled=None):
     """Integral of |b(u)|^2 du (s) of a transmit waveform mapping's unit-peak envelope, or None where there is no closed
-    form (a Gaussian pulse). A sampled pulse (and a train) from its samples; CW and LFM from the Tukey taper."""
+    form (a Gaussian pulse). A sampled pulse (and a train) from its samples; CW, LFM and HFM from the Tukey taper."""
     if sampled is not None:
         return sampled.envelope_energy()
     kind = str(waveform.get("type", "lfm")).lower()
-    if kind not in ("cw", "lfm"):
+    if kind not in ("cw", "lfm", "hfm"):
         return None
     alpha = min(max(float(waveform.get("window_alpha", 0.0)), 0.0), 1.0)
     return float(waveform["duration"]) * (1.0 - 5.0 * alpha / 8.0)
@@ -104,7 +105,7 @@ def _level_from_energy(waveform: dict, sampled) -> dict:
     energy_db = float(stated) if stated is not None else float(own)
     e = envelope_energy_s(waveform, sampled)
     if e is None:
-        raise ValueError(f"transmit.waveform.{SOURCE_ENERGY_KEY}: only for CW, LFM and sampled pulses (a "
+        raise ValueError(f"transmit.waveform.{SOURCE_ENERGY_KEY}: only for CW, LFM, HFM and sampled pulses (a "
                          f"{waveform.get('type')} pulse has no stated envelope energy here); give {SOURCE_LEVEL_KEY}")
     level = energy_db - 10.0 * np.log10(e)
     given = source_level_db_rms(waveform)

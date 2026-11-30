@@ -4,15 +4,13 @@
 # 1 m a ping). The boards sample at 102.4 kHz and are AC-coupled far below this band, so only the hydrophones, the
 # projector and its amplifier change.
 #
-# The waveform is the owner's decision of 2026-11-28 (D-256): the baseline transmits a hyperbolic sweep of 2 s at the
-# shipped level, plain matched filter, every Doppler option off. Measured at the deep site at sea state 3 (ours, one seed,
-# 6 pings; docs/tasks/DOPPLER.md DM.6, case ss3_hfm2) it holds every target on 6 of 6 pings, the two resolved hulls by
-# +1.28 dB (closing) and +0.73 dB (oblique): thin. Costs accepted by the owner: the blind range is c T / 2 = 1.5 km
-# (0.75 km before); an up-sweep reads a closing echo nearer by f_stop T / B = 6 m per m/s (gpusonar.doppler.hfm_range_factor),
-# which the plain filter cannot correct; no range rate (the sweep bank takes a linear sweep only). Until D-256 this file
-# sent a 1 s linear sweep (`type: lfm`); a scene that exists for the linear sweep states it by override.
-# The record carries it as WaveformType.Arbitrary with its replica (gpusonar/sim/waveform.py; no schema change); the chain
-# compresses with that replica in both engines (docs/tasks/DOPPLER.md HFM.3).
+# The waveform is the owner's decision of 2026-11-28 (D-256), promoted to first-class analytic `type: hfm`
+# (`WaveformType.Hfm = 4`, schema 1.1.0, sonar-o6tv): a hyperbolic sweep of 2 s at the shipped level, plain matched filter,
+# with `range_doppler: full` on by default in the live chain (`f_stop T / B = 6 m` per m/s). Measured at the deep site at
+# sea state 3 (ours, one seed, 6 pings; docs/tasks/DOPPLER.md DM.6, case ss3_hfm2) it holds every target on 6 of 6 pings,
+# the two resolved hulls by +1.28 dB (closing) and +0.73 dB (oblique): thin. Costs accepted by the owner: the blind range
+# is c T / 2 = 1.5 km (0.75 km before); no single-ping range rate (the sweep bank takes a linear sweep only). Until D-256
+# this file sent a 1 s linear sweep (`type: lfm`); a scene that exists for the linear sweep states it by override.
 base: popoto_array
 name: popoto_long_range
 
@@ -23,8 +21,7 @@ array:
 transmit:
   lever_arm: [0, 0, 1.5]
   waveform:
-    type: sampled
-    source: hfm                      # the hyperbolic sweep: instantaneous period linear in time from 1 / f_start to 1 / f_stop
+    type: hfm                        # the hyperbolic sweep: instantaneous period linear in time from 1 / f_start to 1 / f_stop
     f_start: 4.0e+3
     f_stop: 6.0e+3
     duration: 2.0e+0                 # s (D-256; 1.0 until then)

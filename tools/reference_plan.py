@@ -384,7 +384,7 @@ def _deep12():
 def sweep_word(d: dict) -> str:
     """'hyperbolic' or 'linear': the sweep of a derived build (its sonar's `transmit.waveform`)."""
     w = d["sonar_config"]["transmit"]["waveform"]
-    return "hyperbolic" if (w.get("type") == "sampled" and w.get("source") == "hfm") else "linear"
+    return "hyperbolic" if (w.get("type") == "hfm" or (w.get("type") == "sampled" and w.get("source") == "hfm")) else "linear"
 
 
 def measured_words(a: dict) -> str:

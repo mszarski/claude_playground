@@ -393,7 +393,7 @@ TonePlan plan_tone(const PingRecord& record, const std::vector<double>& bearings
   const ToneOptions& t = o.tone;
   if (!t.enabled) return p;
   const Waveform& w = record.transmit.waveform;
-  if (w.type == WaveformType::Lfm) return p;                 // a sweep-only ping: no tone this ping
+  if (w.type == WaveformType::Lfm || w.type == WaveformType::Hfm) return p;  // a sweep-only ping: no tone this ping
   const double c = record.environment.sound_speed;
   if (!(c > 0.0) || !std::isfinite(c)) throw std::invalid_argument("doppler tone: the record has no sound speed");
   const bool cw = w.type == WaveformType::Cw;

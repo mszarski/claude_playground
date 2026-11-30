@@ -32,7 +32,7 @@ namespace sonar {
 
 inline constexpr const char* kSchemaName = "gpusonar.record";
 inline constexpr int kSchemaMajor = 1;
-inline constexpr int kSchemaMinor = 0;
+inline constexpr int kSchemaMinor = 1;
 inline constexpr int kSchemaPatch = 0;
 
 inline constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
@@ -50,6 +50,7 @@ enum class WaveformType : std::int32_t {
   Lfm = 1,        ///< linear sweep f_start -> f_stop
   Gaussian = 2,   ///< Gaussian-enveloped tone centred on (f_start+f_stop)/2; f_stop - f_start is the -6 dB bandwidth
   Arbitrary = 3,  ///< replica samples supplied
+  Hfm = 4,        ///< hyperbolic sweep: instantaneous period linear in time from 1/f_start to 1/f_stop
 };
 
 enum class TransmitKind : std::int32_t {

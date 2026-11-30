@@ -5,7 +5,7 @@ documents the on-disk container. The in-memory struct is `sonar::PingRecord` in
 `libs/core/include/sonar/core/record.hpp`; the two have the same fields.
 
 - Container: HDF5 (why: `DECISIONS.md` A-01).
-- Schema: `gpusonar.record`, version **1.0.0**.
+- Schema: `gpusonar.record`, version **1.1.0** (`1.0.0` before `sonar-o6tv`, which added analytic `waveform_type = 4`, HFM).
 - Code: `libs/io` (`RecordWriter`, `RecordReader`, `validate`, `validate_file`).
 - The files are plain HDF5. `h5py` reads them with no gpusonar code
   (`tests/python/test_record.py::test_file_is_readable_with_plain_h5py`).
@@ -22,12 +22,9 @@ documents the on-disk container. The in-memory struct is `sonar::PingRecord` in
   `_ns` are integer nanoseconds since the Unix epoch, UTC.
 - "Unknown" for an optional float is NaN. An absent dataset means an empty table.
 
-## Conventions whose wording changed (no schema change)
+## Conventions whose wording changed in 1.0.0, and the 1.1.0 addition
 
-The schema is still 1.0.0: no field was added, removed or retyped by anything below, and
-the reader, writer and validator are as they were. These notes say what existing fields
-hold now that the configuration and the simulator have been made more exact. They were
-checked against `libs/core/include/sonar/core/record.hpp`.
+Version **1.1.0** (`sonar-o6tv`, owner-approved) adds `waveform_type = 4` (`WaveformType::Hfm`, analytic hyperbolic FM sweep, instantaneous period linear in time from `1 / f_start` to `1 / f_stop` over `duration` with Tukey taper `window_alpha`). No dataset or attribute was added or removed; a `1.1.0` reader reads all `1.0.0` files unchanged, while a `1.0.0` binary rejects `waveform_type = 4` as an unknown enum value. The notes below record what existing fields hold. They were checked against `libs/core/include/sonar/core/record.hpp`.
 
 - **`transmit/source_level_db` and `transmit/amplitude` are peak values.** The header says
   so: they describe the amplitude of the sinusoid, not its rms. **Configurations state
@@ -68,7 +65,7 @@ checked against `libs/core/include/sonar/core/record.hpp`.
 
 - Root attributes `schema_version_major`, `_minor`, `_patch`.
 - Major: a reader refuses a file whose major version differs from its own.
-- Minor: fields were added. Old readers ignore them; new readers supply defaults.
+- Minor: fields or enum values were added (`1.1.0`: `waveform_type = 4`, HFM). `1.x` readers read earlier `1.y` files (`y <= x`).
 - Patch: documentation or validator changes only.
 
 ## File layout
@@ -112,8 +109,8 @@ Integer storage keeps raw ADC counts compact: 12-bit ultrasound samples as int16
 | `time_ns` | int64 attr | transmit instant |
 | `kind` | int64 attr | 0 point source (real or virtual), 1 plane wave |
 | `direction` | `[3]` | body-frame unit vector of travel, plane wave only |
-| `waveform_type` | int64 attr | 0 CW, 1 LFM, 2 Gaussian, 3 arbitrary |
-| `f_start`, `f_stop` | float64 attr | Hz; equal for CW; a Gaussian pulse is centred on their mean and `f_stop − f_start` is its −6 dB bandwidth |
+| `waveform_type` | int64 attr | 0 CW, 1 LFM, 2 Gaussian, 3 arbitrary, 4 HFM (hyperbolic FM, since 1.1.0) |
+| `f_start`, `f_stop` | float64 attr | Hz; equal for CW; a Gaussian pulse is centred on their mean and `f_stop − f_start` is its −6 dB bandwidth; LFM sweeps frequency linearly and HFM sweeps period `1/f` linearly from `f_start` to `f_stop` |
 | `duration` | float64 attr | s |
 | `window_alpha` | float64 attr | Tukey taper fraction of the envelope, 0 = rectangular |
 | `source_level_db` | float64 attr | dB re 1 µPa at 1 m, **peak** (the level of the pulse's peak pressure; 3.01 dB above the RMS level a configuration states), NaN if unknown |
@@ -121,9 +118,7 @@ Integer storage keeps raw ADC counts compact: 12-bit ultrasound samples as int16
 | `replica_sample_rate` | float64 attr | Hz, arbitrary waveform only; must exceed twice the top of the band |
 | `replica` | `[M]` | arbitrary waveform only: real passband samples of the transmitted pulse divided by `amplitude`, sample 0 at emission time 0, carrier `(f_start + f_stop) / 2` |
 
-For an arbitrary (sampled) waveform, type 3, the existing fields mean the following. This
-is a statement of what the fields hold, not a schema change: no field was added, and the
-reader, writer and validator are as they were (`DECISIONS.md` D-74).
+For an arbitrary (sampled) waveform, type 3, the existing fields mean the following (`DECISIONS.md` D-74):
 
 - `replica` is the real passband pulse `Re{b(u) · exp(2πi·F·u)}`, that is, the
   transmitted pressure at 1 m divided by `amplitude`, with `b` the complex envelope of

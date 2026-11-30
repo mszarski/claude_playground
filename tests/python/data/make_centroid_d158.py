@@ -63,7 +63,7 @@ def _popoto_pings():
     return out
 
 
-def reports(extra_cfar: dict | None = None) -> dict:
+def reports(extra_cfar: dict | None = None, extra_chain: dict | None = None) -> dict:
     """{scenario: {engine: [report line, ...]}}, each line as json.dumps(sort_keys=True) of the chain's report without
     `processing_seconds`."""
     from gpusonar.live import LiveChain
@@ -73,6 +73,8 @@ def reports(extra_cfar: dict | None = None) -> dict:
         for engine in ("cpp", "python"):
             cfg = json.loads(json.dumps(chain))
             cfg["engine"] = engine
+            if extra_chain:
+                cfg.update(extra_chain)
             if extra_cfar:
                 cfg.setdefault("cfar", {}).update(extra_cfar)
             with LiveChain(cfg) as c:

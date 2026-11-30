@@ -102,7 +102,7 @@ def test_the_short_pings_sonar_is_the_same_sweep_cut_short():
     long = SonarModel.load(sc["sonar"], sc["sonar_overrides"])
     short = SonarModel.from_config(short_range_config(long.config))
     lw, sw = long.waveform_config, short.waveform_config
-    assert (sw["type"], sw["source"], sw["f_start"], sw["f_stop"]) == (lw["type"], lw["source"], lw["f_start"], lw["f_stop"]) == ("sampled", "hfm", 4000.0, 6000.0)
+    assert (sw["type"], sw["f_start"], sw["f_stop"]) == (lw["type"], lw["f_start"], lw["f_stop"]) == ("hfm", 4000.0, 6000.0)
     assert (lw["duration"], sw["duration"]) == (2.0, 0.25)
     assert short.source_level_db_rms == long.source_level_db_rms == 197.0                # the same drive: the energy falls with the length
     assert long.source_energy_db - short.source_energy_db == pytest.approx(10.0 * np.log10(2.0 / 0.25), abs=0.05)
@@ -120,10 +120,10 @@ def test_the_records_carry_their_own_pulse_and_window(mixed):
     c = mixed.records[0].environment.sound_speed
     for kind, r in zip(mixed.kinds, mixed.records):
         w, s = r.transmit.waveform, r.samples
-        assert w.type == core.WaveformType.Arbitrary and (w.f_start, w.f_stop) == (4000.0, 6000.0)
+        assert w.type == core.WaveformType.Hfm and (w.f_start, w.f_stop) == (4000.0, 6000.0)
         assert w.duration == (2.0 if kind == "long" else 0.25)
         assert s.start_time == pytest.approx(2.0 * (1500.0 if kind == "long" else 190.0) / c)
-        assert len(w.replica) == (48001 if kind == "long" else 6001)                     # the replica as sent, at its own rate
+        assert len(w.replica) == 0                                                       # analytic HFM: closed-form, no sampled replica
     assert len({r.transmit.waveform.source_level_db for r in mixed.records}) == 1
 
 

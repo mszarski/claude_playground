@@ -834,13 +834,11 @@ WAVEFORM_TYPES = ("lfm", "hfm", "cw")
 
 
 def waveform_type_keys(kind: str) -> dict:
-    """The sonar file's keys for a spec's `projector.waveform.type`: lfm and cw are the analytic pulses of that name; hfm is
-    the hyperbolic sweep, which the simulator and the record carry as a sampled waveform (`type: sampled, source: hfm`,
-    gpusonar/sim/waveform.py; in the record WaveformType.Arbitrary with its replica: no schema change). D-256: the shipped
-    12 km face's waveform."""
+    """The sonar file's keys for a spec's `projector.waveform.type`: lfm, hfm and cw are the analytic pulses of that name
+    (`WaveformType.Lfm`, `WaveformType.Hfm`, `WaveformType.Cw`; schema 1.1.0, sonar-o6tv)."""
     if kind not in WAVEFORM_TYPES:
         raise ValueError(f"projector.waveform.type {kind!r}: one of {', '.join(WAVEFORM_TYPES)}")
-    return {"type": "sampled", "source": "hfm"} if kind == "hfm" else {"type": kind}
+    return {"type": kind}
 
 
 def window_range(spec: dict) -> list[float]:
@@ -867,10 +865,7 @@ def _short_range_sonar_block(spec: dict) -> dict | None:
     sr_wf: dict = {"duration": sr_pulse}
     base_wt = spec["projector"]["waveform"].get("type", "lfm")
     if sr.get("waveform_type") is not None and sr["waveform_type"] != base_wt:
-        wt_keys = waveform_type_keys(sr["waveform_type"])
-        if base_wt == "hfm" and "source" not in wt_keys:
-            wt_keys = {**wt_keys, "source": None}
-        sr_wf.update(wt_keys)
+        sr_wf.update(waveform_type_keys(sr["waveform_type"]))
     if sr.get("f_start_hz") is not None:
         sr_wf["f_start"] = float(sr["f_start_hz"])
     if sr.get("f_stop_hz") is not None:

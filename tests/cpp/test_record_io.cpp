@@ -249,6 +249,48 @@ TEST(RecordIo, RejectsForeignFilesAndFutureMajorVersions) {
   EXPECT_THROW(io::RecordReader r(f.path), std::runtime_error);
 }
 
+TEST(RecordIo, HfmRoundTripsAtSchema110AndReadsSchema100) {
+  TempFile f;
+  PingRecord hfm = make_full_record(4, 128, SampleKind::ComplexBaseband, 1);
+  hfm.transmit.waveform.type = WaveformType::Hfm;
+  hfm.transmit.waveform.f_start = 4000.0;
+  hfm.transmit.waveform.f_stop = 6000.0;
+  hfm.transmit.waveform.duration = 2.0;
+  hfm.transmit.waveform.window_alpha = 0.1;
+  hfm.transmit.waveform.replica.clear();
+  hfm.transmit.waveform.replica_sample_rate = 0.0;
+  {
+    io::RecordWriter w(f.path);
+    EXPECT_EQ(w.write(hfm), 0);
+  }
+  {
+    io::RecordReader r(f.path);
+    EXPECT_EQ(r.info().version_major, 1);
+    EXPECT_EQ(r.info().version_minor, 1);
+    EXPECT_EQ(r.info().version_patch, 0);
+    const PingRecord back = r.read(0);
+    EXPECT_EQ(back.transmit.waveform.type, WaveformType::Hfm);
+    EXPECT_TRUE(back.transmit.waveform.replica.empty());
+    expect_equal(hfm, back);
+    EXPECT_TRUE(io::validate_file(f.path).ok()) << io::validate_file(f.path).to_string();
+  }
+  // A 1.0.0 file remains readable and valid under the 1.1.0 reader.
+  PingRecord lfm = make_full_record(4, 64, SampleKind::ComplexBaseband, 1);
+  { io::RecordWriter(f.path).write(lfm); }
+  {
+    const hid_t file = H5Fopen(f.path.c_str(), H5F_ACC_RDWR, H5P_DEFAULT);
+    const hid_t attr = H5Aopen(file, "schema_version_minor", H5P_DEFAULT);
+    const std::int64_t v0 = 0;
+    H5Awrite(attr, H5T_NATIVE_INT64, &v0);
+    H5Aclose(attr);
+    H5Fclose(file);
+  }
+  io::RecordReader r0(f.path);
+  EXPECT_EQ(r0.info().version_minor, 0);
+  expect_equal(lfm, r0.read(0));
+  EXPECT_TRUE(io::validate_file(f.path).ok());
+}
+
 // --- Validator --------------------------------------------------------------
 
 namespace {

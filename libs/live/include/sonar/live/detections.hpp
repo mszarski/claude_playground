@@ -65,6 +65,7 @@ struct Detection {
   /// s: range-Doppler coupling dR / d(rdot) of the pulse that produced this detection (D-269: short-range mode,
   /// alternating sweeps of different durations). NaN: none / unmodelled. Uniform streams have equal values on every ping.
   double rd_coupling = std::numeric_limits<double>::quiet_NaN();
+  bool rd_ownship_removed = false;  ///< true when the ownship's range-Doppler shift was already subtracted from `range`
 };
 
 /// Group touching detection cells (8-connected) of a map [n_rows (bearing), n_cols (range)]

@@ -75,13 +75,14 @@ DEFAULTS = {
              # else "off" (chain_range_edge); "pulse" given with mean, peak, centroid or sweep_bank is refused.
              "range_edge_correction": None},
     "min_snr_db": 9.0,
-    # The LFM range-Doppler coupling (sonar-fyj, opt-in): an echo closing at v reads f0 v T / B nearer with an up-chirp
-    # (farther with a down-chirp; detect.lfm_range_doppler_factor). "off": not corrected, the default. "ownship": each
-    # detection's range gets factor x the ownship's closing speed along its line of sight (navigation's velocity); it
-    # is placed, reported and timed at that range. "full": that, and each track's reported position is moved along the
-    # line of sight by factor x its own closing speed from its fitted velocity (classify.shift_for_target_doppler).
-    # libs/live ChainOptions::range_doppler the same.
-    "range_doppler": "off",
+    # Sweep range-Doppler coupling (sonar-fyj, sonar-o6tv): an echo closing at v reads factor x v nearer with an up-chirp
+    # (farther with a down-chirp; detect.sweep_range_doppler_factor: f0 T / B for LFM, f_stop T / B for HFM). None (not
+    # given, the default): "full" on LFM and HFM sweeps when neither doppler sweep_bank nor doppler tone is active, else
+    # "off" (chain_range_doppler). "off": explicit opt-out. "ownship": each detection's range gets factor x the ownship's
+    # closing speed along its line of sight (navigation's velocity); it is placed, reported and timed at that range.
+    # "full": that, and each track's reported position is moved along the line of sight by factor x its own closing speed
+    # from its fitted velocity (classify.shift_for_target_doppler). libs/live ChainOptions::range_doppler the same.
+    "range_doppler": None,
     # The sweep's Doppler bank (D4, opt-in; gpusonar/doppler.py, libs/live doppler.hpp): mode "sweep_bank" compresses each
     # ping once per range-rate hypothesis (the sweep time-scaled exactly, read later by its own LFM coupling so that every
     # hypothesis shows an echo where the zero one does), keeps per map sample the largest power over its beam's hypotheses
@@ -466,8 +467,9 @@ def check_choices(cfg: dict) -> None:
     for key, allowed in CHOICES.items():
         if cfg.get(key) not in allowed:
             raise ValueError(f"chain.{key}: {cfg.get(key)!r} ({', '.join(allowed[:-1])} or {allowed[-1]})")
-    if cfg.get("range_doppler", "off") not in detect.RANGE_DOPPLER:
-        raise ValueError(f"chain.range_doppler: {cfg.get('range_doppler')!r} ({', '.join(detect.RANGE_DOPPLER[:-1])} or "
+    rd = cfg.get("range_doppler")
+    if rd is not None and rd not in detect.RANGE_DOPPLER:
+        raise ValueError(f"chain.range_doppler: {rd!r} ({', '.join(detect.RANGE_DOPPLER[:-1])} or "
                          f"{detect.RANGE_DOPPLER[-1]})")
     if doppler.on(cfg.get("doppler")) and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
         raise ValueError(f"chain.doppler: mode sweep_bank needs cell_statistic multiscale (its thresholds carry the bank's shift), not "
@@ -475,7 +477,7 @@ def check_choices(cfg: dict) -> None:
     if doppler.on(cfg.get("doppler")) and cfg.get("beamformer", DEFAULTS["beamformer"]) != "backprojection":
         raise ValueError(f"chain.doppler: mode sweep_bank needs beamformer backprojection (its hypotheses' maps share one range grid), not "
                          f"{cfg.get('beamformer')!r} (libs/live LiveChain refuses it too)")
-    if doppler.tone_on(cfg.get("doppler")) and cfg.get("range_doppler", "off") != "off":
+    if doppler.tone_on(cfg.get("doppler")) and rd not in (None, "off"):
         raise ValueError("chain.doppler: tone needs range_doppler off (a tone detection's range has no sweep coupling to correct; "
                          "libs/live LiveChain refuses it too)")
     if doppler.tone_on(cfg.get("doppler")) and cfg.get("elevation") is not None:
@@ -631,7 +633,7 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
              "tracker_range_rate_nav_sigma_m_s": float(t["range_rate_nav_sigma_m_s"])} if t["range_rate"] != "off" else {}),
          "classify_min_speed": c["min_speed"], "classify_static_speed": c["static_speed"],
          "multipath": bool(c.get("multipath")), "backend": cfg["backend"]}
-    if cfg["range_doppler"] != "off":                  # opt-in (sonar-fyj): said only when on, so every other line is as before
+    if cfg.get("range_doppler") is not None:           # explicit choice (including "off" opt-out); None leaves C++ to resolve
         o["range_doppler"] = cfg["range_doppler"]
     o.update(doppler.all_options(cfg["doppler"]))      # opt-in (D4, D3): the flat doppler_* keys, none when off
     if cfg["cell_statistic"] == "peak":
@@ -762,6 +764,20 @@ def chain_range_edge(cfg: dict) -> str:
     if edge is not None:
         return edge
     return "pulse" if chain_range_estimate(cfg) == "first" and not doppler.on(cfg.get("doppler")) else "off"
+
+
+def chain_range_doppler(cfg: dict, record=None) -> str:
+    """The range-Doppler correction a (merged) chain configuration uses: `range_doppler` when given (not None), else
+    "full" on LFM and HFM sweeps when neither doppler sweep_bank nor doppler tone is active, and "off" otherwise
+    (libs/live chain_range_doppler)."""
+    rd = cfg.get("range_doppler")
+    if rd is not None:
+        return rd
+    if doppler.on(cfg.get("doppler")) or doppler.tone_on(cfg.get("doppler")):
+        return "off"
+    if record is not None and record.transmit.waveform.type not in (core.WaveformType.Lfm, core.WaveformType.Hfm):
+        return "off"
+    return "full"
 
 
 def sync_reference(cfg: dict) -> dict | None:
@@ -1567,7 +1583,8 @@ class LiveChain:
             record = sync.select_channels(record, [r for r in range(record.samples.n_channels) if r not in dead])
         # D3: a ping whose pulse is the tone alone does not size the chain (its band is 1 / T): the sizes come from the first
         # sweep ping, and a tone-only ping before it is reported but not tracked (libs/live chain.cpp the same).
-        tone_only_ping = (doppler.tone_on(cfg["doppler"]) and record.transmit.waveform.type != core.WaveformType.Lfm and
+        is_sweep = record.transmit.waveform.type in (core.WaveformType.Lfm, core.WaveformType.Hfm)
+        tone_only_ping = (doppler.tone_on(cfg["doppler"]) and not is_sweep and
                           core.live_tone_plan(record, [float(b) for b in self.bearings], doppler.tone_options(cfg["doppler"]),
                                               float(cfg["cfar"]["false_alarms_per_ping"]))["tone_only"])
         if self.resolved is None and not tone_only_ping:
@@ -2082,8 +2099,9 @@ class LiveChain:
         # where it shows without the bank, coupling and all, and carries the bank's range rate. The correction then takes the
         # bank's estimate as each detection's closing speed (-range_rate: the target's part and the own ship's together), and
         # `full` moves no track further: its target part is in every detection already (no double correction; libs/live the same).
-        lfm_factor = detect.lfm_range_doppler_factor(record.transmit.waveform) if cfg["range_doppler"] != "off" else 0.0
-        rd_factor = lfm_factor if (np.all(np.isfinite(v_own)) or bank is not None) else 0.0
+        rd_mode = chain_range_doppler(cfg, record)
+        sweep_factor = detect.sweep_range_doppler_factor(record.transmit.waveform) if rd_mode != "off" else 0.0
+        rd_factor = sweep_factor if (np.all(np.isfinite(v_own)) or bank is not None) else 0.0
 
         def closing(h, u):
             if bank is not None:
@@ -2157,15 +2175,16 @@ class LiveChain:
             local.append(detect.Detection(float(np.hypot(*p)), float(np.arctan2(p[1], p[0])), h.snr_db, h.cells, depth, depth_sigma,
                                           depth_alternatives=alternatives, time=t + float(out_range[i]) / c_range,
                                           range_sigma=h.range_sigma))       # a tone's coarse range (D3); NaN: the tracker's
-            if cfg["range_doppler"] == "off" and bank is None and h.doppler_path != 1:
+            if bank is None and h.doppler_path != 1:
                 pw_ = record.transmit.waveform
                 sweep_ = float(pw_.f_stop) - float(pw_.f_start)
                 m_ = local[-1]
-                if pw_.type == core.WaveformType.Lfm and sweep_ != 0.0:
-                    m_.rd_coupling = 0.5 * (float(pw_.f_start) + float(pw_.f_stop)) * float(pw_.duration) / sweep_
-                elif pw_.type == core.WaveformType.Arbitrary and sweep_ != 0.0:
+                if pw_.type in (core.WaveformType.Lfm, core.WaveformType.Hfm) and sweep_ != 0.0:
+                    m_.rd_coupling = detect.sweep_range_doppler_factor(pw_)
+                elif pw_.type == core.WaveformType.Arbitrary and sweep_ != 0.0 and rd_mode == "off":
                     m_.rd_coupling = float(pw_.f_stop) * float(pw_.duration) / sweep_
                 if np.isfinite(m_.rd_coupling):
+                    m_.rd_ownship_removed = bool(rd_factor != 0.0)
                     m_.platform_x, m_.platform_y = float(own_xy[1]), float(own_xy[0])
                     m_.platform_vx, m_.platform_vy = float(v_own[1]), float(v_own[0])
             if tr_cfg["range_rate"] != "off":
@@ -2209,9 +2228,9 @@ class LiveChain:
                                            outlier_alpha=c["outlier_alpha"], max_fit_rms_bearing=getattr(self, "_fit_rms_bearing", 0.0),
                                            origin=(own[1], own[0]), evidence=evidence,
                                            range_rate=cfg["tracker"]["range_rate"] != "off")
-        if cfg["range_doppler"] == "full" and bank is None:
-            # sonar-fyj: the target's own part, from its fitted velocity, on the reported position (before anything reads it).
-            classify.shift_for_target_doppler(classes, lfm_factor, (own[1], own[0]))
+        if rd_mode == "full" and bank is None:
+            # sonar-fyj, sonar-o6tv: the target's own part, from its fitted velocity, on the reported position (before anything reads it).
+            classify.shift_for_target_doppler(classes, sweep_factor, (own[1], own[0]))
         track_extra = {}
         bounces = []                           # tracks whose straight-line depth lies outside the water
         if el_cfg is not None and el_cfg["depth"]:

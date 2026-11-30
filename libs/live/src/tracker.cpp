@@ -41,7 +41,8 @@ M2 pair_measurement_cov(const Track& t, const Detection& d, const V4& pr_x, cons
   }
   const double dk = d.rd_coupling - t.last_rd_coupling;
   const double ox = std::isfinite(d.platform_x) ? d.platform_x : 0.0, oy = std::isfinite(d.platform_y) ? d.platform_y : 0.0;
-  const double ovx = std::isfinite(d.platform_vx) ? d.platform_vx : 0.0, ovy = std::isfinite(d.platform_vy) ? d.platform_vy : 0.0;
+  const double ovx = (!d.rd_ownship_removed && std::isfinite(d.platform_vx)) ? d.platform_vx : 0.0;
+  const double ovy = (!d.rd_ownship_removed && std::isfinite(d.platform_vy)) ? d.platform_vy : 0.0;
   const double dx = pr_x[0] - ox, dy = pr_x[1] - oy;
   const double r = std::hypot(dx, dy);
   const double ux = r > 0.0 ? dx / r : std::sin(d.bearing), uy = r > 0.0 ? dy / r : std::cos(d.bearing);

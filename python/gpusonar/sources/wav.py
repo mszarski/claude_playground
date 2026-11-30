@@ -23,6 +23,7 @@ from .base import Source, register
 _WAVEFORMS = {
     "cw": core.WaveformType.Cw,
     "lfm": core.WaveformType.Lfm,
+    "hfm": core.WaveformType.Hfm,
     "gaussian": core.WaveformType.Gaussian,
 }
 _MODES = {

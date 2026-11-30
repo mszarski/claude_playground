@@ -781,7 +781,7 @@ def test_range_estimate_centroid_given_is_the_output_from_before_d158():
     finally:
         sys.path.pop(0)
     want = json.loads(golden.GOLDEN.read_text())
-    got = golden.reports({"range_estimate": "centroid"})
+    got = golden.reports({"range_estimate": "centroid"}, extra_chain={"range_doppler": "off"})
     assert got.keys() == want.keys()
     for name in want:
         for engine in ("cpp", "python"):

@@ -101,6 +101,10 @@ def baseband_pulse(waveform, sample_rate: float, center_frequency: float) -> np.
         phase = f0 * u
     elif waveform.type == core.WaveformType.Lfm:
         phase = (f0 + 0.5 * (f1 - f0) / t * u) * u
+    elif waveform.type == core.WaveformType.Hfm:
+        k = (1.0 / f1 - 1.0 / f0) / t
+        xk = k * f0 * u
+        phase = np.where(np.abs(xk) < 1e-12, f0 * u * (1.0 - 0.5 * xk), np.log1p(xk) / k)
     elif waveform.type == core.WaveformType.Gaussian:
         sigma = np.sqrt(2 * np.log(2)) / (np.pi * (f1 - f0))
         env = np.exp(-0.5 * ((u - 0.5 * t) / sigma) ** 2)
