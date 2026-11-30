@@ -131,12 +131,14 @@ def _ship_timing(range_m):
     return case["python"]["pings"][0], case["cpp"]["pings"][0]
 
 
-@pytest.mark.parametrize("range_m", [1700.0, 3000.0])
-def test_multipath_timing_is_honest_above_its_search_floor(range_m):
-    py, cpp = _ship_timing(range_m)
+@pytest.mark.parametrize("range_m, target_z, own_z", [(1700.0, 4.0, 225.0), (2000.0, 4.0, 225.0), (3000.0, 4.0, 225.0), (2000.0, 30.0, 30.0)])
+def test_multipath_timing_is_honest_above_its_search_floor(range_m, target_z, own_z):
+    case = drs.run_case(drs.bs.load(drs.SPEC), range_m=range_m, target_z=target_z, own_z=own_z, water=None, waveform="lfm1", seed=1, pings=1,
+                        ts_db=25.0, engines=("python", "cpp"), multipath=True)
+    py, cpp = case["python"]["pings"][0], case["cpp"]["pings"][0]
     assert py.get("multipath_depth_m") == (pytest.approx(cpp["multipath_depth_m"], abs=drs.ENGINE_TOLERANCE_M) if cpp.get("multipath_depth_m") is not None else None)
+    assert py.get("multipath_reason") == cpp.get("multipath_reason") == "below_search_floor"
     assert cpp["timing"]["honest"] is not False, (cpp.get("multipath_depth_m"), cpp.get("multipath_sigma_m"))
-    assert cpp.get("multipath_reason") == "below_search_floor"
 
 
 def test_multipath_timing_shallow_bottom_grid_and_steep_three_row_steering():
@@ -153,3 +155,33 @@ def test_multipath_timing_shallow_bottom_grid_and_steep_three_row_steering():
     for eng in ("python", "cpp"):
         p = steep[eng]["pings"][0]
         assert p["timing"]["honest"] is True and abs(p["multipath_depth_m"] - 300.0) < 0.5, (eng, p)
+
+
+def test_surface_pair_ghost_detection_is_honest_and_withholds_secondary_multipath_depth():
+    """F4 (sonar-ehf2): at 2 km from 225 m own depth, a 300 m target's surface-bounce pair arrives ~33.7 m behind the
+    direct echo (> merge_m) as a secondary detection on the same bearing. Neither stacked rows nor multipath_depth may
+    claim a confident false depth on that delayed bounce."""
+    spec = drs.bs.load(drs.SPEC)
+    sc, pos = drs.scenario(spec, range_m=2000.0, target_z=300.0, own_z=225.0, water=None, waveform="lfm1", seed=1, pings=1, ts_db=25.0)
+    records = drs.bs.gpusonar.sim.run_scenario(sc).records if hasattr(drs.bs, "gpusonar") else __import__("gpusonar.sim", fromlist=["run_scenario"]).run_scenario(sc).records
+    for r in records:
+        drs.attitude_history(r, drs.DURATION["lfm1"])
+    chain = drs.chain_for(spec, None, True)
+    from gpusonar.live import LiveChain
+    reps = {}
+    for eng in ("python", "cpp"):
+        with LiveChain(dict(chain, engine=eng, backend="host")) as live:
+            reps[eng] = live.process(records[0].copy())
+        det, rng, ghosts = drs.nearest(reps[eng], reps[eng]["ownship_xyz"], pos)
+        assert det is not None and abs(det["depth_m"] - 300.0) < 2.0 and det["depth_sigma_m"] < 10.0
+        assert det["depth_multipath_m"] == pytest.approx(300.0, abs=0.5)
+        assert len(ghosts) >= 1
+        for g in ghosts:
+            assert drs.judge(g.get("depth_m"), g.get("depth_sigma_m"), 300.0)["honest"] is not False, (eng, g)
+            assert g.get("depth_multipath_m") is None and g.get("multipath_reason") == "secondary_arrival", (eng, g)
+    for da, db in zip(reps["python"]["detections"], reps["cpp"]["detections"]):
+        assert (da.get("depth_multipath_m") is None) == (db.get("depth_multipath_m") is None)
+        assert da.get("multipath_reason") == db.get("multipath_reason")
+        if da.get("depth_sigma_m") is not None:
+            assert da["depth_sigma_m"] == pytest.approx(db["depth_sigma_m"], abs=drs.ENGINE_TOLERANCE_M)
+

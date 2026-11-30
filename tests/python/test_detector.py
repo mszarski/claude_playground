@@ -400,29 +400,35 @@ def test_two_targets_beyond_the_stated_resolution_are_two_and_nearer_are_one(son
 def test_two_targets_thirty_metres_apart_are_two_tracks_and_a_strong_one_is_one(sonar):
     """Four pings: two targets 30 m apart in range on one bearing keep two tracks, on both engines. A target 30 dB up
     (62 dB of budget SNR: its range and bearing sidelobes far above the threshold) is one detection and one track.
-    The chain's default range is the leading edge (D-158): the tracks are at 1299 and 1329 m, about 1 m before the two
-    0 dB point echoes (1300 and 1330 m with the centroid, before D-158)."""
+    The chain's default range is the pulse-referenced leading edge (`cfar.range_edge_correction: pulse`, D-280): the
+    tracks are at 1300 and 1330 m (`1299` and `1329 m` with `range_edge_correction: off`, D-158)."""
     pair = [ping(sonar, [at(1300.0, 3.0), at(1330.0, 3.0)], [0.0, 0.0], 200 + i, sequence=i) for i in range(4)]
     strong = [ping(sonar, [at(1300.0, -8.0)], 30.0, 240 + i, sequence=i) for i in range(4)]
     for engine in ("cpp", "python"):
         with LiveChain({"cell_statistic": "multiscale", "backend": "host", "engine": engine}) as chain:
             reps = chain.run([r.copy() for r in pair])
         assert [len(r["detections"]) for r in reps] == [2, 2, 2, 2], engine
-        assert len(reps[-1]["tracks"]) == 2 and sorted(round(t["range_m"]) for t in reps[-1]["tracks"]) == [1299, 1329], engine
-        for estimate in ("centroid", None):
+        assert len(reps[-1]["tracks"]) == 2 and sorted(round(t["range_m"]) for t in reps[-1]["tracks"]) == [1300, 1330], engine
+        with LiveChain({"cell_statistic": "multiscale", "backend": "host", "engine": engine,
+                        "cfar": {"range_edge_correction": "off"}}) as chain_off:
+            reps_off = chain_off.run([r.copy() for r in pair])
+        assert len(reps_off[-1]["tracks"]) == 2 and sorted(round(t["range_m"]) for t in reps_off[-1]["tracks"]) == [1299, 1329], engine
+        for cfar_cfg in ({"range_estimate": "centroid"}, None, {"range_edge_correction": "off"}):
             cfg = {"cell_statistic": "multiscale", "backend": "host", "engine": engine}
-            if estimate is not None:
-                cfg["cfar"] = {"range_estimate": estimate}
+            if cfar_cfg is not None:
+                cfg["cfar"] = cfar_cfg
             with LiveChain(cfg) as chain:
                 reps = chain.run([r.copy() for r in strong])
             assert [len(r["detections"]) for r in reps] == [1, 1, 1, 1], engine
             d = reps[0]["detections"][0]
             assert d["snr_db"] > 57.0 and abs(d["bearing_deg"] + 8.0) < 0.3 and d["extent_m"] <= 6.0, d
-            if estimate == "centroid":
+            if cfar_cfg == {"range_estimate": "centroid"}:
                 assert abs(d["range_m"] - 1300.0) < 1.0, d
+            elif cfar_cfg is None:
+                assert abs(d["range_m"] - 1300.0) < 0.1, d
             else:
-                # The default leading edge of an echo 62 dB over the noise: its onset crosses the single-sample threshold
-                # 2.0 m before the peak (D-158; the centroid is within 0.02 m).
+                # Plain leading edge (`range_edge_correction: off`) of an echo 62 dB over the noise: its onset crosses the
+                # single-sample threshold 2.0 m before the peak (D-158; the centroid and pulse reference are within 0.02 m).
                 assert d["range_m"] == pytest.approx(1298.0, abs=0.25), d
             assert len(reps[-1]["tracks"]) == 1
 
@@ -431,24 +437,25 @@ def test_pings_without_timestamps_give_tracks_no_fitted_velocity(sonar):
     """sonar-054: the two-target pings of the test above all at transmit time 0 (a source without timestamps). With D-156
     each detection is at transmit + R/c, so a track's points differ in time only by dR/c; the line through them measured
     range against R/c. With the centroid range (`cfar.range_estimate: centroid`; about 0.01 m of scatter) the C++ engine
-    gave 118 and 48 km/s and reported the tracks 103 and 43 km out (the issue saw 39 and 66 km/s before D-158). The
-    default leading edge falls on the same sample every ping here, so the times were equal and the old test (no time
-    between the points) already held. Both engines, both range estimates, now give the two tracks no fitted velocity
-    (vx = vy = speed 0, not a mover) at the targets' ranges."""
+    gave 118 and 48 km/s and reported the tracks 103 and 43 km out (the issue saw 39 and 66 km/s before D-158). Both
+    engines, across centroid, default pulse-referenced leading edge, and plain leading edge (`off`), give the two tracks
+    no fitted velocity (vx = vy = speed 0, not a mover) at the targets' ranges."""
     pair = [ping(sonar, [at(1300.0, 3.0), at(1330.0, 3.0)], [0.0, 0.0], 200 + i, sequence=i, interval_ns=0) for i in range(4)]
-    for estimate, want in (("centroid", [1300, 1330]), (None, [1299, 1329])):
+    for cfar_cfg, want in (({"range_estimate": "centroid"}, [1300, 1330]),
+                           (None, [1300, 1330]),
+                           ({"range_edge_correction": "off"}, [1299, 1329])):
         reports = {}
         for engine in ("cpp", "python"):
             cfg = {"cell_statistic": "multiscale", "backend": "host", "engine": engine}
-            if estimate is not None:
-                cfg["cfar"] = {"range_estimate": estimate}
+            if cfar_cfg is not None:
+                cfg["cfar"] = cfar_cfg
             with LiveChain(cfg) as chain:
                 reps = chain.run([r.copy() for r in pair])
             assert [len(r["detections"]) for r in reps] == [2, 2, 2, 2], engine
             tracks = reps[-1]["tracks"]
-            assert len(tracks) == 2 and sorted(round(t["range_m"]) for t in tracks) == want, (engine, estimate, tracks)
+            assert len(tracks) == 2 and sorted(round(t["range_m"]) for t in tracks) == want, (engine, cfar_cfg, tracks)
             for t in tracks:
-                assert t["vx"] == t["vy"] == t["speed_m_s"] == 0.0 and t["kind"] != "mover", (engine, estimate, t)
+                assert t["vx"] == t["vy"] == t["speed_m_s"] == 0.0 and t["kind"] != "mover", (engine, cfar_cfg, t)
             reports[engine] = reps
         for a, b in zip(reports["cpp"], reports["python"]):
             assert [(t["id"], t["kind"]) for t in a["tracks"]] == [(t["id"], t["kind"]) for t in b["tracks"]]

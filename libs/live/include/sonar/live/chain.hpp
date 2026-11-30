@@ -116,8 +116,8 @@ struct ChainOptions {
   /// `detector.false_alarms_per_ping`; `cfar_pfa` is then not used. false with cell_peak false: "mean", the detector
   /// until then, line for line. cell_peak with this set is refused.
   bool cell_multiscale = true;
-  /// The multiscale detector's settings, except its range estimate, which is `range_estimate` below: the chain
-  /// refuses a `detector.range_estimate` other than the detector's own default (centroid) set here.
+  /// The multiscale detector's settings, except its range estimate and range edge correction (`range_estimate` and
+  /// `range_edge` below): the chain refuses non-default values set on `detector` directly.
   DetectorOptions detector;
   /// cfar_range_estimate, when given (the parser sets it; RangeEstimate in detector.hpp). Unset: the leading edge
   /// (`first`) with cell_multiscale, else the centroid (chain_range_estimate). Given: `first` is refused without
@@ -126,6 +126,11 @@ struct ChainOptions {
   /// (Detection::centroid_range). With `first`, a detection the elevation places (correct_bearing, not ambiguous)
   /// reports and is timed at the elevation's own range, the one it is placed at.
   std::optional<RangeEstimate> range_estimate;
+  /// cfar_range_edge_correction, when given (`off` | `pulse`). Unset: `pulse` with the leading edge
+  /// (`chain_range_estimate == First`), no Doppler sweep bank (`doppler.mode == Off`) and a modulated ping
+  /// (`transmit.waveform.type != Cw`), else `off` (`chain_range_edge`). Given: `pulse` is refused without `first` or
+  /// with `sweep_bank`; `off` is always accepted.
+  std::optional<RangeEdge> range_edge;
   RangeDoppler range_doppler = RangeDoppler::Off;   ///< the LFM coupling correction (sonar-fyj), off by default
   /// The sweep's Doppler bank (doppler.hpp; D4), off by default. With it on, range_doppler corrects nothing more (the
   /// bank's replica matched each detection's range rate already).
@@ -177,6 +182,9 @@ struct ChainOptions {
 /// The range estimate a chain with these options uses: `range_estimate` when given, else `first` for
 /// cell_multiscale and `centroid` for mean and peak (D-158). live.py chain_range_estimate is the same rule.
 RangeEstimate chain_range_estimate(const ChainOptions& c);
+/// The range edge correction a chain with these options uses: `range_edge` when given, else `pulse` when
+/// `chain_range_estimate == First` and `doppler.mode == Off`, and `off` otherwise. live.py chain_range_edge is the same.
+RangeEdge chain_range_edge(const ChainOptions& c);
 
 struct ReportDetection {
   double range_m, bearing_deg, snr_db;

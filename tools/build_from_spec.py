@@ -166,6 +166,7 @@ def build_md(spec: dict, d: dict, perf: dict, warnings: list, out: Path) -> str:
          f"| Boards | {d['n_boards']} of {d['inputs_per_board']} inputs; {d['sample_rate_hz'] / 1e3:g} kHz, {d['adc_bits']} bit; {d['rate_total_bit_s'] / 1e6:.1f} Mbit/s in all |",
          f"| Transmit | {d['band_hz'][0] / 1e3:g}–{d['band_hz'][1] / 1e3:g} kHz, {d['pulse_s']:g} s, {d['source_level_db']:g} dB re 1 µPa at 1 m; nothing inside {d['blind_range_m']:g} m |",
          f"| Receive window | {d['window_m'][0]:g}–{d['window_m'][1]:g} m: a ping every {d['ping_interval_s']:.2f} s at the shortest, {d['record_bytes_per_ping'] / 1e6:.0f} MB recorded a ping |",
+         *([f"| Short-range mode | {d['short_range']['pulse_s']:g} s (blind inside {d['short_range']['blind_range_m']:g} m), window {d['short_range']['window_m'][0]:g}–{d['short_range']['window_m'][1]:g} m, 1 after every {d['short_range']['every']} long ping(s) ({d['short_range']['short_ping_interval_s']:.2f} s slot, {d['short_range']['cycle_s']:.2f} s cycle, {100.0 * d['short_range']['long_rate_fraction']:.0f}% of long rate) |"] if d.get("short_range") else []),
          f"| Direct sound | {d['direct']['level_db']:.0f} dB re 1 µPa at the nearest hydrophone ({d['direct']['nearest_m']:.2f} m): {d['direct']['over_full_scale_db']:+.0f} dB against the inputs' full scale |",
          "\n## Expected performance\n", f"Assumptions: {perf['assumptions']}.\n", "| | |\n| --- | --- |",
          f"| Beam at broadside | {perf['beamwidth_deg']:.1f}° |",

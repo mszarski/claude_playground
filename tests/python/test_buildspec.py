@@ -577,3 +577,136 @@ def test_q72_pre_mission_anchored_profile_spec_validates_and_generates_for_both_
     bad_ens = copy.deepcopy(spec)
     bad_ens["sound_speed"]["ensemble"] = {"gradients_per_s": [-0.1]}
     assert any(i.where == "sound_speed.ensemble" and i.level == "error" for i in bs.validate(bad_ens))
+
+
+def test_pre_mission_defaults_anchor_local_to_true_while_profile_stays_false():
+    """`sound_speed.rung: pre_mission` defaults `supplied.anchor_local` to True unless explicitly set to False;
+    `sound_speed.rung: profile` still defaults `anchor_local` to False unless explicitly set to True."""
+    from gpusonar import live
+
+    prof = {"depth": [0.0, 50.0, 200.0, 1000.0], "speed": [1510.0, 1509.0, 1492.0, 1492.0]}
+    spec_pm = copy.deepcopy(bs.load("popoto_face_3x32"))
+    spec_pm["sound_speed"] = {"nominal_m_s": 1500.0, "rung": "pre_mission", "profile": prof}
+    assert not [i for i in bs.validate(spec_pm) if i.level == "error"]
+    deploy_pm = bs.deploy_config(spec_pm)
+    assert deploy_pm["chain"]["elevation"]["profile"]["supplied"] == {"anchor_local": True}
+    assert "chain.elevation.profile.supplied.anchor_local" in deploy_pm["unconfirmed"]
+    assert live.program_options(deploy_pm["chain"], None, deploy_pm)["elevation_profile_supplied_anchor_local"] == 1
+
+    # Explicit `anchor_local: false` on `pre_mission` overrides the default.
+    spec_pm_off = copy.deepcopy(spec_pm)
+    spec_pm_off["sound_speed"]["anchor_local"] = False
+    deploy_pm_off = bs.deploy_config(spec_pm_off)
+    assert deploy_pm_off["chain"]["elevation"]["profile"]["supplied"] == {"anchor_local": False}
+    assert live.program_options(deploy_pm_off["chain"], None, deploy_pm_off).get("elevation_profile_supplied_anchor_local", 0) == 0
+
+    # `rung: profile` still defaults `anchor_local` to False unless explicitly set to True.
+    spec_cast = copy.deepcopy(bs.load("popoto_face_3x32"))
+    spec_cast["sound_speed"] = {"nominal_m_s": 1500.0, "rung": "profile", "profile": prof, "sigma_m_s": 0.5}
+    deploy_cast = bs.deploy_config(spec_cast)
+    assert deploy_cast["chain"]["elevation"]["profile"]["supplied"] == {"sigma_m_s": 0.5}
+    assert live.program_options(deploy_cast["chain"], None, deploy_cast).get("elevation_profile_supplied_anchor_local", 0) == 0
+
+    spec_cast_on = copy.deepcopy(spec_cast)
+    spec_cast_on["sound_speed"]["anchor_local"] = True
+    deploy_cast_on = bs.deploy_config(spec_cast_on)
+    assert deploy_cast_on["chain"]["elevation"]["profile"]["supplied"]["anchor_local"] is True
+
+
+def test_short_range_mode_spec_validates_warns_derives_and_loads_in_sonar_model(tmp_path):
+    """Opt-in `short_range` in a build spec validates fields, emits Q73/Q74/A2 warnings when enabled, omits itself when
+    absent or `enabled: false`, computes `derive()['short_range']` matching `sonar.ping_schedule`, and loads cleanly in
+    `SonarModel` and `short_range_config`."""
+    from gpusonar.sonar import ping_schedule, short_range_block, short_range_config
+
+    base = bs.load("popoto_face_3x32")
+    assert "short_range" not in bs.sonar_config(base)
+    assert bs.derive(base)["short_range"] is None
+
+    # `enabled: false` leaves the generated sonar and deployment files identical to the base spec and emits no mode warnings.
+    off = copy.deepcopy(base)
+    off["short_range"] = {"enabled": False, "pulse_s": 0.25, "range_m": [None, 3000.0], "every": 1}
+    off_issues = bs.validate(off)
+    assert not [i for i in off_issues if i.level == "error"]
+    assert not [i for i in off_issues if i.where.startswith("short_range") or "Q74" in i.message]
+    assert bs.files(off) == bs.files(base)
+    assert bs.derive(off)["short_range"] is None
+
+    # Enabled 1:1 alternating short_range (`every: 1`) on the 2 s 12 km face.
+    spec = copy.deepcopy(base)
+    spec["short_range"] = {"enabled": True, "pulse_s": 0.25, "range_m": [None, 3000.0], "every": 1, "cross_ping": True}
+    issues = bs.validate(spec)
+    assert not [i for i in issues if i.level == "error"], [str(i) for i in issues]
+    assert any(i.level == "warning" and i.where == "projector.blanking_after_s" and "Q74" in i.message for i in issues)
+    assert any(i.level == "warning" and i.where.startswith("short_range") and "Q73" in i.message for i in issues)
+    assert any(i.level == "warning" and i.where.startswith("short_range") and "Q13" in i.message and "D-269" in i.message for i in issues)
+
+    # Setting `projector.blanking_after_s` clears the Q74 null-blanking warning.
+    with_blanking = copy.deepcopy(spec)
+    with_blanking["projector"]["blanking_after_s"] = 0.01
+    wb_issues = bs.validate(with_blanking)
+    assert not any(i.where == "projector.blanking_after_s" and "Q74" in i.message for i in wb_issues)
+
+    # Derived summary matches `sonar.ping_schedule` at `every: 1` (~0.82) and `every: 3` (~0.93).
+    d1 = bs.derive(spec)
+    sr1 = d1["short_range"]
+    assert sr1 is not None
+    assert sr1["blind_range_m"] == pytest.approx(187.5)
+    assert sr1["window_m"] == [187.5, 3000.0]
+    assert sr1["every"] == 1
+    assert sr1["short_ping_interval_s"] == pytest.approx(4.25)
+    assert sr1["cycle_s"] == pytest.approx(d1["ping_interval_s"] + 4.25)
+    assert sr1["long_rate_fraction"] == pytest.approx(d1["ping_interval_s"] / sr1["cycle_s"]) == pytest.approx(0.8167, abs=5e-3)
+
+    spec3 = copy.deepcopy(spec)
+    spec3["names"] = {"sonar": "popoto_short_test_3row", "deploy": "popoto_short_test_deploy"}
+    spec3["short_range"]["every"] = 3
+    d3 = bs.derive(spec3)
+    sr3 = d3["short_range"]
+    assert sr3["every"] == 3
+    assert sr3["cycle_s"] == pytest.approx(3.0 * d3["ping_interval_s"] + 4.25)
+    assert sr3["long_rate_fraction"] == pytest.approx(3.0 * d3["ping_interval_s"] / sr3["cycle_s"]) == pytest.approx(0.9304, abs=5e-3)
+
+    # Generated files load cleanly through `load_sonar_config`, `SonarModel`, `short_range_config`, and `ping_schedule`.
+    gen = tool("build_from_spec")
+    gen.generate(spec3, tmp_path, diagrams=False)
+    config.add_config_dir(tmp_path / "configs")
+    try:
+        loaded_cfg = load_sonar_config(bs.names(spec3)["sonar"])
+        assert "short_range" in loaded_cfg["unconfirmed"]
+        blk = short_range_block(loaded_cfg)
+        assert blk is not None and blk["every"] == 3 and blk["cross_ping"] is True
+        long_model = SonarModel.from_config(loaded_cfg)
+        short_model = SonarModel.from_config(short_range_config(loaded_cfg))
+        assert (long_model.waveform_config["duration"], short_model.waveform_config["duration"]) == (2.0, 0.25)
+        assert short_model.config["receive"]["window"]["range"] == [187.5, 3000.0]
+        sched = ping_schedule(5, d3["ping_interval_s"], blk)
+        assert [k for k, _ in sched] == ["long", "long", "long", "short", "long"]
+        assert sched[4][1] == pytest.approx(sr3["cycle_s"])
+    finally:
+        config.remove_config_dir(tmp_path / "configs")
+
+    # Validation errors on bad `short_range` inputs.
+    def bad_sr(**kw):
+        s = copy.deepcopy(spec)
+        s["short_range"].update(kw)
+        return bs.validate(s)
+
+    assert any(i.level == "error" and i.where == "short_range.pulse_s" for i in bad_sr(pulse_s=0.0))
+    assert any(i.level == "error" and i.where == "short_range.pulse_s" for i in bad_sr(pulse_s=2.0))
+    assert any(i.level == "error" and i.where == "short_range.every" for i in bad_sr(every=0))
+    assert any(i.level == "error" and i.where == "short_range.range_m" for i in bad_sr(range_m=[100.0, 3000.0]))
+    assert any(i.level == "error" and i.where == "short_range.range_m" for i in bad_sr(range_m=[None, 150.0]))
+    assert any(i.level == "error" and i.where == "short_range.interval_s" for i in bad_sr(interval_s=3.0))
+    assert any(i.level == "error" and i.where == "short_range.cross_ping" for i in bad_sr(cross_ping={"unknown": 1}))
+
+    # Optional short_range waveform overrides (`waveform_type`, band, level) resolve cleanly into `short_range_config`.
+    spec_lfm = copy.deepcopy(spec)
+    spec_lfm["short_range"].update(waveform_type="lfm", f_start_hz=4200.0, f_stop_hz=5800.0, window_alpha=0.05, source_level_db_rms=194.0)
+    assert not [i for i in bs.validate(spec_lfm) if i.level == "error"]
+    sr_lfm_model = SonarModel.from_config(short_range_config(bs.sonar_config(spec_lfm)))
+    assert (sr_lfm_model.waveform_config["type"], sr_lfm_model.waveform_config.get("source")) == ("lfm", None)
+    assert (sr_lfm_model.waveform_config["f_start"], sr_lfm_model.waveform_config["f_stop"]) == (4200.0, 5800.0)
+    assert sr_lfm_model.source_level_db_rms == pytest.approx(194.0)
+
+

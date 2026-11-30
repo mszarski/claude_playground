@@ -10,7 +10,10 @@
 #include <limits>
 #include <sstream>
 
+#include "sonar/dsp/fft.hpp"
+#include "sonar/dsp/pulse_compression.hpp"
 #include "sonar/live/chain.hpp"
+#include "sonar/live/derive.hpp"
 #include "sonar/live/elevation.hpp"
 #include "sonar/live/option_value.hpp"
 #include "sonar/live/raytrace.hpp"
@@ -90,14 +93,28 @@ void one_way(double z_own, double z_target, double r_h, const MultipathGeometry&
   }
 }
 
-double pattern_energy(const std::vector<double>& delay, const std::vector<cd>& amp, double fc, double band, std::vector<cd>& w) {
+double pattern_energy(const std::vector<double>& delay, const std::vector<cd>& amp, const MultipathGeometry& g, std::vector<cd>& w) {
   const std::size_t n = delay.size();
   w.resize(n);
   double out = 0.0;
+  const bool has_corr = g.pulse_corr.size() >= 2 && g.corr_dt > 0.0;
   for (std::size_t j = 0; j < n; ++j) {
-    w[j] = amp[j] * std::polar(1.0, -2.0 * kPi * fc * delay[j]);
+    w[j] = amp[j] * std::polar(1.0, -2.0 * kPi * g.f_centre * delay[j]);
     out += std::norm(w[j]);
-    for (std::size_t i = 0; i < j; ++i) out += 2.0 * (w[j] * std::conj(w[i])).real() * sinc(band * (delay[j] - delay[i]));
+    if (has_corr) {
+      for (std::size_t i = 0; i < j; ++i) {
+        const double dt_lag = delay[j] - delay[i];
+        const double u = std::abs(dt_lag) / g.corr_dt;
+        const auto iu = static_cast<std::size_t>(std::floor(u));
+        if (iu + 1 >= g.pulse_corr.size()) continue;
+        const double f = u - static_cast<double>(iu);
+        cd cv = g.pulse_corr[iu] * (1.0 - f) + g.pulse_corr[iu + 1] * f;
+        if (dt_lag < 0.0) cv = std::conj(cv);
+        out += 2.0 * (std::conj(w[j]) * w[i] * cv).real();
+      }
+    } else {
+      for (std::size_t i = 0; i < j; ++i) out += 2.0 * (w[j] * std::conj(w[i])).real() * sinc(g.bandwidth * (delay[j] - delay[i]));
+    }
   }
   return out;
 }
@@ -274,23 +291,45 @@ std::vector<double> multipath_depth_grid(const MultipathGeometry& g, const Multi
   const bool use_bot = o.bottom && g.water_depth > 0.0;
   auto ok_delay = [&](double t) { return std::isfinite(t) && t * g.bandwidth >= o.min_delay_bandwidth && t <= o.window_s; };
   if (g.rays) {
-    // Through the rays: depths with a resolved surface delay are searched (bottom bounces stay in RayPattern::pattern).
+    // Through the rays: depths with a resolved surface delay are searched, extended by a resolved bottom-delay band when
+    // `bottom` is enabled and that band spans at least one bottom delay lobe without bridging a disjoint gap.
     const int n = 1025;
     const double h = z_hi / n;
-    std::vector<double> tau_s(static_cast<std::size_t>(n));
+    std::vector<double> tau_s(static_cast<std::size_t>(n)), tau_b;
+    if (use_bot) tau_b.assign(static_cast<std::size_t>(n), kNaN);
+    int first_s = -1, first_b = -1, last_b = -1;
     for (int i = 0; i < n; ++i) {
+      const auto u = static_cast<std::size_t>(i);
       const double z = h * (i + 0.5);
-      tau_s[static_cast<std::size_t>(i)] = multipath_surface_delay(z, g);
+      tau_s[u] = multipath_surface_delay(z, g);
+      if (ok_delay(tau_s[u]) && first_s < 0) first_s = i;
+      if (use_bot) {
+        tau_b[u] = multipath_bottom_delay(z, g);
+        if (ok_delay(tau_b[u])) {
+          if (first_b < 0) first_b = i;
+          last_b = i;
+        }
+      }
     }
+    const bool b_ok = use_bot && first_b >= 0 &&
+                      h * static_cast<double>(last_b - first_b + 1) >= envelope_lobe(h * (static_cast<double>(first_b) + 0.5), g, true) &&
+                      (first_s < 0 || last_b + 1 >= first_s);
     int first = -1, last = -1;
     double slope = 0.0;
     for (int i = 0; i < n; ++i) {
       const auto u = static_cast<std::size_t>(i);
-      if (!ok_delay(tau_s[u])) continue;
+      const bool ok_s = ok_delay(tau_s[u]), ok_b = b_ok && ok_delay(tau_b[u]);
+      if (!(ok_s || ok_b)) continue;
       if (first < 0) first = i;
       last = i;
-      if (i > 0 && std::isfinite(tau_s[u - 1])) slope = std::max(slope, std::abs(tau_s[u] - tau_s[u - 1]) / h);
-      if (i + 1 < n && std::isfinite(tau_s[u + 1])) slope = std::max(slope, std::abs(tau_s[u + 1] - tau_s[u]) / h);
+      if (ok_s) {
+        if (i > 0 && std::isfinite(tau_s[u - 1])) slope = std::max(slope, std::abs(tau_s[u] - tau_s[u - 1]) / h);
+        if (i + 1 < n && std::isfinite(tau_s[u + 1])) slope = std::max(slope, std::abs(tau_s[u + 1] - tau_s[u]) / h);
+      }
+      if (ok_b) {
+        if (i > 0 && std::isfinite(tau_b[u - 1])) slope = std::max(slope, std::abs(tau_b[u] - tau_b[u - 1]) / h);
+        if (i + 1 < n && std::isfinite(tau_b[u + 1])) slope = std::max(slope, std::abs(tau_b[u + 1] - tau_b[u]) / h);
+      }
     }
     if (first < 0 || !(slope > 0.0)) return {};
     const double z_lo = h * first, z_top = h * (last + 1);
@@ -404,13 +443,15 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
   }
   if (g.rays) {
     // The band searched ends where the paths do (the grid is whole fringes and may run past the sea bed).
+    const double ts0 = multipath_surface_delay(depths.front(), g);
+    const bool bot_start = use_bot && !(std::isfinite(ts0) && ts0 * g.bandwidth >= o.min_delay_bandwidth && ts0 <= o.window_s);
     double last = depths.front();
     for (double z : depths) {
-      if (std::isfinite(multipath_surface_delay(z, g))) last = z;
+      if (std::isfinite(multipath_surface_delay(z, g)) || (bot_start && std::isfinite(multipath_bottom_delay(z, g)))) last = z;
     }
     est.searched_lo = depths.front();
     est.searched_hi = last;
-    if (last - depths.front() < envelope_lobe(depths.front(), g)) {
+    if (last - depths.front() < envelope_lobe(depths.front(), g, bot_start)) {
       est.reason = "unresolvable";
       return est;
     }
@@ -427,13 +468,19 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
   }
   // Noise power: sum across rows of each row's median |y_r|^2 / ln 2 over the leading samples.
   double sigma2 = 0.0;
+  std::vector<double> sigma2_r(n_rows, 0.0);
   std::vector<double> p(static_cast<std::size_t>(n_noise));
   for (std::size_t r = 0; r < n_rows; ++r) {
     for (std::int64_t k = 0; k < n_noise; ++k) p[static_cast<std::size_t>(k)] = std::norm(ys[r][k]);
     std::sort(p.begin(), p.end());
     const double med = n_noise % 2 ? p[static_cast<std::size_t>(n_noise / 2)]
                                    : 0.5 * (p[static_cast<std::size_t>(n_noise / 2 - 1)] + p[static_cast<std::size_t>(n_noise / 2)]);
-    sigma2 += med / std::log(2.0);
+    sigma2_r[r] = med / std::log(2.0);
+    sigma2 += sigma2_r[r];
+  }
+  if (!(sigma2 > 0.0)) {
+    est.reason = "window";
+    return est;
   }
   // The echo's strongest sample within the range slack of the detection, judged incoherently across rows so vertical
   // interference nulls cannot hide the anchor; L_1 is the steered single-plane-wave peak at t_pk.
@@ -478,7 +525,7 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
   const int step = 2;
   const double t_det = 2.0 * g.range / g.sound_speed;
   const auto half = static_cast<std::int64_t>(std::ceil(kAnchorCells / g.bandwidth / (dt * step)));
-  std::vector<double> delay, s_rx;
+  std::vector<double> delay, s_rx, tau_row;
   std::vector<cd> amp, w;
   std::vector<std::int64_t> ms;
   auto eval_depth = [&](double z_cand) {
@@ -510,6 +557,7 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
       const double t0 = dt * step * static_cast<double>(m);
       multipath_pattern(z_cand, t_det + t0, g, o, delay, amp, n_rows > 1 ? &s_rx : nullptr);
       cd rake = 0.0;
+      double den = 0.0;
       if (n_rows == 1) {
         for (std::size_t k = 0; k < delay.size(); ++k) {
           const double u = (t0 + delay[k] - t_first) / dt;
@@ -518,6 +566,7 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
           const double f = u - static_cast<double>(iu);
           rake += std::conj(amp[k]) * std::polar(1.0, 2.0 * kPi * g.f_centre * delay[k]) * (ys[0][iu] * (1.0 - f) + ys[0][iu + 1] * f);
         }
+        den = pattern_energy(delay, amp, g, w);
       } else {
         for (std::size_t k = 0; k < delay.size(); ++k) {
           cd row_sum = 0.0;
@@ -531,8 +580,13 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
           }
           rake += std::conj(amp[k]) * row_sum;
         }
+        tau_row.resize(delay.size());
+        for (std::size_t r = 0; r < n_rows; ++r) {
+          for (std::size_t k = 0; k < delay.size(); ++k) tau_row[k] = delay[k] + s_rx[k] * dz_rows[r] - dt_bp_rows[r];
+          den += (sigma2_r[r] / sigma2) * pattern_energy(tau_row, amp, g, w);
+        }
       }
-      const double t = std::norm(rake) / std::max(pattern_energy(delay, amp, g.f_centre, g.bandwidth, w), 1e-12);
+      const double t = std::norm(rake) / std::max(den, 1e-12);
       best = std::max(best, t);
     }
     return best / sigma2 - l1;
@@ -602,7 +656,7 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
   est.alternatives = rivals;
 
   // F2 guard: when `min_delay_bandwidth` cut off depths [0, z_lo) and the fitted depth sits near that floor, check
-  // whether a shallower depth in (0, z_lo) fits better or rivals it more than half a delay lobe shallower.
+  // whether a shallower depth in (0, z_lo) fits better or rivals it on a shallower fringe.
   const double d_step = depths.size() > 1 ? depths[1] - depths[0] : cell;
   if (d_step > 0.0 && depths.front() > d_step && est.grid[b] - depths.front() < 2.0 * lobe) {
     double best_sub = -std::numeric_limits<double>::infinity(), z_sub = depths.front();
@@ -613,7 +667,9 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
         z_sub = z_try;
       }
     }
-    if (std::isfinite(best_sub) && best_sub >= est.gain - o.ambiguity_drop && flat_depth - z_sub > 0.5 * lobe) {
+    const double sub_tol = std::max(o.ambiguity_drop, 0.02 * est.gain);
+    const double min_sep = cell > 0.0 ? std::min(0.5 * lobe, 0.75 * cell) : 0.5 * lobe;
+    if (std::isfinite(best_sub) && best_sub >= est.gain - sub_tol && flat_depth - z_sub > min_sep) {
       est.ambiguous = true;
       est.reason = "below_search_floor";
       est.sigma = std::hypot(est.sigma, est.depth);
@@ -673,6 +729,64 @@ MultipathEstimate multipath_estimate_rows(const std::vector<const cd*>& ys, cons
 
 }  // namespace
 
+std::vector<cd> multipath_pulse_correlation(const Waveform& w, double f_centre, double bandwidth, double max_lag, double& corr_dt_out) {
+  corr_dt_out = 0.0;
+  if (!(w.duration > 0.0 && bandwidth > 0.0 && max_lag > 0.0)) return {};
+  if (w.type == WaveformType::Arbitrary && (w.replica.size() < 2 || !(w.replica_sample_rate > 2.0 * std::max(w.f_start, w.f_stop)))) return {};
+  struct Cache {
+    WaveformType type = WaveformType::Cw;
+    double f_start = 0.0, f_stop = 0.0, duration = 0.0, window_alpha = 0.0, replica_sr = 0.0;
+    std::vector<float> replica;
+    double f_centre = 0.0, bandwidth = 0.0, max_lag = 0.0, corr_dt = 0.0;
+    std::vector<cd> corr;
+  };
+  thread_local Cache cache;
+  if (!cache.corr.empty() && cache.type == w.type && cache.f_start == w.f_start && cache.f_stop == w.f_stop &&
+      cache.duration == w.duration && cache.window_alpha == w.window_alpha && cache.replica_sr == w.replica_sample_rate &&
+      cache.f_centre == f_centre && cache.bandwidth == bandwidth && cache.max_lag == max_lag && cache.replica == w.replica) {
+    corr_dt_out = cache.corr_dt;
+    return cache.corr;
+  }
+  const double fs_rep = std::max(16.0 * bandwidth, 256.0 / w.duration);
+  corr_dt_out = 1.0 / fs_rep;
+  const std::vector<std::complex<float>> h = dsp::make_replica(w, fs_rep, f_centre);
+  if (h.size() < 2) return {};
+  const std::size_t n_fft = dsp::good_fft_size(2 * h.size() + 1);
+  std::vector<std::complex<float>> x(n_fft, {0.0F, 0.0F});
+  std::copy(h.begin(), h.end(), x.begin());
+  dsp::fft(x, false);
+  for (auto& v : x) v = std::complex<float>(std::norm(v), 0.0F);
+  dsp::fft(x, true);
+  const double zero = static_cast<double>(x[0].real());
+  if (!(zero > 0.0)) return {};
+  const auto n_out = std::min<std::size_t>(h.size() + 1, static_cast<std::size_t>(std::ceil(max_lag * fs_rep)) + 2);
+  std::vector<cd> out(n_out, cd(0.0, 0.0));
+  out[0] = cd(1.0, 0.0);
+  for (std::size_t m = 1; m < n_out && m < h.size(); ++m) {
+    out[m] = cd(static_cast<double>(x[m].real()), static_cast<double>(x[m].imag())) / zero;
+  }
+  cache = {w.type, w.f_start, w.f_stop, w.duration, w.window_alpha, w.replica_sample_rate, w.replica, f_centre, bandwidth, max_lag, corr_dt_out, out};
+  return out;
+}
+
+bool is_secondary_multipath_arrival(double r_i, double b_i, double snr_i, double r_j, double b_j, double snr_j, bool outside_water_j,
+                                    double own_depth, double water_depth, double max_depth, int bounces, double bearing_gate,
+                                    double range_slack) {
+  if (outside_water_j || !(r_i > r_j + 1e-6) || !(r_j > 0.0)) return false;
+  if (!(own_depth > 0.0) && !(water_depth > 0.0)) return false;
+  if (std::isfinite(snr_i) && std::isfinite(snr_j) && snr_j < snr_i - 9.0) return false;
+  const double z_cap = water_depth > 0.0 ? water_depth : std::max(max_depth, own_depth);
+  const double lag_surf = own_depth > 0.0 && z_cap > 0.0 ? (std::sqrt(r_j * r_j + 4.0 * own_depth * z_cap) - r_j) : 0.0;
+  const double bot_vert = water_depth > 0.0 ? 2.0 * static_cast<double>(std::max(bounces, 1)) * water_depth : 0.0;
+  const double lag_bot = bot_vert > 0.0 ? (std::sqrt(r_j * r_j + bot_vert * bot_vert) - r_j) : 0.0;
+  const double hard_cap = 2.0 * std::max(own_depth, water_depth);
+  const double max_lag = std::min(hard_cap, std::max(lag_surf, lag_bot) + std::max(range_slack, 0.0));
+  if (!(max_lag > 0.0) || r_i - r_j > max_lag) return false;
+  const double gate = (std::isfinite(bearing_gate) && bearing_gate > 0.0 ? bearing_gate : kStanding.multipath_bearing) +
+                      std::min(std::abs(std::tan(b_j)), 4.0) * (1.0 - r_j / std::max(r_i, 1.0));
+  return std::abs(b_i - b_j) <= gate;
+}
+
 MultipathEstimate multipath_estimate(const cd* y, std::int64_t n, double t_first, double dt, std::int64_t n_noise, const MultipathGeometry& g,
                                      const MultipathOptions& o) {
   return multipath_estimate_rows({y}, {0.0}, {0.0}, n, t_first, dt, n_noise, g, o);
@@ -695,6 +809,7 @@ MultipathGeometry multipath_geometry(const PingRecord& record, const Vec3d& orig
   g.bandwidth = f_hi > f_lo ? f_hi - f_lo : 1.0 / w.duration;
   const double water = o.water_depth > 0.0 ? o.water_depth : record.environment.water_depth;
   g.water_depth = std::isfinite(water) && water > 0.0 ? water : 0.0;
+  g.pulse_corr = multipath_pulse_correlation(w, g.f_centre, g.bandwidth, std::min(w.duration, 4.0 * o.window_s + 0.1), g.corr_dt);
   return g;
 }
 
@@ -831,6 +946,7 @@ void MultipathDepth::add(std::int64_t track, const MultipathEstimate& est, const
   const double z = step * (static_cast<double>(b) + 0.5);
   sum.lobe = envelope_lobe(z, g);
   sum.geometry = g;
+  sum.geometry.pulse_corr.clear();
 }
 
 MultipathEstimate MultipathDepth::track(std::int64_t id) const {
@@ -871,7 +987,7 @@ MultipathEstimate MultipathDepth::track(std::int64_t id) const {
 
 MultipathReport MultipathDepth::process(const PingRecord& record, const Vec3d& origin, const std::vector<MultipathHit>& hits,
                                         const std::vector<MultipathTrack>& tracks, const std::vector<std::vector<std::int64_t>>& rows,
-                                        Backend backend, int device) {
+                                        Backend backend, int device, double bearing_gate) {
   const auto t_start = std::chrono::steady_clock::now();
   MultipathReport out;
   out.detections.assign(hits.size(), "");
@@ -884,6 +1000,17 @@ MultipathReport MultipathDepth::process(const PingRecord& record, const Vec3d& o
   }
   std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return hits[a].snr_db > hits[b].snr_db; });
   if (static_cast<std::int64_t>(order.size()) > opt_.max_detections) order.resize(static_cast<std::size_t>(std::max<std::int64_t>(opt_.max_detections, 0)));
+  double gate = bearing_gate;
+  if (!(std::isfinite(gate) && gate > 0.0) && !hits.empty()) {
+    const SonarFacts facts = sonar_facts(record, row_tolerance(record, kDerive), 3);
+    gate = std::max(kStanding.multipath_bearing, kMultipathSigmas * (facts.beamwidth / kBeamwidthsPerSigma));
+  }
+  const double own_depth = std::max({0.0, origin.z - opt_.surface_z, world_position(record.geometry.tx_pose, record.geometry.tx.lever_arm).z - opt_.surface_z});
+  const double water = opt_.water_depth > 0.0 ? opt_.water_depth : record.environment.water_depth;
+  const double water_mp = std::isfinite(water) && water > 0.0 ? water : 0.0;
+  const double max_mp_depth = water_mp > 0.0 ? water_mp : opt_.max_depth;
+  const int mp_bounces = water_mp > 0.0 && opt_.bottom ? std::max(1, static_cast<int>(opt_.bottom_order)) : 1;
+  const double slack = 2.0 * std::max(opt_.range_slack, 4.0);
   std::vector<MultipathEstimate> ests(hits.size());
   std::vector<char> done(hits.size(), 0);
   std::vector<MultipathGeometry> used(hits.size());
@@ -933,7 +1060,22 @@ MultipathReport MultipathDepth::process(const PingRecord& record, const Vec3d& o
   };
   for (std::size_t i : order) {
     const MultipathHit& h = hits[i];
-    ests[i] = multipath_detection(record, origin, h.bearing, h.range, opt_, h.first_range, h.extent, rows, backend, device, &profile_, &used[i]);
+    const double r_i = std::isfinite(h.first_range) ? h.first_range : h.range;
+    bool secondary = false;
+    for (std::size_t j = 0; j < hits.size(); ++j) {
+      if (j == i) continue;
+      const double r_j = std::isfinite(hits[j].first_range) ? hits[j].first_range : hits[j].range;
+      if (is_secondary_multipath_arrival(r_i, h.bearing, h.snr_db, r_j, hits[j].bearing, hits[j].snr_db, hits[j].outside_water,
+                                         own_depth, water_mp, max_mp_depth, mp_bounces, gate, slack)) {
+        secondary = true;
+        break;
+      }
+    }
+    if (secondary) {
+      ests[i].reason = "secondary_arrival";
+    } else {
+      ests[i] = multipath_detection(record, origin, h.bearing, h.range, opt_, h.first_range, h.extent, rows, backend, device, &profile_, &used[i]);
+    }
     done[i] = 1;
     std::ostringstream s;
     s << std::setprecision(10);

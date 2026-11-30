@@ -233,7 +233,7 @@ def test_zero_speed_the_zero_hypothesis_is_todays_map_and_the_detection_stays_wh
     target = (30.0, 250.0, 0.0)
     rec = ping(target)
     folds, _, chain, rep = bank_maps(dict(CHAIN, engine="python", doppler=dict(BANK, report=True)), rec.copy())
-    _, fine_off, _, rep_off = bank_maps(dict(CHAIN, engine="python"), rec.copy())
+    _, fine_off, _, rep_off = bank_maps(dict(CHAIN, engine="python", cfar={"range_edge_correction": "off"}), rec.copy())
     zero = folds[chain._bank["zero"]][:, :fine_off.shape[1]]
     assert np.array_equal(zero, fine_off)
     assert len(rep["detections"]) == len(rep_off["detections"]) == 1
@@ -244,10 +244,11 @@ def test_zero_speed_the_zero_hypothesis_is_todays_map_and_the_detection_stays_wh
 
 @pytest.mark.parametrize("engine", ["python", "cpp"])
 def test_one_hypothesis_is_the_chain_without_the_bank_byte_for_byte(engine):
-    """max_range_rate 0: the zero hypothesis alone, a shift of 0 dB, no pedestal: the report is the one without the bank."""
+    """max_range_rate 0: the zero hypothesis alone, a shift of 0 dB, no pedestal: the report is the one without the bank
+    on the same range-edge setting (`sweep_bank` resolves unset `range_edge_correction` to `off`)."""
     recs = [ping((30.0, 250.0, 0.0), velocity=(0.0, 1.0, 0.0), noise_rms=1e-5, seed=s, sequence=s) for s in range(2)]
     strip = lambda r: {k: v for k, v in r.items() if k != "processing_seconds"}  # noqa: E731
-    with LiveChain(dict(CHAIN, engine=engine)) as off:
+    with LiveChain(dict(CHAIN, engine=engine, cfar={"range_edge_correction": "off"})) as off:
         want = [strip(off.process(r.copy())) for r in recs]
     with LiveChain(dict(CHAIN, engine=engine, doppler={"mode": "sweep_bank", "max_range_rate_m_s": 0.0})) as one:
         got = [strip(one.process(r.copy())) for r in recs]

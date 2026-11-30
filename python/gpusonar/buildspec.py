@@ -106,6 +106,19 @@ SCHEMA = {
         "position_m": ("vec3", "m", True, "body frame [along, out, down] from the array's centre", "integration drawing", "must be given: a placeholder is allowed if flagged assumed"),
         "blanking_after_s": ("num", "s", False, "how long after the end of the direct sound the inputs are still unusable (recovery from overload): the first usable range follows from it", "bench measurement of the boards", "leave out: unknown, and the validator says so when the direct sound overloads the inputs"),
     },
+    "short_range": {
+        "enabled": ("bool", "", False, "opt-in short-range mode (`docs/design/short_range_mode.md`): interleave short pings with the main pulse", "mission / system design", "false: long pings only (true when short_range is given without enabled)"),
+        "pulse_s": ("num", "s", False, "duration of the short pulse (> 0 and < projector.waveform.duration_s; acoustic blind range c x pulse_s / 2)", "waveform design", "must be given when enabled (0.25 s on the 12 km face, D-265)"),
+        "every": ("int", "", False, "send one short ping after every `every` long pings (>= 1; 1 alternates)", "mission plan", "1"),
+        "range_m": ("vec2", "m", False, "[first, last] receive window of the short pings; first null: the short pulse's blind range", "requirement", "must be given when enabled ([null, 3000] on the 12 km face)"),
+        "interval_s": ("num", "s", False, "time from a short ping to the next long ping (>= the short receive window's close)", "timing plan", "2 x range_m[1] / c + pulse_s (the short window's close)"),
+        "waveform_type": (("lfm", "hfm", "cw"), "", False, "short pulse's waveform kind when it differs from projector.waveform.type", "waveform design", "projector.waveform.type"),
+        "f_start_hz": ("num", "Hz", False, "start frequency of the short pulse when it differs from projector.band_hz", "waveform design", "projector.band_hz[0]"),
+        "f_stop_hz": ("num", "Hz", False, "stop frequency of the short pulse when it differs from projector.band_hz", "waveform design", "projector.band_hz[1]"),
+        "window_alpha": ("num", "", False, "Tukey taper fraction (0 to 1) of the short pulse when it differs from projector.waveform.window_alpha", "waveform design", "projector.waveform.window_alpha"),
+        "source_level_db_rms": ("num", "dB re 1 uPa at 1 m, rms", False, "RMS source level of the short pulse when it differs from projector.source_level_db_rms", "datasheet / drive setting", "projector.source_level_db_rms"),
+        "cross_ping": ("any", "", False, "simulate late echoes and reverberation from preceding pings (`bool`, positive `int` lookback pings, or `{enabled, lookback_pings, echoes, reverberation}`; D-271)", "simulation setting", "false"),
+    },
     "navigation": {
         "unit": ("str", "", False, "part name of the navigation / attitude source", "platform documentation", F),
         "adapter": ("str", "", False, "what turns its messages into the chain's navigation datagram (docs/DEPLOYMENT.md)", "interface document", "json_udp: the datagram itself"),
@@ -126,7 +139,7 @@ SCHEMA = {
         "profile": ("map", "", False, "{depth: [...], speed: [...]} a measured or pre-mission profile", "SVP cast / ocean model", F),
         "sigma_m_s": ("num", "m/s", False, "pre_mission / profile: uniform 1-sigma uncertainty of `profile` along the path", "ocean model skill / cast variability", F),
         "sigma_profile_m_s": ("list", "m/s", False, "pre_mission / profile: depth-dependent 1-sigma uncertainty (> 0) at each knot of `profile`", "ocean model skill / cast variability", F),
-        "anchor_local": ("bool", "", False, "pre_mission / profile: shift `profile` smoothly to match live own-ship sound speed when measured", "platform sound-speed sensor", "false"),
+        "anchor_local": ("bool", "", False, "pre_mission / profile: shift `profile` smoothly to match live own-ship sound speed when measured", "platform sound-speed sensor", "pre_mission: true; profile: false"),
         "anchor_decay_m": ("num", "m", False, "vertical Gaussian correlation scale L_z (>= 0) of `anchor_local` (0: uniform column shift)", "regional hydrography", "0"),
         "sample_sigma_m_s": ("num", "m/s", False, "accuracy (1-sigma, >= 0) of the own-ship sound-speed sensor at own depth when `anchor_local` is on", "sound-speed sensor datasheet", F),
         "ensemble": ("map", "", False, "opt-in profile ensemble `{gradients_per_s: [...], extent_m: ..., sigma_members: true}` evaluated alongside `profile`", "regional hydrography", F),
@@ -306,11 +319,24 @@ def status(spec: dict, section: str, key: str) -> str:
 
 def _kind_ok(kind, v) -> bool:
     num = isinstance(v, (int, float)) and not isinstance(v, bool)
+    if kind == "any":
+        return True
     if isinstance(kind, tuple):
         return v in kind
     return {"num": num, "int": isinstance(v, int) and not isinstance(v, bool), "str": isinstance(v, str), "bool": isinstance(v, bool),
             "list": isinstance(v, list), "map": isinstance(v, dict),
             "vec2": isinstance(v, list) and len(v) == 2, "vec3": isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) for x in v)}[kind]
+
+
+def short_range_enabled(spec: dict) -> bool:
+    """Whether opt-in short-range mode (`spec["short_range"]`) is active on this build."""
+    sr = spec.get("short_range")
+    if not isinstance(sr, dict):
+        return False
+    if sr.get("enabled") is not None:
+        return bool(sr["enabled"])
+    return any(sr.get(k) is not None for k in sr if k != "confirmed")
+
 
 
 def validate(spec: dict) -> list[Issue]:
@@ -371,12 +397,6 @@ def validate(spec: dict) -> list[Issue]:
     wf0 = (spec.get("projector") or {}).get("waveform")
     if isinstance(wf0, dict) and wf0.get("type") not in WAVEFORM_TYPES:
         err("projector.waveform", "give {type: lfm | hfm | cw, duration_s: ...}")       # before anything derives from the pulse
-    if get(spec, "operation", "coverage") is not None and not any(i.level == "error" for i in out):
-        from . import coverage                              # the generator's own refusal (chain_config), said here so that --validate reports it
-        try:
-            coverage.of_build(spec, spec["operation"]["coverage"])
-        except ValueError as exc:
-            err("operation.coverage", str(exc))
     if any(i.level == "error" for i in out):
         return out
 
@@ -508,7 +528,99 @@ def validate(spec: dict) -> list[Issue]:
     pos = np.asarray(pj["position_m"], dtype=float)
     if abs(pos[0]) > float(p["span_m"]) / 2 + 1e-9 or abs(pos[2]) > float(p["height_m"]) / 2 + 1e-9:
         warn("projector.position_m", f"{[float(x) for x in pos]} is outside the platform's face ({p['span_m']:g} m x {p['height_m']:g} m about the array's centre): hung apart?")
+    sr = spec.get("short_range")
+    sr_on = short_range_enabled(spec)
+    if isinstance(sr, dict):
+        if sr_on and sr.get("pulse_s") is None:
+            err("short_range.pulse_s", "missing: give the short pulse duration in seconds (> 0 and < projector.waveform.duration_s)")
+        if sr_on and sr.get("range_m") is None:
+            err("short_range.range_m", "missing: give [first, last] receive window in metres (first null: the short pulse's blind range)")
+        sr_pulse = None
+        if sr.get("pulse_s") is not None:
+            sr_pulse = float(sr["pulse_s"])
+            if not np.isfinite(sr_pulse) or sr_pulse <= 0.0:
+                err("short_range.pulse_s", f"{sr['pulse_s']}: must be positive (seconds)")
+            elif sr_pulse >= pulse:
+                err("short_range.pulse_s", f"{sr_pulse:g} s must be shorter than projector.waveform.duration_s ({pulse:g} s)")
+        if sr.get("every") is not None and int(sr["every"]) < 1:
+            err("short_range.every", f"{sr['every']}: must be 1 or more (one short ping after every `every` long pings)")
+        if sr.get("window_alpha") is not None and not (np.isfinite(float(sr["window_alpha"])) and 0.0 <= float(sr["window_alpha"]) <= 1.0):
+            err("short_range.window_alpha", f"{sr['window_alpha']}: Tukey taper fraction between 0 and 1")
+        if sr.get("f_start_hz") is not None or sr.get("f_stop_hz") is not None:
+            sr_f0 = float(sr["f_start_hz"]) if sr.get("f_start_hz") is not None else f_lo
+            sr_f1 = float(sr["f_stop_hz"]) if sr.get("f_stop_hz") is not None else f_hi
+            sr_lo, sr_hi = min(sr_f0, sr_f1), max(sr_f0, sr_f1)
+            if not (np.isfinite(sr_lo) and np.isfinite(sr_hi) and sr_lo > 0.0):
+                err("short_range.f_start_hz", "frequencies must be finite and > 0 Hz")
+            elif (sr.get("waveform_type") or wf.get("type")) in ("lfm", "hfm") and sr_f0 == sr_f1:
+                err("short_range.f_stop_hz", "a swept short pulse needs f_start_hz != f_stop_hz")
+            elif fs < 2.0 * sr_hi:
+                err("short_range.f_stop_hz", f"{sr_hi:g} Hz exceeds half boards.sample_rate_hz ({0.5 * fs:g} Hz)")
+            elif h.get("band_hz") is not None and (float(h["band_hz"][0]) > sr_lo or float(h["band_hz"][1]) < sr_hi):
+                err("short_range.f_start_hz", f"[{sr_lo:g}, {sr_hi:g}] Hz lies outside hydrophone.band_hz {h['band_hz']}")
+        if sr.get("source_level_db_rms") is not None:
+            sr_sl = float(sr["source_level_db_rms"])
+            if not np.isfinite(sr_sl) or sr_sl <= 0.0:
+                err("short_range.source_level_db_rms", f"{sr['source_level_db_rms']}: must be a positive RMS dB level")
+            elif sr_on and not 120.0 < sr_sl < 240.0:
+                warn("short_range.source_level_db_rms", f"{sr['source_level_db_rms']} dB re 1 uPa at 1 m is outside anything usual (150 to 230)")
+        if sr.get("cross_ping") is not None:
+            from .sonar import check_cross_ping
+            try:
+                check_cross_ping(sr["cross_ping"], "short_range.cross_ping")
+            except ValueError as exc:
+                err("short_range.cross_ping", str(exc))
+        sr_r0_eff = sr_r1_eff = None
+        if sr.get("range_m") is not None:
+            sr_r0, sr_r1 = sr["range_m"]
+            r0_ok = sr_r0 is None or (isinstance(sr_r0, (int, float)) and not isinstance(sr_r0, bool) and np.isfinite(float(sr_r0)))
+            r1_ok = isinstance(sr_r1, (int, float)) and not isinstance(sr_r1, bool) and np.isfinite(float(sr_r1))
+            if not (r0_ok and r1_ok):
+                err("short_range.range_m", "give [first, last] in metres (first may be null for the short pulse's blind range)")
+            elif sr_pulse is not None and sr_pulse > 0.0:
+                sr_blind = 0.5 * c * sr_pulse
+                sr_r0_eff = sr_blind if sr_r0 is None else float(sr_r0)
+                sr_r1_eff = float(sr_r1)
+                if sr_r0 is not None and float(sr_r0) < sr_blind - 1e-6:
+                    err("short_range.range_m", f"first range {float(sr_r0):g} m is inside the short pulse's blind range, {sr_blind:g} m ({sr_pulse:g} s pulse); give >= {sr_blind:g} m or null")
+                elif sr_r0_eff >= sr_r1_eff or sr_r1_eff <= 0.0:
+                    err("short_range.range_m", f"give [first, last] with last ({sr_r1_eff:g} m) beyond first ({sr_r0_eff:g} m)")
+        if sr.get("interval_s") is not None:
+            sr_int = float(sr["interval_s"])
+            if not np.isfinite(sr_int) or sr_int <= 0.0:
+                err("short_range.interval_s", f"{sr['interval_s']}: must be positive (seconds)")
+            elif sr_r0_eff is not None and sr_r1_eff is not None and sr_pulse is not None:
+                sr_open, sr_close = 2.0 * sr_r0_eff / c, 2.0 * sr_r1_eff / c + sr_pulse
+                sr_end = max(sr_close, sr_open + np.ceil((sr_close - sr_open) * fs) / fs)
+                if sr_int + 1e-9 < sr_end:
+                    err("short_range.interval_s", f"{sr_int:g} s closes before the short receive window ends ({sr_end:.3f} s after transmit)")
+        if any(i.level == "error" for i in out):
+            return out
+    # Also ensure operation.range_m and operation.coverage are valid before derive(spec) runs sonar_config / deploy_config.
+    r0_op, r1_op = op["range_m"]
+    if r1_op is None or not (isinstance(r1_op, (int, float)) and not isinstance(r1_op, bool)) or (r0_op is not None and (not isinstance(r0_op, (int, float)) or isinstance(r0_op, bool) or float(r0_op) >= float(r1_op))):
+        err("operation.range_m", "give [first, last] with last beyond first (first null: the blind range)")
+        return out
+    if get(spec, "operation", "coverage") is not None and not any(i.level == "error" for i in out):
+        from . import coverage                              # the generator's own refusal (chain_config), said here so that --validate reports it
+        try:
+            coverage.of_build(spec, spec["operation"]["coverage"])
+        except ValueError as exc:
+            err("operation.coverage", str(exc))
+            return out
     d = derive(spec)
+    if sr_on and d.get("short_range") is not None:
+        sr_d = d["short_range"]
+        if pj.get("blanking_after_s") is None:
+            warn("projector.blanking_after_s", f"not given (Q74): short_range opens at {sr_d['window_m'][0]:g} m (acoustic blind range {sr_d['blind_range_m']:g} m for {sr_d['pulse_s']:g} s), "
+                                               "which assumes instant receiver overload recovery after transmit; measure recovery time and set projector.blanking_after_s")
+        elif sr_d["window_m"][0] < 0.5 * c * (sr_d["pulse_s"] + float(pj["blanking_after_s"])) - 1e-6:
+            warn("short_range.range_m", f"short_range opens at {sr_d['window_m'][0]:g} m, inside pulse + projector.blanking_after_s "
+                                        f"({0.5 * c * (sr_d['pulse_s'] + float(pj['blanking_after_s'])):g} m)")
+        if status(spec, "short_range", "pulse_s") != "confirmed":
+            warn("short_range.pulse_s", f"alternating {pulse:g} s and {sr_d['pulse_s']:g} s pulses require ping-to-ping waveform switching in the projector and drive amplifier (Q73, unconfirmed)")
+        warn("short_range.range_m", "live UDP (flank_udp) and Holoscan Sensor Bridge board streaming require a fixed receive window and template per stream "
+                                    "until GSFB carries a per-ping template/window id (Q13, policy A2, D-269); short_range runs in scenario simulation and recorded-file replay")
     if d["direct"]["nearest_m"] < 0.05:
         err("projector.position_m", "the projector is on top of a hydrophone")
     elif d["direct"]["over_full_scale_db"] > 0.0:
@@ -741,6 +853,45 @@ def window_range(spec: dict) -> list[float]:
     return [float(blind if r0 is None else r0), float(r1)]
 
 
+def _short_range_sonar_block(spec: dict) -> dict | None:
+    """The `short_range` mapping emitted into the sonar YAML (`sonar.SHORT_RANGE_KEYS`), or `None` when disabled."""
+    if not short_range_enabled(spec):
+        return None
+    sr = spec["short_range"]
+    c = float(get(spec, "sound_speed", "nominal_m_s", acoustics.NOMINAL_SOUND_SPEED))
+    fs = float(spec["boards"]["sample_rate_hz"])
+    sr_pulse = float(sr["pulse_s"])
+    sr_blind = 0.5 * c * sr_pulse
+    r0, r1 = sr["range_m"]
+    sr_r0, sr_r1 = float(sr_blind if r0 is None else r0), float(r1)
+    sr_wf: dict = {"duration": sr_pulse}
+    base_wt = spec["projector"]["waveform"].get("type", "lfm")
+    if sr.get("waveform_type") is not None and sr["waveform_type"] != base_wt:
+        wt_keys = waveform_type_keys(sr["waveform_type"])
+        if base_wt == "hfm" and "source" not in wt_keys:
+            wt_keys = {**wt_keys, "source": None}
+        sr_wf.update(wt_keys)
+    if sr.get("f_start_hz") is not None:
+        sr_wf["f_start"] = float(sr["f_start_hz"])
+    if sr.get("f_stop_hz") is not None:
+        sr_wf["f_stop"] = float(sr["f_stop_hz"])
+    if sr.get("window_alpha") is not None:
+        sr_wf["window_alpha"] = float(sr["window_alpha"])
+    if sr.get("source_level_db_rms") is not None:
+        sr_wf["source_level_db_rms"] = float(sr["source_level_db_rms"])
+    t_open, t_close = 2.0 * sr_r0 / c, 2.0 * sr_r1 / c + sr_pulse
+    default_interval = float(max(t_close, t_open + np.ceil((t_close - t_open) * fs) / fs))
+    out: dict = {
+        "waveform": sr_wf,
+        "window": {"range": [sr_r0, sr_r1]},
+        "every": int(sr.get("every") or 1),
+        "interval_s": float(sr["interval_s"]) if sr.get("interval_s") is not None else default_interval,
+    }
+    if sr.get("cross_ping") is not None:
+        out["cross_ping"] = copy.deepcopy(sr["cross_ping"])
+    return out
+
+
 # --- the generated files ------------------------------------------------------------------------------
 
 def _flag(spec, flags, section, key, target):
@@ -786,6 +937,7 @@ def sonar_config(spec: dict) -> dict:
         receive["board_size"] = int(b["inputs"])
     else:
         receive["boards"] = [{"first": x["first"], "count": x["count"]} for x in boards]
+    sr_block = _short_range_sonar_block(spec)
     platform = {"name": p.get("name", spec["build"]), "kind": p["kind"], "span_m": float(p["span_m"]), "height_m": float(p["height_m"])}
     for key in ("usable_span_m", "usable_height_m", "max_depth_m"):
         if p.get(key) is not None:
@@ -842,12 +994,17 @@ def sonar_config(spec: dict) -> dict:
     else:
         for key, target in tx_keys:
             _flag(spec, flags, "projector", key, target)
+    if sr_block is not None:
+        sr_sec = spec.get("short_range") or {}
+        sr_given = [k for k in SCHEMA["short_range"] if sr_sec.get(k) is not None]
+        if not sr_given or any(status(spec, "short_range", k) != "confirmed" for k in sr_given):
+            flags.append("short_range")
     for section, keys in (("hydrophone", ("model", "noise_db", "band_hz")), ("boards", ("model", "overload_damage_vpp", "gain_switchable", "highpass_hz")), ("projector", ("model", "amplifier", "blanking_after_s")),
                           ("navigation", ("unit", "rate_hz", "timestamp_sigma_s")), ("compute", ("unit",))):
         for key in keys:
             _flag(spec, flags, section, key, f"hardware.{section}.{key}")
     cfg = {"name": names(spec)["sonar"], "mode": "flank", "nominal_sound_speed": c, "build": spec["build"], "platform": platform, "array": arr,
-           "transmit": transmit, "receive": receive, "hardware": hardware, "unconfirmed": flags}
+           "transmit": transmit, **({"short_range": sr_block} if sr_block is not None else {}), "receive": receive, "hardware": hardware, "unconfirmed": flags}
     return cfg
 
 
@@ -938,8 +1095,11 @@ def chain_config(spec: dict, sync: bool | None = None) -> dict:
                 sup["sigma_m_s"] = float(ss["sigma_m_s"])
             if ss.get("sigma_profile_m_s") is not None:
                 sup["sigma_profile_m_s"] = [float(x) for x in ss["sigma_profile_m_s"]]
-            if ss.get("anchor_local") is not None:
-                sup["anchor_local"] = bool(ss["anchor_local"])
+            anchor_local = ss.get("anchor_local")
+            if anchor_local is None and ss_rung == "pre_mission":
+                anchor_local = True
+            if anchor_local is not None:
+                sup["anchor_local"] = bool(anchor_local)
             if ss.get("anchor_decay_m") is not None:
                 sup["anchor_decay_m"] = float(ss["anchor_decay_m"])
             if ss.get("sample_sigma_m_s") is not None:
@@ -1141,6 +1301,9 @@ def scenario_configs(spec: dict) -> dict:
                                    "signal": {"type": "noise", "level_db": 130.0, "reference_frequency": 0.5 * (f_lo + f_hi), "band": [f_lo, f_hi]}} for i, s in enumerate(src)],
                       "absorption": "ainslie_mccolm", "receiver": copy.deepcopy(noise), "seed": seed + 4,
                       "truth": {"sources": src}}
+    if short_range_enabled(spec):
+        for sc in out.values():
+            sc["sonar_overrides"]["short_range"] = None
     return out
 
 
@@ -1302,6 +1465,26 @@ def describe(sonar_cfg: dict, clocks_cfg: dict | None = None, deploy_cfg: dict |
     t_open, t_close = 2.0 * r0 / c, 2.0 * r1 / c + pulse
     n_samples = int(np.ceil((t_close - t_open) * fs))
     interval = t_close
+    from .sonar import ping_schedule, short_range_block, short_range_config
+    sr_block = short_range_block(cfg)
+    sr_summary = None
+    if sr_block is not None:
+        sr_model = SonarModel.from_config(short_range_config(cfg))
+        sr_pulse = float(sr_model.waveform_config["duration"])
+        sr_r0, sr_r1 = (float(x) for x in sr_model.config["receive"]["window"]["range"])
+        sr_every = int(sr_block.get("every", 1))
+        sr_interval = float(sr_block["interval_s"])
+        sched = ping_schedule(sr_every + 2, interval, sr_block)
+        cycle_s = float(sched[sr_every + 1][1])
+        sr_summary = {
+            "pulse_s": sr_pulse,
+            "blind_range_m": 0.5 * c * sr_pulse,
+            "window_m": [sr_r0, sr_r1],
+            "every": sr_every,
+            "short_ping_interval_s": sr_interval,
+            "cycle_s": cycle_s,
+            "long_rate_fraction": float((sr_every * interval) / cycle_s),
+        }
     n = len(pos)
     ref = (clocks_cfg or {}).get("receive", {}).get("reference")
     baseline = float(heights[-1] - heights[0]) if len(heights) > 1 else 0.0
@@ -1342,6 +1525,7 @@ def describe(sonar_cfg: dict, clocks_cfg: dict | None = None, deploy_cfg: dict |
                    "min_range_memoryless_m": float(0.5 * c * (pulse + dist.max() / c)), "range_per_ms_of_recovery_m": float(0.5 * c * 1e-3),
                    "source_level_for_full_scale_db": float(sl - over), "distance_for_full_scale_m": float(dist.min() * 10.0 ** (over / 20.0))},
         "blind_range_m": 0.5 * c * pulse, "window_m": [r0, r1], "window_s": [t_open, t_close], "samples_per_ping": n_samples, "ping_interval_s": interval,
+        "short_range": sr_summary,
         "pings_per_hour": 3600.0 / interval,
         "rate_channel_bit_s": fs * bits, "rate_board_bit_s": inputs * fs * bits, "rate_total_bit_s": n * fs * bits,
         "stream_bytes_per_ping": n * n_samples * int(np.ceil(bits / 8)), "record_bytes_per_ping": n * n_samples * 4,

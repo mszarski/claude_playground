@@ -159,7 +159,7 @@ the face) and `testauv_short` (32 at 0.09 m: the test AUV only). A new row desig
 
 ## The fields
 
-Sections: `platform`, `array`, `hydrophone`, `boards`, `sync`, `projector`, `navigation`, `sound_speed`,
+Sections: `platform`, `array`, `hydrophone`, `boards`, `sync`, `projector`, `short_range`, `navigation`, `sound_speed`,
 `water_depth`, `network`, `storage`, `compute`, `operation`, `trial`; at the top `build` (the name; file
 names follow it), `title`, `stage`, `base_sonar` (a shipped sonar file the generated one extends: only what
 differs is written) and `names: {sonar, deploy}` (file names, when they must differ from the build's).
@@ -220,6 +220,17 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `projector.waveform` | — | yes | {type: lfm | hfm | cw, duration_s, window_alpha} (hfm: the hyperbolic sweep across band_hz, written into the sonar file as {type: sampled, source: hfm}; the shipped 12 km face's, D-256) | waveform design | must be given |
 | `projector.position_m` | m | yes | body frame [along, out, down] from the array's centre | integration drawing | must be given: a placeholder is allowed if flagged assumed |
 | `projector.blanking_after_s` | s | no | how long after the end of the direct sound the inputs are still unusable (recovery from overload): the first usable range follows from it | bench measurement of the boards | leave out: unknown, and the validator says so when the direct sound overloads the inputs |
+| `short_range.enabled` | — | no | opt-in short-range mode (`docs/design/short_range_mode.md`): interleave short pings with the main pulse | mission / system design | false: long pings only (true when short_range is given without enabled) |
+| `short_range.pulse_s` | s | no | duration of the short pulse (> 0 and < projector.waveform.duration_s; acoustic blind range c x pulse_s / 2) | waveform design | must be given when enabled (0.25 s on the 12 km face, D-265) |
+| `short_range.every` | — | no | send one short ping after every `every` long pings (>= 1; 1 alternates) | mission plan | 1 |
+| `short_range.range_m` | m | no | [first, last] receive window of the short pings; first null: the short pulse's blind range | requirement | must be given when enabled ([null, 3000] on the 12 km face) |
+| `short_range.interval_s` | s | no | time from a short ping to the next long ping (>= the short receive window's close) | timing plan | 2 x range_m[1] / c + pulse_s (the short window's close) |
+| `short_range.waveform_type` | — | no | short pulse's waveform kind when it differs from projector.waveform.type (one of: lfm, hfm, cw) | waveform design | projector.waveform.type |
+| `short_range.f_start_hz` | Hz | no | start frequency of the short pulse when it differs from projector.band_hz | waveform design | projector.band_hz[0] |
+| `short_range.f_stop_hz` | Hz | no | stop frequency of the short pulse when it differs from projector.band_hz | waveform design | projector.band_hz[1] |
+| `short_range.window_alpha` | — | no | Tukey taper fraction (0 to 1) of the short pulse when it differs from projector.waveform.window_alpha | waveform design | projector.waveform.window_alpha |
+| `short_range.source_level_db_rms` | dB re 1 uPa at 1 m, rms | no | RMS source level of the short pulse when it differs from projector.source_level_db_rms | datasheet / drive setting | projector.source_level_db_rms |
+| `short_range.cross_ping` | — | no | simulate late echoes and reverberation from preceding pings (`bool`, positive `int` lookback pings, or `{enabled, lookback_pings, echoes, reverberation}`; D-271) | simulation setting | false |
 | `navigation.unit` | — | no | part name of the navigation / attitude source | platform documentation | leave it out: it is listed as unknown |
 | `navigation.adapter` | — | no | what turns its messages into the chain's navigation datagram (docs/DEPLOYMENT.md) | interface document | json_udp: the datagram itself |
 | `navigation.roll_sigma_deg` | deg | no | roll (or frame tilt) accuracy, one sigma: goes into every elevation and depth sigma | datasheet: roll/pitch accuracy | vehicle 0.2, frame without a tilt sensor 1.0: placeholders, flagged |
@@ -237,7 +248,7 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `sound_speed.profile` | — | no | {depth: [...], speed: [...]} a measured or pre-mission profile | SVP cast / ocean model | leave it out: it is listed as unknown |
 | `sound_speed.sigma_m_s` | m/s | no | pre_mission / profile: uniform 1-sigma uncertainty of `profile` along the path | ocean model skill / cast variability | leave it out: it is listed as unknown |
 | `sound_speed.sigma_profile_m_s` | m/s | no | pre_mission / profile: depth-dependent 1-sigma uncertainty (> 0) at each knot of `profile` | ocean model skill / cast variability | leave it out: it is listed as unknown |
-| `sound_speed.anchor_local` | — | no | pre_mission / profile: shift `profile` smoothly to match live own-ship sound speed when measured | platform sound-speed sensor | false |
+| `sound_speed.anchor_local` | — | no | pre_mission / profile: shift `profile` smoothly to match live own-ship sound speed when measured | platform sound-speed sensor | pre_mission: true; profile: false |
 | `sound_speed.anchor_decay_m` | m | no | vertical Gaussian correlation scale L_z (>= 0) of `anchor_local` (0: uniform column shift) | regional hydrography | 0 |
 | `sound_speed.sample_sigma_m_s` | m/s | no | accuracy (1-sigma, >= 0) of the own-ship sound-speed sensor at own depth when `anchor_local` is on | sound-speed sensor datasheet | leave it out: it is listed as unknown |
 | `sound_speed.ensemble` | — | no | opt-in profile ensemble `{gradients_per_s: [...], extent_m: ..., sigma_members: true}` evaluated alongside `profile` | regional hydrography | leave it out: it is listed as unknown |

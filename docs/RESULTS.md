@@ -273,6 +273,29 @@ challenge. Sinc interpolation, uniform weighting, no post-processing.
   offset is uniform; the challenge's own reference images show it too (peaks at 10.175, 20.155,
   40.188 mm), so it is a property of the data, not of the kernel.
 
+## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
+
+Full-size gallery on an L4 on branch `claude/gpu-sonar-suite-u289p5` (Hugging Face job `6b0d19b56c5d61fff190b8fd`),
+`docs/figures/` (57 files), against the gallery of D-273 below (`bd3fa6f0`, job `6b0c0bef54072e8b71703d2d`). One run, one
+seed per scene. Every number is read from `gallery.json`. Only tracking scenes (`run_fls_transit`, `run_fls_clutter`,
+`run_flank`, `run_popoto_far`) changed processing (`FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` on by default,
+`sonar-ittr`; `--no-flank-multipath --range-doppler off` reproduces D-273's gallery).
+- What got worse: **`popoto_12km` the ship's track 0.31 -> 2.32 m from the hull** (from its centre 2.61 -> 3.48 m, speed
+  6.30 ± 0.21 m/s unchanged, 11 tracks); FLS mooring buoys shift by up to +0.16 m (`fls_120k_transit` 0.69 -> 0.77 m,
+  `fls_170k_transit` 0.17 -> 0.21 m, `fls_330k_transit` 0.44 -> 0.60 m) and `fls_170k_traffic` `boat_closing` from centre
+  4.51 -> 5.85 m (0.00 m from outline).
+- Better: **`flank_patrol` the wreck's track 14.13 -> 5.57 m from truth** (`static`, speed **0.19 ± 0.06 -> 0.06 ±
+  0.07 m/s**) and **submarine 0.94 -> 0.27 m from its outline** (speed **3.11 ± 0.05 -> 3.02 ± 0.03 m/s**, true 3.0;
+  detections a ping [5,4,5,4,5,4] -> [3,3,3,3,3,2], confirmed tracks 5 -> 3: 1 mover, 1 static, 1 multipath, 0 uncertain);
+  **`popoto_env_gravel_30m` the ship's track 15.02 -> 8.42 m from the hull** (from centre 15.02 -> 8.54 m, speed 4.71 ±
+  0.45 m/s, 1 track); **`popoto_env_winter_sand_200m` the ship 4.44 -> 3.64 m from the hull** (from centre 7.27 -> 6.83 m,
+  speed 6.03 ± 0.04 m/s, 3 tracks); **`popoto_far_mover` the ship 1.16 -> 0.49 m from the hull** (from centre 6.77 ->
+  6.73 m, speed 5.96 ± 0.02 m/s, 2 tracks); FLS moving boats' centres tighten (`fls_120k_transit` 0.59 -> 0.45 m,
+  `fls_170k_transit` 1.26 -> 0.84 m, `fls_330k_transit` 0.84 -> 0.57 m).
+- Unchanged: every named target is tracked as before with the same class (`popoto_env_deep_silt_1000m` nearest track
+  304.34 -> 304.48 m, 2 tracks; `popoto_env_summer_mud_60m` 0 detections); SAS, pool, harbour, rail and buried-object
+  scenes agree to the digits quoted. The `seconds` entries sum to 627.6 s (625.3 s in D-273).
+
 ## Gallery regenerated with the `exp(+i omega t)` reflection phase (D-272, D-273)
 
 Full-size gallery on an L4 on branch `claude/post-d267-audit-fixes` (Hugging Face job `6b0c0bef54072e8b71703d2d`,
@@ -2037,14 +2060,16 @@ combines walls with that bottom, so no result in this file changes.
 ## Track classification
 
 Source: `tests/python/test_classify.py` (synthetic tracks) and the gallery
-(`docs/figures/gallery.json`, the full-size CUDA run on an NVIDIA L4 on `claude/post-d267-audit-fixes`,
-job `6b0c0bef54072e8b71703d2d`, committed in `bd3fa6f0`, D-273, with the 2 s hyperbolic long-range baseline and D-272's
-`exp(+i omega t)` reflection phase; range from the leading edge in the flank and Popoto scenes, D-178). Against D-262's
-gallery (`4720050`, `legacy_d36`): `fls_120k_transit` 8 -> 5 tracks (`static` 6 -> 4, `uncertain` 1 -> 0),
+(`docs/figures/gallery.json`, the full-size CUDA run on an NVIDIA L4 on `claude/gpu-sonar-suite-u289p5`,
+job `6b0d19b56c5d61fff190b8fd`, D-279, with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` on by default, the 2 s
+hyperbolic long-range baseline and D-272's `exp(+i omega t)` reflection phase; range from the leading edge in the flank and
+Popoto scenes, D-178). Against D-273's gallery (`bd3fa6f0`, `--no-flank-multipath --range-doppler off`): `flank_patrol`
+5 -> 3 tracks (`static` 3 -> 1, `multipath` 0 -> 1, `uncertain` 1 -> 0); all other rows identical ("Gallery regenerated
+with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"`" above). Against D-262's gallery (`4720050`, `legacy_d36`),
+D-273 moved `fls_120k_transit` 8 -> 5 tracks (`static` 6 -> 4, `uncertain` 1 -> 0),
 `popoto_far_mover` 3 -> 2 (`multipath` 2 -> 1), `popoto_12km` 12 -> 11 (`uncertain` 1 -> 0),
 `popoto_env_winter_sand_200m` 6 -> 3 (`multipath` 4 -> 2, `uncertain` 1 -> 0), `popoto_env_gravel_30m` 3 -> 1
-(`multipath` 2 -> 0); all other rows identical ("Gallery regenerated with the `exp(+i omega t)` reflection phase"
-above). Earlier: D-262 vs D-253 moved `popoto_env_deep_silt_1000m` 3 -> 2 tracks, `popoto_env_winter_sand_200m` +1
+(`multipath` 2 -> 0). Earlier: D-262 vs D-253 moved `popoto_env_deep_silt_1000m` 3 -> 2 tracks, `popoto_env_winter_sand_200m` +1
 uncertain, `popoto_12km` 1 multipath -> uncertain, `popoto_env_gravel_30m` 2 -> 3; D-253 vs D-178 added 1 false mover on
 `fls_170k_traffic` (`sonar-4pon`, explained in D-259) and moved `popoto_env_gravel_30m` 3 -> 2.
 
@@ -2056,17 +2081,18 @@ uncertain, `popoto_12km` 1 multipath -> uncertain, `popoto_env_gravel_30m` 2 -> 
 | `fls_120k_cluttered_seabed` | 66 | 1 | 53 | 2 | — | 10 | 0 |
 | `fls_120k_rough_surface` | 56 | 8 | 1 | 5 | — | 42 | 6 |
 | `fls_170k_traffic` | 13 | 4 | 5 | 1 | — | 3 | 1 |
-| `flank_patrol` | 5 | 1 | 3 | — | 0 | 1 | 0 |
+| `flank_patrol` | 3 | 1 | 1 | — | 1 | 0 | 0 |
 | `popoto_far_mover` | 2 | 1 | 0 | — | 1 | 0 | 0 |
 | `popoto_12km` | 11 | 1 | 0 | — | 10 | 0 | 0 |
 | `popoto_env_winter_sand_200m` | 3 | 1 | 0 | — | 2 | 0 | 0 |
 | `popoto_env_gravel_30m` | 1 | 1 | 0 | — | 0 | 0 | 0 |
 | `popoto_env_deep_silt_1000m` | 2 | 1 | 0 | — | 1 | 0 | 1 (the ship is not tracked at its true position) |
 
-In the gallery of D-273 (`exp_plus_iwt`) the `popoto_12km` ship is a mover at 6.30 ± 0.21 m/s, 0.3 m from its hull
-(2.6 m from its centre; in D-262's `legacy_d36` 6.13 ± 0.24 m/s, 1.1 m and 7.2 m; in D-253's 1 s sweep 5.67 ± 0.50 m/s,
-2.1 m and 10.9 m); `flank_patrol`'s submarine a mover at 3.11 ± 0.05 m/s, 0.9 m from its outline, the wreck static
-(14.1 m from truth; 3.4 m in D-262). Regenerated with D-178 (L4, job 6b054768c97b8ed4fcd78015): the counts and every Popoto and flank
+In the gallery of D-279 (`FLANK_MULTIPATH = True`, `RANGE_DOPPLER = "full"`, `exp_plus_iwt`) the `popoto_12km` ship is a
+mover at 6.30 ± 0.21 m/s, 2.3 m from its hull (3.5 m from its centre; in D-273's `RANGE_DOPPLER = "off"` 0.3 m and 2.6 m;
+in D-262's `legacy_d36` 6.13 ± 0.24 m/s, 1.1 m and 7.2 m; in D-253's 1 s sweep 5.67 ± 0.50 m/s, 2.1 m and 10.9 m);
+`flank_patrol`'s submarine is a mover at 3.02 ± 0.03 m/s, 0.3 m from its outline (3.11 ± 0.05 m/s, 0.9 m in D-273), the
+wreck static at 5.6 m from truth (0.06 ± 0.07 m/s; 14.1 m in D-273, 3.4 m in D-262). Regenerated with D-178 (L4, job 6b054768c97b8ed4fcd78015): the counts and every Popoto and flank
 position equal the gallery seed of D-178's ten-seed run; against the D-174 gallery only
 `popoto_far_mover` changed (4 -> 3 tracks, one multipath fewer) and `flank_patrol` is new. The
 `popoto_12km` ship is a mover at 5.66 ± 0.50 m/s, 2.1 m from its hull (9.8 m from its centre);

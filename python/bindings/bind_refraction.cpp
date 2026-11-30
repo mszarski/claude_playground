@@ -73,6 +73,8 @@ live::MultipathGeometry multipath_geometry(const py::dict& d) {
   g.bandwidth = d["bandwidth"].cast<double>();
   if (d.contains("water_depth") && !d["water_depth"].is_none()) g.water_depth = d["water_depth"].cast<double>();
   if (d.contains("slack_m")) g.slack = d["slack_m"].cast<double>();
+  if (d.contains("pulse_corr") && !d["pulse_corr"].is_none()) g.pulse_corr = d["pulse_corr"].cast<std::vector<std::complex<double>>>();
+  if (d.contains("corr_dt") && !d["corr_dt"].is_none()) g.corr_dt = d["corr_dt"].cast<double>();
   return g;
 }
 
@@ -421,13 +423,27 @@ void bind_refraction(py::module_& m) {
       .def("seconds", &live::Coverage::seconds)
       .def("seen", &live::Coverage::seen, "Detection probability of class i at a horizontal range at the present depth (worst over its depths).");
 
+  m.def(
+      "live_multipath_pulse_correlation",
+      [](const Waveform& waveform, double f_centre, double bandwidth, double max_lag) {
+        double corr_dt = 0.0;
+        const std::vector<std::complex<double>> corr = live::multipath_pulse_correlation(waveform, f_centre, bandwidth, max_lag, corr_dt);
+        return py::make_tuple(py::array_t<std::complex<double>>(static_cast<py::ssize_t>(corr.size()), corr.data()), corr_dt);
+      },
+      py::arg("waveform"), py::arg("f_centre"), py::arg("bandwidth"), py::arg("max_lag"),
+      "Complex baseband autocorrelation of a waveform about f_centre (peak 1) at non-negative lags, and its step corr_dt (s).");
+  m.def("live_is_secondary_multipath_arrival", &live::is_secondary_multipath_arrival, py::arg("r_i"), py::arg("b_i"), py::arg("snr_i"),
+        py::arg("r_j"), py::arg("b_j"), py::arg("snr_j"), py::arg("outside_water_j"), py::arg("own_depth"), py::arg("water_depth"),
+        py::arg("max_depth"), py::arg("bounces"), py::arg("bearing_gate"), py::arg("range_slack") = 8.0,
+        "Whether detection i lies within the physical surface/bottom multipath lag and bearing gate of an earlier in-water primary detection j.");
+
   py::class_<live::MultipathDepth>(m, "MultipathDepth")
       .def(py::init([](const py::dict& options) { return live::MultipathDepth(multipath_options(options)); }), py::arg("options") = py::dict(),
            "Options as gpusonar.multipath_depth.cpp_options makes them.")
       .def(
           "process",
           [](live::MultipathDepth& s, const PingRecord& record, const Vec3d& origin, const py::list& hits, const py::list& tracks,
-             const std::vector<std::vector<std::int64_t>>& rows, Backend backend) {
+             const std::vector<std::vector<std::int64_t>>& rows, Backend backend, double bearing_gate) {
             std::vector<live::MultipathHit> mh;
             for (const auto& item : hits) {
               const py::dict h = item.cast<py::dict>();
@@ -439,6 +455,7 @@ void bind_refraction(py::module_& m) {
               x.x = h["x"].cast<double>();
               x.y = h["y"].cast<double>();
               x.snr_db = h["snr_db"].cast<double>();
+              if (h.contains("outside_water")) x.outside_water = h["outside_water"].cast<bool>();
               if (h.contains("depth")) {
                 x.has_depth = true;
                 x.depth = h["depth"].cast<double>();
@@ -465,12 +482,13 @@ void bind_refraction(py::module_& m) {
             live::MultipathReport r;
             {
               py::gil_scoped_release release;
-              r = s.process(record, origin, mh, mt, rows, backend);
+              r = s.process(record, origin, mh, mt, rows, backend, 0, bearing_gate);
             }
             return py::make_tuple(r.detections, r.tracks, r.seconds);
           },
           py::arg("record"), py::arg("origin"), py::arg("hits"), py::arg("tracks"), py::arg("rows") = std::vector<std::vector<std::int64_t>>{},
-          py::arg("backend") = Backend::Host, "One ping: JSON members to add to each detection and each track (strings without braces), and the seconds it took.")
+          py::arg("backend") = Backend::Host, py::arg("bearing_gate") = kNaN,
+          "One ping: JSON members to add to each detection and each track (strings without braces), and the seconds it took.")
       .def("set_profile", [](live::MultipathDepth& s, const py::dict& profile) { s.set_profile(multipath_profile(profile)); },
            "The water this ping's rays go through (options.rays): {depth, speed, sigma, gradient_sigma, rung, ensemble}.")
       .def("add", [](live::MultipathDepth& s, std::int64_t track, const py::dict& estimate,

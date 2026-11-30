@@ -1074,6 +1074,61 @@ TEST(Options, RangeEstimateIsFirstWithMultiscaleAndCentroidOtherwiseUnlessGiven)
   EXPECT_THROW(LiveChain{d}, std::invalid_argument);
 }
 
+TEST(Options, RangeEdgeIsPulseWithLeadingEdgeAndOffOtherwiseUnlessGiven) {
+  ChainOptions a;
+  PassiveOptions pa;
+  EXPECT_EQ(DetectorOptions{}.range_edge, RangeEdge::Off);
+  EXPECT_FALSE(a.range_edge.has_value());
+  EXPECT_EQ(chain_range_edge(a), RangeEdge::Pulse);
+  EXPECT_NE(options_json(a).find("\"cfar_range_edge_correction\": \"pulse\""), std::string::npos) << options_json(a);
+  for (const char* statistic : {"mean", "peak"}) {
+    ChainOptions m;
+    std::istringstream t(std::string("cell_statistic=") + statistic + "\n");
+    read_options(m, pa, t);
+    EXPECT_EQ(chain_range_edge(m), RangeEdge::Off) << statistic;
+    EXPECT_NE(options_json(m).find("\"cfar_range_edge_correction\": \"off\""), std::string::npos) << options_json(m);
+    EXPECT_NO_THROW(LiveChain{m}) << statistic;
+    for (const std::string text : {std::string("cfar_range_edge_correction=pulse\ncell_statistic=") + statistic + "\n",
+                                   std::string("cell_statistic=") + statistic + "\ncfar_range_edge_correction=pulse\n"}) {
+      ChainOptions f;
+      std::istringstream ft(text);
+      read_options(f, pa, ft);
+      EXPECT_EQ(chain_range_edge(f), RangeEdge::Pulse);
+      EXPECT_THROW(LiveChain{f}, std::invalid_argument) << text;
+    }
+  }
+  {
+    ChainOptions c;
+    std::istringstream ct("cfar_range_estimate=centroid\n");
+    read_options(c, pa, ct);
+    EXPECT_EQ(chain_range_edge(c), RangeEdge::Off);
+    EXPECT_NO_THROW(LiveChain{c});
+    c.range_edge = RangeEdge::Pulse;
+    EXPECT_THROW(LiveChain{c}, std::invalid_argument);
+  }
+  {
+    ChainOptions sb;
+    std::istringstream st("doppler_mode=sweep_bank\n");
+    read_options(sb, pa, st);
+    EXPECT_EQ(chain_range_edge(sb), RangeEdge::Off);
+    EXPECT_NO_THROW(LiveChain{sb});
+    sb.range_edge = RangeEdge::Pulse;
+    EXPECT_THROW(LiveChain{sb}, std::invalid_argument);
+  }
+  {
+    ChainOptions off;
+    std::istringstream ot("cfar_range_edge_correction=off\n");
+    read_options(off, pa, ot);
+    ASSERT_TRUE(off.range_edge.has_value());
+    EXPECT_EQ(chain_range_edge(off), RangeEdge::Off);
+    EXPECT_NE(options_json(off).find("\"cfar_range_edge_correction\": \"off\""), std::string::npos) << options_json(off);
+    EXPECT_NO_THROW(LiveChain{off});
+  }
+  ChainOptions d;
+  d.detector.range_edge = RangeEdge::Pulse;
+  EXPECT_THROW(LiveChain{d}, std::invalid_argument);
+}
+
 }  // namespace
 
 TEST(Options, RangeDopplerIsOffUnlessGivenAndRefusesOtherWords) {
@@ -1422,3 +1477,41 @@ TEST(Options, Q72ProfileAnchorAndSigmaProfileOptionsRoundTripAndValidate) {
     EXPECT_THROW(read_options(q, p, tin), std::invalid_argument) << line;
   }
 }
+
+TEST(MultipathDepth, SecondarySurfaceBounceArrivalIsWithheldOnSameBearing) {
+  PingRecord rec;
+  rec.environment.sound_speed = 1500.0;
+  rec.transmit.waveform.type = WaveformType::Lfm;
+  rec.transmit.waveform.f_start = 4000.0;
+  rec.transmit.waveform.f_stop = 6000.0;
+  rec.transmit.waveform.duration = 1.0;
+  rec.geometry.tx_pose.position = Vec3d{0.0, 0.0, 225.0};
+  rec.geometry.rx_pose.position = Vec3d{0.0, 0.0, 225.0};
+  rec.geometry.rx.resize(32);
+  for (int i = 0; i < 32; ++i) {
+    rec.geometry.rx[static_cast<std::size_t>(i)].lever_arm = Vec3d{0.15 * i, 0.0, 0.0};
+    rec.geometry.rx[static_cast<std::size_t>(i)].boresight = Vec3d{0.0, 1.0, 0.0};
+  }
+  rec.samples.kind = SampleKind::ComplexBaseband;
+  rec.samples.center_frequency = 5000.0;
+  rec.samples.sample_rate = 8000.0;
+  rec.samples.start_time = 2.0;
+  rec.samples.n_channels = 32;
+  rec.samples.n_samples = 16000;
+  rec.samples.data.assign(32 * 16000 * 2, 0.0F);
+  rec.metadata.extra_json = "{\"gpusonar\": {\"compressed\": true}}";
+
+  MultipathOptions o;
+  o.enabled = true;
+  o.withhold_flagged = true;
+  MultipathDepth stage(o);
+  MultipathHit primary{2000.0, 0.0, 2000.0, 2.0, 0.0, 2000.0, 35.0};
+  MultipathHit ghost{2033.7, 0.004, 2033.7, 2.0, 8.1, 2033.7, 39.0};        // +33.7 m on the same beam (ds+sd pair can be +6 dB)
+  MultipathHit other_beam{2033.7, 0.20, 2033.7, 2.0, 404.0, 1993.0, 35.0};  // well outside multipath_bearing
+  const MultipathReport rep = stage.process(rec, Vec3d{2.325, 0.0, 225.0}, {primary, ghost, other_beam}, {});
+  ASSERT_EQ(rep.detections.size(), 3U);
+  EXPECT_NE(rep.detections[1].find("\"depth_multipath_m\": null"), std::string::npos) << rep.detections[1];
+  EXPECT_NE(rep.detections[1].find("\"multipath_reason\": \"secondary_arrival\""), std::string::npos) << rep.detections[1];
+  EXPECT_EQ(rep.detections[2].find("secondary_arrival"), std::string::npos) << rep.detections[2];
+}
+

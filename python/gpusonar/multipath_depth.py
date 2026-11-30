@@ -132,6 +132,8 @@ class Geometry:
     bandwidth: float
     water_depth: float | None = None
     slack_m: float = 0.0             # how far range_m may be from any one arrival (0: the configuration's range_slack_m)
+    pulse_corr: np.ndarray | None = field(default=None, repr=False)
+    corr_dt: float = 0.0
 
 
 @dataclass
@@ -232,8 +234,12 @@ def refraction(flat_depth: float, g: "Geometry", cfg: dict):
 
 
 def geometry_dict(g: "Geometry") -> dict:
-    return {"range_m": g.range_m, "array_depth": g.array_depth, "projector_depth": g.projector_depth, "sound_speed": g.sound_speed,
-            "f_centre": g.f_centre, "bandwidth": g.bandwidth, "water_depth": g.water_depth or 0.0, "slack_m": g.slack_m}
+    d = {"range_m": g.range_m, "array_depth": g.array_depth, "projector_depth": g.projector_depth, "sound_speed": g.sound_speed,
+         "f_centre": g.f_centre, "bandwidth": g.bandwidth, "water_depth": g.water_depth or 0.0, "slack_m": g.slack_m}
+    if g.pulse_corr is not None and g.corr_dt > 0.0:
+        d["pulse_corr"] = g.pulse_corr
+        d["corr_dt"] = float(g.corr_dt)
+    return d
 
 
 class ChainStage:
@@ -247,16 +253,20 @@ class ChainStage:
         self.seconds = 0.0
 
     def annotate(self, record, report: dict, origin, hits, local, frame_origin, rows=None, surface_z: float = 0.0, water=None,
-                 backend=None, profile=None) -> None:
+                 backend=None, profile=None, outside_water=None, bearing_gate: float = float("nan")) -> None:
         """`hits`: the engine's detections (range, cone bearing, first_range, extent); `local`: what it gave the tracker (range,
         bearing about the frame origin, depth alternatives). Adds members to report["detections"] and report["tracks"]."""
         import json
 
         from .elevation import fold_depth
         mh = []
-        for h, m, d in zip(hits, local, report["detections"]):
-            item = {"range": float(h.range), "bearing": float(h.bearing), "x": float(m.range * np.sin(m.bearing)),
+        for idx, (h, m, d) in enumerate(zip(hits, local, report["detections"])):
+            # Match libs/live chain.cpp: use centroid_range when present, as MultipathHit::range does.
+            mh_range = float(h.centroid_range) if np.isfinite(getattr(h, "centroid_range", float("nan"))) else float(h.range)
+            item = {"range": mh_range, "bearing": float(h.bearing), "x": float(m.range * np.sin(m.bearing)),
                     "y": float(m.range * np.cos(m.bearing)), "snr_db": float(h.snr_db)}
+            if outside_water is not None and idx < len(outside_water):
+                item["outside_water"] = bool(outside_water[idx])
             for key in ("first_range", "extent"):
                 value = getattr(h, key, None)
                 if value is not None and np.isfinite(value):
@@ -272,7 +282,9 @@ class ChainStage:
             if t.get("depth_m") is not None:
                 item.update(depth=float(t["depth_m"]) - surface_z, depth_sigma=float(t["depth_sigma_m"]))
             mt.append(item)
-        kw = {} if backend is None else {"backend": backend}
+        kw = {"bearing_gate": float(bearing_gate)}
+        if backend is not None:
+            kw["backend"] = backend
         if self.cfg["rays"] and profile is not None:
             self._stage.set_profile(profile)             # the water this ping's rays go through (the ladder's)
         dets, tracks, self.seconds = self._stage.process(record, tuple(float(v) for v in origin), mh, mt, [list(map(int, r)) for r in (rows or [])], **kw)
@@ -286,14 +298,15 @@ class ChainStage:
 
 # --- the predicted pattern ------------------------------------------------------------------------------------------------
 
-def one_way(z_own: float, z_target: float, r_h, c: float, fc: float, surface: dict, water_depth=None, bottom=None, order: int = 1):
+def one_way(z_own: float, z_target: float, r_h, c: float, fc: float, surface: dict, water_depth=None, bottom=None, order: int = 1,
+            return_slowness: bool = False):
     """Path lengths [J, M] and amplitudes re the direct path [J, M] (complex) of the images joining a point at depth
     `z_own` and one at `z_target` a horizontal distance `r_h` [M] apart; the direct path is row 0. Spherical spreading,
     the surface's coefficient with roughness and loss, the bottom's Rayleigh coefficient at each image's grazing angle (an
     elastic one with `shear_speed` > 0: rock)."""
     r_h = np.atleast_1d(np.asarray(r_h, dtype=float))
     depth = float(water_depth) if (bottom is not None and water_depth) else None
-    lengths, amps = [], []
+    lengths, amps, slowness = [], [], []
     r_d = np.sqrt(r_h**2 + (z_own - z_target) ** 2)
     for img, ns, nb in _images(float(z_target), depth, int(order) if depth is not None else 1):
         r_j = np.sqrt(r_h**2 + (z_own - img) ** 2)
@@ -310,10 +323,14 @@ def one_way(z_own: float, z_target: float, r_h, c: float, fc: float, surface: di
                                             shear_attenuation=float(bottom.get("shear_attenuation", 0.0))) ** nb
         lengths.append(r_j)
         amps.append(a)
+        if return_slowness:
+            slowness.append((z_own - img) / (np.maximum(r_j, 1e-6) * c))
+    if return_slowness:
+        return np.array(lengths), np.array(amps), np.array(slowness)
     return np.array(lengths), np.array(amps)
 
 
-def pattern(z_target: float, t0, g: Geometry, cfg: dict):
+def pattern(z_target: float, t0, g: Geometry, cfg: dict, return_slowness: bool = False):
     """The two-way arrivals of a target at depth `z_target` whose direct echo has two-way time t0 [M] (s):
     delays after the direct one [K, M] (s) and amplitudes re the direct one [K, M] (complex). Arrival 0 is direct-direct."""
     t0 = np.atleast_1d(np.asarray(t0, dtype=float))
@@ -321,16 +338,31 @@ def pattern(z_target: float, t0, g: Geometry, cfg: dict):
     r_h = np.sqrt(np.maximum((0.5 * g.sound_speed * t0) ** 2 - (z_target - z_mid) ** 2, 1.0))
     args = (g.sound_speed, g.f_centre, cfg["surface"], g.water_depth, cfg["bottom"], cfg["bottom_order"])
     l_tx, a_tx = one_way(g.projector_depth, z_target, r_h, *args)
-    l_rx, a_rx = one_way(g.array_depth, z_target, r_h, *args)
+    if return_slowness:
+        l_rx, a_rx, s_rx = one_way(g.array_depth, z_target, r_h, *args, return_slowness=True)
+    else:
+        l_rx, a_rx = one_way(g.array_depth, z_target, r_h, *args)
     delay = ((l_tx[:, None, :] - l_tx[0]) + (l_rx[None, :, :] - l_rx[0])) / g.sound_speed
     amp = a_tx[:, None, :] * a_rx[None, :, :]
+    if return_slowness:
+        slow = np.broadcast_to(s_rx[None, :, :], delay.shape).reshape(-1, t0.size)
+        return delay.reshape(-1, t0.size), amp.reshape(-1, t0.size), slow
     return delay.reshape(-1, t0.size), amp.reshape(-1, t0.size)
 
 
-def pattern_energy(delay, amp, fc: float, band: float):
-    """Energy of the pattern re one arrival of unit amplitude: sum_jk a_j conj(a_k) exp(-i 2 pi fc (tau_j - tau_k)) sinc(B (tau_j - tau_k)) [M]."""
+def pattern_energy(delay, amp, fc: float, band: float, pulse_corr=None, corr_dt: float = 0.0):
+    """Energy of the pattern re one arrival of unit amplitude: sum_jk conj(w_j) w_k psi(tau_j - tau_k) [M], where psi is
+    the replica's baseband autocorrelation when `pulse_corr` is given and sinc(B dt) otherwise."""
     w = amp * np.exp(-2j * np.pi * fc * delay)
     out = np.sum(np.abs(w) ** 2, axis=0)
+    if pulse_corr is not None and len(pulse_corr) >= 2 and corr_dt > 0.0:
+        pc = np.asarray(pulse_corr, dtype=complex)
+        for j in range(1, delay.shape[0]):
+            dt_lag = delay[j] - delay[:j]
+            cv = _interp(pc, np.abs(dt_lag) / corr_dt)
+            cv = np.where(dt_lag < 0.0, np.conj(cv), cv)
+            out = out + 2.0 * np.sum((np.conj(w[j]) * w[:j] * cv).real, axis=0)
+        return out
     for j in range(1, delay.shape[0]):
         out = out + 2.0 * np.sum((w[j] * np.conj(w[:j])).real * np.sinc(band * (delay[j] - delay[:j])), axis=0)
     return out
@@ -449,7 +481,8 @@ ANCHOR = 0.45      # an arrival at least this strong re the pattern's strongest 
 ANCHOR_CELLS = 1.5  # ... and is tried within this many 1 / B of it
 
 
-def likelihood(y, t_rel, n_noise: int, g: Geometry, cfg: dict, depths=None, per_fringe: int | None = None):
+def likelihood(y, t_rel, n_noise: int, g: Geometry, cfg: dict, depths=None, per_fringe: int | None = None,
+               row_windows=None, dz_rows=None, dt_bp_rows=None):
     """L(z) = max_t0 T(z, t0) / sigma^2 at each depth of the grid (module docstring) and what goes with it:
     {depths, L, t0 (of the maximum, re the detection), L1, sigma2, per_fringe}.
 
@@ -458,14 +491,34 @@ def likelihood(y, t_rel, n_noise: int, g: Geometry, cfg: dict, depths=None, per_
     arrival within ANCHOR_CELLS / B of that sample are tried. L_1 is that sample's power over the noise."""
     if depths is None:
         depths, per_fringe, _ = depth_grid(g, cfg)
-    y = np.asarray(y, dtype=complex)
     t_rel = np.asarray(t_rel, dtype=float)
     dt = 1.0 / (float(cfg["oversample"]) * g.bandwidth)             # window_times' own step (not t_rel[1] - t_rel[0]: the C++ engine's dt)
-    sigma2 = noise_power(y, n_noise)
+    multi_row = row_windows is not None and len(row_windows) >= 2
+    if multi_row:
+        ys = [np.asarray(rw, dtype=complex) for rw in row_windows]
+        sigma2_r = np.array([noise_power(rw, n_noise) for rw in ys], dtype=float)
+        sigma2 = float(np.sum(sigma2_r))
+        incoh = sum(np.abs(rw) ** 2 for rw in ys)
+    else:
+        y = np.asarray(y, dtype=complex)
+        sigma2 = noise_power(y, n_noise)
+        incoh = np.abs(y) ** 2
     slack = 2.0 * float(g.slack_m or cfg["range_slack_m"]) / g.sound_speed + 2.0 / g.bandwidth
     near = np.nonzero(np.abs(t_rel) <= slack + 0.5 * dt)[0]
-    k_pk = int(near[np.argmax(np.abs(y[near]) ** 2)])
+    k_pk = int(near[np.argmax(incoh[near])])
     t_pk = float(t_rel[k_pk])
+    if multi_row:
+        s_max = 0.85 / g.sound_speed
+        l1 = 0.0
+        for is_ in range(-40, 41):
+            s_try = s_max * is_ / 40.0
+            total = 0j
+            for r_idx, rw in enumerate(ys):
+                delta = s_try * float(dz_rows[r_idx]) - float(dt_bp_rows[r_idx])
+                total += np.exp(2j * np.pi * g.f_centre * delta) * complex(_interp(rw, np.array([(t_pk + delta - t_rel[0]) / dt]))[0])
+            l1 = max(l1, float(abs(total) ** 2) / sigma2)
+    else:
+        l1 = float(np.abs(y[k_pk]) ** 2 / sigma2)
     step = 2                                                       # t0 on every second sample: 4 per 1 / B
     half = int(np.ceil(ANCHOR_CELLS / g.bandwidth / (dt * step)))
     t_det = 2.0 * g.range_m / g.sound_speed
@@ -481,13 +534,25 @@ def likelihood(y, t_rel, n_noise: int, g: Geometry, cfg: dict, depths=None, per_
             m0 = int(np.round(t0k / (dt * step)))
             ms.update(range(m0 - half, m0 + half + 1))
         t0 = dt * step * np.array(sorted(ms), dtype=float)
-        delay, amp = pattern(float(z), t_det + t0, g, cfg)
-        u = (t0[None, :] + delay - t_rel[0]) / dt
-        rake = np.sum(np.conj(amp) * np.exp(2j * np.pi * g.f_centre * delay) * _interp(y, u), axis=0)
-        t = np.abs(rake) ** 2 / np.maximum(pattern_energy(delay, amp, g.f_centre, g.bandwidth), 1e-12)
+        if multi_row:
+            delay, amp, s_rx = pattern(float(z), t_det + t0, g, cfg, return_slowness=True)
+            row_sum = 0j
+            den = np.zeros(t0.size, dtype=float)
+            for r_idx, rw in enumerate(ys):
+                tau_r = delay + s_rx * float(dz_rows[r_idx]) - float(dt_bp_rows[r_idx])
+                u_r = (t0[None, :] + tau_r - t_rel[0]) / dt
+                row_sum = row_sum + np.exp(2j * np.pi * g.f_centre * tau_r) * _interp(rw, u_r)
+                den = den + (sigma2_r[r_idx] / sigma2) * pattern_energy(tau_r, amp, g.f_centre, g.bandwidth, g.pulse_corr, g.corr_dt)
+            rake = np.sum(np.conj(amp) * row_sum, axis=0)
+            t = np.abs(rake) ** 2 / np.maximum(den, 1e-12)
+        else:
+            delay, amp = pattern(float(z), t_det + t0, g, cfg)
+            u = (t0[None, :] + delay - t_rel[0]) / dt
+            rake = np.sum(np.conj(amp) * np.exp(2j * np.pi * g.f_centre * delay) * _interp(y, u), axis=0)
+            t = np.abs(rake) ** 2 / np.maximum(pattern_energy(delay, amp, g.f_centre, g.bandwidth, g.pulse_corr, g.corr_dt), 1e-12)
         m = int(np.argmax(t))
         out_l[i], out_t[i] = t[m] / sigma2, t0[m]
-    return {"depths": np.asarray(depths, dtype=float), "L": out_l, "t0": out_t, "L1": float(np.abs(y[k_pk]) ** 2 / sigma2),
+    return {"depths": np.asarray(depths, dtype=float), "L": out_l, "t0": out_t, "L1": l1,
             "sigma2": sigma2, "per_fringe": int(per_fringe or 1)}
 
 
@@ -528,7 +593,7 @@ def model_sigma(z: float, g: Geometry, cfg: dict) -> float:
     return float(z * np.hypot(float(cfg["own_depth_sigma_m"]) / max(own, 1e-6), float(cfg["model_sigma_fraction"])))
 
 
-def estimate(y, t_rel, n_noise: int, g: Geometry, cfg: dict) -> Estimate:
+def estimate(y, t_rel, n_noise: int, g: Geometry, cfg: dict, row_windows=None, dz_rows=None, dt_bp_rows=None) -> Estimate:
     """Target depth from one beam window (`beam_window` at `window_times`)."""
     est = Estimate()
     s = cfg["surface"]
@@ -540,10 +605,14 @@ def estimate(y, t_rel, n_noise: int, g: Geometry, cfg: dict) -> Estimate:
     if len(depths) == 0:
         est.reason = "merged"
         return est
-    if len(y) < n_noise + 8 or not np.any(np.abs(y[:n_noise]) > 0.0):
+    if row_windows is not None and len(row_windows) >= 2:
+        if any(len(rw) < n_noise + 8 for rw in row_windows) or not any(np.any(np.abs(rw[:n_noise]) > 0.0) for rw in row_windows):
+            est.reason = "window"
+            return est
+    elif len(y) < n_noise + 8 or not np.any(np.abs(y[:n_noise]) > 0.0):
         est.reason = "window"
         return est
-    fit = likelihood(y, t_rel, n_noise, g, cfg, depths, per_fringe)
+    fit = likelihood(y, t_rel, n_noise, g, cfg, depths, per_fringe, row_windows=row_windows, dz_rows=dz_rows, dt_bp_rows=dt_bp_rows)
     est.snr_db = float(10.0 * np.log10(max(fit["L1"], 1e-30)))
     grid, env, at = fringe_envelope(fit["depths"], fit["L"] - fit["L1"], per_fringe)
     est.grid, est.envelope = grid, env
@@ -572,11 +641,13 @@ def estimate(y, t_rel, n_noise: int, g: Geometry, cfg: dict) -> Estimate:
     if d_step > 0.0 and float(depths[0]) > d_step and float(grid[b] - depths[0]) < 2.0 * lobe:
         probe_d = np.arange(0.5 * d_step, float(depths[0]) - 0.25 * d_step, d_step)
         if len(probe_d):
-            sub_fit = likelihood(y, t_rel, n_noise, g, cfg, probe_d, per_fringe)
+            sub_fit = likelihood(y, t_rel, n_noise, g, cfg, probe_d, per_fringe, row_windows=row_windows, dz_rows=dz_rows, dt_bp_rows=dt_bp_rows)
             sub_gains = sub_fit["L"] - sub_fit["L1"]
             idx_sub = int(np.argmax(sub_gains))
             best_sub, z_sub = float(sub_gains[idx_sub]), float(probe_d[idx_sub])
-            if best_sub >= est.gain - float(cfg["ambiguity_drop"]) and flat_depth - z_sub > 0.5 * lobe:
+            sub_tol = max(float(cfg["ambiguity_drop"]), 0.02 * est.gain)
+            min_sep = min(0.5 * lobe, 0.75 * cell) if cell > 0.0 else 0.5 * lobe
+            if best_sub >= est.gain - sub_tol and flat_depth - z_sub > min_sep:
                 est.ambiguous, est.reason = True, "below_search_floor"
                 est.sigma = float(np.hypot(est.sigma, est.depth))
     # Paths the pattern leaves out but the water may hold: the depth is then one explanation among others.
@@ -606,18 +677,23 @@ def estimate(y, t_rel, n_noise: int, g: Geometry, cfg: dict) -> Estimate:
 def geometry(record, origin, range_m: float, cfg: dict, first_range: float = float("nan"), extent: float = float("nan")) -> Geometry:
     """The fit's geometry for a detection at slant range `range_m` from `origin` (the array's centre, world). `first_range`,
     `extent`: where a merging detector says the detection's arrivals lie; the fit is then centred on that stretch."""
+    from . import _gpusonar as core
     from .elevation import tx_position
     w = record.transmit.waveform
     f_lo, f_hi = min(w.f_start, w.f_stop), max(w.f_start, w.f_stop)
+    fc = 0.5 * (f_lo + f_hi)
+    bw = (f_hi - f_lo) or 1.0 / w.duration
     water = cfg.get("water_depth") or record.environment.water_depth
     water = float(water) if water and np.isfinite(water) and water > 0.0 else None
     sz = float(cfg["surface_z"])
     slack = 0.0
     if np.isfinite(first_range) and np.isfinite(extent) and extent >= 0.0:
         range_m, slack = first_range + 0.5 * extent, float(cfg["range_slack_m"]) + 0.5 * extent
+    corr, corr_dt = core.live_multipath_pulse_correlation(w, float(fc), float(bw), min(float(w.duration), 4.0 * float(cfg["window_s"]) + 0.1))
+    pulse_corr = np.asarray(corr, dtype=complex) if len(corr) >= 2 else None
     return Geometry(range_m=float(range_m), array_depth=float(origin[2]) - sz, projector_depth=float(tx_position(record)[2]) - sz,
-                    sound_speed=float(record.environment.sound_speed), f_centre=0.5 * (f_lo + f_hi), bandwidth=(f_hi - f_lo) or 1.0 / w.duration,
-                    water_depth=water, slack_m=slack)
+                    sound_speed=float(record.environment.sound_speed), f_centre=float(fc), bandwidth=float(bw),
+                    water_depth=water, slack_m=slack, pulse_corr=pulse_corr, corr_dt=float(corr_dt))
 
 
 def estimate_detection(record, origin, bearing: float, range_m: float, cfg: dict, first_range: float = float("nan"),
@@ -641,7 +717,24 @@ def estimate_detection(record, origin, bearing: float, range_m: float, cfg: dict
     t_abs = 2.0 * g.range_m / g.sound_speed + t_rel
     if t_abs[0] < s.start_time or t_abs[-1] > s.start_time + (s.n_samples - 1) / s.sample_rate - record.transmit.waveform.duration:
         return Estimate(reason="window")
-    return estimate(beam_window(record, bearing, g.range_m, t_rel, rows, backend), t_rel, n_noise, g, cfg)
+    if rows is None or len(rows) < 2:
+        return estimate(beam_window(record, bearing, g.range_m, t_rel, None, backend), t_rel, n_noise, g, cfg)
+    from . import sync
+    from .elevation import tx_position
+    from .recon.fls import array_frame
+    orig_all, fwd_all, acr_all, _ = array_frame(record)
+    dir_all = fwd_all * np.cos(bearing) + acr_all * np.sin(bearing)
+    tx_w = np.asarray(tx_position(record), dtype=float)
+    d0 = float(np.linalg.norm(orig_all + dir_all * g.range_m - tx_w))
+    row_windows, dz_rows, dt_bp_rows = [], [], []
+    for r in rows:
+        sub = sync.select_channels(record, r)
+        orig_r, fwd_r, acr_r, _ = array_frame(sub)
+        dir_r = fwd_r * np.cos(bearing) + acr_r * np.sin(bearing)
+        dz_rows.append(float(orig_r[2] - origin[2]))
+        dt_bp_rows.append(float(np.linalg.norm(orig_r + dir_r * g.range_m - tx_w) - d0) / g.sound_speed)
+        row_windows.append(beam_window(sub, bearing, g.range_m, t_rel, None, backend))
+    return estimate(None, t_rel, n_noise, g, cfg, row_windows=row_windows, dz_rows=dz_rows, dt_bp_rows=dt_bp_rows)
 
 
 # --- along a track --------------------------------------------------------------------------------------------------------

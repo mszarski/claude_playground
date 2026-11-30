@@ -248,8 +248,8 @@ def same_reports(a, b, rel=1e-6):
 
 
 def peak_range(d):
-    """The detection's strongest arrival's range (the report's `range_m` is the detector cell's, coarser)."""
-    return float(max(d["arrivals"], key=lambda a: a[1])[0])
+    """The detection's strongest arrival's range (or `range_m` when there is a single pulse-corrected arrival)."""
+    return float(max(d["arrivals"], key=lambda a: a[1])[0]) if d.get("arrivals") else float(d["range_m"])
 
 
 def test_an_hfm_record_is_compressed_with_its_own_replica_in_both_engines_and_they_agree():

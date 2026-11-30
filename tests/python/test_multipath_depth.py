@@ -470,3 +470,48 @@ def test_depth_in_refracting_water_from_bellhop_arrivals():
     assert d["valid"], d["reason"]
     assert abs(d["depth"] - target) <= 3.0 * d["sigma"] + 1.0
     assert abs(d["depth"] - predicted) <= 0.02 * target + 1.0          # the ray code says where the flat formula lands
+
+
+def test_hfm_replica_correlation_prevents_8km_fringe_slip_and_12km_false_floor_flag():
+    """sonar-ehf2: on the 2 s hyperbolic sweep (4-6 kHz, 10% Tukey taper), a flat-spectrum sinc(B dt) denominator
+    over-penalised z = 30 m at 8 km from 225 m and jumped +1 carrier fringe to 35.5 +- 0.77 m, and at 12 km z = 30 m
+    (right at the tau B = 3 search floor) falsely triggered below_search_floor. Using the replica's complex baseband
+    autocorrelation holds C++ == NumPy to < 1e-5 and keeps both flat and ray-traced stages honest."""
+    flat_opts = dict(KNOWN, withhold_flagged=True)
+    ray_opts = dict(KNOWN, withhold_flagged=True, rays=True)
+    for rng, zt, seeds in ((8000.0, 30.0, (1, 2, 3)), (12000.0, 30.0, (1,))):
+        for seed in seeds:
+            rec, origin = prepared(scenario(225.0, zt, rng, ts=28.0, seed=seed))
+            slant = float(np.hypot(rng, zt - 225.0))
+            got_rays = core.live_multipath_detection(rec, tuple(origin), 0.0, slant, mp.cpp_options(ray_opts))
+            got_flat = core.live_multipath_detection(rec, tuple(origin), 0.0, slant, mp.cpp_options(flat_opts))
+            ref = mp.estimate_detection(rec, origin, 0.0, slant, mp.options(flat_opts))
+            assert got_rays["valid"] and got_flat["valid"] and ref.valid, (rng, seed, got_rays, got_flat, ref)
+            assert abs(got_rays["depth"] - zt) <= 2.0 * got_rays["sigma"], (rng, seed, got_rays["depth"], got_rays["sigma"])
+            assert abs(got_flat["depth"] - zt) <= 2.0 * got_flat["sigma"], (rng, seed, got_flat["depth"], got_flat["sigma"])
+            assert got_flat["depth"] == pytest.approx(ref.depth, abs=1e-5)
+            assert got_flat["sigma"] == pytest.approx(ref.sigma, abs=1e-5)
+
+
+def test_secondary_surface_bounce_detection_withholds_multipath_depth_in_both_engines():
+    """sonar-ehf2 (F4): when a deep target's surface-reflected bounce pair separates from the direct arrival by more than
+    merge_m (~33.7 m at 2 km for own=225 m, z=300 m), the detector emits a second detection on the same bearing. Both
+    LiveChain engines report the target's depth on the primary detection and withhold multipath_depth on the delayed
+    secondary arrival (`multipath_reason == 'secondary_arrival'`)."""
+    cfg = scenario(225.0, 300.0, 2000.0, ts=25.0, seed=1, former=True)
+    rec = run_scenario(cfg, engine="cpp").records[0]
+    base = {"bearings_deg": [-20.0, 20.0, 0.5], "backend": "host", "multipath_depth": dict(KNOWN, withhold_flagged=True)}
+    reps = {}
+    for engine in ("python", "cpp"):
+        with LiveChain(dict(base, engine=engine)) as live:
+            reps[engine] = live.process(rec.copy())
+        dets = sorted(reps[engine]["detections"], key=lambda d: d["range_m"])
+        assert len(dets) >= 2, (engine, dets)
+        assert dets[0]["depth_multipath_m"] == pytest.approx(300.0, abs=0.5), (engine, dets[0])
+        for ghost in dets[1:]:
+            assert ghost.get("depth_multipath_m") is None and ghost.get("multipath_reason") == "secondary_arrival", (engine, ghost)
+    for da, db in zip(reps["python"]["detections"], reps["cpp"]["detections"]):
+        assert da.get("multipath_reason") == db.get("multipath_reason")
+        if da.get("depth_multipath_m") is not None:
+            assert da["depth_multipath_m"] == pytest.approx(db["depth_multipath_m"], abs=1e-5)
+

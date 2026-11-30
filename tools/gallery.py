@@ -12,8 +12,8 @@ numbers for each: simulate, condition, (estimate motion,) image, (detect, track)
 Usage: tools/gallery.py [--backend cuda|host] [--only name,name] [--out DIR]
                         [--quick]   thinned scenes and fewer pings, for a CPU
                         [--leading-bearing cluster|edge]  bearing of leading-edge detections (opt-in)
-                        [--range-doppler off|ownship|full]  LFM/HFM sweep range-Doppler coupling correction (opt-in)
-                        [--flank-multipath]  multipath merge, soft-pedestal bearing and echo grouping in flank_patrol (opt-in)
+                        [--range-doppler off|ownship|full]  LFM/HFM sweep range-Doppler coupling correction (default full)
+                        [--flank-multipath | --no-flank-multipath]  multipath merge, soft-pedestal bearing and echo grouping in flank_patrol (default on)
                         [--evidence]  each track's classifier evidence in gallery.json (opt-in)
                         [--reverb doppler=centre] [--reverb bistatic_rule=mean_angle]  an old reverberation law (opt-in)
 
@@ -443,13 +443,14 @@ def leading_edge_bearings(flags, power, ranges, bearings, hits, merge=None, mode
     return out
 
 
-# Opt-in multipath merging, soft-pedestal bearing and echo grouping in run_flank (`--flank-multipath`, sonar-l6oz):
-# False by default. Under D-272 (`exp_plus_iwt`), sub-critical bounces on flank_patrol's stationary wreck focus +2..3.6 dB
+# Multipath merging, soft-pedestal bearing and echo grouping in run_flank (`--flank-multipath` / `--no-flank-multipath`,
+# sonar-l6oz, sonar-ittr): True by default since the owner's choice on D-277 / sonar-ittr (`--no-flank-multipath`: off,
+# as before). Under D-272 (`exp_plus_iwt`), sub-critical bounces on flank_patrol's stationary wreck focus +2..3.6 dB
 # into its right CA-CFAR training window and split across cell 3610 m into multiple static tracks with a +0.225 deg
 # CFAR-clipped bearing shift. With FLANK_MULTIPATH True, flagged cells within the tracker's 20 m range gate and half-HPBW
 # in sin(bearing) merge by the live chain's rule (D-95), take soft-pedestal bearings, classify with multipath grouping
 # and score through score_tracks / object_track (D-155).
-FLANK_MULTIPATH = False
+FLANK_MULTIPATH = True
 FLANK_MERGE_M = 20.0
 
 
@@ -460,14 +461,14 @@ def flank_merge(record, n_cells, samples_per_cell, step, bearings, guard=15, tra
     return int(plan["merge_cells"]), float(plan["merge_u"])
 
 
-# The sweep range-Doppler coupling correction (sonar-fyj, sonar-l6oz; the live chain's `range_doppler`, opt-in) in the
-# tracking scenes (run_flank, run_popoto_far, run_fls_transit): "off" (the default: not corrected, the gallery as before),
-# "ownship" (each detection's range + factor x the ownship's closing speed along its line of sight: f0 T / B for LFM via
-# detect.lfm_range_doppler_factor, or f_stop T / B via doppler.hfm_range_factor when the scenario's resolved sonar_cfg
-# states `type: sampled, source: hfm`) or "full" (that, and each classified and scored track's position moved along the
-# line of sight from the ownship by factor x its own closing speed). `--range-doppler`.
+# The sweep range-Doppler coupling correction (sonar-fyj, sonar-l6oz, sonar-ittr; the live chain's `range_doppler`) in
+# the tracking scenes (run_flank, run_popoto_far, run_fls_transit): "full" (the default since the owner's choice on
+# D-277 / sonar-ittr: ownship and target coupling removed), "ownship" (each detection's range + factor x the ownship's
+# closing speed along its line of sight: f0 T / B for LFM via detect.lfm_range_doppler_factor, or f_stop T / B via
+# doppler.hfm_range_factor when the scenario's resolved sonar_cfg states `type: sampled, source: hfm`) or "off" (not
+# corrected, the gallery before sonar-ittr). `--range-doppler`.
 RANGE_DOPPLERS = detect.RANGE_DOPPLER
-RANGE_DOPPLER = "off"
+RANGE_DOPPLER = "full"
 
 
 def scenario_sonar_config(cfg: dict | None) -> dict | None:
@@ -1541,7 +1542,7 @@ def output_dir(out: str | None, quick: bool) -> Path:
     return Path(out) if out is not None else (QUICK_OUT if quick else Path("docs/figures"))
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", default="cuda" if gs.cuda_available() else "host")
     ap.add_argument("--only", default="")
@@ -1554,16 +1555,19 @@ def main():
                     help="bearing of a leading-edge detection in flank_patrol and the Popoto tracking scenes: "
                          "cluster (all flagged cells, as before) or edge (leading 4 m range slice with half-power "
                          "pedestal weighting; LEADING_BEARING, sonar-l6oz; default %(default)s)")
-    ap.add_argument("--range-doppler", choices=RANGE_DOPPLERS, default="off",
-                    help="LFM/HFM sweep range-Doppler coupling correction in the tracking scenes (RANGE_DOPPLER, sonar-fyj, sonar-l6oz; default %(default)s)")
-    ap.add_argument("--flank-multipath", action="store_true",
-                    help="merge split multipath clusters, apply soft-pedestal bearings and group multipath tracks in flank_patrol (FLANK_MULTIPATH, sonar-l6oz)")
+    ap.add_argument("--range-doppler", choices=RANGE_DOPPLERS, default="full",
+                    help="LFM/HFM sweep range-Doppler coupling correction in the tracking scenes (RANGE_DOPPLER, sonar-fyj, sonar-l6oz, sonar-ittr; default %(default)s)")
+    ap.add_argument("--flank-multipath", dest="flank_multipath", action="store_true",
+                    help="merge split multipath clusters, apply soft-pedestal bearings and group multipath tracks in flank_patrol (FLANK_MULTIPATH, sonar-l6oz, sonar-ittr; default on)")
+    ap.add_argument("--no-flank-multipath", dest="flank_multipath", action="store_false",
+                    help="do not merge split multipath clusters or group multipath tracks in flank_patrol (before sonar-ittr)")
+    ap.set_defaults(flank_multipath=True)
     ap.add_argument("--evidence", action="store_true",
                     help="add each track's classifier evidence to the tracking scenes' classification (EVIDENCE, sonar-4pon)")
     ap.add_argument("--reverb", action="append", default=[], metavar="KEY=VALUE",
                     help="a law on every reverberation item that reads it: doppler=centre (before D-251), "
                          "bistatic_rule=mean_angle (before D-216 A3); repeatable (REVERB_OPTIONS, sonar-4pon)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     global RANGE_ESTIMATE, LEADING_BEARING, RANGE_DOPPLER, FLANK_MULTIPATH, EVIDENCE
     RANGE_ESTIMATE = args.range_estimate
     LEADING_BEARING = args.leading_bearing
@@ -1605,9 +1609,9 @@ def main():
         if args.leading_bearing != "cluster" and RUNNERS[name] in (run_flank, run_popoto_far):
             metrics["leading_bearing"] = args.leading_bearing              # opt-in: said only when on
         if args.range_doppler != "off" and RUNNERS[name] in (run_flank, run_popoto_far, run_fls_transit):
-            metrics["range_doppler"] = args.range_doppler                  # opt-in: said only when on
-        if args.flank_multipath and RUNNERS[name] is run_flank:
-            metrics["flank_multipath"] = True                              # opt-in: said only when on
+            metrics["range_doppler"] = args.range_doppler                  # a gallery.json without it: off
+        if RUNNERS[name] is run_flank:
+            metrics["flank_multipath"] = bool(args.flank_multipath)        # a gallery.json without it: False
         if args.reverb:
             metrics["reverb"] = list(args.reverb)                          # opt-in: said only when given
         fig.savefig(out / f"{name}.png", dpi=110)

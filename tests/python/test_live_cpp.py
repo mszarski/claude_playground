@@ -1255,7 +1255,7 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     from gpusonar import live
     chain = dict(_every_option_chain(tmp_path), cell_statistic=cell_statistic)
     if cell_statistic == "multiscale":
-        chain["cfar"] = dict(chain["cfar"], range_edge_correction="pulse")     # opt-in (sonar-8h09): the leading edge's own setting
+        chain["cfar"] = dict(chain["cfar"], range_edge_correction="off")     # away from the multiscale default ("pulse")
     o = live.cpp_chain_options(chain, live.sync_reference(chain))
     flat = live.program_options(chain)                           # no record: the binding is given no detection-probability table either
     via_binding = json.loads(core.LiveChainCpp(dict(o)).options())
@@ -1290,8 +1290,7 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     assert via_text["elevation_profile_ensemble_gradients"] == pytest.approx([0.0, 0.017, -0.05])
     assert via_text["backend"] == "host" and via_text["look"] == "port" and via_text["window"] == "rect"
     assert via_text["range_doppler"] == "full" and defaults["range_doppler"] == "off"
-    assert via_text.get("cfar_range_edge_correction") == ("pulse" if cell_statistic == "multiscale" else None)    # opt-in, said only when on
-    assert "cfar_range_edge_correction" not in defaults
+    assert via_text["cfar_range_edge_correction"] == "off" and defaults["cfar_range_edge_correction"] == "pulse"
     assert len(_same_options(via_text, defaults)) > 100
 
 
@@ -1691,7 +1690,8 @@ def test_with_the_bank_range_doppler_takes_the_banks_estimate_and_corrects_once(
     `ownship` then adds f0 T / B x the bank's closing speed (-range_rate: the target's part and the own ship's together),
     and `full` moves no track further (its target part is in each detection already): no double correction."""
     plain, own, full = _bank_run(pings, engine), _bank_run(pings, engine, "ownship"), _bank_run(pings, engine, "full")
-    off = _range_doppler_run(pings, engine, None)
+    with LiveChain(dict(CHAIN, engine=engine, cfar={"range_edge_correction": "off"})) as chain_off:
+        off = chain_off.run(copies(pings))
     moved = []
     for p, o, f, z in zip(plain, own, full, off):
         assert len(p["detections"]) == len(o["detections"])

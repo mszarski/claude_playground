@@ -67,12 +67,13 @@ DEFAULTS = {
              # blanking and the burst filter go by the centroid either way (Detection.centroid_range); with "first" a
              # detection the elevation places reports and is timed at the elevation's own range.
              "range_estimate": None,
-             # range_edge_correction (opt-in, sonar-8h09): "off" (default: the leading edge as above, bit for bit) or "pulse":
-             # the leading edge of the nearest arrival that is not a stronger arrival's own compressed pulse (its skirt and
-             # range sidelobes, from the record's replica), at that arrival's peak (libs/live detector.hpp RangeEdge). A point
-             # echo's first sample over the threshold lies (c / (2 pi B)) sqrt(S / F) before its peak (S its SNR, F the
-             # threshold): -1.9 m at 37 dB on a 4-6 kHz sweep. Needs range_estimate first; refused with doppler sweep_bank.
-             "range_edge_correction": "off"},
+             # range_edge_correction (sonar-8h09): "pulse" (the leading edge of the nearest arrival that is not a stronger
+             # arrival's own compressed pulse — its skirt and range sidelobes, from the record's replica — at that arrival's
+             # peak; libs/live detector.hpp RangeEdge) or "off" (the raw sample threshold crossing). A point echo's first
+             # sample over the threshold lies (c / (2 pi B)) sqrt(S / F) before its peak (S its SNR, F the threshold): -1.9 m
+             # at 37 dB on a 4-6 kHz sweep. None (not given): "pulse" with range_estimate first and doppler sweep_bank off,
+             # else "off" (chain_range_edge); "pulse" given with mean, peak, centroid or sweep_bank is refused.
+             "range_edge_correction": None},
     "min_snr_db": 9.0,
     # The LFM range-Doppler coupling (sonar-fyj, opt-in): an echo closing at v reads f0 v T / B nearer with an up-chirp
     # (farther with a down-chirp; detect.lfm_range_doppler_factor). "off": not corrected, the default. "ownship": each
@@ -250,7 +251,7 @@ def detector_plan(record, cfg: dict | None = None, rows: int | None = None) -> d
     rows = _rows_of(record, cfg) if rows is None else int(rows)
     b = cfg["bearings_deg"]
     bearings = np.radians(np.arange(b[0], b[1] + 0.5 * b[2], b[2]))
-    o = detector_options(cfg)
+    o = detector_options(cfg, record)
     o.setdefault("merge_m", float(g["derived"]["tracker_range_sigma"]))
     plan = core.live_detector_plan(record, g["n_cells"], g["k"], g["step"], [float(v) for v in bearings], rows, g["guard"], g["train"],
                                    cfg["window"] == "hann" and cfg["beamformer"] != "mvdr", o)
@@ -487,13 +488,13 @@ def check_choices(cfg: dict) -> None:
     if estimate not in (None, "centroid") and cfg.get("cell_statistic") != "multiscale":
         raise ValueError(f"chain.cfar.range_estimate: {estimate!r} is a setting of cell_statistic multiscale, not "
                          f"{cfg.get('cell_statistic')!r} (libs/live LiveChain refuses it too)")
-    edge = (cfg.get("cfar") or {}).get("range_edge_correction", "off")
-    if edge not in RANGE_EDGES:
+    edge = (cfg.get("cfar") or {}).get("range_edge_correction")
+    if edge is not None and edge not in RANGE_EDGES:
         raise ValueError(f"chain.cfar.range_edge_correction: {edge!r} ({' or '.join(RANGE_EDGES)})")
-    if edge != "off" and chain_range_estimate(cfg) != "first":
+    if edge not in (None, "off") and chain_range_estimate(cfg) != "first":
         raise ValueError("chain.cfar.range_edge_correction: pulse is a setting of the leading edge (cfar.range_estimate first, "
                          "cell_statistic multiscale; libs/live LiveChain refuses it too)")
-    if edge != "off" and doppler.on(cfg.get("doppler")):
+    if edge not in (None, "off") and doppler.on(cfg.get("doppler")):
         raise ValueError("chain.cfar.range_edge_correction: pulse is not made for doppler sweep_bank (its hypotheses' pulses are not "
                          "the replica's; libs/live LiveChain refuses it too)")
 
@@ -716,7 +717,7 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
 CELL_STATISTICS = ("mean", "peak", "multiscale")
 
 
-def detector_options(cfg: dict) -> dict:
+def detector_options(cfg: dict, record=None) -> dict:
     """The multiscale detector's options from a (merged) chain configuration, as libs/live DetectorOptions names them."""
     f = cfg["cfar"]
     o = {"false_alarms_per_ping": float(f["false_alarms_per_ping"]), "sidelobe_margin_db": float(f["sidelobe_margin_db"]),
@@ -731,8 +732,13 @@ def detector_options(cfg: dict) -> dict:
     if estimate not in RANGE_ESTIMATES:
         raise ValueError(f"chain.cfar.range_estimate: {estimate!r} ({' or '.join(RANGE_ESTIMATES)})")
     o["range_estimate"] = estimate
-    if f.get("range_edge_correction", "off") != "off":       # opt-in (sonar-8h09): said only when on, so every other plan is as before
-        o["range_edge_correction"] = f["range_edge_correction"]
+    if f.get("range_edge_correction") is None and record is not None and record.transmit.waveform.type == core.WaveformType.Cw:
+        edge = "off"
+    else:
+        edge = chain_range_edge(cfg)
+    if edge not in RANGE_EDGES:
+        raise ValueError(f"chain.cfar.range_edge_correction: {edge!r} ({' or '.join(RANGE_EDGES)})")
+    o["range_edge_correction"] = edge
     return o
 
 
@@ -747,6 +753,15 @@ def chain_range_estimate(cfg: dict) -> str:
     if estimate is not None:
         return estimate
     return "first" if cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) == "multiscale" else "centroid"
+
+
+def chain_range_edge(cfg: dict) -> str:
+    """The range edge correction a (merged) chain configuration uses: `cfar.range_edge_correction` when given (not None),
+    else "pulse" with range_estimate first and doppler sweep_bank off, and "off" otherwise (libs/live chain_range_edge)."""
+    edge = (cfg.get("cfar") or {}).get("range_edge_correction")
+    if edge is not None:
+        return edge
+    return "pulse" if chain_range_estimate(cfg) == "first" and not doppler.on(cfg.get("doppler")) else "off"
 
 
 def sync_reference(cfg: dict) -> dict | None:
@@ -1782,7 +1797,7 @@ class LiveChain:
                 pulse = (int(w_.type), float(w_.f_start), float(w_.f_stop), float(w_.duration), float(w_.window_alpha), int(rep_crc))
                 key = (power.shape[1], k, train, n_rows, shift, None if bank is None else float(bank["pedestal_m"]), divisor, pulse)
                 if self._plan_key != key:
-                    o = detector_options(cfg)
+                    o = detector_options(cfg, record)
                     if divisor != 1.0:
                         o["false_alarms_per_ping"] = float(o["false_alarms_per_ping"]) / divisor     # combine cfar: the union bound
                     if bank is not None:
@@ -1971,11 +1986,23 @@ class LiveChain:
                                                      el_cfg["gradient_sigma_per_s"], water)
             return elevation.refraction_sigma(rng, sound, el_cfg["gradient_sigma_per_s"])
 
-        def multipath_term(level, rng, sigma, depth_m):
+        def multipath_term(level, rng, sigma, depth_m, secondary: bool = False):
             """What echoes sharing the range cell add to a depth read at `level` with the angle's own sigma (rad): the
             term in metres and the report's members (elevation.multipath_sigma; the C++ chain's own function)."""
             if el_cfg is None or el_cfg["multipath_sigma"] is None or limit_water is None or not limit_water[0]:
                 return 0.0, {}
+            if secondary:
+                has_bot = water is not None and water > 0.0
+                deepest = float(water) if has_bot else float(el_cfg["multipath_sigma"].get("max_depth_m", 500.0))
+                d_rel = float(np.clip(depth_m - el_cfg["surface_z"], 0.0, deepest))
+                extra_m = float(np.hypot(0.5 * deepest - d_rel, deepest / np.sqrt(12.0))) if deepest > 0.0 else 0.0
+                own_sig = float(rng * np.cos(level) * sigma)
+                members = {"depth_unresolved_sigma_m": extra_m, "depth_multipath_limited": bool(extra_m >= own_sig),
+                           "depth_unresolved_echoes": 2, "depth_unresolved_span_m": [0.0, deepest]}
+                if not has_bot:
+                    members["depth_unresolved_assumed"] = (f"water depth unknown: no bottom echoes, surface echoes only, "
+                                                           f"target anywhere down to {deepest:.10g} m")
+                return extra_m, members
             wf = record.transmit.waveform
             f_lo, f_hi = min(wf.f_start, wf.f_stop), max(wf.f_start, wf.f_stop)
             band = f_hi - f_lo if f_hi > f_lo else 1.0 / wf.duration
@@ -1991,6 +2018,39 @@ class LiveChain:
                 d_rel = float(np.clip(depth_m - el_cfg["surface_z"], 0.0, deepest))
                 extra_m = float(np.hypot(0.5 * deepest - d_rel, deepest / np.sqrt(12.0)))
             return extra_m, json.loads("{" + lim["members"] + "}")
+
+        hit_outside_water = [False] * len(hits)
+        hit_secondary = [False] * len(hits)
+        if el_cfg is not None and el_cfg["depth"]:
+            for j, ej in enumerate(els):
+                if ej is None or not ej.valid or ej.ambiguous:
+                    continue
+                level_j = float(np.arcsin(np.clip(-ej.world[2], -1.0, 1.0)))
+                image_j = float(origin[2] + ej.range * ej.world[2])
+                sig_j = float(np.hypot(ej.range * np.cos(level_j) * ej.sigma, bend(level_j, ej.range)))
+                hit_outside_water[j] = bool(elevation.outside_water(image_j, sig_j, water, el_cfg["surface_z"],
+                                                                    el_cfg["classify_sigma"], el_cfg["water_depth_sigma_m"]))
+        if hits:
+            from .elevation import tx_position as _tx_pos
+            surf_z_ = float(el_cfg["surface_z"]) if el_cfg is not None else 0.0
+            own_mp_depth = max(0.0, float(origin[2]) - surf_z_, float(_tx_pos(record)[2]) - surf_z_)
+            water_mp = float(water) if (el_cfg is not None and water is not None and water > 0.0) else (
+                float(record.environment.water_depth) if np.isfinite(record.environment.water_depth) and record.environment.water_depth > 0.0 else 0.0)
+            mp_sig_cfg = (el_cfg["multipath_sigma"] or {}) if (el_cfg is not None and el_cfg["multipath_sigma"] is not None) else {}
+            max_mp_depth = water_mp if water_mp > 0.0 else float(mp_sig_cfg.get("max_depth_m", 500.0))
+            mp_bounces = max(1, int(mp_sig_cfg.get("bounces", 2)))
+            mp_gate = float(getattr(self, "_multipath_bearing", float("nan")))
+            r_first = [float(h.first_range if np.isfinite(h.first_range) else h.range) for h in hits]
+            for i_, hi_ in enumerate(hits):
+                for j_, hj_ in enumerate(hits):
+                    if i_ == j_:
+                        continue
+                    if core.live_is_secondary_multipath_arrival(r_first[i_], float(hi_.bearing), float(hi_.snr_db),
+                                                                r_first[j_], float(hj_.bearing), float(hj_.snr_db),
+                                                                hit_outside_water[j_], own_mp_depth, water_mp, max_mp_depth,
+                                                                mp_bounces, mp_gate):
+                        hit_secondary[i_] = True
+                        break
 
         if self._origin is None:
             self._origin, self._t0 = origin.copy(), record.transmit.time_ns
@@ -2084,7 +2144,7 @@ class LiveChain:
                         extra[i]["depth_profile_source"] = ladder["rung"]
                     extra[i].update(ensemble_span(level, e.range, folded))
                     depth, depth_sigma = image, sigma_z
-                    more, members = multipath_term(level, float(e.range), float(e.sigma), folded)
+                    more, members = multipath_term(level, float(e.range), float(e.sigma), folded, hit_secondary[i])
                     if members:
                         # What the rows cannot know: which of the echoes sharing the range cell they read. It is the same
                         # boundary ping after ping, so the track's filter is not given it to average (the track's sigma gains it).
@@ -2231,7 +2291,9 @@ class LiveChain:
         if self._multipath is not None:        # hook: adds report members only
             self._multipath.annotate(record, report, origin, hits, local, self._origin, rows=rows,
                                      surface_z=el_cfg["surface_z"] if el_cfg is not None else 0.0,
-                                     water=water if el_cfg is not None else None, backend=self.backend, profile=rays_water)
+                                     water=water if el_cfg is not None else None, backend=self.backend, profile=rays_water,
+                                     outside_water=hit_outside_water,
+                                     bearing_gate=float(getattr(self, "_multipath_bearing", float("nan"))))
         if self._coverage is not None:         # hook: one member of the report line, refreshed when something changed
             report.update(json.loads("{" + self._coverage.update(record, tuple(float(v) for v in origin), rays_bottom, rays_water) + "}"))
         report = finite_or_null(report)           # null where libs/live writes null: a non-finite snr_db, for one
