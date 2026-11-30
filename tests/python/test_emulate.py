@@ -174,8 +174,9 @@ def test_emulate_a_trial_with_four_boards_synchronises_them(tmp_path, engine):
         assert got["sync"]["ok"] and want["sync"]["ok"]
         assert got["sync"]["worst_residual_us"] == pytest.approx(want["sync"]["worst_residual_us"], abs=0.01) and got["sync"]["worst_residual_us"] < 1.0
         assert got["sync"]["offsets_us"] == pytest.approx(want["sync"]["offsets_us"], abs=0.001)
-        a, b = nearest(got, 497.0), nearest(want, 497.0)
-        assert a is not None and b is not None and abs(b["range_m"] - 497.0) < 3.0
+        truth_r = float(np.linalg.norm(np.array([120.0, 485.0, 15.0]) - np.array(want["ownship_xyz"])))
+        a, b = nearest(got, truth_r), nearest(want, truth_r)
+        assert a is not None and b is not None and abs(b["range_m"] - truth_r) < 1.5
         assert a["range_m"] == pytest.approx(b["range_m"], abs=2.1)
         assert abs(a["bearing_deg"] - b["bearing_deg"]) < 0.25
 
