@@ -503,13 +503,13 @@ python3 tools/classify_rules_eval.py --backend host --quick --scenes fls_120k_tr
 `docs/figures`.
 
 ```
-[fls_120k_transit] {"pings": 4, "scatterers": 785, "detections_per_ping": [11, 9, 9, 15], "confirmed_tracks": 10,
-  "classification": {"counts": {"mover": 0, "static": 7, "line": 0, "multipath": 0, "uncertain": 3},
+[fls_120k_transit] {"pings": 4, "scatterers": 785, "detections_per_ping": [12, 10, 10, 15], "confirmed_tracks": 10,
+  "classification": {"counts": {"mover": 0, "static": 8, "line": 0, "multipath": 0, "uncertain": 2},
     "targets": {"boat_under_way": {"kind": "uncertain", "speed_m_s": 3.63, "speed_sigma_m_s": 0.71, "truly_moving": true},
                 "boat_at_anchor": {"kind": "static", "speed_m_s": 0.26, ...}, "mooring_buoy": {"kind": "static", ...}, "pinnacle": {"kind": "static", ...}},
     "movers_not_on_a_moving_object": 0},
-  "targets": {"boat_under_way": {"tracked": true, "position_error_m": 0.0, "centroid_error_m": 0.67, "true_velocity_xy": [0.0, -4.0], "track_velocity_xy": [-0.043, -3.43], ...}, ...},
-  "seconds": 39.8, "backend": "host", "quick": true}
+  "targets": {"boat_under_way": {"tracked": true, "position_error_m": 0.0, "centroid_error_m": 0.52, "true_velocity_xy": [0.0, -4.0], "track_velocity_xy": [-0.042, -3.43], ...}, ...},
+  "seconds": 74.3, "backend": "host", "quick": true, "range_doppler": "full"}
 ```
 
 ![Gallery, quick mode](examples/gallery_quick_fls_120k_transit.png)
@@ -519,13 +519,11 @@ over four pings. The committed picture is the tool's figure reduced to 75 % and 
 stay small (PIL: `im.convert('RGB').resize(..., Image.LANCZOS).quantize(colors=128)`); the numbers are in `examples/gallery_quick_fls_120k_transit.json`. All four objects
 are tracked within their outlines; the boat under way has the right velocity (−3.43 against −4.0
 m/s after four pings) and is `uncertain`: the full-size run has ten pings (`OUTPUTS.md`). **Regenerated
-2026-11-27 under D-251's per-frequency reverberation Doppler** (issue `sonar-rar0`; the command above, this
-CPU, host backend; ours). Before -> after, worse first: confirmed tracks 7 -> 10 (the three more are
-`uncertain` 1 -> 3 and `static` 6 -> 7: seabed and surface clutter, none on a named object); detections a ping
-[10, 11, 10, 13] -> [11, 9, 9, 15]; the boat at anchor's track speed 0.35 -> 0.25 m/s; the boat under way's
-track velocity -3.43 -> -3.43 m/s (its class `uncertain` as before); every named object tracked within its
-outline as before. With the reverberation items set to `doppler: centre` (the old law) the same command gives
-the committed numbers of before exactly, so all of the change is D-251's.
+2026-11-30 under D-279 (`RANGE_DOPPLER = "full"` and D-272's `exp_plus_iwt`)** (issue `sonar-ittr`; the command above, host
+backend; ours). Before -> after vs D-251's file, worse first: detections a ping [11, 9, 9, 15] -> [12, 10, 10, 15],
+mooring buoy 0.52 -> 0.63 m from truth; better: `uncertain` 3 -> 2 (`static` 7 -> 8, confirmed tracks 10 unchanged), boat
+under way centroid 0.67 -> 0.52 m, every named object tracked as before. Earlier, D-251 (`sonar-rar0`) moved confirmed
+tracks 7 -> 10 (`uncertain` 1 -> 3, `static` 6 -> 7) against `doppler: centre`.
 
 The evaluation's table (`examples/classify_rules_eval_quick.md`), one scene and one seed:
 

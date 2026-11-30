@@ -3,43 +3,43 @@
     "pings": 4,
     "scatterers": 785,
     "detections_per_ping": [
-      11,
-      9,
-      9,
+      12,
+      10,
+      10,
       15
     ],
     "confirmed_tracks": 10,
     "classification": {
       "counts": {
         "mover": 0,
-        "static": 7,
+        "static": 8,
         "line": 0,
         "multipath": 0,
-        "uncertain": 3
+        "uncertain": 2
       },
       "targets": {
         "boat_under_way": {
           "kind": "uncertain",
-          "speed_m_s": 3.631865325747874,
-          "speed_sigma_m_s": 0.705731220866594,
+          "speed_m_s": 3.633235661715242,
+          "speed_sigma_m_s": 0.7060545030948668,
           "truly_moving": true
         },
         "boat_at_anchor": {
           "kind": "static",
-          "speed_m_s": 0.2640269648085569,
-          "speed_sigma_m_s": 0.49561127795137433,
+          "speed_m_s": 0.2642617331028101,
+          "speed_sigma_m_s": 0.49566901110187966,
           "truly_moving": false
         },
         "mooring_buoy": {
           "kind": "static",
-          "speed_m_s": 0.006280515603103452,
-          "speed_sigma_m_s": 0.05724777508457342,
+          "speed_m_s": 0.00627008229238499,
+          "speed_sigma_m_s": 0.057258605409427815,
           "truly_moving": false
         },
         "pinnacle": {
           "kind": "static",
-          "speed_m_s": 0.06214710041104543,
-          "speed_sigma_m_s": 0.15502391126104084,
+          "speed_m_s": 0.512228226034955,
+          "speed_sigma_m_s": 0.2515618546209006,
           "truly_moving": false
         }
       },
@@ -49,62 +49,63 @@
       "boat_under_way": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 0.6710145278089252,
+        "centroid_error_m": 0.5197211569233544,
         "true_velocity_xy": [
           0.0,
           -4.0
         ],
         "track_velocity_xy": [
-          -0.04299477074610614,
-          -3.4260330335946385
+          -0.042355653139487345,
+          -3.427151431645786
         ],
-        "track_speed_m_s": 3.426302802963158
+        "track_speed_m_s": 3.427413155250565
       },
       "boat_at_anchor": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 2.2552600670321024,
+        "centroid_error_m": 2.3112223941923724,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          -0.21766472363631606,
-          -0.12076288569793725
+          -0.21779528065446513,
+          -0.12095573755951167
         ],
-        "track_speed_m_s": 0.2489208839727332
+        "track_speed_m_s": 0.24912863087955728
       },
       "mooring_buoy": {
         "tracked": true,
-        "position_error_m": 0.5188193126314093,
-        "centroid_error_m": 0.5188193126314093,
+        "position_error_m": 0.6289248656762989,
+        "centroid_error_m": 0.6289248656762989,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          0.005627633419715478,
-          0.0014762295532024863
+          0.005579994279596073,
+          0.00163935740800656
         ],
-        "track_speed_m_s": 0.005818033310359003
+        "track_speed_m_s": 0.005815825725682544
       },
       "pinnacle": {
         "tracked": true,
         "position_error_m": 0.0,
-        "centroid_error_m": 0.3116289993337812,
+        "centroid_error_m": 0.2980519547748242,
         "true_velocity_xy": [
           0.0,
           0.0
         ],
         "track_velocity_xy": [
-          -0.03811575371300109,
-          0.04538850724932836
+          -0.3363575788879856,
+          0.34888791787216433
         ],
-        "track_speed_m_s": 0.0592699525175488
+        "track_speed_m_s": 0.48462273998705585
       }
     },
-    "seconds": 39.8,
+    "seconds": 74.3,
     "backend": "host",
-    "quick": true
+    "quick": true,
+    "range_doppler": "full"
   }
 }
