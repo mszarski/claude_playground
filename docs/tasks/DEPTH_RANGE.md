@@ -375,3 +375,22 @@ D-268, `de001e1b` D-272 `exp_plus_iwt`, `bd3fa6f0` D-273; Hugging Face L4 job `6
   both engines). **What remains genuine physics (unchanged):** at 12 km with unknown sound-speed gradient (`0.05 / s`),
   refraction uncertainty is still ~2400 m, and the 1.5 m vertical aperture still requires known SSP + deep `own_depth`
   (or multipath timing) to separate submerged targets from surface ships at 12 km.
+
+## DR.9 Addendum (D-280, `sonar-ehf2` & `sonar-ittr`): exact replica correlation, per-row slowness steering, secondary-arrival guard, and `range_edge_correction: pulse` re-measurement
+
+Full 90-case GPU re-measurement (`hfm2`, 3 pings x 2 seeds = 540 pings per engine; Hugging Face GPU job `6b0d455854072e8b717244ad`, committed to `docs/tasks/depth_range_sweep.json`; **both engines equal on all 90 cases**, `tests/python/test_depth_range_sweep.py` 19 of 19 passed):
+
+- **What got worse or remains in shallow `100 m` sand water (worst first):**
+  1. At `100 m` water, `own_depth = 30 m`, `R = 3000 m`, `z = 30 m` (where the surface delay `0.80 ms` is below `min_delay_bandwidth` `1.5 ms` while the bottom delay `4.36 ms` is above it), the 2 s sweep's `+3 dB` energy clears `min_gain` (`12.0`) on an unresolved-surface bottom-bounce alias (`single_arrival 6` -> **`0.6 +- 0.9 m`**, `0/6` honest, called `"surface"` `6/6`; on the 1 s `lfm1` sweep it remains `single_arrival`).
+  2. At `100 m` water, `R = 8000 m`, `z = 30, 60 m`, waveguide modal aliasing past `bottom_order = 2` still produces dishonest timing (`21.0 +- 2.5 m` and `13.5 +- 2.5 m`, `0/6` honest, `"submerged" 6 (0)`, `undecided 6 (0)` as deployed); at `R = 5000 m` and `12000 m` timing now withholds all depths cleanly as `unresolvable 6` (`mp_dishonest` at `5000 m, z = 150 m` `6 -> 0`).
+  3. Stacked-row shallow-water interference at `100 m` water, `R = 5000 m`, `z = 4 m` remains `72.7 +- 24.0 m` (`0/6` honest with water known, `undecided 6 (0)` as deployed), while `R = 3000 m, z = 30 m` improved `5/1 -> 6/0` honest (`17.1 +- 35.8 m`).
+- **What `D-280` fixed across all 60 deep-water `hfm2` cases and F4 secondary arrivals (`sonar-ehf2`):**
+  1. **Exact complex baseband replica autocorrelation (`multipath_pulse_correlation`) + per-row vertical slowness steering (`tau_rk = delay[k] + s_rx[k] * dz_r - dt_bp_r`) + sub-floor fringe-separation check:**
+     - **0 dishonest timing pings and 0 wrong timing calls across all 60 deep-water `hfm2` cases** (`deep, 225 m` and `deep, 30 m` both have `Timing dishonest at (m): none` across every target depth `4, 30, 60, 150, 300 m`):
+       - `deep, 225 m, R = 8000 m, z = 30 m`: **`35.5 +- 0.8 m` (`3/3` dishonest) -> `29.8 +- 0.8 m` (`6/6` honest, `"submerged" 6 (0)`)**.
+       - `deep, 225 m, R = 12000 m, z = 30 m`: false `below_search_floor 6` -> **`30.0 +- 1.2 m` (`6/6` honest, `"submerged" 6 (0)`)**, so timing from `own_depth = 225 m` now tells **every submerged depth (`30, 60, 150, 300 m`) `"submerged"` on `6/6` pings from `1.7` to `12 km`** with water known (`1.7` to `2–3 km` as deployed).
+       - `deep, 30 m, R = 8000 m, z = 150 m`: false `below_search_floor 6` -> **`151.0 +- 5.8 m` (`6/6` honest, `"submerged" 6 (0)`)**.
+       - `deep, 225 m, R = 2000 m, z = 4 m` (`5.4 +- 0.2 m`, `4` dishonest) and `deep, 30 m, R = 2000 m, z = 30 m` (`40.4 +- 1.4 m`, `4` dishonest): -> **`below_search_floor 6` (`0` dishonest)**.
+       - `100 m, 30 m, R = 8000 m, z = 4 m`: **`42.6 +- 2.5 m` (`0/6` honest, `6` wrong `"submerged"` calls) -> `5.9 +- 2.5 m` (`6/6` honest, `"surface" 6 (0)`, `0` wrong calls)**.
+  2. **Secondary bounce-arrival guard (`is_secondary_multipath_arrival`, F4):** When an earlier primary detection at the same bearing explains a separated secondary detection `8` to `400 m` behind it via its surface/bottom bounce delay (`2 z_own z_1 / R`), `multipath_depth` withholds with `reason = "secondary_arrival"` and `LiveChain` inflates `depth_sigma_m` (`depth_unresolved_sigma_m`) by the unfolded separation span: `deep, 225 m, R = 2000 m, z = 300 m` ghost dishonesty **`2 -> 0`** (`ghost_dishonest` across all 90 `hfm2` cases **`4 -> 2`**, total `mp_dishonest` **`47 -> 30`**, total `mp_honest` **`255 -> 264`**, total stacked-row `honest` **`448 -> 452`**, `dishonest` **`70 -> 66`**; `deep, 30 m, R = 1700 m, z = 60 m` stacked rows **`2/4 -> 6/0` honest** at `73.2 +- 8.4 m`).
+

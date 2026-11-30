@@ -127,8 +127,9 @@ struct ChainOptions {
   /// reports and is timed at the elevation's own range, the one it is placed at.
   std::optional<RangeEstimate> range_estimate;
   /// cfar_range_edge_correction, when given (`off` | `pulse`). Unset: `pulse` with the leading edge
-  /// (`chain_range_estimate == First`) and no Doppler sweep bank (`doppler.mode == Off`), else `off`
-  /// (`chain_range_edge`). Given: `pulse` is refused without `first` or with `sweep_bank`; `off` is always accepted.
+  /// (`chain_range_estimate == First`), no Doppler sweep bank (`doppler.mode == Off`) and a modulated ping
+  /// (`transmit.waveform.type != Cw`), else `off` (`chain_range_edge`). Given: `pulse` is refused without `first` or
+  /// with `sweep_bank`; `off` is always accepted.
   std::optional<RangeEdge> range_edge;
   RangeDoppler range_doppler = RangeDoppler::Off;   ///< the LFM coupling correction (sonar-fyj), off by default
   /// The sweep's Doppler bank (doppler.hpp; D4), off by default. With it on, range_doppler corrects nothing more (the

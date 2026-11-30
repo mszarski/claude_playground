@@ -251,7 +251,7 @@ def detector_plan(record, cfg: dict | None = None, rows: int | None = None) -> d
     rows = _rows_of(record, cfg) if rows is None else int(rows)
     b = cfg["bearings_deg"]
     bearings = np.radians(np.arange(b[0], b[1] + 0.5 * b[2], b[2]))
-    o = detector_options(cfg)
+    o = detector_options(cfg, record)
     o.setdefault("merge_m", float(g["derived"]["tracker_range_sigma"]))
     plan = core.live_detector_plan(record, g["n_cells"], g["k"], g["step"], [float(v) for v in bearings], rows, g["guard"], g["train"],
                                    cfg["window"] == "hann" and cfg["beamformer"] != "mvdr", o)
@@ -717,7 +717,7 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
 CELL_STATISTICS = ("mean", "peak", "multiscale")
 
 
-def detector_options(cfg: dict) -> dict:
+def detector_options(cfg: dict, record=None) -> dict:
     """The multiscale detector's options from a (merged) chain configuration, as libs/live DetectorOptions names them."""
     f = cfg["cfar"]
     o = {"false_alarms_per_ping": float(f["false_alarms_per_ping"]), "sidelobe_margin_db": float(f["sidelobe_margin_db"]),
@@ -732,7 +732,10 @@ def detector_options(cfg: dict) -> dict:
     if estimate not in RANGE_ESTIMATES:
         raise ValueError(f"chain.cfar.range_estimate: {estimate!r} ({' or '.join(RANGE_ESTIMATES)})")
     o["range_estimate"] = estimate
-    edge = chain_range_edge(cfg)
+    if f.get("range_edge_correction") is None and record is not None and record.transmit.waveform.type == core.WaveformType.Cw:
+        edge = "off"
+    else:
+        edge = chain_range_edge(cfg)
     if edge not in RANGE_EDGES:
         raise ValueError(f"chain.cfar.range_edge_correction: {edge!r} ({' or '.join(RANGE_EDGES)})")
     o["range_edge_correction"] = edge
@@ -1794,7 +1797,7 @@ class LiveChain:
                 pulse = (int(w_.type), float(w_.f_start), float(w_.f_stop), float(w_.duration), float(w_.window_alpha), int(rep_crc))
                 key = (power.shape[1], k, train, n_rows, shift, None if bank is None else float(bank["pedestal_m"]), divisor, pulse)
                 if self._plan_key != key:
-                    o = detector_options(cfg)
+                    o = detector_options(cfg, record)
                     if divisor != 1.0:
                         o["false_alarms_per_ping"] = float(o["false_alarms_per_ping"]) / divisor     # combine cfar: the union bound
                     if bank is not None:

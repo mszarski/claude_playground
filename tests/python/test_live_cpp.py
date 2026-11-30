@@ -1690,7 +1690,8 @@ def test_with_the_bank_range_doppler_takes_the_banks_estimate_and_corrects_once(
     `ownship` then adds f0 T / B x the bank's closing speed (-range_rate: the target's part and the own ship's together),
     and `full` moves no track further (its target part is in each detection already): no double correction."""
     plain, own, full = _bank_run(pings, engine), _bank_run(pings, engine, "ownship"), _bank_run(pings, engine, "full")
-    off = _range_doppler_run(pings, engine, None)
+    with LiveChain(dict(CHAIN, engine=engine, cfar={"range_edge_correction": "off"})) as chain_off:
+        off = chain_off.run(copies(pings))
     moved = []
     for p, o, f, z in zip(plain, own, full, off):
         assert len(p["detections"]) == len(o["detections"])

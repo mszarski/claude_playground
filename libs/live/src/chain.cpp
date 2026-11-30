@@ -662,7 +662,7 @@ Report LiveChain::process(PingRecord& record) {
       DetectorOptions detector = opt_.detector;
       detector.false_alarms_per_ping /= doppler_.budget_divisor;   // combine cfar: the union bound over the hypotheses; 1 otherwise
       detector.range_estimate = chain_range_estimate(opt_);
-      detector.range_edge = chain_range_edge(opt_);
+      detector.range_edge = (!opt_.range_edge.has_value() && pw.type == WaveformType::Cw) ? RangeEdge::Off : chain_range_edge(opt_);
       detector.threshold_offset_db = doppler_.threshold_db;        // the Doppler bank's shift (doppler.hpp); 0 without it
       detector.pedestal_m = doppler_.pedestal_m;                   // and its pedestal along range; 0 without it
       plan_ = plan_detector(record, defaults_.facts, detector, n_cells, cell_samples_, cell / static_cast<double>(cell_samples_), bearings,
@@ -1284,7 +1284,7 @@ Report LiveChain::process(PingRecord& record) {
       for (double z : local[i].depth_alternatives) mh[i].depth_alternatives.push_back(fold_depth(z, water, eo.surface_z).first - eo.surface_z);
     }
     std::vector<MultipathTrack> mt;
-    for (const ReportTrack& t : rep.tracks) mt.push_back({t.id, t.y - origin_.y, t.x - origin_.x, t.has_depth, t.depth_m - eo.surface_z, t.depth_sigma_m});
+    for (const ReportTrack& rt : rep.tracks) mt.push_back({rt.id, rt.y - origin_.y, rt.x - origin_.x, rt.has_depth, rt.depth_m - eo.surface_z, rt.depth_sigma_m});
     if (opt_.multipath_depth.rays) multipath_.set_profile(rays_water);
     const MultipathReport mr = multipath_.process(record, f.origin, mh, mt, rows, opt_.backend, opt_.device, opt_.classify.multipath_bearing);
     auto add = [](std::string& extra, const std::string& more) {
