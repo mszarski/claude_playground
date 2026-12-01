@@ -4720,3 +4720,154 @@ remain internal `exp(-i omega t)` helpers because J&R Chs. 13-15 scattering cros
 `|...| ^ 2` and `RoughPatches.point_rays` merges sub-critical roughness bins with `exp(-i omega (t - t_b))`.
 `propagation.reflection_phase: legacy_d36` (`legacy_phase=True` in `libs/sim`) preserves pre-D-272 reproduction.
 
+---
+
+## 35. Analytic hyperbolic FM (`WaveformType::Hfm = 4`, schema `1.1.0`) and `f_stop T / B` range-Doppler coupling (`D-247`, `D-262`, `D-283`) [OURS; Doppler-invariance property VIA SECONDARY]
+
+Code: `libs/core/include/sonar/core/waveform.hpp` (`hfm_phase_and_freq`, `WaveformType::Hfm = 4`),
+`libs/core/include/sonar/core/record.hpp` (schema `1.1.0`), `libs/sim/include/sonar/sim/synth_kernel.hpp`
+(`SynthKernel::pair`), `libs/dsp/src/pulse_compression.cpp`, `python/gpusonar/doppler.py` (`hfm_range_factor`,
+`hfm_doppler`), `python/gpusonar/detect.py` (`sweep_range_doppler_factor`), and `libs/live` (`sweep_range_doppler_factor`,
+`chain_range_doppler`). Tests: `tests/python/test_hfm_doppler.py`, `tests/python/test_hfm_baseline.py`,
+`tests/cpp/test_sim_synth.cpp`, `tests/cpp/test_record_io.cpp`.
+
+**Limits and trade-offs first.**
+- **Schema compatibility (`1.0.0 -> 1.1.0`):** `PingRecord` readers compiled against schema `1.0.0` reject HDF5 files
+  whose `transmit/waveform_type == 4` (`WaveformType::Hfm`) or `minor > 0`; `1.1.0` readers accept all `1.0.0` and
+  `1.1.0` records. Arbitrary sampled HFM (`{type: sampled, source: hfm}`) remains `WaveformType::Arbitrary = 3`.
+- **Blind range and single-ping range rate:** the shipped `popoto_long_range` baseline (`2.0 s`, `4–6 kHz`, `197 dB rms`,
+  `D-262`) is monostatically blind inside `c T / 2 = 1.5 km` (`0.75 km` at `1.0 s`; closed when opted into `short_range`
+  `0.25 s`, `187.5 m`, `D-265`/`D-281`). Because `doppler.mode: sweep_bank` requires `WaveformType::Lfm` (where chirp
+  decorrelation discriminates velocity), single-ping HFM detections carry no range-rate estimate.
+- **Velocity-noise amplification under `range_doppler: full` (`D-283`):** `LiveChain` defaults unset `range_doppler` to
+  `"full"` on `Lfm` and `Hfm` sweeps when Doppler banks are off (`off` opt-out). Removing target range-Doppler coupling
+  from tracked positions multiplies any error in the Kalman track's radial velocity by `f_stop T / B` (`6.0 s` on the
+  `2 s`, `4–6 kHz` up-sweep, vs `f_0 T / B = 5.0 s` on an equal-band LFM): `±0.35 m/s` radial velocity scatter adds
+  `~2.1 m` of range scatter on slow or crossing tracks while eliminating the `-36 m` closing bias at `6 m/s`.
+
+**Closed-form phase and time-domain synthesis.** A hyperbolic frequency-modulated pulse sweeps its instantaneous period
+linearly over emission time `u in [0, T]`:
+
+```
+1 / f(u) = 1 / f_start + k u,     k = (1 / f_stop - 1 / f_start) / T,     f(u) = f_start / (1 + k f_start u)
+```
+
+Integrating `f(u)` from `0` to `u` gives the phase in cycles (`hfm_phase_and_freq`):
+
+```
+phi(u) = ln(1 + k f_start u) / k = log1p(x) / k,     x = k f_start u
+```
+
+with smooth Taylor fallback `phi(u) = f_start u (1 - 0.5 x)` when `|x| < 1e-12` (degenerate narrowband limit `k -> 0`),
+tapered by `tukey(u / T, alpha)` whose closed-form energy integral is `T (1 - 5 alpha / 8)`. In `SynthKernel::pair`:
+1. Exact two-way retarded arrival times `(t_0, t_m, t_1)` at emission times `(0, T/2, T)` define the 3-point Lagrange
+   quadratic `u(t) = (t - t_0) (u_a (t - t_1) + u_b (t - t_m))`.
+2. Frequency-dependent transmit/receive element directivity and 16-knot Francois-Garrison absorption are evaluated at
+   `17` emission-uniform hyperbolic frequency knots `freq_i = 1 / ((1 - s_i) / f_start + s_i / f_stop)` (`s_i = i / 16`)
+   and interpolated linearly in `u`.
+3. Because `phi(u(t))` is logarithmic rather than quadratic in sample index `n`, the second-difference complex phasor
+   recurrence (`z[n+1] = z[n] r[n]`, `r[n+1] = r[n] q`) is re-seeded from exact `cos`/`sin` every **`block = 4` samples**
+   (vs `16` for CW/LFM/Gaussian), holding single-step extrapolation error below `1.5e-9` cycles (well beneath float32
+   rounding) and matching `SampledWaveform` to `< 5e-4` relative RMS across 32 moving channels while eliminating `384 KB`
+   of replica samples per ping and speeding up `2 s` CPU simulation `5x–17x`.
+
+**Exact Doppler time-shift invariance and `f_stop T / B` coupling.** For a point target with opening range rate `r`
+(closing `v = -r > 0`), two-way time-scaling `eta = (c - r) / (c + r)` transforms the instantaneous phase to:
+
+```
+phi(eta t) = ln(1 + k f_start eta t) / k = ln(eta) / k + ln(1 + k f_start (t + tau)) / k = ln(eta) / k + phi(t + tau)
+```
+
+where `1 + k f_start eta t = eta (1 + k f_start (t + tau))` holds **identically at all instants `t`** for the single time
+shift:
+
+```
+tau = (1 / eta - 1) / (k f_start) = (1 / eta - 1) f_stop T / (f_start - f_stop)
+```
+
+Consequences (`doppler.hfm_doppler`, `detect.sweep_range_doppler_factor`):
+- **Zero quadratic phase mismatch:** unlike LFM (whose Doppler mismatch is a Fresnel chirp integral growing with `B T`),
+  the time-scaled HFM echo stays in exact phase with the unshifted replica across the entire shared band; peak loss comes
+  solely from band-edge envelope non-overlap (`1 + (1/eta - 1) f_stop / B` closing, `1 - (1/eta - 1) f_start / B` opening
+  for `alpha = 0`, independent of `T`, and softened by Tukey `alpha > 0`). That HFM is Doppler-invariant is standard
+  (`via secondary`, GSFM dissertation `arXiv:1809.11009` Ch. 2); the exact overlap and shift equations here are `ours`.
+- **Range-Doppler bias (`f_stop T / B`):** the matched filter peaks at lag `-tau`, shifting apparent range by
+  `Delta R = -c tau / 2 = (r c / (c - r)) f_stop T / (f_stop - f_start)`. To first order in `r / c`, an opening rate `r`
+  reads farther (and a closing speed `v = -r` reads nearer on an up-sweep `f_stop > f_start`) by:
+
+  ```
+  sweep_range_doppler_factor(HFM) = f_stop T / (f_stop - f_start)
+  ```
+
+  replacing the LFM factor's band centre `f_0 = (f_start + f_stop) / 2` with `f_stop` (`6.0 m` per `m/s` on `4–6 kHz,
+  2 s` HFM vs `5.0 m` per `m/s` on `4–6 kHz, 2 s` LFM).
+
+---
+
+## 36. Aspect-free top-K disjoint sub-block order-statistic tail (`detect::topk_gamma_tail`, `D-288`) [CONFIRMED Lugannani-Rice expansion; OURS order-statistic conditioning]
+
+Code: `libs/detect/src/statistic.cpp` (`topk_gamma_tail`, `topk_gamma_threshold`, `log_upper_gamma_q`),
+`libs/live/src/detector.cpp` (`DetectorHull`, `plan_detector`), `libs/live/src/detector_cuda.cu` (`DetectorHullKernel`),
+`python/gpusonar/detect.py`, `python/gpusonar/live.py`. Tests: `tests/python/test_hull_detect.py`,
+`tests/cpp/test_detector.cpp`.
+
+**Limits and trade-offs when opted in (`cfar.hull_span_m = 0.0` default is bit-identical off).**
+- **Point-target budget-split cost:** adding the hull scale splits `false_alarms_per_ping` across `3` scales (`sample`,
+  `cell_mean`, `hull`) instead of `2`, raising single-sample point thresholds by `+0.092 dB` (`1` row) and `+0.075 dB`
+  (`3` rows; `-0.09 dB` measured margin on `point` and `crossing` in `popoto_12km_deep`).
+- **Radial merge and velocity-gate widening:** when `hull_span_m > 0`, detections on a beam merge across `hull_span_m`
+  (unless `cfar.merge_m` is explicit), tracker radial sigma widens to `hypot(range_sigma, 0.5 * hull_span_m)` (`52.2 m`
+  for `100 m`), and `classify.max_fit_rms` floors at `0.75 * hull_span_m` (`75.0 m`), preventing bow-to-stern glint
+  splitting while merging distinct targets closer than `hull_span_m` on the same bearing.
+- **Disjoint sub-block independence approximation:** each sub-block (`block_cells = max(1, ceil(resolution_m / cell_m))`,
+  so sub-block width `>= c / (2 B)`) is modelled in noise as an independent unit-mean `Gamma(a, a)` variable with shape
+  and rate `a = rows * equivalent_looks(weights)`, neglecting weak residual sidelobe correlation across block boundaries;
+  background is estimated strictly outside the hull window (`guard_cells >= M * block_cells`) with finite-training
+  multiplier `training_correction(cfar_pfa, count * train_looks_per_cell)`.
+
+**Order-statistic partition and left-truncated Gamma saddlepoint.** A hull window of `M` disjoint i.i.d. unit-mean
+`Gamma(a, a)` sub-block powers `X_1, ..., X_M` (`f_a(t) = a^a t^(a-1) e^(-a t) / Gamma(a)`, upper survival
+`Q(a, a t) = 1 - F_a(t)` evaluated in log-space via series / Lentz continued fraction `log_upper_gamma_q` to `< 1e-12`
+without underflow) is tested on the mean of its `K = min(hull_highlights, M)` largest sub-blocks:
+
+```
+S_K = (1 / K) sum_{j = M - K + 1}^M X_(j)
+```
+
+For `x > 1`:
+1. **Exact boundary cases:** `K = M` gives `P(S_M > x) = Q(M a, M a x)`; `K = 1` gives `P(max_j X_j > x) = 1 - (1 - Q(a, a x))^M`.
+2. **Conditioning on the `(K + 1)`-th largest value `T = X_(M - K)` (`1 < K < M`):**
+   - When `T >= x`, at least `K + 1` sub-blocks exceed `x`, so `S_K > x` with probability `1`. This event has exact
+     binomial tail probability `P(Binomial(M, Q(a, a x)) >= K + 1)`.
+   - When `T = t in (0, x)`, the order-statistic PDF of `X_(M - K)` is:
+
+     ```
+     g(t) = [M! / (K! (M - K - 1)!)] f_a(t) [1 - Q(a, a t)]^(M - K - 1) Q(a, a t)^K
+     ```
+
+     Conditioned on `X_(M - K) = t`, the top `K` sub-blocks `{X_(M-K+1), ..., X_(M)}` are i.i.d. draws from `Gamma(a, a)`
+     **left-truncated to `(t, inf)`**, with conditional mean `mu(t) = Q(a + 1, a t) / Q(a, a t)`.
+   - For `a = 1` (single-row exponential sub-blocks), memorylessness makes `X - t | X > t ~ Exp(1)` exact, so
+     `P(S_K > x | T = t) = erlang_tail(K, x - t)`.
+   - For general `a != 1` and `x > mu(t)`, a single left-truncated `Y ~ Gamma(a, a) | Y > t` has cumulant generating
+     function (`theta < a`, `lambda = a - theta`, `z = lambda t`):
+
+     ```
+     kappa(theta) = ln E[e^(theta Y) | Y > t] = -a ln(lambda / a) + ln Q(a, z) - ln Q(a, a t)
+     kappa'(theta) = a / lambda + t r(z),     kappa''(theta) = a / lambda^2 - t^2 r(z) [(a - 1) / z - 1 + r(z)]
+     ```
+
+     where `r(z) = z^(a - 1) e^(-z) / [Gamma(a) Q(a, z)]`. Solving `kappa'(theta^*) = x` on `(0, a)` by 64-step bisection
+     gives `P(S_K > x | T = t)` via the `K`-fold Lugannani-Rice saddlepoint (`Kato et al. 2013` `confirmed`;
+     `w_0 = sqrt(2 K (theta^* x - kappa(theta^*)))`, `u_0 = theta^* sqrt(K kappa''(theta^*))`):
+
+     ```
+     P(S_K > x | T = t) ~ (1 / 2) erfc(w_0 / sqrt(2)) + phi(w_0) (1 / u_0 - 1 / w_0)
+     ```
+
+3. **Quadrature over `t in (0, x)`:** `int_0^x g(t) P(S_K > x | T = t) dt` is evaluated by **48-point Gauss-Legendre
+   quadrature** on `[0, x]` (`kGl48Nodes`, `kGl48Weights`). Against exact `a = 1`, `K = 1`, and `K = M` closed forms,
+   `topk_gamma_tail` agrees to `1e-9`; against `200,000`-trial Monte Carlo for fractional `a` (`M = 51, K = 5`) within
+   `4 %`; and on `24` simulated noise-only pings holds empirical false alarms to `2.125` vs `2.20` (`budget = 2.5`).
+   Measured gains: **`+3.43 / +3.41 dB`** on `100 m` closing/oblique hulls at `4.8 km` and **`+2.63 dB`** (`+6.85 ->
+   +9.48 dB`, `0` background false alarms) on 96-channel Bellhop `popoto_12km_deep` on CUDA (`D-288`).
