@@ -38,7 +38,8 @@ from typing import Iterable, Iterator
 import numpy as np
 
 from ..sonar import SonarModel
-from .flank_stream import BOARD_OFFSET, FULL_SCALE_COUNTS, HEADER_BYTES, REORDER_BLOCKS, BlockError, PingAssembler, encode_block
+from .flank_stream import (BOARD_OFFSET, FLAG_BOARD, FULL_SCALE_COUNTS, HEADER_BYTES, MAGIC, MAX_SAMPLE_INDEX, REORDER_BLOCKS,
+                           VERSION, _HEADER, BlockError, PingAssembler, clock_rate, encode_block, window_sound_speed)
 
 FRAME_SAMPLES = 400            # 6.25 ms of the 64 kSPS stream: 38,528 bytes with 32 channels, 160 frames a second.
 # A frame leaves the sender as one burst of 29 datagrams (1408-byte payloads) into the receiver's
@@ -279,32 +280,60 @@ class FrameReceiver:
     before the assembler, which is stamped at the reference board's rate (`source.boards.clock_ppm`, D-185). The merge
     decides what a frame is (used, a repeat, too late, a board's restart); the frame numbers only count, as
     `_take_board_frame` says; `stats()` adds the merge's statistics per board (`boards`).
+    `clock_ppm` and `clock` (`source.clock_ppm`, `source.clock`, D-185, sonar-pnyv): for a whole-array stream, the board
+    clock's configured rate error (refused when `boards` is also given: per-board rates go in `source.boards.clock_ppm`),
+    and the arrival-time `ClockEstimator` (using `LinuxReceiverOp`'s `received_s`/`received_ns` when present, else the
+    host clock), reported in `clock_stats()` / `stats()["clock"]` and disciplining the stamp rate when `clock.discipline`
+    is set.
     """
 
-    def __init__(self, sonar: str | SonarModel = "flank_32", sonar_overrides: dict | None = None, pose=None,
-                 sound_speed: float | None = None, frame_samples: int | None = None, reorder_blocks: int = REORDER_BLOCKS,
-                 boards: dict | None = None):
+    @classmethod
+    def check_options(cls, sonar: str | SonarModel = "flank_32", sonar_overrides: dict | None = None,
+                      sound_speed: float | None = None, frame_samples: int | None = None,
+                      boards: dict | None = None, clock_ppm: float | None = None,
+                      clock: dict | None = None) -> tuple:
+        """Validate `sonar`, `sound_speed`, `frame_samples`, `boards`, `clock_ppm` and `clock` without allocating a
+        receive-window buffer; returns `(model, sound_speed, merger, rate, clocks, stamp_clock, size)`."""
         model = sonar if isinstance(sonar, SonarModel) else SonarModel.load(sonar, sonar_overrides)
-        self.merger = None
-        clock_ppm = 0.0
+        sound_speed = window_sound_speed(sound_speed)
+        merger = None
         if boards is not None:
             # One stream per capture board (sonar-bwu, D-184): every frame is one board's block, merged into the
             # whole-array stream before the assembler, the merged stream stamped at the reference board's rate (D-185).
             from .board_merge import BoardMerger
-            self.merger = BoardMerger.from_options(boards, model, where="source.boards.")
-            counts = sorted({b.count for b in self.merger.boards})
+            merger = BoardMerger.from_options(boards, model, where="source.boards.")
+            counts = sorted({b.count for b in merger.boards})
             if len(counts) > 1:
                 raise ValueError(f"source.boards.channels: Sensor Bridge frames are all one size, so every board must carry the same "
                                  f"number of channels (here {', '.join(str(c) for c in counts)})")
-            clock_ppm = self.merger.clock_ppm(self.merger.reference)
             if frame_samples:
                 # In-process the merged stream need not fit a datagram: one merged block a reference frame, not the
                 # relay's datagram-sized pieces of it. The same samples, transmits and holes reach the assembler.
-                self.merger.block_samples = max(self.merger.block_samples, int(frame_samples))
-        self.assembler = PingAssembler(model, pose, sound_speed, reorder_blocks=reorder_blocks, clock_ppm=clock_ppm)
+                merger.block_samples = max(merger.block_samples, int(frame_samples))
+        rate = clock_rate(clock_ppm, "source.clock_ppm")
+        if merger is not None:
+            if clock_ppm is not None:
+                raise ValueError("source.clock_ppm: with source.boards give each board's rate in source.boards.clock_ppm")
+            rate = merger.clock_ppm(merger.reference)
+        clocks = None
+        stamp_clock = -1
+        if clock is not None:
+            from .board_merge import ClockEstimator
+            ids = [b.id for b in merger.boards] if merger is not None else [-1]
+            clocks = {i: ClockEstimator.from_options(clock, model.sample_rate, where="source.clock.") for i in ids}
+            stamp_clock = merger.reference if merger is not None else -1
+        channels = merger.boards[0].count if merger is not None else model.n_elements
+        size = frame_bytes(channels, frame_samples) if frame_samples else None
+        return model, sound_speed, merger, rate, clocks, stamp_clock, size
+
+    def __init__(self, sonar: str | SonarModel = "flank_32", sonar_overrides: dict | None = None, pose=None,
+                 sound_speed: float | None = None, frame_samples: int | None = None, reorder_blocks: int = REORDER_BLOCKS,
+                 boards: dict | None = None, clock_ppm: float | None = None, clock: dict | None = None):
+        model, sound_speed, self.merger, self.clock_ppm, self.clocks, self._stamp_clock, self.frame_bytes = \
+            self.check_options(sonar, sonar_overrides, sound_speed=sound_speed, frame_samples=frame_samples,
+                               boards=boards, clock_ppm=clock_ppm, clock=clock)
+        self.assembler = PingAssembler(model, pose, sound_speed, reorder_blocks=reorder_blocks, clock_ppm=self.clock_ppm)
         self.frame_samples = frame_samples
-        channels = self.merger.boards[0].count if self.merger is not None else self.assembler.n_channels
-        self.frame_bytes = frame_bytes(channels, frame_samples) if frame_samples else None
         # Frames a frame period of the stream holds: one per board when each board sends its own.
         self.frames_per_period = len(self.merger.boards) if self.merger is not None else 1
         self.frames = 0                 # frames used
@@ -411,12 +440,50 @@ class FrameReceiver:
             self._awaited = []                            # the samples go on, the numbers went back: renumbered
         self._last_frame_number = number
 
-    def take(self, frame, metadata=None) -> list:
+    @staticmethod
+    def _arrival_ns(get, arrival_ns: int | None) -> int:
+        if arrival_ns is not None:
+            return int(arrival_ns)
+        rs, rns = get("received_s", None), get("received_ns", None)
+        if rs is not None or rns is not None:
+            ns = int(rs or 0) * 1_000_000_000 + int(rns or 0)
+            if ns > 0:
+                return ns
+        return time.time_ns()
+
+    def _clock(self, frame, arrival_ns: int) -> None:
+        """Feed a frame's arrival to its board's rate estimate; at each new bin, update the stamps' rate (clock.discipline)."""
+        if len(frame) < HEADER_BYTES:
+            return
+        magic, version, ch, n, first, tx, _, _, flags, start_ns = _HEADER.unpack_from(frame)
+        if magic != MAGIC or version != VERSION or len(frame) != HEADER_BYTES + 3 * n * ch:
+            return
+        if n < 1 or not 0 <= first < MAX_SAMPLE_INDEX or not -1 <= tx < MAX_SAMPLE_INDEX or tx >= first + n:
+            return
+        key = struct.unpack_from("<H", frame, BOARD_OFFSET)[0] if flags & FLAG_BOARD else -1
+        est = self.clocks.get(key)
+        if est is None:
+            return
+        if (key == -1 and ch != self.assembler.n_channels) or (key != -1 and ch != self.merger._by_id[key].count):
+            return
+        if est.feed(first + n, start_ns, arrival_ns) and key == self._stamp_clock:
+            self.assembler.clock_ppm = est.stamp_ppm(self.clock_ppm)
+
+    def clock_stats(self) -> dict | None:
+        """The rate estimate from arrival times (ClockEstimator.estimate): of the stream, or {"boards": {id: ...}} of each
+        board; None without source.clock (as FlankUdpSource.clock_stats)."""
+        if self.clocks is None:
+            return None
+        if self.merger is None:
+            return dict(self.clocks[-1].estimate(), stamp_ppm=self.assembler.clock_ppm)
+        return {"boards": {str(k): v.estimate() for k, v in self.clocks.items()}, "stamp_ppm": self.assembler.clock_ppm}
+
+    def take(self, frame, metadata=None, arrival_ns: int | None = None) -> list:
         get = metadata.get if metadata is not None else (lambda key, default=None: default)
         number = get("frame_number", None)
         number = int(number) if number is not None else None
         if self.merger is not None:
-            return self._take_board_frame(frame, number, get)
+            return self._take_board_frame(frame, number, get, arrival_ns)
         if number is not None:
             for i, (lo, hi) in enumerate(self._lost_numbers):
                 if lo <= number < hi:                     # counted lost, here after all: too late, once
@@ -445,6 +512,8 @@ class FrameReceiver:
         elif self.frame_bytes is not None and size != self.frame_bytes:
             self.bad_frames += 1
         else:
+            if self.clocks is not None:
+                self._clock(frame, self._arrival_ns(get, arrival_ns))
             a = self.assembler
             try:
                 records = a.feed(frame)
@@ -493,7 +562,8 @@ class FrameReceiver:
                 "bad_frames": self.bad_frames, "packets_dropped": self.packets_dropped, "first_frame_number": self.first_frame_number,
                 "trouble_frames": list(self.trouble_frames), "damaged_frames": list(self.damaged_frames), "pings": self.pings,
                 "pings_discarded_at_stop": self.pings_discarded_at_stop, "dropped_pings": a.dropped_pings,
-                "lost_samples": a.lost_samples, **({"boards": self.merger.stats()} if self.merger is not None else {})}
+                "lost_samples": a.lost_samples, **({"boards": self.merger.stats()} if self.merger is not None else {}),
+                **({"clock": self.clock_stats()} if self.clocks is not None else {})}
 
     # -- one stream per board (sonar-bwu) ---------------------------------------------------------------------------
 
@@ -508,7 +578,7 @@ class FrameReceiver:
             if hi > lo:
                 self._lose(lo, hi, noticed)
 
-    def _take_board_frame(self, frame, number, get) -> list:
+    def _take_board_frame(self, frame, number, get, arrival_ns: int | None = None) -> list:
         """`take` for per-board frames: every frame complete and of the boards' frame size goes to the merge
         (`board_merge.BoardMerger`) as it comes, and what the merge completes to the assembler, so the merged stream is
         the one `tools/board_merge.py` would send on for these frames. The merge tells a frame used, a repeat, too late
@@ -543,6 +613,8 @@ class FrameReceiver:
         elif self.frame_bytes is not None and size != self.frame_bytes:
             self.bad_frames += 1
         else:
+            if self.clocks is not None:
+                self._clock(frame, self._arrival_ns(get, arrival_ns))
             before = self._board_counts(frame)
             try:
                 blocks = self.merger.feed(frame)
@@ -1273,15 +1345,18 @@ _KEEP = []       # applications whose stop failed (run_receiver), kept to the en
 
 def run_receiver(chain, sonar: str = "flank_32", sonar_overrides: dict | None = None, hololink_ip: str = "127.0.0.1",
                  frame_samples: int = FRAME_SAMPLES, n_pings: int | None = None, sound_speed: float | None = None,
-                 find_timeout: float = 30.0, on_report=None, boards: dict | None = None, **app_options) -> tuple[list, dict]:
+                 find_timeout: float = 30.0, on_report=None, boards: dict | None = None,
+                 clock_ppm: float | None = None, clock: dict | None = None, **app_options) -> tuple[list, dict]:
     """Find the board at `hololink_ip`, receive its frames with Sensor Bridge's Linux receiver
     and run `chain` (a `gpusonar.live.LiveChain`) on the pings. Returns (reports, statistics).
-    `boards`: one stream per capture board, merged (FrameReceiver). Needs a CUDA device (the receiver puts each
+    `boards`: one stream per capture board, merged (`FrameReceiver`). `clock_ppm`, `clock`: the stream's configured
+    rate error and arrival-time estimator (`FrameReceiver`). Needs a CUDA device (the receiver puts each
     frame in GPU memory)."""
     if Application is None:
         raise RuntimeError("the Holoscan SDK is not usable here")
     import hololink
-    receiver = FrameReceiver(sonar, sonar_overrides, sound_speed=sound_speed, frame_samples=frame_samples, boards=boards)
+    receiver = FrameReceiver(sonar, sonar_overrides, sound_speed=sound_speed, frame_samples=frame_samples, boards=boards,
+                             clock_ppm=clock_ppm, clock=clock)
     cuda = CudaDriver()
     udp0, cpu0 = udp_counters(), cpu_throttling()
     shutdown_error = None

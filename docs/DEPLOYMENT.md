@@ -853,9 +853,10 @@ with `--listen`, the Holoscan application's source operator (`UdpSourceOp`, `Udp
 same pings or passive frames, and the same statistics per board (`tests/python/test_board_streams.py`,
 `test_holoscan_cpp.py`). What differs, all ours:
 - The merged stream is stamped at the reference board's `clock_ppm` wherever pings are made (`flank_udp`, the program,
-  the Holoscan operator, `receive`); behind the relay only a receiver given that rate itself (`stream_clock_ppm` for the
-  program) stamps so. The Holoscan application and `receive` take no rate for a whole-array stream, and no listening
-  path (`--listen`) corrects a stamp.
+  the Holoscan operator, `receive`); behind the relay, any of the four given that rate on the whole-array stream
+  (`source.clock_ppm` / `stream_clock_ppm`) or disciplining from arrival times (`source.clock` / `stream_clock_estimate=1`,
+  sonar-pnyv) stamps the same way, and refuses `clock_ppm` alongside `boards`. No listening path (`--listen`) corrects a
+  stamp (`stream_clock_ppm` and `stream_clock_estimate` are refused with `--listen`).
 - When the run stops, spans still waiting for a board are decided and whatever they complete is counted, not processed
   (`... pings discarded at stop`; with `--listen`, `sonar_live: N frames completed by the merge at stop, not processed`).
   The relay would send them on to a receiver still running.

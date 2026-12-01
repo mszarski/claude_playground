@@ -170,3 +170,109 @@ def test_holoscan_merges_per_board_streams_as_the_relay_in_front_does(trial, tmp
     (a, sa, ua), (b, sb, ub) = got["boards"], got["relayed"]
     assert sa == relay_stats and sb is None
     assert len(a) >= 2 and a == b and ua == ub
+
+
+def test_holoscan_whole_array_stream_honours_stream_clock_ppm_and_clock_estimate(tmp_path):
+    """sonar-pnyv: `sonar_live_holoscan` on the hour-in whole-array stream of a board 25 ppm fast stamps 90 ms late by
+    default and true to half a sample with `stream_clock_ppm=25` (matching `build/bin/sonar_live` bit for bit), and
+    `stream_clock_estimate=1` reports `UdpSourceOp: clock {...}` at stop."""
+    import test_board_clock as tbc
+    from gpusonar.sonar import SonarModel
+    sonar = SonarModel.load("flank_32", tbc.OVERRIDES)
+    template = tmp_path / "t.h5"
+    w = gs.RecordWriter(str(template))
+    w.write(sonar.make_record(gs.core.Pose()))
+    w.close()
+    blocks = tbc._hour_stream(sonar, tbc.PPM, block=500)
+    true_ns = tbc.START_NS + int(tbc.HOUR * 1e9)
+    results = {}
+    for prog_name, prog, start_s, idle in (("exe", EXE, 1.0, "5"), ("holo", HOLO, 4.0, "6")):
+        for case, extra in (("default", []), ("ppm", ["stream_clock_ppm=25", "stream_clock_estimate=1"])):
+            code, out, err = tbs._run_program(
+                prog, ["--template", str(template), "--pings", "2", f"idle_seconds={idle}", "bearing_step_deg=2", *extra],
+                blocks, tmp_path / f"{prog_name}_{case}.jsonl", start_s=start_s)
+            assert code == 0, f"{prog_name} {case} ({code}): {err[-600:]}"
+            recs = [json.loads(x) for x in out if x.startswith("{")]
+            if len(recs) < 2:
+                pytest.skip(f"the loopback dropped data ({prog_name} {case}): {err.strip().splitlines()[-1]}")
+            results[(prog_name, case)] = (recs, err)
+    assert [strip(r) for r in results[("holo", "default")][0]] == [strip(r) for r in results[("exe", "default")][0]]
+    assert [strip(r) for r in results[("holo", "ppm")][0]] == [strip(r) for r in results[("exe", "ppm")][0]]
+    assert (results[("holo", "default")][0][1]["time_ns"] - true_ns) * 1e-6 == pytest.approx(90.0, abs=0.01)
+    assert abs(results[("holo", "ppm")][0][1]["time_ns"] - true_ns) <= 0.5e9 / sonar.sample_rate + 1
+    assert "UdpSourceOp: clock" not in results[("holo", "default")][1]
+    clock_lines = [ln for ln in results[("holo", "ppm")][1].splitlines() if ln.startswith("UdpSourceOp: clock ")]
+    assert len(clock_lines) == 1
+    clock_obj = json.loads(clock_lines[0][len("UdpSourceOp: clock "):])
+    assert "-1" in clock_obj and clock_obj["stamp_ppm"] == pytest.approx(25.0)
+
+
+def test_holoscan_refuses_conflicting_or_ignored_clock_options_before_running(pings, tmp_path):
+    """sonar-pnyv (D-166): conflicting or inapplicable stream/clock options fail with status 1 and name the key before
+    the Holoscan pipeline starts."""
+    template = tmp_path / "template.h5"
+    w = gs.RecordWriter(str(template))
+    w.write(pings[0].copy())
+    w.close()
+    cases = [
+        (["--udp", "0", "--template", str(template), "stream_boards=1", "stream_clock_ppm=25"],
+         "stream_clock_ppm: with stream_boards give each board's rate in stream_board_ppm"),
+        (["--udp", "0", "--template", str(template), "stream_board_ppm=0:25"],
+         "stream_board_ppm: per-board rates need stream_boards=1"),
+        (["--udp", "0", "--template", str(template), "stream_clock_ppm=2000"],
+         "stream_clock_ppm: a finite number of ppm within 1000"),
+        (["--udp", "0", "--template", str(template), "stream_clock_discipline=1"],
+         "stream_clock_*: needs stream_clock_estimate=1"),
+        (["--udp", "0", "--template", str(template), "--listen", "--band", "4000", "6000", "stream_clock_ppm=25"],
+         "stream_clock_ppm: --listen does not stamp transmits"),
+        (["--udp", "0", "--template", str(template), "--listen", "--band", "4000", "6000", "stream_clock_estimate=1"],
+         "stream_clock_estimate: not used with --listen"),
+        (["--replay", str(template), "stream_clock_ppm=25"],
+         "stream_*: --replay reads records from a file, not a board stream"),
+    ]
+    for argv, want in cases:
+        res = subprocess.run([str(HOLO), *argv], capture_output=True, text=True, timeout=30)
+        assert res.returncode == 1, f"{argv}: rc={res.returncode}, err={res.stderr}"
+        assert want in res.stderr, f"{argv}: wanted {want!r} in {res.stderr!r}"
+
+
+@pytest.mark.parametrize("mode", ["whole", "whole_decimate_tonal", "boards"])
+def test_holoscan_listen_matches_the_programs_listen(trial, tmp_path, mode):
+    """sonar-pnyv: the Holoscan `--listen` pipeline (`UdpSourceOp` -> `RecordSinkOp` -> `PassiveBearingsOp` ->
+    `ReportSinkOp`) produces the exact passive report lines of `build/bin/sonar_live --listen` on a whole-array stream,
+    on a decimated stream with Goertzel tonal analysis (`decimate=1 tonal=1`), and on merged per-board streams at their
+    own clock rates."""
+    sc, sonar, records = trial
+    template = tmp_path / "template.h5"
+    w = gs.RecordWriter(str(template))
+    w.write(sonar.make_record(gs.core.Pose(), environment={"sound_speed": float(records[0].environment.sound_speed)}))
+    w.close()
+    if mode == "boards":
+        _, options, pairs = next(c for c in tbs._listen_cases(sc, records, sonar) if c[0] == "clock")
+        blocks = [b for _, b in pairs]
+        listen_args = ["--band", "4000", "6000", "n_fft=8192", "hop=8192", "n_average=4", *tbs._board_options_text(options)]
+    elif mode == "whole_decimate_tonal":
+        blocks = list(FlankBoardEmulator(records[:2], float(sc["pings"]["interval"]), start_ns=1_700_000_000_000_000_000).blocks())
+        listen_args = ["--band", "4000", "6000", "decimate=1", "n_fft=256", "hop=256", "n_average=4",
+                       "tonal=1", "tonal_goertzel_lines=5000", "tonal_goertzel_block_s=0.25", "tonal_goertzel_hop_s=0.25"]
+    else:
+        blocks = list(FlankBoardEmulator(records[:2], float(sc["pings"]["interval"]), start_ns=1_700_000_000_000_000_000).blocks())
+        listen_args = ["--band", "4000", "6000", "n_fft=8192", "hop=8192", "n_average=4"]
+    got = {}
+    for name, prog, start_s, idle, bprefix in (("exe", EXE, 1.0, "2", "sonar_live: boards "),
+                                               ("holo", HOLO, 4.0, "6", "UdpSourceOp: boards ")):
+        code, out, err = tbs._run_program(
+            prog, ["--template", str(template), "--listen", *listen_args, f"idle_seconds={idle}"],
+            blocks, tmp_path / f"{name}.jsonl", start_s=start_s)
+        assert code == 0, f"{name} ({code}): {err[-600:]}"
+        if " 0 samples lost" not in err or " 0 blocks dropped at the full queue" not in err:
+            pytest.skip(f"the loopback dropped data ({name}): {err.strip().splitlines()[-2:]}")
+        bstats = tbs._boards_line(err, bprefix)
+        if mode == "boards" and (bstats is None or sum(b["blocks"] + b["bad_blocks"] for b in bstats["boards"].values()) < len(blocks)):
+            pytest.skip(f"the loopback dropped board blocks ({name}): {bstats}")
+        got[name] = ([json.loads(x) for x in out if x.startswith("{")], bstats)
+    (exe_lines, exe_boards), (holo_lines, holo_boards) = got["exe"], got["holo"]
+    assert len(holo_lines) >= 4 and holo_lines == exe_lines
+    assert holo_boards == exe_boards
+    if mode == "whole_decimate_tonal":
+        assert any("tonal" in r for r in holo_lines)

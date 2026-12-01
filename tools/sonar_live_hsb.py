@@ -133,10 +133,26 @@ def board_map(record) -> list:
     return out or [{"id": 0, "first": 0, "count": int(record.samples.n_channels)}]
 
 
+DEPLOY_KEYS = ("source", "nav", "chain", "output", "unconfirmed")
+SOURCE_KEYS = ("type", "sonar", "sonar_overrides", "host", "port", "timeout", "sound_speed", "boards", "clock_ppm", "clock",
+               "sample_bytes", "buffer_bytes", "queue_mb", "queue_pings", "max_pings", "decimate", "reference")
+OUTPUT_KEYS = ("recording", "report", "report_udp", "report_udp_max_bytes", "taps")
+
+
 def receive_plan(args) -> dict:
     """What `receive` will run: the sonar of the stream, chain settings, navigation and outputs."""
+    from gpusonar.live import _refuse_unknown, check_nav_keys
+    from gpusonar.sources.flank_stream import window_sound_speed
     cfg = load_yaml(args.config) if args.config else {}
+    _refuse_unknown(cfg, DEPLOY_KEYS, "")
     source = cfg.get("source") or {}
+    _refuse_unknown(source, SOURCE_KEYS, "source.")
+    if source.get("type") not in (None, "flank_udp"):
+        raise ValueError(f"source.type: receive takes a flank_udp deployment, not {source['type']!r}")
+    if source.get("sample_bytes") not in (None, 3):
+        raise ValueError(f"source.sample_bytes: Sensor Bridge frames carry 3-byte (24-bit) samples, not {source['sample_bytes']!r}")
+    if source.get("decimate") is not None or source.get("reference") is not None:
+        raise ValueError("source.decimate: receive does not decimate in the frame receiver; put decimate under chain")
     chain = dict(cfg.get("chain") or {})
     if args.chain:
         chain.update(json.loads(args.chain) if args.chain.lstrip().startswith("{") else load_yaml(args.chain))
@@ -146,20 +162,22 @@ def receive_plan(args) -> dict:
     if not sonar:
         sys.exit("receive: name the stream's sonar with --sonar or a deployment file")
     if cfg.get("nav"):
-        from gpusonar.live import check_nav_keys
         check_nav_keys(cfg["nav"])    # a key NavListener does not take is refused before the board is looked for (D-177)
     overrides = json.loads(args.sonar_overrides) if args.sonar_overrides else source.get("sonar_overrides")
-    if source.get("boards") is not None:
-        # One stream per capture board, every frame one board's block, merged before the assembler (sonar-bwu): the
-        # keys and the board map are checked against the sonar before the board is looked for.
-        hsb.FrameReceiver(sonar, overrides, frame_samples=args.frame_samples, boards=source["boards"])
+    sound_speed = window_sound_speed(source.get("sound_speed"))
+    # Every stream key (frame size, source.sound_speed, source.boards, source.clock_ppm, source.clock) is checked
+    # against the sonar before the board is looked for (D-166, sonar-bwu, sonar-pnyv).
+    hsb.FrameReceiver.check_options(sonar, overrides, sound_speed=sound_speed, frame_samples=args.frame_samples,
+                                    boards=source.get("boards"), clock_ppm=source.get("clock_ppm"), clock=source.get("clock"))
     out = cfg.get("output") or {}
+    _refuse_unknown(out, OUTPUT_KEYS, "output.")
     stamp = time.strftime
-    return {"sonar": sonar, "chain": chain, "nav": cfg.get("nav"), "sound_speed": source.get("sound_speed"), "boards": source.get("boards"),
-            "sonar_overrides": overrides,
+    return {"sonar": sonar, "chain": chain, "nav": cfg.get("nav"), "sound_speed": sound_speed, "boards": source.get("boards"),
+            "clock_ppm": source.get("clock_ppm"), "clock": source.get("clock"), "sonar_overrides": overrides,
             "report": args.report or (stamp(out["report"]) if out.get("report") else None),
             "recording": args.recording or (stamp(out["recording"]) if out.get("recording") else None),
-            "report_udp": out.get("report_udp"), "taps": out.get("taps")}
+            "report_udp": out.get("report_udp"), "report_udp_max_bytes": out.get("report_udp_max_bytes"),
+            "taps": out.get("taps")}
 
 
 def main(argv=None):
@@ -184,11 +202,13 @@ def main(argv=None):
     # Every key of the `nav` section, as tools/sonar_live.py takes it (sonar-plk: water_depth, keep_s, surface_z and the
     # rest were dropped here before).
     nav = NavListener.from_config(plan["nav"]) if plan["nav"] else None
+    udp_max = {"report_udp_max_bytes": int(plan["report_udp_max_bytes"])} if plan.get("report_udp_max_bytes") else {}
     with LiveChain(plan["chain"], nav=nav, recording=plan["recording"], report_path=plan["report"],
-                   report_udp=plan["report_udp"], taps=plan["taps"]) as chain:
+                   report_udp=plan["report_udp"], taps=plan["taps"], **udp_max) as chain:
         _, stats = hsb.run_receiver(chain, plan["sonar"], plan["sonar_overrides"], hololink_ip=args.hololink,
                                     frame_samples=args.frame_samples, n_pings=args.pings, sound_speed=plan["sound_speed"],
-                                    find_timeout=args.find_timeout, idle_timeout=args.idle, queue_frames=args.queue, boards=plan["boards"],
+                                    find_timeout=args.find_timeout, idle_timeout=args.idle, queue_frames=args.queue,
+                                    boards=plan["boards"], clock_ppm=plan["clock_ppm"], clock=plan["clock"],
                                     receiver_affinity=args.receiver_core,
                                     socket_buffer=args.socket_buffer, log_arrivals=bool(args.arrival_log),
                                     chain_omp_threads=args.chain_omp_threads,
