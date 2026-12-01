@@ -22,13 +22,25 @@ We evaluated all three model families across **three complementary sonar & SAS b
 
 ---
 
-## 2. Visual Overview
+## 2. Visual Overview & Live Pipeline Examples
+
+*(See also [`docs/ENGINEERING_FINDINGS.md`](docs/ENGINEERING_FINDINGS.md) for deep-dive signal-processing, prompt-physics, and systems engineering notes.)*
 
 ![Cross-Dataset Head-to-Head Overview](results/figures/head_to_head_overview.png)
 
 ![Few-Shot Learning Curves across SASSED, SCTD, and ApertureLab SAS](results/figures/few_shot_and_ablations.png)
 
 ![YOLOv7 Training Curves and Two-Stage Embedder Fusion](results/figures/yolov7_and_twostage_fusion.png)
+
+### Live Shadow-Prompt Pipeline Examples (`shadow_pipeline`)
+
+![End-to-End 8000x3200 Swath Detection Pipeline](results/figures/visual_example_1_swath_pipeline.png)
+
+![Physics Shadow Prompts vs Naive Short Prompts](results/figures/visual_example_2_shadow_vs_short_prompts.png)
+
+![Field Sonar Wreck & Target Triage on SCTD](results/figures/visual_example_3_sctd_field_wrecks.png)
+
+![SASSED Complex Preprocessing & 8-Look k-Space Video](results/figures/visual_example_4_sassed_subaperture_kspace.png)
 
 ---
 

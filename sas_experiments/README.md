@@ -4,10 +4,11 @@ This directory benchmarks **[`mistralai/Mistral-Multimodal-Embed-1B` (Clipstral)
 
 ## Documentation & Results
 
+* **[`docs/ENGINEERING_FINDINGS.md`](docs/ENGINEERING_FINDINGS.md)** — **Consolidated Engineering & Acoustic Physics Findings** (shadow-prompt physics, `V*` swath limit, CFAR trailing-edge halo fix, stealth-facet preservation, 8-look k-space video, CPU `bfloat16` trap, and air-gapped packaging) with visual pipeline examples.
 * **[`docs/SHADOW_PIPELINE.md`](docs/SHADOW_PIPELINE.md)** — **Portable Physics-Grounded SAS Shadow-Prompt Pipeline** (`CUDA` / Apple `MPS` / `CPU` across Linux, macOS, and Windows) with Stage-1 CFAR highlight–shadow ROI extraction, directional shadow adaptation, CLI, and Python API.
 * **[`docs/DATASETS.md`](docs/DATASETS.md)** — Full catalog of **16** SAS, Side-Scan Sonar (SSS), Forward-Looking Sonar (FLS), and Sonar–Language datasets (both used and unused in this benchmark), including access status and download instructions.
 * **[`RESULTS.md`](RESULTS.md)** — Complete experimental setup, quantitative tables, ablations, and architectural recommendations.
-* **[`results/`](results/)** — Raw JSON metrics (`yolov7_sctd.json`, `yolov7_aperturelab.json`, `embedding_experiments.json`, `catalog_remote_status.json`) and generated comparison plots (`results/figures/*.png`).
+* **[`results/`](results/)** — Raw JSON metrics (`yolov7_sctd.json`, `yolov7_aperturelab.json`, `embedding_experiments.json`, `catalog_remote_status.json`) and generated comparison & visual pipeline plots (`results/figures/*.png`).
 
 ## Directory Structure
 
@@ -28,11 +29,13 @@ sas_experiments/
 │   ├── preprocess.py
 │   └── engine.py
 ├── docs/
+│   ├── ENGINEERING_FINDINGS.md          # Consolidated ML, SAS physics & systems engineering findings
 │   ├── SHADOW_PIPELINE.md               # Cross-platform & air-gapped offline pipeline guide
 │   └── DATASETS.md                      # 16-dataset sonar & SAS catalog
 ├── scripts/
 │   ├── fetch_model_weights.py           # Downloads standalone Clipstral bundle & verifies offline loading
 │   ├── run_shadow_pipeline.py           # Standalone CLI for SAS shadow-prompt inference
+│   ├── generate_visual_examples.py      # Renders visual pipeline walkthrough galleries
 │   ├── setup_yolov7.sh                  # Clones & patches WongKinYiu/yolov7 for Py3.12 + Torch 2.x
 │   ├── train_eval_yolov7.py             # Trains yolov7-tiny & exports test proposals
 │   ├── run_embedding_experiments.py     # Clipstral vs DINOv2 + SAS ablations + Two-Stage YOLOv7
