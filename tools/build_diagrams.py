@@ -40,13 +40,14 @@ BOARD_COLOURS = [BLUE, ORANGE, AQUA, YELLOW, VIOLET, "#c2417a"]
 RC = {"figure.facecolor": SURFACE, "axes.facecolor": SURFACE, "savefig.facecolor": SURFACE, "font.size": 9, "text.color": INK,
       "axes.edgecolor": MUTED, "axes.labelcolor": INK, "xtick.color": MUTED, "ytick.color": MUTED}
 
-STAGES = [   # (label, sonar file, deployment file, file stem): the staged Popoto plan
+STAGES = [   # (label, sonar file, deployment file, file stem): the staged Popoto plan and SS5 alternate
     ("1: test AUV, 1 x 32 (short row)", "popoto_testauv_1row", "popoto_testauv_1row", "testauv_1x32"),
     ("2: static array, 2 x 32", "popoto_static_2row", "popoto_static_2row", "static_2x32"),
     ("3: static array, 3 x 32", "popoto_static_3row", "popoto_static_3row", "static_3x32"),
     ("4: full face, 1 x 32", "popoto_face_1row", "popoto_face_1row", "face_1x32"),
     ("5: full face, 2 x 32", "popoto_long_range_2row", "popoto_face_2row", "face_2x32"),
     ("6: full face, 3 x 32", "popoto_long_range_3row", "popoto_vehicle_elevation", "face_3x32"),
+    ("6b: full face, 3 x 32 (SS5 alternate)", "popoto_long_range_3row_ss5", "popoto_vehicle_elevation_ss5", "face_3x32_ss5"),
 ]
 
 
@@ -249,7 +250,12 @@ def draw_timing(d: dict, path, title: str | None = None) -> None:
             ax.barh(y, max(b - a, span * 0.004), left=a, height=0.5, color=colour)
             if label.startswith("sync") and d.get("reference_times_s"):
                 ax.barh(y, span * 0.004, left=d["reference_times_s"][1], height=0.5, color=colour)
-            ax.text(min(b + span * 0.01, span * 0.42), y, f"{label}: {note}", va="center", fontsize=8)
+                mid = 0.5 * (b + d["reference_times_s"][1])
+                ax.text(mid, y, f"{label}: {note}", va="center", ha="center", fontsize=7.3 if a > 0.12 * span else 8)
+            elif (b - a) > span * 0.45:
+                ax.text(0.5 * (a + b), y, f"{label}: {note}", va="center", ha="center", color="white", fontsize=8)
+            else:
+                ax.text(min(b + span * 0.01, span * 0.42), y, f"{label}: {note}", va="center", fontsize=8)
         ax.axvline(d["ping_interval_s"], color=MUTED, lw=0.8, ls="--")
         ax.text(d["ping_interval_s"], len(lanes) + 0.55, f"next ping no sooner than {d['ping_interval_s']:.2f} s", ha="right", fontsize=8, color=MUTED)
         ax.set_xlim(0, span)
