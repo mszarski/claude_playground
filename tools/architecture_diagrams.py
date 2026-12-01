@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Diagrams for docs/ARCHITECTURE.md, docs/DEPLOYMENT.md and docs/SIM_CALIBRATION.md.
 
-    tools/architecture_diagrams.py        # writes docs/architecture/*.png
+    tools/architecture_diagrams.py        # writes docs/architecture/*.png (all 9 diagrams)
 
 The backend table (which stage runs where) is data in this file, STAGES, and is checked
 against the code by tests/python/test_architecture.py: a stage listed as having a CUDA
@@ -11,6 +11,8 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "python"))
 
@@ -18,54 +20,87 @@ import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Rectangle  # noqa: E402
 
 BLUE, ORANGE, AQUA, YELLOW, VIOLET = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#8b5fd6"
-INK, MUTED, SURFACE, GRID = "#0b0b0b", "#52514e", "#fcfcfb", "#d9d8d2"
-plt.rcParams.update({"figure.facecolor": SURFACE, "savefig.facecolor": SURFACE, "font.size": 9, "text.color": INK})
+NAVY, TEAL_DARK, RED_ACCENT = "#183b66", "#0f766e", "#c93b2b"
+INK, MUTED, SURFACE, GRID, PANEL_BG = "#0b0b0b", "#52514e", "#fcfcfb", "#d9d8d2", "#f3f2ee"
+plt.rcParams.update({
+    "figure.facecolor": SURFACE,
+    "savefig.facecolor": SURFACE,
+    "font.size": 9,
+    "text.color": INK,
+})
 
 # (group, stage, host implementation, CUDA implementation or None, how it is reached, note)
+# Ten CUDA translation units under libs/ (checked by tools/software_diagrams.py) plus stacked-row
+# elevation steering on backproject_cuda.cu = 11 CUDA-capable stage rows here.
 STAGES = [
     ("Simulator", "Echo synthesis (every scatterer, path and channel)", "C++ kernel, OpenMP", "same kernel, CUDA",
-     "core.synthesize_into(backend=)", "the bulk of a simulation"),
-    ("Simulator", "Paths: free field, images, sediment refraction", "C++ (NumPy kept)", None, "sim.propagation(engine=)", "small next to synthesis"),
-    ("Simulator", "Paths: Bellhop eigenrays", "external program", None, "sim.bellhop", "GPL, separate process"),
+     "core.synthesize_into(backend=)", "bulk of simulation; analytic CW, LFM, HFM (D-283), Gaussian, Arbitrary"),
+    ("Simulator", "Paths: free field, images, sediment refraction", "C++ (NumPy kept)", None,
+     "sim.propagation(engine=)", "3-D planes (D-201), exp(+iwt) phase (D-272); small next to synthesis"),
+    ("Simulator", "Paths: Bellhop and Bellhop3D eigenrays", "external programs", None,
+     "sim.bellhop, sim.bellhop3d", "GPL-3 separate processes; exp(+iwt) .arr phase (D-272)"),
     ("Simulator", "Boundary reverberation: sum over sectors into channels", "C++ kernel (NumPy kept)", "same kernel, CUDA",
-     "sim.reverb(backend=, engine=)", "transforms and steering on the device (D-122); power stage and random draws on the CPU"),
-    ("Simulator", "Ambient noise, hardware gain, ADC", "NumPy", None, "sim.noise, sim.receiver", ""),
-    ("Conditioning", "Baseband conversion, pulse compression", "C++ (pocketfft)", "cuFFT", "recon.prepare(backend=)", ""),
-    ("Conditioning", "Calibration, TVG, whitening, median TVG, DRC", "C++", None, "core.whiten, core.drc ...", "light"),
-    ("Conditioning", "Board synchronisation", "C++ (libs/live) and NumPy", None, "live chain; sync", "once per ping"),
-    ("Conditioning", "Array calibration", "C++ (libs/live) and NumPy", None, "calibrate; core.calibrate_*_cpp", "once per trial"),
+     "sim.reverb(backend=, engine=)", "per-freq Doppler (D-251) & batched FFTs on device (D-122); power/draws on CPU"),
+    ("Simulator", "Ambient noise, hardware gain, ADC", "NumPy", None,
+     "sim.noise, sim.receiver", "Wenz/Knudsen, direct arrival, clocks, TVG, 24-bit ADC"),
+    ("Conditioning", "Baseband conversion, pulse compression", "C++ (pocketfft)", "cuFFT",
+     "recon.prepare(backend=)", "analytic CW, LFM, HFM (WaveformType::Hfm=4, D-283), Gaussian, Arbitrary"),
+    ("Conditioning", "Calibration, TVG, whitening, median TVG, DRC", "C++", None,
+     "core.whiten, core.drc ...", "light"),
+    ("Conditioning", "Decimate first, board synchronisation", "C++ (libs/live) and NumPy", None,
+     "live chain (decimate, sync); sync", "Hann-sinc blocks in parallel (D-191, D-195)"),
+    ("Conditioning", "Array calibration", "C++ (libs/live) and NumPy", None,
+     "calibrate; core.calibrate_*_cpp", "once per trial"),
     ("Imaging", "Backprojection: fan, stripmap, volume, range x bearing", "C++ kernel, OpenMP", "same kernel, CUDA",
      "core.backproject(backend=), BpSession", "with ray culling; the bulk of processing"),
-    ("Imaging", "Far-field beamformer, MVDR", "C++ (libs/live) and NumPy", "same templates, CUDA", "beamformer: farfield | mvdr; flank",
-     "D-122; the live chain's default is the kernel"),
-    ("Imaging", "Motion estimation (SAS): delays between pings", "NumPy (default), C++", "CUDA (opt-in)", "MotionOptions.delay_backend",
-     "D-148; slower than the host on an L4"),
-    ("Imaging", "Motion estimation (SAS): the solve", "C++ and Ceres", None, "motion", "BSD build of Ceres"),
-    ("Detection", "CFAR", "C++ kernel", "same kernel, CUDA", "detect.cfar(backend=)", ""),
+    ("Imaging", "Far-field beamformer, MVDR", "C++ (libs/live) and NumPy", "same templates, CUDA",
+     "beamformer: farfield | mvdr; flank", "D-122; the live chain's default is the kernel"),
+    ("Imaging", "Motion estimation (SAS): delays between pings", "NumPy (default), C++", "CUDA (opt-in)",
+     "MotionOptions.delay_backend", "D-148; slower than the host on an L4"),
+    ("Imaging", "Motion estimation (SAS): the solve", "C++ and Ceres", None,
+     "motion", "BSD build of Ceres (ASASIN Eq. 8)"),
+    ("Detection", "CFAR", "C++ kernel", "same kernel, CUDA",
+     "detect.cfar(backend=)", ""),
     ("Detection", "Multiscale detector: the cell statistic", "C++ (libs/live) and NumPy", "same kernels, CUDA",
-     "cell_statistic: multiscale (the live chain's default)", "D-150; flagging and grouping on the host"),
+     "cell_statistic: multiscale (the live chain's default)",
+     "D-150, D-288: DetectorHullKernel (hull_span_m); pulse edge (D-280) on host"),
+    ("Detection", "Batched Doppler: sweep bank and tone filter bank", "C++ (libs/live) and NumPy", "same templates, CUDA",
+     "chain doppler (sweep_bank, tone: bank; batched)",
+     "D-242, D-287: BankBpRowKernel + filter cache + resident detector"),
     ("Detection", "Sparse Bayesian bearings (active gates, passive)", "C++ kernels, OpenMP", "same kernels, CUDA",
-     "core.doa_gate(backend=), core.doa_passive, doa: sbl", "2.5x on an L4"),
+     "core.doa_gate(backend=), core.doa_passive, doa: sbl", "2.5x on an L4; <= 64 channels per row"),
     ("Detection", "Stacked rows: per-row maps, elevation at each detection", "C++ (libs/live) and NumPy", "same kernel, CUDA",
-     "chain: {elevation: {...}}", "on the backprojection kernel, none of its own; depth, fold and ray trace are CPU"),
-    ("Detection", "Clustering, tracking, classification", "C++ (libs/live) and NumPy", None, "live chain; detect, classify",
-     "tens of objects per ping: nothing to accelerate"),
-    ("Live chain", "Board stream to pings, navigation, report", "C++", None, "build/bin/sonar_live",
-     "the program that goes on the vehicle"),
+     "chain: {elevation: {...}}", "on backprojection kernel; depth, fold and Q72 ray trace are CPU"),
+    ("Detection", "Clustering, tracking, classification, multipath depth", "C++ (libs/live) and NumPy", None,
+     "live chain; detect, classify, multipath_depth", "tens of objects per ping: nothing to accelerate"),
+    ("Live chain", "Board stream to pings, navigation, passive listen, report", "C++", None,
+     "build/bin/sonar_live, sonar_live_holoscan", "BoardMerger + ClockEstimator (D-285), TonalAnalyzer"),
 ]
 
 
-def box(ax, xy, w, h, text, color=BLUE, text_color="white", fs=8.5):
-    ax.add_patch(FancyBboxPatch(xy, w, h, boxstyle="round,pad=0.02,rounding_size=0.08", fc=color, ec="none"))
-    ax.text(xy[0] + w / 2, xy[1] + h / 2, text, ha="center", va="center", color=text_color, fontsize=fs)
+def box(ax, xy, w, h, text, color=BLUE, text_color="white", fs=8.5, ec="none", lw=0.8, pad=0.02, weight="normal"):
+    ax.add_patch(FancyBboxPatch(xy, w, h, boxstyle=f"round,pad={pad},rounding_size=0.08",
+                                fc=color, ec=ec, lw=lw))
+    ax.text(xy[0] + w / 2, xy[1] + h / 2, text, ha="center", va="center",
+            color=text_color, fontsize=fs, fontweight=weight, linespacing=1.18)
 
 
-def arrow(ax, a, b, color=MUTED, style="-|>", rad=0.0, lw=1.2):
-    ax.add_patch(FancyArrowPatch(a, b, arrowstyle=style, mutation_scale=10, lw=lw, color=color, shrinkA=2, shrinkB=2,
-                                 connectionstyle=f"arc3,rad={rad}"))
+def lane_card(ax, xy, w, h, title, subtitle="", border=GRID, bg=PANEL_BG, title_color=INK):
+    ax.add_patch(FancyBboxPatch(xy, w, h, boxstyle="round,pad=0.02,rounding_size=0.10",
+                                fc=bg, ec=border, lw=1.0))
+    ax.text(xy[0] + 0.16, xy[1] + h - 0.22, title, fontsize=9.5, fontweight="bold",
+            color=title_color, va="center")
+    if subtitle:
+        ax.text(xy[0] + w - 0.16, xy[1] + h - 0.22, subtitle, fontsize=7.8,
+                color=MUTED, ha="right", va="center")
+
+
+def arrow(ax, a, b, color=MUTED, style="-|>", rad=0.0, lw=1.2, ls="-"):
+    ax.add_patch(FancyArrowPatch(a, b, arrowstyle=style, mutation_scale=10, lw=lw, linestyle=ls,
+                                 color=color, shrinkA=2, shrinkB=2, connectionstyle=f"arc3,rad={rad}"))
 
 
 def canvas(w, h):
@@ -77,70 +112,117 @@ def canvas(w, h):
 
 
 def draw_dataflow(path):
-    fig, ax = canvas(15.5, 7.6)
-    ax.text(0.2, 7.3, "Sources: each yields ping records", color=MUTED, fontsize=10)
-    srcs = [("Simulator\nscenario YAML", AQUA), ("Container file\n(.h5) / a tap", AQUA), ("WAV + sidecar\n(file or directory)", AQUA),
-            ("Board stream: UDP blocks,\nor Sensor Bridge frames", AQUA), ("Ultrasound rig\n(NVIDIA reference)", AQUA)]
+    fig, ax = canvas(16.8, 8.2)
+    ax.text(0.2, 7.88, "Sources: every input yields PingRecord (schema 1.1.0)", color=MUTED, fontsize=10, fontweight="bold")
+    srcs = [
+        ("Simulator scenario YAML\n(5 propagation tiers)", AQUA),
+        ("Container (.h5) / tap\n(restarts from any stage)", AQUA),
+        ("WAV + YAML sidecar\nor wav_watch directory", AQUA),
+        ("UDP flank_udp blocks\n(+ BoardMerger / ClockEst.)", AQUA),
+        ("Sensor Bridge frames\n(hsb.py LinuxReceiverOp)", AQUA),
+        ("PICMUS & NVIDIA\nultrasound reference", AQUA),
+    ]
     for i, (t, c) in enumerate(srcs):
-        box(ax, (0.2, 6.0 - i * 1.15), 2.3, 0.85, t, color=c)
-        arrow(ax, (2.5, 6.42 - i * 1.15), (3.2, 3.9))
-    box(ax, (3.2, 3.3), 1.6, 1.2, "Ping record\nsamples + geometry\n+ waveform + time", color=INK, fs=8)
-    chain = [("prepare\nbaseband,\ncompress", 5.3), ("sync,\ncalibrate", 6.9), ("whiten,\nTVG", 8.5), ("motion\n(SAS)", 10.1)]
-    arrow(ax, (4.8, 3.9), (5.3, 3.9))
-    for (t, x), nxt in zip(chain, [6.9, 8.5, 10.1, None]):
-        box(ax, (x, 3.3), 1.3, 1.2, t, color=BLUE, fs=8)
+        y = 6.75 - i * 0.96
+        box(ax, (0.2, y), 2.55, 0.78, t, color=c, fs=7.6)
+        arrow(ax, (2.75, y + 0.39), (3.35, 4.45))
+
+    box(ax, (3.35, 3.75), 1.85, 1.4,
+        "PingRecord (1.1.0)\nsamples + geometry\n+ pose + time +\nwaveform (Hfm=4)",
+        color=INK, fs=7.8, weight="bold")
+
+    ax.text(5.35, 5.28,
+            "Library stages: called identically by pipeline.run, LiveChain & Holoscan",
+            color=MUTED, fontsize=8.1, fontweight="bold")
+
+    chain = [
+        ("decimate, sync,\nblank, calibrate", 5.55),
+        ("prepare (cuFFT)\nor sweep_bank /\ntone: bank", 7.25),
+        ("whiten, TVG,\nmedian_tvg, DRC", 8.95),
+        ("motion (SAS)\nCeres Eq. 8", 10.65),
+    ]
+    arrow(ax, (5.2, 4.45), (5.55, 4.45))
+    for (t, x), nxt in zip(chain, [7.25, 8.95, 10.65, None]):
+        col = AQUA if "prepare" in t else BLUE
+        box(ax, (x, 3.85), 1.45, 1.2, t, color=col, fs=7.6)
         if nxt:
-            arrow(ax, (x + 1.3, 3.9), (nxt, 3.9))
-    box(ax, (11.9, 4.9), 1.9, 1.1, "backprojection\nimage / volume /\nrange x bearing", color=ORANGE, fs=8)
-    box(ax, (11.9, 3.35), 1.9, 1.1, "detect (CFAR)\ncluster", color=ORANGE, fs=8)
-    box(ax, (11.9, 1.8), 1.9, 1.1, "track, classify", color=ORANGE, fs=8)
-    arrow(ax, (11.4, 4.1), (11.9, 5.3))
-    arrow(ax, (12.85, 4.9), (12.85, 4.45))
-    arrow(ax, (12.85, 3.35), (12.85, 2.9))
-    for y, t in ((5.45, "GeoTIFF,\ndisplay"), (2.35, "report\n(JSON lines,\nUDP)")):
-        box(ax, (14.2, y - 0.45), 1.15, 0.9, t, color=YELLOW, text_color=INK, fs=8)
-        arrow(ax, (13.8, y), (14.2, y))
-    # Taps under every arrow.
-    for x in (5.05, 6.65, 8.25, 9.85, 11.55):
-        arrow(ax, (x, 3.75), (x, 2.55), color=VIOLET, lw=1.0)
-    arrow(ax, (12.85, 1.8), (12.85, 1.25), color=VIOLET, lw=1.0)
-    box(ax, (4.6, 1.75), 7.2, 0.8, "taps (gpusonar/taps.py): the records after any stage as a container file;\nimages, beam maps and reports beside them",
-        color=VIOLET, fs=8.5)
-    arrow(ax, (4.6, 2.15), (2.5, 5.05), color=VIOLET, rad=-0.2, lw=1.0)
-    ax.text(4.6, 1.35, "a tap file is a source: restart the chain from any stage, with simulated or recorded data", color=VIOLET, fontsize=8.5)
-    # Simulator's own stages.
-    ax.text(0.2, 1.05, "Inside the simulator (sim_capture saves the samples after each):", color=MUTED, fontsize=9)
-    sim = ["scene at\nping time", "paths", "echoes", "reverber-\nation", "reference,\nclocks", "noise", "hardware\ngain", "ADC"]
-    for i, t in enumerate(sim):
-        box(ax, (0.2 + i * 1.3, 0.1), 1.1, 0.75, t, color=AQUA if i > 1 else GRID, text_color="white" if i > 1 else INK, fs=7.5)
+            arrow(ax, (x + 1.45, 4.45), (nxt, 4.45))
+
+    box(ax, (12.55, 5.75), 2.35, 1.15,
+        "backprojection (BpKernel)\nFLS fan / SAS / 3-D vol /\nper-row range x bearing",
+        color=ORANGE, fs=7.5)
+    box(ax, (12.55, 4.25), 2.35, 1.15,
+        "detect & bearings\nmultiscale + pulse edge +\nhull_span_m | CFAR | SBL",
+        color=ORANGE, fs=7.5)
+    box(ax, (12.55, 2.75), 2.35, 1.15,
+        "3-D depth, track, classify\n3-row elev + multipath_depth\n+ Q72 SSP + range_doppler",
+        color=ORANGE, fs=7.4)
+
+    arrow(ax, (12.1, 4.6), (12.55, 6.2))
+    arrow(ax, (13.72, 5.75), (13.72, 5.4))
+    arrow(ax, (13.72, 4.25), (13.72, 3.9))
+
+    box(ax, (15.25, 5.85), 1.35, 0.95, "GeoTIFF,\nPNG, metrics", color=YELLOW, text_color=INK, fs=7.8)
+    box(ax, (15.25, 2.85), 1.35, 0.95, "JSONL &\nUDP reports", color=YELLOW, text_color=INK, fs=7.8)
+    arrow(ax, (14.9, 6.32), (15.25, 6.32))
+    arrow(ax, (14.9, 3.32), (15.25, 3.32))
+
+    # Taps under every stage arrow
+    for x in (5.38, 7.12, 8.82, 10.52, 12.32):
+        arrow(ax, (x, 4.3), (x, 2.55), color=VIOLET, lw=1.0)
+    arrow(ax, (13.72, 2.75), (13.72, 2.15), color=VIOLET, lw=1.0)
+    box(ax, (5.2, 1.75), 7.15, 0.78,
+        "taps (gpusonar/taps.py): PingRecord .h5 after any stage + LiveChain.chain_taps\n(detector, tracker, classifier evidence) + passive listen StreamAssembler / TonalAnalyzer",
+        color=VIOLET, fs=7.6)
+    arrow(ax, (5.2, 1.98), (2.75, 6.14), color=VIOLET, rad=-0.34, lw=1.1)
+    ax.text(5.2, 1.42, "every container tap is itself a source: restart any batch or live chain from any intermediate stage",
+            color=VIOLET, fontsize=8.0)
+
+    # Simulator internal stages
+    ax.text(0.2, 1.02, "Inside the simulator (taps.sim_capture saves hydrophone arrays after each stage):",
+            color=MUTED, fontsize=8.6, fontweight="bold")
+    sim = [
+        ("scene &\ntargets", GRID, INK),
+        ("5-tier paths\nexp(+iwt)", GRID, INK),
+        ("echoes\n(HFM=4)", AQUA, "white"),
+        ("reverb &\ncross_ping", AQUA, "white"),
+        ("direct wave,\nsync, clocks", BLUE, "white"),
+        ("Wenz/Knudsen\nnoise", BLUE, "white"),
+        ("preamp,\nTVG", BLUE, "white"),
+        ("24-bit\nADC", INK, "white"),
+    ]
+    for i, (t, c, tc) in enumerate(sim):
+        x = 0.2 + i * 2.06
+        box(ax, (x, 0.12), 1.82, 0.72, t, color=c, text_color=tc, fs=7.4)
         if i:
-            arrow(ax, (0.2 + i * 1.3 - 0.2, 0.47), (0.2 + i * 1.3, 0.47))
-    ax.text(5.3, 4.75, "Stages: library functions; the same ones are Holoscan operators and the live chain", color=MUTED, fontsize=10)
-    fig.savefig(path, dpi=115, bbox_inches="tight")
+            arrow(ax, (x - 0.24, 0.48), (x, 0.48))
+
+    fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
 
 
 def draw_backends(path):
-    fig, ax = canvas(15.5, 0.46 * len(STAGES) + 1.4)
-    cols = [(0.2, "Stage"), (6.3, "CPU"), (9.0, "GPU"), (11.3, "Where")]
-    top = 0.46 * len(STAGES) + 0.9
+    h = 0.46 * len(STAGES) + 1.5
+    fig, ax = canvas(17.2, h)
+    cols = [(0.2, "Stage"), (6.55, "CPU"), (9.2, "GPU"), (11.45, "Where & notes")]
+    top = h - 0.5
     for x, t in cols:
-        ax.text(x, top, t, fontsize=10, color=MUTED)
+        ax.text(x, top, t, fontsize=10, color=MUTED, fontweight="bold")
     group = None
     for i, (g, stage, host, cuda, where, note) in enumerate(STAGES):
         y = top - 0.5 - i * 0.46
         if g != group:
-            ax.plot([0.2, 15.3], [y + 0.23, y + 0.23], color=GRID, lw=0.8)
+            ax.plot([0.2, 17.0], [y + 0.23, y + 0.23], color=GRID, lw=0.8)
             group = g
-        ax.text(0.2, y, f"{g}: ", fontsize=8.5, color=MUTED, va="center")
-        ax.text(1.55, y, stage, fontsize=9, va="center")
-        box(ax, (6.3, y - 0.16), 2.5, 0.32, host, color=BLUE, fs=8)
+        ax.text(0.2, y, f"{g}: ", fontsize=8.3, color=MUTED, va="center")
+        ax.text(1.52, y, stage, fontsize=8.6, va="center")
+        box(ax, (6.55, y - 0.16), 2.48, 0.32, host, color=BLUE, fs=7.7)
         if cuda:
-            box(ax, (9.0, y - 0.16), 2.1, 0.32, cuda, color=AQUA, fs=8)
+            box(ax, (9.2, y - 0.16), 2.08, 0.32, cuda, color=AQUA, fs=7.7)
         else:
-            ax.text(10.05, y, "CPU only", fontsize=8, color=MUTED, ha="center", va="center")
-        ax.text(11.3, y, where + (f"  ({note})" if note else ""), fontsize=7.5, color=MUTED, va="center")
-    fig.savefig(path, dpi=115, bbox_inches="tight")
+            ax.text(10.24, y, "CPU only", fontsize=8, color=MUTED, ha="center", va="center")
+        ax.text(11.45, y, where + (f"  ({note})" if note else ""), fontsize=7.3, color=MUTED, va="center")
+    fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -159,14 +241,14 @@ def draw_deployment(path, sonar="popoto_long_range", deploy="popoto_vehicle"):
         arrow(ax, (2.4, 2.55), (3.2, 5.2 - i * 1.0), color=VIOLET, lw=0.8)
     ax.text(3.2, 6.3, "Capture", color=MUTED, fontsize=10)
     box(ax, (6.0, 4.6), 2.2, 0.9, "files: WAV + sidecar\n(wav_watch source)", color=AQUA, fs=8)
-    box(ax, (6.0, 3.1), 2.2, 0.9, "or blocks over UDP\n(flank_udp source)", color=AQUA, fs=8)
+    box(ax, (6.0, 3.1), 2.2, 0.9, "UDP GSFB or HSB frames\n(flank_udp / hsb.py)", color=AQUA, fs=8)
     for i in range(d["n_boards"]):
         arrow(ax, (5.1, 5.37 - i * 1.0), (6.0, 4.9 if i < 2 else 3.5))
-    ax.text(8.9, 6.3, "Vehicle computer: tools/sonar_live.py, one YAML file", color=MUTED, fontsize=10)
-    steps = ["record raw\npings (.h5)", "sync boards", "prepare", "beamform", "CFAR,\ncluster", "track,\nclassify"]
+    ax.text(8.9, 6.3, "Vehicle computer: sonar_live / sonar_live_holoscan / sonar_live.py", color=MUTED, fontsize=10)
+    steps = ["record raw\npings (.h5)", "decimate,\nsync boards", "prepare\n(HFM=4)", "beamform\n(BpKernel)", "multiscale,\npulse edge", "track (RD),\nclassify"]
     for i, t in enumerate(steps):
-        col = INK if i == 0 else BLUE if i < 3 else ORANGE
-        box(ax, (8.9 + (i % 3) * 2.15, 4.6 - (i // 3) * 1.5), 1.9, 0.9, t, color=col, fs=8.5)
+        col = INK if i == 0 else BLUE if i == 1 else AQUA if i in (2, 3, 4) else ORANGE
+        box(ax, (8.9 + (i % 3) * 2.15, 4.6 - (i // 3) * 1.5), 1.9, 0.9, t, color=col, fs=8.2)
     for i in range(5):
         a = (8.9 + (i % 3) * 2.15 + 1.9, 5.05 - (i // 3) * 1.5)
         b = (8.9 + ((i + 1) % 3) * 2.15, 5.05 - ((i + 1) // 3) * 1.5)
@@ -181,76 +263,109 @@ def draw_deployment(path, sonar="popoto_long_range", deploy="popoto_vehicle"):
     box(ax, (11.05, 1.2), 1.9, 0.9, "report out\n(JSON lines, UDP)", color=YELLOW, text_color=INK, fs=8.5)
     arrow(ax, (14.15, 3.1), (12.6, 2.1))
     box(ax, (13.2, 1.2), 1.9, 0.9, "taps: every stage\nof the first pings", color=VIOLET, fs=8.5)
-    ax.text(0.2, 0.75, "The same sonar_live.py runs on a simulated scenario (--scenario), on a recording (--replay) and on an emulated board\n"
+    ax.text(0.2, 0.75, "The same chain runs on a simulated scenario (--scenario), on a recording (--replay) and on an emulated board\n"
             "(--emulate): what is tested ashore is what runs at sea. Grey boxes are hardware or vehicle interfaces not yet confirmed.",
             color=MUTED, fontsize=9)
-    fig.savefig(path, dpi=115, bbox_inches="tight")
+    fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
 
 
 # The live chain, stage by stage: (key, label, where it runs, CUDA-capable?, note). CUDA-capable is what the code shows
-# (the stage takes the chain's `backend`) and what docs/benchmarks/gpu_benchmark_all_l4.md timed; test_architecture.py checks it.
+# (the stage takes the chain's `backend`) and what docs/benchmarks/gpu_benchmark_all_l4.md and D-287 timed;
+# tests/python/test_architecture.py checks every entry.
 LIVE_STAGES = [
-    ("record", "record raw ping\n(.h5, with pose)", "both", False, "before any processing"),
-    ("sync", "synchronise boards\n(reference bursts)", "both", False, "per-board offset, drift"),
-    ("prepare", "baseband,\npulse compression", "both", True, "cuFFT on the device"),
-    ("rows", "split into rows\n(from positions)", "both", False, "one row: skipped"),
-    ("map", "range x bearing map\nper row, powers added", "both", True, "backprojection kernel"),
-    ("cfar", "detect on summed map:\nmultiscale (default)\nor CFAR", "both", True, "statistic host or CUDA"),
-    ("cluster", "cluster to\ndetections", "both", False, "tens of objects"),
-    ("sbl", "doa: sbl  bearings\nat each range gate", "cpp", True, "<= 64 channels in a row"),
-    ("elevation", "elevation: steer all rows\nat each detection;\ncandidates if repeats", "both", True, "backprojection kernel"),
-    ("depth", "depth: attitude at arrival,\nfold, ray trace; sigma from\nnoise, roll, refraction", "both", False, "sound speed, water depth"),
-    ("track", "tracker\n(range, bearing, depth)", "both", False, "ownship motion removed"),
-    ("classify", "classify: mover, static,\nline; echo grouping\n(multipath of its object)", "both", False, "bounces grouped to one object"),
-    ("report", "report: JSON line\n(file, UDP)", "both", False, ""),
+    ("record", "record raw ping\n(.h5 schema 1.1.0,\nHfm=4, pose)", "both", False, "before any processing"),
+    ("sync", "decimate (opt-in) &\nsync boards\n(Hann-sinc blocks)", "both", False, "per-board offset, drift"),
+    ("prepare", "prepare: baseband,\npulse compress\n(CW/LFM/HFM/Arb)", "both", True, "cuFFT on device"),
+    ("doppler", "opt-in Doppler:\nsweep_bank or\ntone: bank", "both", True, "BankBpRowKernel (D-287)"),
+    ("rows", "split into rows\n(principal horiz.\naxes, D-270)", "both", False, "1 row: skipped"),
+    ("map", "range x bearing map\nper row, powers\nadded (boresight)", "both", True, "backprojection kernel"),
+    ("cfar", "multiscale CFAR +\npulse edge (D-280) +\nhull_span_m (D-288)", "both", True, "DetectorHullKernel"),
+    ("cluster", "cluster to\ndetections\n(merge_m / hull)", "both", False, "tens of objects"),
+    ("sbl", "doa: sbl bearings\nat each range gate\n(opt-in)", "cpp", True, "<= 64 ch in a row"),
+    ("elevation", "3-row elevation:\n160 m lead (D-268),\nambiguity check", "both", True, "backprojection kernel"),
+    ("depth", "depth: Q72 anchored\nSSP, multipath_depth\n(D-280), F4 guard", "both", False, "honest sigma(z)"),
+    ("track", "tracker: range_doppler\nfull (D-283), short_range\nwindow (D-269), rate", "both", False, "ownship motion removed"),
+    ("classify", "classify: mover,\nstatic, multipath;\necho grouping", "both", False, "steady line + rate rule"),
+    ("report", "report: JSONL &\nsplit UDP datagrams\n(+ chain_taps)", "both", False, "file and UDP"),
 ]
 
 
 def draw_live_chain(path):
     """The long-range array's chain with stacked rows: both engines, active and passive, GPU-capable stages marked."""
     from gpusonar import live
-    fig, ax = canvas(15.5, 8.6)
-    ax.text(0.2, 8.3, "Active: one ping at a time (gpusonar/live.py LiveChain; libs/live Chain; build/bin/sonar_live)", color=MUTED, fontsize=10)
-    box(ax, (0.2, 7.0), 1.9, 0.9, "board blocks (UDP)\nor recording / simulator", color=AQUA, fs=7.8)
-    box(ax, (0.2, 5.75), 1.9, 0.9, "navigation: pose, attitude\nsamples, sound speed,\nwater depth (UDP JSON)", color=GRID, text_color=INK, fs=7.2)
+    fig, ax = canvas(16.8, 9.2)
+    ax.text(0.2, 8.88,
+            "Active: one ping at a time (Python LiveChain; C++ libs/live; sonar_live, sonar_live_holoscan, sonar_live_hsb.py)",
+            color=MUTED, fontsize=10, fontweight="bold")
+    box(ax, (0.2, 7.45), 2.1, 1.0,
+        "UDP flank_udp or HSB\n+ BoardMerger &\nClockEstimator (D-285)", color=AQUA, fs=7.5)
+    box(ax, (0.2, 6.1), 2.1, 1.0,
+        "navigation: pose, attitude,\nSSP samples, water depth\n(UDP JSON / adapter)", color=GRID, text_color=INK, fs=7.2)
+
     decimate = "decimate" in live.DEFAULTS or "decimate_first" in live.DEFAULTS
-    x0, w, h, gap = 2.5, 1.72, 0.95, 0.14
+    x0, w, h, gap = 2.68, 1.84, 1.02, 0.14
     pos = {}
     for i, (key, label, engines, cuda, note) in enumerate(LIVE_STAGES):
         row, col = divmod(i, 7)
-        x, y = x0 + col * (w + gap), 7.0 - row * 2.05
+        x, y = x0 + col * (w + gap), 7.42 - row * 2.15
         pos[key] = (x, y)
         colour = AQUA if cuda else (BLUE if key not in ("record", "report") else INK)
-        box(ax, (x, y), w, h, label, color=colour, fs=7.3)
-        ax.text(x + w / 2, y - 0.16, note + (" | C++ engine only" if engines == "cpp" else ""), ha="center", fontsize=6.6, color=MUTED)
+        box(ax, (x, y), w, h, label, color=colour, fs=7.1)
+        ax.text(x + w / 2, y - 0.17, note + (" | C++ only" if engines == "cpp" else ""),
+                ha="center", fontsize=6.4, color=MUTED)
         if col:
             arrow(ax, (x - gap, y + h / 2), (x, y + h / 2))
-    arrow(ax, (2.1, 7.45), (2.5, 7.45))
-    ax.text(pos["cluster"][0] + w / 2, 6.45, "continues below", ha="center", fontsize=7, color=MUTED)
-    ax.text(pos["sbl"][0] - 0.12, pos["sbl"][1] + h / 2, ">", ha="center", va="center", fontsize=9, color=MUTED)
-    ax.text(0.2, 5.6, "navigation is written into each\nrecord (pose, attitude samples,\nenvironment); the depth stage\nreads it from the record", fontsize=6.8, color=MUTED, va="top")
-    state = ("optional, chain key `decimate`: band-select a raw ping to complex baseband and synchronise the boards in one stage, before the rest"
+
+    arrow(ax, (2.3, 7.95), (2.68, 7.95))
+    arrow(ax, (2.3, 6.6), (2.68, 7.72), color=MUTED, lw=1.0)
+    ax.text(pos["cfar"][0] + w / 2, 6.88, "continues on row below ->", ha="center", fontsize=6.8, color=MUTED)
+    ax.text(pos["cluster"][0] - 0.10, pos["cluster"][1] + h / 2, ">", ha="center", va="center", fontsize=9, color=MUTED)
+    ax.text(0.2, 5.92,
+            "pose, attitude history &\nenvironment written into\nPingRecord; short_range\ninterleaves 0.25 s / 2 s",
+            fontsize=6.8, color=MUTED, va="top")
+
+    state = ("chain.decimate band-selects raw ADC pings to complex baseband & syncs boards in parallel; "
+             "defaults: range_edge_correction=pulse (D-280), range_doppler=full on LFM/HFM (D-283)"
              if decimate else "not in this tree")
-    ax.text(pos["sync"][0], 8.02, f"decimate first: {state}", fontsize=7, color=VIOLET)
-    # legend and engines
-    box(ax, (0.2, 3.45), 1.2, 0.4, "CPU stage", color=BLUE, fs=7.5)
-    box(ax, (1.5, 3.45), 1.7, 0.4, "host or CUDA kernel", color=AQUA, fs=7.5)
-    ax.text(3.4, 3.65, "The same stages exist twice and are held together by tests: `engine: python` (NumPy on the C++ kernels, a tap after every stage) and `engine: cpp` (libs/live, what build/bin/sonar_live runs).\n"
-            "GPU-capable = the stage takes the chain's `backend` and was timed host against CUDA in docs/benchmarks/gpu_benchmark_all_l4.md (live chain, 1 / 2 / 3 rows).", fontsize=7.6, color=MUTED, va="center")
-    ax.plot([0.2, 15.3], [3.2, 3.2], color=GRID, lw=0.8)
-    ax.text(0.2, 2.9, "Passive: no transmission (build/bin/sonar_live --listen / --passive; core.doa_passive)", color=MUTED, fontsize=10)
-    passive = [("board stream cut into\nstretches of one frame", AQUA, False), ("record the stretch", INK, False), ("spectra per channel,\naveraged over snapshots", BLUE, False),
-               ("bearings: sparse Bayesian\nkernels (or conventional)", AQUA, True), ("elevation of each bearing\n(stacked rows)", BLUE, False), ("frame: bearings, powers,\nnoise, elevations (JSON)", INK, False)]
-    for i, (label, colour, _) in enumerate(passive):
-        x = 0.2 + i * 2.55
-        box(ax, (x, 1.6), 2.3, 0.95, label, color=colour, fs=7.5)
+    ax.text(x0, 8.56, state, fontsize=7.2, color=VIOLET)
+
+    # Legend and parity summary
+    box(ax, (0.2, 3.72), 1.25, 0.38, "CPU stage", color=BLUE, fs=7.5)
+    box(ax, (1.58, 3.72), 1.85, 0.38, "host or CUDA kernel", color=AQUA, fs=7.5)
+    ax.text(3.6, 3.91,
+            "Held equal by tests (test_live_cpp.py): engine: python (NumPy + C++ kernels, stage taps) and engine: cpp (libs/live).\n"
+            "L4 CUDA active chain: 0.015 / 0.028 / 0.040 s/ping (1/2/3x32 decimated); D-287 sweep_bank (35 hyp): 0.213 s (max), 0.250 s (cfar).",
+            fontsize=7.5, color=MUTED, va="center")
+
+    ax.plot([0.2, 16.6], [3.42, 3.42], color=GRID, lw=0.9)
+    ax.text(0.2, 3.1,
+            "Passive: no transmission (sonar_live --listen & sonar_live_holoscan --listen, D-285 parity; core.doa_passive)",
+            color=MUTED, fontsize=10, fontweight="bold")
+
+    passive = [
+        ("UDP blocks ->\nStreamAssembler +\nlisten_decimate, blank", AQUA),
+        ("record stretch\n(.h5, optional)", INK),
+        ("windowed FFT\nsnapshots\nper channel", BLUE),
+        ("bearings: multi-freq\nSBL (CUDA) or\nconventional DOA", AQUA),
+        ("stacked-row passive\nelevation (elevation=1,\nboresight parity)", BLUE),
+        ("TonalAnalyzer\n(tonal=1: Goertzel +\nDEMON lines)", VIOLET),
+        ("JSONL frames:\nbearings, elevations,\ntonal events", INK),
+    ]
+    pw, pgap = 2.18, 0.19
+    for i, (label, colour) in enumerate(passive):
+        x = 0.2 + i * (pw + pgap)
+        box(ax, (x, 1.72), pw, 1.02, label, color=colour, fs=7.2)
         if i:
-            arrow(ax, (x - 0.25, 2.07), (x, 2.07))
-    ax.text(0.2, 1.25, "Passive runs in the C++ library only (the Python chain has no listen mode; `gpusonar.elevation.passive_elevation` is the NumPy reference of the elevation step).\n"
-            "The sparse Bayesian kernels take at most 64 channels in one line and refuse more with an error (no fallback). Active, and passive with elevation=1: the solver works on one row.\n"
-            "Passive WITHOUT elevation=1 on stacked rows takes all channels as one line: wrong bearings, and above 64 channels an error on the kernel path.", fontsize=7.6, color=MUTED, va="top")
-    fig.savefig(path, dpi=115, bbox_inches="tight")
+            arrow(ax, (x - pgap, 2.23), (x, 2.23))
+
+    ax.text(0.2, 1.38,
+            "Passive runs in C++ (`libs/live` & `libs/holoscan_ops`; `gpusonar.elevation.passive_elevation` & `tonal.py` are the Python references).\n"
+            "SBL kernels take <= 64 channels per row (`kSblMaxChannels`) and error on more (no silent fallback). With `elevation=1`, 3x32 solves on\n"
+            "one 32-channel row and steers all rows for elevation; `stream_clock_ppm` / `stream_clock_estimate` are refused with `--listen` (D-285).",
+            fontsize=7.4, color=MUTED, va="top")
+
+    fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -265,23 +380,28 @@ def draw_build_deployment(path, sonar="popoto_long_range_3row", deploy="popoto_v
     box(ax, (0.2, 4.4), 2.6, 1.1, f"{d['n_boards']} capture boards\n{d['channels']} channels, {d['sample_rate_hz'] / 1e3:g} kHz\n{d['rate_total_bit_s'] / 1e6:.0f} Mbit/s", color=YELLOW, text_color=INK, fs=8)
     box(ax, (0.2, 2.9), 2.6, 1.0, "navigation unit\n" + ("typed-in pose (nav.static)" if "static" in nav else f"JSON datagrams, UDP {nav.get('port')}"), color=GRID, text_color=INK, fs=8)
     box(ax, (0.2, 1.4), 2.6, 1.0, "vehicle computer / operator\n" + (f"report lines, UDP {out['report_udp'][0]}:{out['report_udp'][1]}" if out.get("report_udp") else "report file"), color=GRID, text_color=INK, fs=8)
-    box(ax, (4.0, 3.5), 4.7, 2.0, "tools/sonar_live.py DEPLOY.yaml\n(Python, either engine)\nor\nbuild/bin/sonar_live --udp PORT\n--template T.h5 --options chain.options\n(C++, no Python at run time;\nsystemd unit configs/deploy/sonar_live.service)", color=BLUE, fs=7.4)
+    box(ax, (4.0, 3.45), 4.7, 2.05,
+        "tools/sonar_live.py DEPLOY.yaml (Python/C++)\nor build/bin/sonar_live --udp PORT\n--template T.h5 --options chain.options\nor build/bin/sonar_live_holoscan / sonar_live_hsb.py\n(systemd unit configs/deploy/sonar_live.service)",
+        color=BLUE, fs=7.3)
     arrow(ax, (2.8, 4.95), (4.0, 4.8))
     ax.text(3.4, 5.1, f"UDP {src['port']}", fontsize=7.5, color=MUTED, ha="center")
     arrow(ax, (2.8, 3.4), (4.0, 4.0))
     arrow(ax, (4.0, 3.7), (2.8, 1.9))
-    box(ax, (4.0, 1.4), 4.7, 1.5, "also the same program:\n--scenario NAME (simulator)  --replay FILE (a recording)\n--emulate NAME (simulated pings as board blocks over UDP)\n--listen / --passive (C++ program: passive bearings)", color=VIOLET, fs=7.6)
-    files = [("configs/sonars/" + src["sonar"] + ".yaml", "array, transmit, sampling, window, board clocks"), ("configs/deploy/" + deploy + ".yaml", "source, nav, chain, output"),
-             ("template.h5 + chain.options", "the same two files for the C++ program (--export-template)"), (out.get("recording", "-"), "every raw ping with its pose"),
-             (out.get("report", "-"), "one JSON line a ping"), ((out.get("taps") or {}).get("dir", "-"), f"every stage of the first {(out.get('taps') or {}).get('pings', 0)} pings"),
+    box(ax, (4.0, 1.4), 4.7, 1.5, "also the same program:\n--scenario NAME (simulator)  --replay FILE (a recording)\n--emulate NAME (simulated pings as board blocks over UDP)\n--listen / --passive (C++ & Holoscan: SBL + TonalAnalyzer)", color=VIOLET, fs=7.4)
+    files = [("configs/sonars/" + src["sonar"] + ".yaml", "array, transmit (HFM 2 s), sampling, window, clocks"),
+             ("configs/deploy/" + deploy + ".yaml", "source, nav, chain, output"),
+             ("template.h5 + chain.options", "the same two files for the C++ program (--export-template)"),
+             (out.get("recording", "-"), "every raw ping with its pose (schema 1.1.0)"),
+             (out.get("report", "-"), "one JSON line a ping"),
+             ((out.get("taps") or {}).get("dir", "-"), f"every stage of the first {(out.get('taps') or {}).get('pings', 0)} pings"),
              ("configs/builds/<build>.yaml", "the spec all of the above is generated from (tools/build_from_spec.py)")]
     ax.text(9.0, 5.55, "Files", color=MUTED, fontsize=10)
     for i, (name, what) in enumerate(files):
         y = 5.0 - i * 0.62
         box(ax, (9.0, y), 3.9, 0.48, name, color=INK if i in (3, 4, 5) else AQUA, fs=7.2)
-        ax.text(13.0, y + 0.24, what, fontsize=7.3, color=MUTED, va="center")
+        ax.text(13.0, y + 0.24, what, fontsize=7.2, color=MUTED, va="center")
     ax.text(0.2, 0.75, "Yellow: capture hardware. Grey: platform interfaces. Black: written at run time. Ports and paths are read from the deployment file; nothing here is typed in.", color=MUTED, fontsize=8.5)
-    fig.savefig(path, dpi=115, bbox_inches="tight")
+    fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -307,7 +427,471 @@ def draw_simcal(path):
     box(ax, (9.4, 0.05), 5.9, 0.75, "scatterers per resolution cell -> seafloor density; shadow depth below the seabed", color=YELLOW, text_color=INK, fs=8)
     arrow(ax, (2.8, 0.42), (3.6, 0.42))
     arrow(ax, (8.5, 0.42), (9.4, 0.42))
-    fig.savefig(path, dpi=115, bbox_inches="tight")
+    fig.savefig(path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+
+
+def draw_simulation_chain(path):
+    """End-to-end physics & signal simulation chain (sim.run_scenario) with all 5 propagation tiers and sim_capture taps."""
+    fig, ax = canvas(18.6, 9.8)
+    ax.text(0.25, 9.45,
+            "End-to-End Physics & Signal Simulation Chain (gpusonar.sim.run_scenario / libs/sim)",
+            fontsize=11.5, fontweight="bold", color=INK)
+    ax.text(18.35, 9.45,
+            "GPUSONAR_SIM_ENGINE=cpp|numpy  |  backend=host|cuda",
+            fontsize=8.5, color=MUTED, ha="right")
+
+    # Upper swimlane: Scene, 5 Propagation Tiers, Pairing & Echo Synthesis
+    lane_card(ax, (0.2, 5.25), 18.2, 3.95,
+              "1. Geometry, Acoustic Propagation & Coherent Echo Synthesis",
+              "exp(+i*omega*t) time-harmonic convention throughout (D-272)")
+
+    # YAML inputs column
+    inputs = [
+        ("Scenario YAML\nconfigs/scenarios/*.yaml\n(102 scenes)", NAVY),
+        ("Sonar YAML\narray, HFM/LFM/CW/train,\nshort_range schedule", NAVY),
+        ("Environment Site\nSSP, depth, wind,\nbubble & ice models", NAVY),
+        ("Sediments Library\nconfigs/sediments.yaml\nfluid & elastic beds", NAVY),
+    ]
+    for i, (txt, col) in enumerate(inputs):
+        y = 7.98 - i * 0.64
+        box(ax, (0.4, y), 2.35, 0.54, txt, color=col, fs=6.9)
+        arrow(ax, (2.75, y + 0.27), (3.12, 7.25 if i < 2 else 6.75))
+
+    # Scene builder
+    box(ax, (3.12, 6.05), 2.52, 2.35,
+        "Scene Builder at\nReflection Time\n(sim/scene.py, targets.py)\n\n"
+        "- point scatterer clouds\n- specular facets & highlights\n- moving hulls & wakes\n- 3-D bathymetry & planes\n- ping_schedule (D-265)",
+        color=BLUE, fs=7.2)
+
+    arrow(ax, (5.64, 7.22), (6.05, 7.22))
+
+    # 5 Propagation tiers container
+    ax.add_patch(FancyBboxPatch((6.05, 5.50), 4.88, 3.22, boxstyle="round,pad=0.02,rounding_size=0.08",
+                                fc="white", ec=BLUE, lw=1.1))
+    ax.text(8.49, 8.53, "5 Propagation Tiers -> EigenrayProvider", ha="center", va="center",
+            fontsize=8.1, fontweight="bold", color=NAVY)
+    ax.text(8.49, 8.27, "all tiers use +Phi sub-critical phase (exp_plus_iwt, D-272)", ha="center", va="center",
+            fontsize=6.8, color=MUTED)
+    tiers = [
+        ("free_field", "direct slant path + Francois-Garrison absorption", BLUE),
+        ("image_source", "3-D tilted planes & walls (D-201), Rayleigh/elastic", BLUE),
+        ("sediment", "Snell bed ray; rough max_pairs cap 1e6 (D-236)", BLUE),
+        ("eigenray", "2-D Bellhop per bearing (GPL-3 external proc)", ORANGE),
+        ("eigenray3d", "opt-in 3-D Bellhop3D relief (GPL-3 external proc)", ORANGE),
+    ]
+    for i, (tname, tdesc, tcol) in enumerate(tiers):
+        ty = 7.72 - i * 0.52
+        box(ax, (6.20, ty), 1.22, 0.40, tname, color=tcol, fs=7.0, weight="bold")
+        ax.text(7.52, ty + 0.20, tdesc, fontsize=6.65, color=INK, va="center")
+
+    arrow(ax, (10.93, 7.22), (11.35, 7.22))
+
+    # Two-way pairing & time spreading
+    box(ax, (11.35, 6.05), 2.75, 2.35,
+        "Two-Way Eigenray Pairing\n& Bounce Time-Spreading\n(paths.cpp, timespread.py)\n\n"
+        "- outbound x return pairs\n- APL-UW TR 0702 spreading\n- TX/RX element directivity\n- continuous platform motion",
+        color=BLUE, fs=7.2)
+
+    arrow(ax, (14.10, 7.22), (14.52, 7.22))
+
+    # Echo synthesis CUDA kernel
+    box(ax, (14.52, 6.05), 3.60, 2.35,
+        "Echo Synthesis Kernel\n(synth_cuda.cu / OpenMP)\n\n"
+        "- coherent sum: paths x pts x ch\n- analytic CW, LFM, Gaussian\n"
+        "- analytic HFM (WaveformType::Hfm=4,\n  5-17x faster on CPU, D-283)\n"
+        "- Arbitrary / pulse trains",
+        color=AQUA, fs=7.2, weight="bold")
+
+    # Tap 1 under Echo synthesis
+    arrow(ax, (16.32, 6.05), (16.32, 5.68), color=VIOLET, lw=1.1)
+    box(ax, (15.02, 5.33), 2.60, 0.34, 'sim_tap("echoes")', color=VIOLET, fs=7.1)
+
+    # Lower swimlane: Reverberation, Clocks, Noise, Receiver, Outputs & Taps
+    lane_card(ax, (0.2, 0.95), 18.2, 3.78,
+              "2. Reverberation, Clocks, Ambient Noise, Receiver Hardware & Output Sinks",
+              "every stage tapped in hydrophone/ADC units via taps.sim_capture(dir, per_item=True)")
+
+    # Connector from Row 1 to Row 2 routed cleanly around the left margin into stage 1
+    ax.plot([18.12, 18.12, 0.08, 0.08], [6.05, 4.98, 4.98, 3.11], color=INK, lw=1.4)
+    arrow(ax, (0.08, 3.11), (0.40, 3.11), color=INK, lw=1.4)
+
+    row2_stages = [
+        ("Boundary & Cross-Ping\nReverberation\n(reverb_cuda.cu, basin.py)\n\n"
+         "- per-freq Doppler scaling (D-251)\n- bistatic geom. mean (D-216)\n"
+         "- K-clutter + basin tail\n- opt-in cross_ping R+c*dt/2 (D-271)",
+         0.40, 3.25, AQUA,
+         'sim_tap("reverberation_start",\n"reverberation_item_i", "reverberation")'),
+        ("Direct Arrival, Clocks\n& Sync Reference\n(sources.py, simulator.py)\n\n"
+         "- projector direct arrival\n- per-board clock ppm & jitter\n"
+         "- shared 38-48 kHz sync bursts\n- continuous sample timeline",
+         3.95, 3.00, BLUE,
+         'sim_tap("direct_arrival") &\nsim_tap("reference_and_clocks")'),
+        ("Ambient Ocean Noise\n(sim/noise.py)\n\n"
+         "- Wenz shipping + Knudsen\n  wind/sea-state spectra\n"
+         "- 3-D spatial array coherence\n- fitted model (.h5, fit_noise.py)",
+         7.25, 2.75, BLUE,
+         'sim_tap("noise")'),
+        ("Receiver Preamp, TVG\n& 24-bit ADC\n(sim/receiver.py)\n\n"
+         "- fixed preamp + hardware TVG\n- overload & recovery model\n"
+         "- 24-bit ADC quantize & clip",
+         10.30, 2.75, BLUE,
+         'sim_tap("hardware_gain") &\nsim_tap("adc")'),
+    ]
+
+    for idx, (txt, sx, sw, scol, tap_txt) in enumerate(row2_stages):
+        box(ax, (sx, 2.02), sw, 2.18, txt, color=scol, fs=7.0)
+        if idx > 0:
+            prev_x, prev_w = row2_stages[idx - 1][1], row2_stages[idx - 1][2]
+            arrow(ax, (prev_x + prev_w, 3.11), (sx, 3.11))
+        arrow(ax, (sx + sw / 2, 2.02), (sx + sw / 2, 1.66), color=VIOLET, lw=1.0)
+        box(ax, (sx + 0.08, 1.12), sw - 0.16, 0.52, tap_txt, color=VIOLET, fs=6.7)
+
+    # Outputs column on far right of Row 2
+    arrow(ax, (13.05, 3.11), (13.52, 3.78))
+    arrow(ax, (13.05, 3.11), (13.52, 2.95))
+    arrow(ax, (13.05, 3.11), (13.52, 2.12))
+
+    box(ax, (13.52, 3.45), 4.60, 0.68,
+        "PingRecord Container (.h5, schema 1.1.0)\n+ Ground-Truth Trajectory & Target Dictionary",
+        color=INK, fs=7.1, weight="bold")
+    box(ax, (13.52, 2.62), 4.60, 0.68,
+        "Emulated UDP Streams (FlankBoardEmulator)\nwhole-array or --per-board GSFB (A2 guard, D-269)",
+        color=YELLOW, text_color=INK, fs=7.0)
+    box(ax, (13.52, 1.79), 4.60, 0.68,
+        "Sensor Bridge Emulator (sonar_live_hsb.py serve)\npaced 400-sample frames into LinuxReceiverOp",
+        color=ORANGE, fs=7.0)
+    box(ax, (13.52, 1.12), 4.60, 0.52,
+        "sim_taps.json + ping0000_<k>_<stage>.npy\n(inspected by tools/scenario_view.py & inspect_tap.py)",
+        color=VIOLET, fs=6.8)
+
+    # Legend bar at bottom
+    box(ax, (0.2, 0.25), 1.35, 0.42, "YAML / Config", color=NAVY, fs=7.4)
+    box(ax, (1.7, 0.25), 1.55, 0.42, "Host C++ / Python", color=BLUE, fs=7.4)
+    box(ax, (3.4, 0.25), 1.75, 0.42, "CUDA + Host Kernel", color=AQUA, fs=7.4)
+    box(ax, (5.3, 0.25), 1.85, 0.42, "External GPL Process", color=ORANGE, fs=7.4)
+    box(ax, (7.3, 0.25), 1.75, 0.42, "sim_capture Tap", color=VIOLET, fs=7.4)
+    ax.text(9.25, 0.46,
+            "Every record records its stage engines in extra_json ('gpusonar.engine', D-220); "
+            "Bellhop & Bellhop3D run as isolated child processes (never linked).",
+            fontsize=7.6, color=MUTED, va="center")
+
+    fig.savefig(path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+
+
+def draw_real_chains(path):
+    """Side-by-side comparison of the three operational processing chains: Batch Imaging, Active Live, and Passive Listen."""
+    fig, ax = canvas(18.8, 10.6)
+    ax.text(0.25, 10.22,
+            "Operational Processing Chains Across Modes & Runtimes",
+            fontsize=11.5, fontweight="bold", color=INK)
+    ax.text(18.55, 10.22,
+            "Blue: Host C++/Python  |  Aqua: Host or CUDA Kernel  |  Violet: Taps / Tonal  |  Yellow: Deliverable Output",
+            fontsize=8.2, color=MUTED, ha="right")
+
+    # --- PATH A: Batch Imaging Pipeline ---
+    lane_card(ax, (0.2, 7.65), 18.4, 2.32,
+              "Path A — Batch Imaging Pipeline (FLS Fan, SAS Stripmap + Micronavigation, 3-D Volume)",
+              "pipeline.run(cfg)  |  tools/sonar_run.py  |  holoscan_ops.FanPipeline")
+    path_a = [
+        ("Sources\n.h5 / WAV / tap /\nPICMUS / NVUS", INK, 2.15),
+        ("prepare\nbaseband & pulse\ncompress (cuFFT)", AQUA, 2.25),
+        ("conditioning\ncalibrate, whiten,\nTVG, median_tvg", BLUE, 2.25),
+        ("SAS motion est.\ndelay_cuda (opt-in)\n+ Ceres Eq. 8 solve", BLUE, 2.45),
+        ("recon::BpKernel\nFLS fan / SAS /\n3-D near-field vol", AQUA, 2.45),
+        ("post & detect\nDRC + cell-avg\nCFAR (cfar_cuda)", AQUA, 2.25),
+        ("Outputs & Taps\nGeoTIFF, PNG,\n.h5 stage taps", YELLOW, 2.20),
+    ]
+    ax_x = 0.42
+    for i, (txt, col, bw) in enumerate(path_a):
+        tc = INK if col == YELLOW else "white"
+        box(ax, (ax_x, 8.02), bw, 1.38, txt, color=col, text_color=tc, fs=7.4)
+        if i > 0:
+            arrow(ax, (ax_x - 0.32, 8.71), (ax_x, 8.71))
+        ax_x += bw + 0.32
+
+    # --- PATH B: Real-Time Vehicle Active Live Chain ---
+    lane_card(ax, (0.2, 3.25), 18.4, 4.15,
+              "Path B — Real-Time Vehicle Active Live Chain (Popoto Flank / Face 1x32..3x32 & Forward-Looking Sonar)",
+              "build/bin/sonar_live  |  build/bin/sonar_live_holoscan  |  tools/sonar_live_hsb.py  |  tools/sonar_live.py")
+
+    path_b_row1 = [
+        ("Live Stream Intake\nflank_udp GSFB or\nHSB LinuxReceiverOp", AQUA, 2.55),
+        ("Merge, Clocks & Nav\nBoardMerger + ClockEst.\n(D-285) + UDP Nav JSON", BLUE, 2.75),
+        ("Raw .h5 Recorder\nschema 1.1.0 (Hfm=4)\nbefore any processing", INK, 2.55),
+        ("Decimate, Sync, Blank\nparallel Hann-sinc\nblocks (D-191, D-195)", BLUE, 2.65),
+        ("Prepare OR Doppler\ncuFFT prepare | batched\nsweep_bank / tone: bank", AQUA, 2.95),
+        ("Per-Row Backproject\nrange x bearing power\n(starboard/port/boresight)", AQUA, 2.95),
+    ]
+    bx = 0.42
+    for i, (txt, col, bw) in enumerate(path_b_row1):
+        box(ax, (bx, 5.55), bw, 1.25, txt, color=col, fs=7.3)
+        if i > 0:
+            arrow(ax, (bx - 0.30, 6.17), (bx, 6.17))
+        bx += bw + 0.30
+
+    # Turnaround arrow from row 1 end to row 2 start inside Path B
+    arrow(ax, (17.95, 5.55), (17.95, 5.15), color=INK, lw=1.3)
+    arrow(ax, (17.95, 5.15), (0.72, 5.15), color=INK, lw=1.3, style="-")
+    arrow(ax, (0.72, 5.15), (0.72, 4.82), color=INK, lw=1.3)
+
+    path_b_row2 = [
+        ("Multiscale Detector\npulse edge (D-280) + opt-in\nhull_span_m (D-288)", AQUA, 2.82),
+        ("Cluster & SBL DOA\nmerge_m / hull span;\nopt-in doa: sbl (<=64 ch)", AQUA, 2.72),
+        ("3-D Depth Stage\n3-row elev (D-268) +\nmultipath_depth + Q72 SSP", AQUA, 3.00),
+        ("Kalman Tracker\nrange_doppler: full (D-283),\nshort_range (D-269), rate", BLUE, 2.92),
+        ("Classifier & Grouping\nmover / static / multipath;\nbounce echo grouping", BLUE, 2.72),
+        ("Live Reports & Taps\nJSONL + split UDP +\nchain_taps evidence", YELLOW, 2.52),
+    ]
+    bx2 = 0.42
+    for i, (txt, col, bw) in enumerate(path_b_row2):
+        tc = INK if col == YELLOW else "white"
+        box(ax, (bx2, 3.55), bw, 1.25, txt, color=col, text_color=tc, fs=7.3)
+        if i > 0:
+            arrow(ax, (bx2 - 0.28, 4.17), (bx2, 4.17))
+        bx2 += bw + 0.28
+
+    # --- PATH C: Real-Time Passive Listen Chain ---
+    lane_card(ax, (0.2, 0.35), 18.4, 2.65,
+              "Path C — Real-Time Passive Listen & Tonal Chain (--listen / --passive, No Transmission)",
+              "build/bin/sonar_live --listen  |  build/bin/sonar_live_holoscan --listen (D-285 parity)")
+    path_c = [
+        ("UDP Stream Intake\nflank_udp (+ per-board\nBoardMerger)", AQUA, 2.20),
+        ("StreamAssembler\nchunking + listen_decimate\n+ blanking (D-285)", BLUE, 2.50),
+        ("Raw Stretch .h5\noptional passive\ncontainer recording", INK, 2.10),
+        ("Channel Spectra\nwindowed FFT\nsnapshot averaging", BLUE, 2.20),
+        ("Passive Bearings\nmulti-freq SBL (CUDA)\nor conventional DOA", AQUA, 2.40),
+        ("Passive Elevation &\nTonalAnalyzer (tonal=1)\n3-row elev + Goertzel/DEMON", VIOLET, 2.80),
+        ("Passive JSONL\nbearings, elevations,\ntonal & harmonic lines", YELLOW, 2.30),
+    ]
+    cx = 0.42
+    for i, (txt, col, bw) in enumerate(path_c):
+        tc = INK if col == YELLOW else "white"
+        box(ax, (cx, 0.72), bw, 1.48, txt, color=col, text_color=tc, fs=7.3)
+        if i > 0:
+            arrow(ax, (cx - 0.28, 1.46), (cx, 1.46))
+        cx += bw + 0.28
+
+    fig.savefig(path, dpi=120, bbox_inches="tight")
+    plt.close(fig)
+
+
+def draw_how_it_works(path):
+    """2x2 visual algorithm & physics explainer: Backprojection, HFM vs LFM Doppler, Multiscale/Hull CFAR, 3-D Depth."""
+    fig, axes = plt.subplots(2, 2, figsize=(16.8, 11.4))
+    fig.patch.set_facecolor(SURFACE)
+    fig.suptitle("How It Works: Core Algorithms & Acoustic Physics in gpusonar",
+                 fontsize=13, fontweight="bold", color=INK, y=0.98)
+    plt.subplots_adjust(left=0.055, right=0.975, top=0.915, bottom=0.055, wspace=0.22, hspace=0.28)
+
+    # =========================================================================
+    # PANEL 1 (Top-Left): Time-Domain Backprojection & Tiled BankBpRowKernel
+    # =========================================================================
+    ax1 = axes[0, 0]
+    ax1.set_xlim(0, 10)
+    ax1.set_ylim(0, 10)
+    ax1.axis("off")
+    ax1.add_patch(FancyBboxPatch((0.05, 0.05), 9.9, 9.9, boxstyle="round,pad=0.02,rounding_size=0.15",
+                                 fc=PANEL_BG, ec=GRID, lw=1.0))
+    ax1.text(0.35, 9.45, "1. Time-Domain Backprojection & Tiled BankBpRowKernel",
+             fontsize=10.2, fontweight="bold", color=NAVY)
+    ax1.text(0.35, 8.95, "Exact FP64 reference delay + FP32 element differential + carrier phasor",
+             fontsize=8.0, color=MUTED)
+
+    # Array elements on left
+    elem_y = np.linspace(2.6, 7.6, 6)
+    ax1.plot([1.15, 1.15], [2.3, 7.9], color=NAVY, lw=2.2)
+    for ey in elem_y:
+        ax1.plot(1.15, ey, "o", color=BLUE, ms=6)
+    ax1.plot(1.15, 5.1, "s", color=ORANGE, ms=8, zorder=5)
+    ax1.text(0.60, 5.1, "Ref\n(FP64)", fontsize=7.5, fontweight="bold", color=ORANGE, ha="center", va="center")
+    ax1.text(1.15, 1.85, "Moving array\nrot_ned(t), v_ref", fontsize=7.4, color=INK, ha="center")
+
+    # Cone culling sector
+    theta = np.linspace(-0.42, 0.42, 60)
+    r_in, r_out = 1.6, 5.4
+    cone_x = np.concatenate([1.15 + r_in * np.cos(theta), 1.15 + r_out * np.cos(theta[::-1])])
+    cone_y = np.concatenate([5.1 + r_in * np.sin(theta), 5.1 + r_out * np.sin(theta[::-1])])
+    ax1.fill(cone_x, cone_y, color=AQUA, alpha=0.14, ec=AQUA, lw=1.0, ls="--")
+    ax1.text(3.6, 7.35, "1. CullKernel (FP32)\nfov cone + range gate", fontsize=7.5, color=TEAL_DARK, fontweight="bold")
+
+    # Focal pixel x
+    px, py = 5.45, 5.55
+    ax1.plot(px, py, "*", color=RED_ACCENT, ms=13, zorder=6)
+    ax1.text(px + 0.22, py + 0.25, "Pixel x", fontsize=8.2, fontweight="bold", color=RED_ACCENT)
+
+    # Reference ray (FP64) & differential rays (FP32)
+    arrow(ax1, (1.15, 5.1), (px, py), color=ORANGE, lw=1.8)
+    for ey in (elem_y[1], elem_y[4]):
+        ax1.plot([1.15, px], [ey, py], color=BLUE, lw=0.85, alpha=0.65, ls=":")
+
+    ax1.text(3.35, 4.55, "2. FP64 3-iter tau(x)\n+ tex2D residual", fontsize=7.5, color=ORANGE, fontweight="bold", ha="center")
+    ax1.text(3.55, 3.25, "3. FP32 dr_e / (c - r_dot_e)\n+ exp(+i 2pi fc tau_e)", fontsize=7.5, color=BLUE, ha="center")
+
+    # Right-side callout cards inside Panel 1
+    box(ax1, (6.55, 5.55), 3.15, 2.85,
+        "recon::BpKernel (A-03)\n\n"
+        "- tau split in FP64:\n  n0 + frac0 + phase0\n"
+        "- dr_e = (|d|^2 - 2 w.d)\n  / ((r_e + r_ref) c_eff)\n"
+        "- sub-nm phase accuracy\n  across FLS, SAS & Flank",
+        color=NAVY, fs=7.2)
+    box(ax1, (6.55, 1.55), 3.15, 3.55,
+        "BankBpRowKernel (D-287)\n\n"
+        "- kTile = 8 Doppler hyp.\n  share 1x FP64 delay &\n  per-element (cos, sin)\n"
+        "- LRU device filter cache\n  (70-110 -> 1.0-1.8 ms)\n"
+        "- SweepBankDeviceMaps\n  resident detector handoff\n"
+        "- L4 35-hyp: 0.213 / 0.250 s",
+        color=AQUA, fs=7.1)
+    ax1.text(0.35, 0.55, "Single C++20 source compiled for OpenMP host and CUDA device (no duplicate device TU, D-245).",
+             fontsize=7.3, color=MUTED)
+
+    # =========================================================================
+    # PANEL 2 (Top-Right): Sweep Waveforms & Doppler (2 s HFM vs LFM & Bank)
+    # =========================================================================
+    ax2 = axes[0, 1]
+    ax2.set_facecolor("white")
+    vr = np.linspace(0.0, 8.0, 321)
+    c_w, bw_hz, dur_s, f_stop = 1500.0, 2000.0, 2.0, 6000.0
+    # Quadratic phase parameter for LFM after linear shift: beta = B * T * |vr| / c (Fresnel integral exact envelope)
+    # Peak of |int_{-1/2}^{1/2} w_tukey(u) exp(i * 2*pi * (B*T*vr/c) * u^2) du|^2
+    u = np.linspace(-0.5, 0.5, 401)
+    alpha = 0.1
+    w_tuk = np.ones_like(u)
+    edge = np.abs(u) > 0.5 * (1.0 - alpha)
+    w_tuk[edge] = 0.5 * (1.0 + np.cos(np.pi * (np.abs(u[edge]) - 0.5 * (1.0 - alpha)) / (0.5 * alpha)))
+    w_tuk /= np.sum(w_tuk)
+    # Search residual frequency offset df around range-Doppler ridge so we get true matched-filter peak vs vr
+    df_grid = np.linspace(-12.0, 12.0, 121)[:, None]
+    lfm_loss_db = np.zeros_like(vr)
+    for k_idx, v in enumerate(vr):
+        quad = 2.0 * np.pi * (bw_hz * dur_s * (2.0 * v / c_w)) * (u[None, :] ** 2) * 0.5
+        lin = 2.0 * np.pi * df_grid * dur_s * u[None, :]
+        resp = np.abs(np.sum(w_tuk[None, :] * np.exp(1j * (quad + lin)), axis=1))
+        lfm_loss_db[k_idx] = 20.0 * np.log10(np.max(resp) + 1e-12)
+
+    # HFM Doppler-invariant peak loss (~ -20 log10(1 - |df|/B), < 0.15 dB at 8 m/s)
+    hfm_loss_db = -0.018 * vr
+    # LFM sweep_bank scalloping between hypotheses spaced by step = c / (2 B T) = 0.1875 m/s (max -0.24 dB)
+    step_vr = c_w / (2.0 * bw_hz * dur_s)
+    frac_step = np.abs(((vr + 0.5 * step_vr) % step_vr) - 0.5 * step_vr) / (0.5 * step_vr)
+    bank_scallop_db = -0.24 * (frac_step ** 2)
+
+    ax2.plot(vr, hfm_loss_db, color=AQUA, lw=2.5, label="2 s HFM (WaveformType::Hfm=4, D-283): Doppler-tolerant")
+    ax2.plot(vr, bank_scallop_db, color=BLUE, lw=1.6, ls="--", label="2 s LFM + sweep_bank (step 0.19 m/s, <=0.24 dB scallop)")
+    ax2.plot(vr, lfm_loss_db, color=RED_ACCENT, lw=2.2, label="2 s LFM plain matched filter (quadratic phase loss)")
+
+    ax2.set_title("2. Sweep Waveforms & Doppler (4-6 kHz, T = 2 s)", fontsize=10.2, fontweight="bold",
+                  color=NAVY, loc="left", pad=10)
+    ax2.set_xlabel("Target radial speed |r_dot| (m/s)", fontsize=8.5)
+    ax2.set_ylabel("Matched-filter peak gain (dB)", fontsize=8.5, color=INK)
+    ax2.set_xlim(0, 8.0)
+    ax2.set_ylim(-16.5, 1.5)
+    ax2.grid(True, color=GRID, lw=0.7, alpha=0.7)
+
+    # Twin axis for HFM range-Doppler coupling shift dR = (f_stop * T / B) * vr = 6 s * vr
+    ax2_r = ax2.twinx()
+    rd_shift_m = (f_stop * dur_s / bw_hz) * vr
+    ax2_r.plot(vr, rd_shift_m, color=ORANGE, lw=1.9, ls="-.")
+    ax2_r.set_ylabel("HFM range shift dR = (f_stop T / B) r_dot (m)", fontsize=8.2, color=ORANGE)
+    ax2_r.tick_params(axis="y", colors=ORANGE, labelsize=8)
+    ax2_r.set_ylim(0, 52)
+
+    ax2.legend(loc="lower left", fontsize=7.3, framealpha=0.94, edgecolor=GRID)
+    ax2.annotate("range_doppler: full (default, D-283)\nremoves 6.0 m per m/s shift\non ownship + tracked movers",
+                 xy=(6.0, -9.2), xytext=(3.55, -10.8), fontsize=7.3, color=INK,
+                 bbox={"boxstyle": "round,pad=0.3", "fc": "#fff8e6", "ec": ORANGE, "lw": 0.9})
+
+    # =========================================================================
+    # PANEL 3 (Bottom-Left): Multiscale, Pulse Leading Edge & Hull topk_gamma
+    # =========================================================================
+    ax3 = axes[1, 0]
+    ax3.set_facecolor("white")
+    r_ax = np.linspace(-35.0, 135.0, 681)
+    rng = np.random.default_rng(42)
+    bg_lin = rng.exponential(scale=1.0, size=r_ax.size) * 0.35 + 0.65
+    # 5 sparse highlights across a 100 m submarine hull at [0, 22, 48, 76, 98] m
+    hi_pos = [0.0, 22.0, 48.0, 76.0, 98.0]
+    hi_amp = [18.0, 11.0, 14.5, 9.5, 15.0]
+    sig_lin = bg_lin.copy()
+    for hp, ha in zip(hi_pos, hi_amp):
+        # Compressed 2 kHz pulse mainlobe + -13 dB skirt
+        dt_m = (r_ax - hp) / 0.375
+        skirt = np.sinc(dt_m) ** 2 + 0.08 * np.exp(-0.5 * ((r_ax - hp) / 1.8) ** 2)
+        sig_lin += ha * skirt
+    sig_db = 10.0 * np.log10(sig_lin)
+
+    # Shaded regions: outer guard [ -30..0 ] & [ 100..130 ], hull span [ 0..100 ]
+    ax3.axvspan(-32, -2, color=GRID, alpha=0.38, label="Outer guard (guard >= w_cells, strictly outside hull)")
+    ax3.axvspan(102, 132, color=GRID, alpha=0.38)
+    ax3.axvspan(0, 100, color=VIOLET, alpha=0.09, label="Hull span hull_span_m = 100 m (M = 51 x 2 m blocks)")
+
+    ax3.plot(r_ax, sig_db, color=BLUE, lw=1.4, label="Fine range profile (0.375 m samples)")
+    ax3.axhline(9.6, color=RED_ACCENT, lw=1.4, ls="--", label="Single-highlight / 2 m cell threshold")
+    ax3.axhline(6.2, color=VIOLET, lw=1.8, ls="-.", label="Top-K (K=5) disjoint 2 m block threshold (+3.4 dB gain)")
+
+    for hp in hi_pos:
+        ax3.axvline(hp, ymin=0.0, ymax=0.82, color=VIOLET, lw=0.8, ls=":")
+
+    # Annotate pulse leading-edge correction at r = 0 m
+    ax3.plot(-2.6, 9.6, "o", color=RED_ACCENT, ms=6, zorder=5)
+    ax3.plot(0.0, 12.8, "s", color=AQUA, ms=7, zorder=6)
+    ax3.annotate("raw first crossing\n(-1.5..-3.3 m early)", xy=(-2.6, 9.6), xytext=(-33.5, 13.5),
+                 arrowprops={"arrowstyle": "->", "color": RED_ACCENT, "lw": 1.0}, fontsize=7.1, color=RED_ACCENT)
+    ax3.annotate("range_edge_correction: pulse\n(default D-280: < 2 mm bias)", xy=(0.0, 12.8), xytext=(12.0, 14.3),
+                 arrowprops={"arrowstyle": "->", "color": AQUA, "lw": 1.1}, fontsize=7.2, fontweight="bold", color=TEAL_DARK)
+
+    ax3.set_title("3. Multiscale, Pulse Leading Edge & Hull Top-K CFAR (D-280, D-288)",
+                  fontsize=10.2, fontweight="bold", color=NAVY, loc="left", pad=10)
+    ax3.set_xlabel("Range relative to nearest hull highlight (m)", fontsize=8.5)
+    ax3.set_ylabel("Power / background (dB)", fontsize=8.5)
+    ax3.set_xlim(-35, 135)
+    ax3.set_ylim(-2.5, 17.2)
+    ax3.grid(True, color=GRID, lw=0.6, alpha=0.6)
+    ax3.legend(loc="lower right", fontsize=7.0, framealpha=0.94, edgecolor=GRID)
+
+    # =========================================================================
+    # PANEL 4 (Bottom-Right): No-Dive 3-D Depth (3-Row Vernier + Q72 SSP)
+    # =========================================================================
+    ax4 = axes[1, 1]
+    ax4.set_facecolor("white")
+    # Real D-276 measured median depth sigma vs range (km) on popoto_face_3x32 (slope_1000m_silt_profile)
+    ranges_km = np.array([1.7, 2.0, 3.0, 5.0, 8.0, 12.0])
+    sig_prior = np.array([48.7, 67.1, 149.8, 417.8, 1127.7, 2479.4])
+    sig_unanch = np.array([31.5, 43.8, 65.8, 79.9, 50.2, 79.7])
+    sig_q72 = np.array([18.7, 25.8, 56.7, 71.2, 32.6, 69.7])
+    err_q72 = np.array([12.1, 17.5, 40.4, 54.3, 3.5, 16.4])
+
+    ax4.semilogy(ranges_km, sig_prior, "o--", color=RED_ACCENT, lw=1.9,
+                 label="Gradient prior (0.05 /s): +-2479 m sigma at 12 km")
+    ax4.semilogy(ranges_km, sig_unanch, "s-.", color=ORANGE, lw=1.8,
+                 label="Unanchored pre-mission SSP: seasonal offset bias")
+    ax4.semilogy(ranges_km, sig_q72, "^-", color=AQUA, lw=2.3,
+                 label="Q72 locally-anchored SSP + ensemble sigma(z) (D-276)")
+    ax4.semilogy(ranges_km, err_q72, "d:", color=BLUE, lw=1.8,
+                 label="Q72 median |dz| error (3.5 m at 8 km, 16.4 m at 12 km)")
+    ax4.axhline(0.8, color=VIOLET, lw=1.5, ls="-",
+                label="multipath_depth replica correlation (D-280: 0.2-1.2 m deep)")
+
+    ax4.set_title("4. No-Dive 3-D Depth: 3-Row Vernier + multipath_depth + Q72 SSP",
+                  fontsize=10.2, fontweight="bold", color=NAVY, loc="left", pad=10)
+    ax4.set_xlabel("Target horizontal range (km)", fontsize=8.5)
+    ax4.set_ylabel("Depth 1-sigma or median |dz| (m, log scale)", fontsize=8.5)
+    ax4.set_xlim(1.2, 12.5)
+    ax4.set_ylim(0.4, 4200)
+    ax4.grid(True, which="both", color=GRID, lw=0.6, alpha=0.6)
+    ax4.legend(loc="lower right", fontsize=7.0, framealpha=0.94, edgecolor=GRID)
+
+    # Inset callout showing unequal 3-row Vernier spacing [-0.75, -0.20, +0.75] m
+    ax4.text(1.55, 1950,
+             "Unequal 3-row face (popoto_face_3x32):\n"
+             "  up = [-0.75, -0.20, +0.75] m (0.55 + 0.95 m)\n"
+             "  160 m lead window + H/sqrt(12) fallback (D-268)\n"
+             "  Q72 lock: c(z_own)=c_meas, L_z=75 m, rho'(0)=0",
+             fontsize=7.1, color=INK, va="top",
+             bbox={"boxstyle": "round,pad=0.32", "fc": PANEL_BG, "ec": NAVY, "lw": 0.9})
+
+    fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
 
 
@@ -321,6 +905,9 @@ def main(argv=None):
     draw_simcal(out / "sim_calibration.png")
     draw_live_chain(out / "live_chain.png")
     draw_build_deployment(out / "deployment_build.png")
+    draw_simulation_chain(out / "simulation_chain.png")
+    draw_real_chains(out / "real_chains.png")
+    draw_how_it_works(out / "how_it_works.png")
     print("wrote", sorted(p.name for p in out.iterdir()))
 
 
