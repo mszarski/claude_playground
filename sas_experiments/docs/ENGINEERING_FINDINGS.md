@@ -86,3 +86,68 @@ Using complex-valued (`complex64`) SAS data from `sassed.h5`:
 1. **Avoiding the `12.5×` CPU `bfloat16` Trap:** Clipstral's weights ship in `bfloat16`. On x86_64/ARM CPUs lacking dedicated `AVX512_BF16` or `AMX_BF16` instructions, PyTorch emulates `bfloat16` in software (`12.2 s/img`), whereas casting to `torch.float32` unlocks native AVX2/FMA/NEON SIMD (`0.97 s/img` at `168px`, **`12.5×` faster**). [`auto_select_device_and_dtype`](../shadow_pipeline/engine.py) automatically selects `bfloat16`/`float16` on `cuda`, `float16` on Apple `mps`, and `float32` on non-`AVX512_BF16` CPUs.
 2. **Dynamic Resolution Sweet Spot:** Evaluating `ApertureLab SAS` at `168px` vs. `448px` (`keep_ratio`) yielded identical `79.63%` zero-shot accuracy (`0.7182` vs. `0.6955` ROC-AUC) while reducing CPU latency by **`6.4×`**.
 3. **Symlink-Free Offline Model Packaging:** Because `mistralai/Mistral-Multimodal-Embed-1B` uses `trust_remote_code=True` (`auto_map` referencing 4 custom `.py` files), [`fetch_model_weights.py`](../scripts/fetch_model_weights.py) uses `snapshot_download(..., local_dir=...)` to materialize real standalone files (zero external cache symlinks) and verifies `local_files_only=True` under `HF_HUB_OFFLINE=1` + `TRANSFORMERS_OFFLINE=1`.
+
+---
+
+## CV / ML Findings Across Models & Detection Paradigms
+
+### 7. Head-to-Head Model Families: Contrastive VLM (`Clipstral`) vs. Self-Supervised ViT (`DINOv2`) vs. Supervised CNN (`YOLOv7-tiny`)
+
+We compared three fundamentally different CV/ML paradigms across identical train/val/test splits:
+* **`mistralai/Mistral-Multimodal-Embed-1B` (Clipstral, `1.24B`):** Contrastively trained vision–language–video encoder (`898M` 2D-RoPE dynamic-resolution ViT with `amax` spatial pre-norm pooling + `131M` 3D-RoPE temporal Transformer + `210M` bidirectional text tower, `1024-D` embedding).
+* **`facebook/dinov2-base` (`86M`):** Self-supervised ViT-B/14 trained via DINO + iBOT patch-level masked distillation (`224×224` interpolated positional embeddings, `CLS` or `patch_mean` pooling, `768-D` embedding; no text tower).
+* **`YOLOv7-tiny` (`6.0M`):** Anchor-based multi-scale CNN object detector trained end-to-end on sonar bounding boxes (`352×352`).
+
+![Cross-Dataset Head-to-Head Overview](../results/figures/head_to_head_overview.png)
+
+| Benchmark & Task | `Clipstral` Zero-Shot | `Clipstral` Supervised (`LP` / `k-NN`) | `DINOv2-Base` Supervised (`LP` / `k-NN`) | `YOLOv7-tiny` / Two-Stage Detection | Primary CV/ML Takeaway |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **`SASSED` Seabed Texture**<br>*(7 classes, `256×256`)* | `35.9%` acc<br>`0.749` AUC | `92.3%` LP acc<br>**`0.897` AUC / `0.757` AP** *(3-ch)* | **`94.9%` LP acc**<br>**`97.4%` `k-NN` acc** | *N/A* | Self-supervised iBOT patch distillation (`DINOv2`) beats contrastive VLM on stationary granular textures at `2.05×` speed & `14.4×` fewer params. |
+| **`SCTD` Full Sonar Scene**<br>*(`aircraft`, `human`, `ship`)* | `81.1%` acc<br>**`0.972` AUC / `0.908` AP** | `88.7%` LP acc<br>`0.807` F1 / `0.980` AUC | **`92.5%` LP acc**<br>**`0.886` F1 / `0.987` AUC** | `0.247` test `mAP@0.5` (`0.264` top-4)<br>**`+DINOv2 LP`: `0.320` (`+21.5%`)** | `DINOv2` excels at global scene context & noisy detector proposal re-scoring; `Clipstral` reaches `97.2%` AUC with **zero** sonar labels. |
+| **`SCTD` Cropped Target ROI**<br>*(Context chip `+60%` pad)* | `80.0%` acc<br>`0.751` F1 / `0.954` AUC | **`92.7%` LP acc**<br>**`0.855` F1 / `0.971` AUC** | `89.1%` LP acc<br>`0.778` F1 / `0.970` AUC | *Used as Stage-2 crop* | Once localized around the object + shadow, `Clipstral` beats `DINOv2` by **`+3.6` pts acc** and **`+7.8` pts Macro-F1**. |
+| **`ApertureLab` Binary ATR**<br>*(Target vs. hard boulders)* | **`79.6%` acc**<br>`0.718` AUC / `0.534` AP | **`0.927` LP AUC / `0.784` AP**<br>`0.915` `k-NN` AUC | `0.884` LP AUC / `0.615` AP<br>`61.1%` LP acc | `YOLOv7` tile `mAP@0.5` = `0.0201`<br>(`target AP@0.5 = 0.0054`) | `Clipstral` beats `DINOv2` by **`+4.3` pts AUC** & **`+16.9` pts AP** on man-made vs. boulder discrimination; highlight-only CNNs fail. |
+| **`ApertureLab` 4-Class Subtypes**<br>*(`cylinder`, `cone`, `2× wedge`)* | **`44.3%` acc**<br>`0.794` AUC / `0.580` AP | **`80.0%` LP acc**<br>**`0.979` AUC / `0.979` AP** | `70.0%` LP acc<br>`0.890` AUC / `0.739` AP | *N/A* | Largest supervised gap: `Clipstral` beats `DINOv2` by **`+10.0` pts acc**, **`+9.0` pts AUC**, and **`+24.0` pts Macro-AP** on 3D shadow geometry. |
+
+#### Architectural Mechanisms Explaining the Split
+
+1. **Shape/Silhouette Bias (`Clipstral`) vs. Local Texture Bias (`DINOv2`):**
+   * Contrastive language alignment forces `Clipstral` to preserve **global boundary & silhouette geometry** (straight parallel cylinder shadow vs. trapezoidal frustum shadow vs. triangular stealth-wedge shadow), explaining its **`+24.0` pt Macro-AP** lead on 4-class SAS target subtypes (`0.979` vs. `0.739`).
+   * Conversely, `DINOv2`'s masked patch-token prediction (`iBOT`) optimizes fine-grained **high-frequency spatial texture statistics**, explaining why `DINOv2` wins on homogeneous seabed sediment patches (`SASSED`: `94.9%` LP / `97.4%` `k-NN`).
+2. **Spatial Pooling Architecture (`amax` vs. `CLS` vs. `patch_mean`):**
+   * `Clipstral`'s vision tower applies `contrastive_pre_norm(x).amax(dim=1)` (channel-wise spatial max-pooling across patch tokens) before `visual_projection`. Spatial max-pooling naturally locks onto localized high-contrast target-and-shadow features inside an ROI chip (`92.7%` on `SCTD` chips, `0.979` AUC on `ApertureLab` subtypes), whereas on `8000×3200` full swaths with `2,400` bright boulders, `amax` saturates on random high-echo boulders (`0.333` ZS AUC).
+   * On `DINOv2`, switching from the `[CLS]` token to **`patch_mean` pooling** on `SASSED` stationary textures improves cosine `k-NN` accuracy (`92.31%` → **`94.87%`**) and linear-probe Macro-AP (`0.5933` → **`0.6449`**) because every spatial patch in a homogeneous sediment tile carries the same label.
+3. **2D-RoPE Dynamic Aspect Ratio (`Clipstral`) vs. Fixed Square Grid (`DINOv2`):**
+   * SAS target-plus-shadow strips have extreme `2.5:1` to `6:1` aspect ratios. `Clipstral`'s 2D rotary position embeddings (`keep_ratio`) encode rectangular token grids natively without geometric warp, whereas standard `224×224` ViT pipelines distort shadow aspect ratios.
+
+---
+
+### 8. Sample-Efficiency Regimes, Embedding Geometry & Two-Stage Detector Failure Modes
+
+![Few-Shot Learning Curves across SASSED, SCTD, and ApertureLab SAS](../results/figures/few_shot_and_ablations.png)
+
+![YOLOv7 Training Curves and Two-Stage Embedder Fusion](../results/figures/yolov7_and_twostage_fusion.png)
+
+1. **Few-Shot Scaling Crossover (`0` → `1` → `16` Shots per Class):**
+   * **`0`-Shot:** Only `Clipstral` operates here (`0.972` ROC-AUC on `SCTD`, `0.718` ROC-AUC on `ApertureLab` binary ATR, `0.794` ROC-AUC on 4-class SAS subtypes).
+   * **`1..8`-Shot (Label-Scarce ATR):** On `ApertureLab` Target-vs-Clutter (`25` stratified Monte Carlo trials per shot count), `Clipstral` consistently outperforms `DINOv2` across `1`-shot (`56.9%` vs. `41.3%` acc), `2`-shot (`0.624` vs. `0.566` AUC, `+5.8` pts), `4`-shot (`0.679` vs. `0.626` AUC, `+5.3` pts), and `8`-shot (`0.707` vs. `0.662` AUC, `+4.5` pts), with `~2×` lower variance across random support sets (`std = 0.060` vs. `0.131` at `4`-shot). By `16`-shot (`32` labeled chips), both models converge to `~0.723–0.724` AUC on small subsamples.
+   * **Pure Texture (`SASSED`):** `DINOv2` leads at every shot count (`4`-shot: `90.5%` vs. `86.2%` acc), reaching `>90%` 7-class seabed accuracy with just **4 labeled patches per habitat**.
+2. **Non-Linear Cluster Geometry (`k-NN` vs. Linear Probe):**
+   * On `ApertureLab` `keep_ratio` shadow strips, `Clipstral` cosine `k-NN (k=5)` jumps to **`0.9148` ROC-AUC / `0.6997` AP** compared to `0.7977` ROC-AUC for a single linear hyperplane (`LogisticRegression`)—indicating that distinct target geometries (`cylinder`, `cone`, `wedge`) form **multi-modal sub-clusters** in embedding space that non-parametric `k-NN` (or subtype-specific linear heads) separates cleaner than a single binary hyperplane.
+3. **Why One-Stage `YOLOv7-tiny` Collapses in Two Distinct Ways—and When Stage-2 Re-Scoring Helps vs. Hurts:**
+   * **Failure Mode A — Long-Tail Class Starvation (`SCTD`):** With `250` training images heavily skewed toward `ship`, `YOLOv7-tiny` learns a decent class-agnostic foreground localizer (`ship AP@0.5 = 0.576`), but its classification head starves on rare classes (`aircraft AP@0.5 = 0.128`, `human AP@0.5 = 0.0372`; `0.000` on top-4 proposals).
+     * *When Stage-2 helps:* Re-scoring `YOLOv7` proposals with **`DINOv2` Linear Probe** boosts `mAP@0.5` from **`0.2635` → `0.3201` (`+21.5%`)**, rescuing `human AP@0.5` (`0.000` → **`0.1774`**) and lifting `ship` (`0.5589` → **`0.6033`**).
+     * *Important negative finding (`YOLOv7 + Zero-Shot Clipstral` on tight boxes):* Re-scoring `YOLOv7`'s tight bounding-box crops with **uncalibrated zero-shot `Clipstral`** *reduced* `SCTD` `mAP@0.5` (`0.2635` → `0.2075`, dropping `aircraft` from `0.2316` → `0.0457`), because `YOLOv7` proposals crop tightly around bright highlights (`+40%` pad) and often sever extended aircraft wing shadows—confirming our context-ablation finding (`tight_chip` zero-shot drops `-23.6` pts accuracy vs. wide context crops!).
+   * **Failure Mode B — Zero Proposal Recall on Tiny Highlight-Only Boxes in Clutter (`ApertureLab SAS`):** When `YOLOv7-tiny` is trained on `130` `640×640` boulder-field tiles using `~35×35 px` highlight-only boxes, Stage-1 `IoU ≥ 0.5` recall on `target` is `0.000` (`AP@0.5 = 0.0054`). No Stage-2 classifier (`Clipstral` or `DINOv2`) can recover missed targets when Stage-1 proposal recall is zero—which directly motivated replacing `YOLOv7-tiny` with our **physics-based multiscale highlight–shadow CFAR proposal generator** ([`propose_highlight_shadow_rois`](../shadow_pipeline/preprocess.py)).
+
+---
+
+### 9. Practitioner CV/ML Architecture Decision Matrix
+
+| Deployment Scenario | Recommended Pipeline | Expected Performance & Compute Profile |
+| :--- | :--- | :--- |
+| **Zero-Labels / Ad-Hoc Analyst Search on Full SAS Swaths** | **Stage-1 Multiscale CFAR Highlight–Shadow Detector + Stage-2 `Clipstral` (`keep_ratio` + Shadow Prompts)** ([`run_shadow_pipeline.py`](../scripts/run_shadow_pipeline.py)) | `79.6%` binary ATR acc (`0.718` ZS AUC), `81.1%` wreck acc (`0.972` ZS AUC); `~9s` per `25.6 MP` swath on CPU (`<0.5s` on GPU/MPS); works 100% offline. |
+| **Few-Shot / Fine-Grained Mine & UXO Classification (`5–50` labels)** | **Stage-1 CFAR Shadow-Strip Cropper + Frozen `Clipstral` + Cosine `k-NN` / Linear Probe** | **`0.915–0.927` ROC-AUC** binary ATR; **`80.0%` acc / `0.979` ROC-AUC / `0.979` AP** across 4 geometric UXO/mine subtypes. |
+| **Complex-Valued SLC SAS Classification (`.h5` / k-Space Phase Available)** | **Calibrated `log_dB` (`[-22, +12]` dB) + 8-Look Doppler Sub-Aperture `Clipstral` `3D-RoPE` Fusion** | Lifts `k-NN` `76.9%` → **`100%`** and beats single-look / frame-mean by **`+7.3` pts Macro-AP**. |
+| **Supervised Seabed Habitat Mapping (`>50` labeled tiles, Edge/AUV CPU)** | **Calibrated `log_dB` + Frozen `DINOv2-Base` (`patch_mean` pool) + Linear / `k-NN` Head** | **`94.9%–97.4%` accuracy** at **`2.05×` faster CPU throughput** (`473 ms/tile`) and **`14.4×` smaller memory footprint** (`86M` params). |
+| **Supervised Large-Target Sonar Detection (`ship`/`aircraft`/`human` boxes)** | **Two-Stage `YOLOv7-tiny` (Class-Agnostic Proposals) + `DINOv2-Base` Linear Probe Re-Scoring** | **`0.320` test `mAP@0.5` (`+21.5%` over `YOLOv7-tiny` alone)**, rescuing rare classes (`human` `0.000 → 0.177`) with `<500 ms` overhead per scene. |
+
