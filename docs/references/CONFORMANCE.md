@@ -1,5 +1,20 @@
 # Conformance of code, examples and expectations to the read references
 
+**State 2026-12-01, after `D-274` to `D-289` (`b965256`; full GPU suite as three CUDA shards `3771 passed, 47 skipped,
+4 xfailed, none failed`; GoogleTest `232` C++ cases in `ctest -E pytest`, `231` passed + `1` CPU-only skip; jobs
+`6b0ea1de54072e8b7174743a` `l4x1`, `6b0e90796c5d61fff192f358` and `6b0e907a6c5d61fff192f35a` `a10g-large`):** **A11 was
+applied in `D-275` (`10d0c5b`)**, completing the entire `A1–A12` apply list (`tools/sst_validation.py` and
+`configs/scenarios/sst_pursuit.yaml` updated and `docs/figures/sst_validation.{md,json}`, `sst_pursuit.png` and
+`sst_asiaex.png` regenerated under `D-272` `exp_plus_iwt`). Decisions `D-276` to `D-289` are chain, schema, detector,
+device-batching, Holoscan/HSB, and documentation changes, all `ours` (`D-276`/`D-281` Q72 locally-anchored pre-mission SSP;
+`D-277`/`D-279` gallery `FLANK_MULTIPATH` and `RANGE_DOPPLER = "full"` regeneration on L4; `D-280` `LiveChain` default
+`cfar.range_edge_correction: pulse`, `multipath_depth` exact replica autocorrelation, per-row slowness steering, and F4
+secondary-arrival guard; `D-283` `PingRecord` schema `1.1.0` closed-form `WaveformType::Hfm = 4` and `LiveChain` default
+`range_doppler: full` with `off` opt-out; `D-284`–`D-287` diagrams, HSB clocks/`--listen` parity, `< 3`-cell window refusal,
+`fls_300k`/`fls_750k` deploy configs, and tiled `BankBpRowKernel` + filter-bank LRU; `D-288` opt-in `topk_gamma_tail`
+resolved-hull detector): no literature matrix row's verdict changes. Consolidated synthesis:
+`docs/ASSUMPTIONS_AND_REFERENCES.md`.
+
 **State 2026-11-26, after the merge `b88c458` (full GPU suite 2763 passed, 102 skipped, 4 xfailed; job
 6b07ea74d91f621b930a343d):** the apply list is applied, A1-A10 and the first item of A13, except A11 (the matrix
 wording of `docs/figures/sst_validation.md`, not done). Each item below carries its commit and decision; the
