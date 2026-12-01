@@ -234,6 +234,7 @@ def test_source_energy_states_the_energy_and_the_level_follows():
     """Opt-in `source_energy_db` (dB re 1 uPa^2 s at 1 m): the sonar derives SL from it, the echo carries that energy,
     and a Hann tone and a Tukey sweep given the same energy echo the same energy. Given with a different SL: refused."""
     for wave in ({"type": "lfm", "f_start": 6e3, "f_stop": 10e3, "duration": 0.05, "window_alpha": 0.05},
+                 {"type": "hfm", "f_start": 6e3, "f_stop": 10e3, "duration": 0.05, "window_alpha": 0.05},
                  {"type": "cw", "f_start": F_CW, "f_stop": F_CW, "duration": 0.05, "window_alpha": 1.0},
                  train(cw={"energy_share": 0.5}, sweep={"energy_share": 0.5})):
         measured, sonar, _ = _echo_energy_at_1m_db({**wave, "source_level_db_rms": None, "source_energy_db": 185.0})
@@ -242,7 +243,7 @@ def test_source_energy_states_the_energy_and_the_level_follows():
         assert sonar.source_energy_db == pytest.approx(185.0, abs=1e-9)
     with pytest.raises(ValueError, match="both given and differ"):
         sonar_with("flank_32", {"source_level_db_rms": 200.0, "source_energy_db": 185.0}, 290.0, 310.0)
-    with pytest.raises(ValueError, match="only for CW, LFM and sampled"):
+    with pytest.raises(ValueError, match="only for CW, LFM, HFM and sampled"):
         sonar_with("flank_32", {"type": "gaussian", "source_level_db_rms": None, "source_energy_db": 185.0}, 290.0, 310.0)
     # Without the key nothing changes: the configured SL stands.
     assert sonar_with("flank_32", {}, 290.0, 310.0).source_level_db_rms == 200.0

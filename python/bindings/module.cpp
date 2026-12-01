@@ -98,7 +98,8 @@ PYBIND11_MODULE(_gpusonar, m) {
       .value("Cw", WaveformType::Cw)
       .value("Lfm", WaveformType::Lfm)
       .value("Gaussian", WaveformType::Gaussian)
-      .value("Arbitrary", WaveformType::Arbitrary);
+      .value("Arbitrary", WaveformType::Arbitrary)
+      .value("Hfm", WaveformType::Hfm);
   py::enum_<TransmitKind>(m, "TransmitKind")
       .value("Point", TransmitKind::Point)
       .value("PlaneWave", TransmitKind::PlaneWave);

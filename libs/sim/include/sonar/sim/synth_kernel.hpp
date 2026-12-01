@@ -115,17 +115,24 @@ struct SynthKernel {
     const double d_1 = (t1 - t0) * (t1 - tm);
 
     // The frequency-dependent part of the amplitude (both beam patterns and absorption)
-    // is smooth in frequency, and the pulse's frequency is constant (CW, Gaussian) or
-    // linear in emission time (LFM). It is evaluated at kKnots + 1 emission times and
-    // interpolated between them, instead of at every sample: two pattern evaluations and
-    // a power per sample were most of the cost of a long pulse.
+    // is smooth in frequency, and the pulse's frequency is constant (CW, Gaussian),
+    // linear in emission time (LFM) or hyperbolic in emission time (HFM). It is evaluated
+    // at kKnots + 1 emission times and interpolated between them, instead of at every sample:
+    // two pattern evaluations and a power per sample were most of the cost of a long pulse.
     constexpr int kKnots = 16;
     double knot[kKnots + 1];
-    const bool swept = w.type == 1 && w.f_stop != w.f_start;
+    const bool swept = (w.type == 1 || w.type == 4) && w.f_stop != w.f_start;
     const int n_knots = swept ? kKnots : 1;
     for (int i = 0; i <= n_knots; ++i) {
-      const double freq = swept ? w.f_start + (w.f_stop - w.f_start) * i / n_knots
-                                : (w.type == 0 ? w.f_start : 0.5 * (w.f_start + w.f_stop));
+      double freq = 0.0;
+      if (w.type == 1 && swept) {
+        freq = w.f_start + (w.f_stop - w.f_start) * i / n_knots;
+      } else if (w.type == 4 && swept) {
+        const double s = static_cast<double>(i) / n_knots;
+        freq = 1.0 / ((1.0 - s) / w.f_start + s / w.f_stop);
+      } else {
+        freq = (w.type == 0 || w.type == 1 || w.type == 4) ? w.f_start : 0.5 * (w.f_start + w.f_stop);
+      }
       const double ratio = f_ref > 0.0 ? freq / f_ref : 1.0;
       knot[i] = gain *
                 directivity(params.tx.axes, params.tx.beamwidth_az, params.tx.beamwidth_el, out_dir, ratio) *
@@ -147,17 +154,18 @@ struct SynthKernel {
       return cyc - std::floor(cyc);
     };
 
-    // The phasor is advanced by a recurrence and re-seeded exactly every kBlock samples:
-    // z[n+1] = z[n] r[n], r[n+1] = r[n] q. That is exact for a phase quadratic in n; the
-    // cubic term left over (range curvature times sweep rate) is below 1e-9 cycles a block.
-    constexpr std::int64_t kBlock = 16;
+    // The phasor is advanced by a recurrence and re-seeded exactly every block samples:
+    // z[n+1] = z[n] r[n], r[n+1] = r[n] q. That is exact for a phase quadratic in n; for HFM
+    // (logarithmic phase) re-seeding every 4 samples holds the single extrapolated step below
+    // float32 rounding.
+    const std::int64_t block = w.type == 4 ? 4 : 16;
     const auto first = static_cast<std::int64_t>(n_first), last = static_cast<std::int64_t>(n_last);
-    for (std::int64_t n0 = first; n0 <= last; n0 += kBlock) {
+    for (std::int64_t n0 = first; n0 <= last; n0 += block) {
       const double c0 = cycles(n0), c1 = cycles(n0 + 1), c2 = cycles(n0 + 2);
       double z_re = std::cos(pi2 * c0), z_im = std::sin(pi2 * c0);
       double r_re = std::cos(pi2 * (c1 - c0)), r_im = std::sin(pi2 * (c1 - c0));
       const double q_re = std::cos(pi2 * (c2 - 2.0 * c1 + c0)), q_im = std::sin(pi2 * (c2 - 2.0 * c1 + c0));
-      const std::int64_t n_end = n0 + kBlock - 1 < last ? n0 + kBlock - 1 : last;
+      const std::int64_t n_end = n0 + block - 1 < last ? n0 + block - 1 : last;
       for (std::int64_t n = n0; n <= n_end; ++n) {
         const double t = start + static_cast<double>(n) * inv_fs;
         const double u = (t - t0) * (ua * (t - t1) + ub * (t - tm));

@@ -240,13 +240,10 @@ def _run(records, chain, engine):
 
 
 def _range_of(det, first_arrival=False) -> float:
-    """The range a detection is checked at. With boundaries (`first_arrival`) the detector reports ONE detection for the
-    direct echo and the bounces behind it: `range_m` is their energy-weighted mean, which lies behind the target by a
-    share of the group's length (tens of metres once the simulator keeps bounces by energy, D-105), and `first_range_m`
-    is the group's first arrival, the direct echo. That one is the target's range (as tools/popoto_12km_study.py and
-    tools/fjord_rehearsal.py score it)."""
-    if first_arrival and det.get("first_range_m") is not None:
-        return float(det["first_range_m"])
+    """The range a detection is checked at: `range_m` is the leading-edge first arrival (`cfar.range_estimate: first`,
+    D-158) with pulse-edge (`D-280`) and ownship range-Doppler (`sonar-o6tv`) corrections applied (`first_range_m` is
+    the raw map cell centre without range-Doppler)."""
+    (void_first := first_arrival)  # noqa: F841  kept in signature for callers
     return float(det["range_m"])
 
 
@@ -266,13 +263,9 @@ def _nearest(report, target, first_arrival=False):
 
 
 def _check_target(report, target, rows, allowance_deg, look_sign=1.0, range_tolerance=3.0, first_arrival=False, bias_per_m_s=0.0, own_velocity=None):
-    """Errors of the detection nearest one target, and whether they pass. `first_arrival`: the range checked is the
-    detection's first arrival (`_range_of`); the error of its energy-weighted range and its extent are kept beside it.
-    `bias_per_m_s` (s; D-256): a hyperbolic sweep with the plain filter reads an echo of range rate r (opening positive)
-    displaced by r x f_stop T / B (gpusonar.doppler.hfm_range_factor; 6 m per m/s at 2 s, 4-6 kHz), which the chain cannot
-    correct (it gives no range rate, and range_doppler is refused for a sampled pulse): the range is checked against the
-    truth displaced by that predicted bias, from the still target's range rate seen from the platform moving at
-    `own_velocity`; the bias and the raw error are both kept. 0 (a linear sweep): as before."""
+    """Errors of the detection nearest one target, and whether they pass. `first_arrival`: kept for bounded trials where
+    `mean_range_error_m` and `extent_m` are recorded beside `range_error_m`. `bias_per_m_s`: 0 by default now that the
+    chain's default `range_doppler: full` removes the HFM and LFM ownship coupling directly (`sonar-o6tv`)."""
     det, own, rng = _nearest(report, target, first_arrival)
     if det is None:
         return {"found": False, "ok": False}
@@ -306,13 +299,14 @@ def _check_target(report, target, rows, allowance_deg, look_sign=1.0, range_tole
 
 
 def _hfm_bias_per_m_s(spec: dict) -> float:
-    """f_stop T / B (s) for a build whose pulse is a hyperbolic sweep (D-256), else 0: what `_check_target` displaces the truth by."""
-    wf = spec["projector"]["waveform"]
-    if wf.get("type") != "hfm":
-        return 0.0
-    from gpusonar import doppler as dop
-    f_lo, f_hi = (float(x) for x in spec["projector"]["band_hz"])
-    return float(dop.hfm_range_factor(f_lo, f_hi, float(wf["duration_s"])))
+    """0.0: the deployed chain corrects HFM and LFM range-Doppler by default (`sonar-o6tv`; explicit `range_doppler: off` keeps the raw lag)."""
+    if (spec.get("operation") or {}).get("range_doppler") == "off":
+        wf = spec["projector"]["waveform"]
+        if wf.get("type") == "hfm":
+            from gpusonar import doppler as dop
+            f_lo, f_hi = (float(x) for x in spec["projector"]["band_hz"])
+            return float(dop.hfm_range_factor(f_lo, f_hi, float(wf["duration_s"])))
+    return 0.0
 
 
 DEPTH_SIGMAS = 2.0      # a depth is honest when the truth lies within this many of its own stated sigma

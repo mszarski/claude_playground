@@ -48,19 +48,22 @@ struct BlankingOptions {
   double until(const PingRecord& record) const { return record.transmit.waveform.duration + recovery_s; }
 };
 
-/// The LFM range-Doppler coupling correction (sonar-fyj; gpusonar.live `range_doppler`), opt-in. Off: not corrected (the
-/// default). Ownship: each detection's range gets lfm_range_doppler_factor x the ownship's closing speed along its line
-/// of sight (the mean of the transmit and receive poses' velocities, from navigation); it is placed, reported and timed
-/// there. Full: that, and each track's reported position moved by the factor x its own closing speed
-/// (shift_for_target_doppler, detections.hpp).
+/// The sweep range-Doppler coupling correction (sonar-fyj, sonar-o6tv; gpusonar.live `range_doppler`). Full (default on
+/// LFM and HFM sweeps when neither Doppler bank nor tone path is active): each detection's range gets
+/// sweep_range_doppler_factor x the ownship's closing speed along its line of sight, and each track's reported position
+/// is moved by the factor x its own closing speed (shift_for_target_doppler, detections.hpp). Ownship: the detection
+/// part alone. Off: not corrected (explicit opt-out, and automatic default on CW, Gaussian, Arbitrary, sweep_bank, tone).
 enum class RangeDoppler { Off, Ownship, Full };
 RangeDoppler parse_range_doppler(const std::string& name);   ///< off | ownship | full
 const char* range_doppler_name(RangeDoppler r);
 
-/// s: f0 T / (f_stop - f_start) for a linear FM pulse, 0 for any other (CW, Gaussian, arbitrary) or no sweep. An echo
+/// s: f0 T / (f_stop - f_start) for a linear FM pulse, 0 for any other (CW, Gaussian, HFM, arbitrary) or no sweep. An echo
 /// closing at v (m/s) reads f0 v T / B nearer with an up-chirp, farther with a down-chirp: range + factor x v undoes it.
 /// Ours, from the LFM matched filter (gpusonar.detect.lfm_range_doppler_factor, its derivation and test).
 double lfm_range_doppler_factor(const Waveform& waveform);
+
+/// s: f0 T / (f_stop - f_start) for LFM, f_stop T / (f_stop - f_start) for HFM, 0 for CW, Gaussian, Arbitrary or no sweep.
+double sweep_range_doppler_factor(const Waveform& waveform);
 
 /// The program around the chain (apps/sonar_live, the Holoscan source): the board stream and the report datagrams.
 struct StreamOptions {
@@ -131,9 +134,12 @@ struct ChainOptions {
   /// (`transmit.waveform.type != Cw`), else `off` (`chain_range_edge`). Given: `pulse` is refused without `first` or
   /// with `sweep_bank`; `off` is always accepted.
   std::optional<RangeEdge> range_edge;
-  RangeDoppler range_doppler = RangeDoppler::Off;   ///< the LFM coupling correction (sonar-fyj), off by default
-  /// The sweep's Doppler bank (doppler.hpp; D4), off by default. With it on, range_doppler corrects nothing more (the
-  /// bank's replica matched each detection's range rate already).
+  /// range_doppler, when given (`off` | `ownship` | `full`). Unset: `full` on LFM/HFM sweeps when neither
+  /// `doppler.mode == SweepBank` nor `doppler.tone.enabled` is active, else `off` (`chain_range_doppler`).
+  /// Explicit `off` disables the correction; explicit `ownship`/`full` on `Arbitrary` or `doppler.tone` is refused.
+  std::optional<RangeDoppler> range_doppler;
+  /// The sweep's Doppler bank (doppler.hpp; D4), off by default. With it on, range_doppler corrects nothing more unless
+  /// explicitly requested (the bank's replica matched each detection's range rate already).
   DopplerOptions doppler;
   double min_snr_db = 9.0;
   /// "map": bearings are the centroids of the detection clusters on the beamformed map.
@@ -185,6 +191,9 @@ RangeEstimate chain_range_estimate(const ChainOptions& c);
 /// The range edge correction a chain with these options uses: `range_edge` when given, else `pulse` when
 /// `chain_range_estimate == First` and `doppler.mode == Off`, and `off` otherwise. live.py chain_range_edge is the same.
 RangeEdge chain_range_edge(const ChainOptions& c);
+/// The sweep range-Doppler correction a chain with these options uses: `range_doppler` when given, else `full` when
+/// neither `doppler.mode == SweepBank` nor `doppler.tone.enabled` is active, and `off` otherwise. live.py chain_range_doppler is the same.
+RangeDoppler chain_range_doppler(const ChainOptions& c);
 
 struct ReportDetection {
   double range_m, bearing_deg, snr_db;

@@ -103,7 +103,7 @@ void validate_into(const PingRecord& r, ValidationReport& report, const std::str
 
   // --- transmit and band against sample rate
   const Waveform& w = r.transmit.waveform;
-  if (static_cast<int>(w.type) < 0 || static_cast<int>(w.type) > 3) {
+  if (static_cast<int>(w.type) < 0 || static_cast<int>(w.type) > 4) {
     c.error("transmit.waveform.type", "unknown waveform type");
   }
   if (!(w.duration > 0.0) || !std::isfinite(w.duration)) {

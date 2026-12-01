@@ -348,7 +348,7 @@ def test_the_deep12_sub_run_in_its_quick_host_form(tmp_path):
     want = {"ss3_lfm1": (3, "Lfm", 1.0, 197.0, True), "ss5_hfm1": (5, "Arbitrary", 1.0, 197.0, True),
             "ss5_lfm4p200": (5, "Lfm", 4.0, 200.0, True), "ss5_lfm4p200_cfar": (5, "Lfm", 4.0, 200.0, False),
             "ss3_hfm2": (3, "Arbitrary", 2.0, 197.0, True),          # a 2 s sampled pulse (DM.5's candidate baseline)
-            "ss3_baseline": (3, "Arbitrary", 2.0, 197.0, True)}      # D-256: the shipped sonar as it is, no waveform set
+            "ss3_baseline": (3, "Hfm", 2.0, 197.0, True)}            # D-256, D-283: the shipped sonar as it is (analytic HFM)
     for name, (ss, kind, dur, level, off_only) in want.items():
         res = json.loads((out / f"deep12_{name}.json").read_text())
         assert res["scene"] == "popoto_12km_deep_sea_state_5" and f"environment.sea_state={ss}" in res["set"], name
@@ -358,7 +358,7 @@ def test_the_deep12_sub_run_in_its_quick_host_form(tmp_path):
         assert not any(x.startswith("sonar_overrides.transmit") for x in res["set"]) if name == "ss3_baseline" else True, name
         assert set(res["engines"]["cpp"]["summary"]) == {"closing", "oblique", "crossing", "ship", "point"}, name
         assert res["background"]["default"]["pings"] == 1, name
-        if kind == "Lfm":
+        if kind in ("Lfm", "Hfm"):
             assert res["transmit"]["source_level_db_peak"] == pytest.approx(level + 10 * np.log10(2.0), abs=0.01), name    # rms + 3 dB
     a, b = (json.loads((out / f"deep12_{n}.json").read_text()) for n in ("ss5_lfm4p200", "ss5_lfm4p200_cfar"))
     assert a["engines"]["cpp"]["off"]["detections_per_ping"] == b["engines"]["cpp"]["off"]["detections_per_ping"]

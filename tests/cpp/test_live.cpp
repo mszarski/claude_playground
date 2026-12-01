@@ -1131,17 +1131,28 @@ TEST(Options, RangeEdgeIsPulseWithLeadingEdgeAndOffOtherwiseUnlessGiven) {
 
 }  // namespace
 
-TEST(Options, RangeDopplerIsOffUnlessGivenAndRefusesOtherWords) {
-  // sonar-fyj: range_doppler off (default) | ownship | full; options_json prints it; any other word refused.
+TEST(Options, RangeDopplerDefaultsToFullWithoutBankOrToneAndAcceptsOffOptOut) {
+  // sonar-o6tv: unset range_doppler resolves to full when neither doppler bank nor tone is active, and off when either is;
+  // explicit off | ownship | full is honoured; any other word is refused.
   ChainOptions a;
   PassiveOptions pa;
-  EXPECT_EQ(a.range_doppler, RangeDoppler::Off);
-  EXPECT_NE(options_json(a).find("\"range_doppler\": \"off\""), std::string::npos) << options_json(a);
-  for (const char* word : {"ownship", "full"}) {
+  EXPECT_FALSE(a.range_doppler.has_value());
+  EXPECT_EQ(chain_range_doppler(a), RangeDoppler::Full);
+  EXPECT_NE(options_json(a).find("\"range_doppler\": \"full\""), std::string::npos) << options_json(a);
+  ChainOptions bank = a;
+  bank.doppler.mode = DopplerMode::SweepBank;
+  EXPECT_EQ(chain_range_doppler(bank), RangeDoppler::Off);
+  ChainOptions tone = a;
+  tone.doppler.tone.enabled = true;
+  EXPECT_EQ(chain_range_doppler(tone), RangeDoppler::Off);
+  EXPECT_NO_THROW(LiveChain{tone});
+  for (const char* word : {"off", "ownship", "full"}) {
     ChainOptions m;
     std::istringstream t(std::string("range_doppler=") + word + "\n");
     read_options(m, pa, t);
-    EXPECT_EQ(range_doppler_name(m.range_doppler), std::string(word));
+    ASSERT_TRUE(m.range_doppler.has_value());
+    EXPECT_EQ(range_doppler_name(*m.range_doppler), std::string(word));
+    EXPECT_EQ(range_doppler_name(chain_range_doppler(m)), std::string(word));
   }
   ChainOptions bad;
   std::istringstream t("range_doppler=on\n");
@@ -1149,17 +1160,28 @@ TEST(Options, RangeDopplerIsOffUnlessGivenAndRefusesOtherWords) {
 }
 
 TEST(RangeDoppler, FactorIsTheCentreFrequencyTimesThePulseOverTheSignedSweep) {
-  // f0 T / (f_stop - f_start) for an LFM (fls_170k: 0.17 s), negative for a down-chirp, 0 for anything else.
+  // f0 T / (f_stop - f_start) for LFM, f_stop T / (f_stop - f_start) for HFM in sweep_range_doppler_factor, 0 for CW/Arbitrary.
   Waveform w;
   w.type = WaveformType::Lfm;
   w.f_start = 160e3;
   w.f_stop = 180e3;
   w.duration = 20e-3;
   EXPECT_NEAR(lfm_range_doppler_factor(w), 0.17, 1e-12);
+  EXPECT_NEAR(sweep_range_doppler_factor(w), 0.17, 1e-12);
   std::swap(w.f_start, w.f_stop);
   EXPECT_NEAR(lfm_range_doppler_factor(w), -0.17, 1e-12);
+  EXPECT_NEAR(sweep_range_doppler_factor(w), -0.17, 1e-12);
+  w.type = WaveformType::Hfm;
+  w.f_start = 4000.0;
+  w.f_stop = 6000.0;
+  w.duration = 2.0;
+  EXPECT_EQ(lfm_range_doppler_factor(w), 0.0);
+  EXPECT_NEAR(sweep_range_doppler_factor(w), 6.0, 1e-12);
+  std::swap(w.f_start, w.f_stop);
+  EXPECT_NEAR(sweep_range_doppler_factor(w), -4.0, 1e-12);
   w.type = WaveformType::Cw;
   EXPECT_EQ(lfm_range_doppler_factor(w), 0.0);
+  EXPECT_EQ(sweep_range_doppler_factor(w), 0.0);
 }
 
 TEST(RangeDoppler, TargetPartMovesThePositionAlongTheLineOfSightByItsClosingSpeed) {

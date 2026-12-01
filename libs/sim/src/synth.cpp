@@ -109,7 +109,7 @@ double absorption_clamp_error_db(const SynthParams& p) {
     for (int i = 0; i < p.envelope.n_bands; ++i) read(p.envelope.knot_frequency[i]);
   } else if (w.type == 0) {
     read(w.f_start);
-  } else if (w.type == 1) {
+  } else if (w.type == 1 || w.type == 4) {
     read(w.f_start);
     read(w.f_stop);
   } else {
@@ -126,7 +126,7 @@ void synthesize(Backend backend, const SynthParams& params, const std::vector<Sy
     throw std::invalid_argument("synthesize: sound_speed must be stated (positive and finite); there is no default");
   }
   if (!(params.waveform.duration > 0.0)) throw std::invalid_argument("synthesize: pulse duration must be positive");
-  if (params.waveform.type < 0 || params.waveform.type > 3) {
+  if (params.waveform.type < 0 || params.waveform.type > 4) {
     throw std::invalid_argument("synthesize: unknown waveform type");
   }
   if (params.arrival_passes_out < 1 || params.arrival_passes_back < 1) {

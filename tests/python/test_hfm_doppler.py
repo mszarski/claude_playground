@@ -208,6 +208,33 @@ def test_both_simulator_engines_agree_on_a_one_second_hfm_mover():
     assert err < 2e-6
 
 
+def test_analytic_hfm_matches_sampled_hfm_in_echo_synthesis_and_reverberation():
+    """sonar-o6tv: closed-form `type: hfm` (WaveformType.Hfm = 4, schema 1.1.0, empty replica) agrees with sampled
+    `type: sampled, source: hfm` across 32 channels on a moving platform + moving target with Francois-Garrison
+    absorption, in reverb.baseband_pulse, and is refused by `doppler: {mode: sweep_bank}` in both live engines."""
+    from gpusonar.live import LiveChain
+    from gpusonar.sim import reverb
+    r0, v = 1300.0, 5.6
+    w_sampled = {"type": "sampled", "source": "hfm", "f_start": F0, "f_stop": F1, "duration": 1.0, "window_alpha": 0.1}
+    w_analytic = {"type": "hfm", "f_start": F0, "f_stop": F1, "duration": 1.0, "window_alpha": 0.1}
+    s_samp = sonar_with("popoto_long_range", w_sampled, r0 - 100.0, r0 + 100.0, "baseband", receive={"sample_rate": 8.0e+3})
+    s_ana = sonar_with("popoto_long_range", w_analytic, r0 - 100.0, r0 + 100.0, "baseband", receive={"sample_rate": 8.0e+3})
+    scene = Scene().add_points([s_ana.boresight * r0], velocity=-v * s_ana.boresight)
+    rec_s = simulate_ping(s_samp, make_pose(velocity=(1.5, 0.0, 0.0)), scene, environment={"sound_speed": C}, adc=False,
+                          absorption_model="francois_garrison")
+    rec_a = simulate_ping(s_ana, make_pose(velocity=(1.5, 0.0, 0.0)), scene, environment={"sound_speed": C}, adc=False,
+                          absorption_model="francois_garrison")
+    assert rec_a.transmit.waveform.type == core.WaveformType.Hfm and len(rec_a.transmit.waveform.replica) == 0
+    assert rel_rms(rec_a.samples.array, rec_s.samples.array) < 5e-4
+    p_s = reverb.baseband_pulse(rec_s.transmit.waveform, 8000.0, 5000.0)
+    p_a = reverb.baseband_pulse(rec_a.transmit.waveform, 8000.0, 5000.0)
+    assert rel_rms(p_a, p_s) < 5e-4
+    for engine in ("python", "cpp"):
+        with pytest.raises((ValueError, RuntimeError), match="linear sweep"):
+            with LiveChain(dict(CHAIN, engine=engine, doppler={"mode": "sweep_bank", "max_range_rate_m_s": 1.0})) as ch:
+                ch.process(rec_a.copy())
+
+
 # --- both live-chain engines on an HFM record, every Doppler option off ------------------------------------------------
 
 WINDOW = [1000.0, 1600.0]

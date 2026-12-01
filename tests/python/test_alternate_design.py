@@ -58,8 +58,9 @@ def test_the_alternate_sonar_and_deployment_differ_from_the_shipped_only_in_name
     alt, base = load_sonar_config("popoto_long_range_3row_ss5"), load_sonar_config("popoto_long_range_3row")
     got = differences(alt, base)
     assert got == {("name",), ("build",), ("transmit", "waveform", "duration"), ("transmit", "waveform", "source_level_db_rms"),
-                   ("receive", "window", "range"), ("transmit", "waveform", "type"), ("transmit", "waveform", "source")}, got   # D-256: type, source
-    assert alt["transmit"]["waveform"]["type"] == "lfm" and alt["transmit"]["waveform"]["source"] is None
+                   ("receive", "window", "range"), ("transmit", "waveform", "type")}, got   # D-256, D-283: lfm vs analytic hfm
+    assert alt["transmit"]["waveform"]["type"] == "lfm" and base["transmit"]["waveform"]["type"] == "hfm"
+    assert "source" not in alt["transmit"]["waveform"] and "source" not in base["transmit"]["waveform"]
     assert alt["transmit"]["waveform"]["duration"] == 4.0 and alt["transmit"]["waveform"]["source_level_db_rms"] == 200.0
     assert alt["receive"]["window"]["range"] == [3000.0, 12700.0]           # opens at the blind range c T / 2
     assert "receive.window" in alt["unconfirmed"] and "transmit" in alt["unconfirmed"]

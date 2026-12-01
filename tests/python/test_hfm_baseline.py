@@ -20,7 +20,7 @@ from gpusonar.sonar import SonarModel
 core = gs.core
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 C = 1500.0                                   # the builds' nominal sound speed (buildspec, acoustics.NOMINAL_SOUND_SPEED)
-HFM_2S = {"type": "sampled", "source": "hfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 2.0, "window_alpha": 0.1,
+HFM_2S = {"type": "hfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 2.0, "window_alpha": 0.1,
           "source_level_db_rms": 197.0}
 FACES = ("popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32")      # the stages of the 12 km face: the baseline
 LINEAR_BUILDS = {"popoto_static_2x32": 0.1, "popoto_static_3x32": 0.1, "popoto_testauv_1x32": 0.1, "popoto_face_3x32_ss5": 4.0}
@@ -49,15 +49,15 @@ def _with_waveform(name, waveform):
 
 # --- the build spec's `hfm` type ------------------------------------------------------------------------------------
 
-def test_spec_hfm_type_writes_the_sampled_hyperbolic_sweep_the_simulator_takes():
+def test_spec_hfm_type_writes_the_analytic_hyperbolic_sweep():
     spec = _with_waveform("popoto_face_3x32", {"type": "hfm", "duration_s": 2.0, "window_alpha": 0.1})
     assert not [i for i in bs.validate(spec) if i.level == "error"]
     w = bs.sonar_config(spec)["transmit"]["waveform"]
-    assert {k: w[k] for k in HFM_2S} == HFM_2S
+    assert {k: w[k] for k in HFM_2S} == HFM_2S and "source" not in w
     model = SonarModel.from_config(bs.sonar_config(spec))
     rec = model.make_record(core.Pose(), environment={"sound_speed": C})
-    assert rec.transmit.waveform.type == core.WaveformType.Arbitrary and rec.transmit.waveform.duration == pytest.approx(2.0)
-    assert len(rec.transmit.waveform.replica) > 0                                         # the replica the chain compresses with
+    assert rec.transmit.waveform.type == core.WaveformType.Hfm and rec.transmit.waveform.duration == pytest.approx(2.0)
+    assert len(rec.transmit.waveform.replica) == 0                                        # closed-form analytic HFM (schema 1.1.0)
     assert bs.window_range(spec)[0] == pytest.approx(0.5 * C * 2.0) == 1500.0             # the window opens at the blind range
     bad = _with_waveform("popoto_face_3x32", {"type": "chirp", "duration_s": 2.0})
     assert any(i.level == "error" and i.where == "projector.waveform" and "hfm" in i.message for i in bs.validate(bad))
@@ -85,14 +85,14 @@ def test_what_the_pulse_derives_follows_the_two_second_hyperbolic_sweep():
 
 
 def test_a_linear_sweep_over_the_hyperbolic_base_is_stated_whole():
-    """The 0.1 s builds and the alternate extend popoto_long_range, whose waveform is now sampled: their generated files
-    state `type: lfm` and null the base's `source`, so they resolve to an analytic linear sweep and nothing of the HFM."""
+    """The 0.1 s builds and the alternate extend popoto_long_range, whose waveform is analytic HFM: their generated files
+    state `type: lfm`, so they resolve to an analytic linear sweep and nothing of the HFM."""
     for name, pulse in LINEAR_BUILDS.items():
         spec = bs.load(name)
         assert spec["projector"]["waveform"]["type"] == "lfm" and spec["projector"]["waveform"]["duration_s"] == pulse, name
         sonar = bs.names(spec)["sonar"]
         text = (ROOT / "configs" / "sonars" / f"{sonar}.yaml").read_text()
-        assert "type: lfm" in text and "source: null" in text, sonar
+        assert "type: lfm" in text, sonar
         w = load_sonar_config(sonar)["transmit"]["waveform"]
         assert w["type"] == "lfm" and w.get("source") is None and w["duration"] == pulse, sonar
         rec = SonarModel.load(sonar).make_record(core.Pose())
@@ -102,9 +102,10 @@ def test_a_linear_sweep_over_the_hyperbolic_base_is_stated_whole():
 # --- the shipped baseline -------------------------------------------------------------------------------------------
 
 def test_the_shipped_long_range_sonar_is_a_two_second_hyperbolic_sweep_at_197_db():
-    """D-256: so that it cannot drift back to the 1 s linear sweep without this test saying so."""
+    """D-256 + sonar-o6tv: analytic 2 s HFM at 197 dB rms, plain matched filter, range_doppler full by default."""
+    from gpusonar import live
     w = load_sonar_config("popoto_long_range")["transmit"]["waveform"]
-    assert {k: w[k] for k in HFM_2S} == HFM_2S
+    assert {k: w[k] for k in HFM_2S} == HFM_2S and "source" not in w
     for name in FACES:
         spec = bs.load(name)
         assert spec["projector"]["waveform"] == {"type": "hfm", "duration_s": 2.0, "window_alpha": 0.1}, name
@@ -112,13 +113,12 @@ def test_the_shipped_long_range_sonar_is_a_two_second_hyperbolic_sweep_at_197_db
         sonar = bs.names(spec)["sonar"]
         for variant in (sonar, sonar + "_clocks"):
             got = load_sonar_config(variant)["transmit"]["waveform"]
-            assert {k: got[k] for k in HFM_2S} == HFM_2S, variant
+            assert {k: got[k] for k in HFM_2S} == HFM_2S and "source" not in got, variant
             assert load_sonar_config(variant)["receive"]["window"]["range"][0] == 1500.0, variant
         rec = SonarModel.load(sonar).make_record(core.Pose())
-        assert rec.transmit.waveform.type == core.WaveformType.Arbitrary and rec.transmit.waveform.duration == pytest.approx(2.0)
-    # Every Doppler option is off in the baseline's deployment (D-244, D-256): the plain matched filter.
+        assert rec.transmit.waveform.type == core.WaveformType.Hfm and rec.transmit.waveform.duration == pytest.approx(2.0)
     chain = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")["chain"]
-    assert "doppler" not in chain and chain.get("range_doppler", "off") == "off"
+    assert "doppler" not in chain and live.chain_range_doppler(chain) == "full"
 
 
 def test_scenes_that_keep_the_linear_sweep_state_it_and_say_why():
@@ -177,52 +177,90 @@ def test_deep12_baseline_case_is_the_shipped_sonar_and_the_former_baseline_a_nam
                                                   "sonar_overrides.transmit.waveform.duration=1.0"]
 
 
-# --- the live chain on the hyperbolic record: both engines, and the range-Doppler correction refused -----------------
+# --- the live chain on analytic HFM (default range_doppler full + off opt-out) and sampled Arbitrary -----------------
 
 def _small_hfm_record():
-    """An empty record of the shipped long-range sonar (the 2 s hyperbolic sweep), at baseband over a short window."""
+    """An empty record of the shipped long-range sonar (the 2 s analytic hyperbolic sweep), at baseband over a short window."""
     sonar = SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [11300.0, 11600.0]}}})
     rec = sonar.make_record(core.Pose())
-    assert rec.transmit.waveform.type == core.WaveformType.Arbitrary
+    assert rec.transmit.waveform.type == core.WaveformType.Hfm
     return rec
 
 
 @pytest.mark.parametrize("engine", ["python", "cpp"])
-@pytest.mark.parametrize("mode", ["ownship", "full"])
-def test_both_engines_refuse_the_linear_sweeps_range_doppler_correction_on_a_sampled_pulse(engine, mode):
-    """The correction is f0 T / B x the closing speed, a linear sweep's coupling; on the hyperbolic record it was 0, silently
-    (detect.lfm_range_doppler_factor returns 0 for an Arbitrary pulse): a correction asked for and not made. Refused, both
-    engines, the same words; off processes as before. Fails before D-256's package (no error was raised)."""
+def test_both_engines_correct_analytic_hfm_range_doppler_by_default_and_honour_off_opt_out(engine):
+    """sonar-o6tv: on WaveformType.Hfm, sweep_range_doppler_factor is f_stop T / B = 6.0 s; default LiveChain resolves
+    range_doppler to 'full' (matching explicit 'full'), removes ownship + target closing bias on a 4-ping mover in both
+    engines, and honours explicit range_doppler='off' to keep the raw lag."""
+    from gpusonar import detect
     from gpusonar.live import LiveChain
-    rec = _small_hfm_record()
+    from gpusonar.sim import Scene, make_pose, simulate_ping
+    sonar = SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [1800.0, 2300.0]}}})
+    b = np.radians(20.0)
+    u_los = np.array([np.sin(b), np.cos(b), 0.0])
+    v_own = np.array([1.5, 0.0, 0.0])
+    v_tgt = -4.0 * u_los
+    pings = []
+    for i in range(4):
+        t = i * 4.0
+        pos_own = v_own * t
+        pos_tgt = 2050.0 * u_los + v_tgt * t
+        pings.append(simulate_ping(sonar, make_pose(position=tuple(pos_own), velocity=tuple(v_own)),
+                                   Scene().add_points([list(pos_tgt)], velocity=list(v_tgt), target_strength_db=15.0),
+                                   environment={"sound_speed": C}, sequence=i, time_ns=int(t * 1e9),
+                                   noise_rms=1e-5, rng=np.random.default_rng(10 + i), adc=False, absorption_model="none"))
+    assert pings[0].transmit.waveform.type == core.WaveformType.Hfm
+    assert detect.sweep_range_doppler_factor(pings[0].transmit.waveform) == pytest.approx(6.0)
+    runs = {}
+    for mode in (None, "off", "ownship", "full"):
+        cfg = {"engine": engine, "backend": "host", "tracker": {"confirm_hits": 3}}
+        if mode is not None:
+            cfg["range_doppler"] = mode
+        with LiveChain(cfg) as ch:
+            runs[mode] = ch.run([p.copy() for p in pings])
+    strip = lambda r: {k: v for k, v in r.items() if k != "processing_seconds"}  # noqa: E731
+    assert [strip(r) for r in runs[None]] == [strip(r) for r in runs["full"]]
+    d_off, d_own = runs["off"][-1]["detections"][0], runs["ownship"][-1]["detections"][0]
+    own_closing = 1.5 * float(np.sin(np.radians(d_off["bearing_deg"])))
+    assert d_own["range_m"] - d_off["range_m"] == pytest.approx(6.0 * own_closing, abs=1e-6)
+    t_last = 3 * 4.0
+    true_end = float(np.linalg.norm((2050.0 * u_los + v_tgt * t_last)[:2] - (v_own * t_last)[:2]))
+    tr_off, tr_full = runs["off"][-1]["tracks"][0], runs["full"][-1]["tracks"][0]
+    assert abs(tr_off["range_m"] - true_end) > 20.0       # ~27 m raw HFM range-Doppler lag at ~4.5 m/s net closing
+    assert abs(tr_full["range_m"] - true_end) < 2.5       # removed by default range_doppler="full"
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+@pytest.mark.parametrize("mode", ["ownship", "full"])
+def test_both_engines_refuse_explicit_range_doppler_on_a_sampled_pulse_and_auto_off_when_unset(engine, mode):
+    """D-256 + sonar-o6tv: on a sampled pulse (WaveformType.Arbitrary), explicit range_doppler ownship/full is refused in
+    both engines; unset range_doppler resolves to off so an Arbitrary record processes cleanly."""
+    from gpusonar.live import LiveChain
+    sampled_sonar = SonarModel.load("popoto_long_range",
+                                    {"transmit": {"waveform": {"type": "sampled", "source": "hfm", "duration": 2.0}},
+                                     "receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [11300.0, 11600.0]}}})
+    rec = sampled_sonar.make_record(core.Pose())
+    assert rec.transmit.waveform.type == core.WaveformType.Arbitrary
     with LiveChain({"engine": engine, "range_doppler": mode}) as chain:
         with pytest.raises(ValueError, match=f"range_doppler {mode}: the record's pulse is a sampled waveform"):
             chain.process(rec.copy())
     with LiveChain({"engine": engine}) as chain:
         chain.process(rec.copy())
-    # A linear sweep is corrected as before (its factor f0 T / B = 2.5 s at 4-6 kHz, 1 s).
-    lfm = SonarModel.load("popoto_long_range",
-                          {"transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}},
-                           "receive": {"kind": "baseband", "sample_rate": 8.0e+3, "window": {"range": [11300.0, 11600.0]}}}).make_record(core.Pose())
-    from gpusonar import detect
-    assert detect.lfm_range_doppler_factor(lfm.transmit.waveform) == pytest.approx(2.5)
-    with LiveChain({"engine": engine, "range_doppler": mode}) as chain:
-        chain.process(lfm.copy())
+    with LiveChain({"engine": engine, "range_doppler": "off"}) as chain:
+        chain.process(rec.copy())
 
 
 @pytest.mark.skipif(__import__("gpusonar.sim", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
 def test_both_engines_compress_the_shipped_hyperbolic_record_alike():
-    """popoto_12km with the shipped sonar (2 s hyperbolic sweep), its eigenrays thinned to 16 arrivals and 2 pings (the
-    gallery's quick form; about 3 min on one CPU core): the two engines give the same detections and tracks, and the ship
-    (five points over 120 m about 800 m across, 12 km out) is detected on every ping. Free field would not do: without the
-    surface the ship at 4 m sits at the threshold (measured: 0 and 1 detections at 12.0 dB)."""
+    """popoto_12km with the shipped sonar (2 s analytic hyperbolic sweep), its eigenrays thinned to 16 arrivals and 2 pings:
+    the two engines give the same detections and tracks, and the ship is detected on every ping."""
     import warnings
     from gpusonar.live import LiveChain
     from gpusonar.sim import run_scenario
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         res = run_scenario("popoto_12km", {"pings": {"count": 2}, "propagation": {"max_arrivals": 16}})
-    assert res.records[0].transmit.waveform.type == core.WaveformType.Arbitrary and res.records[0].transmit.waveform.duration == pytest.approx(2.0)
+    assert res.records[0].transmit.waveform.type == core.WaveformType.Hfm and res.records[0].transmit.waveform.duration == pytest.approx(2.0)
     out = {}
     for engine in ("python", "cpp"):
         with LiveChain({"engine": engine}) as chain:

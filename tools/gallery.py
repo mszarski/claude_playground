@@ -482,9 +482,9 @@ def scenario_sonar_config(cfg: dict | None) -> dict | None:
 
 def sweep_range_doppler_factor(record, mode: str, sonar_cfg: dict | None = None) -> float:
     """s: what a closing speed (m/s) is multiplied by to undo the pulse's range-Doppler coupling in `mode` ("ownship" or
-    "full"): detect.lfm_range_doppler_factor (f0 T / B) on a linear sweep, doppler.hfm_range_factor (f_stop T / B) when
-    `sonar_cfg` states `type: sampled, source: hfm` of the same duration for an Arbitrary record (D-256's hyperbolic
-    sweep, whose record holds the samples alone), and detect.refuse_unmodelled_coupling otherwise."""
+    "full"): detect.sweep_range_doppler_factor (f0 T / B on LFM, f_stop T / B on analytic HFM), doppler.hfm_range_factor
+    when `sonar_cfg` states `type: sampled, source: hfm` of the same duration for an Arbitrary record, and
+    detect.refuse_unmodelled_coupling otherwise."""
     wf = record.transmit.waveform
     if wf.type == core.WaveformType.Arbitrary:
         tx_wf = ((sonar_cfg or {}).get("transmit") or {}).get("waveform") or {}
@@ -492,7 +492,7 @@ def sweep_range_doppler_factor(record, mode: str, sonar_cfg: dict | None = None)
                 and abs(float(wf.duration) - float(tx_wf["duration"])) <= 1e-6):
             return float(doppler.hfm_range_factor(tx_wf["f_start"], tx_wf["f_stop"], tx_wf["duration"]))
     detect.refuse_unmodelled_coupling(wf, mode)     # D-256: not a linear or stated hyperbolic sweep: refused, not 0
-    return float(detect.lfm_range_doppler_factor(wf))
+    return float(detect.sweep_range_doppler_factor(wf))
 
 
 def doppler_range(record, rng, look, sonar_cfg: dict | None = None):

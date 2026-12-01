@@ -1472,7 +1472,7 @@ void bind_live(py::module_& m) {
         get("cfar_merge_m", o.detector.merge_m);
         if (kw.contains("cfar_range_estimate") && !kw["cfar_range_estimate"].is_none()) o.range_estimate = live::parse_range_estimate(kw["cfar_range_estimate"].cast<std::string>());
         if (kw.contains("cfar_range_edge_correction") && !kw["cfar_range_edge_correction"].is_none()) o.range_edge = live::parse_range_edge(kw["cfar_range_edge_correction"].cast<std::string>());
-        if (kw.contains("range_doppler")) o.range_doppler = live::parse_range_doppler(kw["range_doppler"].cast<std::string>());   // sonar-fyj
+        if (kw.contains("range_doppler") && !kw["range_doppler"].is_none()) o.range_doppler = live::parse_range_doppler(kw["range_doppler"].cast<std::string>());   // sonar-fyj, sonar-o6tv
         o.doppler = doppler_options(kw);                       // the sweep's Doppler bank (D4): flat doppler_* keys
         if (kw.contains("cfar_integrate_cells")) o.detector.integrate_cells = kw["cfar_integrate_cells"].cast<std::vector<std::int64_t>>();
         if (kw.contains("beamformer")) o.beamformer = kw["beamformer"].cast<std::string>();

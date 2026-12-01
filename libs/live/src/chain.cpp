@@ -254,6 +254,14 @@ double lfm_range_doppler_factor(const Waveform& w) {
   return 0.5 * (w.f_start + w.f_stop) * w.duration / sweep;
 }
 
+double sweep_range_doppler_factor(const Waveform& w) {
+  const double sweep = w.f_stop - w.f_start;
+  if (sweep == 0.0) return 0.0;
+  if (w.type == WaveformType::Lfm) return 0.5 * (w.f_start + w.f_stop) * w.duration / sweep;
+  if (w.type == WaveformType::Hfm) return w.f_stop * w.duration / sweep;
+  return 0.0;
+}
+
 RangeEstimate chain_range_estimate(const ChainOptions& c) {
   if (c.range_estimate) return *c.range_estimate;
   return c.cell_multiscale ? RangeEstimate::First : RangeEstimate::Centroid;
@@ -262,6 +270,11 @@ RangeEstimate chain_range_estimate(const ChainOptions& c) {
 RangeEdge chain_range_edge(const ChainOptions& c) {
   if (c.range_edge) return *c.range_edge;
   return chain_range_estimate(c) == RangeEstimate::First && c.doppler.mode == DopplerMode::Off ? RangeEdge::Pulse : RangeEdge::Off;
+}
+
+RangeDoppler chain_range_doppler(const ChainOptions& c) {
+  if (c.range_doppler) return *c.range_doppler;
+  return c.doppler.mode == DopplerMode::Off && !c.doppler.tone.enabled ? RangeDoppler::Full : RangeDoppler::Off;
 }
 
 LiveChain::LiveChain(const ChainOptions& options)
@@ -307,7 +320,7 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.doppler.mode != DopplerMode::Off && !opt_.cell_multiscale) {
     throw std::invalid_argument("LiveChain: doppler sweep_bank needs cell_statistic multiscale (its thresholds carry the bank's shift)");
   }
-  if (opt_.doppler.tone.enabled && opt_.range_doppler != RangeDoppler::Off) {
+  if (opt_.doppler.tone.enabled && opt_.range_doppler && *opt_.range_doppler != RangeDoppler::Off) {
     throw std::invalid_argument("LiveChain: doppler tone needs range_doppler off (a tone detection's range has no sweep coupling to correct)");
   }
   if (opt_.doppler.tone.enabled && opt_.elevation.enabled) {
@@ -329,11 +342,11 @@ LiveChain::LiveChain(const ChainOptions& options)
 
 Report LiveChain::process(PingRecord& record) {
   const auto t_start = std::chrono::steady_clock::now();
-  // D-256: the range-Doppler correction is the linear sweep's coupling (lfm_range_doppler_factor). A sampled pulse (type
-  // Arbitrary: the hyperbolic sweep the long-range baseline sends, a train, a code) has another coupling, or none, that the
-  // record does not say: correcting it as 0 would be silently wrong, so it is refused. live.py the same, word for word.
-  if (opt_.range_doppler != RangeDoppler::Off && record.transmit.waveform.type == WaveformType::Arbitrary) {
-    throw std::invalid_argument(std::string("range_doppler ") + range_doppler_name(opt_.range_doppler) +
+  // Explicit range_doppler on a sampled pulse (type Arbitrary: a train, a code, a custom sampled pulse) has no coupling
+  // stated in the record: correcting it as 0 would be silently wrong, so an explicit ownship/full request is refused
+  // (D-256). When range_doppler is unset, non-sweep records resolve to Off automatically. live.py the same, word for word.
+  if (opt_.range_doppler && *opt_.range_doppler != RangeDoppler::Off && record.transmit.waveform.type == WaveformType::Arbitrary) {
+    throw std::invalid_argument(std::string("range_doppler ") + range_doppler_name(*opt_.range_doppler) +
                                 ": the record's pulse is a sampled waveform (e.g. a hyperbolic sweep); its range-Doppler coupling is not a linear "
                                 "sweep's and is not corrected: set range_doppler off");
   }
@@ -396,7 +409,8 @@ Report LiveChain::process(PingRecord& record) {
   if (opt_.sound_speed > 0.0) record.environment.sound_speed = opt_.sound_speed;
   // D3: a ping whose pulse is the tone alone does not size the chain (its band is 1 / T): the sizes come from the first
   // sweep ping, and a tone-only ping before it is reported but not tracked (live.py the same).
-  const bool tone_only_ping = opt_.doppler.tone.enabled && record.transmit.waveform.type != WaveformType::Lfm &&
+  const bool is_sweep = record.transmit.waveform.type == WaveformType::Lfm || record.transmit.waveform.type == WaveformType::Hfm;
+  const bool tone_only_ping = opt_.doppler.tone.enabled && !is_sweep &&
                               plan_tone(record, bearings, opt_.doppler, opt_.detector.false_alarms_per_ping).tone_only;
   if (!resolved_ && !tone_only_ping) {
     // Every size the configuration left out, from this sonar's band, pulse and array (derive.hpp): once, at the first ping.
@@ -415,8 +429,8 @@ Report LiveChain::process(PingRecord& record) {
   // The sweep's Doppler bank (doppler.hpp; D4), opt-in: its plan from this record, the baseband with the room its
   // hypotheses need, and the baseband record kept before compression for the other hypotheses.
   const bool tone_on = opt_.doppler.tone.enabled;       // the tone's Doppler filter bank (D3), opt-in
-  // With the tone path on, the sweep bank runs on the pings that are sweeps (the other ping of an alternating pair, or a
-  // train's tone-only ping, has none to bank); without it a pulse that is not a sweep is refused as before (plan_doppler).
+  // With the tone path on, the sweep bank runs on the pings that are linear sweeps (the other ping of an alternating pair, or a
+  // train's tone-only ping, has none to bank); without it a pulse that is not a linear sweep is refused as before (plan_doppler).
   const bool bank_on = opt_.doppler.mode == DopplerMode::SweepBank && !(tone_on && record.transmit.waveform.type != WaveformType::Lfm);
   doppler_ = DopplerPlan{};
   tone_ = ToneStage{};
@@ -1048,8 +1062,12 @@ Report LiveChain::process(PingRecord& record) {
   // where today's chain shows it, coupling and all, and carries the bank's range rate. The correction then takes the
   // bank's estimate as each detection's closing speed (-range_rate: the target's part and the own ship's together), and
   // `full` moves no track further: its target part is in every detection already (no double correction; live.py the same).
-  const double lfm_factor = opt_.range_doppler != RangeDoppler::Off ? lfm_range_doppler_factor(record.transmit.waveform) : 0.0;
-  const double rd_factor = v_known || bank_on ? lfm_factor : 0.0;
+  const Waveform& pw = record.transmit.waveform;
+  const RangeDoppler rd_mode = (!opt_.range_doppler.has_value() && pw.type != WaveformType::Lfm && pw.type != WaveformType::Hfm)
+                                   ? RangeDoppler::Off
+                                   : chain_range_doppler(opt_);
+  const double sweep_factor = rd_mode != RangeDoppler::Off ? sweep_range_doppler_factor(pw) : 0.0;
+  const double rd_factor = v_known || bank_on ? sweep_factor : 0.0;
   const auto closing = [&](const Detection& h, double ux, double uy, double uz) {
     if (bank_on) return std::isfinite(h.range_rate) ? -h.range_rate : 0.0;
     return v_own.x * ux + v_own.y * uy + v_own.z * uz;
@@ -1076,15 +1094,15 @@ Report LiveChain::process(PingRecord& record) {
     Detection m{0.0, 0.0, h.snr_db, h.cells};
     m.time = t + h_range / c_range;
     m.range_sigma = h.range_sigma;                         // a tone's coarse range (D3); NaN: the tracker's
-    if (opt_.range_doppler == RangeDoppler::Off && !bank_on && h.doppler_path != 1) {
-      const Waveform& pw = record.transmit.waveform;
+    if (!bank_on && h.doppler_path != 1) {
       const double sweep = pw.f_stop - pw.f_start;
-      if (pw.type == WaveformType::Lfm && sweep != 0.0) {
-        m.rd_coupling = 0.5 * (pw.f_start + pw.f_stop) * pw.duration / sweep;
-      } else if (pw.type == WaveformType::Arbitrary && sweep != 0.0) {
+      if ((pw.type == WaveformType::Lfm || pw.type == WaveformType::Hfm) && sweep != 0.0) {
+        m.rd_coupling = sweep_range_doppler_factor(pw);
+      } else if (pw.type == WaveformType::Arbitrary && sweep != 0.0 && rd_mode == RangeDoppler::Off) {
         m.rd_coupling = pw.f_stop * pw.duration / sweep;
       }
       if (std::isfinite(m.rd_coupling)) {
+        m.rd_ownship_removed = rd_factor != 0.0;
         m.platform_x = f.origin.y - origin_.y;
         m.platform_y = f.origin.x - origin_.x;
         m.platform_vx = v_own.y;
@@ -1206,8 +1224,8 @@ Report LiveChain::process(PingRecord& record) {
   const bool group = co2.multipath;
   co2.multipath = false;
   std::vector<TrackClass> classes = classify_tracks(confirmed, co2, tap_classifier_ ? &evidence_ : nullptr);
-  // sonar-fyj: the target's own part, from its fitted velocity, on the reported position (before anything reads it).
-  if (opt_.range_doppler == RangeDoppler::Full && !bank_on) shift_for_target_doppler(classes, lfm_factor, co2.origin_x, co2.origin_y);
+  // sonar-fyj, sonar-o6tv: the target's own part, from its fitted velocity, on the reported position (before anything reads it).
+  if (rd_mode == RangeDoppler::Full && !bank_on) shift_for_target_doppler(classes, sweep_factor, co2.origin_x, co2.origin_y);
   std::vector<std::int64_t> bounces;   // tracks whose straight-line depth lies outside the water
   for (const TrackClass& tc : classes) {
     ReportTrack rt{tc.id, tc.parent, kind_name(tc.kind), tc.y + origin_.x, tc.x + origin_.y, tc.vy, tc.vx, tc.speed,

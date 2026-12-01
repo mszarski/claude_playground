@@ -574,7 +574,7 @@ std::string options_json(const ChainOptions& c) {
       .num("cfar_sidelobe_margin_db", d.sidelobe_margin_db).num("cfar_sidelobe_floor_db", d.sidelobe_floor_db).num("cfar_search_factor", d.search_factor)
       .text("cfar_range_estimate", range_estimate_name(chain_range_estimate(c)))   // the value the chain uses (D-158)
       .text("cfar_range_edge_correction", range_edge_name(chain_range_edge(c)))    // the value the chain uses
-      .text("range_doppler", range_doppler_name(c.range_doppler));
+      .text("range_doppler", range_doppler_name(chain_range_doppler(c)));
   const DopplerOptions& dop = c.doppler;
   j.text("doppler_mode", doppler_mode_name(dop.mode)).num("doppler_max_range_rate_m_s", dop.max_range_rate).num("doppler_step_m_s", dop.step)
       .integer("doppler_hypotheses", dop.hypotheses).num("doppler_unknown_ownship_m_s", dop.unknown_ownship)

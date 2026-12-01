@@ -245,35 +245,35 @@ python3 tools/sonar_live.py configs/deploy/popoto_vehicle.yaml --scenario popoto
 python3 docs/handoff/examples/plot_beam_tap.py $OUT/live12/taps/ping0000 --out $OUT/live12_beam.png
 ```
 
-**1 min 54 s** on an L4 container with the simulator on CUDA (`run_scenario("popoto_12km", backend=Backend.Cuda)`, **99.6 s** for six 2 s hyperbolic-sweep pings with Bellhop arrivals, reverberation and noise, then **14.6 s** through the chain; on a CPU alone the 2 s sampled-pulse reverberation takes tens of minutes). On an L4 the gallery's full run of this scene takes about 25 s.
+**1 min 54 s** on an L4 container with the simulator on CUDA (`run_scenario("popoto_12km", backend=Backend.Cuda)`, **99.6 s** for six 2 s hyperbolic-sweep pings with Bellhop arrivals, reverberation and noise, then **14.6 s** through the chain; `tools/sonar_live.py --scenario popoto_12km`, which runs `run_scenario` on the CPU host with analytic `WaveformType::Hfm`, takes **18 min 21 s** on the container's 4 CPU threads, down from tens of minutes with the 2 s sampled pulse). On an L4 the gallery's full run of this scene takes about 25 s.
 
 ```
 RuntimeWarning: eigenray: arrivals were cut at the cap of 64 per point while more lie within 20 dB of the strongest: 1.4 % of a point's arrival energy is left out. Raise `max_arrivals_cap`, or state `max_arrivals`
-ping    0  detections   1  tracks {}  1439 ms
-ping    1  detections   3  tracks {}  121 ms
-ping    2  detections   2  tracks {"uncertain": 1}  87 ms
-ping    3  detections   2  tracks {"mover": 1}  88 ms
-ping    4  detections   1  tracks {"mover": 1}  85 ms
-ping    5  detections   2  tracks {"mover": 1, "multipath": 1}  82 ms
+ping    0  detections   1  tracks {}  1291 ms
+ping    1  detections   3  tracks {}  108 ms
+ping    2  detections   2  tracks {"uncertain": 1}  78 ms
+ping    3  detections   2  tracks {"mover": 1}  79 ms
+ping    4  detections   1  tracks {"mover": 1}  71 ms
+ping    5  detections   2  tracks {"mover": 1, "multipath": 1}  69 ms
 ```
 
-The whole report is committed as `examples/live_popoto_12km_report.jsonl` (HF GPU job `6b0d63d954072e8b71728695`, post-D-262 2 s hyperbolic sweep, post-D-272 bottom-reflection phase, and post-D-280 `cfar.range_edge_correction: pulse` default). Its last line, the
+The whole report is committed as `examples/live_popoto_12km_report.jsonl` (HF GPU job `6b0e04e354072e8b7173bdea`, post-D-283 analytic 2 s `WaveformType::Hfm` in schema `1.1.0`, `range_doppler: full` default, D-280 `cfar.range_edge_correction: pulse` default, and D-272 bottom-reflection phase). Its last line, the
 `arrivals` list and the `coverage` object trimmed:
 
 ```json
 {"ping": 5, "sequence": 5, "time_ns": 1700000099500000000, "ownship_xyz": [149.25, 0.0, 10.0], "pings_without_nav": 0, "sync": null,
- "detections": [{"range_m": 12001.0, "bearing_deg": -0.1924, "snr_db": 23.69, "extent_m": 126.0, "first_range_m": 12000.875, "arrivals": [[12009.0, 19.51], "..."]}, {"range_m": 12148.875, "bearing_deg": -0.1397, "snr_db": 11.61, "extent_m": 2.0, "first_range_m": 12148.875}],
- "tracks": [{"id": 1, "kind": "mover", "parent": null, "x": 176.11, "y": 12001.12, "vx": -6.386, "vy": 0.0561, "speed_m_s": 6.387, "range_m": 12001.15, "mean_snr_db": 25.00, "seen": 1.0}, {"id": 2, "kind": "multipath", "parent": 1, "x": 183.22, "y": 12148.36, "vx": -7.284, "vy": 0.0299, "speed_m_s": 7.284, "range_m": 12148.41, "mean_snr_db": 11.49, "seen": 0.6}],
- "processing_seconds": 0.108, "coverage": {"...": "..."}}
+ "detections": [{"range_m": 12000.97, "bearing_deg": -0.1924, "snr_db": 23.69, "extent_m": 126.0, "first_range_m": 12000.875, "arrivals": [[12009.0, 19.51], "..."]}, {"range_m": 12148.853, "bearing_deg": -0.1398, "snr_db": 11.61, "extent_m": 2.0, "first_range_m": 12148.875}],
+ "tracks": [{"id": 1, "kind": "mover", "parent": null, "x": 176.11, "y": 12000.93, "vx": -6.387, "vy": 0.0502, "speed_m_s": 6.387, "range_m": 12000.96, "mean_snr_db": 25.00, "seen": 1.0}, {"id": 2, "kind": "multipath", "parent": 1, "x": 183.22, "y": 12148.38, "vx": -7.285, "vy": 0.0235, "speed_m_s": 7.285, "range_m": 12148.42, "mean_snr_db": 11.49, "seen": 0.6}],
+ "processing_seconds": 0.069, "coverage": {"...": "..."}}
 ```
 
 - These are the **current defaults**: `range_m` is the detection's pulse-referenced leading edge
-  (`chain.cfar.range_estimate: first`, D-158, with `chain.cfar.range_edge_correction: pulse`, the default since D-280). The echo of the ship is spread
-  over 126 m of multipath (`extent_m`), and the range reported is where its first arrival sits, 12001.0 m (`12019.245`, `12012.238`, `12006.754`, `12003.743` and `12001.5` m on pings 0 to 4); the
+  (`chain.cfar.range_estimate: first`, D-158, with `chain.cfar.range_edge_correction: pulse`, D-280) corrected for ownship range-Doppler coupling (`chain.range_doppler: full`, D-283: `f_stop T / B = 6.0 s` on `WaveformType::Hfm`, shifting tracks as well by their fitted closing speed). The echo of the ship is spread
+  over 126 m of multipath (`extent_m`), and the range reported is where its first arrival sits, 12000.97 m (`12019.813`, `12012.685`, `12007.089`, `12003.972` and `12001.607` m on pings 0 to 4; raw uncorrected map cell centre `first_range_m: 12000.875`); the
   ship is at 12 km, and a late multipath bounce at 12148.9 m is grouped under `parent: 1` as
   `kind: "multipath"`.
 - The true ship is 120 m long, at y = 12000 m, moving at −6.0 m/s in x; at this ping's transmit
-  time its hull spans x = 143 to 263 m. The track says x = 176.1 m, y = 12001.1 m, vx −6.39 m/s
+  time its hull spans x = 143 to 263 m. The track says x = 176.1 m, y = 12000.9 m, vx −6.39 m/s
   (−6.08 and −6.15 m/s on pings 3 and 4).
 - `sync` is `null`: this sonar config has one board. `coverage` is there because the deployment
   file switches it on (`docs/DEPLOYMENT.md`, "The coverage picture"), and includes the shelf's
@@ -290,17 +290,19 @@ the smear from 12.02 to 12.15 km near broadside, and the circle marks its leadin
 
 ### 5c. Changing one option, in YAML and as key=value
 
-The leading-edge pulse-autocorrelation reference from D-264 and D-280,
-`cfar.range_edge_correction: pulse | off`, defaults to `pulse` on modulated pings (`range_doppler: ownship | full` from D-181
-is for linear sweeps only and is refused on `popoto_long_range`'s 2 s sampled hyperbolic sweep since
-D-262); setting `off` restores the pre-D-280 plain threshold-crossing sample. In the deployment file it is a key of `chain.cfar`:
+Both the pulse-autocorrelation leading-edge reference (`cfar.range_edge_correction: pulse | off`, D-264 and D-280)
+and the sweep range-Doppler coupling correction (`range_doppler: full | ownship | off`, D-181 and D-283, using
+`f0 T / B` on `Lfm` and `f_stop T / B` on `Hfm` in schema `1.1.0`) are on by default (`pulse` and `full`) when the
+Doppler filter banks are off; setting either to `off` opts out explicitly (`range_doppler: ownship | full` remains
+refused on unmodelled `Arbitrary` sampled waveforms, D-256). In the deployment file they sit under `chain`:
 
 ```yaml
 chain:
   bearings_deg: [-60.0, 60.0, 0.5]
   look: starboard
+  range_doppler: off               # opt-out of D-283's full default
   cfar:
-    range_edge_correction: off   # opt-out of D-280's pulse default
+    range_edge_correction: off     # opt-out of D-280's pulse default
 ```
 
 ```bash

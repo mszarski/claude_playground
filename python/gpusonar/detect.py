@@ -101,6 +101,7 @@ class Detection:
     platform_vx: float = float("nan")
     platform_vy: float = float("nan")
     rd_coupling: float = float("nan")       # s, dR / d(rdot) of the pulse (D-269: short-range mode); NaN: unmodelled
+    rd_ownship_removed: bool = False        # True when ownship's range-Doppler shift was already subtracted from `range`
 
     def xy(self) -> np.ndarray:
         """(across, forward) position in the array's horizontal frame."""
@@ -114,7 +115,7 @@ def lfm_range_doppler_factor(waveform) -> float:
     """s: what a closing speed (m/s) is multiplied by to undo the range-Doppler coupling of a linear FM pulse
     (sonar-fyj): f0 T / (f_stop - f_start), f0 the centre frequency, T the duration. An echo closing at v reads
     f0 v T / B nearer with an up-chirp and as much farther with a down-chirp, so range + factor x v is the range without
-    it; the sign of the sweep is in the factor. 0 for a pulse that is not a linear sweep (CW, Gaussian, arbitrary) or
+    it; the sign of the sweep is in the factor. 0 for a pulse that is not a linear sweep (CW, Gaussian, HFM, arbitrary) or
     has no sweep: their coupling is not modelled here.
 
     Source: ours, from the matched filter of an LFM pulse (the derivation in tests/python/test_lfm_range_doppler.py,
@@ -129,13 +130,28 @@ def lfm_range_doppler_factor(waveform) -> float:
     return 0.5 * (float(waveform.f_start) + float(waveform.f_stop)) * float(waveform.duration) / sweep
 
 
-def refuse_unmodelled_coupling(waveform, mode: str) -> None:
-    """D-256: raise when a range-Doppler correction `mode` other than "off" is asked of a sampled pulse (WaveformType.Arbitrary:
-    the hyperbolic sweep of the long-range baseline, a train, a code), whose coupling is not the linear sweep's and is not in the
-    record: `lfm_range_doppler_factor` would give 0, a correction silently not made. The live chain (both engines) refuses it
-    with the same words; tools/gallery.py through this function."""
+def sweep_range_doppler_factor(waveform) -> float:
+    """s: what a closing speed (m/s) is multiplied by to undo the range-Doppler coupling of a swept analytic pulse:
+    f0 T / (f_stop - f_start) for LFM, f_stop T / (f_stop - f_start) for HFM (doppler.hfm_range_factor), and 0 for CW,
+    Gaussian, Arbitrary or zero sweep. libs/live sweep_range_doppler_factor is the same."""
     from . import _gpusonar as core
-    if mode != "off" and waveform.type == core.WaveformType.Arbitrary:
+    sweep = float(waveform.f_stop) - float(waveform.f_start)
+    if sweep == 0.0:
+        return 0.0
+    if waveform.type == core.WaveformType.Lfm:
+        return 0.5 * (float(waveform.f_start) + float(waveform.f_stop)) * float(waveform.duration) / sweep
+    if waveform.type == core.WaveformType.Hfm:
+        return float(waveform.f_stop) * float(waveform.duration) / sweep
+    return 0.0
+
+
+def refuse_unmodelled_coupling(waveform, mode: str | None) -> None:
+    """D-256: raise when a range-Doppler correction `mode` other than "off" is explicitly asked of a sampled pulse
+    (WaveformType.Arbitrary: a train, a code, a custom sampled pulse), whose coupling is not stated in the record:
+    correcting it as 0 would be silently wrong. The live chain (both engines) refuses it with the same words;
+    tools/gallery.py through this function."""
+    from . import _gpusonar as core
+    if mode not in (None, "off") and waveform.type == core.WaveformType.Arbitrary:
         raise ValueError(f"range_doppler {mode}: the record's pulse is a sampled waveform (e.g. a hyperbolic sweep); its range-Doppler "
                          "coupling is not a linear sweep's and is not corrected: set range_doppler off")
 
@@ -581,8 +597,9 @@ class Tracker:
         dk = float(rd - last_rd)
         ox = float(d.platform_x) if np.isfinite(getattr(d, "platform_x", np.nan)) else 0.0
         oy = float(d.platform_y) if np.isfinite(getattr(d, "platform_y", np.nan)) else 0.0
-        ovx = float(d.platform_vx) if np.isfinite(getattr(d, "platform_vx", np.nan)) else 0.0
-        ovy = float(d.platform_vy) if np.isfinite(getattr(d, "platform_vy", np.nan)) else 0.0
+        own_removed = bool(getattr(d, "rd_ownship_removed", False))
+        ovx = 0.0 if own_removed else (float(d.platform_vx) if np.isfinite(getattr(d, "platform_vx", np.nan)) else 0.0)
+        ovy = 0.0 if own_removed else (float(d.platform_vy) if np.isfinite(getattr(d, "platform_vy", np.nan)) else 0.0)
         dx, dy = float(pr_x[0]) - ox, float(pr_x[1]) - oy
         r = float(np.hypot(dx, dy))
         ux, uy = (dx / r, dy / r) if r > 0.0 else (float(np.sin(d.bearing)), float(np.cos(d.bearing)))

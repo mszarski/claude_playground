@@ -706,8 +706,13 @@ def test_both_chains_report_track_positions_at_the_ping_time(pings):
         # The fitted line is through the track's measured positions (D-157), as classify_tracks fits it: the outlier test
         # about the sonar's place at the ping, in the tracker's (across, forward) frame, as the chain gives it.
         own = np.asarray(want[-1]["ownship_xyz"][:2]) - origin[:2]
-        pos = classify.fit_velocity(tr.history, t, tr.state[2:4], tr.measured, origin=(own[1], own[0]))[0]
-        assert (rt["x"], rt["y"]) == pytest.approx((pos[1] + origin[0], pos[0] + origin[1]), abs=1e-6)
+        own_af = np.asarray([own[1], own[0]], dtype=float)
+        pos, vel = classify.fit_velocity(tr.history, t, tr.state[2:4], tr.measured, origin=(own[1], own[0]))[:2]
+        los = pos - own_af
+        u = los / float(np.hypot(los[0], los[1]))
+        # sonar-o6tv: range_doppler is "full" by default on sweeps, moving pos along u by factor * (-vel . u).
+        rd_pos = pos + detect.sweep_range_doppler_factor(pings[-1].transmit.waveform) * -float(vel @ u) * u
+        assert (rt["x"], rt["y"]) == pytest.approx((rd_pos[1] + origin[0], rd_pos[0] + origin[1]), abs=1e-6)
         last = classify.fit_velocity(tr.history, None, tr.state[2:4], tr.measured, origin=(own[1], own[0]))[0]
         if rt["kind"] == "mover":
             moved += 1
@@ -1198,7 +1203,7 @@ def _every_option_chain(tmp_path):
     chain = bs.chain_config(bs.load("popoto_face_1x32"))         # coverage (with the site), sync, decimate
     chain.update(
         look="port", window="rect", backend="host", beamformer="farfield", doa="sbl", cell_statistic="multiscale", min_snr_db=10.5,
-        range_cell_m=1.5, sound_speed=1490.0, dead_channels=[3, 7], range_doppler="full",
+        range_cell_m=1.5, sound_speed=1490.0, dead_channels=[3, 7], range_doppler="off",
         cfar={"pfa": 2e-6, "guard_m": 90.0, "train_m": 280.0, "false_alarms_per_ping": 2e-3, "integrate_cells": [1, 4, 16], "merge_m": 7.0,
               "search_factor": 2.5, "sidelobe_margin_db": 9.0, "sidelobe_floor_db": -35.0},
         sbl={"grid_step_deg": 0.5, "max_sources": 5, "min_snr_db": 7.0, "dynamic_range_db": 18.0, "max_gates": 20, "min_contrast_db": 7.0,
@@ -1289,7 +1294,7 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     assert via_text["elevation_profile_supplied_anchor_decay_m"] == pytest.approx(75.0) and via_text["elevation_profile_cast_anchor_decay_m"] == pytest.approx(45.0)
     assert via_text["elevation_profile_ensemble_gradients"] == pytest.approx([0.0, 0.017, -0.05])
     assert via_text["backend"] == "host" and via_text["look"] == "port" and via_text["window"] == "rect"
-    assert via_text["range_doppler"] == "full" and defaults["range_doppler"] == "off"
+    assert via_text["range_doppler"] == "off" and defaults["range_doppler"] == "full"
     assert via_text["cfar_range_edge_correction"] == "off" and defaults["cfar_range_edge_correction"] == "pulse"
     assert len(_same_options(via_text, defaults)) > 100
 
@@ -1425,13 +1430,17 @@ def _range_doppler_run(pings, engine, mode):
 
 
 @pytest.mark.parametrize("engine", ["python", "cpp"])
-def test_range_doppler_is_off_by_default_and_said_only_when_on(pings, engine):
-    """Not given and `off` are the chain as before, byte for byte in the report (processing time aside)."""
+def test_range_doppler_is_full_by_default_and_accepts_off_opt_out(pings, engine):
+    """Not given resolves to `full` on LFM/HFM sweeps (byte for byte equal to explicit `full`), while explicit `off`
+    opts out and reaches the C++ options."""
     from gpusonar import live
-    assert "range_doppler" not in live.cpp_chain_options(CHAIN) and live.cpp_chain_options(dict(CHAIN, range_doppler="full"))["range_doppler"] == "full"
-    a, b = _range_doppler_run(pings, engine, None), _range_doppler_run(pings, engine, "off")
+    assert "range_doppler" not in live.cpp_chain_options(CHAIN)
+    assert live.cpp_chain_options(dict(CHAIN, range_doppler="off"))["range_doppler"] == "off"
+    assert live.cpp_chain_options(dict(CHAIN, range_doppler="full"))["range_doppler"] == "full"
+    a, b, off = _range_doppler_run(pings, engine, None), _range_doppler_run(pings, engine, "full"), _range_doppler_run(pings, engine, "off")
     strip = lambda r: {k: v for k, v in r.items() if k != "processing_seconds"}  # noqa: E731
     assert [strip(r) for r in a] == [strip(r) for r in b]
+    assert [strip(r) for r in a] != [strip(r) for r in off]
 
 
 @pytest.mark.parametrize("engine", ["python", "cpp"])
@@ -1690,7 +1699,7 @@ def test_with_the_bank_range_doppler_takes_the_banks_estimate_and_corrects_once(
     `ownship` then adds f0 T / B x the bank's closing speed (-range_rate: the target's part and the own ship's together),
     and `full` moves no track further (its target part is in each detection already): no double correction."""
     plain, own, full = _bank_run(pings, engine), _bank_run(pings, engine, "ownship"), _bank_run(pings, engine, "full")
-    with LiveChain(dict(CHAIN, engine=engine, cfar={"range_edge_correction": "off"})) as chain_off:
+    with LiveChain(dict(CHAIN, engine=engine, range_doppler="off", cfar={"range_edge_correction": "off"})) as chain_off:
         off = chain_off.run(copies(pings))
     moved = []
     for p, o, f, z in zip(plain, own, full, off):
