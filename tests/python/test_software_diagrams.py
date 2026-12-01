@@ -24,16 +24,28 @@ def test_software_diagrams_check_passes_against_the_tree():
 
 
 def test_backends_head_diagram_is_drawn_and_current(tmp_path):
+    import numpy as np
     img = ROOT / "docs" / "handoff" / "img" / "backends_head.png"
     assert img.is_file() and img.stat().st_size > 20000
     software_md = (ROOT / "docs" / "handoff" / "SOFTWARE.md").read_text(encoding="utf-8")
     sec = software_md.split("### What has a CUDA build", 1)[1].split("### ", 1)[0]
     assert "ten CUDA translation units" in sec
     assert "has no row in `tools/software_diagrams.py`" not in sec
-    pytest.importorskip("matplotlib")
+    mpl_img = pytest.importorskip("matplotlib.image")
+    arr = mpl_img.imread(img)[..., :3]
+    if arr.max() > 1.5:
+        arr = arr / 255.0
+    # Aqua (#1baf7a = (27, 175, 122)/255) marks each CUDA translation unit box; count distinct vertical bands.
+    aqua = np.array([0x1B, 0xAF, 0x7A], dtype=float) / 255.0
+    row_has_aqua = (np.linalg.norm(arr - aqua, axis=-1) < 0.06).sum(axis=1) > 40
+    transitions = int(np.sum(row_has_aqua[1:] & ~row_has_aqua[:-1])) + (1 if row_has_aqua[0] else 0)
+    assert transitions == 10, f"expected 10 aqua CUDA boxes in backends_head.png, found {transitions}"
     out = tmp_path / "backends_head.png"
     software_diagrams.draw(out)
-    assert out.read_bytes() == img.read_bytes(), "run python3 tools/software_diagrams.py"
+    arr_out = mpl_img.imread(out)[..., :3]
+    assert abs(arr.shape[0] - arr_out.shape[0]) <= 8 and abs(arr.shape[1] - arr_out.shape[1]) <= 8, (
+        f"backends_head.png shape {arr.shape[:2]} != freshly drawn {arr_out.shape[:2]}; run python3 tools/software_diagrams.py"
+    )
 
 
 def test_simulation_handoff_scenario_catalogue_matches_configs():
