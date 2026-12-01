@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -14,6 +16,31 @@ void apply_options(const std::string& text, live::ChainOptions& chain, live::Pas
   std::istringstream words(text);
   std::string pair;
   while (words >> pair) live::set_pair(chain, passive, pair);
+}
+
+void check_udp_options(const live::ChainOptions& chain, bool listen, const PingRecord& template_record) {
+  const auto merger = live::make_board_merger(chain.stream, template_record);
+  const live::StreamOptions& so = chain.stream;
+  if (!merger) (void)live::clock_rate(so.clock_ppm, "stream_clock_ppm");
+  if (listen) {
+    if (so.clock_ppm != 0.0) throw std::invalid_argument("stream_clock_ppm: --listen does not stamp transmits");
+    if (so.clock_estimate) throw std::invalid_argument("stream_clock_estimate: not used with --listen");
+  }
+  if (!so.clock_estimate &&
+      (so.clock_discipline || so.clock_bin_s != 1.0 || so.clock_window_s != 600.0 || so.clock_min_span_s != 300.0 ||
+       so.clock_max_sigma_ppm != 0.5)) {
+    throw std::invalid_argument("stream_clock_*: needs stream_clock_estimate=1");
+  }
+  if (so.clock_estimate) {
+    live::ClockOptions co;
+    co.enabled = true;
+    co.bin_s = so.clock_bin_s;
+    co.window_s = so.clock_window_s;
+    co.discipline = so.clock_discipline;
+    co.min_span_s = so.clock_min_span_s;
+    co.max_sigma_ppm = so.clock_max_sigma_ppm;
+    (void)live::ClockEstimator(template_record.samples.sample_rate, co);
+  }
 }
 
 // --- ReplaySourceOp ----------------------------------------------------------------------
@@ -55,7 +82,8 @@ void UdpSourceOp::setup(holoscan::OperatorSpec& spec) {
   spec.param(idle_seconds_, "idle_seconds", "Idle time", "Stop when no block has arrived for this long (0: never)", 30.0);
   spec.param(options_, "options", "Options",
              "Stream options as space-separated key=value pairs: stream_sample_bytes, stream_buffer_bytes, stream_queue_mb, bind, "
-             "the nav_... keys, and stream_boards with the stream_board_... keys (per-board streams, merged first)",
+             "the nav_... keys, stream_clock_ppm and stream_clock_..., and stream_boards with the stream_board_... keys "
+             "(per-board streams, merged first)",
              std::string());
 }
 
@@ -63,21 +91,68 @@ void UdpSourceOp::start() {
   if (port_.get() < 0) throw std::invalid_argument("UdpSourceOp: port is required");
   if (listen_.get() && chunk_samples_.get() < 1) throw std::invalid_argument("UdpSourceOp: chunk_samples is required when listening");
   live::ChainOptions chain;
-  live::PassiveOptions unused;
-  live::program_defaults(chain, unused);
-  apply_options(options_.get(), chain, unused);
+  live::PassiveOptions passive;
+  live::program_defaults(chain, passive);
+  apply_options(options_.get(), chain, passive);
   const live::StreamOptions& so = chain.stream;
   nav_ = live::Navigation(chain.nav);
   const PingRecord template_record = io::RecordReader(template_path_.get()).read(0);
-  if (listen_.get()) {
-    stream_ = std::make_unique<live::StreamAssembler>(template_record, chunk_samples_.get(), nullptr, so.sample_bytes);
-  } else {
-    pings_ = std::make_unique<live::PingAssembler>(template_record, nullptr, nullptr, so.sample_bytes);
-  }
+  check_udp_options(chain, listen_.get(), template_record);
+  stream_.reset();
+  pings_.reset();
+  clocks_.clear();
+  arrivals_.clear();
+  blocks_.clear();
+  done_.clear();
+  queued_bytes_ = 0;
+  queue_dropped_ = 0;
+  emitted_ = 0;
+  nav_counts_ = {};
   // stream_boards=1: per-board streams merged into the whole-array stream before the assembler, as build/bin/sonar_live
-  // does (sonar-bwu); the merged stream is stamped at the reference board's configured rate.
+  // does (sonar-bwu); the merged stream is stamped at the reference board's configured rate, and a whole-array stream at
+  // stream_clock_ppm (sonar-pnyv).
   merger_ = live::make_board_merger(so, template_record);
-  if (merger_ && pings_) pings_->clock_ppm = merger_->clock_ppm(merger_->reference());
+  configured_ppm_ = merger_ ? merger_->clock_ppm(merger_->reference()) : live::clock_rate(so.clock_ppm, "stream_clock_ppm");
+  stamp_clock_ = merger_ ? merger_->reference() : -1;
+  if (listen_.get()) {
+    live::DecimateOptions listen_decimate = chain.decimate;
+    if (listen_decimate.f_low <= 0.0 && listen_decimate.f_high <= 0.0) {
+      listen_decimate.f_low = passive.f_low;
+      listen_decimate.f_high = passive.f_high;
+    }
+    stream_ = std::make_unique<live::StreamAssembler>(
+        template_record, chunk_samples_.get(), listen_decimate.enabled ? &listen_decimate : nullptr, so.sample_bytes);
+    if (chain.blanking.enabled && chain.blanking.zero) {
+      stream_->set_blanking(chain.blanking.until(template_record), chain.blanking.taper_s);
+    }
+  } else {
+    const bool streaming = chain.decimate.enabled && chain.decimate_streaming;
+    live::DecimateOptions stream_decimate = chain.decimate;
+    if (chain.blanking.enabled && chain.blanking.zero) {
+      stream_decimate.blank_until_s = chain.blanking.until(template_record);
+      stream_decimate.blank_taper_s = chain.blanking.taper_s;
+    }
+    pings_ = std::make_unique<live::PingAssembler>(
+        template_record, streaming ? &stream_decimate : nullptr, chain.sync ? &chain.reference : nullptr, so.sample_bytes);
+    pings_->clock_ppm = configured_ppm_;
+    if (so.clock_estimate) {
+      live::ClockOptions co;
+      co.enabled = true;
+      co.bin_s = so.clock_bin_s;
+      co.window_s = so.clock_window_s;
+      co.discipline = so.clock_discipline;
+      co.min_span_s = so.clock_min_span_s;
+      co.max_sigma_ppm = so.clock_max_sigma_ppm;
+      if (merger_) {
+        for (const live::BoardSpec& b : so.board_channels.empty() ? live::boards_from_template(template_record)
+                                                                  : live::parse_board_channels(so.board_channels)) {
+          clocks_.emplace(b.id, live::ClockEstimator(template_record.samples.sample_rate, co));
+        }
+      } else {
+        clocks_.emplace(-1, live::ClockEstimator(template_record.samples.sample_rate, co));
+      }
+    }
+  }
   // The socket buffer follows the stream's data rate; a shortfall in what the system grants is said.
   socket_ = std::make_unique<live::UdpSocket>(so.bind, port_.get(), 0.2,
                                               live::stream_buffer_bytes(template_record, so.sample_bytes, so.buffer_bytes));
@@ -98,6 +173,9 @@ void UdpSourceOp::start() {
         }
         queued_bytes_ += buffer.size();
         blocks_.push_back(buffer);
+        arrivals_.push_back(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                std::chrono::system_clock::now().time_since_epoch())
+                                .count());
       }
       ready_.notify_one();
     }
@@ -142,6 +220,15 @@ void UdpSourceOp::stop() {
             << nav_counts_.without_nav
             << " without navigation, " << nav_counts_.without_velocity << " without velocity, " << queue_dropped_ << " blocks dropped at the full queue\n";
   if (merger_) std::cerr << "UdpSourceOp: boards " << merger_->stats_json() << "\n";
+  if (!clocks_.empty() && pings_) {
+    std::ostringstream clock_line;
+    clock_line << std::setprecision(17);
+    for (auto it = clocks_.begin(); it != clocks_.end(); ++it) {
+      if (it != clocks_.begin()) clock_line << ", ";
+      clock_line << "\"" << it->first << "\": " << it->second.estimate().json();
+    }
+    std::cerr << "UdpSourceOp: clock {" << clock_line.str() << ", \"stamp_ppm\": " << pings_->clock_ppm << "}\n";
+  }
 }
 
 void UdpSourceOp::compute(holoscan::InputContext&, holoscan::OutputContext& out, holoscan::ExecutionContext&) {
@@ -151,6 +238,7 @@ void UdpSourceOp::compute(holoscan::InputContext&, holoscan::OutputContext& out,
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(idle));
   std::vector<PingRecord> ready;
   std::vector<unsigned char> block;
+  std::int64_t arrival = 0;
   while (done_.empty()) {
     {
       std::unique_lock<std::mutex> lock(mutex_);
@@ -160,12 +248,31 @@ void UdpSourceOp::compute(holoscan::InputContext&, holoscan::OutputContext& out,
       }
       block = std::move(blocks_.front());
       blocks_.pop_front();
+      arrival = arrivals_.front();
+      arrivals_.pop_front();
       queued_bytes_ -= block.size();
     }
     ready.clear();
     if (stream_) {
       live::feed_stream(merger_.get(), block.data(), block.size(), *stream_, ready, merged_);
     } else {
+      if (!clocks_.empty() && block.size() >= 128 && std::memcmp(block.data(), "GSFB", 4) == 0) {
+        std::uint16_t flags = 0, board = 0;
+        std::uint32_t n = 0;
+        std::uint64_t first = 0, start = 0;
+        std::memcpy(&n, block.data() + 8, 4);
+        std::memcpy(&first, block.data() + 12, 8);
+        std::memcpy(&flags, block.data() + 34, 2);
+        std::memcpy(&start, block.data() + 36, 8);
+        std::memcpy(&board, block.data() + 44, 2);
+        const int key = (flags & live::kFlagBoard) ? board : -1;
+        auto it = clocks_.find(key);
+        if (it != clocks_.end() &&
+            it->second.feed(static_cast<std::int64_t>(first + n), static_cast<std::int64_t>(start), arrival) &&
+            key == stamp_clock_) {
+          pings_->clock_ppm = it->second.stamp_ppm(configured_ppm_);
+        }
+      }
       live::feed_stream(merger_.get(), block.data(), block.size(), *pings_, ready, merged_);
     }
     for (PingRecord& rec : ready) {
@@ -249,13 +356,20 @@ void PassiveBearingsOp::start() {
   passive_ = live::PassiveOptions{};
   live::program_defaults(unused, passive_);      // backend auto, as build/bin/sonar_live starts (D-147)
   apply_options(options_.get(), unused, passive_);
+  tonal_.reset();
+  if (passive_.tonal.enabled) {
+    tonal_ = std::make_unique<live::TonalAnalyzer>(passive_.tonal, passive_.f_low, passive_.f_high);
+  }
 }
 
 void PassiveBearingsOp::compute(holoscan::InputContext& in, holoscan::OutputContext& out, holoscan::ExecutionContext&) {
   auto message = in.receive<PingMessage>("ping");
   if (!message) return;
   const PingRecord& record = *message.value();
-  out.emit(std::make_shared<std::string>(live::passive_json(live::passive_bearings(record, passive_), record.transmit.time_ns)), "report");
+  const auto frames = live::passive_bearings(record, passive_);
+  const std::string lines = tonal_ ? live::passive_tonal_json(record, frames, live::passive_span(passive_, record), *tonal_)
+                                   : live::passive_json(frames, record.transmit.time_ns);
+  out.emit(std::make_shared<std::string>(lines), "report");
 }
 
 // --- ReportSinkOp ------------------------------------------------------------------------

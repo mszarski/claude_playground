@@ -119,15 +119,32 @@ int main(int argc, char** argv) {
     }
     sonar::live::program_defaults(chain, passive);        // backend auto, as build/bin/sonar_live (D-147)
     ops::apply_options(s.options, chain, passive);        // fail on a bad option before the pipeline starts
-    // Per-board streams (stream_boards=1) are merged by the source operator as build/bin/sonar_live merges them
-    // (sonar-bwu); the settings are checked here, against the template's board map, before the pipeline starts.
-    if (s.replay.empty()) (void)sonar::live::make_board_merger(chain.stream, sonar::io::RecordReader(s.template_path).read(0));
+    // Per-board streams (stream_boards=1) and board-clock options (stream_clock_ppm, stream_clock_estimate) are handled
+    // by the UDP source operator as build/bin/sonar_live handles them (sonar-bwu, sonar-pnyv); check them here before
+    // the pipeline starts so no setting is ignored in silence (D-166).
+    if (!s.replay.empty()) {
+      if (chain.stream.boards || !chain.stream.board_ppm.empty() || chain.stream.clock_ppm != 0.0 ||
+          chain.stream.clock_estimate || chain.stream.clock_discipline) {
+        throw std::invalid_argument("stream_*: --replay reads records from a file, not a board stream");
+      }
+    } else {
+      sonar::PingRecord tmpl = sonar::io::RecordReader(s.template_path).read(0);
+      ops::check_udp_options(chain, s.listen, tmpl);
+      if (s.listen) {
+        sonar::live::DecimateOptions d = chain.decimate;
+        if (d.f_low <= 0.0 && d.f_high <= 0.0) {
+          d.f_low = passive.f_low;
+          d.f_high = passive.f_high;
+        }
+        if (d.enabled) tmpl.samples.sample_rate = sonar::live::plan_decimation(tmpl, d).output_rate;
+        s.chunk = sonar::live::passive_span(passive, tmpl);
+      }
+    }
     // The stream's own settings go to the source operator; the frame length of a listening run follows from the
     // passive options and, for block sizes left to be derived, from the sonar in the template.
     s.idle_seconds = chain.stream.idle_seconds;
     s.report_max_bytes = chain.stream.report_max_bytes;
     s.stream_options = s.options;
-    if (s.listen) s.chunk = sonar::live::passive_span(passive, sonar::io::RecordReader(s.template_path).read(0));
     auto app = holoscan::make_application<LiveApp>(s);
     app->run();
     return 0;

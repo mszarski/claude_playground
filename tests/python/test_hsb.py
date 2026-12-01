@@ -548,6 +548,210 @@ def test_receive_builds_its_navigation_as_sonar_live_does(monkeypatch, tmp_path)
         tool.receive_plan(tool.parse(["receive", str(deploy)]))
 
 
+def _hour_frames(sonar, ppm, times=(0.0, 3600.0), frame=FRAME, start_ns=1_700_000_000_000_000_000):
+    """Whole-array Sensor Bridge frames of a board whose clock runs fast by `ppm` (sonar-pnyv): only each ping's window
+    and a frame either side are sent."""
+    import math
+    from gpusonar.sources import flank_stream as fs
+    fs_ = sonar.sample_rate
+    a = fs.PingAssembler(sonar)
+    w0, n = a.window_start, a.window_length
+    txs = [int(math.floor(t * fs_ * (1.0 + ppm * 1e-6) + 0.5)) for t in times]
+    out = []
+    for tx in txs:
+        first = (tx // frame) * frame
+        while first < tx + w0 + n + frame:
+            named = [(t, k) for k, t in enumerate(txs) if t < first + frame]
+            t, k = named[-1] if named else (-1, 0)
+            out.append(fs.encode_block(np.zeros((frame, sonar.n_elements), dtype=np.int32), first, t, k, 0, 0, start_ns))
+            first += frame
+    return out
+
+
+def test_frame_receiver_honours_whole_array_clock_ppm_and_refuses_conflicts():
+    """sonar-pnyv: `FrameReceiver` honours `clock_ppm` on a whole-array stream (matching `PingAssembler` and
+    `PingAssemblerCpp` bit for bit, and moving navigation's interpolated pose back to the true transmit time), leaves
+    default 0 bit-for-bit unchanged, and refuses `clock_ppm` when `boards` is given or when not a valid ppm."""
+    from gpusonar.live import NavListener
+    from gpusonar.sonar import SonarModel
+    from gpusonar.sources import PingAssembler
+    sonar = SonarModel.load("flank_32", OVERRIDES)
+    start_ns = 1_700_000_000_000_000_000
+    hour = 3600.0
+    ppm = 25.0
+    frames = _hour_frames(sonar, ppm, times=(0.0, hour), frame=FRAME, start_ns=start_ns)
+    true_ns = start_ns + int(hour * 1e9)
+    # Default and explicit 0.0: 90.0 ms late, bit-for-bit equal to PingAssembler and PingAssemblerCpp.
+    rx_def = hsb.FrameReceiver(sonar, frame_samples=FRAME)
+    rx_zero = hsb.FrameReceiver(sonar, frame_samples=FRAME, clock_ppm=0.0)
+    pa_def = PingAssembler(sonar)
+    got_def = [r for k, f in enumerate(frames) for r in rx_def.take(f, {"frame_number": k, "frame_bytes_received": len(f)})] + rx_def.finish()
+    got_zero = [r for f in frames for r in rx_zero.take(f)] + rx_zero.finish()
+    want_def = [r for f in frames for r in pa_def.feed(f)] + pa_def.finish()
+    assert [r.transmit.time_ns for r in got_def] == [r.transmit.time_ns for r in got_zero] == [r.transmit.time_ns for r in want_def]
+    assert (got_def[1].transmit.time_ns - true_ns) * 1e-6 == pytest.approx(90.0, abs=0.01)
+    # With clock_ppm=25.0: true to half a sample, bit-for-bit equal to PingAssembler and PingAssemblerCpp, and LiveChain
+    # interpolates navigation at the corrected transmit time.
+    rx_ppm = hsb.FrameReceiver(sonar, frame_samples=FRAME, clock_ppm=ppm)
+    pa_ppm = PingAssembler(sonar, clock_ppm=ppm)
+    cc_ppm = gs.core.PingAssemblerCpp(sonar.make_record(gs.core.Pose()), clock_ppm=ppm)
+    got_ppm = [r for k, f in enumerate(frames) for r in rx_ppm.take(f, {"frame_number": k, "frame_bytes_received": len(f)})] + rx_ppm.finish()
+    want_py = [r for f in frames for r in pa_ppm.feed(f)] + pa_ppm.finish()
+    want_cc = [r for f in frames for r in cc_ppm.feed(f)] + list(cc_ppm.finish())
+    assert [r.transmit.time_ns for r in got_ppm] == [r.transmit.time_ns for r in want_py] == [r.transmit.time_ns for r in want_cc]
+    assert abs(got_ppm[1].transmit.time_ns - true_ns) <= 0.5e9 / sonar.sample_rate + 1
+
+    def make_nav():
+        nav = NavListener()
+        for k in range(41):
+            t = start_ns + int((hour - 2.0) * 1e9) + k * 100_000_000
+            nav.push({"time_ns": t, "x": 2.0 * (t - start_ns) * 1e-9, "y": 0.0, "z": 10.0,
+                      "roll": 0.0, "pitch": 0.0, "yaw": 0.0, "vx": 2.0, "vy": 0.0, "vz": 0.0})
+        return nav
+
+    with LiveChain(CHAIN, nav=make_nav()) as ch_a, LiveChain(CHAIN, nav=make_nav()) as ch_b, LiveChain(CHAIN, nav=make_nav()) as ch_late:
+        rep_hsb = ch_a.run([r.copy() for r in got_ppm])
+        rep_udp = ch_b.run([r.copy() for r in want_py])
+        rep_late = ch_late.run([r.copy() for r in got_def])
+    strip = lambda r: {k: v for k, v in r.items() if k != "processing_seconds"}  # noqa: E731
+    assert [strip(r) for r in rep_hsb] == [strip(r) for r in rep_udp]
+    assert rep_late[1]["ownship_xyz"][0] - rep_hsb[1]["ownship_xyz"][0] == pytest.approx(0.18, abs=1e-3)
+    # Conflicting and malformed clock_ppm values are refused by name.
+    for val in (0.0, 25.0):
+        with pytest.raises(ValueError, match=r"source\.clock_ppm: with source\.boards give each board's rate in source\.boards\.clock_ppm"):
+            hsb.FrameReceiver(sonar, frame_samples=FRAME, boards={}, clock_ppm=val)
+    for bad in ("25", True, float("nan"), 1500.0):
+        with pytest.raises(ValueError, match=r"source\.clock_ppm"):
+            hsb.FrameReceiver(sonar, frame_samples=FRAME, clock_ppm=bad)
+
+
+def test_frame_receiver_estimates_and_disciplines_clock_on_whole_array_and_per_board_streams():
+    """sonar-pnyv: `FrameReceiver(..., clock=...)` feeds `ClockEstimator` from `LinuxReceiverOp`'s `received_s`/`received_ns`
+    metadata (including uint8 host arrays), reports `clock_stats()` / `stats()["clock"]` matching `FlankUdpSource`, and
+    updates `assembler.clock_ppm` when `clock.discipline` is True — for whole-array streams and for the reference board of
+    merged per-board streams."""
+    from gpusonar.sonar import SonarModel
+    from gpusonar.sources import board_merge as bm
+    from gpusonar.sources import flank_stream as fs
+    sonar = SonarModel.load("flank_32", OVERRIDES)
+    start_ns = 1_700_000_000_000_000_000
+    hour = 3600.0
+    ppm = 25.0
+    fs_ = sonar.sample_rate
+    # 600 s of one-frame-per-second arrivals right before `hour` (inside ClockEstimator's 600 s window, enough to span
+    # > 300 s with sigma << 0.5 ppm) + the hour-in ping frames.
+    rng = np.random.default_rng(7)
+    zero_counts = np.zeros((FRAME, sonar.n_elements), dtype=np.int32)
+    lead_frames = []
+    for k_idx, sec in enumerate(range(int(hour) - 604, int(hour))):
+        first = sec * int(fs_)
+        end = first + FRAME
+        true_s = end / (fs_ * (1.0 + ppm * 1e-6))
+        # One representative earliest-arrival frame per 1 s bin (minimum of 160 exponential(0.3 ms) frame delays is exponential(0.3/160 ms)).
+        delay_s = (0.5 + float(rng.exponential(0.3 / 160.0))) * 1e-3
+        t_ns = start_ns + int(round((true_s + delay_s) * 1e9))
+        raw = np.frombuffer(fs.encode_block(zero_counts, first, -1, 0, 0, 0, start_ns), dtype=np.uint8)
+        lead_frames.append((raw, {"frame_number": k_idx, "frame_bytes_received": raw.size,
+                                  "received_s": t_ns // 1_000_000_000, "received_ns": t_ns % 1_000_000_000}, end))
+    ping_frames = _hour_frames(sonar, ppm, times=(hour,), frame=FRAME, start_ns=start_ns)
+    true_ns = start_ns + int(hour * 1e9)
+    for discipline, want_ms in ((False, 90.0), (True, 0.0)):
+        rx = hsb.FrameReceiver(sonar, frame_samples=FRAME, clock={"discipline": discipline})
+        for arr, meta, _ in lead_frames:
+            rx.take(arr, meta)
+        recs = []
+        for j, pf in enumerate(ping_frames, start=len(lead_frames)):
+            end = fs.decode_header(pf)["sample_index"] + FRAME
+            t_ns = start_ns + int(round(end / (fs_ * (1.0 + ppm * 1e-6)) * 1e9)) + 500_000
+            recs += rx.take(pf, {"frame_number": j, "frame_bytes_received": len(pf),
+                                 "received_s": t_ns // 1_000_000_000, "received_ns": t_ns % 1_000_000_000})
+        recs += rx.finish()
+        cs = rx.clock_stats()
+        assert rx.stats()["clock"] == cs
+        assert cs["ppm"] == pytest.approx(ppm, abs=0.05) and cs["sigma_ppm"] < 0.05 and cs["span_s"] > 590.0
+        assert cs["stamp_ppm"] == pytest.approx(ppm if discipline else 0.0, abs=0.05)
+        assert len(recs) == 1 and (recs[0].transmit.time_ns - true_ns) * 1e-6 == pytest.approx(want_ms, abs=0.2)
+    # Without `clock`: clock_stats() is None and "clock" is absent from stats().
+    plain = hsb.FrameReceiver(sonar, frame_samples=FRAME)
+    assert plain.clock_stats() is None and "clock" not in plain.stats()
+    # Per-board stream: estimates each board's rate and disciplines at the reference board's rate.
+    boards_cfg = {"channels": [{"id": 0, "first": 0, "count": 16}, {"id": 1, "first": 16, "count": 16}], "reference": 1}
+    rx_b = hsb.FrameReceiver(sonar, frame_samples=FRAME, boards=boards_cfg, clock={"discipline": True})
+    z16 = np.zeros((FRAME, 16), dtype=np.int32)
+    k = 0
+    for sec in range(605):
+        first = sec * int(fs_)
+        for bid, b_ppm in ((0, -15.0), (1, 20.0)):
+            blk = fs.encode_block(z16, first, -1, 0, 0, 0, start_ns, board=bid)
+            t_ns = start_ns + int(round((first + FRAME) / (fs_ * (1.0 + b_ppm * 1e-6)) * 1e9)) + 400_000
+            rx_b.take(blk, {"frame_number": k, "frame_bytes_received": len(blk),
+                            "received_s": t_ns // 1_000_000_000, "received_ns": t_ns % 1_000_000_000})
+            k += 1
+    bs = rx_b.clock_stats()
+    assert bs["boards"]["0"]["ppm"] == pytest.approx(-15.0, abs=0.05)
+    assert bs["boards"]["1"]["ppm"] == pytest.approx(20.0, abs=0.05)
+    assert bs["stamp_ppm"] == pytest.approx(20.0, abs=0.05) and rx_b.assembler.clock_ppm == pytest.approx(20.0, abs=0.05)
+    # Compare ClockEstimator formula directly with ClockEstimatorCpp on the same points.
+    est_cc = gs.core.ClockEstimatorCpp(fs_, {"discipline": True})
+    est_py = bm.ClockEstimator.from_options({"discipline": True}, fs_)
+    for _, meta, end in lead_frames:
+        t_ns = meta["received_s"] * 1_000_000_000 + meta["received_ns"]
+        est_py.feed(end, start_ns, t_ns)
+        est_cc.feed(end, start_ns, t_ns)
+    assert est_py.estimate() == json.loads(est_cc.estimate_json())
+    with pytest.raises(ValueError, match=r"source\.clock\.dicipline: unknown key; did you mean 'discipline'\?"):
+        hsb.FrameReceiver(sonar, frame_samples=FRAME, clock={"dicipline": True})
+
+
+def test_receive_plan_validates_source_keys_and_forwards_clock_options(monkeypatch, tmp_path):
+    """sonar-pnyv (D-166): `sonar_live_hsb.py receive` validates every key of the deployment file (`source`, `output`,
+    top level) before looking for the board, refuses `source.clock_ppm` alongside `source.boards`, accepts every shipped
+    Popoto deployment file, and passes `clock_ppm` and `clock` to `hsb.run_receiver`."""
+    import yaml
+    sys.path.insert(0, str(ROOT / "tools"))
+    try:
+        import sonar_live_hsb as tool
+    finally:
+        sys.path.pop(0)
+    seen = {}
+
+    def fake_run_receiver(chain, sonar, sonar_overrides, **options):
+        seen.update(options)
+        return [], {"reports": 0, "stopped": "idle"}
+
+    monkeypatch.setattr(hsb, "run_receiver", fake_run_receiver)
+    deploy = tmp_path / "deploy.yaml"
+    deploy.write_text(yaml.safe_dump({"source": {"sonar": "flank_32", "sonar_overrides": OVERRIDES, "clock_ppm": 12.5,
+                                                 "clock": {"discipline": True, "window_s": 300.0}},
+                                      "chain": CHAIN}))
+    assert tool.main(["receive", str(deploy), "--quiet"]) == 0
+    assert seen["clock_ppm"] == 12.5 and seen["clock"] == {"discipline": True, "window_s": 300.0}
+    # Every shipped Popoto deployment file passes receive_plan cleanly.
+    for path in sorted((ROOT / "configs" / "deploy").glob("popoto_*.yaml")):
+        plan = tool.receive_plan(tool.parse(["receive", str(path)]))
+        assert plan["sonar"]
+    # Unknown and conflicting keys are refused before looking for the board.
+    bad_cases = [
+        ({"sorce": {"sonar": "flank_32"}, "chain": CHAIN}, r"sorce: unknown key; did you mean 'source'\?"),
+        ({"source": {"sonar": "flank_32", "clock_pm": 10.0}, "chain": CHAIN}, r"source\.clock_pm: unknown key; did you mean 'clock_ppm'\?"),
+        ({"source": {"sonar": "flank_32", "clocks": {}}, "chain": CHAIN}, r"source\.clocks: unknown key; did you mean 'clock'\?"),
+        ({"source": {"sonar": "flank_32", "clock": {"windows_s": 10.0}}, "chain": CHAIN}, r"source\.clock\.windows_s: unknown key"),
+        ({"source": {"sonar": "flank_32", "boards": {}, "clock_ppm": 5.0}, "chain": CHAIN},
+         r"source\.clock_ppm: with source\.boards give each board's rate in source\.boards\.clock_ppm"),
+        ({"source": {"sonar": "flank_32", "sample_bytes": 2}, "chain": CHAIN}, r"source\.sample_bytes"),
+        ({"source": {"sonar": "flank_32", "decimate": {}}, "chain": CHAIN}, r"source\.decimate"),
+        ({"source": {"type": "container", "sonar": "flank_32"}, "chain": CHAIN}, r"source\.type"),
+        ({"source": {"sonar": "flank_32"}, "chain": CHAIN, "output": {"reprot": "a.jsonl"}},
+         r"output\.reprot: unknown key; did you mean 'report'\?"),
+    ]
+    for cfg, pat in bad_cases:
+        seen.clear()
+        deploy.write_text(yaml.safe_dump(cfg))
+        with pytest.raises(ValueError, match=pat):
+            tool.main(["receive", str(deploy), "--quiet"])
+        assert seen == {}
+
+
 OMP_CHILD = r"""
 import ctypes, json, sys, threading
 import gpusonar  # noqa: F401  (loads the OpenMP runtime the library is built with)
@@ -1064,12 +1268,22 @@ def popoto_direct(records, cfg, engine, frame=FRAME, sequences=None, recording=N
         return chain.run(assembled), sent
 
 
-def stream_numbers(records, frame=FRAME):
-    st = hsb.FrameStream(records, frame, lead_seconds=LEAD)
+def stream_numbers(records, frame=FRAME, per_board=False):
+    per = {}
+    if per_board:
+        sys.path.insert(0, str(ROOT / "tools"))
+        try:
+            from sonar_live import PER_BOARD_START_STEP
+            from sonar_live_hsb import board_map
+        finally:
+            sys.path.pop(0)
+        boards = board_map(records[0])
+        per = {"boards": boards, "start_offsets": [-PER_BOARD_START_STEP * k for k in range(len(boards))]}
+    st = hsb.FrameStream(records, frame, lead_seconds=LEAD, **per)
     fps = 1.0 / st.frame_seconds
     return {"channels": st.n_channels, "sample_rate": st.sample_rate, "frame_samples": frame, "frame_bytes": st.frame_bytes,
             "frames_per_s": fps, "mbit_s": st.frame_bytes * 8 * fps / 1e6, "frames": st.n_frames,
-            "stream_s": st.n_frames * st.frame_seconds}
+            "stream_s": st.n_frames * st.frame_seconds, "n_boards": len(st.boards) if st.boards is not None else 1}
 
 
 @pytest.mark.parametrize("rows", [1, 2, 3])
@@ -1097,18 +1311,49 @@ def test_a_popoto_trial_is_framed_at_its_builds_rate_and_its_pings_come_back(row
         assert np.all(np.abs(a.samples.array - b.samples.array)[~clipped] <= 0.55 * lsb)
 
 
+def test_a_popoto_trial_per_board_frames_carry_each_boards_stream_and_assemble_back():
+    """sonar-pnyv: per-board Sensor Bridge framing across all three Popoto builds (4, 8 and 12 boards of 8 channels at
+    102.4 kHz: 9728-byte frames at 1024, 2048 and 3072 frames/s on one shared data channel), and round-trip merge +
+    assembly of the 1-row trial back to the whole-array pings."""
+    for rows, n_boards in ((1, 4), (2, 8), (3, 12)):
+        records, cfg = popoto_trial(rows)
+        n = stream_numbers(records, FRAME, per_board=True)
+        assert n["n_boards"] == n_boards and n["frame_bytes"] == 9728 and n["frame_bytes"] % 128 == 0
+        assert n["frames_per_s"] == pytest.approx(256.0 * n_boards)
+        rx = hsb.FrameReceiver(cfg["source"]["sonar"], cfg["source"].get("sonar_overrides"),
+                               sound_speed=cfg["source"]["sound_speed"], frame_samples=FRAME, boards={})
+        assert rx.frames_per_period == n_boards
+        assert hsb.queue_frames_for(n["sample_rate"], FRAME) * rx.frames_per_period == 1024 * n_boards
+    records, cfg = popoto_trial(1)
+    src = cfg["source"]
+    tool = frame_timing_tool()
+    frames, fps, _ = tool.frames_of(records, FRAME, per_board=True)
+    assert fps == pytest.approx(1024.0)
+    rx = hsb.FrameReceiver(src["sonar"], src.get("sonar_overrides"), sound_speed=src["sound_speed"],
+                           frame_samples=FRAME, boards={})
+    got = [r for k, f in enumerate(frames) for r in rx.take(f, {"frame_number": k, "frame_bytes_received": len(f)})] + rx.finish()
+    want = hsb.records_from_frames(hsb.frames_from_records(records, FRAME, lead_seconds=LEAD), src["sonar"],
+                                   src.get("sonar_overrides"), sound_speed=src["sound_speed"])
+    assert [r.transmit.time_ns for r in got] == [r.transmit.time_ns for r in want]
+    assert all(np.array_equal(a.samples.array, b.samples.array) for a, b in zip(got, want))
+
+
 def popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None, queue_s=POPOTO_QUEUE_S, check=True, omp=None,
-                    serve_args=(), receiver_core=None):
+                    serve_args=(), receiver_core=None, per_board=False):
     """One real-time loopback of a row count's trial: `serve --replay` of its pings, `receive` with the build's
     deployment file, the chain's OpenMP on half the usable CPUs (D-162, D-173); with `receiver_core`, `receive
-    --receiver-core` (none by default). Returns (board, stats, receive process, report path, measurements)."""
+    --receiver-core` (none by default); with `per_board`, `serve --per-board` and `source.boards: {}`.
+    Returns (board, stats, receive process, report path, measurements)."""
     import math
 
     import yaml
     records, cfg = popoto_trial(rows)
+    if per_board:
+        cfg["source"] = dict(cfg["source"], boards={})
+        serve_args = (*serve_args, "--per-board")
     path = tmp_path / f"{tag}_deploy.yaml"
     path.write_text(yaml.safe_dump(cfg, sort_keys=False))
-    numbers = stream_numbers(records, frame)
+    numbers = stream_numbers(records, frame, per_board=per_board)
     queue = math.ceil(queue_s * numbers["frames_per_s"])
     omp = omp or max(1, usable_cpus() // 2)
     pace = float(os.environ.get("GPUSONAR_HSB_PACE", "1.0"))
@@ -1119,7 +1364,7 @@ def popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None
         receive_args += ["--receiver-core", str(receiver_core)]
     board, stats, receive, report = run_loopback(tmp_path, records, pace, serve_args=serve_args, receive_args=receive_args, tag=tag,
                                                  stream=(str(path),), frame=frame, n_pings=len(records), check=check)
-    m = dict(numbers, rows=rows, engine=engine, queue_frames=queue, omp=omp, pace=pace, exit=receive.returncode,
+    m = dict(numbers, rows=rows, engine=engine, per_board=per_board, queue_frames=queue, omp=omp, pace=pace, exit=receive.returncode,
              interval_s=(records[1].transmit.time_ns - records[0].transmit.time_ns) * 1e-9)
     if receiver_core is not None:
         m["receiver_core"] = receiver_core
@@ -1139,6 +1384,8 @@ def popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None
     for key in ("reports", "pings", "frames", "frames_lost", "frames_damaged", "frames_late", "dropped_pings", "lost_samples",
                 "bad_frames", "packets_dropped", "stopped", "chain_omp_threads"):
         m[key] = stats.get(key)
+    if stats.get("boards") is not None:
+        m["boards"] = {k: stats["boards"].get(k) for k in ("merged_blocks", "dropped_blocks", "zero_filled_blocks", "bad_blocks")}
     m["socket"] = stats.get("socket")
     m["udp"] = stats.get("udp_counters")
     m["cpu_throttled_during"] = (stats.get("cpu") or {}).get("nr_throttled_during")
@@ -1310,23 +1557,52 @@ def test_the_frame_timing_harness_emulates_the_one_thread_schedule_and_its_queue
 
 @pytest.mark.skipif(os.environ.get("GPUSONAR_HSB_TIMING") != "1", reason="a measurement, run with GPUSONAR_HSB_TIMING=1")
 def test_frame_path_timing_study():
-    """sonar-h1f: the receive path's cost a frame and the one-thread schedule with each engine's chain on this host (a
-    GPU's where there is one), one line each (HSB_TIMING {...}). Measures; asserts nothing. GPUSONAR_HSB_TIMING_ROWS
-    ("3"), _ENGINES ("python,cpp")."""
+    """sonar-h1f, sonar-pnyv: the receive path's cost a frame and the one-thread schedule with each engine's chain on
+    this host (a GPU's where there is one), for whole-array and per-board frames, one line each (HSB_TIMING {...}).
+    Measures; asserts nothing. GPUSONAR_HSB_TIMING_ROWS ("3"), _ENGINES ("python,cpp")."""
     import math
     tool = frame_timing_tool()
     for rows in [int(x) for x in os.environ.get("GPUSONAR_HSB_TIMING_ROWS", "3").split(",")]:
-        records, cfg = popoto_trial(rows)
-        frames, fps, interval = tool.frames_of(records, FRAME)
-        for row in tool.frame_path_timing(frames, cfg, FRAME, fps, interval, repeats=3):
-            print("HSB_TIMING " + json.dumps(dict(row, rows=rows, what="frame_path")), flush=True)
-        for engine in os.environ.get("GPUSONAR_HSB_TIMING_ENGINES", "python,cpp").split(","):
-            chain = tool.make_chain(cfg, engine)
-            try:
-                out = tool.serial_schedule(frames, cfg, FRAME, fps, math.ceil(POPOTO_QUEUE_S * fps), chain)
-            finally:
-                chain.close()
-            print("HSB_TIMING " + json.dumps(dict(out, rows=rows, engine=engine, what="serial_schedule")), flush=True)
+        records, base_cfg = popoto_trial(rows)
+        for per_board in (False, True):
+            cfg = dict(base_cfg, source=dict(base_cfg["source"], **({"boards": {}} if per_board else {})))
+            frames, fps, interval = tool.frames_of(records, FRAME, per_board=per_board)
+            for row in tool.frame_path_timing(frames, cfg, FRAME, fps, interval, repeats=3):
+                print("HSB_TIMING " + json.dumps(dict(row, rows=rows, per_board=per_board, what="frame_path")), flush=True)
+            for engine in os.environ.get("GPUSONAR_HSB_TIMING_ENGINES", "python,cpp").split(","):
+                chain = tool.make_chain(cfg, engine)
+                try:
+                    out = tool.serial_schedule(frames, cfg, FRAME, fps, math.ceil(POPOTO_QUEUE_S * fps), chain)
+                finally:
+                    chain.close()
+                print("HSB_TIMING " + json.dumps(dict(out, rows=rows, per_board=per_board, engine=engine, what="serial_schedule")), flush=True)
+
+
+@pytest.mark.skipif(os.environ.get("GPUSONAR_HSB_TIMING") != "1", reason="a measurement, run with GPUSONAR_HSB_TIMING=1")
+def test_per_board_popoto_sensor_bridge_timing_study(tmp_path):
+    """sonar-pnyv: per-board frames (4, 8 and 12 boards of 8 channels at 1024, 2048 and 3072 frames/s) vs whole-array
+    frames (256 frames/s) through Sensor Bridge's emulator and LinuxReceiverOp at a Popoto build's rate, isolating Sensor
+    Bridge's own per-frame cost (HSB_TIMING {...}). Measures; asserts nothing about transport loss."""
+    reason = sensor_bridge_reason()
+    if reason:
+        pytest.skip(reason)
+    tool = frame_timing_tool()
+    rows_list = [int(x) for x in os.environ.get("GPUSONAR_HSB_TIMING_ROWS", "1,2,3").split(",")]
+    engines = os.environ.get("GPUSONAR_HSB_TIMING_ENGINES", "cpp").split(",")
+    for rows in rows_list:
+        records, base_cfg = popoto_trial(rows)
+        for per_board in (False, True):
+            cfg = dict(base_cfg, source=dict(base_cfg["source"], **({"boards": {}} if per_board else {})))
+            frames, fps, interval = tool.frames_of(records, FRAME, per_board=per_board)
+            host_fp = tool.frame_path_timing(frames, cfg, FRAME, fps, interval, repeats=1)[0]
+            for engine in engines:
+                tag = f"pb_timing_{rows}_{int(per_board)}_{engine}"
+                _, _, _, _, m = popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, check=False, per_board=per_board)
+                m["host_frame_path_s_per_interval"] = host_fp["seconds_a_ping_interval"]
+                m["host_frame_p50_ms"] = host_fp["all_ms"].get("p50")
+                print("HSB_TIMING " + json.dumps(dict(m, what="sensor_bridge_loopback")), flush=True)
+                for f in tmp_path.glob(f"{tag}*.h5"):
+                    f.unlink()
 
 
 def popoto_loss_location(tmp_path, tag, rows, frame=FRAME, width=4):
