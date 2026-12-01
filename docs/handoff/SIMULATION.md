@@ -286,7 +286,7 @@ at the `eigenray` tier needs Bellhop.
 | `sas_auv_multipath` | `sas_auv` | image (flat, medium sand, energy rule: 3 bounces) | surface and bottom multipath of targets 1, 3 and 8 m above the bed; 90 pings | `multipath_scenes` | CPU 48 s to simulate with half the seabed (measured here) |
 | `sas_auv_multipath_free` | `sas_auv` | free | its free-field twin | `multipath_scenes` | CPU 10 s with half the seabed (measured here) |
 
-### Flank array, 32 hydrophones, 6 to 10 kHz (18)
+### Flank array, 32 hydrophones, 6 to 10 kHz (19)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |

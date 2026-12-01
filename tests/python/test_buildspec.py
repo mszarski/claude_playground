@@ -273,8 +273,10 @@ def test_design_guide_lists_every_field_of_the_spec():
     for section, fields in bs.SCHEMA.items():
         for name in fields:
             assert f"`{section}.{name}`" in text, f"{section}.{name}: run tools/build_from_spec.py --fields"
+    assert "`operation.coverage.reverberation_rows_gain`" in text
     gen = tool("build_from_spec")
     assert gen.field_table() in text
+    assert gen.planning_table() in text
 
 
 # --- a different build, end to end --------------------------------------------------------------------

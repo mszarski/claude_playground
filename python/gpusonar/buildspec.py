@@ -102,7 +102,7 @@ SCHEMA = {
         "amplifier": ("str", "", False, "power amplifier part name", "datasheet title", F),
         "source_level_db_rms": ("num", "dB re 1 uPa at 1 m, rms", True, "source level in the band as an RMS pressure level (the usual datasheet convention; a peak figure is 3 dB higher for a tone)", "datasheet: TVR x rms drive voltage, or SL", "must be given: the link budget needs it; flag it assumed"),
         "band_hz": ("vec2", "Hz", True, "transmitted band", "datasheet: usable band; waveform design", "must be given"),
-        "waveform": ("map", "", True, "{type: lfm | hfm | cw, duration_s, window_alpha} (hfm: the hyperbolic sweep across band_hz, written into the sonar file as {type: sampled, source: hfm}; the shipped 12 km face's, D-256)", "waveform design", "must be given"),
+        "waveform": ("map", "", True, "{type: lfm or hfm or cw, duration_s, window_alpha} (hfm: the hyperbolic sweep across band_hz, written into the sonar file as type: hfm since D-283; the shipped 12 km face's, D-256)", "waveform design", "must be given"),
         "position_m": ("vec3", "m", True, "body frame [along, out, down] from the array's centre", "integration drawing", "must be given: a placeholder is allowed if flagged assumed"),
         "blanking_after_s": ("num", "s", False, "how long after the end of the direct sound the inputs are still unusable (recovery from overload): the first usable range follows from it", "bench measurement of the boards", "leave out: unknown, and the validator says so when the direct sound overloads the inputs"),
     },
@@ -179,8 +179,10 @@ SCHEMA = {
                       "every strong arrival: the deployment file gets `chain.min_snr_db: 15` (buildspec.ENCLOSED_WATER_CHAIN; docs/DEPLOYMENT.md, a trial in a fjord or a harbour), "
                       "laid under `operation.chain`. Stacked rows there also need a cast for their depth: `sound_speed.rung: profile` with the site's profile, which is site data and "
                       "has no default (a warning says so)", "the trial plan", "open: nothing changes"),
-        "coverage": ("map", "", False, "{environment: one of the build's `environments` by name, or an environment mapping}: the deployment file gets `chain.coverage` (what the sonar can see "
-                     "from where it is) for that site. The site must state its water depth, bottom and wind: none has a default", "the site the build is deployed at",
+        "coverage": ("map", "", False, "{environment: one of the build's `environments` by name or an environment mapping, reverberation_rows_gain: none, incoherent, or dB}: "
+                     "the deployment file gets `chain.coverage` (what the sonar can see from where it is) for that site. The site must state its water depth, bottom and wind: none has a default. "
+                     "Optional `operation.coverage.reverberation_rows_gain` (D-236, default `none`: 0 dB; `incoherent`: the detector's own rows gain against noise; or a non-negative number of dB) "
+                     "sets `chain.coverage.reverberation.rows_gain_against_reverberation_db`", "the site the build is deployed at",
                      "leave it out: no coverage picture"),
         "detection_probability": ("num", "", False, "the probability of detecting a steady point echo on one ping that the link budget's thresholds, margins and reaches are stated for "
                                   "(the threshold follows from the chain's detector for it: buildspec.detection)", "requirement", "0.5 (buildspec.DESIGN_DETECTION_PROBABILITY)"),

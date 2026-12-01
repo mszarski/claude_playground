@@ -306,9 +306,9 @@ def twelve_km_by_site():
     depth) for the sites of the trade study (docs/design/popoto_trade_study.json). None when either file is missing.
 
     Per (site, class): margin at 12 km (one row's SNR over what the detector needs, worst over the class's depths, low target
-    strength), whether it is held, the planner's `limited_by` at 12 km, its decomposition (free field at the site's noise +
-    propagation against spherical spreading - reverberation = margin), reach and recommended own depth. Sites are ordered worst
-    first by the primary class, then the second."""
+    strength), whether it is held, the planner's `limited_by` at 12 km and `reach_limited_by` at the reported reach, its
+    decomposition (free field at the site's noise + propagation against spherical spreading - reverberation = margin), reach and
+    recommended own depth. Sites are ordered worst first by the primary class, then the second."""
     from gpusonar import target_classes as tc
     P, T = _json("popoto_depth_planner.json"), _json("popoto_trade_study.json")
     if not P or not T:
@@ -327,7 +327,8 @@ def twelve_km_by_site():
         for c in REQUIREMENT_CLASSES + ("xl_auv",):
             k, rec = p["classes"][c], p["classes"][c]["recommended"]
             rows[(s, c)] = {"site": s, "title": p["environment"]["title"], "class": c, "margin_db": rec["margin_db"], "held": rec["margin_db"] >= 0.0,
-                            "limited_by": rec["limited_by"], "free_field_db": k["free_field_margin_db"], "propagation_db": rec["factor_db"],
+                            "limited_by": rec["limited_by"], "reach_limited_by": rec["reach_limited_by"],
+                            "free_field_db": k["free_field_margin_db"], "propagation_db": rec["factor_db"],
                             "reverberation_db": rec["margin_noise_only_db"] - rec["margin_db"], "reach_m": rec["reach_m"],
                             "window_end": rec["reach_m"] >= max(p["ranges_m"]), "own_depth_m": rec["own_depth_m"], "pd": rec["detection_probability"]}
     sites.sort(key=lambda s: tuple(rows[(s, c)]["margin_db"] for c in REQUIREMENT_CLASSES))
@@ -445,15 +446,15 @@ def twelve_km_sites_table(X: dict) -> list:
          "on one ping, at the low end of the class's assumed target strength, worst over its depths, at the own depth the planner recommends; free field at the site's noise + propagation against "
          "spherical spreading − reverberation = margin; reach is the farthest range held at that depth; status **ours**, every site **illustrative**, every target strength **assumed**). "
          f"Worst first, by `{REQUIREMENT_CLASSES[0]}`:\n",
-         f"| Site | Class | Margin at 12 km | Held at 12 km | Alternate (`{REQUIREMENT_DESIGNS['alternate']['build']}`, {REQUIREMENT_DESIGNS['alternate']['option'].replace(' s ', ' s, ')}): margin at 12 km, own depth | Noise or reverberation at 12 km (the planner's `limited_by`) | Free field at the site's noise / propagation / reverberation | Where not held, the largest cost | Reach | Recommended own depth |\n"
-         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+         f"| Site | Class | Margin at 12 km | Held at 12 km | Alternate (`{REQUIREMENT_DESIGNS['alternate']['build']}`, {REQUIREMENT_DESIGNS['alternate']['option'].replace(' s ', ' s, ')}): margin at 12 km, own depth | Noise or reverberation at 12 km (the planner's `limited_by`) | Noise or reverberation at reach (the planner's `reach_limited_by`) | Free field at the site's noise / propagation / reverberation | Where not held, the largest cost | Reach | Recommended own depth |\n"
+         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     alt = X.get("alternate_rows") or {}
     for s in X["sites"]:
         for c in REQUIREMENT_CLASSES:
             r = X["rows"][(s, c)]
             a = alt.get((s, c))
             a_txt = "not planned" if a is None else f"{a['margin_db']:+.1f} dB, {'held' if a['held'] else 'not held'}, at {a['own_depth_m']:.0f} m"
-            L.append(f"| `{s}`: {r['title']} | `{c}` | {r['margin_db']:+.1f} dB | {'yes' if r['held'] else 'no'} | {a_txt} | {r['limited_by']} | "
+            L.append(f"| `{s}`: {r['title']} | `{c}` | {r['margin_db']:+.1f} dB | {'yes' if r['held'] else 'no'} | {a_txt} | {r['limited_by']} | {r['reach_limited_by']} | "
                      f"{_db(r['free_field_db'])} / {_db(r['propagation_db'])} / {_db(-r['reverberation_db'])} dB | {'—' if r['held'] else _what_costs(r)} | "
                      f"{r['reach_m'] / 1e3:.1f} km{' (the window' + chr(39) + 's end)' if r['window_end'] else ''} | {r['own_depth_m']:.0f} m |")
     n = len(X["sites"])
@@ -466,7 +467,7 @@ def twelve_km_sites_table(X: dict) -> list:
                 if X.get("covered_by_alternate") else "") + "\n")
     xl = X["failing"]["xl_auv"]
     L.append(f"For information, not the requirement: `xl_auv` (+{X['free']['xl_auv']['ts_low_db']:g} dB at its low end, the small target of the tables below) at 12 km is held at {n - len(xl)} of {n} sites ("
-             + "; ".join(f"`{s}` {X['rows'][(s, 'xl_auv')]['margin_db']:+.1f} dB" for s in X["sites"]) + ").\n")
+             + "; ".join(f"`{s}` {X['rows'][(s, 'xl_auv')]['margin_db']:+.1f} dB, reach {X['rows'][(s, 'xl_auv')]['reach_m'] / 1e3:.1f} km (`reach_limited_by` {X['rows'][(s, 'xl_auv')]['reach_limited_by']})" for s in X["sites"]) + ").\n")
     return L
 
 
