@@ -2,11 +2,14 @@
 
 from .engine import (
     CLIPSTRAL_MODEL_ID,
+    DEFAULT_LOCAL_WEIGHTS_DIR,
+    REQUIRED_CLIPSTRAL_FILES,
     ClipstralBackend,
     PipelineConfig,
     SASShadowPromptPipeline,
     auto_select_device_and_dtype,
     resolve_hf_token,
+    resolve_model_source,
 )
 from .preprocess import (
     CandidateShadowROI,
@@ -32,8 +35,10 @@ __all__ = [
     "CandidateShadowROI",
     "ClassPromptSpec",
     "ClipstralBackend",
+    "DEFAULT_LOCAL_WEIGHTS_DIR",
     "LoadedSonarScene",
     "PipelineConfig",
+    "REQUIRED_CLIPSTRAL_FILES",
     "SASShadowPromptPipeline",
     "auto_select_device_and_dtype",
     "build_multichannel_sas_rgb",
@@ -46,4 +51,5 @@ __all__ = [
     "make_subaperture_looks",
     "propose_highlight_shadow_rois",
     "resolve_hf_token",
+    "resolve_model_source",
 ]

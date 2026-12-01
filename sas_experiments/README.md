@@ -17,7 +17,9 @@ sas_experiments/
 ├── RESULTS.md
 ├── requirements.txt                     # Full benchmark & YOLOv7 dependencies
 ├── requirements-portable.txt            # Minimal cross-platform dependencies for shadow_pipeline
-├── run_shadow_pipeline.sh               # Portable Linux/macOS launcher (CUDA / MPS / CPU)
+├── fetch_weights.sh                     # One-command local weight fetcher (Linux/macOS)
+├── fetch_weights.ps1                    # One-command local weight fetcher (Windows PowerShell)
+├── run_shadow_pipeline.sh               # Portable Linux/macOS launcher (CUDA / MPS / CPU, online or offline)
 ├── run_shadow_pipeline.ps1              # Portable Windows PowerShell launcher
 ├── run_all.sh                           # Full benchmark reproduction pipeline
 ├── shadow_pipeline/                     # Reusable Python package (prompts, CFAR, Clipstral engine)
@@ -26,9 +28,10 @@ sas_experiments/
 │   ├── preprocess.py
 │   └── engine.py
 ├── docs/
-│   ├── SHADOW_PIPELINE.md               # Cross-platform pipeline guide & Python API
+│   ├── SHADOW_PIPELINE.md               # Cross-platform & air-gapped offline pipeline guide
 │   └── DATASETS.md                      # 16-dataset sonar & SAS catalog
 ├── scripts/
+│   ├── fetch_model_weights.py           # Downloads standalone Clipstral bundle & verifies offline loading
 │   ├── run_shadow_pipeline.py           # Standalone CLI for SAS shadow-prompt inference
 │   ├── setup_yolov7.sh                  # Clones & patches WongKinYiu/yolov7 for Py3.12 + Torch 2.x
 │   ├── train_eval_yolov7.py             # Trains yolov7-tiny & exports test proposals
@@ -51,18 +54,20 @@ sas_experiments/
 
 ## Quick Start
 
-Set `HF_TOKEN` in your shell environment (or run `hf auth login`; never hardcode tokens in files):
+Set `HF_TOKEN` once to fetch weights locally (never hardcode tokens in files), then run online or completely offline:
 
 ```bash
 export HF_TOKEN="hf_your_read_token"
 
-# 1. Run the portable Physics-Grounded SAS Shadow-Prompt Pipeline on any image, swath (.tif), or .h5:
-./sas_experiments/run_shadow_pipeline.sh --list-profiles
-./sas_experiments/run_shadow_pipeline.sh --input /path/to/sonar_swath.tif --profile sas_atr --save-overlays
+# 1. Fetch standalone model weights once (~2.5 GB) for local / offline use:
+./sas_experiments/fetch_weights.sh
 
-# 2. Inspect or fetch any of the 16 cataloged sonar datasets:
+# 2. Run the portable Physics-Grounded SAS Shadow-Prompt Pipeline locally (no internet or HF_TOKEN needed):
+./sas_experiments/run_shadow_pipeline.sh --offline --input /path/to/sonar_swath.tif --profile sas_atr --save-overlays
+
+# 3. Inspect or fetch any of the 16 cataloged sonar datasets:
 python sas_experiments/scripts/datasets/pull_all_catalog.py --list
 
-# 3. Reproduce the complete SASSED + SCTD + ApertureLab SAS benchmark suite:
+# 4. Reproduce the complete SASSED + SCTD + ApertureLab SAS benchmark suite:
 bash sas_experiments/run_all.sh
 ```

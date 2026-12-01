@@ -74,7 +74,53 @@ $env:HF_TOKEN = "hf_your_token"
 
 ---
 
-## 3. Built-In Prompt Profiles & Custom JSON Bank
+## 3. Local & Air-Gapped Offline Use (Fetch Once, Run Anywhere Offline)
+
+Yes—you can fetch the complete `mistralai/Mistral-Multimodal-Embed-1B` bundle (`~2.50 GB`, including `model.safetensors`, `tokenizer.json`, configs, and custom Python modules as standalone files without symlinks) **once** while online, and then run **100% locally offline** with zero internet access and zero `HF_TOKEN`.
+
+### Step A: Fetch Standalone Weights Once (Online Machine)
+
+```bash
+# Linux / macOS — saves to sas_experiments/weights/Mistral-Multimodal-Embed-1B by default:
+export HF_TOKEN="hf_your_token"
+./sas_experiments/fetch_weights.sh
+
+# Or fetch to a USB drive / shared folder for transfer to an air-gapped workstation:
+./sas_experiments/fetch_weights.sh --out-dir /mnt/usb/Mistral-Multimodal-Embed-1B
+```
+
+```powershell
+# Windows PowerShell:
+$env:HF_TOKEN = "hf_your_token"
+.\sas_experiments\fetch_weights.ps1
+```
+
+### Step B: Run Locally Offline (No Internet or `HF_TOKEN` Needed)
+
+* If weights are in the default `sas_experiments/weights/Mistral-Multimodal-Embed-1B` folder, the pipeline **auto-detects them automatically** and enables `local_files_only=True`:
+  ```bash
+  ./sas_experiments/run_shadow_pipeline.sh \
+    --offline \
+    --input /path/to/sonar_swath.tif \
+    --profile sas_atr \
+    --save-overlays
+  ```
+* If weights were copied to a custom path on an air-gapped machine, pass `--model-dir` (or set `SAS_MODEL_DIR`):
+  ```bash
+  ./sas_experiments/run_shadow_pipeline.sh \
+    --model-dir /mnt/usb/Mistral-Multimodal-Embed-1B \
+    --offline \
+    --input /path/to/sonar_swath.tif \
+    --profile sas_atr
+  ```
+* Verify an offline bundle at any time without running inference:
+  ```bash
+  ./sas_experiments/fetch_weights.sh --verify-only --out-dir /mnt/usb/Mistral-Multimodal-Embed-1B
+  ```
+
+---
+
+## 4. Built-In Prompt Profiles & Custom JSON Bank
 
 | Profile (`--profile`) | Target & Clutter Classes | Primary Use Case |
 | :--- | :--- | :--- |
@@ -94,7 +140,7 @@ jq '.sas_atr' my_custom_prompts.json > my_atr.json
 
 ---
 
-## 4. Python API Usage
+## 5. Python API Usage (Online or Offline)
 
 ```python
 from pathlib import Path
@@ -105,6 +151,8 @@ cfg = PipelineConfig(
     mode="auto",                # "chip" (<=768px) or "swath" (Stage-1 CFAR + Stage-2 VLM)
     shadow_dir="auto",          # auto-detects right / left / down / up shadow geometry
     transform="keep_ratio",     # preserves elongated shadow aspect ratio via 2D-RoPE
+    model_dir=None,             # auto-uses sas_experiments/weights/Mistral-Multimodal-Embed-1B if present, or pass Path(...)
+    offline=True,               # strict local_files_only=True (zero network calls)
     device="auto",              # auto-selects cuda / mps / cpu + optimal dtype
 )
 

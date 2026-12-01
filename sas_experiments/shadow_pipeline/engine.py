@@ -31,6 +31,70 @@ from .preprocess import (
 from .prompts import ClassPromptSpec, build_prompt_specs
 
 CLIPSTRAL_MODEL_ID = "mistralai/Mistral-Multimodal-Embed-1B"
+DEFAULT_LOCAL_WEIGHTS_DIR = Path(__file__).resolve().parents[1] / "weights" / "Mistral-Multimodal-Embed-1B"
+
+REQUIRED_CLIPSTRAL_FILES: Tuple[str, ...] = (
+    "config.json",
+    "model.safetensors",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "special_tokens_map.json",
+    "preprocessor_config.json",
+    "configuration_mistral_contrastive.py",
+    "modeling_mistral_contrastive.py",
+    "image_processing_mistral_contrastive.py",
+    "image_transforms.py",
+)
+
+
+def _is_complete_local_bundle(path: Path) -> bool:
+    return path.is_dir() and (path / "config.json").is_file() and (path / "model.safetensors").is_file()
+
+
+def resolve_model_source(
+    model_dir: Optional[str | Path] = None,
+    offline: bool = False,
+) -> Tuple[str, bool, str]:
+    """Resolve `(pretrained_source, local_files_only, source_description)`.
+
+    Priority:
+      1. Explicit `model_dir` (`--model-dir` or `PipelineConfig.model_dir`)
+      2. `$SAS_MODEL_DIR` environment variable
+      3. Default local directory `sas_experiments/weights/Mistral-Multimodal-Embed-1B` (auto-detected!)
+      4. Hugging Face Hub repo `mistralai/Mistral-Multimodal-Embed-1B` (or local HF cache if `offline=True`)
+    """
+    env_offline = (
+        os.environ.get("HF_HUB_OFFLINE") == "1" or os.environ.get("TRANSFORMERS_OFFLINE") == "1"
+    )
+    force_local = bool(offline or env_offline)
+
+    candidates: List[Tuple[Path, str]] = []
+    if model_dir is not None and str(model_dir).strip():
+        p = Path(model_dir).expanduser()
+        if p.exists() or "/" in str(model_dir) or "\\" in str(model_dir) or str(model_dir).startswith("."):
+            if not _is_complete_local_bundle(p):
+                raise FileNotFoundError(
+                    f"Local model directory '{p}' does not contain a complete Clipstral bundle "
+                    "(expected `config.json` and `model.safetensors`).\n"
+                    "Fetch weights first with:\n"
+                    f"  HF_TOKEN=hf_... python sas_experiments/scripts/fetch_model_weights.py --out-dir {p}"
+                )
+            return str(p.resolve()), True, f"local directory ({p.resolve()})"
+        # Allow passing an alternate HF repo ID string if desired
+        return str(model_dir), force_local, f"HF repo ({model_dir})"
+
+    env_dir = os.environ.get("SAS_MODEL_DIR")
+    if env_dir and env_dir.strip():
+        candidates.append((Path(env_dir).expanduser(), "$SAS_MODEL_DIR"))
+    candidates.append((DEFAULT_LOCAL_WEIGHTS_DIR, "auto-detected default weights dir"))
+
+    for cand_path, label in candidates:
+        if _is_complete_local_bundle(cand_path):
+            resolved = str(cand_path.resolve())
+            return resolved, True, f"local offline bundle ({label}: {resolved})"
+
+    mode_note = "local HF cache only (--offline)" if force_local else "Hugging Face Hub"
+    return CLIPSTRAL_MODEL_ID, force_local, f"{CLIPSTRAL_MODEL_ID} ({mode_note})"
 
 
 def _cpu_supports_native_bf16() -> bool:
@@ -115,19 +179,23 @@ class EmbedderBackend(Protocol):
 
 
 class ClipstralBackend:
-    """Production `mistralai/Mistral-Multimodal-Embed-1B` backend with 2D-RoPE `keep_ratio`."""
+    """Production `mistralai/Mistral-Multimodal-Embed-1B` backend supporting offline local weights."""
 
     def __init__(
         self,
-        model_id: str = CLIPSTRAL_MODEL_ID,
+        model_id: Optional[str | Path] = None,
         device: str = "auto",
         dtype: str = "auto",
         image_size: int = 0,
         batch_size: int = 8,
         hf_token: Optional[str] = None,
+        offline: bool = False,
     ) -> None:
         from transformers import AutoImageProcessor, AutoModel, AutoTokenizer
 
+        self.model_source, self.local_files_only, self.source_desc = resolve_model_source(
+            model_dir=model_id, offline=offline
+        )
         self.device, self.dtype, self.hw_reason = auto_select_device_and_dtype(device, dtype)
         if self.device == "cpu":
             torch.set_num_threads(max(2, os.cpu_count() or 2))
@@ -135,38 +203,49 @@ class ClipstralBackend:
         # Default resolution: 336px on GPU/MPS, 196px on CPU (matches 448px zero-shot accuracy at ~5x speed)
         self.image_size = image_size if image_size > 0 else (196 if self.device == "cpu" else 336)
         self.batch_size = batch_size
-        token = resolve_hf_token(hf_token)
+        token = None if self.local_files_only else resolve_hf_token(hf_token)
 
         t0 = time.time()
+        common_kw = {
+            "trust_remote_code": True,
+            "local_files_only": self.local_files_only,
+            "token": token,
+        }
         try:
             self.model = (
                 AutoModel.from_pretrained(
-                    model_id,
-                    trust_remote_code=True,
+                    self.model_source,
                     dtype=self.dtype,
                     low_cpu_mem_usage=True,
-                    token=token,
+                    **common_kw,
                 )
                 .eval()
                 .to(self.device)
             )
-            self.tokenizer = AutoTokenizer.from_pretrained(model_id, trust_remote_code=True, token=token)
+            self.tokenizer = AutoTokenizer.from_pretrained(self.model_source, **common_kw)
             self.proc_keep = AutoImageProcessor.from_pretrained(
-                model_id, trust_remote_code=True, size=self.image_size, transform="keep_ratio", token=token
+                self.model_source, size=self.image_size, transform="keep_ratio", **common_kw
             )
             self.proc_squash = AutoImageProcessor.from_pretrained(
-                model_id, trust_remote_code=True, size=self.image_size, transform="squash", token=token
+                self.model_source, size=self.image_size, transform="squash", **common_kw
             )
             self.proc_video = AutoImageProcessor.from_pretrained(
-                model_id, trust_remote_code=True, size=min(140, self.image_size), transform="squash", token=token
+                self.model_source, size=min(140, self.image_size), transform="squash", **common_kw
             )
         except OSError as exc:
             msg = str(exc)
+            if self.local_files_only:
+                raise RuntimeError(
+                    f"Offline model load failed from '{self.model_source}'.\n"
+                    "Fetch standalone local weights once while connected to the internet:\n"
+                    "  HF_TOKEN=hf_... ./sas_experiments/run_shadow_pipeline.sh --fetch-weights\n"
+                    "Then run offline anywhere without internet or HF_TOKEN."
+                ) from exc
             if "401" in msg or "403" in msg or "gated" in msg.lower():
                 raise RuntimeError(
-                    f"Access to '{model_id}' requires Hugging Face authentication.\n"
-                    "  1. Accept the license on https://huggingface.co/mistralai/Mistral-Multimodal-Embed-1B\n"
-                    "  2. Set `export HF_TOKEN=hf_...` or run `hf auth login`."
+                    f"Access to '{self.model_source}' requires Hugging Face authentication (or local weights).\n"
+                    "  Option A (Local/Offline): Fetch once with `HF_TOKEN=hf_... ./sas_experiments/run_shadow_pipeline.sh --fetch-weights`\n"
+                    "  Option B (Online Hub):    Accept license at https://huggingface.co/mistralai/Mistral-Multimodal-Embed-1B and set `export HF_TOKEN=hf_...`."
                 ) from exc
             raise
         self.load_seconds = round(time.time() - t0, 2)
@@ -185,7 +264,7 @@ class ClipstralBackend:
         proc = self.proc_keep if transform == "keep_ratio" else self.proc_squash
         out: List[np.ndarray] = []
         for i in range(0, len(images), self.batch_size):
-            batch = [im.convert("RGB") for im in images[i : i + self.batch_size]]
+            batch = [im.convert("RGB") for im in images[i : i + batch_size_step(self.batch_size)]]
             pv_raw = proc(batch)["pixel_values"]
             if isinstance(pv_raw, list):
                 pv = [t.to(device=self.device, dtype=self.dtype) for t in pv_raw]
@@ -209,6 +288,10 @@ class ClipstralBackend:
         return v_emb.cpu().numpy()[0]
 
 
+def batch_size_step(bs: int) -> int:
+    return max(1, int(bs))
+
+
 @dataclass
 class PipelineConfig:
     """Configuration for `SASShadowPromptPipeline`."""
@@ -227,6 +310,8 @@ class PipelineConfig:
     min_cfar_score: float = 0.08
     softmax_temperature: float = 30.0
     target_threshold: float = 0.50
+    model_dir: Optional[str | Path] = None  # Local weights path (auto-detects sas_experiments/weights/Mistral-Multimodal-Embed-1B)
+    offline: bool = False  # Enforce strict local_files_only=True (zero network calls)
     device: str = "auto"
     dtype: str = "auto"
     image_size: int = 0
@@ -249,11 +334,13 @@ class SASShadowPromptPipeline:
             prompts_file=self.config.prompts_file,
         )
         self.backend: EmbedderBackend = backend or ClipstralBackend(
+            model_id=self.config.model_dir,
             device=self.config.device,
             dtype=self.config.dtype,
             image_size=self.config.image_size,
             batch_size=self.config.batch_size,
             hf_token=self.config.hf_token,
+            offline=self.config.offline,
         )
         self._prompt_cache: Dict[str, Tuple[np.ndarray, Dict[str, List[str]]]] = {}
 

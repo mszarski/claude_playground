@@ -198,6 +198,22 @@ def main() -> None:
     )
     parser.add_argument("--top-k", type=int, default=12, help="Max Stage-1 CFAR candidate ROIs per swath")
     parser.add_argument("--target-threshold", type=float, default=0.50, help="Target probability alert threshold")
+    parser.add_argument(
+        "--model-dir",
+        type=Path,
+        default=None,
+        help="Local Clipstral directory (auto-detects sas_experiments/weights/Mistral-Multimodal-Embed-1B if present)",
+    )
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Strict offline mode (`local_files_only=True`): zero network calls or HF_TOKEN needed",
+    )
+    parser.add_argument(
+        "--fetch-weights",
+        action="store_true",
+        help="Download standalone Clipstral weights locally (into --model-dir or default weights dir) and exit",
+    )
     parser.add_argument("--device", default="auto", choices=["auto", "cuda", "mps", "cpu"])
     parser.add_argument("--dtype", default="auto", choices=["auto", "float32", "float16", "bfloat16"])
     parser.add_argument(
@@ -208,7 +224,7 @@ def main() -> None:
     )
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--max-h5-scenes", type=int, default=8, help="Max scenes to read per multi-scene .h5/.npz")
-    parser.add_argument("--hf-token", default=None, help="Optional HF token (defaults to $HF_TOKEN or `hf auth` cache)")
+    parser.add_argument("--hf-token", default=None, help="Optional HF token (only needed when fetching online)")
     parser.add_argument("--out-dir", "-o", type=Path, default=Path("sas_shadow_outputs"))
     parser.add_argument("--save-overlays", action="store_true", help="Save annotated bounding-box PNG visualizations")
     parser.add_argument("--save-crops", action="store_true", help="Save cropped `[highlight + shadow]` candidate PNGs")
@@ -226,8 +242,17 @@ def main() -> None:
         print(f"Exported editable physics-grounded prompt profiles -> {dest}")
         return
 
+    if args.fetch_weights:
+        from fetch_model_weights import DEFAULT_LOCAL_WEIGHTS_DIR, fetch_clipstral_weights
+
+        dest_dir = args.model_dir if args.model_dir is not None else DEFAULT_LOCAL_WEIGHTS_DIR
+        fetch_clipstral_weights(out_dir=dest_dir, hf_token=args.hf_token)
+        return
+
     if not args.input:
-        parser.error("Provide `--input <file_or_dir>` (or use `--list-profiles` / `--export-prompts`).")
+        parser.error(
+            "Provide `--input <file_or_dir>` (or use `--fetch-weights`, `--list-profiles`, or `--export-prompts`)."
+        )
 
     paths = collect_input_paths(args.input)
     if not paths:
@@ -245,6 +270,8 @@ def main() -> None:
         enable_subaperture_video=not args.no_subaperture_video,
         max_proposals=args.top_k,
         target_threshold=args.target_threshold,
+        model_dir=args.model_dir,
+        offline=args.offline,
         device=args.device,
         dtype=args.dtype,
         image_size=args.size,
@@ -253,14 +280,16 @@ def main() -> None:
     )
 
     backend = ClipstralBackend(
+        model_id=cfg.model_dir,
         device=cfg.device,
         dtype=cfg.dtype,
         image_size=cfg.image_size,
         batch_size=cfg.batch_size,
         hf_token=cfg.hf_token,
+        offline=cfg.offline,
     )
     print(
-        f"[SAS Shadow Pipeline] Ready in {backend.load_seconds}s | "
+        f"[SAS Shadow Pipeline] Ready in {backend.load_seconds}s | source={backend.source_desc} | "
         f"device={backend.device} dtype={backend.dtype} ({backend.hw_reason}) | size={backend.image_size}px"
     )
 

@@ -151,3 +151,15 @@ def test_end_to_end_pipeline_swath_and_complex_chip(tmp_path: Path) -> None:
     assert "sas_mine_subtypes" in all_profs
     specs = build_prompt_specs(profile="sas_mine_subtypes")
     assert len(specs) == 5
+
+    # 4. Local offline weights directory resolution
+    from shadow_pipeline import resolve_model_source
+
+    fake_bundle = tmp_path / "local_clipstral"
+    fake_bundle.mkdir()
+    (fake_bundle / "config.json").write_text("{}")
+    (fake_bundle / "model.safetensors").write_bytes(b"0123")
+    src, local_only, desc = resolve_model_source(model_dir=fake_bundle, offline=False)
+    assert src == str(fake_bundle.resolve())
+    assert local_only is True
+    assert "local directory" in desc
