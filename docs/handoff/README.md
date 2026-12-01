@@ -3,7 +3,7 @@
 The entry point for whoever continues this work: a hardware engineer, a software engineer,
 or a coding model with no conversation history. Written 2026-11-24 at commit `933972b`
 (decisions to D-181), brought to decisions D-203 (the opt-in 3-D propagation tier is D-202)
-(`88e9b56`), then to D-225 (`b88c458`), D-229 (`61cfb66`), D-234 (`4057d65`), D-240 (`8581533`), D-245 (`f40d4c3`), D-250 (`bda7c7d`), D-254 (`e06fac8`), D-261 (`08ddfab`), D-263 (`e16e214`), D-267 (`cd620b4`), D-274 (`a8d0544`), D-278 (`e8d8383`), D-282 (`7fede84`), and D-283 (2026-11-30: `PingRecord` schema `1.1.0` `WaveformType::Hfm = 4` + `LiveChain` default `range_doppler: full` with `off` opt-out; 3-shard CUDA suite `3695 passed, 45 skipped, 4 xfailed, none failed`; `sonar-o6tv` completed). Everything said here was checked against the repository then;
+(`88e9b56`), then to D-225 (`b88c458`), D-229 (`61cfb66`), D-234 (`4057d65`), D-240 (`8581533`), D-245 (`f40d4c3`), D-250 (`bda7c7d`), D-254 (`e06fac8`), D-261 (`08ddfab`), D-263 (`e16e214`), D-267 (`cd620b4`), D-274 (`a8d0544`), D-278 (`e8d8383`), D-282 (`7fede84`), D-283 (`15cacec`), and D-289 / D-290 (2026-12-01: GPU Doppler `sweep_bank` `1.7–2.3x` faster `D-287`, opt-in `cfar.hull_span_m` `D-288`, Holoscan/HSB whole-array clock & `--listen` parity `D-285`, `< 3`-cell window parity & `fls_{300k,750k}` `D-286`, 3-shard CUDA suite at `b965256` **`3771 passed, 47 skipped, 4 xfailed, none failed`** `D-289`, plus `docs/FUTURE_WORK.md`, `docs/HYDROPHONE_LAYOUTS.md`, `docs/SCENARIO_ATLAS.md` and `docs/ASSUMPTIONS_AND_REFERENCES.md`). Everything said here was checked against the repository then;
 where two documents disagree, trust in this order: code and configs, `docs/DECISIONS.md`
 (later entries amend earlier ones), `docs/STATUS.md`, `docs/RESULTS.md`, the rest.
 
@@ -27,12 +27,16 @@ where two documents disagree, trust in this order: code and configs, `docs/DECIS
 
 **A hardware engineer**
 
-1. [HARDWARE.md](HARDWARE.md): the arrays, boards, projector, navigation unit, what is
-   assumed and what is unconfirmed.
+1. [HARDWARE.md](HARDWARE.md) and [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md):
+   the arrays, element coordinates, board wiring, grating-lobe cones, 3-D beam patterns
+   (`docs/layouts/beams_3d_viewer.html`), projector, navigation unit, what is assumed and
+   what is unconfirmed (consolidated in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md)).
 2. [`docs/STATUS.md`](../STATUS.md), "Open questions for the project owner", questions 1
-   to 12: what the design is waiting for.
+   to 12 (and [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md), sections 2, 5 and 6): what the
+   design is waiting for.
 3. [`docs/REFERENCE_DESIGN.md`](../REFERENCE_DESIGN.md): from a spec sheet to a simulated
-   and then a real system; the six builds in `configs/builds/`.
+   and then a real system; the six builds in `configs/builds/` (plus the sea-state-5 placeholder
+   `popoto_face_3x32_ss5`).
 4. [`docs/DESIGN.md`](../DESIGN.md) (generated; link budgets, data rates, the 12 km design
    point) and the diagrams and parts lists in `docs/design/`; the 12 km trade study per site and
    target class is `docs/design/popoto_trade_study.md` (D-233: read its "answer, worst first" and its
@@ -43,27 +47,32 @@ where two documents disagree, trust in this order: code and configs, `docs/DECIS
    the boards' output and the navigation interface. Since D-184 to D-200 each board may send its
    own stream (every receiver merges them); the boards' capture starts must agree with true time
    to about 0.8 ms, and a board must stream 0.25 s before the first transmit that matters.
-7. [OUTPUTS.md](OUTPUTS.md), sections 1.8, 1.9 and 2.1: what the design does in simulation
+7. [OUTPUTS.md](OUTPUTS.md), sections 1.8, 1.9, 1.11 and 2.1, and
+   [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md): what the design does in simulation
    and where it fails.
 8. [SIMULATION.md](SIMULATION.md): what the simulator behind those numbers models and what
    it leaves out, before trusting any of them for hardware.
 
 **A software engineer**
 
-1. [`docs/HANDOFF.md`](../HANDOFF.md): the rules in force, how to build and test here, GPU
-   jobs, how the work has been done, the false failures.
-2. [SOFTWARE.md](SOFTWARE.md): the architecture and where each thing lives.
+1. [`docs/HANDOFF.md`](../HANDOFF.md) and [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md): the
+   rules in force, how to build and test here, GPU jobs, how the work has been done, the
+   false failures, and the open-work roadmap.
+2. [SOFTWARE.md](SOFTWARE.md) and [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md): the
+   architecture, simulation vs real chains (`docs/architecture/*.png`), and where each thing lives.
 3. [TESTS.md](TESTS.md): what is tested, how, and what is not. Then
    [EXAMPLES.md](EXAMPLES.md), twelve worked examples to run on the CPU, with what failed
-   first, and [SIMULATION.md](SIMULATION.md) for the simulator's models, scenarios and limits.
+   first, and [SIMULATION.md](SIMULATION.md) (with [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md))
+   for the simulator's models, scenarios and limits.
 4. [`docs/STATUS.md`](../STATUS.md), "Open and known wrong", then
    [`docs/DECISIONS.md`](../DECISIONS.md) from D-156 on (the live chain as it is now).
 5. [OUTPUTS.md](OUTPUTS.md): what the system produces today and how to regenerate it.
 6. [`docs/CONFIGURATION.md`](../CONFIGURATION.md) for keys;
    [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md), "The report line", for the output contract;
-   [`docs/RECORD_FORMAT.md`](../RECORD_FORMAT.md) for the input contract (frozen).
-7. [`docs/RESULTS.md`](../RESULTS.md) for a number,
+   [`docs/RECORD_FORMAT.md`](../RECORD_FORMAT.md) for the input contract (`schema 1.1.0`, reads `1.0.0` and `1.1.0`).
+7. [`docs/RESULTS.md`](../RESULTS.md) (`docs/benchmarks/README.md`) for a number,
    [`docs/PHYSICS_NOTES.md`](../PHYSICS_NOTES.md) for a derivation,
+   [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md) and
    [`docs/REFERENCES.md`](../REFERENCES.md) for a source and how far it is confirmed.
 
 **A coding model**
@@ -72,17 +81,17 @@ where two documents disagree, trust in this order: code and configs, `docs/DECIS
    conservative git policy).
 2. [`docs/HANDOFF.md`](../HANDOFF.md), all of it. Sections 2 (rules), 3 (build and test on
    this machine) and 11 (how to work here) are binding.
-3. This page's state table and risks, then `.beads/issues.jsonl` (or `bd ready --json`)
-   for the open work.
+3. [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md), this page's state table and risks, then
+   `.beads/issues.jsonl` (or `bd ready --json`) for the open work.
 4. For the task at hand: the task file if there is one
    ([`docs/tasks/VEHICLE_ADAPTERS.md`](../tasks/VEHICLE_ADAPTERS.md),
    [`docs/tasks/REAL_DATA.md`](../tasks/REAL_DATA.md); both say to ask the owner their
    questions before any code; [`docs/tasks/PROPAGATION_3D.md`](../tasks/PROPAGATION_3D.md) for 3-D
-   propagation, its packages done and its open questions; [`docs/tasks/DOPPLER.md`](../tasks/DOPPLER.md) for
-   Doppler, its packages D2, D4, D3, D8 and D5 done, and "Deep site at 12 km", the measurement that fails the shipped baseline for the resolved hull), else the `DECISIONS.md` entries that touch the files you
+   propagation, its packages done and its open questions; [`docs/tasks/SST_GAPS_JACKSON.md`](../tasks/SST_GAPS_JACKSON.md) for acoustic/boundary extensions; [`docs/tasks/DOPPLER.md`](../tasks/DOPPLER.md) for
+   Doppler, its packages D2, D4, D3, D8, D5 and `sonar-j1f9` done, and "Deep site at 12 km"), else the `DECISIONS.md` entries that touch the files you
    will change (`grep -n "<file or key>" docs/DECISIONS.md`).
-5. [SOFTWARE.md](SOFTWARE.md) and [TESTS.md](TESTS.md) for where things are and which
-   tests hold them; [SIMULATION.md](SIMULATION.md) for the simulator; [EXAMPLES.md](EXAMPLES.md)
+5. [SOFTWARE.md](SOFTWARE.md), [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) and [TESTS.md](TESTS.md) for where things are and which
+   tests hold them; [SIMULATION.md](SIMULATION.md), [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md) and [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md) for the simulator, scenes and arrays; [EXAMPLES.md](EXAMPLES.md)
    for commands that are known to run on the CPU and what their output looks like.
 6. Before quoting any number: find it in [`docs/RESULTS.md`](../RESULTS.md) or a JSON under
    `docs/`, and check the decision that last moved it. Do not quote from memory, and do not
@@ -152,7 +161,7 @@ sea state 5 needs a larger transmitter not yet identified. Nothing is on a side 
    seamount's flanks; the opt-in `eigenray3d` tier has no reverberation over relief.
 6. **Depth at long range is an indication only, and as deployed not even that beyond about 2 km**: at 12 km the
    ship reads 8 to 35 m for a true 4 m (D-160); two rows at 3 km in 100 m read the surface or the bed; three rows
-   in 100 m at 1 to 2 km give dishonest depths (item 15); with the deployed gradient prior the rows' sigma is
+   in 100 m at 1 to 2 km are honest since D-268/D-280 (`0.9 +- 39.3 m` on a 4 m ship at 1.7 km, item 15); with the deployed gradient prior the rows' sigma is
    2400 m at 12 km (D-266).
 7. **Track association among many multipath arrivals in one gate** is fragile at 12 km
    (seed 60: 65 m off; issue `sonar-tlc`). The gallery shows one good seed. **The FLS chain
@@ -261,47 +270,47 @@ commit" dates of those files are a day or less older than their present state.
 
 | File | What it is | Last commit | Past D-160? | How current |
 | --- | --- | --- | --- | --- |
-| `handoff/README.md` | this page | 2026-11-29 | yes | current to D-273 (`claude/post-d267-audit-fixes`, `1c9399c0`): 3-shard L4 verification, regenerated gallery / depth-range / Doppler / design outputs, worst-first gallery & depth-range movements, `M-1` reflection phase (`D-272`), cross-ping reverberation (`D-271`), `short_range` (`D-269`), depth/multipath timing (`D-268`), parity & hardening (`D-270`, `D-273`) |
-| `handoff/HARDWARE.md` | the hardware side: what is unknown or at risk, the system block diagram, a register of every assumption with its status (confirmed, via secondary, ours, unconfirmed), the six Popoto builds with their numbers (`hardware_builds.json`, `tools/handoff_hardware.py`), the link budget and the 12 km design point, the interfaces the hardware must meet (ping record, UDP block, WAV sidecar, timing, navigation datagram), a bring-up plan, open hardware decisions | 2026-11-24 | written with this set | swept 2026-11-26 to D-201 (Sensor Bridge start-up loss, per-board streams, chain times with board synchronisation, the budget's missing reverberation term, issue ids); since D-227 its budget section says the free-field budget is noise-only and the plan and coverage at the builds' site include the boundaries' reverberation. Nothing in it is built or measured on hardware, as its first paragraph says; since D-261 the sea-state-5 alternate's rows, marked a placeholder that measured does not meet sea state 5, and section 5 says the 12 km figures are the model's for a point target (D-260); brought to D-263 on 2026-11-28 by hand outside the generated face tables (sections 1, 3 B2, D2, D4, E1, E2, 4's self-tests and the builds' risks, 5: the 2 s baseline, what it cost, what it holds) |
-| `handoff/SOFTWARE.md` | the software side: what is fragile or wrong, the layers and data flow, the repository map, the two live-chain engines, the live chain stage by stage with every default, its key and its decision, SAS, FLS and the simulator, configuration, tools and programs, how to add things without breaking the rules | 2026-11-29 | written with this set | swept 2026-11-26 to D-201, D-225, D-229, D-234, D-240, D-245, D-250, D-254, D-261, D-263, and brought to D-272 on `claude/post-d267-audit-fixes` (`elevation` / `multipath_depth` D-268, `short_range` observable window / overlap gating / A2 guards / cross-ping D-269 & D-271, 2-row parity / multi-row notch / C++/CUDA hardening D-270, `propagation.reflection_phase` D-272) |
-| `handoff/TESTS.md` | how to run the tests (CPU, GPU job and its shards, oracles), a map of what each test file protects, the tests that pin decisions D-155 to D-273, known false failures and how to recognise them, what is not tested or only on simulated input | 2026-11-29 | written with this set | swept 2026-11-26 to D-267 and brought to D-273 on 2026-11-29: L4 3-shard counts at `1c9399c0` (plus `169a7e5f`'s 8 failures and `bd3fa6f0`'s 4 cases and their fixes), `180` Python test files (`2163` `def test_`), `222` GoogleTest definitions (`224` `ctest -E pytest` cases), `86` `test_tools_help.py` checks unskipped via gitless `_tree_state()`, `test_depth_range_sweep.py` all `16` passing (`0` xfails), D-268 to D-273 in section 3 |
-| `handoff/SIMULATION.md` | the simulator: what it does not model, its pipeline and a table of its models with their sources and validation, all 102 scenarios by family, calibration to real data, determinism | 2026-11-29 | written with this set | swept 2026-11-26 to D-263 and brought to D-272 on 2026-11-29 (`short_range.cross_ping` / `pings.cross_ping` D-271, `propagation.reflection_phase: exp_plus_iwt` D-272) |
-| `handoff/EXAMPLES.md` (with `handoff/examples/`: scripts, pictures, saved outputs) | twelve worked examples run on the CPU with their commands, run times, real outputs and pictures, led by what failed (`--emulate` on multi-board scenarios) | written with this set | written with this set | the same |
-| `handoff/OUTPUTS.md` | pictures, headline numbers, a report line, how to regenerate | 2026-11-29 | yes | brought to D-273 (`bd3fa6f0`, `1c9399c0`): the regenerated gallery (job `6b0c0bef54072e8b71703d2d`, `625 s`), L4 2 s HFM `depth_range_sweep.json` (job `6b0c0bef54072e8b71703d2f`, 90 cases), regenerated Doppler & `popoto_12km.json` (job `6b0c0bef6c5d61fff18f23ba`), L4 `popoto_trade_study.{json,md}` (job `6b0c63cf6c5d61fff18f9556`), and regenerated `popoto_depth_planner.{json,png}`, `derived.json`, `DESIGN.md` |
-| `HANDOFF.md` | rules, build and test, GPU jobs, open work, how to work here | 2026-11-29 | yes | brought to D-273 on 2026-11-29 (header, sections 4 to 7 and 10: L4 3-shard verification, regenerated gallery/depthrange/Doppler/design outputs, D-268 to D-273 table row) |
-| `STATUS.md` | what works, how it was checked, what is wrong, owner questions | 2026-11-29 | yes (to D-273: the lead, the last suite, items 96 to 108, questions 55 to 75) | brought to D-273 on 2026-11-29 (`1c9399c0`: lead, state of verification, stale-files list narrowed, milestones 12/14/15, items 101 to 108) |
-| `DECISIONS.md` | every decision D-1 to D-273 with what got worse | 2026-11-29 | yes | current; the authority after code and configs. Append and amend only; D-36 carries an explicit D-272 amendment note |
-| `RESULTS.md` | every measured number and its source | 2026-11-29 | yes (to D-273) | brought to D-273 on 2026-11-29: "Gallery regenerated with the exp(+i omega t) reflection phase (D-272, D-273)", track classification table re-read from `gallery.json`, "Measured in D-268 to D-273", "Not yet measured" |
-| `SCENARIOS.md` | every scene with figures and per-scene results | 2026-11-29 | yes (to D-273) | current with the gallery of D-273 (job `6b0c0bef54072e8b71703d2d`, `625 s`, committed in `bd3fa6f0`; worse first: `gravel_30m` `8.37 -> 15.02 m`, `flank_patrol` wreck `3.41 -> 14.13 m`; better: `winter_sand_200m` `9.29 -> 4.44 m` `+13.4 dB`, `popoto_12km` `1.14 -> 0.31 m`, `buried_objects` `20.32 -> 20.35 dB`), plus D-271 `cross_ping` and D-272 `reflection_phase` |
-| `CONFIGURATION.md` | every config key | 2026-11-29 | yes (to D-272) | current: includes `short_range.cross_ping` / `pings.cross_ping` (D-271) and `propagation.reflection_phase: exp_plus_iwt \| legacy_d36` (D-272) alongside all keys through D-267 |
-| `DEPLOYMENT.md` | running the live chain: what the vehicle provides, the report line, staged build, Sensor Bridge, the host check | 2026-11-24 | yes (to D-200) | swept 2026-11-26: chain times with board synchronisation beside the ideal-clock benchmark figures; the Popoto-rate section's superseded statements marked; "What `snr_db` is" says the budget has no reverberation term; since D-227 it says the table is noise-only and the coverage picture has the site's reverberation; since D-257 "A forward-looking sonar" (the FLS files, `look: boresight`, what is not done) |
-| `DESIGN.md` | generated design report: requirements against configs, link budgets | 2026-11-29 | no | held to the configs by `tests/python/test_design.py`; regenerated in D-273 (`bd3fa6f0`) from the L4 `popoto_12km.json` (job `6b0c0bef6c5d61fff18f23ba`) and regenerated `popoto_depth_planner.json` under D-272 |
-| `REFERENCE_DESIGN.md` | from a spec sheet to a build: the build-spec fields and steps | 2026-11-18 | no | the method holds; since 2026-11-24 it points to the lever-arm keys of D-167 (not a spec field: generated deploy files do not carry them, issue `sonar-vjq`). **Missing:** the optional build-spec field `operation.coverage.reverberation_rows_gain` (D-236) |
-| `ARCHITECTURE.md` | data flow, backends, where each stage runs, the propagation tiers | 2026-11-26 | yes | structure holds; predates the Sensor Bridge receive work (D-161 to D-163, D-173) and the option-key refusals (D-166, D-177), and says so; since 2026-11-26 it names the five propagation tiers. Prefer `handoff/SOFTWARE.md` for the live chain |
-| `PHYSICS_NOTES.md` | derivations, Secs. 1 to 34 (31 the sediment tier's penetration, 32 the link budget's reverberation, 33 bottom scattering, 34 the `exp(-i omega t)` to `exp(+i omega t)` reflection and Bellhop phase conjugation of D-272) | 2026-11-29 | yes | current through Sec. 34 (D-272 / D-273, including `SonarEquation` coherent reflection conjugation) |
+| `handoff/README.md` | this page | 2026-12-01 | yes | current to D-289 / D-290 (`b965256`, `3771 passed, 47 skipped, 4 xfailed, none failed`): reading orders, current state, risks, and document map |
+| `FUTURE_WORK.md` | takeover roadmap for incoming agents and engineers: executive summary, owner decisions blocking default flips, ready pure-software packages, physics extensions, hardware & real-data bring-up | 2026-12-01 | yes (D-289 / D-290) | current: exact commit hashes, HF job IDs, `bd` issue IDs, worst-first trade-offs, and file pointers |
+| `handoff/HARDWARE.md` | the hardware side: what is unknown or at risk, the system block diagram, a register of every assumption with its status (confirmed, via secondary, ours, unconfirmed), the six Popoto builds with their numbers (`hardware_builds.json`, `tools/handoff_hardware.py`), the link budget and the 12 km design point, the interfaces the hardware must meet (ping record, UDP block, WAV sidecar, timing, navigation datagram), a bring-up plan, open hardware decisions | 2026-12-01 | written with this set | current to D-289 / D-290: `42/42` Popoto self-tests passing directly against true range (`D-283`), shallow-water depth honesty (`D-268`/`D-280`), `pre_mission` `anchor_local` (`D-276`/`D-281`), per-board Popoto 4-board Sensor Bridge (`0.089 ms`) and 8/12-board `pages <= 4096` cap (`D-285`, `sonar-sjvq`), opt-in `cfar.hull_span_m` (`D-288`), and `popoto_face_3x32_ss5` placeholder diagrams |
+| `handoff/SOFTWARE.md` | the software side: what is fragile or wrong, the layers and data flow, the repository map, the two live-chain engines, the live chain stage by stage with every default, its key and its decision, SAS, FLS and the simulator, configuration, tools and programs, how to add things without breaking the rules | 2026-12-01 | written with this set | current to D-289 / D-290: schema `1.1.0` analytic `WaveformType::Hfm = 4` + `range_doppler: full` (`D-283`), `range_edge_correction: pulse` (`D-280`), `1.7–2.3x` faster L4 `sweep_bank` (`D-287`), opt-in `cfar.hull_span_m` (`D-288`), `< 3`-cell window parity + `fls_{300k,750k}` (`D-286`), Holoscan/HSB clock & `--listen` parity (`D-285`), and ten CUDA translation units (`D-284`) |
+| `handoff/TESTS.md` | how to run the tests (CPU, GPU job and its shards, oracles), a map of what each test file protects, the tests that pin decisions, known false failures and how to recognise them, what is not tested or only on simulated input | 2026-12-01 | written with this set | current to D-289 / D-290: 3-shard CUDA counts at `b965256` (`3771 passed, 47 skipped, 4 xfailed, 0 failed`), `184` Python test files (`2214` `def test_`), `230` GoogleTest definitions (`232` `ctest -E pytest` cases), and updated gaps |
+| `handoff/SIMULATION.md` | the simulator: what it does not model, its pipeline and a table of its models with their sources and validation, all 102 scenarios by family, calibration to real data, determinism | 2026-12-01 | written with this set | current to D-289 / D-290: analytic `WaveformType::Hfm = 4` (`D-283`), regenerated gallery/Bellhop outputs (`D-273`, `D-279`, `D-280`), `short_range.cross_ping` (`D-271`), `reflection_phase: exp_plus_iwt` (`D-272`), and all 102 scenario rows verified by `test_scene_views.py` and `test_software_diagrams.py` |
+| `handoff/EXAMPLES.md` (with `handoff/examples/`: scripts, pictures, saved outputs) | twelve worked examples run on the CPU with their commands, run times, real outputs and pictures, led by what failed (`--emulate` on multi-board scenarios) | 2026-11-30 | written with this set | current (`gallery_quick_fls_120k_transit.*` regenerated in D-279; `live_popoto_12km_*` regenerated on L4 in D-283 job `6b0e04e354072e8b7173bdea`) |
+| `handoff/OUTPUTS.md` | pictures, headline numbers, a report line, how to regenerate | 2026-12-01 | yes | current to D-289 / D-290: D-279 L4 gallery (`628 s`, `6b0d19b56c5d61fff190b8fd`), **102 of 102** `scenarios/*.png` and `figures/scenes/{*.png,*_3d.png,*.html}`, 3-D beam layouts (`layouts/*`), D-280 `depth_range_sweep.json`, D-285 per-board HSB, D-287 `sweep_bank` timings, and D-288 `cfar.hull_span_m` |
+| `HANDOFF.md` | rules, build and test, GPU jobs, open work, how to work here | 2026-12-01 | yes | current to D-289 / D-290 (banner, rules, GPU job workflow, reading order, verification history through `3771 passed`, `103` open issues of `251`, and `D-284..D-289` summary) |
+| `STATUS.md` | what works, how it was checked, what is wrong, owner questions | 2026-12-01 | yes (to D-289: lead, `3771 passed` suite, items 1 to 112, questions 1 to 75, "What is next") | current to D-289 / D-290 (`b965256`) |
+| `DECISIONS.md` | every decision D-1 to D-289 with what got worse | 2026-12-01 | yes | current; the authority after code and configs. Append and amend only |
+| `RESULTS.md` | every measured number and its source | 2026-12-01 | yes (to D-289) | current to D-289: executive benchmark summary table, D-287 GPU `sweep_bank` column, D-275..D-289 measured table, and updated "Not yet measured" |
+| `HYDROPHONE_LAYOUTS.md` (with `layouts/*.png`, `layouts/beams_3d_viewer.html`) | array coordinates, board channel wiring, grating lobes, Vernier elevation, and 3-D beam patterns across all 20 sonars | 2026-12-01 | yes (D-290) | current: drawn by `tools/hydrophone_layout_diagrams.py`, including `beams_3d_gallery.png`, `beams_3d_steered_and_vernier.png` and offline interactive WebGL `beams_3d_viewer.html` |
+| `SCENARIO_ATLAS.md` | visual index of all 102 scenarios across geometry, 2-D eigenray/signal, 3-D perspective, and interactive WebGL views | 2026-12-01 | yes (D-290) | current: links `102 of 102` `scenarios/<name>.png` and `figures/scenes/<name>{.png,_3d.png,.html}` |
+| `ASSUMPTIONS_AND_REFERENCES.md` | consolidated register of `confirmed`, `via secondary`, `ours` and `unconfirmed` values across configs, hardware and physics | 2026-12-01 | yes (D-290) | current: cross-linked to `REFERENCES.md`, `references/CONFORMANCE.md` and `PHYSICS_NOTES.md` |
+| `SCENARIOS.md` | every scene with figures and per-scene results | 2026-12-01 | yes (to D-289 / D-290) | current with the D-279 L4 gallery (`628 s`, `7e96c83`) and all 102 scenarios |
+| `CONFIGURATION.md` | every config key | 2026-11-30 | yes (to D-288) | current: includes `WaveformType::Hfm` (`type: hfm`, D-283), `range_doppler: full \| off` (D-283), `cfar.hull_span_m` / `hull_highlights` (D-288), `short_range.cross_ping` (D-271), and `propagation.reflection_phase` (D-272) |
+| `DEPLOYMENT.md` | running the live chain: what the vehicle provides, the report line, staged build, Sensor Bridge, the host check | 2026-11-26 | yes (to D-257) | swept 2026-11-26 and extended in D-257; checked by `tests/python/test_architecture.py` |
+| `DESIGN.md` | generated design report: requirements against configs, link budgets | 2026-11-30 | no | held to the configs by `tests/python/test_design.py`; regenerated in D-284 (`6e1c97d`, carrying `reach_limited_by`, `sonar-8fzu` closed) |
+| `REFERENCE_DESIGN.md` | from a spec sheet to a build: the build-spec fields and steps | 2026-11-30 | yes (D-284) | current: documents `operation.coverage.reverberation_rows_gain` (added in D-284, `sonar-8fzu` closed), `sound_speed.rung: pre_mission` (D-281), and `short_range` (D-281) |
+| `ARCHITECTURE.md` | system architecture, simulation vs real chains, data flow, backends, propagation tiers | 2026-12-01 | yes (D-290) | current: checked by `tests/python/test_architecture.py`; accompanied by `architecture/{how_it_works,simulation_chain,real_chains,backends,dataflow,live_chain}.png` |
+| `PHYSICS_NOTES.md` | derivations, Secs. 1 to 34 (31 sediment penetration, 32 link-budget reverberation, 33 bottom scattering, 34 `exp(+i omega t)` reflection and Bellhop phase conjugation of D-272) | 2026-12-01 | yes | current through Sec. 34 |
 | `PAPER_NOTES.md` | reading of the ASASIN paper | 2026-11-23 | yes (D-164) | current |
-| `REFERENCES.md` | register of sources with status (confirmed, via secondary, ours, unconfirmed) | 2026-11-29 | yes | registered through D-272 (`docs/references/CONFORMANCE.md` brought to D-273) |
+| `REFERENCES.md` | register of sources with status (confirmed, via secondary, ours, unconfirmed) | 2026-12-01 | yes | current (`docs/references/CONFORMANCE.md` brought through A11 in D-275 and D-290) |
 | `RECORD_FORMAT.md` | the HDF5 record, schema 1.1.0 | 2026-11-30 | yes (D-283) | current: bumped `1.0.0 -> 1.1.0` in D-283 with owner approval to add `WaveformType::Hfm = 4` (`1.1.0` reads `1.0.0` and `1.1.0`) |
-| `OPEN_SOURCE.md` | every open-source dependency and decision | 2026-11-26 | yes | current as far as checked: no dependency was added from D-158 to D-201; Bellhop3D's new role (the opt-in `eigenray3d` tier's program, a separate process, the owner's approval) is recorded in section 3.13 and the Acoustics Toolbox row |
-| `HOLOSCAN_NOTES.md` | source-reading notes on Holoscan and Sensor Bridge | 2026-11-22 | no | reading notes; what was then built and measured is in `DECISIONS.md` D-151 to D-173 and `DEPLOYMENT.md` |
-| `API_AUDIT.md` | audit of the API at `2c5bb8a` (2026-11-20), findings A1 to G5 | 2026-11-21 | no | historical: the findings are kept as found at `2c5bb8a`; the fixes followed (D-145 to D-147 and later packages) and its header says so since 2026-11-24. Do not read a finding as open without checking the code |
-| `HARDCODED_AUDIT.md` | audit of hard-coded assumptions at `3113327` | 2026-11-18 | no | historical; not re-checked here |
-| `ORG_ARL_SURVEY.md` | survey of the org-arl repositories | 2026-11-20 | no | historical reading survey, dated 2026-11-17 |
-| `SIM_CALIBRATION.md` | calibrating the simulator to real data | 2026-11-16 | no | method only; never run on real data (issue `sonar-sul`) |
-| `JETSON.md` | build steps for Jetson and DGX Spark | 2026-11-26 | no | **untested**, as its first line says; since 2026-11-26 it names the host check (D-189) and the L4 chain times to compare with |
-| `tasks/VEHICLE_ADAPTERS.md` | brief for the vehicle adapters, with 17 owner questions | 2026-11-26 | yes | current; its "current state" was checked at `6600df8` and brought to D-201 on 2026-11-26 (per-board streams in every receiver, the 0.25 s lead, `source.sound_speed`, `sonar-57w`, `sonar-9a2`) |
-| `tasks/DOPPLER.md` (with `tasks/doppler_baseline.json`, `doppler_bank_eval.json`, `doppler_bank_threshold.json`, `doppler_d3_eval.json`) | the Doppler workstream (`sonar-u1fu`): baseline, packages D1 to D9, 12 km large-submerged & deep-site studies, 2 s hyperbolic baseline, and regenerated evaluations | 2026-11-29 | yes | brought to D-273: `short_range` D-269/D-271 amendment and "The outputs D-272 made stale, regenerated" (L4 job `6b0c0bef6c5d61fff18f23ba` + planner/trade study) |
-| `tasks/DEPTH_RANGE.md` (with `tasks/depth_range_sweep.json`) | depth against range on the three-row face (`sonar-9035`, `sonar-4e2h`, `sonar-1l0m`) | 2026-11-29 | yes | brought to D-273 (`DR.8`): D-268 fixes and L4 90-case 2 s HFM sweep (job `6b0c0bef54072e8b71703d2f`, `Engines equal: yes` on all 90 cases) |
-| `tasks/PROPAGATION_3D.md` | the scope of 3-D propagation (`sonar-rcq`): what is wrong, the `sonar-6c8` investigation, options, packages P0 to P6 (done 2026-11-26, with what differed from the plan), the cost of the `eigenray3d` tier, 9 owner questions | 2026-11-26 | yes | current; a state paragraph opens section 0; owner questions 6 to 9 annotated (question 9 corrected by D-199) |
-| `tasks/REAL_DATA.md` | brief for real data, with 11 owner questions | 2026-11-26 | no | current; checked at `6600df8`, its self-check numbers corrected 2026-11-26 |
-| `benchmarks/README.md` | which command wrote which benchmark file | 2026-11-20 | no | current for `bench_*`, `session_*`, `conditioning_*`; later files name their command in `RESULTS.md` |
-| `benchmarks/*.json`, `*.md` (35 files) | raw benchmark, ablation and ten-seed evaluation output | newest 2026-11-22 | n/a | measurements at the commits in their names; none rerun at HEAD. The live-chain cases are of pings with ideal clocks (no board synchronisation stage), so D-190 to D-195 do not apply to them; the trials' chain times with board synchronisation are in the decisions only (D-191, D-192, D-195). No file for the ten-seed runs of D-172 to D-181 |
-| `figures/` (88 files) | the gallery (57 files), validation tables and figures, study output | newest 2026-11-29 | n/a | gallery regenerated whole on `claude/post-d267-audit-fixes` (D-273, job `6b0c0bef54072e8b71703d2d`, `625 s`, `bd3fa6f0`); since D-253 also `scenes/chain/`. **Stale** (`sonar-tmvu`): `sst_validation.{md,json}`, `sst_pursuit.png`; the other tables and figures date from 2026-11-18 to 20 |
-| `scenarios/` (56 files) | geometry diagram per scenario, `transmission_loss.json` | newest 2026-11-24 | n/a | 55 of the 102 scenario files have a diagram (`SCENARIOS.md` names the 47 without, the two short-range scenes of D-265 among them; the two deep-site scenes among them; the five Doppler scenes share their base scenes' geometry, the two 12 km large-submerged scenes `popoto_12km`'s water and array). The diagrams of `wreck_sas` and `minefield_sas` were redrawn on 2026-11-24 with the wider seabed of D-171; the others date from 2026-11-20 or before |
-| `design/` (40+ files) | `derived.json`, study JSON, build and system diagrams, parts, `popoto_trade_study.md` and `.json`, `short_range_mode.md` and `.json` | newest 2026-11-29 | n/a | `popoto_12km.json` (`6b0c0bef6c5d61fff18f23ba`) and `popoto_trade_study.{json,md}` (`6b0c63cf6c5d61fff18f9556`) regenerated on L4, and `popoto_depth_planner.{json,png}` (now carrying `reach_limited_by`), `derived.json` and `*.png` regenerated in D-273 (`bd3fa6f0`, `1c9399c0`) |
-| `architecture/` (6 files) | diagrams for `ARCHITECTURE.md`, `DEPLOYMENT.md`, `SIM_CALIBRATION.md` | 2026-11-19 | n/a | drawn by `tools/architecture_diagrams.py`; its backend table is checked by `tests/python/test_architecture.py`. `backends.png`, `dataflow.png` and `live_chain.png` redrawn 2026-11-24 (ten stages with a device build, not seven; the Sensor Bridge path; the multiscale detector and echo grouping) |
+| `OPEN_SOURCE.md` | every open-source dependency and decision | 2026-11-26 | yes | current (vendored `third_party/three/` MIT in D-248; Bellhop3D GPL-3 separate process in D-202) |
+| `HOLOSCAN_NOTES.md` | source-reading notes on Holoscan and Sensor Bridge | 2026-11-22 | no | reading notes; what was then built and measured is in `DECISIONS.md` D-151 to D-173, D-285 and `DEPLOYMENT.md` |
+| `API_AUDIT.md`, `HARDCODED_AUDIT.md`, `ORG_ARL_SURVEY.md` | historical audits (`2c5bb8a`, `3113327`) and org-arl survey | 2026-11-21 | no | historical; do not read a finding as open without checking the code |
+| `SIM_CALIBRATION.md` | calibrating the simulator to real data | 2026-11-16 | no | method only; never run on real data (issue `sonar-sul`; checked by `test_architecture.py`) |
+| `JETSON.md` | build steps for Jetson and DGX Spark | 2026-11-26 | no | **untested**, as its first line says; names `hsb_host_check.py` (D-189) and L4 chain times |
+| `tasks/VEHICLE_ADAPTERS.md`, `tasks/REAL_DATA.md`, `tasks/PROPAGATION_3D.md`, `tasks/SST_GAPS_JACKSON.md` | task briefs and open owner questions (`sonar-o7m`, `sonar-sul`, `sonar-rcq`, acoustic/boundary gaps) | 2026-11-26..30 | yes | current |
+| `tasks/DOPPLER.md` (with `doppler_*.json`) | the Doppler workstream (`sonar-u1fu`): packages D1 to D9, 12 km large-submerged & deep-site studies (`doppler_deep12_eval.json` merged in D-275), 2 s HFM baseline, D-287 `sweep_bank`, D-288 `cfar.hull_span_m` | 2026-11-30 | yes | current |
+| `tasks/DEPTH_RANGE.md` (with `depth_range_sweep.json`) | depth against range on the three-row face (`sonar-9035`, `sonar-4e2h`, `sonar-1l0m`, `sonar-ehf2`, `sonar-q5o4`) | 2026-11-30 | yes | current: D-280 L4 90-case 2 s HFM sweep (`job 6b0d455854072e8b717244ad`, `0/60` deep-water dishonest) and D-276/D-281 `pre_mission` anchored SSP |
+| `benchmarks/README.md` | exact scripts, `GPUSONAR_JOB` modes and reproduction commands for every benchmark and evaluation group | 2026-12-01 | yes (D-289 / D-290) | current: covers all 8 benchmark/evaluation script families |
+| `benchmarks/*.json`, `*.md` (35 files) | raw benchmark, ablation and ten-seed evaluation output | newest 2026-11-22 | n/a | measurements at the commits in their names; post-D-186 Sensor Bridge, Doppler `sweep_bank` (`D-287`) and HFM (`D-283`) timings are summarised with job IDs in `RESULTS.md` |
+| `figures/` | the D-279 L4 gallery (57 files), fresh `sst_validation.{md,json}` + `sst_pursuit.png` (D-275), **102 of 102** `scenes/<name>{.png,_3d.png,.html}`, and 2 `scenes/chain/` pages | newest 2026-12-01 | n/a | current (`fjord_depth_plan.md` and `fjord_rehearsal.md` predate D-156, noted in `RESULTS.md`) |
+| `scenarios/` | geometry + SSP/TL diagram `<name>.png` for **all 102 of 102** scenarios, plus `transmission_loss.json` | newest 2026-12-01 | n/a | current: 102 of 102 drawn by `tools/scenario_diagrams.py` |
+| `layouts/` | `overview_all_sonars.png`, `popoto_and_flank_arrays.png`, `beams_3d_gallery.png`, `beams_3d_steered_and_vernier.png`, and `beams_3d_viewer.html` | newest 2026-12-01 | n/a | current: drawn by `tools/hydrophone_layout_diagrams.py` |
+| `design/` | `derived.json`, study JSON, build diagrams (including `build_face_3x32_ss5_{hardware,timing}.png`), parts, `popoto_trade_study.*`, `short_range_mode.*`, `popoto_depth_planner.*` | newest 2026-12-01 | n/a | current through D-284 / D-290 |
+| `architecture/` | `how_it_works.png`, `simulation_chain.png`, `real_chains.png`, `backends.png`, `dataflow.png`, `live_chain.png` | newest 2026-12-01 | n/a | current: drawn by `tools/architecture_diagrams.py`; checked by `tests/python/test_architecture.py` |
 | `examples/reference_design/example_static_2x24.yaml` | the worked example of `REFERENCE_DESIGN.md` | 2026-11-24 | n/a | current (touched by D-180's YAML numbers) |
 | `plan/GPU-FLS-Phased-Plan.pdf` | the owner's phased plan | 2026-11-16 | n/a | input document, unchanged |
 
-Outside `docs/`: the repository `README.md` was brought to D-273 on 2026-11-29 (L4 3-shard verification, regenerated gallery in `625 s`, L4 2 s HFM depth-range sweep, regenerated Doppler & design outputs, 102 scenarios), and it points here. The root `CLAUDE.md` and `AGENTS.md` are the sonar suite's own instruction files since D-203
-(what the repository is, what to read first, the owner's rules, build and test, how work is done). Their variable tables are identical and carry `GPUSONAR_SHARD` (D-239) and `GPUSONAR_DOPPLER_CHAIN` (D-237) since D-240, and `GPUSONAR_DOPPLER_JOB_QUICK` (D-241) since D-245; their job-mode list names `doppler`, and `depthrange` since D-267.
+Outside `docs/`: the repository `README.md` is current to D-289 / D-290 (3-shard CUDA verification at `b965256`, D-279 L4 gallery in `628 s`, 102/102 scenario atlas & 3-D beam viewers, L4 benchmark highlights, and full document table), and points here. The root `CLAUDE.md` and `AGENTS.md` are synchronized instruction files pointing to `docs/handoff/README.md`, `docs/HANDOFF.md`, `docs/FUTURE_WORK.md`, `docs/ARCHITECTURE.md`, `docs/HYDROPHONE_LAYOUTS.md`, `docs/SCENARIO_ATLAS.md`, and `docs/ASSUMPTIONS_AND_REFERENCES.md`.

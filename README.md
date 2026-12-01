@@ -49,7 +49,7 @@ with the 1 s pulse); the 12 km requirement is for
 both in free field but not at two of the six illustrative sites (`docs/DESIGN.md`, POP-3, "partly met"; since
 D-260 the cell also states what was measured, since D-262 with the 2 s baseline), depth at range is limited by what is known of the sound-speed
 profile, two stacked rows at 3 km in shallow water read the surface or the sea bed
-(the depth sigma says so), and three rows in 100 m of water at 1 to 2 km give dishonest depths (D-266, above). The
+(the depth sigma says so), and three rows in 100 m of water at 1 to 2 km are honest since D-268/D-280 (`0.9 +- 39.3 m` on a 4 m ship at 1.7 km, `0` wrong calls across physical `shelf100_own30` cases) while remaining uninformative beyond about 2 km under the deployed gradient prior (`2400 m` sigma at 12 km). The
 full GPU suite last ran on D-289's tree (`b965256`) across three CUDA shards (3771 passed, 47
 skipped, 4 xfailed, none failed; Hugging Face jobs `6b0ea1de54072e8b7174743a` on L4, `6b0e90796c5d61fff192f358` and `6b0e907a6c5d61fff192f35a` on A10G; before it, D-283: 3695 passed, 45 skipped, 4 xfailed; D-282 at `8e906c2`: 3692 passed, 45 skipped, 4 xfailed; D-267: 3567 passed, 126 skipped, 9 xfailed), the opt-in
 3-D propagation tier and the slow Bellhop3D checks included; the first suite on the fifth batch had
@@ -83,8 +83,8 @@ default budget, which D-246 found to be mostly that simulator artefact; counted 
 simulator (D-252): 0 with the grating-lobe notch, 17 without it, on 4 target-free pings at the default
 budget; by the owner's decision the tone path stays off by default (D-244, D-252), with the notch merged
 for it (D-246); without it the default chain is blind on the tone-and-sweep scene (`flank_patrol_doppler_tone`:
-0 of 6 pings for all three targets); with the bank on the chain still costs 3.4 to 6.0 times its cost a
-ping on the device. Tracks can take the measured range rate since D-258 (opt-in): on the device the small
+0 of 6 pings for all three targets); with the bank on the chain costs 1.9 to 3.2 times its cost a
+ping on an NVIDIA L4 since D-287 (`0.213 / 0.250 s` on `flank_patrol` and `0.152 / 0.188 s` on `popoto_far_mover`, job `6b0e96446c5d61fff192f809`, down from 3.4 to 6.0 times in D-242). Tracks can take the measured range rate since D-258 (opt-in): on the device the small
 vehicle becomes a mover from ping 3 (2.03 m/s, true 2.0); the 12 km oblique target's class flickers on
 alternating pings. The owner's baseline is the plain sweep on the three-row face with every Doppler
 option off (D-244); by the model the transmitter then shipped (1 s, 197 dB) held 12 km for both classes at the deep
@@ -92,8 +92,8 @@ illustrative site up to sea state 3 for a point target, and a table of transmit 
 energy each sea state needs (D-247; `docs/design/popoto_trade_study.md` sections 0 and 0a, which since D-260
 also carry the measured table); a hyperbolic sweep gains little on the real reverberation-limited 12 km scene,
 and at the noise-limited deep site a 2 s hyperbolic sweep at 197 dB holds the resolved hull at sea state 3
-where a 1 s one does not (D-260): it is the baseline since D-262 (above). The
-forward-looking sonars have their own deployment files since D-257 (opt-in `look: boresight`: the chain's
+where a 1 s one does not (D-260): it is the baseline since D-262 (above). All seven
+forward-looking sonars have their own deployment files since D-257 and D-286 (`fls_120k`, `170k`, `300k`, `330k`, `750k`, `l12_5d`, `p4_2v`, with opt-in `look: boresight`: the chain's
 default look, a flank array's, puts an FLS's echoes astern). On 2026-11-26 the boundary models, the sediment tier and time
 spreading were aligned to the read references (`docs/references/CONFORMANCE.md`, D-208 to D-224); what
 got worse is in each decision (for example surface reverberation about 1 dB lower in the multipath
@@ -102,20 +102,15 @@ but one (`sas_auv_multipath`) is free field: no surface or bed multipath (D-201)
 what works, how each part was checked, and lists what is open or known to be wrong;
 [`docs/RESULTS.md`](docs/RESULTS.md) has the numbers.
 
-**Pictures and sound of every scenario** (D-248): `tools/scenario_view.py` draws a scenario's rays and
-bounces at its propagation tier, the boundary and water models in force with their sources, the receive beams
-and the parts of the received signal, and writes a 3-D page (three.js, vendored under `third_party/three/` with
-the owner's approval) with the sound at each hydrophone. One scenario a family is committed:
-[`docs/figures/scenes/index.html`](docs/figures/scenes/index.html). Four tone-and-sweep scenes have no rays
+**Pictures, 3-D beams, and sound of every scenario** (D-248, D-253, D-290): **all 102 of 102 scenarios** now have committed geometry and transmission-loss diagrams (`docs/scenarios/<name>.png`), 2-D eigenray/bounce/signal pages (`docs/figures/scenes/<name>.png`), 3-D volumetric beam and scene perspective figures (`docs/figures/scenes/<name>_3d.png`), and interactive `three.js` 3-D WebGL scenario and volumetric beam pages (`docs/figures/scenes/<name>.html`, `--three cdn`; offline `three.js` is also vendored under `third_party/three/` with the owner's approval), indexed in [`docs/SCENARIO_ATLAS.md`](docs/SCENARIO_ATLAS.md) and [`docs/figures/scenes/index.html`](docs/figures/scenes/index.html). Four tone-and-sweep scenes have no rays
 or sound on a CPU, six no sound, and nobody has listened to the sound yet (`docs/tasks/VISUALIZATION.md`).
 Since D-253 the same page can draw the live chain (`tools/scenario_view.py NAME --chain`, with
 `--chain-engine python|cpp|both` and `--chain-full`): the cell map, detections, tracks and the truth, read from
 the report line and from opt-in taps in both engines (the tracker's gates, associations and covariances, the
 classifier's evidence, the detector's background; default off, report lines bit-identical with taps off and
-on). For a forward-looking sonar the viewer sets `look: port` where the chain's default would put the echoes
-astern, and says so; a deployment block for the FLS is an open owner question (issue `sonar-tpex`). Two
+on). For a forward-looking sonar the viewer uses its deployment file (`look: boresight`, D-257, D-286), falling back to `look: port` when none is given. Two
 chain pages are committed under [`docs/figures/scenes/chain/`](docs/figures/scenes/chain/). Time stretch is the
-default sound for records under 0.5 s (the owner, 2026-11-27).
+default sound for records under 0.5 s (the owner, 2026-11-27). Every array's hydrophone geometry and 3-D beam pattern is documented in [`docs/HYDROPHONE_LAYOUTS.md`](docs/HYDROPHONE_LAYOUTS.md) (`docs/layouts/overview_all_sonars.png`, `docs/layouts/popoto_and_flank_arrays.png`, `docs/layouts/beams_3d_gallery.png`, `docs/layouts/beams_3d_steered_and_vernier.png`, and the offline interactive WebGL explorer [`docs/layouts/beams_3d_viewer.html`](docs/layouts/beams_3d_viewer.html)).
 
 ## What is in it
 
@@ -129,8 +124,8 @@ default sound for records under 0.5 s (the owner, 2026-11-27).
   mirrored in Python): board synchronisation, beamforming (backprojection, far-field,
   MVDR, sparse Bayesian bearings), a detector with a stated false-alarm budget, tracking,
   classification, a report per ping. For two or three stacked rows: elevation and depth
-  (shown at about 1 km; dishonest in 100 m of water at 1 to 2 km and uninformative beyond about 2 km as
-  deployed, D-266). Depth from the timing of the surface echo (opt-in, in no shipped build). Rays through the sound-speed profile the
+  (shown at about 1 km; honest in shallow water since D-268/D-280, and uninformative beyond about 2 km as
+  deployed without a pre-mission sound-speed profile, D-266, D-281). Depth from the timing of the surface echo (`0/60` dishonest deep-water cases on the 2 s HFM sweep, D-280; opt-in, in no shipped build). Rays through the sound-speed profile the
   vehicle holds. A coverage picture (where it can and cannot detect). Passive bearings
   and tonal analysis (Goertzel lines, DEMON). The same program runs on a simulation, a
   recording, an emulated board over UDP, and as Holoscan operators.
@@ -217,7 +212,9 @@ SONAR_CMAKE_ARGS=-DSONAR_ENABLE_CUDA=OFF tools/test.sh      # build and run ever
 tools/build_oracles.sh ~/at                                 # Bellhop and KRAKEN (needs gfortran), prints two exports
 tools/build_nvus_reference.sh ~/nvus                        # the ultrasound reference's native module, patched
 tools/design_report.py                                      # docs/DESIGN.md and its diagrams
-tools/scenario_diagrams.py                                  # docs/scenarios/<name>.png: geometry of every scenario
+tools/scenario_diagrams.py                                  # docs/scenarios/<name>.png: geometry + SSP/TL of all 102 scenarios
+tools/scenario_beams_3d.py                                  # docs/figures/scenes/<name>_3d.png: 3-D volumetric beams + scenes (all 102)
+tools/hydrophone_layout_diagrams.py                         # docs/layouts/*: array layouts and 3-D beam patterns + WebGL viewer
 tools/popoto_range_study.py --range 12000                   # frequency and source level for a range
 tools/gallery.py --backend host                             # every realistic scenario, full size: figure and animation
 tools/sonar_live.py configs/deploy/popoto_vehicle.yaml --scenario popoto_far_mover --out run/   # the vehicle chain on a simulation
@@ -267,9 +264,9 @@ The host backend uses every core (OpenMP). Per-scenario times on four cores are 
 `docs/SCENARIOS.md`; all 26 gallery scenarios take about an hour in total, the 120 kHz transit 77 s and the
 flank patrol eleven minutes (72 before the kernel rework). Those times were measured
 before the latest changes of levels, noise and defaults. The gallery's numbers are from the
-full-size CUDA run on an NVIDIA L4 on `claude/post-d267-audit-fixes` (`169a7e5f`, committed in `bd3fa6f0`,
-Hugging Face job `6b0c0bef54072e8b71703d2d`, D-273, with the 2 s hyperbolic baseline and `exp(+i omega t)`
-reflection phase), whose 26 scenarios took 625 s (`gallery.json`).
+full-size CUDA run on an NVIDIA L4 on `claude/gpu-sonar-suite-u289p5` (committed in `7e96c83`,
+Hugging Face job `6b0d19b56c5d61fff190b8fd`, D-279, with `FLANK_MULTIPATH = True`, `RANGE_DOPPLER = "full"`,
+the 2 s hyperbolic baseline, and `exp(+i omega t)` reflection phase), whose 26 scenarios took 628 s (`gallery.json`).
 
 Without Bellhop the scenarios at the `eigenray` tier (most of `flank_*`, `popoto_*`,
 `fjord_*`, `ssp_*`) and their tests are skipped; everything else runs.
@@ -296,7 +293,7 @@ Without Bellhop the scenarios at the `eigenray` tier (most of `flank_*`, `popoto
 | `configs/builds`, `configs/deploy`, `configs/nav`, `configs/chains` | build specs of the staged Popoto array, deployment files (generated and hand-written), navigation adapter mappings, processing chains |
 | `tools/` | study, design, validation and benchmark programs (listed above) |
 | `tests/cpp`, `tests/python` | GoogleTest and pytest suites |
-| `docs/` | documents (below); `docs/design/` and `docs/figures/` hold generated tables, JSON and figures; `docs/benchmarks/` the GPU timings |
+| `docs/` | documents (below); `docs/design/`, `docs/layouts/` and `docs/figures/` hold generated tables, JSON, 3-D WebGL viewers and figures; `docs/benchmarks/` the GPU timings |
 
 ## Realistic scenes for every mode
 
@@ -316,29 +313,47 @@ end to end, each with a geometry diagram, a result figure and an animation:
 
 Reproduce them with `tools/gallery.py` (needs `matplotlib`; `--quick` thins the scenes).
 
+## Visual guides and benchmark highlights
+
+- **Architecture and chains** ([`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)): how the simulator, conditioning, backprojection and live chain fit together (`docs/architecture/how_it_works.png`, `docs/architecture/simulation_chain.png`, `docs/architecture/real_chains.png`, `docs/architecture/backends.png`).
+- **Hydrophone layouts and 3-D beams** ([`docs/HYDROPHONE_LAYOUTS.md`](docs/HYDROPHONE_LAYOUTS.md)): element coordinates, board wiring, grating-lobe cones and Vernier row elevation across all 20 sonars (`docs/layouts/overview_all_sonars.png`, `docs/layouts/popoto_and_flank_arrays.png`, `docs/layouts/beams_3d_gallery.png`, `docs/layouts/beams_3d_steered_and_vernier.png`, and the offline interactive WebGL explorer [`docs/layouts/beams_3d_viewer.html`](docs/layouts/beams_3d_viewer.html)).
+- **Scenario atlas — all 102 of 102 scenarios** ([`docs/SCENARIO_ATLAS.md`](docs/SCENARIO_ATLAS.md)): every scenario in `configs/scenarios/` has a geometry + SSP/TL diagram (`docs/scenarios/<name>.png`, `tools/scenario_diagrams.py`), a 2-D eigenray/bounce/signal page (`docs/figures/scenes/<name>.png`, `tools/scenario_view.py`), a static 3-D volumetric beam + scene figure (`docs/figures/scenes/<name>_3d.png`, `tools/scenario_beams_3d.py`), and an interactive `three.js` 3-D WebGL scenario & beam page (`docs/figures/scenes/<name>.html`, `tools/scenario_view.py --3d --three cdn`, indexed at [`docs/figures/scenes/index.html`](docs/figures/scenes/index.html)).
+- **Assumptions and literature register** ([`docs/ASSUMPTIONS_AND_REFERENCES.md`](docs/ASSUMPTIONS_AND_REFERENCES.md)): consolidated audit of `confirmed`, `via secondary`, `ours` and `unconfirmed` values across configs and physics models.
+- **Measured NVIDIA L4 benchmark highlights** ([`docs/RESULTS.md`](docs/RESULTS.md); simulation and loopback only — never run on real sonar hardware, Jetson or DGX Spark):
+  - **Backprojection**: culled `2560 x 1200` SAS session `0.36 s` (`225x` real time; `0.19 s` on A100); `6.4 Mpixel` FLS fan `0.09 s`; `7.7 Mpixel` flank map `0.16 s` (`90x` real time).
+  - **Live chain per ping**: `12.73 / 25.92 / 37.52 ms` (C++, 1 / 2 / 3 rows, ideal clocks, D-150); **`48 / 54 / 65 ms` (C++)** and `84 / 180 / 250 ms` (Python) with 4 / 8 / 12-board clock synchronisation against a `3–18.9 s` ping interval (D-192, D-195).
+  - **GPU Doppler `sweep_bank` (D-287, job `6b0e96446c5d61fff192f809`)**: `flank_patrol` `0.113 -> 0.213 -> 0.250 s` (`off -> max -> cfar`) and `popoto_far_mover` `0.059 -> 0.152 -> 0.188 s` (`1.7–2.3x` faster than D-242); host 2 s LFM filter cache `354.0 -> 0.10 ms`.
+  - **Analytic `WaveformType::Hfm = 4` (D-283)**: `5x–17x` faster CPU 2 s HFM synthesis than `{type: sampled}`, zeroing the `384 KB`/ping sampled-replica overhead.
+  - **Sensor Bridge loopback at Popoto 102.4 kHz**: whole-array `40/40` lossless after `0.25 s` warm-up (`1.2–3.4 ms` worst delay, D-188); 4-board per-board `1x32` passes `4/4` pings (`0.089 ms` median delay, D-285; 8/12 boards capped by `LinuxReceiverOp` `pages <= 4096`, `sonar-sjvq`).
+
 ## Documents
 
-Start with the first three.
+Start with the handoff set and the roadmap.
 
-- [`docs/STATUS.md`](docs/STATUS.md): what works, how it was checked, what is open or known wrong, the owner's open questions.
-- [`docs/RESULTS.md`](docs/RESULTS.md): measured numbers against theory, references and benchmarks, each with the command or file that produces it.
-- [`docs/DECISIONS.md`](docs/DECISIONS.md): every choice made where the paper, the brief or a reference is silent, with its reason (A-01 onward, D-01 to D-136).
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): how the pieces fit, what runs on a GPU, and how to capture, inspect and re-inject data at every stage.
-- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md): the long-range array on a vehicle: one program, one YAML file, what the vehicle must provide, the staged build, refraction in operation, the detector, a checklist for a trial in a fjord or harbour, what is unconfirmed.
-- [`docs/REFERENCE_DESIGN.md`](docs/REFERENCE_DESIGN.md): how to go from a build spec to hardware, step by step, with every field of the spec.
-- [`docs/DESIGN.md`](docs/DESIGN.md): the sonar designs, generated from the config files: requirements and where each is met, arrays and beams, timing, link budgets, the 12 km design point, diagrams.
-- [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md): every key of the sonar, scenario, environment and deployment files; units and conventions.
-- [`docs/SCENARIOS.md`](docs/SCENARIOS.md): the realistic scenes of every mode with figures and numbers, and a list of every scenario file.
-- [`docs/PHYSICS_NOTES.md`](docs/PHYSICS_NOTES.md): SST (APL-UW TR 0702) section by section, and the derivations behind the simulator's and the chain's models (Secs. 12 to 28).
-- [`docs/REFERENCES.md`](docs/REFERENCES.md): every source behind a formula, table or constant, how it was reached and how far it is confirmed.
-- [`docs/OPEN_SOURCE.md`](docs/OPEN_SOURCE.md): open-source projects and data sets checked or used, licences, roles.
-- [`docs/ORG_ARL_SURVEY.md`](docs/ORG_ARL_SURVEY.md): what the org-arl repositories (arlpy and its Julia successors) hold, item by item.
-- [`docs/HARDCODED_AUDIT.md`](docs/HARDCODED_AUDIT.md): an audit of hard-coded assumptions and what was done about each.
-- [`docs/SIM_CALIBRATION.md`](docs/SIM_CALIBRATION.md): fitting the simulator to a real FLS log or a SAS image.
-- [`docs/RECORD_FORMAT.md`](docs/RECORD_FORMAT.md): the ping record container and the WAV sidecar.
-- [`docs/PAPER_NOTES.md`](docs/PAPER_NOTES.md): the ASASIN paper, equation by equation, with its gaps.
-- [`docs/HOLOSCAN_NOTES.md`](docs/HOLOSCAN_NOTES.md): how the NVIDIA ultrasound reference acquires data.
-- [`docs/JETSON.md`](docs/JETSON.md): build notes for Jetson (untested).
+| Document | Contents |
+| --- | --- |
+| [`docs/handoff/README.md`](docs/handoff/README.md) | Entry point of the handoff set: reading orders by role, current state, top risks, and a map of every document |
+| [`docs/HANDOFF.md`](docs/HANDOFF.md) | Binding project rules, CPU/GPU build and test workflow, Hugging Face GPU job launcher, and open-issue summary |
+| [`docs/FUTURE_WORK.md`](docs/FUTURE_WORK.md) | Takeover roadmap for incoming agents and engineers: owner decisions blocking default flips, ready software packages, physics extensions, and hardware bring-up |
+| [`docs/STATUS.md`](docs/STATUS.md) | What works, how it was checked, what is open or known wrong (items 1–112), and the owner's open questions (Q1–Q75) |
+| [`docs/RESULTS.md`](docs/RESULTS.md) | Measured numbers against theory, references and GPU benchmarks (`docs/benchmarks/README.md`), each with its command and job ID |
+| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Append-only decision log (`A-01` onward, `D-01` to `D-289`), each leading with what got worse |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System architecture, simulation vs real chains, GPU backends, and stage taps (`docs/architecture/*.png`) |
+| [`docs/HYDROPHONE_LAYOUTS.md`](docs/HYDROPHONE_LAYOUTS.md) | Array geometries, board channel maps, grating lobes, Vernier elevation, and 3-D beam patterns (`docs/layouts/*`) |
+| [`docs/SCENARIO_ATLAS.md`](docs/SCENARIO_ATLAS.md) | Visual index of all 102 scenarios across geometry, 2-D eigenray/signal, 3-D perspective, and interactive WebGL views |
+| [`docs/ASSUMPTIONS_AND_REFERENCES.md`](docs/ASSUMPTIONS_AND_REFERENCES.md) | Consolidated register of hardware, environmental and physics assumptions linked to [`docs/REFERENCES.md`](docs/REFERENCES.md) and [`docs/references/CONFORMANCE.md`](docs/references/CONFORMANCE.md) |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | Generated sonar design report: requirements (`POP-3` "partly met"), arrays, timing, link budgets, and the 12 km design point |
+| [`docs/REFERENCE_DESIGN.md`](docs/REFERENCE_DESIGN.md) | Step-by-step guide from a hardware build spec (`configs/builds/*.yaml`) to generated sonar/deploy configs and self-tests |
+| [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Running the live chain on a vehicle: report contract, staged Popoto build, sound-speed ladder, Sensor Bridge, and FLS deployment |
+| [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) | Every key of the sonar, scenario, environment and deployment YAML files, with units and conventions |
+| [`docs/SCENARIOS.md`](docs/SCENARIOS.md) | The 26 gallery scenes with figures and metrics, plus the catalogue of all 102 scenario files |
+| [`docs/PHYSICS_NOTES.md`](docs/PHYSICS_NOTES.md) | APL-UW TR 0702 section by section and derivations behind the simulator and live chain (Secs. 1 to 34) |
+| [`docs/REFERENCES.md`](docs/REFERENCES.md) | Every external source behind a formula, table or constant, with `confirmed` / `via secondary` / `ours` / `unconfirmed` status |
+| [`docs/RECORD_FORMAT.md`](docs/RECORD_FORMAT.md) | HDF5 `PingRecord` container (`schema 1.1.0`; reads `1.0.0` and `1.1.0`) and WAV sidecar |
+| [`docs/OPEN_SOURCE.md`](docs/OPEN_SOURCE.md) | Open-source projects, test oracles (Bellhop, Bellhop3D, KRAKEN, PyRAM) and data sets, with licences and roles |
+| [`docs/SIM_CALIBRATION.md`](docs/SIM_CALIBRATION.md) | Fitting the simulator to a real FLS log or SAS image (`tools/calibrate_sim.py`) |
+| [`docs/PAPER_NOTES.md`](docs/PAPER_NOTES.md), [`docs/HOLOSCAN_NOTES.md`](docs/HOLOSCAN_NOTES.md), [`docs/JETSON.md`](docs/JETSON.md) | ASASIN equation notes, Holoscan/Sensor Bridge source notes, and untested Jetson / DGX Spark build notes |
+| [`docs/ORG_ARL_SURVEY.md`](docs/ORG_ARL_SURVEY.md), [`docs/HARDCODED_AUDIT.md`](docs/HARDCODED_AUDIT.md) | Historical org-arl survey and hard-coded assumption audit |
 
 ## Simulate and image a forward-looking sonar ping
 

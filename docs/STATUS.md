@@ -2,8 +2,8 @@
 
 What exists, how each part was checked, and what is open or known to be wrong. Numbers and
 the commands that produce them are in `RESULTS.md`; reasons for choices in `DECISIONS.md`
-(now to D-289 on branch `claude/gpu-sonar-suite-u289p5`); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 34); keys in
-`CONFIGURATION.md`.
+(now to D-289 on branch `claude/gpu-sonar-suite-u289p5`); derivations in `PHYSICS_NOTES.md` (Secs. 1 to 34); keys in
+`CONFIGURATION.md`; open-work roadmap in [`docs/FUTURE_WORK.md`](FUTURE_WORK.md); arrays and 3-D beams in [`docs/HYDROPHONE_LAYOUTS.md`](HYDROPHONE_LAYOUTS.md); all 102 scenario views in [`docs/SCENARIO_ATLAS.md`](SCENARIO_ATLAS.md); consolidated assumptions in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](ASSUMPTIONS_AND_REFERENCES.md).
 
 **Read first (D-268 to D-289, CUDA suite verified across 3 shards at `b965256`):**
 - **What remains genuine physics or waits on operational/hardware inputs, first:** at 12 km, **as deployed (`gradient_prior`), depth
@@ -109,12 +109,11 @@ GPU result with the new tracker association (commit `1442de5`, NVIDIA L4 through
 
 Results after the shallow trials keep their whole bounce series and the self-test judges ambiguous elevations by depth (D-142, D-143, commit `ecd2526`, 2026-11-19): CPU, every test passed, 139 of 139 ctest entries including the whole pytest run; GPU (NVIDIA L4, same job as above), 1497 passed and 24 skipped, none failed. The six builds' self-tests: 42 of 42 on both engines.
 
-The C++ live chain on the device takes 0.0155, 0.0282 and 0.0395 s a ping for one, two and three rows (`e10b17f`), against 0.0097, 0.0212 and 0.0310 s at `15f1121`. Measured (`tools/live_chain_ablation.py` on an L4, `docs/benchmarks/live_chain_ablation_l4_e8d30de.json`): the 6 to 7 ms are the multiscale detector of the detector rework (D-93). It runs on the CPU (`libs/live` `multiscale_detect`, no backend) and needs the fine power map back from the device every ping, where the earlier `cell_statistic: mean` ran CFAR on the device: `mean` saves 6.0, 6.3 and 7.2 ms, and the 15f1121 chain section with `mean` gives 9.8, 21.2 and 30.3 ms, the first run's times. Coverage, the ray-limited elevation search, the finer elevation step and the gradient terms each move it by under 0.6 ms. Not a fault: the cost of the detector chosen, 0.04 % of the 17.9 s ping interval; moving it to the device is a possible optimisation (issue `sonar-01u`). `gpu_benchmark_all_l4.json`, which the design report reads, is now that run; the first run is kept as `gpu_benchmark_all_l4_15f1121.*`. Since D-150 the multiscale statistic runs on the device: 12.73, 25.92 and 37.52 ms a ping as deployed (`docs/benchmarks/live_chain_ablation_l4_b2a918e.json`). These benchmark pings have ideal clocks and the benchmark leaves the board synchronisation stage out (`tools/gpu_benchmark_all.py`, `group_live`), so D-190 to D-195, which made that stage and the decimate-first correction faster, do not apply to them and the files were not re-measured. **With board synchronisation, on the Popoto trials' pings** (L4, chain time a ping after the first, median): C++ 0.048 / 0.054 / 0.065 s at 32 / 64 / 96 channels, Python 0.084 / 0.18 / 0.25 s (the one-row build decimates first: D-195; 64 and 96 channels: D-192; `tools/live_chain_timing.py`). Before D-191 the C++ engine took 1.05 to 1.83 s a ping at 64 and 96 channels there. **With the Doppler bank on, on the scenes' pings** (L4, C++ chain, `tools/live_chain_timing.py`, bank off -> `max` -> `cfar`): `flank_patrol` 0.115 -> 0.393 -> 0.418 s, `popoto_far_mover` 0.062 -> 0.349 -> 0.374 s, `popoto_12km` 0.019 -> 0.097 -> 0.108 s with the batched form of D-242 (job 6b090cd56c5d61fff1888217), still 3.4 to 6.0 times the chain (D-245's correction); before it 3.558 -> 3.935, 2.410 -> 2.766 and 0.372 -> 0.532 s with `max` and `cfar` (job 6b08c9d954072e8b71685cd6, D-241).
+The C++ live chain on the device takes 0.0155, 0.0282 and 0.0395 s a ping for one, two and three rows (`e10b17f`), against 0.0097, 0.0212 and 0.0310 s at `15f1121`. Measured (`tools/live_chain_ablation.py` on an L4, `docs/benchmarks/live_chain_ablation_l4_e8d30de.json`): the 6 to 7 ms are the multiscale detector of the detector rework (D-93). It runs on the CPU (`libs/live` `multiscale_detect`, no backend) and needs the fine power map back from the device every ping, where the earlier `cell_statistic: mean` ran CFAR on the device: `mean` saves 6.0, 6.3 and 7.2 ms, and the 15f1121 chain section with `mean` gives 9.8, 21.2 and 30.3 ms, the first run's times. Coverage, the ray-limited elevation search, the finer elevation step and the gradient terms each move it by under 0.6 ms. Not a fault: the cost of the detector chosen, 0.04 % of the 17.9 s ping interval; moving it to the device is a possible optimisation (issue `sonar-01u`). `gpu_benchmark_all_l4.json`, which the design report reads, is now that run; the first run is kept as `gpu_benchmark_all_l4_15f1121.*`. Since D-150 the multiscale statistic runs on the device: 12.73, 25.92 and 37.52 ms a ping as deployed (`docs/benchmarks/live_chain_ablation_l4_b2a918e.json`). These benchmark pings have ideal clocks and the benchmark leaves the board synchronisation stage out (`tools/gpu_benchmark_all.py`, `group_live`), so D-190 to D-195, which made that stage and the decimate-first correction faster, do not apply to them and the files were not re-measured. **With board synchronisation, on the Popoto trials' pings** (L4, chain time a ping after the first, median): C++ 0.048 / 0.054 / 0.065 s at 32 / 64 / 96 channels, Python 0.084 / 0.18 / 0.25 s (the one-row build decimates first: D-195; 64 and 96 channels: D-192; `tools/live_chain_timing.py`). Before D-191 the C++ engine took 1.05 to 1.83 s a ping at 64 and 96 channels there. **With the Doppler bank on, on the scenes' pings** (L4, C++ chain, `tools/live_chain_timing.py`, bank off -> `max` -> `cfar`): **since D-287 (`sonar-j1f9` closed, job `6b0e96446c5d61fff192f809`: `BankBpRowKernel` + host/device filter cache + stacked-row batching + resident detector handoff), `flank_patrol` `0.113 -> 0.213 -> 0.250 s` (`1.9 / 2.2x`), `popoto_far_mover` `0.059 -> 0.152 -> 0.188 s` (`2.6 / 3.2x`), `popoto_face_2x32` `0.056 -> 0.053 -> 0.057 s`, and host `2 s` LFM filter cache `354.0 -> 0.10 ms`**; after D-242 (job `6b090cd56c5d61fff1888217`) these were `0.115 -> 0.393 -> 0.418 s`, `0.062 -> 0.349 -> 0.374 s` and `popoto_12km` `0.019 -> 0.097 -> 0.108 s` (3.4 to 6.0 times); before D-242 `3.558 -> 3.935`, `2.410 -> 2.766` and `0.372 -> 0.532 s` (job `6b08c9d954072e8b71685cd6`, D-241).
 
-**Last full suite: 3684 passed, 45 skipped, 4 xfailed, none failed**, as three shards on `c7a4783` (D-275 to D-278, merged onto `claude/gpu-sonar-suite-u289p5` as `e8d8383`; NVIDIA L4 `l4x1`, Hugging Face jobs `6b0cf3c754072e8b7171b724`, `6b0cf3c76c5d61fff1907fa3`, `6b0cf3c854072e8b7171b728`; `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 GPUSONAR_HOLOSCAN_CPP=1 GPUSONAR_HSB=1 GPUSONAR_REQUIRE_ORACLES=1`; GoogleTest `225/225` C++ cases passed in `ctest -E pytest`, `1` CPU-only skip; `181` Python test files; `102` scenario files; D-278).
+**Last full suite: 3771 passed, 47 skipped, 4 xfailed, none failed**, as three shards on `b965256` (D-284 to D-289 on `claude/gpu-sonar-suite-u289p5`; Shard 1 `l4x1` `6b0ea1de54072e8b7174743a` `1189/15/2`, Shard 2 `a10g-large` `6b0e90796c5d61fff192f358` `1408/7/1`, Shard 3 `a10g-large` `6b0e907a6c5d61fff192f35a` `1174/25/1`; `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 GPUSONAR_HOLOSCAN_CPP=1 GPUSONAR_HSB=1 GPUSONAR_REQUIRE_ORACLES=1`; GoogleTest `232` C++ cases in `ctest -E pytest` from `230` source cases, `231` passed + `1` CPU-only skip on CUDA in `32.17 s`, `0` failed; `184` Python test files, `2214` `def test_` functions; `102` scenario files; D-289).
 
-The suite before it: **3680 passed, 40 skipped, 4 xfailed, none failed**, as three shards on `claude/post-d267-audit-fixes` at `1c9399c0` (D-268 to
-D-273; `l4x1`, `l40sx1` and `a10g-large`, Hugging Face jobs `6b0c8ee16c5d61fff18fec55`, `6b0c943254072e8b717120f0`,
+Suites before it: **D-283 (`5e8c65a` / `15cacec`):** `3695 passed, 45 skipped, 4 xfailed, none failed` (jobs `6b0e04e06c5d61fff191fd6b`, `6b0e04e054072e8b7173bde2`, `6b0e04e26c5d61fff191fd6d`); **D-282 (`8e906c2` / `7fede84`):** `3692 passed, 45 skipped, 4 xfailed, none failed` (jobs `6b0d622454072e8b71728443`, `6b0d622454072e8b71728445`, `6b0d62256c5d61fff19130f9`); **D-278 (`c7a4783` / `e8d8383`):** `3684 passed, 45 skipped, 4 xfailed, none failed` (jobs `6b0cf3c754072e8b7171b724`, `6b0cf3c76c5d61fff1907fa3`, `6b0cf3c854072e8b7171b728`); **D-273 (`1c9399c0`):** **3680 passed, 40 skipped, 4 xfailed, none failed** (jobs `6b0c8ee16c5d61fff18fec55`, `6b0c943254072e8b717120f0`,
 `6b0c793d54072e8b7170e2bd`; `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 GPUSONAR_HOLOSCAN_CPP=1 GPUSONAR_HSB=1 GPUSONAR_NVUS=1
 GPUSONAR_REQUIRE_ORACLES=1`, the same switches as D-267; GoogleTest `224/224` C++ cases in
 `ctest -E pytest` from `222` source cases; `180` Python test files, `2163` `def test_` functions; `102` scenario files;
@@ -2264,28 +2263,22 @@ and the standing of sea state 5 (D-256, under question 56).
     reverberation law); no existing option removes it without a default change (best: `significance` 8 or
     `linear.width` 6 m, 2 of 8). A wake or hop rule, or a wider corridor, would move a default: measured first on
     the six FLS transit scenes with before -> after, then the owner's.
-65. **FLS tracker and classifier tuning, and the cell for the 300 and 750 kHz sonars** (D-257; issue
-    `sonar-w3fq`; open item 94): the FLS files carry the gallery's transit settings, the pool files are untuned,
-    and `fls_300k` / `fls_750k` need a target-sized cell nobody has chosen (one range resolution a cell gives 3591
-    detections a ping on the quick `harbour_fls_750k`). Tuning moves results: before -> after to the owner.
+65. **FLS tracker and classifier tuning** (D-257, **deployment files and `< 3`-cell window parity completed in D-286**; issue
+    `sonar-w3fq`; open item 94): `configs/deploy/fls_300k.yaml` and `fls_750k.yaml` and `< 3`-cell window refusal parity (`sonar-r8nr` closed) are in place; the FLS files carry the gallery's transit settings and the pool files remain untuned. Tuning moves results: before -> after to the owner.
 66. **A short-range mode for the long-range sonar, and the projector's longest pulse at full drive** (D-256;
     issue `sonar-9ed5`): the 2 s pulse, the baseline since D-262, blinds the first 1.5 km (0.75 km at 1 s). Is a
     short-range mode wanted, and what is the longest pulse a candidate projector gives at full drive?
     **The short-range mode answered by the owner, 2026-11-28 (D-263): "do all 3"** (with the depth against range
-    and the range offset). **Done: built, opt-in, merged with the tenth batch** (D-265, item 104; no default
-    moved; its own hardware questions are 73 to 75). **Still open:** the projector's longest pulse at full drive
+    and the range offset). **Done: built, opt-in, merged in D-265 and wired into `buildspec.py` in D-281** (`sonar-9ed5`, `sonar-qsna`, `sonar-2fm5` closed; item 104; no default
+    moved; its own hardware questions are 73 to 75, `sonar-ybfw`). **Still open:** the projector's longest pulse at full drive
     (to confirm with the maker).
-67. **How should the resolved hull be handled in the detector?** (D-260; issue `sonar-2bjq`; open item 90): the
-    detector tests 0.375 m and 2 m cells, so a hull's highlights that resolve in range are tested alone (the
-    oblique and closing hulls 3.8 to 6.0 dB under the point in the same case).
-    Options measured or modelled in `docs/tasks/DOPPLER.md` DM.3: a test summed over the highlight cells (about
-    4.5 dB by the model; needs the spacing, i.e. the aspect), several pings combined (1.2 / 2.6 / 4.4 dB for 2 /
-    4 / 8 pings by the trade study's figure; not implemented). Any of them moves a default. **Still open at
-    D-263** (with the 2 s baseline the resolved hulls hold at sea state 3 by +1.28 / +0.73 dB only, item 96).
+67. **Does the opt-in sparse hull detector (`cfar.hull_span_m: 100.0`) become the default on Popoto deployments?** (D-260, **opt-in built and verified across host and CUDA in D-288**; issue `sonar-2bjq`; open item 90): by default (`hull_span_m: 0.0`) the
+    detector tests 0.375 m and 2 m cells, so a hull's highlights that resolve in range are tested alone (`+1.28 / +0.73 dB` at sea state 3).
+    **In D-288 (`a10g-large` job `6b0ea55a6c5d61fff19305f5`)**, opt-in `cfar.hull_span_m: 100.0` (`hull_highlights: 5`, aspect-free top-K disjoint sub-blocks in both engines and CUDA) gains `+3.43 / +3.41 dB` on closing/oblique 100 m hulls at 4.8 km (5 seeds), and on `popoto_12km_deep` lifts `oblique` `+6.85 -> +9.48 dB`, collapses split detections `[9,9,9,9,9,9] -> [5,5,5,5,5,5]`, and fixes `closing` from `multipath -> mover`, at the cost of `-0.09 dB` false-alarm budget split on a point target and a wider radial association gate. **Default flip awaits the owner (`sonar-2bjq`).**
 68. **A larger transmitter for sea state 5** (D-256; open item 91): measured, 209 dB a ping holds the resolved
     hulls only as 4 s at 203 dB and 212 dB (8 s at 203 dB) holds every target; no single listed projector gives
-    any of them. Which transmitter, or is sea state 5 dropped from the requirement? **Still open at D-263**
-    (D-262: with the baseline nothing is held at sea state 5; the alternate build remains a placeholder).
+    any of them. Which transmitter, or is sea state 5 dropped from the requirement? **Still open at D-289**
+    (D-262: with the baseline nothing is held at sea state 5; `configs/builds/popoto_face_3x32_ss5.yaml` remains a placeholder).
 
 **Raised by the ninth merge** (D-262, D-263). Answered: the short-range mode, the depth against range and the
 range offset ("do all 3", D-263; question 66, item 98).
@@ -2294,7 +2287,7 @@ range offset ("do all 3", D-263; question 66, item 98).
      and `sonar-ittr` closed; item 103, 110):* `LiveChain` now defaults `cfar.range_edge_correction` to `pulse` on
     modulated pings with `range_estimate: first` and `doppler.mode != sweep_bank` (`off` on `cw` pings, `centroid`,
     `sweep_bank`, or standalone `DetectorOptions`). All 6 Popoto builds (`42/42` trials) pass `--self-test` out of the box
-    (`popoto_face_1x32` and `popoto_face_2x32` "free" range checks `-3.06 / -3.31 m -> within 0.056 / 0.059 m`).
+    (`popoto_face_1x32` and `popoto_face_2x32` "free" range checks `-3.06 / -3.31 m -> within 0.056 / 0.059 m`, and `-0.016 / -0.017 / +0.006 m` directly against true range under D-283).
 
 **Raised by the tenth merge** (D-264 to D-267). Answered and done: the short-range mode (question 66; built,
 opt-in, D-265) and the leading-edge range default (question 69; `pulse` default on `LiveChain`, D-280).
@@ -2328,74 +2321,32 @@ opt-in, D-265) and the leading-edge range default (question 69; `pulse` default 
 
 Still open from earlier, with these: the detection and false-alarm probabilities, the operating area and the
 slowest radial speed (51, 52, 44), `--check` on "partly met" (55), the wake rule (64, `sonar-ya9s`), FLS tuning
-(65, `sonar-w3fq`), the resolved hull (67, `sonar-2bjq`), a larger transmitter for sea state 5 (68), the
+(65, `sonar-w3fq`), the resolved hull default flip (67, `sonar-2bjq`), a larger transmitter for sea state 5 (68), the
 projector's longest pulse (66) and its response across 4-6 kHz (61), the far-sidelobe remedy (57, `sonar-wntj`).
 
 ## What is next
 
-1. **The shallow-water depth dishonesty of the deployed stacked rows** (D-266 F1; `sonar-4e2h`, P1; open item 101):
-   the fix moves a default and waits on the owner (question 70). With it: the engines' disagreement on
-   `popoto_face_2row_shallow` (`sonar-hygi`, P1, item 105); the timing stage's defects and the GPU depth grid's
-   tables committed (`sonar-1l0m`, item 102, question 71); the range correction's device run on all scenes with
-   several seeds before the owner decides the default (`sonar-82nx`, question 69); the short-range mode's
-   follow-ups (`sonar-qsna`: the inter-ping leakage on a reverberating site, window-aware miss counting, a
-   build-spec key; questions 73 to 75). The tenth batch merged the three packages the owner asked for ("do all 3",
-   D-263): depth against range (D-266, `sonar-9035` closed), the range offset (D-264, `sonar-8h09` closed), a
-   short-range mode (D-265, `sonar-9ed5` closed); nothing is on a side branch (item 106). Then the baseline's own cases merged into
-   `docs/tasks/doppler_deep12_eval.json` and the 12 km examples regenerated (`sonar-n8ho`, item 99). The ninth
-   batch merged the baseline's waveform change (D-262: a 2 s hyperbolic sweep at 197 dB, plain filter; `sonar-7h6q`
-   closed; open item 96); two face self-checks fail with it (item 97). The eighth batch merged the FLS deployment files
-   (D-257), the tracker's range rate (D-258), the gallery's differences explained (D-259) and the deep-site
-   measurement with the stale outputs regenerated (D-260); `sonar-rar0`, `sonar-4pon`, `sonar-tpex`,
-   `sonar-rctz` and `sonar-evd4` are closed. Follow-ups open: `sonar-2bjq` (the resolved hull in the
-   detector, the oblique hull not tracked, several seeds; question 67), `sonar-ya9s` (a wake or hop rule,
-   question 64), `sonar-w3fq` (the Python chain refusing sub-three-cell windows, FLS 300k and 750k files, FLS
-   tuning; question 65), `sonar-9ed5` (closed: the short-range mode built opt-in, D-265; the projector's longest pulse is still question 66),
-   `sonar-wntj` (the tone's far-sidelobe false detections; not shown to be needed on the 12 km scene, D-252),
-   `sonar-j1f9` (batch the backprojection across hypotheses), `sonar-bbqr` (the software diagrams miss
-   `doppler_cuda.cu`), `sonar-6k79` (the visualization: page clutter, the short scenes' sound remade,
-   full-ping chain runs on the GPU, the four scenes without rays), `sonar-8fzu` (regenerate
-   `docs/REFERENCE_DESIGN.md` and the planner JSON, item 70), `sonar-r8nr` (the Python chain's nonsense on a
-   short CW record, item 68), `sonar-ef64`, `sonar-itzy`, `sonar-3in1`, `sonar-b1p0`.
-2. The GPU regeneration (issue `sonar-tmvu`): the gallery was regenerated whole at the
-   seventh batch's tree (job 6b0947c46c5d61fff188c465, `082dd21`, D-253; `sonar-pli3` closed);
-   the outputs D-251 made stale were regenerated (D-260, `sonar-rar0` closed);
-   `docs/figures/sst_validation.{md,json}`, `sst_pursuit.png` and
-   `docs/handoff/examples/live_popoto_12km_report.jsonl` are still stale (`sonar-tmvu`, D-229, still stale
-   at D-263). The gallery was regenerated with the 2 s baseline (job 6b0a8a776c5d61fff18bd237, `4720050`,
-   D-262; open item 100); stale with the baseline: item 99. `docs/figures/fjord_depth_plan.md` was regenerated for D-134 (open item 37) and not since; the
-   depth planner file and `DESIGN.md` were regenerated with D-227. What got worse in the gallery is open
-   item 87 (and item 16 for earlier regenerations).
-3. The whole CPU suite (`tools/test.sh`) on the present tree: last run whole on the tree of D-157
-   (`605a4e1`, 157 of 157 ctest entries), not since. The GPU suite last ran on the tenth batch's tree
-   `904c744` as three shards (3567 passed, 126 skipped, 9 xfailed, HF jobs 6b0aaa8054072e8b716d27fd,
-   6b0aaa8054072e8b716d27ff, 6b0aaa816c5d61fff18c3ede; D-267); before it on the ninth batch's tree `dfe9733`
-   (3507 passed, 124 skipped, 4 xfailed, HF jobs 6b0a8a766c5d61fff18bd22e, 6b0a8a766c5d61fff18bd232,
-   6b0a8a7754072e8b716cb7a3; D-263; the slowest shard 60 minutes of tests); before it on
-   the eighth batch's tree `3fb6bf4` (3494 passed, 124 skipped, 4 xfailed; D-261; the first run on that batch
-   failed 3, D-260).
-4. The owner's answers on rows, band, converter, projector and site (questions 1 to 12), on Doppler (44 to 49; 43 answered), on the 12 km requirement (51 answered in part, D-235: `large_submerged` first, `ship` second; the worst sea state answered by D-255: the baseline sea state 3, an alternate sea state 5; still open: the detection and false-alarm probabilities, the slowest radial speed), the operating area (52), 32 a row (53), whether `--check` fails on "partly met" (55; `sonar-bh5c`), the tone path's far-sidelobe remedy (57, `sonar-wntj`; not shown to be needed on the 12 km scene, D-252), the projector's response across 4-6 kHz (61; needed now that the hyperbolic sweep is the baseline, D-262), the POP-3 wording the trade study supports (62; measured, it does not hold for the resolved hull), a wake or hop rule for the FLS classifier (64, `sonar-ya9s`; moves a default), FLS tracker tuning (65, `sonar-w3fq`), the projector's longest pulse at full drive (66; the short-range mode answered "do it", in progress, `sonar-9ed5`), the resolved hull in the detector (67, `sonar-2bjq`), a larger transmitter for sea state 5 (68), whether the leading-edge range correction becomes the default (69, `sonar-82nx`; built opt-in, D-264), the tenth merge's: fix the shallow-water depth dishonesty (70, `sonar-4e2h`; moves a default; recommended), fix and deploy the multipath timing stage (71, `sonar-1l0m`), a source for the sound speed through the column that needs no dive (72), the short-range mode's hardware (73 to 75, `sonar-qsna`: pulses of 2 s and 0.25 s in turn, the receiver's recovery time, 82 % of the long update rate), and the real values still wanted under 38 and 40. D-244 answered the baseline, the wording of the requirement, the transmitter by energy and the tone path's default (56); D-248 three.js from the npm registry (58) and time stretch for short records (59, done in D-253); D-249 the reverberation Doppler (60: fix it, done in D-251); D-255 the worst sea state (51, 56) and the FLS deployment block (63, done in D-257); D-256 the baseline's waveform (a 2 s hyperbolic sweep at 197 dB; done, D-262) and sea state 5 as needing a larger transmitter not yet identified; D-263 the short-range mode, the depth against range and the range offset ("do all 3"; done, D-264 to D-266, merged D-267).
-5. Real data: a first Popoto recording through `tools/sonar_live.py`, a cast and one
-   sounding of a pinger at the trial site, a first FLS log or SAS image through
-   `tools/calibrate_sim.py`. Everything in those paths has only seen simulated input or
-   other people's measured channels. Instructions for an agent and the questions for the owner:
-   `docs/tasks/REAL_DATA.md`.
-6. The two-row depth sigma for shallow targets at 1 km (too wide); a Bellhop check of
-   its multipath term in refracting water; a stacked-row chain run on Bellhop pings.
-7. The detector: false alarms at the default budget are counted (D-168, 0.82 of the budget
-   pooled; constants kept); open are the three-row static count (stopped at 40 000 pings), the
-   two-row cell mean running 1.26 times its share, the 9 dB report floor on stacked rows; the Taylor window; the owner's call
-   on merging FLS detections before tracking.
-8. The vehicle adapters: board samples to UDP blocks or WAV with a sidecar; the vehicle's
-   navigation message; the surveyed lever arm and mounting rotation from the navigation unit to
-   the array (`nav.lever_arm_m`, `nav.mount_rpy_deg`, D-167, zero until surveyed). Instructions
-   for an agent and the questions for the owner: `docs/tasks/VEHICLE_ADAPTERS.md`.
-9. Milestone 11: the loopback test passes in jobs at real time (D-153, D-162, D-173); open
-   are the reference's SDK build and a rig run. Milestone 13: Spark and Jetson measurements.
-10. Milestone 8 leftovers (ref [9] surge); PICMUS experimental and in-vivo
-   sets; classification beyond the track: opt-in rules from detection extent and SNR exist in both
-   engines (`classify.detections`, D-152, no defaults) and fix none of sonar-ic5, 9ir, 9z8, ofa at
-   one setting.
+**The complete, structured takeover roadmap — with exact commit hashes, Hugging Face job IDs, `bd` issue IDs (`103` open of `251` at D-289: `P1: 9`, `P2: 12`, `P3: 51`, `P4: 31`), worst-first trade-offs, and file pointers — is [`docs/FUTURE_WORK.md`](FUTURE_WORK.md).** In brief:
+
+1. **Immediate owner decisions blocking default flips (`docs/FUTURE_WORK.md` section 2)**:
+   - **Q67 (`sonar-2bjq`)**: Flip `cfar.hull_span_m: 100.0` (built opt-in in D-288; `+2.63 dB` on 12 km `oblique`, `[9..9] -> [5..5]` detections/ping, `closing` `multipath -> mover`, vs `-0.09 dB` point budget-split cost and wider radial gate) on Popoto deployments?
+   - **Q65 (`sonar-w3fq`) & Q64 (`sonar-ya9s`)**: Tune FLS tracker/classifier on `fls_120k`/`170k`/`330k` & pool configs, and add a wake/hop classifier rule on `fls_170k_traffic` (moves gallery defaults)?
+   - **Q55 (`sonar-bh5c`) & Q68**: Fail `tools/design_report.py --check` when `POP-3` is `"partly met"`, and select a higher-energy Sea State 5 transmitter (`203 dB`, `4–8 s` HFM)?
+   - **Q71–Q75 & Q13 (`sonar-971n`, `sonar-ybfw`)**: Name the operational pre-mission SSP source and bathymetry feed for `popoto_face_3x32.yaml` (`rung: pre_mission` cuts 12 km median `|dz|` `148.8 -> 16.4 m` and `sigma` `±2479 -> ±70 m`, code done in D-276/D-280/D-281), and provide vendor `short_range` `2 s / 0.25 s` switching, `blanking_after_s`, and GSFB template ID (code done in D-265/D-269/D-271/D-281).
+2. **Ready pure-software packages requiring no default move (`docs/FUTURE_WORK.md` section 3)**:
+   - Clamp `LinuxReceiverOp(..., pages=min(self._queue, 4096))` in `HsbLiveApp` (`python/gpusonar/sources/hsb.py`, `sonar-sjvq`, P3) so 8- and 12-board Popoto per-board Sensor Bridge streams pass like 4-board (`0.089 ms` median delay, D-285).
+   - Per-board range correction for board clock rate (`clock_ppm`) and transmit-mark alignment (`sonar-9a2`, P2).
+   - FLS wall and tilted-bed multipath ghost classification on `fls_120k_quay_multipath` (`sonar-izys`, P2).
+   - Cross-slope warning across beam footprint (`sonar-cu1g`, P2), trade-study depth-by-reach follow-ups (`sonar-b1p0`, P2), K-distributed reverberation / Doppler / C++ volume terms in `Coverage` (`sonar-6jca`, P3), and container scheduling jitter vs packet loss in `test_hsb.py` (`sonar-4zx`, P3).
+3. **Acoustic & propagation extensions (`docs/FUTURE_WORK.md` section 4; `docs/tasks/SST_GAPS_JACKSON.md`, `PROPAGATION_3D.md`)**:
+   - Elastic rock shear in `sediment` / fluid reflection (`sonar-zl0i`), sediment-tier attenuation & transmission (`sonar-hpzg`), Wagner (1967) composite bottom shadowing (`sonar-cct8`), Dahl (1996/2004) filtered forward-scatter slope (`sonar-uc2c`), bistatic surface scattering (`sonar-xtqu`), and out-of-plane 3-D propagation (`sonar-rcq`, `sonar-7iy`, `sonar-pup`).
+4. **Milestones 11, 13 & 14+ — Sensor Bridge host, Jetson/DGX Spark, real data & vehicle bring-up (`docs/FUTURE_WORK.md` sections 5 & 6)**:
+   - Run `tools/hsb_host_check.py` and real NIC/RoCE receiver on dedicated Linux hardware (`sonar-l59`, `sonar-02c`, `sonar-3wd`, `sonar-e2u`).
+   - Profile Jetson Orin / Thor and DGX Spark thermal, power and latency (`sonar-3s7`, `docs/JETSON.md`).
+   - Validate against licensed UACR / Smart Ocean / Watermark channels and first real Popoto/FLS/SAS recordings (`sonar-sul`, `docs/tasks/REAL_DATA.md`), bench-verify Popoto ADC/sync/projector hardware (`sonar-mu3`, `sonar-68e`), and wire vehicle navigation/CTD/board adapters (`sonar-o7m`, `docs/tasks/VEHICLE_ADAPTERS.md`).
+5. **Full CPU suite (`tools/test.sh`)**: last run in one go at D-157 (`605a4e1`, `157/157` ctest entries); the full GPU suite last ran across 3 CUDA shards at `b965256` (`3771 passed, 47 skipped, 4 xfailed, none failed`, D-289).
+
+*(Note: D-268 to D-289 closed `sonar-4e2h`, `sonar-1l0m`, `sonar-ehf2`, `sonar-q5o4`, `sonar-hygi`, `sonar-82nx`, `sonar-ittr`, `sonar-o6tv`, `sonar-qsna`, `sonar-2fm5`, `sonar-n8ho`, `sonar-tmvu`, `sonar-bbqr`, `sonar-8fzu`, `sonar-pnyv`, `sonar-r8nr`, and `sonar-j1f9`; nothing committed is stale outside historical `fjord_depth_plan.md` and `fjord_rehearsal.md`.)*
 
 ## Where the code has run
 
@@ -2404,20 +2355,18 @@ projector's longest pulse (66) and its response across 4-6 kHz (61), the far-sid
   10 %).
 - **GPU:** the CUDA backend is built and run on rented x86_64 machines through Hugging
   Face Jobs (`tools/gpu_job.sh`, image `nvidia/cuda:12.6.3-devel-ubuntu24.04`). The job
-  can also build Ceres, the Bellhop and KRAKEN oracles and the ultrasound reference's
+  can also build Ceres, the Bellhop, Bellhop3D and KRAKEN oracles, Holoscan, Sensor Bridge, and the ultrasound reference's
   native module. Full suite on a T4 (an early tree: 288 passed, 0 failed, 6 skipped);
-  benchmarks on T4, L4, A10G, A100 and two A10Gs; the last full-suite job, on an L4 on the
-  tree of D-201 (2278 passed, 102 skipped, 1 xfailed), is described at the top of this file.
-- **Holoscan:** SDK 4.6.0 on rented T4 and L4 machines. It cannot be imported in the
+  benchmarks on T4, L4, A10G, A100 and two A10Gs; the latest three-shard CUDA suite on `b965256` (D-289: `3771 passed, 47 skipped, 4 xfailed, none failed` across `l4x1` and `a10g-large`) is described at the top of this file.
+- **Holoscan:** SDK 4.6.0 on rented T4, L4 and A10G machines. It cannot be imported in the
   development container, so those tests skip locally.
-- **Sensor Bridge:** 2.7.0 built against Holoscan 4.6.0 on rented L4 and T4 machines; its
+- **Sensor Bridge:** 2.7.0 built against Holoscan 4.6.0 on rented L4, T4 and A10G machines; its
   board emulator (with the opt-in UDP-socket patch, D-79) and socket receiver carried six
-  simulated pings to the chain, and since D-186 each Popoto build's trial at 32, 64 and 96
-  channels and 102.4 kHz (start-up loss only, D-187, D-188), and one stream per board at
-  `flank_32`'s rate (D-200). Not run: a host with Sensor Bridge's own socket setup
+  simulated pings to the chain, each Popoto build's whole-array trial at 32, 64 and 96
+  channels and 102.4 kHz (start-up loss only, D-187, D-188), one stream per board at
+  `flank_32`'s rate (D-200), and 4-board (`1x32`) per-board streams at Popoto's 102.4 kHz rate (`4/4` pings, `0.089 ms` median delay, D-285; 8 and 12 boards hit `LinuxReceiverOp`'s `pages <= 4096` cap, `sonar-sjvq`). Not run: a host with Sensor Bridge's own socket setup
   (`tools/hsb_host_check.py` checks one, D-189; the containers refuse every such setting),
-  per-board frames at a Popoto build's rate, the stock emulator with a raw socket, the RoCE
-  receiver, any hardware.
+  the stock emulator with a raw socket, the RoCE receiver, any hardware.
 - **Not yet:** a DGX Spark, a Jetson, any aarch64 machine, any Sensor Bridge hardware, any
   Popoto board, any water.
 - Motion estimation has no GPU code.
