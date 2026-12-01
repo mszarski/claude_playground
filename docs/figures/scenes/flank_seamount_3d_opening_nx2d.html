@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flank_seamount_3d_opening_nx2d 3-D</title><link rel="icon" href="data:,">
+<style>
+:root{--bg:#f4f4f1;--ink:#1d1d1b;--muted:#5d5d58;--panel:rgba(255,255,255,.93);--line:#d6d6d0;--acc:#2a78d6}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#15171a;--ink:#e8e8e4;--muted:#a3a39d;--panel:rgba(30,32,36,.93);--line:#3a3d42}}
+:root[data-theme="dark"]{--bg:#15171a;--ink:#e8e8e4;--muted:#a3a39d;--panel:rgba(30,32,36,.93);--line:#3a3d42}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:12.5px/1.4 system-ui,sans-serif;overflow:hidden}
+#view{position:absolute;inset:0}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lab{position:absolute;left:0;top:0;white-space:nowrap;font-size:11px;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.75);color:#1d1d1b;margin:-9px 0 0 6px}
+.lab.surf{color:#174f86}.lab.bed{color:#6b4518}.lab.tgt{color:#a8201a;font-weight:600}.lab.beam{color:#1f5fae}.lab.arr{color:#333}
+.panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px 10px;box-sizing:border-box}
+#info{left:16px;top:16px;width:min(380px,calc(100% - 32px));max-height:calc(100% - 128px);overflow:auto}
+#pick{right:16px;top:16px;width:min(360px,calc(100% - 32px));max-height:calc(100% - 128px);overflow:auto}
+#ctl{left:16px;bottom:16px;right:16px;display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center}
+#ctl input[type=range]{width:min(220px,40vw);vertical-align:middle}
+h1{font-size:15px;margin:0 0 2px} h2{font-size:12.5px;margin:8px 0 2px}
+.m{color:var(--muted)} table{border-collapse:collapse;font-size:11.5px;width:100%} td,th{padding:1px 5px 1px 0;vertical-align:top;text-align:left}
+tr.row{cursor:pointer} tr.row:hover{background:rgba(42,120,214,.12)}
+.sw{display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:5px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;vertical-align:middle;margin-right:5px}
+details{margin-top:6px} summary{cursor:pointer;font-weight:600}
+label.t{display:inline-block;margin-right:10px;white-space:nowrap}
+button,select{font:inherit} a{color:var(--acc)}
+.warn{color:#b0451b}
+#snd{right:16px;bottom:96px;width:min(460px,calc(100% - 32px))}
+#snd canvas{width:100%;height:150px;display:block;background:#000;border-radius:3px;margin-top:4px}
+#snd .row{display:flex;gap:4px 10px;flex-wrap:wrap;align-items:center}
+#chn{left:16px;bottom:76px;width:min(600px,calc(100% - 32px));max-height:44%;overflow:auto}
+#chn canvas{width:100%;height:120px;display:block;background:#fff;border:1px solid var(--line);border-radius:3px;margin-top:4px}
+body.haschain #info{max-height:calc(56% - 110px)}
+@media (max-width:700px){#pick{top:auto;bottom:120px;max-height:40%}#snd{bottom:140px}#chn{max-height:35%}}
+</style></head><body>
+<div id="view"></div><div id="labels"></div>
+<div class="panel" id="info"></div>
+<div class="panel" id="pick" hidden></div>
+<div class="panel" id="snd" hidden></div>
+<div class="panel" id="chn" hidden></div>
+<div class="panel" id="ctl">
+ <button id="play" title="move a dot along every ray">play</button>
+ <label>time <input id="time" type="range" min="0" max="1000" value="1000"> <span id="tval"></span></label>
+ <label>depth x <input id="vex" type="range" min="1" max="60" value="1"> <span id="vval"></span></label>
+ <button id="truescale" title="vertical exaggeration 1">true scale</button>
+ <button id="zarr" title="zoom to the hydrophones">zoom to array</button>
+ <button id="zall">whole scene</button>
+ <label>hydrophone <select id="hsel"><option value="-1">none</option></select></label>
+ <span id="beambox"></span> <span id="pingbox"></span>
+ <span class="m">drag: turn · right-drag or shift-drag: pan · wheel: zoom · click a ray or a hydrophone</span>
+</div>
+
+
+<script type="application/json" id="trace">{"scenario":"flank_seamount_3d_opening_nx2d","tier":"eigenray","ping":0,"time_s":0.0,"sonar":{"name":"flank_32","mode":"flank","band_hz":[6000.0,10000.0],"center_frequency":8000.0,"sample_kind":"RealPassband","sample_rate":64000.0,"n_channels":32,"source_level_db_rms":200.0,"projector":[0.0,0.0,50.5],"hydrophones":[[-1.457,0.0,50.0],[-1.363,0.0,50.0],[-1.269,0.0,50.0],[-1.175,0.0,50.0],[-1.081,0.0,50.0],[-0.987,0.0,50.0],[-0.893,0.0,50.0],[-0.799,0.0,50.0],[-0.705,0.0,50.0],[-0.611,0.0,50.0],[-0.517,0.0,50.0],[-0.423,0.0,50.0],[-0.329,0.0,50.0],[-0.235,0.0,50.0],[-0.141,0.0,50.0],[-0.047,0.0,50.0],[0.047,0.0,50.0],[0.141,0.0,50.0],[0.235,0.0,50.0],[0.329,0.0,50.0],[0.423,0.0,50.0],[0.517,0.0,50.0],[0.611,0.0,50.0],[0.705,0.0,50.0],[0.799,0.0,50.0],[0.893,0.0,50.0],[0.987,0.0,50.0],[1.081,0.0,50.0],[1.175,0.0,50.0],[1.269,0.0,50.0],[1.363,0.0,50.0],[1.457,0.0,50.0]]},"environment":{"sound_speed":1496.824,"surface_z":0.0,"bottom_z":200.0,"bottom_z_site":null,"bottom":{"speed":1600.0,"density":1.8,"attenuation":0.5,"shear_speed":null,"sediment":null},"wind_speed":null,"ssp":{"z":[0.0,200.0],"c":[1496.824,1496.824]},"interface":null,"critical_angle_deg":20.688,"bathymetry_note":"a bed that changes with range from the sonar: the same section on every bearing","absorption":"ainslie_mccolm","absorption_db_per_km":0.644,"planes":null,"bottom_slope":null,"wind_speed_propagation":0.0,"bathymetry":[[0,200],[500,200],[600,199.9],[700,199.8],[800,199.6],[900,199.2],[1000,198.5],[1100,197.4],[1200,195.5],[1300,192.7],[1400,188.5],[1500,182.7],[1600,175],[1700,165.2],[1800,153.5],[1900,140.4],[2000,126.5],[2100,113],[2200,101],[2300,91.8],[2400,86.3],[2500,85.2],[2600,88.7],[2700,96.3],[2800,107.2],[2900,120.2],[3000,134.1],[3100,147.7],[3200,160.1],[3300,170.7],[3400,179.4],[3500,186.1],[3600,190.9],[3700,194.3],[3800,196.6],[3900,198],[4000,198.9],[4100,199.4],[4200,199.7],[4300,199.9],[4400,199.9],[4500,200],[9000,200]]},"targets":[{"label":"target","position":[-104.6,1496.3,50.0],"amplitude":3.162}],"legs":[{"target":0,"out":[{"k":0,"delay":1.00208921,"ns":0,"nb":0,"amp":0.000666222477,"db":-63.5,"launch":-0.02,"line":[[0.0,0.0,50.5],[-104.6,1496.3,50.5]],"bounces":[],"path":"Bellhop ray file (E), matched by bounces","tt":1.0020892},{"k":1,"delay":1.00433596,"ns":1,"nb":0,"amp":0.000664734165,"db":-63.5,"launch":-3.83,"line":[[0.0,0.0,50.5],[-52.98,757.83,0.0],[-104.6,1496.3,49.21]],"bounces":[{"xyz":[-52.98,757.83,0.0],"b":"surface","g":3.8,"loss":-0.0}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0043009},{"k":2,"delay":1.02179051,"ns":0,"nb":1,"amp":0.000597223348,"db":-64.5,"launch":11.15,"line":[[0.0,0.0,50.5],[-52.82,755.58,199.69],[-104.6,1496.3,50.35]],"bounces":[{"xyz":[-52.82,755.58,199.69],"b":"bottom","g":11.3,"loss":0.78}],"path":"Bellhop ray file (E), matched by bounces","tt":1.021745},{"k":3,"delay":1.037002,"ns":1,"nb":1,"amp":0.000578258769,"db":-64.8,"launch":14.83,"line":[[0.0,0.0,50.5],[-39.41,563.72,199.93],[-91.71,1311.89,0.0],[-104.6,1496.3,49.28]],"bounces":[{"xyz":[-39.41,563.72,199.93],"b":"bottom","g":14.9,"loss":0.96},{"xyz":[-91.71,1311.89,0.0],"b":"surface","g":14.9,"loss":-0.0}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0368781},{"k":4,"delay":1.03680248,"ns":1,"nb":1,"amp":0.000576692866,"db":-64.8,"launch":-14.56,"line":[[0.0,0.0,50.5],[-13.57,194.16,0.0],[-67.0,958.39,198.77],[-104.6,1496.3,50.78]],"bounces":[{"xyz":[-13.57,194.16,0.0],"b":"surface","g":14.5,"loss":-0.0},{"xyz":[-67.0,958.39,198.77],"b":"bottom","g":14.9,"loss":0.96}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0366645},{"k":5,"delay":1.05627433,"ns":2,"nb":1,"amp":0.000542341848,"db":-65.3,"launch":-18.31,"line":[[0.0,0.0,50.5],[-10.62,151.89,0.0],[-52.61,752.52,199.69],[-94.04,1345.21,-0.0],[-104.6,1496.3,50.91]],"bounces":[{"xyz":[-10.62,151.89,0.0],"b":"surface","g":18.3,"loss":-0.0},{"xyz":[-52.61,752.52,199.69],"b":"bottom","g":18.5,"loss":1.38},{"xyz":[-94.04,1345.21,-0.0],"b":"surface","g":18.6,"loss":-0.0}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0564671},{"k":6,"delay":1.10314634,"ns":1,"nb":2,"amp":0.00017386749100000004,"db":-75.2,"launch":24.05,"line":[[0.0,0.0,50.5],[-23.32,333.6,200.0],[-54.52,779.9,0.0],[-84.94,1215.03,195.0],[-104.6,1496.3,49.5]],"bounces":[{"xyz":[-23.32,333.6,200.0],"b":"bottom","g":24.1,"loss":5.03},{"xyz":[-54.52,779.9,0.0],"b":"surface","g":24.1,"loss":-0.0},{"xyz":[-84.94,1215.03,195.0],"b":"bottom","g":25.7,"loss":5.83}],"path":"Bellhop ray file (E), matched by bounces","tt":1.1032988},{"k":7,"delay":1.13433018,"ns":2,"nb":2,"amp":0.000128247848,"db":-77.8,"launch":27.54,"line":[[0.0,0.0,50.5],[-19.98,285.8,200.0],[-46.71,668.15,0.0],[-73.16,1046.59,197.96],[-98.26,1405.55,0.0],[-104.6,1496.3,50.05]],"bounces":[{"xyz":[-19.98,285.8,200.0],"b":"bottom","g":27.6,"loss":6.54},{"xyz":[-46.71,668.15,0.0],"b":"surface","g":27.6,"loss":-0.0},{"xyz":[-73.16,1046.59,197.96],"b":"bottom","g":28.2,"loss":6.74},{"xyz":[-98.26,1405.55,0.0],"b":"surface","g":28.8,"loss":-0.0}],"path":"Bellhop ray file (E), matched by bounces","tt":1.1343448}],"out_total":10,"back":[{"k":0,"delay":1.00208921,"ns":0,"nb":0,"amp":0.000666222535,"db":-63.5,"launch":0.0,"line":[[-0.0,0.0,50.0],[-104.6,1496.3,50.0]],"bounces":[],"path":"Bellhop ray file (E), matched by bounces","tt":1.0020892},{"k":1,"delay":1.00431365,"ns":1,"nb":0,"amp":0.000664748892,"db":-63.5,"launch":-3.81,"line":[[-0.0,0.0,50.0],[-52.45,750.33,0.0],[-104.6,1496.3,49.71]],"bounces":[{"xyz":[-52.45,750.33,0.0],"b":"surface","g":3.8,"loss":-0.0}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0043009},{"k":2,"delay":1.02185516,"ns":0,"nb":1,"amp":0.000597131613,"db":-64.5,"launch":11.17,"line":[[-0.0,0.0,50.0],[-52.99,758.08,199.68],[-104.6,1496.3,50.85]],"bounces":[{"xyz":[-52.99,758.08,199.68],"b":"bottom","g":11.3,"loss":0.78}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0217437},{"k":3,"delay":1.03708741,"ns":1,"nb":1,"amp":0.000578139035,"db":-64.8,"launch":14.85,"line":[[-0.0,0.0,50.0],[-39.35,562.96,199.94],[-91.41,1307.64,0.0],[-104.6,1496.3,50.65]],"bounces":[{"xyz":[-39.35,562.96,199.94],"b":"bottom","g":14.9,"loss":0.96},{"xyz":[-91.41,1307.64,0.0],"b":"surface","g":15.0,"loss":-0.0}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0372001},{"k":4,"delay":1.03671838,"ns":1,"nb":1,"amp":0.000575165497,"db":-64.8,"launch":-14.55,"line":[[-0.0,0.0,50.0],[-13.44,192.24,0.0],[-66.87,956.52,198.79],[-104.6,1496.3,50.28]],"bounces":[{"xyz":[-13.44,192.24,0.0],"b":"surface","g":14.5,"loss":-0.0},{"xyz":[-66.87,956.52,198.79],"b":"bottom","g":14.9,"loss":0.96}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0366693},{"k":5,"delay":1.0561696,"ns":2,"nb":1,"amp":0.000542625959,"db":-65.3,"launch":-18.29,"line":[[-0.0,0.0,50.0],[-10.55,150.98,0.0],[-52.71,753.95,199.69],[-94.3,1348.92,0.0],[-104.6,1496.3,49.47]],"bounces":[{"xyz":[-10.55,150.98,0.0],"b":"surface","g":18.3,"loss":-0.0},{"xyz":[-52.71,753.95,199.69],"b":"bottom","g":18.4,"loss":1.36},{"xyz":[-94.3,1348.92,0.0],"b":"surface","g":18.5,"loss":-0.0}],"path":"Bellhop ray file (E), matched by bounces","tt":1.0560559},{"k":6,"delay":1.10328245,"ns":1,"nb":2,"amp":0.000173525041,"db":-75.2,"launch":24.07,"line":[[-0.0,0.0,50.0],[-23.4,334.72,200.0],[-54.6,781.01,0.0],[-85.01,1216.08,194.97],[-104.6,1496.3,50.01]],"bounces":[{"xyz":[-23.4,334.72,200.0],"b":"bottom","g":24.1,"loss":5.03},{"xyz":[-54.6,781.01,0.0],"b":"surface","g":24.1,"loss":-0.0},{"xyz":[-85.01,1216.08,194.97],"b":"bottom","g":25.7,"loss":5.83}],"path":"Bellhop ray file (E), matched by bounces","tt":1.1032778},{"k":7,"delay":1.13448417,"ns":2,"nb":2,"amp":0.000128091124,"db":-77.8,"launch":27.55,"line":[[-0.0,0.0,50.0],[-20.05,286.76,200.0],[-46.77,669.1,0.0],[-73.23,1047.52,197.95],[-98.32,1406.47,0.0],[-104.6,1496.3,49.54]],"bounces":[{"xyz":[-20.05,286.76,200.0],"b":"bottom","g":27.6,"loss":6.54},{"xyz":[-46.77,669.1,0.0],"b":"surface","g":27.6,"loss":-0.0},{"xyz":[-73.23,1047.52,197.95],"b":"bottom","g":28.2,"loss":6.74},{"xyz":[-98.32,1406.47,0.0],"b":"surface","g":28.8,"loss":-0.0}],"path":"Bellhop ray file (E), matched by bounces","tt":1.1343364}],"back_total":10}],"undrawn":0,"pairs":[{"t":2.00417843,"ch":[2.00411102,2.00411534,2.00411966,2.00412399,2.00412833,2.00413266,2.004137,2.00414135,2.00414569,2.00415005,2.0041544,2.00415876,2.00416313,2.00416749,2.00417186,2.00417624,2.00418062,2.004185,2.00418939,2.00419378,2.00419818,2.00420257,2.00420698,2.00421138,2.0042158,2.00422021,2.00422463,2.00422905,2.00423348,2.00423791,2.00424234,2.00424678],"ns":0,"nb":0,"db":-94.0,"target":0,"out":0,"back":0},{"t":2.00640287,"ch":[2.00633561,2.00633992,2.00634423,2.00634855,2.00635288,2.0063572,2.00636153,2.00636587,2.00637021,2.00637455,2.00637889,2.00638324,2.0063876,2.00639196,2.00639632,2.00640068,2.00640505,2.00640943,2.0064138,2.00641819,2.00642257,2.00642696,2.00643135,2.00643575,2.00644015,2.00644456,2.00644897,2.00645338,2.00645779,2.00646222,2.00646664,2.00647107],"ns":1,"nb":0,"db":-94.1,"target":0,"out":0,"back":1},{"t":2.00642517,"ch":[2.00635776,2.00636208,2.00636641,2.00637074,2.00637507,2.00637941,2.00638375,2.00638809,2.00639244,2.00639679,2.00640115,2.00640551,2.00640987,2.00641424,2.00641861,2.00642298,2.00642736,2.00643175,2.00643613,2.00644053,2.00644492,2.00644932,2.00645372,2.00645813,2.00646254,2.00646695,2.00647137,2.0064758,2.00648022,2.00648465,2.00648909,2.00649352],"ns":1,"nb":0,"db":-94.1,"target":0,"out":1,"back":0},{"t":2.00864961,"ch":[2.00858235,2.00858666,2.00859098,2.0085953,2.00859962,2.00860395,2.00860828,2.00861261,2.00861695,2.00862129,2.00862564,2.00862999,2.00863434,2.0086387,2.00864306,2.00864743,2.0086518,2.00865617,2.00866055,2.00866493,2.00866932,2.00867371,2.0086781,2.0086825,2.0086869,2.0086913,2.00869571,2.00870012,2.00870454,2.00870896,2.00871338,2.00871781],"ns":2,"nb":0,"db":-94.1,"target":0,"out":1,"back":1},{"t":2.02387972,"ch":[2.02381231,2.02381663,2.02382096,2.02382528,2.02382962,2.02383395,2.02383829,2.02384264,2.02384699,2.02385134,2.02385569,2.02386005,2.02386442,2.02386878,2.02387316,2.02387753,2.02388191,2.02388629,2.02389068,2.02389507,2.02389947,2.02390387,2.02390827,2.02391268,2.02391709,2.0239215,2.02392592,2.02393034,2.02393477,2.0239392,2.02394363,2.02394807],"ns":0,"nb":1,"db":-95.0,"target":0,"out":2,"back":0},{"t":2.02394438,"ch":[2.02387824,2.02388248,2.02388672,2.02389097,2.02389522,2.02389947,2.02390373,2.02390799,2.02391226,2.02391653,2.0239208,2.02392508,2.02392936,2.02393365,2.02393793,2.02394223,2.02394652,2.02395082,2.02395513,2.02395944,2.02396375,2.02396806,2.02397238,2.02397671,2.02398103,2.02398537,2.0239897,2.02399404,2.02399838,2.02400273,2.02400708,2.02401143],"ns":0,"nb":1,"db":-95.0,"target":0,"out":0,"back":2},{"t":2.02610416,"ch":[2.0260369,2.02604121,2.02604553,2.02604984,2.02605417,2.02605849,2.02606282,2.02606716,2.0260715,2.02607584,2.02608019,2.02608454,2.02608889,2.02609325,2.02609761,2.02610198,2.02610635,2.02611072,2.0261151,2.02611948,2.02612386,2.02612825,2.02613265,2.02613704,2.02614144,2.02614585,2.02615026,2.02615467,2.02615909,2.02616351,2.02616793,2.02617236],"ns":1,"nb":1,"db":-95.0,"target":0,"out":2,"back":1},{"t":2.02619112,"ch":[2.02612499,2.02612923,2.02613347,2.02613771,2.02614196,2.02614622,2.02615048,2.02615474,2.026159,2.02616327,2.02616755,2.02617182,2.02617611,2.02618039,2.02618468,2.02618897,2.02619327,2.02619757,2.02620187,2.02620618,2.02621049,2.02621481,2.02621913,2.02622345,2.02622778,2.02623211,2.02623644,2.02624078,2.02624513,2.02624947,2.02625382,2.02625818],"ns":1,"nb":1,"db":-95.0,"target":0,"out":1,"back":2},{"t":2.03909121,"ch":[2.0390238,2.03902812,2.03903245,2.03903678,2.03904111,2.03904545,2.03904979,2.03905413,2.03905848,2.03906283,2.03906719,2.03907155,2.03907591,2.03908028,2.03908465,2.03908902,2.0390934,2.03909779,2.03910217,2.03910657,2.03911096,2.03911536,2.03911976,2.03912417,2.03912858,2.03913299,2.03913741,2.03914184,2.03914626,2.03915069,2.03915513,2.03915956],"ns":1,"nb":1,"db":-95.3,"target":0,"out":3,"back":0},{"t":2.03917662,"ch":[2.03911146,2.03911564,2.03911982,2.039124,2.03912819,2.03913238,2.03913658,2.03914077,2.03914498,2.03914918,2.03915339,2.03915761,2.03916183,2.03916605,2.03917027,2.0391745,2.03917874,2.03918297,2.03918721,2.03919146,2.03919571,2.03919996,2.03920422,2.03920848,2.03921274,2.03921701,2.03922128,2.03922555,2.03922983,2.03923411,2.0392384,2.03924269],"ns":1,"nb":1,"db":-95.3,"target":0,"out":0,"back":3},{"t":2.04131565,"ch":[2.04124839,2.0412527,2.04125702,2.04126134,2.04126566,2.04126999,2.04127432,2.04127865,2.04128299,2.04128733,2.04129168,2.04129603,2.04130038,2.04130474,2.0413091,2.04131347,2.04131784,2.04132221,2.04132659,2.04133097,2.04133536,2.04133974,2.04134414,2.04134854,2.04135294,2.04135734,2.04136175,2.04136616,2.04137058,2.041375,2.04137942,2.04138385],"ns":2,"nb":1,"db":-95.3,"target":0,"out":3,"back":1},{"t":2.04142336,"ch":[2.0413582,2.04136238,2.04136656,2.04137075,2.04137493,2.04137912,2.04138332,2.04138752,2.04139172,2.04139593,2.04140014,2.04140435,2.04140857,2.04141279,2.04141702,2.04142125,2.04142548,2.04142972,2.04143396,2.0414382,2.04144245,2.0414467,2.04145096,2.04145522,2.04145948,2.04146375,2.04146802,2.0414723,2.04147657,2.04148086,2.04148514,2.04148943],"ns":2,"nb":1,"db":-95.3,"target":0,"out":1,"back":3},{"t":2.03889169,"ch":[2.03882428,2.0388286,2.03883293,2.03883726,2.03884159,2.03884593,2.03885027,2.03885461,2.03885896,2.03886331,2.03886767,2.03887203,2.03887639,2.03888076,2.03888513,2.0388895,2.03889388,2.03889827,2.03890265,2.03890705,2.03891144,2.03891584,2.03892024,2.03892465,2.03892906,2.03893347,2.03893789,2.03894232,2.03894674,2.03895117,2.03895561,2.03896004],"ns":1,"nb":1,"db":-95.3,"target":0,"out":4,"back":0},{"t":2.04111613,"ch":[2.04104887,2.04105318,2.0410575,2.04106182,2.04106614,2.04107047,2.0410748,2.04107913,2.04108347,2.04108781,2.04109216,2.04109651,2.04110086,2.04110522,2.04110958,2.04111395,2.04111832,2.04112269,2.04112707,2.04113145,2.04113584,2.04114023,2.04114462,2.04114902,2.04115342,2.04115782,2.04116223,2.04116664,2.04117106,2.04117548,2.0411799,2.04118433],"ns":2,"nb":1,"db":-95.3,"target":0,"out":4,"back":1},{"t":2.0388076,"ch":[2.03874235,2.03874653,2.03875071,2.0387549,2.0387591,2.03876329,2.0387675,2.0387717,2.03877591,2.03878012,2.03878434,2.03878856,2.03879278,2.03879701,2.03880124,2.03880548,2.03880972,2.03881396,2.03881821,2.03882246,2.03882671,2.03883097,2.03883523,2.03883949,2.03884376,2.03884804,2.03885231,2.03885659,2.03886088,2.03886517,2.03886946,2.03887376],"ns":1,"nb":1,"db":-95.3,"target":0,"out":0,"back":4},{"t":2.04105434,"ch":[2.04098909,2.04099327,2.04099746,2.04100165,2.04100584,2.04101004,2.04101424,2.04101845,2.04102265,2.04102687,2.04103108,2.0410353,2.04103953,2.04104375,2.04104799,2.04105222,2.04105646,2.0410607,2.04106495,2.0410692,2.04107345,2.04107771,2.04108197,2.04108624,2.04109051,2.04109478,2.04109906,2.04110334,2.04110762,2.04111191,2.0411162,2.0411205],"ns":2,"nb":1,"db":-95.3,"target":0,"out":1,"back":4},{"t":2.05825881,"ch":[2.05819481,2.05819891,2.05820301,2.05820712,2.05821124,2.05821536,2.05821948,2.0582236,2.05822773,2.05823186,2.058236,2.05824014,2.05824428,2.05824843,2.05825258,2.05825673,2.05826089,2.05826505,2.05826922,2.05827339,2.05827756,2.05828174,2.05828592,2.0582901,2.05829429,2.05829848,2.05830268,2.05830688,2.05831108,2.05831528,2.0583195,2.05832371],"ns":2,"nb":1,"db":-95.8,"target":0,"out":0,"back":5},{"t":2.05836355,"ch":[2.05829614,2.05830046,2.05830478,2.05830911,2.05831344,2.05831778,2.05832212,2.05832646,2.05833081,2.05833516,2.05833952,2.05834388,2.05834824,2.05835261,2.05835698,2.05836136,2.05836574,2.05837012,2.05837451,2.0583789,2.05838329,2.05838769,2.0583921,2.0583965,2.05840091,2.05840533,2.05840975,2.05841417,2.0584186,2.05842303,2.05842746,2.0584319],"ns":2,"nb":1,"db":-95.8,"target":0,"out":5,"back":0},{"t":2.06050556,"ch":[2.06044155,2.06044565,2.06044976,2.06045387,2.06045798,2.0604621,2.06046622,2.06047035,2.06047447,2.06047861,2.06048274,2.06048688,2.06049102,2.06049517,2.06049932,2.06050348,2.06050764,2.0605118,2.06051596,2.06052013,2.06052431,2.06052848,2.06053266,2.06053685,2.06054103,2.06054523,2.06054942,2.06055362,2.06055782,2.06056203,2.06056624,2.06057045],"ns":3,"nb":1,"db":-95.8,"target":0,"out":1,"back":5},{"t":2.06058799,"ch":[2.06052073,2.06052504,2.06052935,2.06053367,2.06053799,2.06054232,2.06054665,2.06055099,2.06055532,2.06055967,2.06056401,2.06056836,2.06057272,2.06057708,2.06058144,2.0605858,2.06059017,2.06059455,2.06059892,2.0606033,2.06060769,2.06061208,2.06061647,2.06062087,2.06062527,2.06062968,2.06063408,2.0606385,2.06064291,2.06064733,2.06065176,2.06065619],"ns":3,"nb":1,"db":-95.9,"target":0,"out":5,"back":1},{"t":2.04364567,"ch":[2.04357953,2.04358377,2.04358801,2.04359226,2.04359651,2.04360077,2.04360502,2.04360929,2.04361355,2.04361782,2.04362209,2.04362637,2.04363065,2.04363494,2.04363923,2.04364352,2.04364782,2.04365212,2.04365642,2.04366073,2.04366504,2.04366936,2.04367368,2.043678,2.04368233,2.04368666,2.04369099,2.04369533,2.04369967,2.04370402,2.04370837,2.04371272],"ns":0,"nb":2,"db":-95.9,"target":0,"out":2,"back":2},{"t":2.05885716,"ch":[2.05879103,2.05879526,2.05879951,2.05880375,2.058808,2.05881226,2.05881652,2.05882078,2.05882504,2.05882931,2.05883359,2.05883786,2.05884215,2.05884643,2.05885072,2.05885501,2.05885931,2.05886361,2.05886791,2.05887222,2.05887653,2.05888085,2.05888517,2.05888949,2.05889382,2.05889815,2.05890248,2.05890682,2.05891117,2.05891551,2.05891986,2.05892422],"ns":1,"nb":2,"db":-96.2,"target":0,"out":3,"back":2},{"t":2.05887791,"ch":[2.05881275,2.05881693,2.05882111,2.05882529,2.05882948,2.05883367,2.05883787,2.05884207,2.05884627,2.05885048,2.05885469,2.0588589,2.05886312,2.05886734,2.05887157,2.0588758,2.05888003,2.05888427,2.05888851,2.05889275,2.058897,2.05890125,2.05890551,2.05890977,2.05891403,2.0589183,2.05892257,2.05892684,2.05893112,2.0589354,2.05893969,2.05894398],"ns":1,"nb":2,"db":-96.2,"target":0,"out":2,"back":3},{"t":2.05865764,"ch":[2.05859151,2.05859574,2.05859999,2.05860423,2.05860848,2.05861274,2.058617,2.05862126,2.05862552,2.05862979,2.05863407,2.05863834,2.05864263,2.05864691,2.0586512,2.05865549,2.05865979,2.05866409,2.05866839,2.0586727,2.05867701,2.05868133,2.05868565,2.05868997,2.0586943,2.05869863,2.05870296,2.0587073,2.05871165,2.05871599,2.05872034,2.0587247],"ns":1,"nb":2,"db":-96.2,"target":0,"out":4,"back":2},{"t":2.05850889,"ch":[2.05844364,2.05844782,2.05845201,2.0584562,2.05846039,2.05846459,2.05846879,2.05847299,2.0584772,2.05848141,2.05848563,2.05848985,2.05849407,2.0584983,2.05850253,2.05850677,2.05851101,2.05851525,2.0585195,2.05852375,2.058528,2.05853226,2.05853652,2.05854079,2.05854506,2.05854933,2.05855361,2.05855789,2.05856217,2.05856646,2.05857075,2.05857505],"ns":1,"nb":2,"db":-96.3,"target":0,"out":2,"back":4},{"t":2.0740894,"ch":[2.07402424,2.07402842,2.0740326,2.07403679,2.07404097,2.07404516,2.07404936,2.07405356,2.07405776,2.07406197,2.07406618,2.07407039,2.07407461,2.07407883,2.07408306,2.07408729,2.07409152,2.07409576,2.0741,2.07410424,2.07410849,2.07411274,2.074117,2.07412126,2.07412552,2.07412979,2.07413406,2.07413834,2.07414261,2.0741469,2.07415118,2.07415547],"ns":2,"nb":2,"db":-96.5,"target":0,"out":3,"back":3},{"t":2.07388988,"ch":[2.07382472,2.0738289,2.07383308,2.07383727,2.07384145,2.07384564,2.07384984,2.07385404,2.07385824,2.07386245,2.07386666,2.07387087,2.07387509,2.07387931,2.07388354,2.07388777,2.073892,2.07389624,2.07390048,2.07390472,2.07390897,2.07391322,2.07391748,2.07392174,2.073926,2.07393027,2.07393454,2.07393882,2.07394309,2.07394738,2.07395166,2.07395595],"ns":2,"nb":2,"db":-96.5,"target":0,"out":4,"back":3},{"t":2.07372038,"ch":[2.07365513,2.07365931,2.0736635,2.07366769,2.07367188,2.07367608,2.07368028,2.07368449,2.07368869,2.07369291,2.07369712,2.07370134,2.07370557,2.07370979,2.07371403,2.07371826,2.0737225,2.07372674,2.07373099,2.07373524,2.07373949,2.07374375,2.07374801,2.07375228,2.07375655,2.07376082,2.0737651,2.07376938,2.07377366,2.07377795,2.07378224,2.07378654],"ns":2,"nb":2,"db":-96.6,"target":0,"out":3,"back":4},{"t":2.07352086,"ch":[2.07345561,2.07345979,2.07346398,2.07346817,2.07347236,2.07347656,2.07348076,2.07348497,2.07348917,2.07349339,2.0734976,2.07350182,2.07350605,2.07351027,2.07351451,2.07351874,2.07352298,2.07352722,2.07353147,2.07353572,2.07353997,2.07354423,2.07354849,2.07355276,2.07355703,2.0735613,2.07356558,2.07356986,2.07357414,2.07357843,2.07358272,2.07358702],"ns":2,"nb":2,"db":-96.6,"target":0,"out":4,"back":4},{"t":2.0779601,"ch":[2.0778961,2.0779002,2.07790431,2.07790842,2.07791253,2.07791665,2.07792077,2.07792489,2.07792902,2.07793315,2.07793729,2.07794143,2.07794557,2.07794972,2.07795387,2.07795802,2.07796218,2.07796634,2.07797051,2.07797468,2.07797885,2.07798303,2.07798721,2.07799139,2.07799558,2.07799977,2.07800397,2.07800817,2.07801237,2.07801658,2.07802079,2.078025],"ns":2,"nb":2,"db":-96.8,"target":0,"out":2,"back":5},{"t":2.07812949,"ch":[2.07806336,2.0780676,2.07807184,2.07807609,2.07808034,2.07808459,2.07808885,2.07809311,2.07809738,2.07810165,2.07810592,2.0781102,2.07811448,2.07811876,2.07812305,2.07812735,2.07813164,2.07813594,2.07814025,2.07814456,2.07814887,2.07815318,2.0781575,2.07816183,2.07816615,2.07817048,2.07817482,2.07817916,2.0781835,2.07818785,2.0781922,2.07819655],"ns":2,"nb":2,"db":-96.8,"target":0,"out":5,"back":2},{"t":2.0931716,"ch":[2.09310759,2.09311169,2.0931158,2.09311991,2.09312402,2.09312814,2.09313226,2.09313639,2.09314051,2.09314465,2.09314878,2.09315292,2.09315706,2.09316121,2.09316536,2.09316952,2.09317367,2.09317784,2.093182,2.09318617,2.09319034,2.09319452,2.0931987,2.09320289,2.09320707,2.09321127,2.09321546,2.09321966,2.09322386,2.09322807,2.09323228,2.09323649],"ns":3,"nb":2,"db":-97.1,"target":0,"out":3,"back":5},{"t":2.09336174,"ch":[2.09329658,2.09330076,2.09330494,2.09330912,2.09331331,2.0933175,2.09332169,2.09332589,2.0933301,2.0933343,2.09333851,2.09334273,2.09334695,2.09335117,2.09335539,2.09335962,2.09336386,2.09336809,2.09337233,2.09337658,2.09338083,2.09338508,2.09338933,2.09339359,2.09339786,2.09340212,2.0934064,2.09341067,2.09341495,2.09341923,2.09342352,2.09342781],"ns":3,"nb":2,"db":-97.1,"target":0,"out":5,"back":3},{"t":2.09297208,"ch":[2.09290807,2.09291217,2.09291628,2.09292039,2.0929245,2.09292862,2.09293274,2.09293687,2.09294099,2.09294513,2.09294926,2.0929534,2.09295754,2.09296169,2.09296584,2.09297,2.09297416,2.09297832,2.09298248,2.09298665,2.09299082,2.092995,2.09299918,2.09300337,2.09300755,2.09301175,2.09301594,2.09302014,2.09302434,2.09302855,2.09303276,2.09303697],"ns":3,"nb":2,"db":-97.1,"target":0,"out":4,"back":5},{"t":2.09299271,"ch":[2.09292746,2.09293165,2.09293583,2.09294002,2.09294422,2.09294841,2.09295261,2.09295682,2.09296103,2.09296524,2.09296946,2.09297368,2.0929779,2.09298213,2.09298636,2.0929906,2.09299483,2.09299908,2.09300332,2.09300757,2.09301183,2.09301609,2.09302035,2.09302461,2.09302888,2.09303316,2.09303743,2.09304171,2.093046,2.09305029,2.09305458,2.09305887],"ns":3,"nb":2,"db":-97.1,"target":0,"out":5,"back":4},{"t":2.11244393,"ch":[2.11237992,2.11238403,2.11238813,2.11239224,2.11239636,2.11240047,2.11240459,2.11240872,2.11241285,2.11241698,2.11242112,2.11242526,2.1124294,2.11243355,2.1124377,2.11244185,2.11244601,2.11245017,2.11245434,2.11245851,2.11246268,2.11246686,2.11247104,2.11247522,2.11247941,2.1124836,2.1124878,2.11249199,2.1124962,2.1125004,2.11250461,2.11250883],"ns":4,"nb":2,"db":-97.6,"target":0,"out":5,"back":5},{"t":2.10523555,"ch":[2.10516814,2.10517246,2.10517679,2.10518112,2.10518545,2.10518978,2.10519412,2.10519847,2.10520282,2.10520717,2.10521152,2.10521588,2.10522025,2.10522462,2.10522899,2.10523336,2.10523774,2.10524212,2.10524651,2.1052509,2.1052553,2.1052597,2.1052641,2.10526851,2.10527292,2.10527733,2.10528175,2.10528617,2.1052906,2.10529503,2.10529946,2.1053039],"ns":1,"nb":2,"db":-105.7,"target":0,"out":6,"back":0},{"t":2.10537166,"ch":[2.10531011,2.10531406,2.105318,2.10532196,2.10532591,2.10532987,2.10533383,2.1053378,2.10534177,2.10534574,2.10534972,2.1053537,2.10535769,2.10536168,2.10536567,2.10536966,2.10537366,2.10537766,2.10538167,2.10538568,2.10538969,2.10539371,2.10539773,2.10540175,2.10540578,2.10540981,2.10541384,2.10541788,2.10542192,2.10542597,2.10543001,2.10543407],"ns":1,"nb":2,"db":-105.7,"target":0,"out":0,"back":6},{"t":2.10745999,"ch":[2.10739273,2.10739704,2.10740136,2.10740568,2.10741,2.10741432,2.10741866,2.10742299,2.10742733,2.10743167,2.10743602,2.10744037,2.10744472,2.10744908,2.10745344,2.10745781,2.10746218,2.10746655,2.10747093,2.10747531,2.10747969,2.10748408,2.10748848,2.10749287,2.10749727,2.10750168,2.10750609,2.1075105,2.10751492,2.10751934,2.10752376,2.10752819],"ns":2,"nb":2,"db":-105.7,"target":0,"out":6,"back":1},{"t":2.1076184,"ch":[2.10755686,2.1075608,2.10756475,2.1075687,2.10757266,2.10757662,2.10758058,2.10758455,2.10758852,2.10759249,2.10759647,2.10760045,2.10760443,2.10760842,2.10761241,2.10761641,2.1076204,2.10762441,2.10762841,2.10763242,2.10763643,2.10764045,2.10764447,2.10764849,2.10765252,2.10765655,2.10766059,2.10766462,2.10766867,2.10767271,2.10767676,2.10768081],"ns":2,"nb":2,"db":-105.7,"target":0,"out":1,"back":6}],"n_pairs":100,"oneway":[],"direct":null,"beams":{"chain":{"bearings_deg":[-40.0,40.0,0.5],"look":"starboard","window":"hann","source":"live chain defaults (live.DEFAULTS); no deployment file names this sonar"},"broadside":[0.0,1.0,0.0],"axis":[-1.0,0.0,0.0],"aperture_m":2.914,"n_elements":32,"center_frequency":8000.0,"wavelength":0.18710305840000002,"element_beamwidth_az_deg":null,"element_beamwidth_el_deg":null,"element_boresight":[0.0,1.0,0.0],"element_down":[0.0,0.0,1.0],"steered":[{"steer_deg":-40.0,"peak_deg":-40.0,"edges_deg":[-43.375,-36.75]},{"steer_deg":-20.0,"peak_deg":-20.0,"edges_deg":[-22.75,-17.375]},{"steer_deg":0.0,"peak_deg":0.0,"edges_deg":[-2.5,2.5]},{"steer_deg":20.0,"peak_deg":20.0,"edges_deg":[17.375,22.75]},{"steer_deg":40.0,"peak_deg":40.0,"edges_deg":[36.75,43.375]}],"projector":null,"projector_text":"projector: kind point, omnidirectional (the sonar gives it no beamwidth or aperture)"},"models":[{"area":"propagation","model":"eigenray","what":"Bellhop 2-D eigenrays, looked up on a range-depth grid","key":"fidelity","status":"ours","chosen":"scenario","source":"Bellhop (GPL-3, separate process), not re-validated; lookup ours"},{"area":"surface","model":"surface_pressure_release","what":"surface reflection coefficient -1","key":"propagation.surface_coefficient","status":"ours","chosen":"default","source":"pressure release"},{"area":"bottom","model":"rayleigh_fluid","what":"Rayleigh fluid half-space reflection","key":"propagation.environment.bottom","status":"via secondary","chosen":"scenario","source":"standard; sediment table via secondary (REFERENCES 3.1)"},{"area":"bottom","model":"bathymetry","what":"a bed that changes with range (one section on every bearing)","key":"propagation.environment.bathymetry","status":"ours","chosen":"scenario","source":"Bellhop bed file"},{"area":"water","model":"noise_level","what":"ambient noise at a stated level","key":"receiver.ambient_noise","status":"ours","chosen":"scenario","source":"the scenario's value"},{"area":"water","model":"ainslie_mccolm","what":"absorption, Ainslie-McColm","key":"absorption","status":"via secondary","chosen":"scenario","source":"within 3 % of 21 published values"},{"area":"water","model":"mackenzie","what":"sound speed from temperature and salinity, Mackenzie","key":"environment.temperature/salinity","status":"unconfirmed","chosen":"default","source":"held to arlpy 1.9.3; paper not opened"},{"area":"targets","model":"targets","what":"point scatterers and highlight targets","key":"scene","status":"confirmed; ours","chosen":"scenario","source":"TR 0702 Sec. 9.2 (highlights); shapes ours"}],"missing":[],"view":{"note":"ping 0 of 4","ping_of_run":0,"n_pings":4},"time_spread_taps":false,"scene3d":{"box":[-329.04499999999996,225.902,-224.445,1720.745],"bed_grid":null,"motion":{"times":[0.0,150.0,300.0,450.0],"ping_index":[0,1,2,3],"targets":[[[-104.6,1496.3,50.0],[-209.24,2992.64,50.0],[-313.88,4488.98,50.0],[-418.52,5985.32,50.0]]],"moving":true,"track":[[0.0,0.0,50.0],[0.0,0.0,50.0],[0.0,0.0,50.0],[0.0,0.0,50.0]],"ping":0,"interval":150.0},"bellhop3d":null,"notes":[]},"chain":null,"chain_missing":"make it with `PYTHONPATH=python python3 tools/scenario_view.py flank_seamount_3d_opening_nx2d --chain --3d --out DIR --traces TRACES --chain-engine both` (simulates every ping; the GPU job for slow scenes)","limits":{"max_rays":8,"max_pairs":40,"tolerance":1.0},"links":{"png":"flank_seamount_3d_opening_nx2d.png","index":"index.html"}}</script>
+<script type="module">
+const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js');
+const D = JSON.parse(document.getElementById('trace').textContent);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fx = (v, n=1) => (v == null || !isFinite(v)) ? '–' : (+v).toFixed(n);
+const CLS = {direct:['#2a78d6','direct'], surface:['#1baf7a','surface bounces only'], bottom:['#eb6834','bottom bounces only'], both:['#8e5cc4','surface and bottom']};
+const cls = (ns,nb) => ns===0&&nb===0?'direct':nb===0?'surface':ns===0?'bottom':'both';
+const ROWC = ['#1d1d1b','#c2185b','#00838f','#7b5e00','#5e35b1'];
+const E = D.environment, S3 = D.scene3d || {}, B = D.beams, M = S3.motion;
+const H = D.sonar.hydrophones, PJ = D.sonar.projector;
+const ref = H.reduce((a,p)=>a.map((v,i)=>v+p[i]/H.length),[0,0,0]);
+const allPts = [PJ, ...H, ...D.targets.map(t=>t.position), ...(D.oneway||[]).map(o=>o.position), ...((M&&M.track)||[])];
+let box = S3.box;
+if (!box){ const xs=allPts.map(p=>p[0]), ys=allPts.map(p=>p[1]); const m=Math.max(0.15*Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)),1);
+  box=[Math.min(...xs)-m,Math.max(...xs)+m,Math.min(...ys)-m,Math.max(...ys)+m]; }
+const ox=(box[0]+box[1])/2, oy=(box[2]+box[3])/2, WX=box[1]-box[0], WY=box[3]-box[2], span=Math.max(WX,WY,1);
+const zMaxPts = Math.max(...allPts.map(p=>p[2]), 0);
+let zBed = E.bottom_z ?? E.bottom_z_site ?? null;
+if (S3.bed_grid) zBed = Math.max(...S3.bed_grid.z.flat());
+const zRef = zBed ?? Math.max(zMaxPts*1.2, 1);
+const zTop = Math.min(E.surface_z ?? 0, ...allPts.map(p=>p[2])), zBot = Math.max(zRef, zMaxPts), zSpan = Math.max(zBot-zTop, 1e-3);
+const L = p => new THREE.Vector3(p[1]-oy, -p[2], -(p[0]-ox));      // NED (x north, y east, z down) to three.js (X east, Y up, Z south)
+const LD = d => new THREE.Vector3(d[1], -d[2], -d[0]);
+
+// ---------- renderer, scene, camera, our own orbit controls ----------
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+renderer.setPixelRatio(window.devicePixelRatio); view.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(getComputedStyle(document.body).backgroundColor);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 1e7);
+scene.add(new THREE.AmbientLight(0xffffff, 1.6)); const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(0.4,1,0.3); scene.add(dl);
+const world = new THREE.Group(); scene.add(world);
+const G = {}; for (const k of ['surface','bed','beams','beam3d','projpat','array','targets','motion','rays','oneway','direct','chain']) { G[k]=new THREE.Group(); world.add(G[k]); }
+let vex = 1;
+const ctl = {target:new THREE.Vector3(), az:0.85, el:0.45, dist:1.7*span};
+function place(){ const c=ctl; camera.position.set(c.target.x+c.dist*Math.cos(c.el)*Math.sin(c.az), c.target.y+c.dist*Math.sin(c.el), c.target.z+c.dist*Math.cos(c.el)*Math.cos(c.az));
+  camera.near=Math.max(c.dist*1e-3,1e-4); camera.far=c.dist*50+span*20; camera.updateProjectionMatrix(); camera.lookAt(c.target); }
+function resize(){ const w=view.clientWidth, h=view.clientHeight; renderer.setSize(w,h); camera.aspect=w/Math.max(h,1); camera.updateProjectionMatrix(); }
+let drag=null, down=null;
+renderer.domElement.addEventListener('contextmenu', e=>e.preventDefault());
+renderer.domElement.addEventListener('pointerdown', e=>{ drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.shiftKey}; down={x:e.clientX,y:e.clientY}; });
+window.addEventListener('pointerup', e=>{ if (down && Math.hypot(e.clientX-down.x, e.clientY-down.y)<5 && e.target===renderer.domElement) pick(e); drag=null; down=null; });
+window.addEventListener('pointermove', e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; drag.x=e.clientX; drag.y=e.clientY;
+  if (drag.pan){ const s=ctl.dist*0.0016, r=new THREE.Vector3().setFromMatrixColumn(camera.matrix,0), u=new THREE.Vector3().setFromMatrixColumn(camera.matrix,1);
+    ctl.target.addScaledVector(r,-dx*s).addScaledVector(u,dy*s); }
+  else { ctl.az-=dx*0.005; ctl.el=Math.max(-1.5,Math.min(1.5,ctl.el+dy*0.005)); }
+  place(); draw(); });
+renderer.domElement.addEventListener('wheel', e=>{ e.preventDefault(); ctl.dist=Math.max(1e-3, ctl.dist*Math.exp(e.deltaY*0.0012)); place(); draw(); }, {passive:false});
+
+// ---------- glyphs and labels ----------
+const disc = (()=>{ const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d'); g.beginPath(); g.arc(32,32,27,0,2*Math.PI); g.fillStyle='#fff'; g.fill(); g.lineWidth=5; g.strokeStyle='rgba(0,0,0,.55)'; g.stroke(); return new THREE.CanvasTexture(c); })();
+function points(list, color, size, opts={}){ const g=new THREE.BufferGeometry().setFromPoints(list.map(L));
+  const m=new THREE.PointsMaterial({color, size, sizeAttenuation:false, map:disc, alphaTest:0.5, transparent:true, depthTest:opts.depthTest??true});
+  if (opts.colors){ g.setAttribute('color', new THREE.Float32BufferAttribute(opts.colors.flatMap(c=>new THREE.Color(c).toArray()),3)); m.vertexColors=true; m.color.set(0xffffff); }
+  const p=new THREE.Points(g,m); p.renderOrder=5; return p; }
+function line(list, color, opts={}){ const g=new THREE.BufferGeometry().setFromPoints(list.map(L));
+  const m = opts.dashed ? new THREE.LineDashedMaterial({color, dashSize:opts.dash||span/90, gapSize:(opts.dash||span/90)*0.7, transparent:true, opacity:opts.opacity??1})
+                        : new THREE.LineBasicMaterial({color, transparent:true, opacity:opts.opacity??1});
+  const l=new THREE.Line(g,m); if (opts.dashed) l.computeLineDistances(); return l; }
+const LABELS=[]; let showLabels=true;
+function label(text, p, klass, layer, near){ const el=document.createElement('div'); el.className='lab '+(klass||''); el.textContent=text; $('labels').appendChild(el); LABELS.push({el, v:L(p), layer, near}); return el; }
+function placeLabels(){ const w=view.clientWidth, h=view.clientHeight; world.updateMatrixWorld();
+  for (const l of LABELS){ const on = showLabels && (!l.layer || G[l.layer].visible) && !l.off && (!l.near || ctl.dist < l.near);
+    if (!on){ l.el.style.display='none'; continue; }
+    const v=l.v.clone().applyMatrix4(world.matrixWorld).project(camera);
+    if (v.z>1||v.z<-1||Math.abs(v.x)>1.05||Math.abs(v.y)>1.05){ l.el.style.display='none'; continue; }
+    l.el.style.display=''; l.el.style.transform=`translate(${((v.x+1)/2*w).toFixed(1)}px,${((1-v.y)/2*h).toFixed(1)}px)`; } }
+
+// ---------- surface ----------
+const free = D.tier==='free_field';
+function hplane(z, color, op, group){ const m=new THREE.Mesh(new THREE.PlaneGeometry(WY,WX), new THREE.MeshBasicMaterial({color, transparent:true, opacity:op, side:THREE.DoubleSide, depthWrite:false}));
+  m.rotation.x=-Math.PI/2; m.position.set(0,-z,0); group.add(m); return m; }
+function grid(z, color, op, group, n=10){ const v=[]; for(let i=0;i<=n;i++){ const a=box[0]+WX*i/n, b=box[2]+WY*i/n; v.push(L([a,box[2],z]),L([a,box[3],z]),L([box[0],b,z]),L([box[1],b,z])); }
+  group.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({color, transparent:true, opacity:op}))); }
+const sz = E.surface_z ?? 0;
+const hasSurface = !free && !(D.tier==='sediment');
+hplane(sz, 0x3d8fd6, hasSurface?0.13:0.035, G.surface); grid(sz, 0x3d8fd6, hasSurface?0.45:0.15, G.surface);
+let surfText = hasSurface ? 'sea surface: pressure release, R = −1' : 'sea surface: not in the propagation (' + (free?'free field':'sediment tier') + ')';
+if (E.wind_speed_propagation>0) surfText += `; coherent loss of wind ${E.wind_speed_propagation} m/s`;
+if (E.surface && E.surface.rms_height){ const h=E.surface.rms_height; hplane(sz-h, 0x3d8fd6, 0.06, G.surface); hplane(sz+h, 0x3d8fd6, 0.06, G.surface);
+  surfText += `; rms height ±${fx(h,3)} m` + (E.surface.wind_speed?` (wind ${E.surface.wind_speed} m/s)`:'') + ' (time spreading)'; }
+label(surfText, [box[1], box[2], sz], 'surf', 'surface');
+
+// ---------- bed ----------
+const SAND0=new THREE.Color('#e3c48d'), SAND1=new THREE.Color('#7d5427');
+function bedMesh(V, Z, nx, ny, op){ const g=new THREE.BufferGeometry(); const pos=[], col=[], idx=[]; const z0=Math.min(...Z), z1=Math.max(...Z);
+  V.forEach((p,i)=>{ pos.push(...L(p).toArray()); const c=SAND0.clone().lerp(SAND1, z1>z0?(Z[i]-z0)/(z1-z0):0.5); col.push(c.r,c.g,c.b); });
+  for(let j=0;j<ny-1;j++) for(let i=0;i<nx-1;i++){ const a=j*nx+i; idx.push(a,a+1,a+nx, a+1,a+nx+1,a+nx); }
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col,3)); g.setIndex(idx); g.computeVertexNormals();
+  const m=new THREE.Mesh(g, new THREE.MeshLambertMaterial({vertexColors:true, transparent:true, opacity:op, side:THREE.DoubleSide})); G.bed.add(m);
+  const lv=[]; const st=Math.max(1,Math.round(nx/12));
+  for(let j=0;j<ny;j+=st) for(let i=0;i<nx-1;i++) lv.push(L(V[j*nx+i]),L(V[j*nx+i+1]));
+  for(let i=0;i<nx;i+=st) for(let j=0;j<ny-1;j++) lv.push(L(V[j*nx+i]),L(V[(j+1)*nx+i]));
+  G.bed.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lv), new THREE.LineBasicMaterial({color:0x5a3a14, transparent:true, opacity:0.35}))); }
+const bot = E.bottom || {};
+const botText = bot.coefficient!=null ? `constant |R| = ${fx(bot.coefficient,3)}` : bot.speed ? `fluid half-space ${fx(bot.speed,0)} m/s, density ${fx(bot.density,2)}, attenuation ${fx(bot.attenuation,2)} dB/λ`+(bot.shear_speed?`, shear ${fx(bot.shear_speed,0)} m/s (elastic)`:'')+(E.critical_angle_deg?`; critical angle ${fx(E.critical_angle_deg,1)}°`:'') : '';
+if (S3.bed_grid){ const bg=S3.bed_grid, V=[], Z=[]; bg.y.forEach((y,j)=>bg.x.forEach((x,i)=>{ V.push([x,y,bg.z[j][i]]); Z.push(bg.z[j][i]); }));
+  bedMesh(V, Z, bg.x.length, bg.y.length, 0.88);
+  const jm=Z.indexOf(Math.min(...Z)); label(`3-D bed (Bellhop3D's grid): ${fx(Math.min(...Z),0)} to ${fx(Math.max(...Z),0)} m; ${botText}`, V[jm], 'bed', 'bed'); }
+else if (E.bathymetry && E.bathymetry.length>1){ const prof=E.bathymetry;
+  const dep=r=>{ if (r<=prof[0][0]) return prof[0][1]; for(let i=1;i<prof.length;i++) if (prof[i][0]>=r){ const w=(r-prof[i-1][0])/Math.max(prof[i][0]-prof[i-1][0],1e-9); return prof[i-1][1]+w*(prof[i][1]-prof[i-1][1]); } return prof[prof.length-1][1]; };
+  const n=61, V=[], Z=[]; for(let j=0;j<n;j++) for(let i=0;i<n;i++){ const x=box[0]+WX*i/(n-1), y=box[2]+WY*j/(n-1), z=dep(Math.hypot(x-PJ[0], y-PJ[1])); V.push([x,y,z]); Z.push(z); }
+  bedMesh(V, Z, n, n, 0.8);
+  const far=D.targets.length? D.targets[0].position : [box[1],box[3],0], rf=Math.hypot(far[0]-PJ[0], far[1]-PJ[1]);
+  label(`bed by range from the sonar (the same section on every bearing): ${fx(Math.min(...Z),0)} to ${fx(Math.max(...Z),0)} m; ${botText}`, [far[0], far[1], dep(rf)], 'bed', 'bed'); }
+else if (E.planes){ for (const pl of E.planes){ if (pl.kind==='surface') continue; const n=pl.normal, q=pl.point, bnd=pl.bounds||[];
+    const clamp=p=>{ for(const [ax,lo,hi] of bnd) p[ax]=Math.max(lo,Math.min(hi,p[ax])); return p; };
+    let C;
+    if (Math.abs(n[2])>0.5){ C=[[box[0],box[2]],[box[1],box[2]],[box[1],box[3]],[box[0],box[3]]].map(([x,y])=>clamp([x,y,q[2]-(n[0]*(x-q[0])+n[1]*(y-q[1]))/n[2]])); }
+    else { const t=[-n[1],n[0]], tn=Math.hypot(...t); const tt=[t[0]/tn,t[1]/tn]; const s=[[box[0],box[2]],[box[1],box[2]],[box[1],box[3]],[box[0],box[3]]].map(c=>(c[0]-q[0])*tt[0]+(c[1]-q[1])*tt[1]);
+      const s0=Math.min(...s), s1=Math.max(...s), zt=sz, zb=zRef*1.05; C=[[s0,zt],[s1,zt],[s1,zb],[s0,zb]].map(([u,z])=>clamp([q[0]+u*tt[0], q[1]+u*tt[1], z])); }
+    const g=new THREE.BufferGeometry().setFromPoints([C[0],C[1],C[2],C[0],C[2],C[3]].map(L)); g.computeVertexNormals();
+    const wall=pl.kind==='wall';
+    G.bed.add(new THREE.Mesh(g, new THREE.MeshLambertMaterial({color: wall?0x8a8f96:0xc9a467, transparent:true, opacity: wall?0.4:0.8, side:THREE.DoubleSide, depthWrite:!wall})));
+    G.bed.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(C.map(L)), new THREE.LineBasicMaterial({color: wall?0x3d4148:0x5a3a14})));
+    const mid=C.reduce((a,p)=>a.map((v,i)=>v+p[i]/4),[0,0,0]);
+    label(wall ? `wall (a plane), |R| = ${fx(pl.coefficient,2)}` : `bed, tilted (slope ${E.bottom_slope? E.bottom_slope.map(v=>fx(v,4)).join(', '):''}); ${botText}`, mid, 'bed', 'bed'); } }
+else if (E.interface){ const I=E.interface, zi=I.z, deep=Math.max(...D.targets.map(t=>t.position[2]), zi)+Math.max(0.3*(Math.max(...D.targets.map(t=>t.position[2]),zi)-zi), 0.05*span);
+  hplane(zi, 0xb98a46, 0.45, G.bed); grid(zi, 0x7d5427, 0.4, G.bed);
+  const slab=new THREE.Mesh(new THREE.BoxGeometry(WY, deep-zi, WX), new THREE.MeshBasicMaterial({color:0xb98a46, transparent:true, opacity:0.12, depthWrite:false})); slab.position.set(0, -(zi+deep)/2, 0); G.bed.add(slab);
+  label(`sediment interface z = ${fx(zi,2)} m: ${fx(I.sediment_speed,0)} m/s, penetration ${I.penetration}`+(I.critical_deg?`; critical angle ${fx(I.critical_deg,1)}° (evanescent below)`:'')+(I.transmission!=null?`; transmission ${fx(I.transmission,3)}`:''), [box[1],box[2],zi], 'bed', 'bed'); }
+else if (E.bottom_z!=null){ hplane(E.bottom_z, 0xc9a467, 0.75, G.bed); grid(E.bottom_z, 0x5a3a14, 0.4, G.bed);
+  label(`bed z = ${fx(E.bottom_z,1)} m (flat): ${botText}`, [box[1],box[2],E.bottom_z], 'bed', 'bed'); }
+else if (E.bottom_z_site!=null){ const z=E.bottom_z_site; G.bed.add(line([[box[0],box[2],z],[box[1],box[2],z],[box[1],box[3],z],[box[0],box[3],z],[box[0],box[2],z]], 0x8a6a3a, {dashed:true, dash:span/60}));
+  label(`site depth ${fx(z,1)} m: no bottom in the propagation (${D.tier})`, [box[1],box[2],z], 'bed', 'bed'); }
+
+// ---------- array, projector, beams, projector pattern ----------
+const rowsZ=[...new Set(H.map(p=>Math.round(p[2]*20)/20))].sort((a,b)=>a-b);
+const rowOf=H.map(p=>rowsZ.indexOf(Math.round(p[2]*20)/20));
+const hydColors=H.map((p,i)=>ROWC[rowOf[i]%ROWC.length]);
+const hydPts=points(H, 0xffffff, 7, {colors:hydColors}); G.array.add(hydPts);
+const selPt=points([H[0]], 0xff00aa, 15, {depthTest:false}); selPt.visible=false; G.array.add(selPt);
+G.array.add(points([PJ], 0x111111, 10));
+label('projector', PJ, 'arr', 'array', Math.max(Math.hypot(PJ[0]-ref[0],PJ[1]-ref[1],PJ[2]-ref[2])*40, 1e-9));
+const aperture = B?.aperture_m ?? Math.max(...H.map(p=>Math.hypot(p[0]-ref[0],p[1]-ref[1],p[2]-ref[2])))*2;
+label(`array: ${H.length} hydrophone${H.length===1?'':'s'}` + (rowsZ.length>1?` in ${rowsZ.length} rows (z ${rowsZ.map(z=>fx(z,2)).join(', ')} m)`:'') + `, aperture ${fx(aperture,2)} m` + (B&&B.chain?.look?`, look ${B.chain.look}`:''), ref, 'arr', 'array');
+if (B && H.length>1){ const La=Math.max(aperture*0.6, 0.3);
+  G.array.add(new THREE.ArrowHelper(LD(B.axis), L(ref), La, 0x444444, La*0.1, La*0.04));
+  G.array.add(new THREE.ArrowHelper(LD(B.broadside), L(ref), La, 0x2a78d6, La*0.1, La*0.04));
+  label('array axis (+)', [ref[0]+B.axis[0]*La, ref[1]+B.axis[1]*La, ref[2]], 'arr', 'array', La*30);
+  label(`look (${B.chain?.look ?? 'broadside'})`, [ref[0]+B.broadside[0]*La, ref[1]+B.broadside[1]*La, ref[2]], 'beam', 'array', La*30); }
+const Rbeam = Math.max(...D.targets.map(t=>Math.hypot(t.position[0]-ref[0], t.position[1]-ref[1])), 0)*1.08 || span*0.45;
+function fan(a0, a1, R, color, op){ const dir=a=>{ const r=a*Math.PI/180; return [Math.cos(r)*B.broadside[0]+Math.sin(r)*B.axis[0], Math.cos(r)*B.broadside[1]+Math.sin(r)*B.axis[1]]; };
+  const n=Math.max(4, Math.ceil(Math.abs(a1-a0)/2)), v=[]; for(let i=0;i<n;i++){ const d0=dir(a0+(a1-a0)*i/n), d1=dir(a0+(a1-a0)*(i+1)/n);
+    v.push(L(ref), L([ref[0]+R*d0[0], ref[1]+R*d0[1], ref[2]]), L([ref[0]+R*d1[0], ref[1]+R*d1[1], ref[2]])); }
+  const g=new THREE.BufferGeometry().setFromPoints(v); G.beams.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({color, transparent:true, opacity:op, side:THREE.DoubleSide, depthWrite:false})));
+  return dir; }
+let beamText = '', beamSteer = 0;
+const sinc = x => Math.abs(x)<1e-8 ? 1 : Math.sin(Math.PI*x)/(Math.PI*x);
+function lobeColor(t){
+  const stops=[[0.18,0.11,0.42],[0.10,0.49,0.74],[0.18,0.76,0.52],[0.96,0.76,0.12],[0.95,0.32,0.15]];
+  const x=Math.max(0,Math.min(1,t))*(stops.length-1), i=Math.min(Math.floor(x),stops.length-2), f=x-i;
+  return [stops[i][0]+f*(stops[i+1][0]-stops[i][0]), stops[i][1]+f*(stops[i+1][1]-stops[i][1]), stops[i][2]+f*(stops[i+1][2]-stops[i][2])]; }
+function elemBasis(bArr, dArr){
+  const bn=Math.hypot(...bArr)||1, b=bArr.map(v=>v/bn);
+  let rf=dArr||[0,0,1]; const rn=Math.hypot(...rf)||1; rf=rf.map(v=>v/rn);
+  const dot=(u,v)=>u[0]*v[0]+u[1]*v[1]+u[2]*v[2], cross=(u,v)=>[u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]];
+  let az, el;
+  if (Math.abs(dot(rf,b))>0.999){ const r2=[1,0,0], d2=dot(r2,b); az=r2.map((v,i)=>v-b[i]*d2); const an=Math.hypot(...az)||1; az=az.map(v=>v/an); el=cross(b,az); }
+  else { const d2=dot(rf,b); el=rf.map((v,i)=>v-b[i]*d2); const en=Math.hypot(...el)||1; el=el.map(v=>v/en); az=cross(el,b); }
+  return {b, az, el, dot}; }
+function polarLobe(origin, Rmax, evalGain, op, wireColor){
+  const nEl=44, nAz=88, us=[], gs=[]; let gMax=1e-12;
+  for (let i=0;i<=nEl;i++){ const el=-Math.PI/2+Math.PI*i/nEl, ce=Math.cos(el), se=Math.sin(el);
+    for (let j=0;j<=nAz;j++){ const az=-Math.PI+2*Math.PI*j/nAz, u=[ce*Math.cos(az), ce*Math.sin(az), se];
+      const g=Math.max(0, evalGain(u)); us.push(u); gs.push(g); if (g>gMax) gMax=g; } }
+  const pos=[], col=[], idx=[], ribs=[], cols=nAz+1;
+  const V = us.map((u,k)=>{ const db=10*Math.log10(Math.max(gs[k]/gMax, 1e-12)), t=Math.max(0,(db+35)/35), r=t*Rmax;
+    const p=L([origin[0]+r*u[0], origin[1]+r*u[1], origin[2]+r*u[2]]); pos.push(p.x,p.y,p.z); col.push(...lobeColor(t)); return p; });
+  for (let i=0;i<nEl;i++) for (let j=0;j<nAz;j++){ const a=i*cols+j; idx.push(a,a+1,a+cols, a+1,a+cols+1,a+cols); }
+  for (let i=4;i<nEl;i+=8) for (let j=0;j<nAz;j++) ribs.push(V[i*cols+j], V[i*cols+j+1]);
+  for (let j=0;j<nAz;j+=8) for (let i=0;i<nEl;i++) ribs.push(V[i*cols+j], V[(i+1)*cols+j]);
+  const geo=new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col,3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const grp=new THREE.Group();
+  const mesh=new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors:true, transparent:true, opacity:op, side:THREE.DoubleSide, depthWrite:false}));
+  mesh.renderOrder=2; grp.add(mesh);
+  grp.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(ribs), new THREE.LineBasicMaterial({color:wireColor||0x1b4f72, transparent:true, opacity:0.22})));
+  return grp; }
+const rxW = (()=>{ if (!B || H.length<=2 || B.chain?.window!=='hann') return H.map(()=>1);
+  const xs=H.map((p,i)=>[(p[0]-ref[0])*B.axis[0]+(p[1]-ref[1])*B.axis[1], i]).sort((a,b)=>a[0]-b[0]);
+  const w=new Array(H.length); xs.forEach(([,idx],k)=>{ w[idx]=0.5*(1-Math.cos(2*Math.PI*(k+1)/(H.length+1))); }); return w; })();
+const dHyd = H.map(p=>[p[0]-ref[0], p[1]-ref[1], p[2]-ref[2]]);
+const rxElemGain = (()=>{ if (!B || (!B.element_beamwidth_az_deg && !B.element_beamwidth_el_deg)) return ()=>1;
+  const eb=elemBasis(B.element_boresight||B.broadside||[1,0,0], B.element_down||[0,0,1]);
+  const bwa=B.element_beamwidth_az_deg?B.element_beamwidth_az_deg*Math.PI/180:Infinity, bwe=B.element_beamwidth_el_deg?B.element_beamwidth_el_deg*Math.PI/180:Infinity;
+  return u=>{ if (eb.dot(u,eb.b)<=0) return 0;
+    let g=1; if (isFinite(bwa)) g*=sinc(0.886*eb.dot(u,eb.az)/bwa); if (isFinite(bwe)) g*=sinc(0.886*eb.dot(u,eb.el)/bwe); return g*g; }; })();
+function buildBeam3D(steerDeg){
+  if (!B || !H.length) return;
+  beamSteer = +steerDeg || 0;
+  for (const o of [...G.beam3d.children]){ G.beam3d.remove(o); o.traverse?.(x=>{ x.geometry?.dispose?.(); x.material?.dispose?.(); }); }
+  const kWave = 2*Math.PI/Math.max(B.wavelength||0.2, 1e-6);
+  const eb0 = B.element_boresight || B.broadside || [1,0,0];
+  let u0;
+  if (Math.abs(eb0[2])>0.99){ const s=beamSteer*Math.PI/180; u0=[Math.sin(s)*B.axis[0], Math.sin(s)*B.axis[1], Math.cos(s)*Math.sign(eb0[2])]; }
+  else { const s=beamSteer*Math.PI/180; u0=[Math.cos(s)*B.broadside[0]+Math.sin(s)*B.axis[0], Math.cos(s)*B.broadside[1]+Math.sin(s)*B.axis[1], 0]; }
+  const lobe = polarLobe(ref, Rbeam*0.28, u=>{
+    if (H.length===1) return rxElemGain(u);
+    let re=0, im=0;
+    for (let m=0;m<H.length;m++){ const ph=kWave*((u[0]-u0[0])*dHyd[m][0]+(u[1]-u0[1])*dHyd[m][1]+(u[2]-u0[2])*dHyd[m][2]);
+      re+=rxW[m]*Math.cos(ph); im+=rxW[m]*Math.sin(ph); }
+    return (re*re+im*im)*rxElemGain(u); }, 0.72, 0x1b4f72);
+  G.beam3d.add(lobe);
+  if ($('bsteerval')) $('bsteerval').textContent = `${fx(beamSteer,1)}°`; }
+if (B && H.length){ buildBeam3D(0); }
+if (B && B.chain && B.chain.bearings_deg && H.length>1){ const [b0,b1,st]=B.chain.bearings_deg; const dir=fan(b0,b1,Rbeam,0x2a78d6,0.05);
+  for (const a of [b0,b1]){ const d=dir(a); G.beams.add(line([ref,[ref[0]+Rbeam*d[0], ref[1]+Rbeam*d[1], ref[2]]], 0x2a78d6, {opacity:0.5})); }
+  for (const s of B.steered){ fan(s.edges_deg[0], s.edges_deg[1], Rbeam, 0x2a78d6, 0.16); const d=dir(s.peak_deg);
+    G.beams.add(line([ref,[ref[0]+Rbeam*d[0], ref[1]+Rbeam*d[1], ref[2]]], 0x1f5fae, {opacity:0.8}));
+    label(`${fx(s.steer_deg,0)}°: −3 dB ${fx(s.edges_deg[1]-s.edges_deg[0],1)}°`, [ref[0]+Rbeam*d[0], ref[1]+Rbeam*d[1], ref[2]], 'beam', 'beams'); }
+  const sInit = Math.max(b0, Math.min(b1, 0));
+  if (sInit !== 0) buildBeam3D(sInit);
+  $('beambox').innerHTML = `<label title="steer the 3-D volumetric receive beam lobe">beam <input id="bsteer" type="range" min="${b0}" max="${b1}" step="0.5" value="${sInit}" style="width:min(130px,24vw)"> <span id="bsteerval">${fx(sInit,1)}°</span></label>`;
+  $('bsteer').addEventListener('input', e=>{ buildBeam3D(+e.target.value); draw(); });
+  beamText = `receive beams: ${b0} to ${b1}° by ${st}° from broadside (shaded); ${B.steered.length} of them steered with their −3 dB edges measured on the array factor of the real elements (${B.chain.window} window) times the element pattern at ${fx((B.center_frequency||0)/1e3,1)} kHz, plus a 3-D volumetric polar beam surface (−35 to 0 dB, steerable). Source: ${B.chain.source}.`; }
+else if (B && B.chain) beamText = `receive beams: broadside/element 3-D volumetric polar lobe (−35 to 0 dB) shown at the array; no steered fan (${B.chain.source})`;
+if (B && B.projector && (B.projector.beamwidth_az_deg || B.projector.beamwidth_el_deg)){ const P=B.projector, b=new THREE.Vector3(...P.boresight).normalize();
+  let h=new THREE.Vector3().crossVectors(b, new THREE.Vector3(0,0,1)); if (h.length()<1e-6) h.set(0,1,0); h.normalize(); const v=new THREE.Vector3().crossVectors(h,b).normalize();
+  const ta=Math.tan(Math.min(89,(P.beamwidth_az_deg||178)/2)*Math.PI/180), te=Math.tan(Math.min(89,(P.beamwidth_el_deg||178)/2)*Math.PI/180), Lp=Rbeam*0.35, rim=[];
+  for (let i=0;i<=48;i++){ const f=2*Math.PI*i/48; const d=b.clone().addScaledVector(h,ta*Math.cos(f)).addScaledVector(v,te*Math.sin(f)).normalize().multiplyScalar(Lp); rim.push([PJ[0]+d.x,PJ[1]+d.y,PJ[2]+d.z]); }
+  const pb=elemBasis(P.boresight, B.element_down||[0,0,1]), pba=P.beamwidth_az_deg?P.beamwidth_az_deg*Math.PI/180:Infinity, pbe=P.beamwidth_el_deg?P.beamwidth_el_deg*Math.PI/180:Infinity;
+  G.projpat.add(polarLobe(PJ, Rbeam*0.22, u=>{ if (pb.dot(u,pb.b)<=0) return 0; let g=1; if (isFinite(pba)) g*=sinc(0.886*pb.dot(u,pb.az)/pba); if (isFinite(pbe)) g*=sinc(0.886*pb.dot(u,pb.el)/pbe); return g*g; }, 0.45, 0x9c5708));
+  G.projpat.add(line(rim, 0xd9822b, {opacity:0.9})); for (const i of [0,12,24,36]) G.projpat.add(line([PJ, rim[i]], 0xd9822b, {opacity:0.6}));
+  label(`projector −3 dB: ${P.beamwidth_az_deg?fx(P.beamwidth_az_deg,0)+'° az':''} ${P.beamwidth_el_deg?fx(P.beamwidth_el_deg,0)+'° el':''}`, rim[0], 'beam', 'projpat'); }
+
+// ---------- targets and their motion over the pings ----------
+const tgtPts=points(D.targets.map(t=>t.position), 0xc0392b, 12); G.targets.add(tgtPts);
+D.targets.forEach((t,i)=>label(t.label, t.position, 'tgt', 'targets'));
+let pingMarks=null, pingPlat=null, pingIdx=0, tracedIdx=0;
+if (M && M.times && M.times.length>1){
+  M.ping_index.forEach((p,i)=>{ if (p<=M.ping) tracedIdx=i; }); pingIdx=tracedIdx;
+  if (M.track) { G.motion.add(line(M.track, 0x777777, {opacity:0.7})); G.motion.add(points(M.track, 0x999999, 4)); pingPlat=points([M.track[pingIdx]], 0x111111, 9); G.motion.add(pingPlat); }
+  D.targets.forEach((t,i)=>{ const tr=M.targets[i]; if (tr && M.moving) G.motion.add(line(tr, 0xc0392b, {dashed:true, dash:span/120, opacity:0.8})); });
+  if (M.moving){ pingMarks=points(D.targets.map((t,i)=>(M.targets[i]||[t.position])[pingIdx]||t.position), 0xff8c00, 10); G.motion.add(pingMarks); }
+  $('pingbox').innerHTML = `<label>ping <input id="ping" type="range" min="0" max="${M.times.length-1}" value="${pingIdx}" style="width:min(160px,30vw)"> <span id="pval"></span></label>`; }
+
+// ---------- rays ----------
+const RAYS=[];
+function addRay(r, kind, which, ti, group, name){ const c=CLS[cls(r.ns,r.nb)][0];
+  const ln=line(r.line, c, {dashed: which==='back'||kind==='oneway', dash: kind==='oneway'?span/40:undefined}); group.add(ln);
+  const bp=r.bounces.length? points(r.bounces.map(b=>b.xyz), c, 6) : null; if (bp) group.add(bp);
+  const dot=points([r.line[0]], c, 9); dot.visible=false; group.add(dot);
+  const Lc=[0]; for(let i=1;i<r.line.length;i++){ const a=r.line[i-1], b=r.line[i]; Lc.push(Lc[i-1]+Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2])); }
+  RAYS.push({r, kind, which, ti, line:ln, bp, dot, Lc, cls:cls(r.ns,r.nb), color:c, name}); }
+D.legs.forEach(leg=>{ for (const w of ['out','back']) for (const r of leg[w]) addRay(r,'leg',w,leg.target,G.rays, `${w==='out'?'out: projector to':'back: target to array, from'} ${D.targets[leg.target]?.label}`); });
+(D.oneway||[]).forEach((o,i)=>{ G.oneway.add(points([o.position], 0x6a1b9a, 11)); label(`source: ${o.label} (one way)`, o.position, 'tgt', 'oneway');
+  for (const r of o.rays) addRay(r,'oneway','oneway',i,G.oneway, `one way: array to source ${o.label}`); });
+if (D.direct) for (const r of D.direct.rays) addRay(r,'direct','direct',0,G.direct,'the projector heard directly');
+
+// ---------- info panel ----------
+const nDrawn = RAYS.filter(x=>x.kind==='leg').length;
+const b3 = S3.bellhop3d, three_d = RAYS.filter(x=>x.r.three_d);
+let rayNote = {free_field:'rays: straight lines (free field: no surface or bottom in the propagation).',
+  image_source:'rays: image paths folded between the planes, bounce points exact (image tier).',
+  sediment:'rays: one refracted ray into the sediment (Snell, least time; exact for the tier).',
+  eigenray:'rays: Bellhop 2-D rays (ray file, matched by bounces), each placed on its target\'s bearing. PLANAR: every bearing sees the same range-depth section; 3-D adds the array, the beams and the bearings, not new propagation.'}[D.tier] || '';
+if (D.tier==='eigenray3d') rayNote = three_d.length ? `rays: Bellhop3D's own 3-D rays (run type R, a separate process), shot about each eigenray's launch angles and matched by bounce counts: ${three_d.length} drawn${b3?`, ${b3.matched} of ${b3.rays} traced eigenrays matched`:''}; they pass ${fx(Math.min(...three_d.map(x=>x.r.miss)),1)} to ${fx(Math.max(...three_d.map(x=>x.r.miss)),1)} m from the target. They leave the vertical plane where the bed turns them.`
+  : 'rays: 2-D PROJECTION (Bellhop 2-D rays on each bearing\'s section of the 3-D bed), not Bellhop3D\'s own rays. ' + (S3.notes||[]).join(' ');
+if (!RAYS.length) rayNote = (D.missing||[]).find(m=>m.startsWith('NO EIGENRAYS')) || 'no eigenray is drawn on this page (see "not shown" below).';
+const sw = (c,t,dash)=>`<span class="sw" style="background:${dash?`repeating-linear-gradient(90deg,${c} 0 5px,transparent 5px 8px)`:c}"></span>${t}`;
+const toggles = [['surface','surface'],['bed','bed'],['beam3d','3-D beam lobe'],['beams','receive beams'],['projpat','projector pattern'],['array','array'],['targets','targets'],['motion','motion over the pings'],['rays','eigenrays'],['oneway','one-way sources'],['direct','direct sound']]
+  .filter(([k])=>G[k].children.length>0);
+const classOn={direct:true,surface:true,bottom:true,both:true}, legOn={out:true,back:true}, tgtOn=D.targets.map(()=>true);
+const unique = new Set(D.models.map(m=>m.model));
+function ssp(){ const W=170, Hh=120, prof=[]; if (E.ssp_section){ E.ssp_section.c.forEach((c,i)=>prof.push({z:E.ssp_section.z, c, name:`${fx(E.ssp_section.r[i],0)} m`})); }
+  else if (E.ssp) prof.push({z:E.ssp.z, c:E.ssp.c, name:'profile'}); else prof.push({z:[0, zRef], c:[E.sound_speed, E.sound_speed], name:'isovelocity'});
+  const cs=prof.flatMap(p=>p.c), zs=prof.flatMap(p=>p.z); let c0=Math.min(...cs), c1=Math.max(...cs); if (c1-c0<2){ c0-=1; c1+=1; } const z1=Math.max(...zs, 1e-6);
+  const X=c=>28+(c-c0)/(c1-c0)*(W-36), Y=z=>8+z/z1*(Hh-24); const cols=['#2a78d6','#eb6834','#1baf7a','#8e5cc4','#555'];
+  return `<svg width="${W}" height="${Hh}" role="img" aria-label="sound speed against depth"><rect x="28" y="8" width="${W-36}" height="${Hh-24}" fill="none" stroke="#999" stroke-width=".5"/>`
+   + prof.map((p,i)=>`<polyline fill="none" stroke="${cols[i%5]}" stroke-width="1.6" points="${p.z.map((z,k)=>X(p.c[k]).toFixed(1)+','+Y(z).toFixed(1)).join(' ')}"/>`).join('')
+   + `<text x="28" y="${Hh-4}" font-size="9" fill="currentColor">${fx(c0,0)}</text><text x="${W-8}" y="${Hh-4}" font-size="9" text-anchor="end" fill="currentColor">${fx(c1,0)} m/s</text>`
+   + `<text x="2" y="14" font-size="9" fill="currentColor">0</text><text x="2" y="${Hh-16}" font-size="9" fill="currentColor">${fx(z1,0)}</text></svg>`
+   + (prof.length>1?`<div class="m">${prof.map((p,i)=>`<span style="color:${cols[i%5]}">■</span> ${p.name}`).join(' ')}</div>`:''); }
+const missing = [...(D.missing||[]), ...(S3.notes||[])];
+if (D.undrawn) missing.push(`${D.undrawn} eigenray(s) of the trace have no path to draw (see above)`);
+const lim = D.limits||{}; missing.push(`page thinned: the ${lim.max_rays} strongest drawable eigenrays of each leg and the ${lim.max_pairs} strongest of ${D.n_pairs} two-way pairs; polylines simplified (tolerance x${lim.tolerance}).` + (lim.over_budget?' STILL OVER THE SIZE BUDGET.':''));
+missing.push(window.__AUDIO ? 'sound: the selected hydrophone (panel at the lower right); made audible as the panel says.' : 'sound: none beside this page (tools/scenario_view.py --audio side writes NAME.audio/ next to it).');
+missing.push(D.chain ? 'the live chain (panel at the lower left): what it reported on each ping, and its opt-in taps; a picture of the chain on simulated pings, not a measurement.'
+  : 'no chain run for this scene' + (D.chain_missing ? ': ' + D.chain_missing : `: make it with \`PYTHONPATH=python python3 tools/scenario_view.py ${D.scenario} --chain --out DIR\` (a line-array scene with several pings)`));
+$('info').innerHTML = `<h1>${esc(D.scenario)}</h1><div class="m">tier ${esc(D.tier)} · ${esc(D.sonar.name)} (${esc(D.sonar.mode)}) · ${fx(D.sonar.band_hz[0]/1e3,1)}–${fx(D.sonar.band_hz[1]/1e3,1)} kHz · ${H.length} hydrophone${H.length===1?'':'s'} · ${esc(D.view?.note||'ping '+D.ping)}</div>`
+ + `<div><a href="${esc(D.links?.png)}">2-D page</a>${D.links?.index?` · <a href="${esc(D.links.index)}">index</a>`:''} · <span class="m">a picture of the simulator, not a measurement</span></div>`
+ + `<p${RAYS.length?'':' class="warn"'}>${esc(rayNote)}</p>`
+ + `<div>${Object.entries(CLS).map(([k,[c,t]])=>`<label class="t"><input type="checkbox" data-cls="${k}" checked>${sw(c,t)}</label>`).join('<br>')}</div>`
+ + `<div><label class="t"><input type="checkbox" data-leg="out" checked>${sw('#555','out: projector to target')}</label><label class="t"><input type="checkbox" data-leg="back" checked>${sw('#555','back: target to array',1)}</label></div>`
+ + `<div class="m"><span class="dot" style="background:#111"></span>projector <span class="dot" style="background:${ROWC[0]}"></span>hydrophones${rowsZ.length>1?' (colour: row)':''} <span class="dot" style="background:#c0392b"></span>targets <span class="dot" style="background:#ff8c00"></span>target at the chosen ping · small dots on a ray: its bounces</div>`
+ + (D.targets.length>1?`<h2>targets</h2>`+D.targets.map((t,i)=>`<label class="t"><input type="checkbox" data-tgt="${i}" checked>${esc(t.label)}</label>`).join(''):'')
+ + `<h2>layers</h2>` + toggles.map(([k,t])=>`<label class="t"><input type="checkbox" data-layer="${k}" checked>${t}</label>`).join('') + `<label class="t"><input type="checkbox" id="labs" checked>labels</label>`
+ + `<h2>boundaries</h2><div>${esc(surfText)}</div><div>bed: ${esc(botText || (E.bottom_z_site!=null?'none in the propagation':'–'))}${E.bathymetry_note && !S3.bed_grid?` <span class="m">(${esc(E.bathymetry_note)})</span>`:''}${S3.bed_grid?' <span class="m">(the 3-D bed, drawn on a grid from the scenario\'s bathymetry, as Bellhop3D is given it)</span>':''}</div>`
+ + `<div class="m">absorption ${esc(E.absorption)}: ${fx(E.absorption_db_per_km,3)} dB/km at the band centre</div>`
+ + `<h2>beams</h2><div class="m">${esc(beamText)}</div><div class="m">${esc(B?.projector_text||'')}</div>`
+ + `<h2>sound speed</h2>${ssp()}`
+ + `<details><summary>what is modelled here (${D.models.length})</summary><table>${D.models.map(m=>`<tr><td>${esc(m.area)}</td><td>${esc(m.what||m.model)}${m.chosen==='default'?' <span class="m">(default)</span>':''}</td><td class="m">${esc(m.status)}</td></tr>`).join('')}</table></details>`
+ + `<details open><summary>not shown, or shown with a caveat (${missing.length})</summary><ul>${missing.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></details>`;
+document.querySelectorAll('[data-cls]').forEach(el=>el.addEventListener('change',()=>{ classOn[el.dataset.cls]=el.checked; vis(); }));
+document.querySelectorAll('[data-leg]').forEach(el=>el.addEventListener('change',()=>{ legOn[el.dataset.leg]=el.checked; vis(); }));
+document.querySelectorAll('[data-tgt]').forEach(el=>el.addEventListener('change',()=>{ tgtOn[+el.dataset.tgt]=el.checked; vis(); }));
+document.querySelectorAll('[data-layer]').forEach(el=>el.addEventListener('change',()=>{ G[el.dataset.layer].visible=el.checked; draw(); }));
+$('labs').addEventListener('change',e=>{ showLabels=e.target.checked; draw(); });
+function vis(){ const pingOk = !M || M.times.length<2 || pingIdx===tracedIdx;
+  for (const x of RAYS){ const on = pingOk && classOn[x.cls] && (x.kind!=='leg' || (legOn[x.which] && tgtOn[x.ti])); x.line.visible=on; if (x.bp) x.bp.visible=on; if(!on) x.dot.visible=false; }
+  draw(); }
+
+// ---------- picking: a ray, a hydrophone ----------
+const rc = new THREE.Raycaster(); let selected=null;
+function pick(e){ const r=renderer.domElement.getBoundingClientRect(); const m=new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+  rc.setFromCamera(m,camera); rc.params.Line.threshold=ctl.dist*0.006; rc.params.Points.threshold=ctl.dist*0.006;
+  if (G.array.visible){ const hh=rc.intersectObject(hydPts); if (hh.length){ selectHyd(hh[0].index); return; } }
+  const hit=rc.intersectObjects(RAYS.filter(x=>x.line.visible).map(x=>x.line), false);
+  if (hit.length) selectRay(RAYS.find(x=>x.line===hit[0].object)); else clearSel(); }
+function emphasise(set){ for (const x of RAYS){ const on=!set||set.has(x); x.line.material.opacity=on?1:0.12; x.line.material.color.set(set&&on?'#ffb000':x.color); x.line.renderOrder=on?3:0; } draw(); }
+function clearSel(){ selected=null; emphasise(null); $('pick').hidden=true; }
+function rayHtml(x){ const r=x.r; const tgt=x.kind==='leg'?D.targets[x.ti]?.label:'';
+  return `<h2>${esc(x.name)} · eigenray ${r.k}</h2><table>`
+   + `<tr><td>delay</td><td>${fx(r.delay,6)} s ${x.kind==='leg'?'(one leg)':''}</td></tr><tr><td>level</td><td>${fx(r.db,1)} dB re 1 m (spreading and reflection; no absorption, no beams)</td></tr>`
+   + `<tr><td>launch</td><td>${fx(r.launch,2)}° (positive down)</td></tr><tr><td>bounces</td><td>${r.ns} surface, ${r.nb} bottom (${CLS[x.cls][1]})</td></tr>`
+   + (r.tt!=null?`<tr><td>along the drawn ray</td><td>${fx(r.tt,6)} s (${fx((r.tt-r.delay)*1e3,3)} ms from the delay)</td></tr>`:'')
+   + (r.miss!=null?`<tr><td>miss</td><td>${fx(r.miss,2)} m from the target</td></tr>`:'') + `</table>`
+   + (r.bounces.length?`<table><tr><th>#</th><th>boundary</th><th>grazing</th><th>loss</th><th>x, y, z (m)</th></tr>${r.bounces.map((b,i)=>`<tr><td>${i+1}</td><td>${esc(b.b)}</td><td>${fx(b.g,1)}°</td><td>${b.loss==null?'–':fx(Math.abs(b.loss)<0.005?0:b.loss,2)+' dB'}</td><td class="m">${b.xyz.map(v=>fx(v,1)).join(', ')}</td></tr>`).join('')}</table>`
+     + `<div class="m">loss per bounce: the model the tier applies, evaluated at the drawn grazing angle${D.tier.startsWith('eigenray')?' (Bellhop does not report a loss per bounce: the same Rayleigh law, evaluated again)':''}.</div>`:'<div class="m">no bounce</div>')
+   + `<div class="m">${esc(r.path||'')}</div>`; }
+function selectRay(x){ selected=x; const set=new Set([x]); emphasise(set);
+  const pairs = x.kind==='leg' ? D.pairs.filter(p=>p.target===x.ti && (x.which==='out'?p.out===x.r.k:p.back===x.r.k)) : [];
+  $('pick').innerHTML = `<button id="pclose" style="float:right">close</button>` + rayHtml(x)
+    + (x.kind==='leg'?`<div>${pairs.length} of the ${D.pairs.length} strongest pairs use it${pairs.length?`: ${pairs.slice(0,6).map(p=>`${fx(p.t,5)} s (${fx(p.db,1)} dB)`).join(', ')}`:''}</div>`:'');
+  $('pick').hidden=false; $('pclose').onclick=clearSel; }
+function selectHyd(c){ $('hsel').value=String(c); if (c<0){ selPt.visible=false; clearSel(); return; }
+  if (window.__AUDIO) setSound(c, sndKind);
+  selPt.geometry.setFromPoints([L(H[c])]); selPt.visible=true;
+  const rows=[]; D.pairs.forEach((p,i)=>rows.push({t:p.ch[c], db:p.db, c:cls(p.ns,p.nb), what:`${D.targets[p.target]?.label}: out ${p.out}, back ${p.back}`, pair:p}));
+  (D.oneway||[]).forEach(o=>o.arrivals.forEach(a=>rows.push({t:a.ch[c], db:a.db, c:cls(a.ns,a.nb), what:`one way from ${o.label}, ray ${a.k}`})));
+  if (D.direct) D.direct.arrivals.forEach(a=>rows.push({t:a.ch[c], db:null, c:cls(a.ns,a.nb), what:`direct sound, ray ${a.k}`}));
+  rows.sort((a,b)=>a.t-b.t);
+  $('pick').innerHTML = `<button id="pclose" style="float:right">close</button><h2>hydrophone ${c}</h2><div class="m">at ${H[c].map(v=>fx(v,3)).join(', ')} m (row ${rowOf[c]+1} of ${rowsZ.length}). Arrivals of the ${D.pairs.length} strongest of ${D.n_pairs} two-way pairs at this hydrophone, as the synthesis places them (time after transmit); click a row to show its rays.</div>`
+    + `<table><tr><th>time (s)</th><th>level</th><th>class</th><th>what</th></tr>${rows.map((r,i)=>`<tr class="row" data-i="${i}"><td>${fx(r.t,6)}</td><td>${r.db==null?'–':fx(r.db,1)+' dB'}</td><td><span class="dot" style="background:${CLS[r.c][0]}"></span></td><td>${esc(r.what)}</td></tr>`).join('')}</table>`;
+  $('pick').hidden=false; $('pclose').onclick=()=>selectHyd(-1);
+  $('pick').querySelectorAll('tr.row').forEach(el=>el.addEventListener('click',()=>{ const p=rows[+el.dataset.i].pair; if (!p) return;
+    emphasise(new Set(RAYS.filter(x=>x.kind==='leg' && x.ti===p.target && ((x.which==='out'&&x.r.k===p.out)||(x.which==='back'&&x.r.k===p.back))))); }));
+  draw(); }
+H.forEach((p,i)=>{ const o=document.createElement('option'); o.value=String(i); o.textContent=`${i}${rowsZ.length>1?' (row '+(rowOf[i]+1)+')':''}`; $('hsel').appendChild(o); });
+$('hsel').addEventListener('change', e=>selectHyd(+e.target.value));
+
+// ---------- time: a dot along each ray, hydrophones light as pairs arrive ----------
+const A = window.__AUDIO || null, AD = () => (window.__AUDIO_DATA || {});
+const allT = [...D.pairs.map(p=>p.t), ...(D.oneway||[]).flatMap(o=>o.arrivals.map(a=>a.t)), ...(D.direct?D.direct.arrivals.map(a=>a.t):[])];
+const recEnd = A ? A.record_start_s + A.record_duration_s : 0;
+const tMax = Math.max(...allT, ...RAYS.map(x=>x.r.delay), recEnd, 1e-3)*1.02;
+const tOut = Math.min(...D.legs.flatMap(l=>l.out.map(r=>r.delay)), Infinity);
+const slider=$('time'), tval=$('tval');
+const baseCol = hydPts.geometry.getAttribute('color').array.slice();
+const WIN = 0.004*tMax;                 // a hydrophone lights while an arrival is within this of its delay there
+let tNow = tMax*0.999, litNow = [];
+function at(x, f){ const s=f*x.Lc[x.Lc.length-1]; let i=1; while(i<x.Lc.length-1 && x.Lc[i]<s) i++; const a=x.r.line[i-1], b=x.r.line[i], u=(s-x.Lc[i-1])/Math.max(x.Lc[i]-x.Lc[i-1],1e-12); return [a[0]+u*(b[0]-a[0]), a[1]+u*(b[1]-a[1]), a[2]+u*(b[2]-a[2])]; }
+function litAt(t){ const out=[]; H.forEach((p,c)=>{ if (D.pairs.some(q=>Math.abs(q.ch[c]-t)<WIN) || (D.oneway||[]).some(o=>o.arrivals.some(a=>Math.abs(a.ch[c]-t)<WIN))) out.push(c); }); return out; }
+function setTime(t){ tNow=t; const pingOk = !M || M.times.length<2 || pingIdx===tracedIdx;
+  for (const x of RAYS){ if (!x.line.visible){ x.dot.visible=false; continue; }
+    // out legs from 0; back legs (stored array to target) run backwards from the earliest arrival at the target; one-way rays (stored array to source) backwards from 0
+    let f; if (x.which==='out'||x.kind==='direct') f=t/x.r.delay; else if (x.kind==='leg') f=1-(t-tOut)/x.r.delay; else f=1-t/x.r.delay;
+    const ok = x.which==='out'||x.kind==='direct' ? (f>0&&f<1) : (x.kind==='leg' ? (t>tOut && f>0 && f<1) : (f>0&&f<1));
+    if (!ok){ x.dot.visible=false; continue; } x.dot.geometry.setFromPoints([L(at(x, x.kind==='direct'? 1-f : f))]); x.dot.visible=true; }
+  const col=hydPts.geometry.getAttribute('color'), lit=new THREE.Color(0xffc000);
+  litNow = pingOk ? litAt(t) : []; const on=new Set(litNow);
+  H.forEach((p,c)=>{ if (on.has(c)) col.setXYZ(c, lit.r, lit.g, lit.b); else col.setXYZ(c, baseCol[3*c], baseCol[3*c+1], baseCol[3*c+2]); });
+  col.needsUpdate=true; tval.textContent=t.toFixed(5)+' s'; slider.value=Math.round(Math.max(0,Math.min(1,t/tMax))*1000); drawPlayhead(); }
+
+// ---------- sound: the selected hydrophone's audio is the page's clock ----------
+// scene time (s after transmit) <-> audio time: audio_s = (scene_s - record_start_s) * time_scale (manifest.time).
+const t2a = t => A ? (t - A.time.record_start_s) * A.time.time_scale : 0, a2t = a => A ? A.time.record_start_s + a / A.time.time_scale : 0;
+const audioEl = new Audio(); audioEl.preload='auto'; try { audioEl.preservesPitch=false; audioEl.mozPreservesPitch=false; audioEl.webkitPreservesPitch=false; } catch(e) {}
+let sndHyd = 0, sndKind = 'whole', clockMode = 'skip', rate = 1, playing=null, wall=null;
+const fileOf = (c,k) => A && A.files.find(f=>f.channel===c && f.kind===k);
+const kindsOf = c => A ? [...new Set(A.files.filter(f=>f.channel===c).map(f=>f.kind))] : [];
+const kindName = k => k==='whole' ? 'whole record' : k.startsWith('arrival_') ? (()=>{ const a=A.arrivals.find(x=>x.kind===k); return a?`one arrival: out ${a.out}, back ${a.back} (${fx(a.level_db,1)} dB, ${fx(a.delay_s,4)} s)`:k; })() : k.replace(/_/g,' ');
+function loadData(c, then){ if (AD()[c] || !A || A.embedded) { then(); return; }
+  const sc=document.createElement('script'); sc.src=`${A.dir}/h${String(c).padStart(3,'0')}.js`; sc.onload=then; sc.onerror=then; document.head.appendChild(sc); }
+function setSound(c, k){ if (!A) return; if (!kindsOf(c).length) c = A.parts_channels[0] ?? 0; if (!fileOf(c,k)) k='whole';
+  sndHyd=c; sndKind=k; const f=fileOf(c,k); const src = f.src || `${A.dir}/${f.file}`;
+  if (audioEl.getAttribute('src')!==src){ audioEl.src=src; }
+  $('skind').innerHTML = kindsOf(c).map(x=>`<option value="${x}"${x===k?' selected':''}>${esc(kindName(x))}</option>`).join('');
+  $('sinfo').textContent = `hydrophone ${c} · ${kindName(k)} · ${A.kinds[k]||''} · gain ${fx(A.gains_db[k],1)} dB · peak ${fx(f.peak_dbfs,1)} dBFS`;
+  loadData(c, drawPlayhead); }
+let specImg=null, specKey='';
+function drawPlayhead(){ const cv=$('scv'); if (!cv || !A) return; const W=cv.width=cv.clientWidth*(window.devicePixelRatio||1), Hh=cv.height=150*(window.devicePixelRatio||1);
+  const g=cv.getContext('2d'); const d=AD()[sndHyd]; const T=A.plan.audio_duration_s, X=a=>a/T*W;
+  g.fillStyle='#000'; g.fillRect(0,0,W,Hh);
+  const sp=d&&d.spec[sndKind];
+  if (sp){ const key=sndHyd+'/'+sndKind; if (key!==specKey){ const raw=atob(sp.u8), im=g.createImageData(sp.cols, sp.rows);
+      for (let r=0;r<sp.rows;r++) for (let q=0;q<sp.cols;q++){ const v=raw.charCodeAt(r*sp.cols+q), o=4*((sp.rows-1-r)*sp.cols+q); im.data[o]=v; im.data[o+1]=Math.min(255,v*0.8); im.data[o+2]=Math.min(255,v*0.35+40*(v>0)); im.data[o+3]=255; }
+      const c2=document.createElement('canvas'); c2.width=sp.cols; c2.height=sp.rows; c2.getContext('2d').putImageData(im,0,0); specImg={c:c2, sp}; specKey=key; }
+    g.imageSmoothingEnabled=false; const x0=X(sp.t0-sp.dt/2), x1=X(sp.t0+sp.dt*(sp.cols-0.5)); g.drawImage(specImg.c, x0, 0, x1-x0, Hh*0.62); }
+  const ev=d&&d.env[sndKind];
+  if (ev){ const raw=atob(ev.u8); g.strokeStyle='#7fd3ff'; g.lineWidth=1; g.beginPath();
+    for (let i=0;i<raw.length;i++){ const a=t2a(ev.t0+i*ev.dt), y=Hh-2-(raw.charCodeAt(i)/255)*(Hh*0.36-4); if (i) g.lineTo(X(a),y); else g.moveTo(X(a),y); } g.stroke(); }
+  // arrivals at this hydrophone (the 40 strongest pairs): ticks at their audio times
+  for (const p of D.pairs){ const a=t2a(p.ch[sndHyd]); if (a<0||a>T) continue; g.strokeStyle=CLS[cls(p.ns,p.nb)][0]; g.lineWidth=1.5; g.beginPath(); g.moveTo(X(a),Hh*0.62); g.lineTo(X(a),Hh*0.66); g.stroke(); }
+  const ah=t2a(tNow); if (ah>=0 && ah<=T){ g.strokeStyle='#ffc000'; g.lineWidth=2; g.beginPath(); g.moveTo(X(ah),0); g.lineTo(X(ah),Hh); g.stroke(); }
+  g.fillStyle='#ddd'; g.font=`${10*(window.devicePixelRatio||1)}px system-ui`;
+  const fa=A.plan.kept_audio_hz, sp2=sp; if (sp2){ const fTop=sp2.df*sp2.rows; g.fillText(`${fx(fTop/1e3,1)} kHz heard (${fx(heardToTrue(fTop)/1e3,4)} kHz in the water)`, 4, 12*(window.devicePixelRatio||1)); }
+  g.fillText(`audio ${fx(T,2)} s · envelope: matched filter of this kind at this hydrophone (dB, 60 dB span)`, 4, Hh*0.66+12*(window.devicePixelRatio||1)); }
+const heardToTrue = f => A ? f * A.plan.factor + A.plan.shift_hz : f;
+function stopPlay(){ if (playing) cancelAnimationFrame(playing); playing=null; wall=null; audioEl.pause(); $('play').textContent='play'; if ($('splay')) $('splay').textContent='play'; }
+function startPlay(){ stopPlay(); let t = tNow>=tMax*0.99 ? 0 : tNow;
+  if (A && clockMode==='skip' && t < A.record_start_s) t = A.record_start_s;
+  setTime(t); $('play').textContent='pause'; if ($('splay')) $('splay').textContent='pause';
+  const useAudio = !!A;
+  const startAudio = () => { audioEl.playbackRate=rate; audioEl.currentTime=Math.max(0,t2a(tNow)); const pr=audioEl.play(); if (pr && pr.catch) pr.catch(()=>{}); };
+  if (useAudio && tNow >= A.record_start_s) startAudio();
+  const step = now => { if (useAudio && !audioEl.paused && tNow >= A.record_start_s){ setTime(a2t(audioEl.currentTime)); }
+      else { if (wall==null) wall=now; const dt=(now-wall)/1000; wall=now;
+        // without sound: the slider's 8 ms per 1/1000 of the span (V4); with sound, before the record starts: real time x rate
+        const nt = useAudio ? tNow + dt*rate : tNow + dt*tMax/8;
+        if (useAudio && tNow < A.record_start_s && nt >= A.record_start_s){ setTime(A.record_start_s); startAudio(); }
+        else setTime(Math.min(nt, tMax)); }
+      draw(); if (tNow >= tMax || (useAudio && audioEl.ended)) { stopPlay(); return; } playing=requestAnimationFrame(step); };
+  playing=requestAnimationFrame(step); }
+slider.addEventListener('input',()=>{ const t=slider.value/1000*tMax; setTime(t); if (A && !audioEl.paused) audioEl.currentTime=Math.max(0,t2a(t)); draw(); });
+$('play').addEventListener('click',()=>{ if (playing) stopPlay(); else startPlay(); });
+audioEl.addEventListener('ended', ()=>{ stopPlay(); });
+if (A){ const P=A.plan, snd=$('snd'); snd.hidden=false;
+  const mapText = P.method==='time_stretch' ? `${fx(P.factor,0)} s of sound for each second in the water` : 'one second of sound for each second in the water';
+  snd.innerHTML = `<b>sound</b> <span class="m">(${esc(P.method.replace('_',' '))}${P.method==='heterodyne'?`, −${fx(P.shift_hz/1e3,4)} kHz`:P.method==='time_stretch'?`, ×${fx(P.factor,0)} slower`:''})</span>
+   <div class="row"><label>hear <select id="skind"></select></label>
+   <label>clock <select id="sclock"><option value="skip">skip the silence (start at the record)</option><option value="real">real time from the transmit</option></select></label>
+   <label>rate <select id="srate">${[0.25,0.5,1,2].map(r=>`<option value="${r}"${r===1?' selected':''}>${r}×</option>`).join('')}</select></label>
+   <button id="splay">play</button>${A.stereo?` <a href="${esc(A.stereo.src||A.dir+'/'+A.stereo.file)}" download>stereo pair h${A.stereo.channels.join(' + h')}</a>`:''}</div>
+   ${A.front_end && A.front_end.mismatch ? `<div class="warn" id="sfront"><b>parts ≠ record:</b> ${esc(A.front_end.statement)}</div>` : ''}${A.warning_words ? `<div class="warn">${esc(A.warning_words)}</div>` : ''}
+   <canvas id="scv"></canvas><div class="m" id="sinfo"></div>
+   <details><summary>how this sound was made</summary><div class="m">${esc(A.method_words)}. ${esc(A.levels)}. Time: ${esc(A.time.scene_to_audio)} (record start ${fx(A.record_start_s,4)} s after the transmit; ${mapText}). The page's clock is the audio's: the slider, the dots on the rays and the lit hydrophones follow it. "skip the silence" starts at the record (nothing is recorded before its window opens); "real time" runs from the transmit at the chosen rate and starts the sound when the window opens. The rate changes pitch with speed (no pitch correction). Parts (echoes, each reverberation item, noise, the direct sound) and single arrivals exist for hydrophone${A.parts_channels.length>1?'s':''} ${A.parts_channels.join(', ')}; the whole record for every hydrophone. ${esc(A.front_end ? A.front_end.statement : "Parts are the simulator's taps before the ADC.")} ${(A.notes||[]).map(esc).join(' ')}</div></details>`;
+  $('skind').addEventListener('change', e=>{ setSound(sndHyd, e.target.value); });
+  $('sclock').addEventListener('change', e=>{ clockMode=e.target.value; });
+  $('srate').addEventListener('change', e=>{ rate=+e.target.value; audioEl.playbackRate=rate; });
+  $('splay').addEventListener('click', ()=>{ if (playing) stopPlay(); else startPlay(); });
+  $('hsel').addEventListener('change', e=>{ const c=+e.target.value; if (c>=0) setSound(c, sndKind); });
+  setSound(A.parts_channels[0] ?? 0, 'whole'); }
+
+// ---------- ping slider ----------
+if ($('ping')){ const pin=$('ping'), pval=$('pval');
+  const upd=()=>{ pingIdx=+pin.value; const t=M.times[pingIdx];
+    pval.textContent=`${M.ping_index[pingIdx]} (t = ${fx(t,2)} s)` + (pingIdx===tracedIdx?' · rays traced at this ping':' · rays are traced at ping '+M.ping+' only');
+    if (pingMarks) pingMarks.geometry.setFromPoints(D.targets.map((tg,i)=>L((M.targets[i]||[tg.position])[pingIdx]||tg.position)));
+    if (pingPlat) pingPlat.geometry.setFromPoints([L(M.track[pingIdx])]);
+    if (M.track && M.track[pingIdx] && M.track[tracedIdx]){ const dd=[0,1,2].map(i=>M.track[pingIdx][i]-M.track[tracedIdx][i]); const v=LD(dd);
+      for (const k of ['array','beams','beam3d','projpat']) G[k].position.copy(v); }      // the platform moves: array, beams and projector with it
+    vis(); setTime(tNow); };
+  pin.addEventListener('input', upd); upd();
+  const pb=document.createElement('button'); pb.textContent='step pings'; pb.title='step through the pings, the platform moving'; $('pingbox').appendChild(pb);
+  let stepper=null; pb.addEventListener('click',()=>{ if (stepper){ clearInterval(stepper); stepper=null; pb.textContent='step pings'; return; }
+    pb.textContent='stop'; stepper=setInterval(()=>{ pin.value=String((+pin.value+1)%M.times.length); upd(); draw(); }, 400); }); }
+
+// ---------- the live chain (V6, viz/chain.py): what it reported on each ping, and its opt-in taps ----------
+const C = D.chain;
+let chainK = 0, chainState = null;
+const SNRC = v => { const t=Math.max(0, Math.min(1, (v-10)/25)); return new THREE.Color().setHSL(0.66-0.66*t, 0.85, 0.45); };
+const KINDC = {mover:'#eb6834', static:'#2a78d6', line:'#1baf7a', multipath:'#eda100', uncertain:'#9a9a9a'};
+const chainOn = {map:true, det:true, trk:true, truth:true, cov:true, gates:true};
+function ellipse(c, nn, ne, ee, k, z){ const a=(nn+ee)/2, b=Math.sqrt(Math.max(((nn-ee)/2)**2+ne*ne,0)), l1=a+b, l2=Math.max(a-b,0), th=0.5*Math.atan2(2*ne, nn-ee), out=[];
+  for (let i=0;i<=40;i++){ const f=2*Math.PI*i/40, u=k*Math.sqrt(l1)*Math.cos(f), v=k*Math.sqrt(l2)*Math.sin(f);
+    out.push([c[0]+u*Math.cos(th)-v*Math.sin(th), c[1]+u*Math.sin(th)+v*Math.cos(th), z]); } return out; }
+function chainClear(){ for (const o of [...G.chain.children]){ G.chain.remove(o); o.traverse?.(x=>{ x.geometry?.dispose?.(); if (x.material){ x.material.map?.dispose?.(); x.material.dispose?.(); } }); }
+  for (const l of LABELS.filter(l=>l.layer==='chain')){ l.el.remove(); } for (let i=LABELS.length-1;i>=0;i--) if (LABELS[i].layer==='chain') LABELS.splice(i,1); }
+function chainDraw(k){ if (!C) return; chainClear(); const P=C.pings[k], g=P.geometry, o=P.ownship, z=o[2];
+  const dir=b=>{ const r=b*Math.PI/180; return [Math.sin(r)*g.axis[0]+Math.cos(r)*g.broadside[0], Math.sin(r)*g.axis[1]+Math.cos(r)*g.broadside[1]]; };
+  const at=(r,b)=>{ const d=dir(b); return [o[0]+r*d[0], o[1]+r*d[1], z]; };
+  const st={det:0, trk:0, truth:0, ell:0, gates:0, map:false};
+  if (P.map && chainOn.map){ const m=P.map, cv=document.createElement('canvas'); cv.width=m.cols; cv.height=m.rows; const cx=cv.getContext('2d'), im=cx.createImageData(m.cols, m.rows);
+    const u=Uint8Array.from(atob(m.u8), ch=>ch.charCodeAt(0));
+    for (let i=0;i<u.length;i++){ const v=u[i], a=Math.min(185, v*1.6); im.data[4*i]=Math.round(255-0.35*v); im.data[4*i+1]=Math.round(240-0.75*v); im.data[4*i+2]=Math.round(200-0.75*v); im.data[4*i+3]=Math.min(255, 70+a); }
+    cx.putImageData(im,0,0); const tex=new THREE.CanvasTexture(cv); tex.flipY=false; tex.magFilter=THREE.NearestFilter;
+    const nr=Math.min(m.cols, 120), pos=[], uv=[], idx=[];
+    for (let i=0;i<=m.rows;i++) for (let j=0;j<=nr;j++){ const p=at(m.r0+m.dr*m.cols*j/nr, m.b0+m.db*i); pos.push(...L(p).toArray()); uv.push(j/nr, i/m.rows); }
+    for (let i=0;i<m.rows;i++) for (let j=0;j<nr;j++){ const a=i*(nr+1)+j; idx.push(a,a+1,a+nr+1, a+1,a+nr+2,a+nr+1); }
+    const geo=new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2)); geo.setIndex(idx);
+    const mesh=new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:tex, transparent:true, side:THREE.DoubleSide, depthWrite:false})); mesh.renderOrder=2; G.chain.add(mesh); st.map=true; }
+  if (chainOn.det && P.detections.length){ const pts=P.detections.map(d=>at(d.range_m, d.bearing_deg));
+    G.chain.add(points(pts, 0xffffff, 9, {colors:P.detections.map(d=>d.doppler_path==='tone'?'#1baf7a':d.doppler_path==='both'?'#8e5cc4':'#'+SNRC(d.snr_db).getHexString()), depthTest:false})); st.det=P.detections.length; }
+  const ev={}; (P.evidence||[]).forEach(e=>ev[e.id]=e); const asc={}; (P.association||[]).forEach(a=>asc[a.id]=a);
+  if (chainOn.trk){ const Tarrow=3*((C.times_s&&C.times_s.length>1)?(C.times_s[C.times_s.length-1]-C.times_s[0])/(C.times_s.length-1):1);
+    for (const t of P.tracks){ const hist=[]; for (let q=0;q<=k;q++){ const u=C.pings[q].tracks.find(x=>x.id===t.id); if (u) hist.push([u.x,u.y,z]); }
+      const col=KINDC[t.kind]||'#555'; if (hist.length>1) G.chain.add(line(hist, col, {opacity:0.95}));
+      G.chain.add(points([[t.x,t.y,z]], col, 11, {depthTest:false}));
+      const sp=Math.hypot(t.vx,t.vy); if (sp>1e-6){ const len=Math.max(sp*Tarrow, span*0.004); G.chain.add(new THREE.ArrowHelper(LD([t.vx/sp,t.vy/sp,0]), L([t.x,t.y,z]), len, new THREE.Color(col).getHex(), len*0.25, len*0.12)); }
+      const e=ev[t.id], a=asc[t.id];
+      label(`${t.id} ${t.kind}`, [t.x,t.y,z], 'tgt', 'chain'); st.trk++; } }
+  if (chainOn.truth && C.truth.length){ const tp=C.truth.map(x=>x.positions[Math.min(k, x.positions.length-1)]);
+    G.chain.add(points(tp.map(p=>[p[0],p[1],z]), 0x1baf7a, 13, {depthTest:false})); C.truth.forEach((x,i)=>label(`truth: ${x.label}`, [tp[i][0],tp[i][1],z], 'surf', 'chain')); st.truth=tp.length;
+    for (const t of P.tracks){ const a=asc[t.id]; if (!a||a.truth==null) continue; const x=C.truth.find(y=>y.label===a.truth); if (!x) continue; const p=x.positions[Math.min(k,x.positions.length-1)];
+      G.chain.add(line([[t.x,t.y,z],[p[0],p[1],z]], 0x666666, {dashed:true, dash:span/150, opacity:0.7})); } }
+  const T=P.tracker;
+  if (T && chainOn.cov) for (const t of T.after){ const [nn,ne,ee]=t.cov; G.chain.add(line(ellipse(t.pos, nn, ne, ee, 2, z), t.confirmed?0x8e5cc4:0xaaaaaa, {opacity:0.9})); st.ell++; }
+  if (T && chainOn.gates){ for (const q of T.pairs.filter(q=>q.nearest)){ const [nn,ne,ee]=q.s; G.chain.add(line(ellipse(q.pos, nn, ne, ee, T.gate, z), q.gated?0x2a78d6:0xbbbbbb, {dashed:true, dash:span/200, opacity:q.gated?0.8:0.4})); st.gates++; }
+    for (const tk of T.took){ const q=T.pairs.find(p=>p.track===tk.track && p.detection===tk.detection); const d=P.detections[tk.detection]; if (!q||!d) continue;
+      G.chain.add(line([[q.pos[0],q.pos[1],z], at(d.range_m,d.bearing_deg)], 0x2a78d6, {opacity:0.9})); } }
+  chainState=st; return st; }
+function chainProfile(k){ const cv=$('chcv'); if (!cv) return; const P=C.pings[k], m=P.map; const W=cv.width=cv.clientWidth*devicePixelRatio, Hh=cv.height=cv.clientHeight*devicePixelRatio; const g=cv.getContext('2d'); g.clearRect(0,0,W,Hh);
+  if (!m){ g.fillText('no map on this ping', 10, 20); return; }
+  const sel=$('chbeam'); let row = sel && sel.value!=='' ? +sel.value : -1;
+  if (row<0){ const d=[...P.detections].sort((a,b)=>b.snr_db-a.snr_db)[0]; row = d ? Math.max(0, Math.min(m.rows-1, Math.floor((d.bearing_deg-m.b0)/m.db))) : Math.floor(m.rows/2); }
+  const u=Uint8Array.from(atob(m.u8), ch=>ch.charCodeAt(0)), bg=m.background_u8 ? Uint8Array.from(atob(m.background_u8), ch=>ch.charCodeAt(0)) : null;
+  const sc=v=>m.lo_db+v/255*(m.hi_db-m.lo_db), X=j=>36+j/(m.cols-1)*(W-44), Y=db=>Hh-16-(db-m.lo_db)/(m.hi_db+12-m.lo_db)*(Hh-24);
+  const plot=(f,color,dash)=>{ g.beginPath(); g.setLineDash(dash||[]); g.strokeStyle=color; g.lineWidth=devicePixelRatio; for (let j=0;j<m.cols;j++){ const y=Y(f(j)); j?g.lineTo(X(j),y):g.moveTo(X(j),y); } g.stroke(); g.setLineDash([]); };
+  plot(j=>sc(u[row*m.cols+j]), '#555');
+  if (bg){ plot(j=>sc(bg[row*m.cols+j]), '#2a78d6'); (m.thresholds||[]).forEach((th,i)=>plot(j=>sc(bg[row*m.cols+j])+th.factor_db, ['#eb6834','#8e5cc4','#1baf7a','#eda100'][i%4], [4,3])); }
+  g.fillStyle='#333'; g.font=`${10*devicePixelRatio}px system-ui`; g.fillText(`bearing ${fx(m.b0+(row+0.5)*m.db,1)}°: map (grey, block max), detector background (blue), background × each statistic's factor (dashed${(m.thresholds||[]).length?': '+m.thresholds.map(t=>t.cells?t.cells+' cells':'one sample').join(', '):''})`, 38, 12*devicePixelRatio);
+  g.fillText(`${fx(m.r0,0)} m`, 36, Hh-3); g.fillText(`${fx(m.r0+m.dr*m.cols,0)} m`, W-60*devicePixelRatio, Hh-3);
+  for (const d of P.detections) if (Math.abs(d.bearing_deg-(m.b0+(row+0.5)*m.db))<=Math.abs(m.db)){ const j=(d.range_m-m.r0)/m.dr; g.fillStyle='#eb6834'; g.fillRect(X(j)-2, 14, 4, Hh-30); } }
+let chainAudio=null, chainSound=false, chainStepper=null;
+function chainHtml(k){ const P=C.pings[k], T=P.tracker, ev={}, asc={}; (P.evidence||[]).forEach(e=>ev[e.id]=e); (P.association||[]).forEach(a=>asc[a.id]=a);
+  const born=T?T.born.map(b=>b.track):[], drop=T?T.dropped:[], now=T?T.confirmed_now:[];
+  const oth=C.other_engine;
+  return `<div class="m">ping ${k} of ${C.n_pings} (report ping ${P.ping}) · ${P.detections.length} detections, ${P.tracks.length} tracks${P.pings_without_nav?` · ${P.pings_without_nav} pings without navigation`:''} · chain ${fx(P.seconds*1e3,0)} ms on this CPU${T?` · tracker: ${T.association}, gate ${T.gate}σ: ${T.took.length} taken, ${born.length} born${born.length?' ('+born.join(', ')+')':''}, ${now.length} confirmed now${now.length?' ('+now.join(', ')+')':''}, ${drop.length} dropped${drop.length?' ('+drop.map(d=>d.id+': '+d.reason).join('; ')+')':''}`:''}</div>`
+   + `<table><tr><th>id</th><th>kind</th><th>why (classifier evidence)</th><th>speed</th><th>seen</th><th>snr</th><th>truth, error</th></tr>`
+   + P.tracks.map(t=>{ const e=ev[t.id], a=asc[t.id]; return `<tr><td>${t.id}</td><td><span class="dot" style="background:${KINDC[t.kind]||'#555'}"></span>${esc(t.kind)}${t.parent!=null?' of '+t.parent:''}</td><td class="m">${e?esc(e.rule.replace(/_/g,' '))+`: ${fx(e.speed,2)} m/s vs ${fx(e.need*e.speed_sigma,2)} (need ${fx(e.need,1)}σ), fit ${fx(e.fit_rms,1)}${e.limit!=null?'/'+fx(e.limit,1):''} m, ${e.fitted}/${e.rows} pts`+(e.later.length?'; then '+esc(e.later.join(', ')):''):'–'}</td><td>${fx(t.speed_m_s,2)}</td><td>${fx(t.seen,2)}</td><td>${fx(t.mean_snr_db,1)}</td><td>${a&&a.truth!=null?esc(a.truth)+', '+fx(a.error_m,1)+' m':'–'}</td></tr>`; }).join('') + `</table>`
+   + (oth?`<div class="${oth.differences.length?'warn':'m'}">engine ${esc(oth.engine)} against ${esc(C.engine)}: ${oth.differences.length? oth.differences.length+' differences beyond the tolerances of tests/python/test_live_cpp.py: '+oth.differences.slice(0,6).map(esc).join('; ') : 'no difference beyond the tolerances of tests/python/test_live_cpp.py (counts, ids, kinds exact; ranges, bearings, positions and velocities 0.05)'}</div>`:''); }
+function chainSet(k, play){ chainK=Math.max(0, Math.min(C.n_pings-1, k)); const st=chainDraw(chainK); $('chping').value=chainK; $('chval').textContent=`${chainK}`;
+  $('chbody').innerHTML=chainHtml(chainK); chainProfile(chainK); draw();
+  if (play && chainSound && C.audio){ const c=+($('hsel').value)>=0? +($('hsel').value) : C.audio.files[0].channel; const f=C.audio.files.find(x=>x.ping===chainK && x.channel===c) || C.audio.files.find(x=>x.ping===chainK);
+    if (f){ if (!chainAudio) chainAudio=new Audio(); chainAudio.src=C.audio.dir+'/'+f.file; chainAudio.play().catch(()=>{}); $('chsnd').textContent=`h${f.channel}, ping ${chainK}`; } }
+  return st; }
+function chainZoom(){ if (!C) return; const P=C.pings[chainK], g=P.geometry, o=P.ownship, z=o[2];
+  const dir=b=>{ const r=b*Math.PI/180; return [Math.sin(r)*g.axis[0]+Math.cos(r)*g.broadside[0], Math.sin(r)*g.axis[1]+Math.cos(r)*g.broadside[1]]; };
+  const pts0=[...P.detections.map(d=>{ const u=dir(d.bearing_deg); return [o[0]+d.range_m*u[0], o[1]+d.range_m*u[1], z]; }), ...P.tracks.map(t=>[t.x,t.y,z]),
+             ...C.truth.map(x=>x.positions[Math.min(chainK, x.positions.length-1)])];
+  const pts = pts0.length ? pts0 : [o];       // what the chain found and the truth; the array alone when there is none
+  const xs=pts.map(p=>p[0]), ys=pts.map(p=>p[1]); const cx=(Math.min(...xs)+Math.max(...xs))/2, cy=(Math.min(...ys)+Math.max(...ys))/2;
+  const size=Math.max(Math.max(...xs)-Math.min(...xs), Math.max(...ys)-Math.min(...ys), span*0.03);
+  // The chain's own view: from above, the rays, beams, surface and bed hidden (their boxes unticked; tick to bring back).
+  for (const k of ['rays','beams','beam3d','surface','bed','projpat','oneway','direct']){ G[k].visible=false; const el=document.querySelector(`[data-layer="${k}"]`); if (el) el.checked=false; }
+  const c=L([cx,cy,z]); c.y*=vex; ctl.target.copy(c); ctl.dist=2.0*size; ctl.az=0; ctl.el=1.5; place(); draw(); }
+window.__chainZoom = chainZoom;
+if (C){ document.body.classList.add('haschain'); const pn=$('chn'); pn.hidden=false;
+  const P0=C.pings[0]||{};
+  pn.innerHTML = `<b>live chain</b> <span class="m">(${esc(C.engine)} engine · ${esc(C.config_source)}${C.quick?' · '+esc(C.quick):''} · taps: ${C.taps.length?esc(C.taps.join(', ')):'none'})</span>`
+   + `<div><label>ping <input id="chping" type="range" min="0" max="${Math.max(C.n_pings-1,0)}" value="0" style="width:min(220px,40vw)"> <span id="chval"></span></label> <button id="chstep">step pings</button> <button id="chzoom">zoom to the chain</button>`
+   + (C.audio?` <label class="t"><input type="checkbox" id="chsndon">sound per ping</label> <span class="m" id="chsnd"></span>`:` <span class="m">no sound per ping on this page</span>`) + `</div>`
+   + `<div>${[['map','power map (fan)'],['det','detections'],['trk','tracks'],['truth','truth'],['cov','covariance (2σ)'],['gates','gates']].map(([k2,t])=>`<label class="t"><input type="checkbox" data-ch="${k2}" checked>${t}</label>`).join('')}</div>`
+   + `<div class="m">detections coloured by snr (blue 10 dB to red 35 dB; green: the tone path, purple: both); tracks by kind (${Object.entries(KINDC).map(([k2,c])=>`<span style="color:${c}">■</span> ${k2}`).join(' ')}) with their history and velocity (3 ping intervals); green dots: the truth (${esc(C.truth_rule||'none')}), dashed: each track to its nearest object (the association error); purple ellipses: each track's 2σ covariance (grey: tentative); dashed: each track's gate (${P0.tracker?P0.tracker.gate:4}σ of the innovation) about the track predicted to its nearest detection (blue: that detection is inside it, grey: outside), solid blue: the detection it took. Labels: id and kind; the table below says why and how far from the truth. In the array's horizontal plane at each ping.</div>`
+   + `<div id="chbody"></div><label class="m">detector along <select id="chbeam"><option value="">the strongest detection's bearing</option></select></label><canvas id="chcv"></canvas>`
+   + (C.audio?`<div class="m">sound per ping: ${esc(C.audio.method_words)}</div>`:'')
+   + `<div class="m">${esc(C.note||'')} <a href="${esc(D.links?.chain_png||'')}">2-D chain page</a></div>`;
+  const m0=(C.pings.find(p=>p.map)||{}).map; if (m0) for (let i=0;i<m0.rows;i++){ const o=document.createElement('option'); o.value=String(i); o.textContent=`${fx(m0.b0+(i+0.5)*m0.db,1)}°`; $('chbeam').appendChild(o); }
+  $('chbeam').addEventListener('change', ()=>chainProfile(chainK));
+  $('chzoom').addEventListener('click', chainZoom);
+  pn.querySelectorAll('[data-ch]').forEach(el=>el.addEventListener('change',()=>{ chainOn[el.dataset.ch]=el.checked; chainSet(chainK, false); }));
+  $('chping').addEventListener('input', e=>chainSet(+e.target.value, true));
+  if (C.audio) $('chsndon').addEventListener('change', e=>{ chainSound=e.target.checked; if (!chainSound && chainAudio) chainAudio.pause(); });
+  // Stepping: one clock with the sound. With sound on, the next ping comes when this ping's sound ends (at least 0.4 s).
+  const stepNext=()=>{ if (!chainStepper) return; const n=(chainK+1)%C.n_pings; chainSet(n, true);
+    const wait = chainSound && chainAudio && !chainAudio.paused ? null : 700; if (wait) chainStepper=setTimeout(stepNext, wait); };
+  $('chstep').addEventListener('click',()=>{ if (chainStepper){ clearTimeout(chainStepper); chainStepper=null; $('chstep').textContent='step pings'; if (chainAudio) chainAudio.pause(); return; }
+    $('chstep').textContent='stop'; chainStepper=1; stepNext(); });
+  if (C.audio){ chainAudio=new Audio(); chainAudio.addEventListener('ended', ()=>{ if (chainStepper) chainStepper=setTimeout(stepNext, 400); }); }
+  chainSet(Math.max(C.n_pings-1,0), false); }
+
+// ---------- vertical exaggeration, views ----------
+const vin=$('vex'), vval=$('vval');
+function setVex(v){ const old=vex; vex=Math.max(1, Math.min(60, Math.round(v))); world.scale.set(1, vex, 1); ctl.target.y*=vex/old; vin.value=vex; vval.textContent=vex+'x'+(vex===1?' (true scale)':''); place(); draw(); }
+vin.addEventListener('input',()=>setVex(+vin.value));
+$('truescale').addEventListener('click',()=>setVex(1));
+function zoomAll(){ ctl.target.set(0, -(zTop+zBot)/2*vex, 0); ctl.dist=1.7*Math.max(span, zSpan*vex); ctl.az=0.85; ctl.el=0.45; place(); draw(); }
+$('zall').addEventListener('click', zoomAll);
+$('zarr').addEventListener('click',()=>{ const c=L(ref); c.y*=vex; ctl.target.copy(c);
+  if (B) { ctl.az=Math.atan2(-B.broadside[1], B.broadside[0])+0.55; ctl.el=0.35; }   /* from behind the array, looking along its look */ ctl.dist=Math.max(aperture*2.2, 0.5, Math.hypot(PJ[0]-ref[0],PJ[1]-ref[1],(PJ[2]-ref[2])*vex)*3); place(); draw(); });
+
+function draw(){ renderer.render(scene, camera); placeLabels(); }
+window.addEventListener('resize',()=>{ resize(); draw(); });
+setVex(Math.max(1, Math.min(60, Math.round(0.3*span/zSpan))));
+resize(); zoomAll(); vis(); setTime(tMax*0.999); draw();
+window.__page = {rays: RAYS.length, legRays: nDrawn, threeD: three_d.length, hydrophones: H.length, labels: LABELS.length, vex, audio: !!A, audioFiles: A ? A.files.length : 0,
+  chain: C ? C.n_pings : 0, beam3d: G.beam3d.children.length > 0, proj3d: G.projpat.children.length > 0};
+window.__setBeamSteer = s => { buildBeam3D(+s); draw(); return beamSteer; };
+// For a browser check (tools/page3d_check.js): the chain layer's drawn counts at a ping against the report lines'.
+window.__chain = C ? {pings: C.n_pings, set: k => { const st=chainSet(k, false); return {k: chainK, drawn_detections: st.det, drawn_tracks: st.trk, truth: st.truth, ellipses: st.ell,
+  gates: st.gates, map: st.map, report_detections: C.pings[chainK].report_counts?.detections, report_tracks: C.pings[chainK].report_counts?.tracks}; }} : null;
+// For a browser check (tests/python/test_scene_audio.py): the clock and the lit hydrophones.
+window.__viz = {setTime: t => { setTime(t); draw(); return litNow.slice(); }, lit: () => litNow.slice(), win: WIN, tMax, t2a, a2t,
+  sound: () => A ? {hyd: sndHyd, kind: sndKind, src: audioEl.getAttribute('src')} : null, setSound: (c,k) => { setSound(c,k); return {hyd: sndHyd, kind: sndKind}; }};
+// For a browser check (tools/page3d_check.js, tests): where on the screen a drawn ray's middle vertex is.
+window.__screenOfRay = i => { const x=RAYS[i]; if (!x) return null; world.updateMatrixWorld(); const v=L(x.r.line[Math.floor(x.r.line.length/2)]).applyMatrix4(world.matrixWorld).project(camera);
+  const r=renderer.domElement.getBoundingClientRect(); return [r.left+(v.x+1)/2*r.width, r.top+(1-v.y)/2*r.height]; };
+window.__ready = true;
+</script></body></html>

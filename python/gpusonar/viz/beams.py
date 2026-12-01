@@ -110,6 +110,8 @@ def beam_part(scenario: str, sonar, record, sound_speed: float, n_steer: int = 5
     group = list(record.metadata.channel_element) or list(range(len(pos)))
     pos = pos[group]
     bore = rot @ np.asarray(sonar.boresight, float)
+    bore_unit = bore / max(float(np.linalg.norm(bore)), 1e-12)
+    el_down = rot @ np.array([0.0, 0.0, 1.0])
     bore_h = np.array([bore[0], bore[1], 0.0])
     if np.linalg.norm(bore_h) < 1e-9:                         # looking straight down: the array axis decides
         bore_h = np.array([1.0, 0.0, 0.0])
@@ -171,6 +173,8 @@ def beam_part(scenario: str, sonar, record, sound_speed: float, n_steer: int = 5
     return {"center_frequency": fc, "wavelength": lam, "chain": chain, "angles_deg": np.round(np.degrees(th[::4]), 3).tolist(),
             "element_db": np.round(10.0 * np.log10(np.maximum(elem[::4], 1e-12)), 2).tolist(),
             "element_beamwidth_az_deg": float(np.degrees(sonar.beamwidth_az)) if np.isfinite(sonar.beamwidth_az) else None,
+            "element_beamwidth_el_deg": float(np.degrees(sonar.beamwidth_el)) if np.isfinite(sonar.beamwidth_el) else None,
+            "element_boresight": bore_unit.tolist(), "element_down": el_down.tolist(),
             "steered": steer, "projector": proj, "projector_text": proj_text, "projector_kind": kind,
             "broadside": bore_h.tolist(), "axis": axis_h.tolist(), "n_elements": int(n),
             "aperture_m": float(x.max() - x.min()) if n > 1 else 0.0}

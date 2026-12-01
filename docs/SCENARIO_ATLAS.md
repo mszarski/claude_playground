@@ -1,0 +1,1311 @@
+# Scenario Visual Atlas (All 102 Scenarios)
+
+Complete visual catalogue of all **102** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
+
+## Four visual artefacts per scenario
+
+| Artefact | Path | Generator | What it shows |
+| --- | --- | --- | --- |
+| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`102 / 102`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`). |
+| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`102 / 102`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
+| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`102 / 102`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
+| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`102 / 102`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
+
+## Families
+
+1. [Point targets (`point_targets`, 14 scenarios)](#1-point-targets)
+2. [Forward-looking sonar (`fls`, 14 scenarios)](#2-forward-looking-sonar)
+3. [Synthetic aperture sonar and buried objects (`sas`, 12 scenarios)](#3-synthetic-aperture-sonar-and-buried-objects)
+4. [Flank array, 32 hydrophones (`flank`, 19 scenarios)](#4-flank-array-32-hydrophones)
+5. [TR 0702 validation and ASIAEX (`validation`, 5 scenarios)](#5-tr-0702-validation-and-asiaex)
+6. [Popoto 27.5 kHz and the first long-range design (`popoto`, 5 scenarios)](#6-popoto-275-khz-and-the-first-long-range-design)
+7. [The 12 km design (`design_12km`, 14 scenarios)](#7-the-12-km-design)
+8. [Stacked rows (`rows`, 5 scenarios)](#8-stacked-rows)
+9. [Staged builds (`staged`, 5 scenarios)](#9-staged-builds)
+10. [Direct sound and overload (`direct`, 3 scenarios)](#10-direct-sound-and-overload)
+11. [Fjord-type water (`fjord`, 3 scenarios)](#11-fjord-type-water)
+12. [Water that changes with range (`ssp_range`, 3 scenarios)](#12-water-that-changes-with-range)
+
+## 1. Point targets
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`point_grid_l12_5d`](#point_grid_l12_5d) | `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) | `free_field` | 2 | free field, 1 scene item | [Geometry](scenarios/point_grid_l12_5d.png) · [3-D](figures/scenes/point_grid_l12_5d_3d.png) · [Page](figures/scenes/point_grid_l12_5d.png) · [WebGL](figures/scenes/point_grid_l12_5d.html) |
+| [`point_grid_p4_2v`](#point_grid_p4_2v) | `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_p4_2v.png) · [3-D](figures/scenes/point_grid_p4_2v_3d.png) · [Page](figures/scenes/point_grid_p4_2v.png) · [WebGL](figures/scenes/point_grid_p4_2v.html) |
+| [`point_grid_fls_300k`](#point_grid_fls_300k) | `fls_300k` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_fls_300k.png) · [3-D](figures/scenes/point_grid_fls_300k_3d.png) · [Page](figures/scenes/point_grid_fls_300k.png) · [WebGL](figures/scenes/point_grid_fls_300k.html) |
+| [`point_grid_fls_750k`](#point_grid_fls_750k) | `fls_750k` (fls, 64 ch, 650–850 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_fls_750k.png) · [3-D](figures/scenes/point_grid_fls_750k_3d.png) · [Page](figures/scenes/point_grid_fls_750k.png) · [WebGL](figures/scenes/point_grid_fls_750k.html) |
+| [`point_grid_sas_auv`](#point_grid_sas_auv) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_sas_auv.png) · [3-D](figures/scenes/point_grid_sas_auv_3d.png) · [Page](figures/scenes/point_grid_sas_auv.png) · [WebGL](figures/scenes/point_grid_sas_auv.html) |
+| [`point_grid_sas_rail`](#point_grid_sas_rail) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_sas_rail.png) · [3-D](figures/scenes/point_grid_sas_rail_3d.png) · [Page](figures/scenes/point_grid_sas_rail.png) · [WebGL](figures/scenes/point_grid_sas_rail.html) |
+| [`point_grid_flank_32`](#point_grid_flank_32) | `flank_32` (flank, 32 ch, 6–10 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_flank_32.png) · [3-D](figures/scenes/point_grid_flank_32_3d.png) · [Page](figures/scenes/point_grid_flank_32.png) · [WebGL](figures/scenes/point_grid_flank_32.html) |
+| [`point_grid_popoto_8`](#point_grid_popoto_8) | `popoto_8` (flank, 8 ch, 20–35 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_popoto_8.png) · [3-D](figures/scenes/point_grid_popoto_8_3d.png) · [Page](figures/scenes/point_grid_popoto_8.png) · [WebGL](figures/scenes/point_grid_popoto_8.html) |
+| [`point_grid_popoto_8_low`](#point_grid_popoto_8_low) | `popoto_8_low` (flank, 8 ch, 6–10 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_popoto_8_low.png) · [3-D](figures/scenes/point_grid_popoto_8_low_3d.png) · [Page](figures/scenes/point_grid_popoto_8_low.png) · [WebGL](figures/scenes/point_grid_popoto_8_low.html) |
+| [`point_grid_popoto_4x8`](#point_grid_popoto_4x8) | `popoto_4x8` (flank, 32 ch, 20–35 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_popoto_4x8.png) · [3-D](figures/scenes/point_grid_popoto_4x8_3d.png) · [Page](figures/scenes/point_grid_popoto_4x8.png) · [WebGL](figures/scenes/point_grid_popoto_4x8.html) |
+| [`pool_wires_l12_5d`](#pool_wires_l12_5d) | `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) | `free_field` | 2 | free field, 3 scene items | [Geometry](scenarios/pool_wires_l12_5d.png) · [3-D](figures/scenes/pool_wires_l12_5d_3d.png) · [Page](figures/scenes/pool_wires_l12_5d.png) · [WebGL](figures/scenes/pool_wires_l12_5d.html) |
+| [`stripmap_points`](#stripmap_points) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 90 | free field, 1 scene item | [Geometry](scenarios/stripmap_points.png) · [3-D](figures/scenes/stripmap_points_3d.png) · [Page](figures/scenes/stripmap_points.png) · [WebGL](figures/scenes/stripmap_points.html) |
+| [`rail_points`](#rail_points) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 151 | free field, 1 scene item | [Geometry](scenarios/rail_points.png) · [3-D](figures/scenes/rail_points_3d.png) · [Page](figures/scenes/rail_points.png) · [WebGL](figures/scenes/rail_points.html) |
+| [`rail_position_errors`](#rail_position_errors) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 151 | free field, 1 scene item | [Geometry](scenarios/rail_position_errors.png) · [3-D](figures/scenes/rail_position_errors_3d.png) · [Page](figures/scenes/rail_position_errors.png) · [WebGL](figures/scenes/rail_position_errors.html) |
+
+### `point_grid_l12_5d`
+
+Point grid for the L12-5 probe (5 MHz), pool water; two pings, one per multiplexer half.
+
+- **Sonar:** `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) · **Tier:** `free_field` · **Pings:** 2 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_l12_5d.html) · [2-D Geometry PNG](scenarios/point_grid_l12_5d.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_l12_5d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_l12_5d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_l12_5d geometry](scenarios/point_grid_l12_5d.png)](scenarios/point_grid_l12_5d.png) | [![point_grid_l12_5d 3-D scene and beam](figures/scenes/point_grid_l12_5d_3d.png)](figures/scenes/point_grid_l12_5d_3d.png) | [![point_grid_l12_5d 2-D rays and signal](figures/scenes/point_grid_l12_5d.png)](figures/scenes/point_grid_l12_5d.png) |
+
+### `point_grid_p4_2v`
+
+Point grid for the P4-2v phased array (2.7 MHz), pool water.
+
+- **Sonar:** `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_p4_2v.html) · [2-D Geometry PNG](scenarios/point_grid_p4_2v.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_p4_2v_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_p4_2v.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_p4_2v geometry](scenarios/point_grid_p4_2v.png)](scenarios/point_grid_p4_2v.png) | [![point_grid_p4_2v 3-D scene and beam](figures/scenes/point_grid_p4_2v_3d.png)](figures/scenes/point_grid_p4_2v_3d.png) | [![point_grid_p4_2v 2-D rays and signal](figures/scenes/point_grid_p4_2v.png)](figures/scenes/point_grid_p4_2v.png) |
+
+### `point_grid_fls_300k`
+
+Point grid for the 300 kHz, 128-element forward-looking sonar.
+
+- **Sonar:** `fls_300k` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_fls_300k.html) · [2-D Geometry PNG](scenarios/point_grid_fls_300k.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_fls_300k_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_fls_300k.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_fls_300k geometry](scenarios/point_grid_fls_300k.png)](scenarios/point_grid_fls_300k.png) | [![point_grid_fls_300k 3-D scene and beam](figures/scenes/point_grid_fls_300k_3d.png)](figures/scenes/point_grid_fls_300k_3d.png) | [![point_grid_fls_300k 2-D rays and signal](figures/scenes/point_grid_fls_300k.png)](figures/scenes/point_grid_fls_300k.png) |
+
+### `point_grid_fls_750k`
+
+Point grid for the 750 kHz sonar (the plan's Phase 3; every value a placeholder), 5 to 45 m.
+
+- **Sonar:** `fls_750k` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_fls_750k.html) · [2-D Geometry PNG](scenarios/point_grid_fls_750k.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_fls_750k_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_fls_750k.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_fls_750k geometry](scenarios/point_grid_fls_750k.png)](scenarios/point_grid_fls_750k.png) | [![point_grid_fls_750k 3-D scene and beam](figures/scenes/point_grid_fls_750k_3d.png)](figures/scenes/point_grid_fls_750k_3d.png) | [![point_grid_fls_750k 2-D rays and signal](figures/scenes/point_grid_fls_750k.png)](figures/scenes/point_grid_fls_750k.png) |
+
+### `point_grid_sas_auv`
+
+Point grid for the 200 kHz SAS array.
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_sas_auv.html) · [2-D Geometry PNG](scenarios/point_grid_sas_auv.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_sas_auv_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_sas_auv.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_sas_auv geometry](scenarios/point_grid_sas_auv.png)](scenarios/point_grid_sas_auv.png) | [![point_grid_sas_auv 3-D scene and beam](figures/scenes/point_grid_sas_auv_3d.png)](figures/scenes/point_grid_sas_auv_3d.png) | [![point_grid_sas_auv 2-D rays and signal](figures/scenes/point_grid_sas_auv.png)](figures/scenes/point_grid_sas_auv.png) |
+
+### `point_grid_sas_rail`
+
+Point grid for the P4-2v on the rail, pool water.
+
+- **Sonar:** `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_sas_rail.html) · [2-D Geometry PNG](scenarios/point_grid_sas_rail.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_sas_rail_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_sas_rail.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_sas_rail geometry](scenarios/point_grid_sas_rail.png)](scenarios/point_grid_sas_rail.png) | [![point_grid_sas_rail 3-D scene and beam](figures/scenes/point_grid_sas_rail_3d.png)](figures/scenes/point_grid_sas_rail_3d.png) | [![point_grid_sas_rail 2-D rays and signal](figures/scenes/point_grid_sas_rail.png)](figures/scenes/point_grid_sas_rail.png) |
+
+### `point_grid_flank_32`
+
+Point grid for the 32-hydrophone flank array.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_flank_32.html) · [2-D Geometry PNG](scenarios/point_grid_flank_32.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_flank_32_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_flank_32.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_flank_32 geometry](scenarios/point_grid_flank_32.png)](scenarios/point_grid_flank_32.png) | [![point_grid_flank_32 3-D scene and beam](figures/scenes/point_grid_flank_32_3d.png)](figures/scenes/point_grid_flank_32_3d.png) | [![point_grid_flank_32 2-D rays and signal](figures/scenes/point_grid_flank_32.png)](figures/scenes/point_grid_flank_32.png) |
+
+### `point_grid_popoto_8`
+
+Point grid for eight Popoto hydrophones at 27.5 kHz.
+
+- **Sonar:** `popoto_8` (flank, 8 ch, 20–35 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_popoto_8.html) · [2-D Geometry PNG](scenarios/point_grid_popoto_8.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_popoto_8_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_popoto_8.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_popoto_8 geometry](scenarios/point_grid_popoto_8.png)](scenarios/point_grid_popoto_8.png) | [![point_grid_popoto_8 3-D scene and beam](figures/scenes/point_grid_popoto_8_3d.png)](figures/scenes/point_grid_popoto_8_3d.png) | [![point_grid_popoto_8 2-D rays and signal](figures/scenes/point_grid_popoto_8.png)](figures/scenes/point_grid_popoto_8.png) |
+
+### `point_grid_popoto_8_low`
+
+The same in the board's low band.
+
+- **Sonar:** `popoto_8_low` (flank, 8 ch, 6–10 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_popoto_8_low.html) · [2-D Geometry PNG](scenarios/point_grid_popoto_8_low.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_popoto_8_low_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_popoto_8_low.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_popoto_8_low geometry](scenarios/point_grid_popoto_8_low.png)](scenarios/point_grid_popoto_8_low.png) | [![point_grid_popoto_8_low 3-D scene and beam](figures/scenes/point_grid_popoto_8_low_3d.png)](figures/scenes/point_grid_popoto_8_low_3d.png) | [![point_grid_popoto_8_low 2-D rays and signal](figures/scenes/point_grid_popoto_8_low.png)](figures/scenes/point_grid_popoto_8_low.png) |
+
+### `point_grid_popoto_4x8`
+
+Point grid for four Popoto boards of eight (32 hydrophones).
+
+- **Sonar:** `popoto_4x8` (flank, 32 ch, 20–35 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_popoto_4x8.html) · [2-D Geometry PNG](scenarios/point_grid_popoto_4x8.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_popoto_4x8_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_popoto_4x8.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![point_grid_popoto_4x8 geometry](scenarios/point_grid_popoto_4x8.png)](scenarios/point_grid_popoto_4x8.png) | [![point_grid_popoto_4x8 3-D scene and beam](figures/scenes/point_grid_popoto_4x8_3d.png)](figures/scenes/point_grid_popoto_4x8_3d.png) | [![point_grid_popoto_4x8 2-D rays and signal](figures/scenes/point_grid_popoto_4x8.png)](figures/scenes/point_grid_popoto_4x8.png) |
+
+### `pool_wires_l12_5d`
+
+Thin wires on a frame at 0.5, 1 and 2 m: beam width and range resolution of the L12-5 probe.
+
+- **Sonar:** `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) · **Tier:** `free_field` · **Pings:** 2 · **Scene:** free field, 3 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/pool_wires_l12_5d.html) · [2-D Geometry PNG](scenarios/pool_wires_l12_5d.png) · [3-D Scene & Beam PNG](figures/scenes/pool_wires_l12_5d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/pool_wires_l12_5d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![pool_wires_l12_5d geometry](scenarios/pool_wires_l12_5d.png)](scenarios/pool_wires_l12_5d.png) | [![pool_wires_l12_5d 3-D scene and beam](figures/scenes/pool_wires_l12_5d_3d.png)](figures/scenes/pool_wires_l12_5d_3d.png) | [![pool_wires_l12_5d 2-D rays and signal](figures/scenes/pool_wires_l12_5d.png)](figures/scenes/pool_wires_l12_5d.png) |
+
+### `stripmap_points`
+
+Stripmap SAS with known navigation past three point targets, 90 pings.
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 90 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/stripmap_points.html) · [2-D Geometry PNG](scenarios/stripmap_points.png) · [3-D Scene & Beam PNG](figures/scenes/stripmap_points_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/stripmap_points.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![stripmap_points geometry](scenarios/stripmap_points.png)](scenarios/stripmap_points.png) | [![stripmap_points 3-D scene and beam](figures/scenes/stripmap_points_3d.png)](figures/scenes/stripmap_points_3d.png) | [![stripmap_points 2-D rays and signal](figures/scenes/stripmap_points.png)](figures/scenes/stripmap_points.png) |
+
+### `rail_points`
+
+Rail SAS past point targets with the P4-2v stepped along a motorised rail.
+
+- **Sonar:** `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) · **Tier:** `free_field` · **Pings:** 151 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 4 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/rail_points.html) · [2-D Geometry PNG](scenarios/rail_points.png) · [3-D Scene & Beam PNG](figures/scenes/rail_points_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/rail_points.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![rail_points geometry](scenarios/rail_points.png)](scenarios/rail_points.png) | [![rail_points 3-D scene and beam](figures/scenes/rail_points_3d.png)](figures/scenes/rail_points_3d.png) | [![rail_points 2-D rays and signal](figures/scenes/rail_points.png)](figures/scenes/rail_points.png) |
+
+### `rail_position_errors`
+
+`rail_points` with the carriage a fraction of a millimetre off its commanded position.
+
+- **Sonar:** `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) · **Tier:** `free_field` · **Pings:** 151 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 4 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/rail_position_errors.html) · [2-D Geometry PNG](scenarios/rail_position_errors.png) · [3-D Scene & Beam PNG](figures/scenes/rail_position_errors_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/rail_position_errors.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![rail_position_errors geometry](scenarios/rail_position_errors.png)](scenarios/rail_position_errors.png) | [![rail_position_errors 3-D scene and beam](figures/scenes/rail_position_errors_3d.png)](figures/scenes/rail_position_errors_3d.png) | [![rail_position_errors 2-D rays and signal](figures/scenes/rail_position_errors.png)](figures/scenes/rail_position_errors.png) |
+
+## 2. Forward-looking sonar
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`pool_fls_l12_5d`](#pool_fls_l12_5d) | `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) | `free_field` | 2 | free field, 7 scene items | [Geometry](scenarios/pool_fls_l12_5d.png) · [3-D](figures/scenes/pool_fls_l12_5d_3d.png) · [Page](figures/scenes/pool_fls_l12_5d.png) · [WebGL](figures/scenes/pool_fls_l12_5d.html) · [Gallery](figures/pool_fls_l12_5d.png) |
+| [`pool_fls_p4_2v`](#pool_fls_p4_2v) | `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) | `free_field` | 1 | free field, 12 scene items | [Geometry](scenarios/pool_fls_p4_2v.png) · [3-D](figures/scenes/pool_fls_p4_2v_3d.png) · [Page](figures/scenes/pool_fls_p4_2v.png) · [WebGL](figures/scenes/pool_fls_p4_2v.html) · [Gallery](figures/pool_fls_p4_2v.png) |
+| [`harbour_fls_750k`](#harbour_fls_750k) | `fls_750k` (fls, 64 ch, 650–850 kHz) | `free_field` | 1 | free field, 10 scene items | [Geometry](scenarios/harbour_fls_750k.png) · [3-D](figures/scenes/harbour_fls_750k_3d.png) · [Page](figures/scenes/harbour_fls_750k.png) · [WebGL](figures/scenes/harbour_fls_750k.html) · [Gallery](figures/harbour_fls_750k.png) |
+| [`seafloor_objects_fls`](#seafloor_objects_fls) | `fls_300k` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 4 scene items | [Geometry](scenarios/seafloor_objects_fls.png) · [3-D](figures/scenes/seafloor_objects_fls_3d.png) · [Page](figures/scenes/seafloor_objects_fls.png) · [WebGL](figures/scenes/seafloor_objects_fls.html) · [Gallery](figures/seafloor_objects_fls.png) |
+| [`fls_120k_transit`](#fls_120k_transit) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_transit.png) · [3-D](figures/scenes/fls_120k_transit_3d.png) · [Page](figures/scenes/fls_120k_transit.png) · [WebGL](figures/scenes/fls_120k_transit.html) · [Gallery](figures/fls_120k_transit.png) |
+| [`fls_170k_transit`](#fls_170k_transit) | `fls_170k` (fls, 128 ch, 160–180 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_170k_transit.png) · [3-D](figures/scenes/fls_170k_transit_3d.png) · [Page](figures/scenes/fls_170k_transit.png) · [WebGL](figures/scenes/fls_170k_transit.html) · [Gallery](figures/fls_170k_transit.png) |
+| [`fls_330k_transit`](#fls_330k_transit) | `fls_330k` (fls, 128 ch, 315–345 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_330k_transit.png) · [3-D](figures/scenes/fls_330k_transit_3d.png) · [Page](figures/scenes/fls_330k_transit.png) · [WebGL](figures/scenes/fls_330k_transit.html) · [Gallery](figures/fls_330k_transit.png) |
+| [`fls_120k_cluttered_seabed`](#fls_120k_cluttered_seabed) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | depth 40 m, 6 scene items | [Geometry](scenarios/fls_120k_cluttered_seabed.png) · [3-D](figures/scenes/fls_120k_cluttered_seabed_3d.png) · [Page](figures/scenes/fls_120k_cluttered_seabed.png) · [WebGL](figures/scenes/fls_120k_cluttered_seabed.html) · [Gallery](figures/fls_120k_cluttered_seabed.png) |
+| [`fls_120k_rough_surface`](#fls_120k_rough_surface) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_rough_surface.png) · [3-D](figures/scenes/fls_120k_rough_surface_3d.png) · [Page](figures/scenes/fls_120k_rough_surface.png) · [WebGL](figures/scenes/fls_120k_rough_surface.html) · [Gallery](figures/fls_120k_rough_surface.png) |
+| [`fls_170k_traffic`](#fls_170k_traffic) | `fls_170k` (fls, 128 ch, 160–180 kHz) | `image_source` | 8 | depth 60 m, 3 scene items | [Geometry](scenarios/fls_170k_traffic.png) · [3-D](figures/scenes/fls_170k_traffic_3d.png) · [Page](figures/scenes/fls_170k_traffic.png) · [WebGL](figures/scenes/fls_170k_traffic.html) · [Gallery](figures/fls_170k_traffic.png) |
+| [`fls_glints_on_sediment`](#fls_glints_on_sediment) | `fls_300k` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 3 scene items | [Geometry](scenarios/fls_glints_on_sediment.png) · [3-D](figures/scenes/fls_glints_on_sediment_3d.png) · [Page](figures/scenes/fls_glints_on_sediment.png) · [WebGL](figures/scenes/fls_glints_on_sediment.html) |
+| [`fls_highlight_target_aspect`](#fls_highlight_target_aspect) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | free field, 1 scene item | [Geometry](scenarios/fls_highlight_target_aspect.png) · [3-D](figures/scenes/fls_highlight_target_aspect_3d.png) · [Page](figures/scenes/fls_highlight_target_aspect.png) · [WebGL](figures/scenes/fls_highlight_target_aspect.html) |
+| [`fls_120k_quay_multipath`](#fls_120k_quay_multipath) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `image_source` | 6 | depth 12 m, 1 wall, 4 scene items | [Geometry](scenarios/fls_120k_quay_multipath.png) · [3-D](figures/scenes/fls_120k_quay_multipath_3d.png) · [Page](figures/scenes/fls_120k_quay_multipath.png) · [WebGL](figures/scenes/fls_120k_quay_multipath.html) |
+| [`pool_fls_p4_2v_walls`](#pool_fls_p4_2v_walls) | `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) | `image_source` | 1 | deep (no bottom), 3 walls, 9 scene items | [Geometry](scenarios/pool_fls_p4_2v_walls.png) · [3-D](figures/scenes/pool_fls_p4_2v_walls_3d.png) · [Page](figures/scenes/pool_fls_p4_2v_walls.png) · [WebGL](figures/scenes/pool_fls_p4_2v_walls.html) |
+
+### `pool_fls_l12_5d`
+
+Phase 1 pool: far wall, side wall, cinder block, pipe, rope, wires.
+
+- **Sonar:** `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) · **Tier:** `free_field` · **Pings:** 2 · **Scene:** free field, 7 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/pool_fls_l12_5d.html) · [2-D Geometry PNG](scenarios/pool_fls_l12_5d.png) · [3-D Scene & Beam PNG](figures/scenes/pool_fls_l12_5d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/pool_fls_l12_5d.png) · [Gallery Output PNG](figures/pool_fls_l12_5d.png) · [Gallery GIF](figures/pool_fls_l12_5d.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![pool_fls_l12_5d geometry](scenarios/pool_fls_l12_5d.png)](scenarios/pool_fls_l12_5d.png) | [![pool_fls_l12_5d 3-D scene and beam](figures/scenes/pool_fls_l12_5d_3d.png)](figures/scenes/pool_fls_l12_5d_3d.png) | [![pool_fls_l12_5d 2-D rays and signal](figures/scenes/pool_fls_l12_5d.png)](figures/scenes/pool_fls_l12_5d.png) |
+
+### `pool_fls_p4_2v`
+
+Phase 2 pool or dock, 5 to 10 m: wall, steps, ladder, lane floats.
+
+- **Sonar:** `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 12 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/pool_fls_p4_2v.html) · [2-D Geometry PNG](scenarios/pool_fls_p4_2v.png) · [3-D Scene & Beam PNG](figures/scenes/pool_fls_p4_2v_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/pool_fls_p4_2v.png) · [Gallery Output PNG](figures/pool_fls_p4_2v.png) · [Gallery GIF](figures/pool_fls_p4_2v.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![pool_fls_p4_2v geometry](scenarios/pool_fls_p4_2v.png)](scenarios/pool_fls_p4_2v.png) | [![pool_fls_p4_2v 3-D scene and beam](figures/scenes/pool_fls_p4_2v_3d.png)](figures/scenes/pool_fls_p4_2v_3d.png) | [![pool_fls_p4_2v 2-D rays and signal](figures/scenes/pool_fls_p4_2v.png)](figures/scenes/pool_fls_p4_2v.png) |
+
+### `harbour_fls_750k`
+
+Phase 3 harbour: sandy floor, quay wall, six pilings, mooring block, rocks.
+
+- **Sonar:** `fls_750k` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 10 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/harbour_fls_750k.html) · [2-D Geometry PNG](scenarios/harbour_fls_750k.png) · [3-D Scene & Beam PNG](figures/scenes/harbour_fls_750k_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/harbour_fls_750k.png) · [Gallery Output PNG](figures/harbour_fls_750k.png) · [Gallery GIF](figures/harbour_fls_750k.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![harbour_fls_750k geometry](scenarios/harbour_fls_750k.png)](scenarios/harbour_fls_750k.png) | [![harbour_fls_750k 3-D scene and beam](figures/scenes/harbour_fls_750k_3d.png)](figures/scenes/harbour_fls_750k_3d.png) | [![harbour_fls_750k 2-D rays and signal](figures/scenes/harbour_fls_750k.png)](figures/scenes/harbour_fls_750k.png) |
+
+### `seafloor_objects_fls`
+
+A sphere, a box and rocks on a flat seafloor, with shadows.
+
+- **Sonar:** `fls_300k` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 4 scene items · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/seafloor_objects_fls.html) · [2-D Geometry PNG](scenarios/seafloor_objects_fls.png) · [3-D Scene & Beam PNG](figures/scenes/seafloor_objects_fls_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/seafloor_objects_fls.png) · [Gallery Output PNG](figures/seafloor_objects_fls.png) · [Gallery GIF](figures/seafloor_objects_fls.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![seafloor_objects_fls geometry](scenarios/seafloor_objects_fls.png)](scenarios/seafloor_objects_fls.png) | [![seafloor_objects_fls 3-D scene and beam](figures/scenes/seafloor_objects_fls_3d.png)](figures/scenes/seafloor_objects_fls_3d.png) | [![seafloor_objects_fls 2-D rays and signal](figures/scenes/seafloor_objects_fls.png)](figures/scenes/seafloor_objects_fls.png) |
+
+### `fls_120k_transit`
+
+The 120 kHz design under way at 2 m/s: boat under way, boat at anchor, buoy, pinnacle; reverberation with ownship Doppler; 10 pings.
+
+- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_transit.html) · [2-D Geometry PNG](scenarios/fls_120k_transit.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_transit_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_transit.png) · [Gallery Output PNG](figures/fls_120k_transit.png) · [Gallery GIF](figures/fls_120k_transit.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_transit geometry](scenarios/fls_120k_transit.png)](scenarios/fls_120k_transit.png) | [![fls_120k_transit 3-D scene and beam](figures/scenes/fls_120k_transit_3d.png)](figures/scenes/fls_120k_transit_3d.png) | [![fls_120k_transit 2-D rays and signal](figures/scenes/fls_120k_transit.png)](figures/scenes/fls_120k_transit.png) |
+
+### `fls_170k_transit`
+
+The same objects with the 170 kHz design out to 450 m.
+
+- **Sonar:** `fls_170k` (fls, 128 ch, 160–180 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_170k_transit.html) · [2-D Geometry PNG](scenarios/fls_170k_transit.png) · [3-D Scene & Beam PNG](figures/scenes/fls_170k_transit_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_170k_transit.png) · [Gallery Output PNG](figures/fls_170k_transit.png) · [Gallery GIF](figures/fls_170k_transit.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_170k_transit geometry](scenarios/fls_170k_transit.png)](scenarios/fls_170k_transit.png) | [![fls_170k_transit 3-D scene and beam](figures/scenes/fls_170k_transit_3d.png)](figures/scenes/fls_170k_transit_3d.png) | [![fls_170k_transit 2-D rays and signal](figures/scenes/fls_170k_transit.png)](figures/scenes/fls_170k_transit.png) |
+
+### `fls_330k_transit`
+
+The same with the 330 kHz design out to 300 m. Its surface reverberation is Chapman-Harris at 330 kHz: fitted at 0.4-6.4 kHz, so an extrapolation that no read source covers (`docs/references/CONFORMANCE.md`).
+
+- **Sonar:** `fls_330k` (fls, 128 ch, 315–345 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_330k_transit.html) · [2-D Geometry PNG](scenarios/fls_330k_transit.png) · [3-D Scene & Beam PNG](figures/scenes/fls_330k_transit_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_330k_transit.png) · [Gallery Output PNG](figures/fls_330k_transit.png) · [Gallery GIF](figures/fls_330k_transit.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_330k_transit geometry](scenarios/fls_330k_transit.png)](scenarios/fls_330k_transit.png) | [![fls_330k_transit 3-D scene and beam](figures/scenes/fls_330k_transit_3d.png)](figures/scenes/fls_330k_transit_3d.png) | [![fls_330k_transit 2-D rays and signal](figures/scenes/fls_330k_transit.png)](figures/scenes/fls_330k_transit.png) |
+
+### `fls_120k_cluttered_seabed`
+
+Boat with keel, propeller and wake over sand, boulders, debris and a pipeline.
+
+- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** depth 40 m, 6 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_cluttered_seabed.html) · [2-D Geometry PNG](scenarios/fls_120k_cluttered_seabed.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_cluttered_seabed_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_cluttered_seabed.png) · [Gallery Output PNG](figures/fls_120k_cluttered_seabed.png) · [Gallery GIF](figures/fls_120k_cluttered_seabed.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_cluttered_seabed geometry](scenarios/fls_120k_cluttered_seabed.png)](scenarios/fls_120k_cluttered_seabed.png) | [![fls_120k_cluttered_seabed 3-D scene and beam](figures/scenes/fls_120k_cluttered_seabed_3d.png)](figures/scenes/fls_120k_cluttered_seabed_3d.png) | [![fls_120k_cluttered_seabed 2-D rays and signal](figures/scenes/fls_120k_cluttered_seabed.png)](figures/scenes/fls_120k_cluttered_seabed.png) |
+
+### `fls_120k_rough_surface`
+
+A wind sea of wave facets at 10 m/s, boat with wake, kayak, buoy.
+
+- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_rough_surface.html) · [2-D Geometry PNG](scenarios/fls_120k_rough_surface.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_rough_surface_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_rough_surface.png) · [Gallery Output PNG](figures/fls_120k_rough_surface.png) · [Gallery GIF](figures/fls_120k_rough_surface.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_rough_surface geometry](scenarios/fls_120k_rough_surface.png)](scenarios/fls_120k_rough_surface.png) | [![fls_120k_rough_surface 3-D scene and beam](figures/scenes/fls_120k_rough_surface_3d.png)](figures/scenes/fls_120k_rough_surface_3d.png) | [![fls_120k_rough_surface 2-D rays and signal](figures/scenes/fls_120k_rough_surface.png)](figures/scenes/fls_120k_rough_surface.png) |
+
+### `fls_170k_traffic`
+
+Three boats: closing, crossing, at anchor. Its thinned test form carries the loosened anchored-boat limit (D-121).
+
+- **Sonar:** `fls_170k` (fls, 128 ch, 160–180 kHz) · **Tier:** `image_source` · **Pings:** 8 · **Scene:** depth 60 m, 3 scene items · **Simulated (`scenes/index.json`):** 36 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_170k_traffic.html) · [2-D Geometry PNG](scenarios/fls_170k_traffic.png) · [3-D Scene & Beam PNG](figures/scenes/fls_170k_traffic_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_170k_traffic.png) · [Gallery Output PNG](figures/fls_170k_traffic.png) · [Gallery GIF](figures/fls_170k_traffic.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_170k_traffic geometry](scenarios/fls_170k_traffic.png)](scenarios/fls_170k_traffic.png) | [![fls_170k_traffic 3-D scene and beam](figures/scenes/fls_170k_traffic_3d.png)](figures/scenes/fls_170k_traffic_3d.png) | [![fls_170k_traffic 2-D rays and signal](figures/scenes/fls_170k_traffic.png)](figures/scenes/fls_170k_traffic.png) |
+
+### `fls_glints_on_sediment`
+
+A smooth sphere and cylinder that glint, on a seabed whose scatterers follow the bottom scattering model.
+
+- **Sonar:** `fls_300k` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 3 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_glints_on_sediment.html) · [2-D Geometry PNG](scenarios/fls_glints_on_sediment.png) · [3-D Scene & Beam PNG](figures/scenes/fls_glints_on_sediment_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_glints_on_sediment.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_glints_on_sediment geometry](scenarios/fls_glints_on_sediment.png)](scenarios/fls_glints_on_sediment.png) | [![fls_glints_on_sediment 3-D scene and beam](figures/scenes/fls_glints_on_sediment_3d.png)](figures/scenes/fls_glints_on_sediment_3d.png) | [![fls_glints_on_sediment 2-D rays and signal](figures/scenes/fls_glints_on_sediment.png)](figures/scenes/fls_glints_on_sediment.png) |
+
+### `fls_highlight_target_aspect`
+
+A five-highlight target crossing ahead while turning, strength against aspect from an illustrative table.
+
+- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 10 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_highlight_target_aspect.html) · [2-D Geometry PNG](scenarios/fls_highlight_target_aspect.png) · [3-D Scene & Beam PNG](figures/scenes/fls_highlight_target_aspect_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_highlight_target_aspect.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_highlight_target_aspect geometry](scenarios/fls_highlight_target_aspect.png)](scenarios/fls_highlight_target_aspect.png) | [![fls_highlight_target_aspect 3-D scene and beam](figures/scenes/fls_highlight_target_aspect_3d.png)](figures/scenes/fls_highlight_target_aspect_3d.png) | [![fls_highlight_target_aspect 2-D rays and signal](figures/scenes/fls_highlight_target_aspect.png)](figures/scenes/fls_highlight_target_aspect.png) |
+
+### `fls_120k_quay_multipath`
+
+The 120 kHz design along a quay wall over a bed sloping 5 degrees across the look direction (image sources off the wall and the tilted bed, `sonar-0nsi`): a moored sphere and its ghosts, a block on the bed; truth entries for the ghosts.
+
+- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `image_source` · **Pings:** 6 · **Scene:** depth 12 m, 1 wall, 4 scene items · **Simulated (`scenes/index.json`):** 38 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_quay_multipath.html) · [2-D Geometry PNG](scenarios/fls_120k_quay_multipath.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_quay_multipath_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_quay_multipath.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_quay_multipath geometry](scenarios/fls_120k_quay_multipath.png)](scenarios/fls_120k_quay_multipath.png) | [![fls_120k_quay_multipath 3-D scene and beam](figures/scenes/fls_120k_quay_multipath_3d.png)](figures/scenes/fls_120k_quay_multipath_3d.png) | [![fls_120k_quay_multipath 2-D rays and signal](figures/scenes/fls_120k_quay_multipath.png)](figures/scenes/fls_120k_quay_multipath.png) |
+
+### `pool_fls_p4_2v_walls`
+
+The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`): ghost floats in the side walls; truth entries for them.
+
+- **Sonar:** `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) · **Tier:** `image_source` · **Pings:** 1 · **Scene:** deep (no bottom), 3 walls, 9 scene items · **Simulated (`scenes/index.json`):** 48 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/pool_fls_p4_2v_walls.html) · [2-D Geometry PNG](scenarios/pool_fls_p4_2v_walls.png) · [3-D Scene & Beam PNG](figures/scenes/pool_fls_p4_2v_walls_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/pool_fls_p4_2v_walls.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![pool_fls_p4_2v_walls geometry](scenarios/pool_fls_p4_2v_walls.png)](scenarios/pool_fls_p4_2v_walls.png) | [![pool_fls_p4_2v_walls 3-D scene and beam](figures/scenes/pool_fls_p4_2v_walls_3d.png)](figures/scenes/pool_fls_p4_2v_walls_3d.png) | [![pool_fls_p4_2v_walls 2-D rays and signal](figures/scenes/pool_fls_p4_2v_walls.png)](figures/scenes/pool_fls_p4_2v_walls.png) |
+
+## 3. Synthetic aperture sonar and buried objects
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`wreck_sas`](#wreck_sas) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 80 | free field, 2 scene items | [Geometry](scenarios/wreck_sas.png) · [3-D](figures/scenes/wreck_sas_3d.png) · [Page](figures/scenes/wreck_sas.png) · [WebGL](figures/scenes/wreck_sas.html) · [Gallery](figures/wreck_sas.png) |
+| [`minefield_sas`](#minefield_sas) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 80 | free field, 5 scene items | [Geometry](scenarios/minefield_sas.png) · [3-D](figures/scenes/minefield_sas_3d.png) · [Page](figures/scenes/minefield_sas.png) · [WebGL](figures/scenes/minefield_sas.html) · [Gallery](figures/minefield_sas.png) |
+| [`sas_minsas_survey`](#sas_minsas_survey) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 160 | free field, 7 scene items | [Geometry](scenarios/sas_minsas_survey.png) · [3-D](figures/scenes/sas_minsas_survey_3d.png) · [Page](figures/scenes/sas_minsas_survey.png) · [WebGL](figures/scenes/sas_minsas_survey.html) · [Gallery](figures/sas_minsas_survey.png) |
+| [`sas_minsas_boulder_field`](#sas_minsas_boulder_field) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 64 | free field, 2 scene items | [Geometry](scenarios/sas_minsas_boulder_field.png) · [3-D](figures/scenes/sas_minsas_boulder_field_3d.png) · [Page](figures/scenes/sas_minsas_boulder_field.png) · [WebGL](figures/scenes/sas_minsas_boulder_field.html) · [Gallery](figures/sas_minsas_boulder_field.png) |
+| [`sas_minsas_rocky_ripples`](#sas_minsas_rocky_ripples) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 64 | free field, 4 scene items | [Geometry](scenarios/sas_minsas_rocky_ripples.png) · [3-D](figures/scenes/sas_minsas_rocky_ripples_3d.png) · [Page](figures/scenes/sas_minsas_rocky_ripples.png) · [WebGL](figures/scenes/sas_minsas_rocky_ripples.html) · [Gallery](figures/sas_minsas_rocky_ripples.png) |
+| [`sas_minsas_speckle`](#sas_minsas_speckle) | `sas_minsas120` (sas, 48 ch, 310–350 kHz) | `free_field` | 44 | free field, 5 scene items | [Geometry](scenarios/sas_minsas_speckle.png) · [3-D](figures/scenes/sas_minsas_speckle_3d.png) · [Page](figures/scenes/sas_minsas_speckle.png) · [WebGL](figures/scenes/sas_minsas_speckle.html) · [Gallery](figures/sas_minsas_speckle.png) |
+| [`rail_objects`](#rail_objects) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 151 | free field, 5 scene items | [Geometry](scenarios/rail_objects.png) · [3-D](figures/scenes/rail_objects_3d.png) · [Page](figures/scenes/rail_objects.png) · [WebGL](figures/scenes/rail_objects.html) · [Gallery](figures/rail_objects.png) |
+| [`rail_cylinder_glint`](#rail_cylinder_glint) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 151 | free field, 1 scene item | [Geometry](scenarios/rail_cylinder_glint.png) · [3-D](figures/scenes/rail_cylinder_glint_3d.png) · [Page](figures/scenes/rail_cylinder_glint.png) · [WebGL](figures/scenes/rail_cylinder_glint.html) |
+| [`buried_cylinder`](#buried_cylinder) | `subbottom` (sas, 4 ch, 10–30 kHz) | `sediment` | 625 | deep (no bottom), 1 scene item | [Geometry](scenarios/buried_cylinder.png) · [3-D](figures/scenes/buried_cylinder_3d.png) · [Page](figures/scenes/buried_cylinder.png) · [WebGL](figures/scenes/buried_cylinder.html) |
+| [`buried_objects`](#buried_objects) | `subbottom` (sas, 4 ch, 10–30 kHz) | `sediment` | 625 | deep (no bottom), 4 scene items | [Geometry](scenarios/buried_objects.png) · [3-D](figures/scenes/buried_objects_3d.png) · [Page](figures/scenes/buried_objects.png) · [WebGL](figures/scenes/buried_objects.html) · [Gallery](figures/buried_objects.png) |
+| [`sas_auv_multipath`](#sas_auv_multipath) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `image_source` | 90 | depth 25 m, 5 scene items | [Geometry](scenarios/sas_auv_multipath.png) · [3-D](figures/scenes/sas_auv_multipath_3d.png) · [Page](figures/scenes/sas_auv_multipath.png) · [WebGL](figures/scenes/sas_auv_multipath.html) |
+| [`sas_auv_multipath_free`](#sas_auv_multipath_free) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 90 | depth 25 m, 5 scene items | [Geometry](scenarios/sas_auv_multipath_free.png) · [3-D](figures/scenes/sas_auv_multipath_free_3d.png) · [Page](figures/scenes/sas_auv_multipath_free.png) · [WebGL](figures/scenes/sas_auv_multipath_free.html) |
+
+### `wreck_sas`
+
+Stripmap past a 3 m box with sway and heave that navigation does not report; motion estimation.
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 80 · **Scene:** free field, 2 scene items · **Simulated (`scenes/index.json`):** 2 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/wreck_sas.html) · [2-D Geometry PNG](scenarios/wreck_sas.png) · [3-D Scene & Beam PNG](figures/scenes/wreck_sas_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/wreck_sas.png) · [Gallery Output PNG](figures/wreck_sas.png) · [Gallery GIF](figures/wreck_sas.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![wreck_sas geometry](scenarios/wreck_sas.png)](scenarios/wreck_sas.png) | [![wreck_sas 3-D scene and beam](figures/scenes/wreck_sas_3d.png)](figures/scenes/wreck_sas_3d.png) | [![wreck_sas 2-D rays and signal](figures/scenes/wreck_sas.png)](figures/scenes/wreck_sas.png) |
+
+### `minefield_sas`
+
+Rippled sand, two 2 m cylinders, a sphere, rocks; unknown motion.
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 80 · **Scene:** free field, 5 scene items · **Simulated (`scenes/index.json`):** 8 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/minefield_sas.html) · [2-D Geometry PNG](scenarios/minefield_sas.png) · [3-D Scene & Beam PNG](figures/scenes/minefield_sas_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/minefield_sas.png) · [Gallery Output PNG](figures/minefield_sas.png) · [Gallery GIF](figures/minefield_sas.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![minefield_sas geometry](scenarios/minefield_sas.png)](scenarios/minefield_sas.png) | [![minefield_sas 3-D scene and beam](figures/scenes/minefield_sas_3d.png)](figures/scenes/minefield_sas_3d.png) | [![minefield_sas 2-D rays and signal](figures/scenes/minefield_sas.png)](figures/scenes/minefield_sas.png) |
+
+### `sas_minsas_survey`
+
+The MINSAS-class design, two opposite legs over a wreck, a cable, rocks and a calibration cube.
+
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 160 · **Scene:** free field, 7 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_minsas_survey.html) · [2-D Geometry PNG](scenarios/sas_minsas_survey.png) · [3-D Scene & Beam PNG](figures/scenes/sas_minsas_survey_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_minsas_survey.png) · [Gallery Output PNG](figures/sas_minsas_survey.png) · [Gallery GIF](figures/sas_minsas_survey.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_minsas_survey geometry](scenarios/sas_minsas_survey.png)](scenarios/sas_minsas_survey.png) | [![sas_minsas_survey 3-D scene and beam](figures/scenes/sas_minsas_survey_3d.png)](figures/scenes/sas_minsas_survey_3d.png) | [![sas_minsas_survey 2-D rays and signal](figures/scenes/sas_minsas_survey.png)](figures/scenes/sas_minsas_survey.png) |
+
+### `sas_minsas_boulder_field`
+
+45 boulders of 15 to 90 cm radius on sand.
+
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 64 · **Scene:** free field, 2 scene items · **Simulated (`scenes/index.json`):** 2 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_minsas_boulder_field.html) · [2-D Geometry PNG](scenarios/sas_minsas_boulder_field.png) · [3-D Scene & Beam PNG](figures/scenes/sas_minsas_boulder_field_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_minsas_boulder_field.png) · [Gallery Output PNG](figures/sas_minsas_boulder_field.png) · [Gallery GIF](figures/sas_minsas_boulder_field.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_minsas_boulder_field geometry](scenarios/sas_minsas_boulder_field.png)](scenarios/sas_minsas_boulder_field.png) | [![sas_minsas_boulder_field 3-D scene and beam](figures/scenes/sas_minsas_boulder_field_3d.png)](figures/scenes/sas_minsas_boulder_field_3d.png) | [![sas_minsas_boulder_field 2-D rays and signal](figures/scenes/sas_minsas_boulder_field.png)](figures/scenes/sas_minsas_boulder_field.png) |
+
+### `sas_minsas_rocky_ripples`
+
+Rippled sand, a rock outcrop, stones, a cable.
+
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 64 · **Scene:** free field, 4 scene items · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_minsas_rocky_ripples.html) · [2-D Geometry PNG](scenarios/sas_minsas_rocky_ripples.png) · [3-D Scene & Beam PNG](figures/scenes/sas_minsas_rocky_ripples_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_minsas_rocky_ripples.png) · [Gallery Output PNG](figures/sas_minsas_rocky_ripples.png) · [Gallery GIF](figures/sas_minsas_rocky_ripples.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_minsas_rocky_ripples geometry](scenarios/sas_minsas_rocky_ripples.png)](scenarios/sas_minsas_rocky_ripples.png) | [![sas_minsas_rocky_ripples 3-D scene and beam](figures/scenes/sas_minsas_rocky_ripples_3d.png)](figures/scenes/sas_minsas_rocky_ripples_3d.png) | [![sas_minsas_rocky_ripples 2-D rays and signal](figures/scenes/sas_minsas_rocky_ripples.png)](figures/scenes/sas_minsas_rocky_ripples.png) |
+
+### `sas_minsas_speckle`
+
+A seabed of 5000 scatterers per square metre (2.6 per resolution cell).
+
+- **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 44 · **Scene:** free field, 5 scene items · **Simulated (`scenes/index.json`):** 8 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_minsas_speckle.html) · [2-D Geometry PNG](scenarios/sas_minsas_speckle.png) · [3-D Scene & Beam PNG](figures/scenes/sas_minsas_speckle_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_minsas_speckle.png) · [Gallery Output PNG](figures/sas_minsas_speckle.png) · [Gallery GIF](figures/sas_minsas_speckle.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_minsas_speckle geometry](scenarios/sas_minsas_speckle.png)](scenarios/sas_minsas_speckle.png) | [![sas_minsas_speckle 3-D scene and beam](figures/scenes/sas_minsas_speckle_3d.png)](figures/scenes/sas_minsas_speckle_3d.png) | [![sas_minsas_speckle 2-D rays and signal](figures/scenes/sas_minsas_speckle.png)](figures/scenes/sas_minsas_speckle.png) |
+
+### `rail_objects`
+
+Rail SAS in the pool: ball, pipe, brick, pebbles on the floor.
+
+- **Sonar:** `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) · **Tier:** `free_field` · **Pings:** 151 · **Scene:** free field, 5 scene items · **Simulated (`scenes/index.json`):** 8 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/rail_objects.html) · [2-D Geometry PNG](scenarios/rail_objects.png) · [3-D Scene & Beam PNG](figures/scenes/rail_objects_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/rail_objects.png) · [Gallery Output PNG](figures/rail_objects.png) · [Gallery GIF](figures/rail_objects.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![rail_objects geometry](scenarios/rail_objects.png)](scenarios/rail_objects.png) | [![rail_objects 3-D scene and beam](figures/scenes/rail_objects_3d.png)](figures/scenes/rail_objects_3d.png) | [![rail_objects 2-D rays and signal](figures/scenes/rail_objects.png)](figures/scenes/rail_objects.png) |
+
+### `rail_cylinder_glint`
+
+A smooth rigid rod parallel to the rail, a specular target seen as one glint per ping.
+
+- **Sonar:** `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) · **Tier:** `free_field` · **Pings:** 151 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/rail_cylinder_glint.html) · [2-D Geometry PNG](scenarios/rail_cylinder_glint.png) · [3-D Scene & Beam PNG](figures/scenes/rail_cylinder_glint_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/rail_cylinder_glint.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![rail_cylinder_glint geometry](scenarios/rail_cylinder_glint.png)](scenarios/rail_cylinder_glint.png) | [![rail_cylinder_glint 3-D scene and beam](figures/scenes/rail_cylinder_glint_3d.png)](figures/scenes/rail_cylinder_glint_3d.png) | [![rail_cylinder_glint 2-D rays and signal](figures/scenes/rail_cylinder_glint.png)](figures/scenes/rail_cylinder_glint.png) |
+
+### `buried_cylinder`
+
+3D near-field imaging of one cylinder 0.3 m below a flat sediment interface, with refraction.
+
+- **Sonar:** `subbottom` (sas, 4 ch, 10–30 kHz) · **Tier:** `sediment` · **Pings:** 625 · **Scene:** deep (no bottom), 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/buried_cylinder.html) · [2-D Geometry PNG](scenarios/buried_cylinder.png) · [3-D Scene & Beam PNG](figures/scenes/buried_cylinder_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/buried_cylinder.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![buried_cylinder geometry](scenarios/buried_cylinder.png)](scenarios/buried_cylinder.png) | [![buried_cylinder 3-D scene and beam](figures/scenes/buried_cylinder_3d.png)](figures/scenes/buried_cylinder_3d.png) | [![buried_cylinder 2-D rays and signal](figures/scenes/buried_cylinder.png)](figures/scenes/buried_cylinder.png) |
+
+### `buried_objects`
+
+A buried cylinder and sphere under a rough interface with sediment clutter.
+
+- **Sonar:** `subbottom` (sas, 4 ch, 10–30 kHz) · **Tier:** `sediment` · **Pings:** 625 · **Scene:** deep (no bottom), 4 scene items · **Simulated (`scenes/index.json`):** 4 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/buried_objects.html) · [2-D Geometry PNG](scenarios/buried_objects.png) · [3-D Scene & Beam PNG](figures/scenes/buried_objects_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/buried_objects.png) · [Gallery Output PNG](figures/buried_objects.png) · [Gallery GIF](figures/buried_objects.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![buried_objects geometry](scenarios/buried_objects.png)](scenarios/buried_objects.png) | [![buried_objects 3-D scene and beam](figures/scenes/buried_objects_3d.png)](figures/scenes/buried_objects_3d.png) | [![buried_objects 2-D rays and signal](figures/scenes/buried_objects.png)](figures/scenes/buried_objects.png) |
+
+### `sas_auv_multipath`
+
+Stripmap SAS 15 m above a flat bed of medium sand under a flat surface (image sources, energy rule; `sonar-0nsi`): point targets 1, 3 and 8 m above the bed, a sphere on it, a Lambert seabed; truth entries for the multipath copies.
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `image_source` · **Pings:** 90 · **Scene:** depth 25 m, 5 scene items · **Simulated (`scenes/index.json`):** 56 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_multipath.html) · [2-D Geometry PNG](scenarios/sas_auv_multipath.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_multipath_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_multipath.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_auv_multipath geometry](scenarios/sas_auv_multipath.png)](scenarios/sas_auv_multipath.png) | [![sas_auv_multipath 3-D scene and beam](figures/scenes/sas_auv_multipath_3d.png)](figures/scenes/sas_auv_multipath_3d.png) | [![sas_auv_multipath 2-D rays and signal](figures/scenes/sas_auv_multipath.png)](figures/scenes/sas_auv_multipath.png) |
+
+### `sas_auv_multipath_free`
+
+The same in free field (`base: sas_auv_multipath`), for the difference.
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `free_field` · **Pings:** 90 · **Scene:** depth 25 m, 5 scene items · **Simulated (`scenes/index.json`):** 8 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_multipath_free.html) · [2-D Geometry PNG](scenarios/sas_auv_multipath_free.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_multipath_free_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_multipath_free.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_auv_multipath_free geometry](scenarios/sas_auv_multipath_free.png)](scenarios/sas_auv_multipath_free.png) | [![sas_auv_multipath_free 3-D scene and beam](figures/scenes/sas_auv_multipath_free_3d.png)](figures/scenes/sas_auv_multipath_free_3d.png) | [![sas_auv_multipath_free 2-D rays and signal](figures/scenes/sas_auv_multipath_free.png)](figures/scenes/sas_auv_multipath_free.png) |
+
+## 4. Flank array, 32 hydrophones
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`flank_target_1km`](#flank_target_1km) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_target_1km.png) · [3-D](figures/scenes/flank_target_1km_3d.png) · [Page](figures/scenes/flank_target_1km.png) · [WebGL](figures/scenes/flank_target_1km.html) |
+| [`flank_target_5km`](#flank_target_5km) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_target_5km.png) · [3-D](figures/scenes/flank_target_5km_3d.png) · [Page](figures/scenes/flank_target_5km.png) · [WebGL](figures/scenes/flank_target_5km.html) |
+| [`flank_target_10km`](#flank_target_10km) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_target_10km.png) · [3-D](figures/scenes/flank_target_10km_3d.png) · [Page](figures/scenes/flank_target_10km.png) · [WebGL](figures/scenes/flank_target_10km.html) |
+| [`flank_seamount_3d`](#flank_seamount_3d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray3d` | 1 | 3-D `grid` bed, 1 scene item | [Geometry](scenarios/flank_seamount_3d.png) · [3-D](figures/scenes/flank_seamount_3d_3d.png) · [Page](figures/scenes/flank_seamount_3d.png) · [WebGL](figures/scenes/flank_seamount_3d.html) |
+| [`flank_patrol`](#flank_patrol) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 3 scene items | [Geometry](scenarios/flank_patrol.png) · [3-D](figures/scenes/flank_patrol_3d.png) · [Page](figures/scenes/flank_patrol.png) · [WebGL](figures/scenes/flank_patrol.html) · [Gallery](figures/flank_patrol.png) |
+| [`flank_patrol_doppler`](#flank_patrol_doppler) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 3 scene items | [Geometry](scenarios/flank_patrol_doppler.png) · [3-D](figures/scenes/flank_patrol_doppler_3d.png) · [Page](figures/scenes/flank_patrol_doppler.png) · [WebGL](figures/scenes/flank_patrol_doppler.html) |
+| [`flank_patrol_doppler_underway`](#flank_patrol_doppler_underway) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 3 scene items | [Geometry](scenarios/flank_patrol_doppler_underway.png) · [3-D](figures/scenes/flank_patrol_doppler_underway_3d.png) · [Page](figures/scenes/flank_patrol_doppler_underway.png) · [WebGL](figures/scenes/flank_patrol_doppler_underway.html) |
+| [`flank_patrol_doppler_tone`](#flank_patrol_doppler_tone) | `flank_32` (flank, 32 ch, 6–10.6 kHz) | `eigenray` | 6 | depth 100 m, 3 scene items | [Geometry](scenarios/flank_patrol_doppler_tone.png) · [3-D](figures/scenes/flank_patrol_doppler_tone_3d.png) · [Page](figures/scenes/flank_patrol_doppler_tone.png) · [WebGL](figures/scenes/flank_patrol_doppler_tone.html) |
+| [`flank_sst_shallow`](#flank_sst_shallow) | `flank_32` (flank, 32 ch, 6–10 kHz) | `image_source` | 4 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_sst_shallow.png) · [3-D](figures/scenes/flank_sst_shallow_3d.png) · [Page](figures/scenes/flank_sst_shallow.png) · [WebGL](figures/scenes/flank_sst_shallow.html) |
+| [`flank_sst_spread`](#flank_sst_spread) | `flank_32` (flank, 32 ch, 6–10 kHz) | `image_source` | 4 | depth 100 m, 1 scene item | [Geometry](scenarios/flank_sst_spread.png) · [3-D](figures/scenes/flank_sst_spread_3d.png) · [Page](figures/scenes/flank_sst_spread.png) · [WebGL](figures/scenes/flank_sst_spread.html) |
+| [`flank_seamount_3d_opening`](#flank_seamount_3d_opening) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray3d` | 4 | 3-D `grid` bed, 1 scene item | [Geometry](scenarios/flank_seamount_3d_opening.png) · [3-D](figures/scenes/flank_seamount_3d_opening_3d.png) · [Page](figures/scenes/flank_seamount_3d_opening.png) · [WebGL](figures/scenes/flank_seamount_3d_opening.html) |
+| [`flank_seamount_3d_opening_nx2d`](#flank_seamount_3d_opening_nx2d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 4 | depth 200 m, 1 scene item | [Geometry](scenarios/flank_seamount_3d_opening_nx2d.png) · [3-D](figures/scenes/flank_seamount_3d_opening_nx2d_3d.png) · [Page](figures/scenes/flank_seamount_3d_opening_nx2d.png) · [WebGL](figures/scenes/flank_seamount_3d_opening_nx2d.html) |
+| [`flank_level_3d`](#flank_level_3d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray3d` | 1 | 3-D `grid` bed, 3 scene items | [Geometry](scenarios/flank_level_3d.png) · [3-D](figures/scenes/flank_level_3d_3d.png) · [Page](figures/scenes/flank_level_3d.png) · [WebGL](figures/scenes/flank_level_3d.html) |
+| [`flank_bank_3d`](#flank_bank_3d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray3d` | 1 | 3-D `grid` bed, 3 scene items | [Geometry](scenarios/flank_bank_3d.png) · [3-D](figures/scenes/flank_bank_3d_3d.png) · [Page](figures/scenes/flank_bank_3d.png) · [WebGL](figures/scenes/flank_bank_3d.html) |
+| [`flank_level_nx2d`](#flank_level_nx2d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 100 m, 3 scene items | [Geometry](scenarios/flank_level_nx2d.png) · [3-D](figures/scenes/flank_level_nx2d_3d.png) · [Page](figures/scenes/flank_level_nx2d.png) · [WebGL](figures/scenes/flank_level_nx2d.html) |
+| [`flank_ridge_3d`](#flank_ridge_3d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray3d` | 1 | 3-D `grid` bed, 1 scene item | [Geometry](scenarios/flank_ridge_3d.png) · [3-D](figures/scenes/flank_ridge_3d_3d.png) · [Page](figures/scenes/flank_ridge_3d.png) · [WebGL](figures/scenes/flank_ridge_3d.html) |
+| [`flank_ridge_nx2d`](#flank_ridge_nx2d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 120 m, 1 scene item | [Geometry](scenarios/flank_ridge_nx2d.png) · [3-D](figures/scenes/flank_ridge_nx2d_3d.png) · [Page](figures/scenes/flank_ridge_nx2d.png) · [WebGL](figures/scenes/flank_ridge_nx2d.html) |
+| [`flank_canyon_3d`](#flank_canyon_3d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray3d` | 1 | 3-D `grid` bed, 1 scene item | [Geometry](scenarios/flank_canyon_3d.png) · [3-D](figures/scenes/flank_canyon_3d_3d.png) · [Page](figures/scenes/flank_canyon_3d.png) · [WebGL](figures/scenes/flank_canyon_3d.html) |
+| [`flank_canyon_nx2d`](#flank_canyon_nx2d) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 250 m, 1 scene item | [Geometry](scenarios/flank_canyon_nx2d.png) · [3-D](figures/scenes/flank_canyon_nx2d_3d.png) · [Page](figures/scenes/flank_canyon_nx2d.png) · [WebGL](figures/scenes/flank_canyon_nx2d.html) |
+
+### `flank_target_1km`
+
+One target in noise in shallow water at each range; the link-budget cases.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 52.1 dB at 1000 m, 50 m depth · **Simulated (`scenes/index.json`):** 44 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_target_1km.html) · [2-D Geometry PNG](scenarios/flank_target_1km.png) · [3-D Scene & Beam PNG](figures/scenes/flank_target_1km_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_target_1km.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_target_1km geometry](scenarios/flank_target_1km.png)](scenarios/flank_target_1km.png) | [![flank_target_1km 3-D scene and beam](figures/scenes/flank_target_1km_3d.png)](figures/scenes/flank_target_1km_3d.png) | [![flank_target_1km 2-D rays and signal](figures/scenes/flank_target_1km.png)](figures/scenes/flank_target_1km.png) |
+
+### `flank_target_5km`
+
+One target in noise in shallow water at each range; the link-budget cases.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 61.5 dB at 5000 m, 50 m depth · **Simulated (`scenes/index.json`):** 86 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_target_5km.html) · [2-D Geometry PNG](scenarios/flank_target_5km.png) · [3-D Scene & Beam PNG](figures/scenes/flank_target_5km_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_target_5km.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_target_5km geometry](scenarios/flank_target_5km.png)](scenarios/flank_target_5km.png) | [![flank_target_5km 3-D scene and beam](figures/scenes/flank_target_5km_3d.png)](figures/scenes/flank_target_5km_3d.png) | [![flank_target_5km 2-D rays and signal](figures/scenes/flank_target_5km.png)](figures/scenes/flank_target_5km.png) |
+
+### `flank_target_10km`
+
+One target in noise in shallow water at each range; the link-budget cases.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 66.1 dB at 10000 m, 50 m depth · **Simulated (`scenes/index.json`):** 156 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_target_10km.html) · [2-D Geometry PNG](scenarios/flank_target_10km.png) · [3-D Scene & Beam PNG](figures/scenes/flank_target_10km_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_target_10km.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_target_10km geometry](scenarios/flank_target_10km.png)](scenarios/flank_target_10km.png) | [![flank_target_10km 3-D scene and beam](figures/scenes/flank_target_10km_3d.png)](figures/scenes/flank_target_10km_3d.png) | [![flank_target_10km 2-D rays and signal](figures/scenes/flank_target_10km.png)](figures/scenes/flank_target_10km.png) |
+
+### `flank_seamount_3d`
+
+ILLUSTRATIVE (unconfirmed relief). The flank array over a 180 m seamount in 200 m of water, a target 4 km out over its flank, at the opt-in `eigenray3d` tier (Bellhop3D: needs `GPUSONAR_BELLHOP3D`; about 4 minutes on the CPU: four Bellhop3D runs of about a...
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray3d` · **Pings:** 1 · **Scene:** 3-D `grid` bed, 1 scene item · **Simulated (`scenes/index.json`):** 9 eigenrays (9 3-D Bellhop3D rays)
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_seamount_3d.html) · [2-D Geometry PNG](scenarios/flank_seamount_3d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_seamount_3d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_seamount_3d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_seamount_3d geometry](scenarios/flank_seamount_3d.png)](scenarios/flank_seamount_3d.png) | [![flank_seamount_3d 3-D scene and beam](figures/scenes/flank_seamount_3d_3d.png)](figures/scenes/flank_seamount_3d_3d.png) | [![flank_seamount_3d 2-D rays and signal](figures/scenes/flank_seamount_3d.png)](figures/scenes/flank_seamount_3d.png) |
+
+### `flank_patrol`
+
+Six pings 12 s apart in 100 m of water: a 56 m target crossing near 3 km, a small vehicle near 2.2 km (−3 dB: below the scene's reverberation, never detected, left as a hard target on purpose, D-198), a wreck.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 3 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 58.1 dB at 2857 m, 62 m depth · **Simulated (`scenes/index.json`):** 379 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_patrol.html) · [2-D Geometry PNG](scenarios/flank_patrol.png) · [3-D Scene & Beam PNG](figures/scenes/flank_patrol_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_patrol.png) · [Gallery Output PNG](figures/flank_patrol.png) · [Gallery GIF](figures/flank_patrol.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_patrol geometry](scenarios/flank_patrol.png)](scenarios/flank_patrol.png) | [![flank_patrol 3-D scene and beam](figures/scenes/flank_patrol_3d.png)](figures/scenes/flank_patrol_3d.png) | [![flank_patrol 2-D rays and signal](figures/scenes/flank_patrol.png)](figures/scenes/flank_patrol.png) |
+
+### `flank_patrol_doppler`
+
+`flank_patrol` with a Doppler-resolving ping (`docs/tasks/DOPPLER.md` option C, package D2): a 1 s Hann tone at 8 kHz, then the 6-10 kHz sweep, back to back (a 2 s ping); `flank_patrol`'s energy, half to each segment (`energy_share`), so the sweep has 3 dB...
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 3 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 58.1 dB at 2857 m, 62 m depth · **Simulated (`scenes/index.json`):** 379 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_patrol_doppler.html) · [2-D Geometry PNG](scenarios/flank_patrol_doppler.png) · [3-D Scene & Beam PNG](figures/scenes/flank_patrol_doppler_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_patrol_doppler.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_patrol_doppler geometry](scenarios/flank_patrol_doppler.png)](scenarios/flank_patrol_doppler.png) | [![flank_patrol_doppler 3-D scene and beam](figures/scenes/flank_patrol_doppler_3d.png)](figures/scenes/flank_patrol_doppler_3d.png) | [![flank_patrol_doppler 2-D rays and signal](figures/scenes/flank_patrol_doppler.png)](figures/scenes/flank_patrol_doppler.png) |
+
+### `flank_patrol_doppler_underway`
+
+The same with the platform at 1.5 m/s along the array (the baseline's under-way case: the bottom's ridge on the small vehicle's beam at −0.62 m/s).
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 3 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 58.1 dB at 2857 m, 62 m depth · **Simulated (`scenes/index.json`):** 379 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_patrol_doppler_underway.html) · [2-D Geometry PNG](scenarios/flank_patrol_doppler_underway.png) · [3-D Scene & Beam PNG](figures/scenes/flank_patrol_doppler_underway_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_patrol_doppler_underway.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_patrol_doppler_underway geometry](scenarios/flank_patrol_doppler_underway.png)](scenarios/flank_patrol_doppler_underway.png) | [![flank_patrol_doppler_underway 3-D scene and beam](figures/scenes/flank_patrol_doppler_underway_3d.png)](figures/scenes/flank_patrol_doppler_underway_3d.png) | [![flank_patrol_doppler_underway 2-D rays and signal](figures/scenes/flank_patrol_doppler_underway.png)](figures/scenes/flank_patrol_doppler_underway.png) |
+
+### `flank_patrol_doppler_tone`
+
+`flank_patrol_doppler` with the tone at 10.5 kHz, above the 6-10 kHz sweep (D3; D2's control as a scene: the tone there reached 37.7 dB over its background where the tone at 8 kHz gave 10.9 dB).
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10.6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 3 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 58.1 dB at 2857 m, 62 m depth · **Simulated (`scenes/index.json`):** 364 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_patrol_doppler_tone.html) · [2-D Geometry PNG](scenarios/flank_patrol_doppler_tone.png) · [3-D Scene & Beam PNG](figures/scenes/flank_patrol_doppler_tone_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_patrol_doppler_tone.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_patrol_doppler_tone geometry](scenarios/flank_patrol_doppler_tone.png)](scenarios/flank_patrol_doppler_tone.png) | [![flank_patrol_doppler_tone 3-D scene and beam](figures/scenes/flank_patrol_doppler_tone_3d.png)](figures/scenes/flank_patrol_doppler_tone_3d.png) | [![flank_patrol_doppler_tone 2-D rays and signal](figures/scenes/flank_patrol_doppler_tone.png)](figures/scenes/flank_patrol_doppler_tone.png) |
+
+### `flank_sst_shallow`
+
+A target at 1 km in 100 m of water with time-spread bounce paths, sediment and surface reverberation and a volume layer; placeholders throughout.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `image_source` · **Pings:** 4 · **Scene:** depth 100 m, 1 scene item · **Simulated (`scenes/index.json`):** 10 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_sst_shallow.html) · [2-D Geometry PNG](scenarios/flank_sst_shallow.png) · [3-D Scene & Beam PNG](figures/scenes/flank_sst_shallow_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_sst_shallow.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_sst_shallow geometry](scenarios/flank_sst_shallow.png)](scenarios/flank_sst_shallow.png) | [![flank_sst_shallow 3-D scene and beam](figures/scenes/flank_sst_shallow_3d.png)](figures/scenes/flank_sst_shallow_3d.png) | [![flank_sst_shallow 2-D rays and signal](figures/scenes/flank_sst_shallow.png)](figures/scenes/flank_sst_shallow.png) |
+
+### `flank_sst_spread`
+
+The same channel with angle spreading, Doppler spreading within the pulse and convolved multi-bounce tails.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `image_source` · **Pings:** 4 · **Scene:** depth 100 m, 1 scene item · **Simulated (`scenes/index.json`):** 10 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_sst_spread.html) · [2-D Geometry PNG](scenarios/flank_sst_spread.png) · [3-D Scene & Beam PNG](figures/scenes/flank_sst_spread_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_sst_spread.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_sst_spread geometry](scenarios/flank_sst_spread.png)](scenarios/flank_sst_spread.png) | [![flank_sst_spread 3-D scene and beam](figures/scenes/flank_sst_spread_3d.png)](figures/scenes/flank_sst_spread_3d.png) | [![flank_sst_spread 2-D rays and signal](figures/scenes/flank_sst_spread.png)](figures/scenes/flank_sst_spread.png) |
+
+### `flank_seamount_3d_opening`
+
+ILLUSTRATIVE (`sonar-d7sw`). The same seamount, a target opening along the flank bearing from 1.5 to 6 km over four pings, at `eigenray3d` and its N × 2-D twin at `eigenray` (the bearing's profile).
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray3d` · **Pings:** 4 · **Scene:** 3-D `grid` bed, 1 scene item · **Simulated (`scenes/index.json`):** 18 eigenrays (16 3-D Bellhop3D rays)
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_seamount_3d_opening.html) · [2-D Geometry PNG](scenarios/flank_seamount_3d_opening.png) · [3-D Scene & Beam PNG](figures/scenes/flank_seamount_3d_opening_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_seamount_3d_opening.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_seamount_3d_opening geometry](scenarios/flank_seamount_3d_opening.png)](scenarios/flank_seamount_3d_opening.png) | [![flank_seamount_3d_opening 3-D scene and beam](figures/scenes/flank_seamount_3d_opening_3d.png)](figures/scenes/flank_seamount_3d_opening_3d.png) | [![flank_seamount_3d_opening 2-D rays and signal](figures/scenes/flank_seamount_3d_opening.png)](figures/scenes/flank_seamount_3d_opening.png) |
+
+### `flank_seamount_3d_opening_nx2d`
+
+ILLUSTRATIVE (`sonar-d7sw`). The same seamount, a target opening along the flank bearing from 1.5 to 6 km over four pings, at `eigenray3d` and its N × 2-D twin at `eigenray` (the bearing's profile).
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** depth 200 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 56.4 dB at 1500 m, 50 m depth · **Simulated (`scenes/index.json`):** 20 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_seamount_3d_opening_nx2d.html) · [2-D Geometry PNG](scenarios/flank_seamount_3d_opening_nx2d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_seamount_3d_opening_nx2d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_seamount_3d_opening_nx2d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_seamount_3d_opening_nx2d geometry](scenarios/flank_seamount_3d_opening_nx2d.png)](scenarios/flank_seamount_3d_opening_nx2d.png) | [![flank_seamount_3d_opening_nx2d 3-D scene and beam](figures/scenes/flank_seamount_3d_opening_nx2d_3d.png)](figures/scenes/flank_seamount_3d_opening_nx2d_3d.png) | [![flank_seamount_3d_opening_nx2d 2-D rays and signal](figures/scenes/flank_seamount_3d_opening_nx2d.png)](figures/scenes/flank_seamount_3d_opening_nx2d.png) |
+
+### `flank_level_3d`
+
+ILLUSTRATIVE (`sonar-d7sw`). Three targets at 5 km over a level 100 m bed (control: the tiers agree within 0.003 dB) and over a bed sloping 1° across the look (arrivals 0.4° up-slope, no level change), and their level-bed `eigenray` twin.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray3d` · **Pings:** 1 · **Scene:** 3-D `grid` bed, 3 scene items · **Simulated (`scenes/index.json`):** 222 eigenrays (48 3-D Bellhop3D rays)
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_level_3d.html) · [2-D Geometry PNG](scenarios/flank_level_3d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_level_3d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_level_3d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_level_3d geometry](scenarios/flank_level_3d.png)](scenarios/flank_level_3d.png) | [![flank_level_3d 3-D scene and beam](figures/scenes/flank_level_3d_3d.png)](figures/scenes/flank_level_3d_3d.png) | [![flank_level_3d 2-D rays and signal](figures/scenes/flank_level_3d.png)](figures/scenes/flank_level_3d.png) |
+
+### `flank_bank_3d`
+
+ILLUSTRATIVE (`sonar-d7sw`). Three targets at 5 km over a level 100 m bed (control: the tiers agree within 0.003 dB) and over a bed sloping 1° across the look (arrivals 0.4° up-slope, no level change), and their level-bed `eigenray` twin.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray3d` · **Pings:** 1 · **Scene:** 3-D `grid` bed, 3 scene items · **Simulated (`scenes/index.json`):** 240 eigenrays (48 3-D Bellhop3D rays)
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_bank_3d.html) · [2-D Geometry PNG](scenarios/flank_bank_3d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_bank_3d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_bank_3d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_bank_3d geometry](scenarios/flank_bank_3d.png)](scenarios/flank_bank_3d.png) | [![flank_bank_3d 3-D scene and beam](figures/scenes/flank_bank_3d_3d.png)](figures/scenes/flank_bank_3d_3d.png) | [![flank_bank_3d 2-D rays and signal](figures/scenes/flank_bank_3d.png)](figures/scenes/flank_bank_3d.png) |
+
+### `flank_level_nx2d`
+
+ILLUSTRATIVE (`sonar-d7sw`). Three targets at 5 km over a level 100 m bed (control: the tiers agree within 0.003 dB) and over a bed sloping 1° across the look (arrivals 0.4° up-slope, no level change), and their level-bed `eigenray` twin.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 100 m, 3 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 61.4 dB at 4927 m, 50 m depth · **Simulated (`scenes/index.json`):** 228 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_level_nx2d.html) · [2-D Geometry PNG](scenarios/flank_level_nx2d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_level_nx2d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_level_nx2d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_level_nx2d geometry](scenarios/flank_level_nx2d.png)](scenarios/flank_level_nx2d.png) | [![flank_level_nx2d 3-D scene and beam](figures/scenes/flank_level_nx2d_3d.png)](figures/scenes/flank_level_nx2d_3d.png) | [![flank_level_nx2d 2-D rays and signal](figures/scenes/flank_level_nx2d.png)](figures/scenes/flank_level_nx2d.png) |
+
+### `flank_ridge_3d`
+
+ILLUSTRATIVE (`sonar-d7sw`). A sill crossing the bearing at 45° (`bathymetry.ridge`), a target 5 km behind it: 3-D adds −0.2 dB; the twin is 1.9 dB louder for its own reasons.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray3d` · **Pings:** 1 · **Scene:** 3-D `grid` bed, 1 scene item · **Simulated (`scenes/index.json`):** 34 eigenrays (16 3-D Bellhop3D rays)
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_ridge_3d.html) · [2-D Geometry PNG](scenarios/flank_ridge_3d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_ridge_3d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_ridge_3d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_ridge_3d geometry](scenarios/flank_ridge_3d.png)](scenarios/flank_ridge_3d.png) | [![flank_ridge_3d 3-D scene and beam](figures/scenes/flank_ridge_3d_3d.png)](figures/scenes/flank_ridge_3d_3d.png) | [![flank_ridge_3d 2-D rays and signal](figures/scenes/flank_ridge_3d.png)](figures/scenes/flank_ridge_3d.png) |
+
+### `flank_ridge_nx2d`
+
+ILLUSTRATIVE (`sonar-d7sw`). A sill crossing the bearing at 45° (`bathymetry.ridge`), a target 5 km behind it: 3-D adds −0.2 dB; the twin is 1.9 dB louder for its own reasons.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 120 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 60.5 dB at 5000 m, 30 m depth · **Simulated (`scenes/index.json`):** 88 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_ridge_nx2d.html) · [2-D Geometry PNG](scenarios/flank_ridge_nx2d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_ridge_nx2d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_ridge_nx2d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_ridge_nx2d geometry](scenarios/flank_ridge_nx2d.png)](scenarios/flank_ridge_nx2d.png) | [![flank_ridge_nx2d 3-D scene and beam](figures/scenes/flank_ridge_nx2d_3d.png)](figures/scenes/flank_ridge_nx2d_3d.png) | [![flank_ridge_nx2d 2-D rays and signal](figures/scenes/flank_ridge_nx2d.png)](figures/scenes/flank_ridge_nx2d.png) |
+
+### `flank_canyon_3d`
+
+ILLUSTRATIVE (`sonar-d7sw`). A canyon along the look direction (a trough, `bathymetry.ridge` with negative height), a target 5 km down its axis: 3-D is 6.2 dB louder one-way than N × 2-D; the cross-slope warning does not flag it.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray3d` · **Pings:** 1 · **Scene:** 3-D `grid` bed, 1 scene item · **Simulated (`scenes/index.json`):** 20 eigenrays (16 3-D Bellhop3D rays)
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_canyon_3d.html) · [2-D Geometry PNG](scenarios/flank_canyon_3d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_canyon_3d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_canyon_3d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_canyon_3d geometry](scenarios/flank_canyon_3d.png)](scenarios/flank_canyon_3d.png) | [![flank_canyon_3d 3-D scene and beam](figures/scenes/flank_canyon_3d_3d.png)](figures/scenes/flank_canyon_3d_3d.png) | [![flank_canyon_3d 2-D rays and signal](figures/scenes/flank_canyon_3d.png)](figures/scenes/flank_canyon_3d.png) |
+
+### `flank_canyon_nx2d`
+
+ILLUSTRATIVE (`sonar-d7sw`). A canyon along the look direction (a trough, `bathymetry.ridge` with negative height), a target 5 km down its axis: 3-D is 6.2 dB louder one-way than N × 2-D; the cross-slope warning does not flag it.
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 250 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 63.9 dB at 5000 m, 50 m depth · **Simulated (`scenes/index.json`):** 36 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_canyon_nx2d.html) · [2-D Geometry PNG](scenarios/flank_canyon_nx2d.png) · [3-D Scene & Beam PNG](figures/scenes/flank_canyon_nx2d_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_canyon_nx2d.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_canyon_nx2d geometry](scenarios/flank_canyon_nx2d.png)](scenarios/flank_canyon_nx2d.png) | [![flank_canyon_nx2d 3-D scene and beam](figures/scenes/flank_canyon_nx2d_3d.png)](figures/scenes/flank_canyon_nx2d_3d.png) | [![flank_canyon_nx2d 2-D rays and signal](figures/scenes/flank_canyon_nx2d.png)](figures/scenes/flank_canyon_nx2d.png) |
+
+## 5. TR 0702 validation and ASIAEX
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`sst_pursuit`](#sst_pursuit) | `flank_32` (flank, 5 ch, 9.9 kHz) | `image_source` | 1 | depth 1275 m, 1 scene item | [Geometry](scenarios/sst_pursuit.png) · [3-D](figures/scenes/sst_pursuit_3d.png) · [Page](figures/scenes/sst_pursuit.png) · [WebGL](figures/scenes/sst_pursuit.html) · [Gallery](figures/sst_pursuit.png) |
+| [`sst_asiaex`](#sst_asiaex) | `flank_32` (flank, 1 ch, 8 kHz) | `image_source` | 20 | depth 100 m, 1 one-way src | [Geometry](scenarios/sst_asiaex.png) · [3-D](figures/scenes/sst_asiaex_3d.png) · [Page](figures/scenes/sst_asiaex.png) · [WebGL](figures/scenes/sst_asiaex.html) · [Gallery](figures/sst_asiaex.png) |
+| [`sst_echo_level`](#sst_echo_level) | `flank_32` (flank, 4 ch, 7–9 kHz) | `image_source` | 1 | depth 600 m, 1 scene item | [Geometry](scenarios/sst_echo_level.png) · [3-D](figures/scenes/sst_echo_level_3d.png) · [Page](figures/scenes/sst_echo_level.png) · [WebGL](figures/scenes/sst_echo_level.html) |
+| [`sst_sediment_reverb`](#sst_sediment_reverb) | `popoto_8` (flank, 8 ch, 20 kHz) | `free_field` | 6 | depth 20 m, reverb/noise only | [Geometry](scenarios/sst_sediment_reverb.png) · [3-D](figures/scenes/sst_sediment_reverb_3d.png) · [Page](figures/scenes/sst_sediment_reverb.png) · [WebGL](figures/scenes/sst_sediment_reverb.html) |
+| [`asiaex_dahl_2004`](#asiaex_dahl_2004) | `flank_32` (flank, 1 ch, 8 kHz) | `image_source` | 20 | depth 105 m, 1 one-way src | [Geometry](scenarios/asiaex_dahl_2004.png) · [3-D](figures/scenes/asiaex_dahl_2004_3d.png) · [Page](figures/scenes/asiaex_dahl_2004.png) · [WebGL](figures/scenes/asiaex_dahl_2004.html) |
+
+### `sst_pursuit`
+
+The report's "Pursuit" example as far as it is described: a vehicle at 20 m/s chasing a three-highlight target; our own parameters.
+
+- **Sonar:** `flank_32` (flank, 5 ch, 9.9 kHz) · **Tier:** `image_source` · **Pings:** 1 · **Scene:** depth 1275 m, 1 scene item · **Simulated (`scenes/index.json`):** 30 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sst_pursuit.html) · [2-D Geometry PNG](scenarios/sst_pursuit.png) · [3-D Scene & Beam PNG](figures/scenes/sst_pursuit_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sst_pursuit.png) · [Gallery Output PNG](figures/sst_pursuit.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sst_pursuit geometry](scenarios/sst_pursuit.png)](scenarios/sst_pursuit.png) | [![sst_pursuit 3-D scene and beam](figures/scenes/sst_pursuit_3d.png)](figures/scenes/sst_pursuit_3d.png) | [![sst_pursuit 2-D rays and signal](figures/scenes/sst_pursuit.png)](figures/scenes/sst_pursuit.png) |
+
+### `sst_asiaex`
+
+The report's forward-scatter example: a 3 ms pulse at 8 kHz over about 500 m, now by a one-way source (`sources:`), no longer a relay point.
+
+- **Sonar:** `flank_32` (flank, 1 ch, 8 kHz) · **Tier:** `image_source` · **Pings:** 20 · **Scene:** depth 100 m, 1 one-way src
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sst_asiaex.html) · [2-D Geometry PNG](scenarios/sst_asiaex.png) · [3-D Scene & Beam PNG](figures/scenes/sst_asiaex_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sst_asiaex.png) · [Gallery Output PNG](figures/sst_asiaex.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sst_asiaex geometry](scenarios/sst_asiaex.png)](scenarios/sst_asiaex.png) | [![sst_asiaex 3-D scene and beam](figures/scenes/sst_asiaex_3d.png)](figures/scenes/sst_asiaex_3d.png) | [![sst_asiaex 2-D rays and signal](figures/scenes/sst_asiaex.png)](figures/scenes/sst_asiaex.png) |
+
+### `sst_echo_level`
+
+One highlight of known strength with one bounce per leg: the compressed echo against the sonar equation.
+
+- **Sonar:** `flank_32` (flank, 4 ch, 7–9 kHz) · **Tier:** `image_source` · **Pings:** 1 · **Scene:** depth 600 m, 1 scene item · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sst_echo_level.html) · [2-D Geometry PNG](scenarios/sst_echo_level.png) · [3-D Scene & Beam PNG](figures/scenes/sst_echo_level_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sst_echo_level.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sst_echo_level geometry](scenarios/sst_echo_level.png)](scenarios/sst_echo_level.png) | [![sst_echo_level 3-D scene and beam](figures/scenes/sst_echo_level_3d.png)](figures/scenes/sst_echo_level_3d.png) | [![sst_echo_level 2-D rays and signal](figures/scenes/sst_echo_level.png)](figures/scenes/sst_echo_level.png) |
+
+### `sst_sediment_reverb`
+
+Bottom reverberation from `medium_sand` against the integral of its scattering strength.
+
+- **Sonar:** `popoto_8` (flank, 8 ch, 20 kHz) · **Tier:** `free_field` · **Pings:** 6 · **Scene:** depth 20 m, reverb/noise only
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sst_sediment_reverb.html) · [2-D Geometry PNG](scenarios/sst_sediment_reverb.png) · [3-D Scene & Beam PNG](figures/scenes/sst_sediment_reverb_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sst_sediment_reverb.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sst_sediment_reverb geometry](scenarios/sst_sediment_reverb.png)](scenarios/sst_sediment_reverb.png) | [![sst_sediment_reverb 3-D scene and beam](figures/scenes/sst_sediment_reverb_3d.png)](figures/scenes/sst_sediment_reverb_3d.png) | [![sst_sediment_reverb 2-D rays and signal](figures/scenes/sst_sediment_reverb.png)](figures/scenes/sst_sediment_reverb.png) |
+
+### `asiaex_dahl_2004`
+
+Dahl (2004)'s 2001 ASIAEX layout as printed: source 25 m, a hydrophone at 52 m, 467 m, 105 m of water, 3 ms CW at 8 kHz (20 kHz by override), wind 7 m/s, rms wave height 0.3 m.
+
+- **Sonar:** `flank_32` (flank, 1 ch, 8 kHz) · **Tier:** `image_source` · **Pings:** 20 · **Scene:** depth 105 m, 1 one-way src
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/asiaex_dahl_2004.html) · [2-D Geometry PNG](scenarios/asiaex_dahl_2004.png) · [3-D Scene & Beam PNG](figures/scenes/asiaex_dahl_2004_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/asiaex_dahl_2004.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![asiaex_dahl_2004 geometry](scenarios/asiaex_dahl_2004.png)](scenarios/asiaex_dahl_2004.png) | [![asiaex_dahl_2004 3-D scene and beam](figures/scenes/asiaex_dahl_2004_3d.png)](figures/scenes/asiaex_dahl_2004_3d.png) | [![asiaex_dahl_2004 2-D rays and signal](figures/scenes/asiaex_dahl_2004.png)](figures/scenes/asiaex_dahl_2004.png) |
+
+## 6. Popoto 27.5 kHz and the first long-range design
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`popoto_trial_100m`](#popoto_trial_100m) | `popoto_8` (flank, 8 ch, 20–35 kHz) | `eigenray` | 1 | depth 30 m, 1 scene item | [Geometry](scenarios/popoto_trial_100m.png) · [3-D](figures/scenes/popoto_trial_100m_3d.png) · [Page](figures/scenes/popoto_trial_100m.png) · [WebGL](figures/scenes/popoto_trial_100m.html) |
+| [`popoto_trial_1000m`](#popoto_trial_1000m) | `popoto_8` (flank, 8 ch, 20–35 kHz) | `eigenray` | 1 | depth 30 m, 1 scene item | [Geometry](scenarios/popoto_trial_1000m.png) · [3-D](figures/scenes/popoto_trial_1000m_3d.png) · [Page](figures/scenes/popoto_trial_1000m.png) · [WebGL](figures/scenes/popoto_trial_1000m.html) · [Gallery](figures/popoto_trial_1000m.png) |
+| [`popoto_trial_2000m`](#popoto_trial_2000m) | `popoto_8` (flank, 8 ch, 20–35 kHz) | `eigenray` | 1 | depth 30 m, 1 scene item | [Geometry](scenarios/popoto_trial_2000m.png) · [3-D](figures/scenes/popoto_trial_2000m_3d.png) · [Page](figures/scenes/popoto_trial_2000m.png) · [WebGL](figures/scenes/popoto_trial_2000m.html) |
+| [`popoto_far_mover`](#popoto_far_mover) | `popoto_array` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_far_mover.png) · [3-D](figures/scenes/popoto_far_mover_3d.png) · [Page](figures/scenes/popoto_far_mover.png) · [WebGL](figures/scenes/popoto_far_mover.html) · [Gallery](figures/popoto_far_mover.png) |
+| [`popoto_far_mover_doppler`](#popoto_far_mover_doppler) | `popoto_array` (flank, 32 ch, 6–10 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_far_mover_doppler.png) · [3-D](figures/scenes/popoto_far_mover_doppler_3d.png) · [Page](figures/scenes/popoto_far_mover_doppler.png) · [WebGL](figures/scenes/popoto_far_mover_doppler.html) |
+
+### `popoto_trial_100m`
+
+Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water.
+
+- **Sonar:** `popoto_8` (flank, 8 ch, 20–35 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 30 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 35.7 dB at 100 m, 15 m depth · **Simulated (`scenes/index.json`):** 32 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_trial_100m.html) · [2-D Geometry PNG](scenarios/popoto_trial_100m.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_trial_100m_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_trial_100m.png) · [Hydrophone Audio Dir](figures/scenes/popoto_trial_100m.audio)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_trial_100m geometry](scenarios/popoto_trial_100m.png)](scenarios/popoto_trial_100m.png) | [![popoto_trial_100m 3-D scene and beam](figures/scenes/popoto_trial_100m_3d.png)](figures/scenes/popoto_trial_100m_3d.png) | [![popoto_trial_100m 2-D rays and signal](figures/scenes/popoto_trial_100m.png)](figures/scenes/popoto_trial_100m.png) |
+
+### `popoto_trial_1000m`
+
+Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water.
+
+- **Sonar:** `popoto_8` (flank, 8 ch, 20–35 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 30 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 48.5 dB at 1000 m, 15 m depth · **Simulated (`scenes/index.json`):** 64 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_trial_1000m.html) · [2-D Geometry PNG](scenarios/popoto_trial_1000m.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_trial_1000m_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_trial_1000m.png) · [Gallery Output PNG](figures/popoto_trial_1000m.png) · [Gallery GIF](figures/popoto_trial_1000m.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_trial_1000m geometry](scenarios/popoto_trial_1000m.png)](scenarios/popoto_trial_1000m.png) | [![popoto_trial_1000m 3-D scene and beam](figures/scenes/popoto_trial_1000m_3d.png)](figures/scenes/popoto_trial_1000m_3d.png) | [![popoto_trial_1000m 2-D rays and signal](figures/scenes/popoto_trial_1000m.png)](figures/scenes/popoto_trial_1000m.png) |
+
+### `popoto_trial_2000m`
+
+Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water.
+
+- **Sonar:** `popoto_8` (flank, 8 ch, 20–35 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 30 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 52.9 dB at 2000 m, 15 m depth · **Simulated (`scenes/index.json`):** 96 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_trial_2000m.html) · [2-D Geometry PNG](scenarios/popoto_trial_2000m.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_trial_2000m_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_trial_2000m.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_trial_2000m geometry](scenarios/popoto_trial_2000m.png)](scenarios/popoto_trial_2000m.png) | [![popoto_trial_2000m 3-D scene and beam](figures/scenes/popoto_trial_2000m_3d.png)](figures/scenes/popoto_trial_2000m_3d.png) | [![popoto_trial_2000m 2-D rays and signal](figures/scenes/popoto_trial_2000m.png)](figures/scenes/popoto_trial_2000m.png) |
+
+### `popoto_far_mover`
+
+32 hydrophones in the 6 to 10 kHz band against a ship-sized mover at 6 km, ownship at 1.5 m/s.
+
+- **Sonar:** `popoto_array` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 62.7 dB at 6053 m, 4 m depth · **Simulated (`scenes/index.json`):** 320 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_far_mover.html) · [2-D Geometry PNG](scenarios/popoto_far_mover.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_far_mover_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_far_mover.png) · [Gallery Output PNG](figures/popoto_far_mover.png) · [Gallery GIF](figures/popoto_far_mover.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_far_mover geometry](scenarios/popoto_far_mover.png)](scenarios/popoto_far_mover.png) | [![popoto_far_mover 3-D scene and beam](figures/scenes/popoto_far_mover_3d.png)](figures/scenes/popoto_far_mover_3d.png) | [![popoto_far_mover 2-D rays and signal](figures/scenes/popoto_far_mover.png)](figures/scenes/popoto_far_mover.png) |
+
+### `popoto_far_mover_doppler`
+
+`popoto_far_mover` with the train of `flank_patrol_doppler` (8 kHz Hann tone, then the 6-10 kHz sweep; half the energy each; peak 1.0 dB higher).
+
+- **Sonar:** `popoto_array` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 62.7 dB at 6053 m, 4 m depth · **Simulated (`scenes/index.json`):** 320 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_far_mover_doppler.html) · [2-D Geometry PNG](scenarios/popoto_far_mover_doppler.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_far_mover_doppler_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_far_mover_doppler.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_far_mover_doppler geometry](scenarios/popoto_far_mover_doppler.png)](scenarios/popoto_far_mover_doppler.png) | [![popoto_far_mover_doppler 3-D scene and beam](figures/scenes/popoto_far_mover_doppler_3d.png)](figures/scenes/popoto_far_mover_doppler_3d.png) | [![popoto_far_mover_doppler 2-D rays and signal](figures/scenes/popoto_far_mover_doppler.png)](figures/scenes/popoto_far_mover_doppler.png) |
+
+## 7. The 12 km design
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`popoto_12km`](#popoto_12km) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_12km.png) · [3-D](figures/scenes/popoto_12km_3d.png) · [Page](figures/scenes/popoto_12km.png) · [WebGL](figures/scenes/popoto_12km.html) · [Gallery](figures/popoto_12km.png) |
+| [`popoto_12km_2row`](#popoto_12km_2row) | `popoto_long_range_2row` (flank, 64 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_12km_2row.png) · [3-D](figures/scenes/popoto_12km_2row_3d.png) · [Page](figures/scenes/popoto_12km_2row.png) · [WebGL](figures/scenes/popoto_12km_2row.html) |
+| [`popoto_12km_3row`](#popoto_12km_3row) | `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_12km_3row.png) · [3-D](figures/scenes/popoto_12km_3row_3d.png) · [Page](figures/scenes/popoto_12km_3row.png) · [WebGL](figures/scenes/popoto_12km_3row.html) |
+| [`popoto_12km_doppler`](#popoto_12km_doppler) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_12km_doppler.png) · [3-D](figures/scenes/popoto_12km_doppler_3d.png) · [Page](figures/scenes/popoto_12km_doppler.png) · [WebGL](figures/scenes/popoto_12km_doppler.html) |
+| [`popoto_12km_two_ships`](#popoto_12km_two_ships) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 2 scene items | [Geometry](scenarios/popoto_12km_two_ships.png) · [3-D](figures/scenes/popoto_12km_two_ships_3d.png) · [Page](figures/scenes/popoto_12km_two_ships.png) · [WebGL](figures/scenes/popoto_12km_two_ships.html) |
+| [`popoto_12km_large_submerged`](#popoto_12km_large_submerged) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 3 scene items | [Geometry](scenarios/popoto_12km_large_submerged.png) · [3-D](figures/scenes/popoto_12km_large_submerged_3d.png) · [Page](figures/scenes/popoto_12km_large_submerged.png) · [WebGL](figures/scenes/popoto_12km_large_submerged.html) |
+| [`popoto_12km_large_submerged_tone`](#popoto_12km_large_submerged_tone) | `popoto_long_range` (flank, 32 ch, 4–6.6 kHz) | `eigenray` | 6 | depth 100 m, 3 scene items | [Geometry](scenarios/popoto_12km_large_submerged_tone.png) · [3-D](figures/scenes/popoto_12km_large_submerged_tone_3d.png) · [Page](figures/scenes/popoto_12km_large_submerged_tone.png) · [WebGL](figures/scenes/popoto_12km_large_submerged_tone.html) |
+| [`popoto_12km_deep`](#popoto_12km_deep) | `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) | `image_source` | 6 | deep (no bottom), 5 scene items | [Geometry](scenarios/popoto_12km_deep.png) · [3-D](figures/scenes/popoto_12km_deep_3d.png) · [Page](figures/scenes/popoto_12km_deep.png) · [WebGL](figures/scenes/popoto_12km_deep.html) |
+| [`popoto_12km_deep_sea_state_5`](#popoto_12km_deep_sea_state_5) | `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) | `image_source` | 6 | deep (no bottom), 5 scene items | [Geometry](scenarios/popoto_12km_deep_sea_state_5.png) · [3-D](figures/scenes/popoto_12km_deep_sea_state_5_3d.png) · [Page](figures/scenes/popoto_12km_deep_sea_state_5.png) · [WebGL](figures/scenes/popoto_12km_deep_sea_state_5.html) |
+| [`popoto_env_winter_sand_200m`](#popoto_env_winter_sand_200m) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 200 m, 1 scene item | [Geometry](scenarios/popoto_env_winter_sand_200m.png) · [3-D](figures/scenes/popoto_env_winter_sand_200m_3d.png) · [Page](figures/scenes/popoto_env_winter_sand_200m.png) · [WebGL](figures/scenes/popoto_env_winter_sand_200m.html) · [Gallery](figures/popoto_env_winter_sand_200m.png) |
+| [`popoto_env_summer_mud_60m`](#popoto_env_summer_mud_60m) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 60 m, 1 scene item | [Geometry](scenarios/popoto_env_summer_mud_60m.png) · [3-D](figures/scenes/popoto_env_summer_mud_60m_3d.png) · [Page](figures/scenes/popoto_env_summer_mud_60m.png) · [WebGL](figures/scenes/popoto_env_summer_mud_60m.html) · [Gallery](figures/popoto_env_summer_mud_60m.png) |
+| [`popoto_env_gravel_30m`](#popoto_env_gravel_30m) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 30 m, 1 scene item | [Geometry](scenarios/popoto_env_gravel_30m.png) · [3-D](figures/scenes/popoto_env_gravel_30m_3d.png) · [Page](figures/scenes/popoto_env_gravel_30m.png) · [WebGL](figures/scenes/popoto_env_gravel_30m.html) · [Gallery](figures/popoto_env_gravel_30m.png) |
+| [`popoto_env_deep_silt_1000m`](#popoto_env_deep_silt_1000m) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 1000 m, 1 scene item | [Geometry](scenarios/popoto_env_deep_silt_1000m.png) · [3-D](figures/scenes/popoto_env_deep_silt_1000m_3d.png) · [Page](figures/scenes/popoto_env_deep_silt_1000m.png) · [WebGL](figures/scenes/popoto_env_deep_silt_1000m.html) · [Gallery](figures/popoto_env_deep_silt_1000m.png) |
+| [`popoto_short_range_mode`](#popoto_short_range_mode) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `free_field` | 10 (alt. short) | free field, 3 scene items | [Geometry](scenarios/popoto_short_range_mode.png) · [3-D](figures/scenes/popoto_short_range_mode_3d.png) · [Page](figures/scenes/popoto_short_range_mode.png) · [WebGL](figures/scenes/popoto_short_range_mode.html) |
+
+### `popoto_12km`
+
+A ship-sized mover (+25 dB, a placeholder) at 12 km in 100 m of isovelocity water over sand; one row.
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 67.2 dB at 12027 m, 4 m depth · **Simulated (`scenes/index.json`):** 640 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km.html) · [2-D Geometry PNG](scenarios/popoto_12km.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km.png) · [Gallery Output PNG](figures/popoto_12km.png) · [Gallery GIF](figures/popoto_12km.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km geometry](scenarios/popoto_12km.png)](scenarios/popoto_12km.png) | [![popoto_12km 3-D scene and beam](figures/scenes/popoto_12km_3d.png)](figures/scenes/popoto_12km_3d.png) | [![popoto_12km 2-D rays and signal](figures/scenes/popoto_12km.png)](figures/scenes/popoto_12km.png) |
+
+### `popoto_12km_2row`
+
+The same with two stacked rows on the face (outer rows 1.5 m apart); the ship 4 m deep.
+
+- **Sonar:** `popoto_long_range_2row` (flank, 64 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 67.2 dB at 12027 m, 4 m depth · **Simulated (`scenes/index.json`):** 640 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_2row.html) · [2-D Geometry PNG](scenarios/popoto_12km_2row.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_2row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_2row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_2row geometry](scenarios/popoto_12km_2row.png)](scenarios/popoto_12km_2row.png) | [![popoto_12km_2row 3-D scene and beam](figures/scenes/popoto_12km_2row_3d.png)](figures/scenes/popoto_12km_2row_3d.png) | [![popoto_12km_2row 2-D rays and signal](figures/scenes/popoto_12km_2row.png)](figures/scenes/popoto_12km_2row.png) |
+
+### `popoto_12km_3row`
+
+The same with three rows. Needs Bellhop.
+
+- **Sonar:** `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 67.2 dB at 12027 m, 4 m depth · **Simulated (`scenes/index.json`):** 640 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_3row.html) · [2-D Geometry PNG](scenarios/popoto_12km_3row.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_3row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_3row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_3row geometry](scenarios/popoto_12km_3row.png)](scenarios/popoto_12km_3row.png) | [![popoto_12km_3row 3-D scene and beam](figures/scenes/popoto_12km_3row_3d.png)](figures/scenes/popoto_12km_3row_3d.png) | [![popoto_12km_3row 2-D rays and signal](figures/scenes/popoto_12km_3row.png)](figures/scenes/popoto_12km_3row.png) |
+
+### `popoto_12km_doppler`
+
+`popoto_12km` with a 1 s Hann tone at 5 kHz, then the 4-6 kHz sweep (half the energy each; peak 1.0 dB higher; the ping 2 s: twice the duty the 1 s sweep was sized for, an owner question; since D-262 the baseline's own pulse is 2 s too).
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 67.2 dB at 12027 m, 4 m depth · **Simulated (`scenes/index.json`):** 640 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_doppler.html) · [2-D Geometry PNG](scenarios/popoto_12km_doppler.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_doppler_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_doppler.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_doppler geometry](scenarios/popoto_12km_doppler.png)](scenarios/popoto_12km_doppler.png) | [![popoto_12km_doppler 3-D scene and beam](figures/scenes/popoto_12km_doppler_3d.png)](figures/scenes/popoto_12km_doppler_3d.png) | [![popoto_12km_doppler 2-D rays and signal](figures/scenes/popoto_12km_doppler.png)](figures/scenes/popoto_12km_doppler.png) |
+
+### `popoto_12km_two_ships`
+
+`popoto_12km` with a second ship beyond the first, at one bearing and one velocity, 850 m apart in range: the test scene of echo grouping's reach (a group reaches no farther than one gate from its object, D-172).
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 2 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 67.4 dB at 12453 m, 4 m depth · **Simulated (`scenes/index.json`):** 768 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_two_ships.html) · [2-D Geometry PNG](scenarios/popoto_12km_two_ships.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_two_ships_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_two_ships.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_two_ships geometry](scenarios/popoto_12km_two_ships.png)](scenarios/popoto_12km_two_ships.png) | [![popoto_12km_two_ships 3-D scene and beam](figures/scenes/popoto_12km_two_ships_3d.png)](figures/scenes/popoto_12km_two_ships_3d.png) | [![popoto_12km_two_ships 2-D rays and signal](figures/scenes/popoto_12km_two_ships.png)](figures/scenes/popoto_12km_two_ships.png) |
+
+### `popoto_12km_large_submerged`
+
+`popoto_12km`'s water, array, platform and seed with three `large_submerged` targets (the class the owner set the 12 km requirement for first, D-235) at its low +25 dB (five +18.01 dB highlights along a 100 m hull), 50 m deep: closing at 6 m/s bow-on (range...
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 3 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 67.0 dB at 11792 m, 50 m depth · **Simulated (`scenes/index.json`):** 768 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_large_submerged.html) · [2-D Geometry PNG](scenarios/popoto_12km_large_submerged.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_large_submerged_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_large_submerged.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_large_submerged geometry](scenarios/popoto_12km_large_submerged.png)](scenarios/popoto_12km_large_submerged.png) | [![popoto_12km_large_submerged 3-D scene and beam](figures/scenes/popoto_12km_large_submerged_3d.png)](figures/scenes/popoto_12km_large_submerged_3d.png) | [![popoto_12km_large_submerged 2-D rays and signal](figures/scenes/popoto_12km_large_submerged.png)](figures/scenes/popoto_12km_large_submerged.png) |
+
+### `popoto_12km_large_submerged_tone`
+
+The same with a 1 s Hann tone at 6.5 kHz (0.5 kHz above the 4-6 kHz sweep, the rule of `flank_patrol_doppler_tone`), then the sweep, in one 2 s ping; half the energy each.
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6.6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 100 m, 3 scene items · **Bellhop 1-way TL (`transmission_loss.json`):** 67.0 dB at 11792 m, 50 m depth · **Simulated (`scenes/index.json`):** 768 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_large_submerged_tone.html) · [2-D Geometry PNG](scenarios/popoto_12km_large_submerged_tone.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_large_submerged_tone_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_large_submerged_tone.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_large_submerged_tone geometry](scenarios/popoto_12km_large_submerged_tone.png)](scenarios/popoto_12km_large_submerged_tone.png) | [![popoto_12km_large_submerged_tone 3-D scene and beam](figures/scenes/popoto_12km_large_submerged_tone_3d.png)](figures/scenes/popoto_12km_large_submerged_tone_3d.png) | [![popoto_12km_large_submerged_tone 2-D rays and signal](figures/scenes/popoto_12km_large_submerged_tone.png)](figures/scenes/popoto_12km_large_submerged_tone.png) |
+
+### `popoto_12km_deep`
+
+The trade study's noise-limited planning site `deep_no_bottom_return` (configs/builds/environments/illustrative.yaml) by name: no bottom, isovelocity, 5 m/s, no bubble law, with the planner's water (Ainslie-McColm at 12 C and 50 m).
+
+- **Sonar:** `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 6 · **Scene:** deep (no bottom), 5 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_deep.html) · [2-D Geometry PNG](scenarios/popoto_12km_deep.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_deep_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_deep.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_deep geometry](scenarios/popoto_12km_deep.png)](scenarios/popoto_12km_deep.png) | [![popoto_12km_deep 3-D scene and beam](figures/scenes/popoto_12km_deep_3d.png)](figures/scenes/popoto_12km_deep_3d.png) | [![popoto_12km_deep 2-D rays and signal](figures/scenes/popoto_12km_deep.png)](figures/scenes/popoto_12km_deep.png) |
+
+### `popoto_12km_deep_sea_state_5`
+
+The same at the planning site `deep_no_bottom_return_sea_state_5` (12.6 m/s, the apl_1994 bubble law at each surface bounce); sea states 3 and 4 by `--set environment.sea_state=N`.
+
+- **Sonar:** `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 6 · **Scene:** deep (no bottom), 5 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_deep_sea_state_5.html) · [2-D Geometry PNG](scenarios/popoto_12km_deep_sea_state_5.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_deep_sea_state_5_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_deep_sea_state_5.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_deep_sea_state_5 geometry](scenarios/popoto_12km_deep_sea_state_5.png)](scenarios/popoto_12km_deep_sea_state_5.png) | [![popoto_12km_deep_sea_state_5 3-D scene and beam](figures/scenes/popoto_12km_deep_sea_state_5_3d.png)](figures/scenes/popoto_12km_deep_sea_state_5_3d.png) | [![popoto_12km_deep_sea_state_5 2-D rays and signal](figures/scenes/popoto_12km_deep_sea_state_5.png)](figures/scenes/popoto_12km_deep_sea_state_5.png) |
+
+### `popoto_env_winter_sand_200m`
+
+The same ship at 8 km in winter water over sand (a surface duct).
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 200 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 64.2 dB at 8040 m, 4 m depth · **Simulated (`scenes/index.json`):** 500 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_env_winter_sand_200m.html) · [2-D Geometry PNG](scenarios/popoto_env_winter_sand_200m.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_env_winter_sand_200m_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_env_winter_sand_200m.png) · [Gallery Output PNG](figures/popoto_env_winter_sand_200m.png) · [Gallery GIF](figures/popoto_env_winter_sand_200m.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_env_winter_sand_200m geometry](scenarios/popoto_env_winter_sand_200m.png)](scenarios/popoto_env_winter_sand_200m.png) | [![popoto_env_winter_sand_200m 3-D scene and beam](figures/scenes/popoto_env_winter_sand_200m_3d.png)](figures/scenes/popoto_env_winter_sand_200m_3d.png) | [![popoto_env_winter_sand_200m 2-D rays and signal](figures/scenes/popoto_env_winter_sand_200m.png)](figures/scenes/popoto_env_winter_sand_200m.png) |
+
+### `popoto_env_summer_mud_60m`
+
+At 4 km under a summer thermocline over mud: not detected.
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 60 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 88.8 dB at 4079 m, 4 m depth · **Simulated (`scenes/index.json`):** 130 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_env_summer_mud_60m.html) · [2-D Geometry PNG](scenarios/popoto_env_summer_mud_60m.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_env_summer_mud_60m_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_env_summer_mud_60m.png) · [Gallery Output PNG](figures/popoto_env_summer_mud_60m.png) · [Gallery GIF](figures/popoto_env_summer_mud_60m.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_env_summer_mud_60m geometry](scenarios/popoto_env_summer_mud_60m.png)](scenarios/popoto_env_summer_mud_60m.png) | [![popoto_env_summer_mud_60m 3-D scene and beam](figures/scenes/popoto_env_summer_mud_60m_3d.png)](figures/scenes/popoto_env_summer_mud_60m_3d.png) | [![popoto_env_summer_mud_60m 2-D rays and signal](figures/scenes/popoto_env_summer_mud_60m.png)](figures/scenes/popoto_env_summer_mud_60m.png) |
+
+### `popoto_env_gravel_30m`
+
+At 3 km in 30 m over gravel. Needs Bellhop.
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 30 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 52.9 dB at 3105 m, 3 m depth · **Simulated (`scenes/index.json`):** 640 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_env_gravel_30m.html) · [2-D Geometry PNG](scenarios/popoto_env_gravel_30m.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_env_gravel_30m_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_env_gravel_30m.png) · [Gallery Output PNG](figures/popoto_env_gravel_30m.png) · [Gallery GIF](figures/popoto_env_gravel_30m.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_env_gravel_30m geometry](scenarios/popoto_env_gravel_30m.png)](scenarios/popoto_env_gravel_30m.png) | [![popoto_env_gravel_30m 3-D scene and beam](figures/scenes/popoto_env_gravel_30m_3d.png)](figures/scenes/popoto_env_gravel_30m_3d.png) | [![popoto_env_gravel_30m 2-D rays and signal](figures/scenes/popoto_env_gravel_30m.png)](figures/scenes/popoto_env_gravel_30m.png) |
+
+### `popoto_env_deep_silt_1000m`
+
+At 10 km in 1000 m over silt. Needs Bellhop.
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 6 · **Scene:** depth 1000 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 72.6 dB at 10032 m, 4 m depth · **Simulated (`scenes/index.json`):** 140 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_env_deep_silt_1000m.html) · [2-D Geometry PNG](scenarios/popoto_env_deep_silt_1000m.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_env_deep_silt_1000m_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_env_deep_silt_1000m.png) · [Gallery Output PNG](figures/popoto_env_deep_silt_1000m.png) · [Gallery GIF](figures/popoto_env_deep_silt_1000m.gif)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_env_deep_silt_1000m geometry](scenarios/popoto_env_deep_silt_1000m.png)](scenarios/popoto_env_deep_silt_1000m.png) | [![popoto_env_deep_silt_1000m 3-D scene and beam](figures/scenes/popoto_env_deep_silt_1000m_3d.png)](figures/scenes/popoto_env_deep_silt_1000m_3d.png) | [![popoto_env_deep_silt_1000m 2-D rays and signal](figures/scenes/popoto_env_deep_silt_1000m.png)](figures/scenes/popoto_env_deep_silt_1000m.png) |
+
+### `popoto_short_range_mode`
+
+The short-range mode (opt-in; `docs/design/short_range_mode.md`): the shipped 2 s hyperbolic sweep (blind inside 1.5 km) alternating with the same sweep cut to 0.25 s (blind inside 187.5 m), stated in `sonar_overrides.short_range`; free field and ambient no...
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `free_field` · **Pings:** 10 (alt. short) · **Scene:** free field, 3 scene items · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_short_range_mode.html) · [2-D Geometry PNG](scenarios/popoto_short_range_mode.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_short_range_mode_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_short_range_mode.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_short_range_mode geometry](scenarios/popoto_short_range_mode.png)](scenarios/popoto_short_range_mode.png) | [![popoto_short_range_mode 3-D scene and beam](figures/scenes/popoto_short_range_mode_3d.png)](figures/scenes/popoto_short_range_mode_3d.png) | [![popoto_short_range_mode 2-D rays and signal](figures/scenes/popoto_short_range_mode.png)](figures/scenes/popoto_short_range_mode.png) |
+
+## 8. Stacked rows
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`popoto_elevation_free`](#popoto_elevation_free) | `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) | `free_field` | 5 | free field, 3 scene items | [Geometry](scenarios/popoto_elevation_free.png) · [3-D](figures/scenes/popoto_elevation_free_3d.png) · [Page](figures/scenes/popoto_elevation_free.png) · [WebGL](figures/scenes/popoto_elevation_free.html) |
+| [`popoto_elevation_shallow`](#popoto_elevation_shallow) | `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) | `image_source` | 4 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_elevation_shallow.png) · [3-D](figures/scenes/popoto_elevation_shallow_3d.png) · [Page](figures/scenes/popoto_elevation_shallow.png) · [WebGL](figures/scenes/popoto_elevation_shallow.html) |
+| [`popoto_elevation_rehearsal`](#popoto_elevation_rehearsal) | `popoto_long_range_3row_clocks` (flank, 96 ch, 4–6 kHz) | `image_source` | 3 | depth 100 m, 2 scene items | [Geometry](scenarios/popoto_elevation_rehearsal.png) · [3-D](figures/scenes/popoto_elevation_rehearsal_3d.png) · [Page](figures/scenes/popoto_elevation_rehearsal.png) · [WebGL](figures/scenes/popoto_elevation_rehearsal.html) |
+| [`popoto_face_2row_shallow`](#popoto_face_2row_shallow) | `popoto_long_range_2row` (flank, 64 ch, 4–6 kHz) | `image_source` | 4 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_face_2row_shallow.png) · [3-D](figures/scenes/popoto_face_2row_shallow_3d.png) · [Page](figures/scenes/popoto_face_2row_shallow.png) · [WebGL](figures/scenes/popoto_face_2row_shallow.html) |
+| [`popoto_elevation_short_range`](#popoto_elevation_short_range) | `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) | `free_field` | 6 (alt. short) | free field, 3 scene items | [Geometry](scenarios/popoto_elevation_short_range.png) · [3-D](figures/scenes/popoto_elevation_short_range_3d.png) · [Page](figures/scenes/popoto_elevation_short_range.png) · [WebGL](figures/scenes/popoto_elevation_short_range.html) |
+
+### `popoto_elevation_free`
+
+Three rows on the face, rolled 3 degrees, three targets near 1 km above, level with and below the vehicle, free field: the reported depths must be the targets'.
+
+- **Sonar:** `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `free_field` · **Pings:** 5 · **Scene:** free field, 3 scene items · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_elevation_free.html) · [2-D Geometry PNG](scenarios/popoto_elevation_free.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_elevation_free_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_elevation_free.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_elevation_free geometry](scenarios/popoto_elevation_free.png)](scenarios/popoto_elevation_free.png) | [![popoto_elevation_free 3-D scene and beam](figures/scenes/popoto_elevation_free_3d.png)](figures/scenes/popoto_elevation_free_3d.png) | [![popoto_elevation_free 2-D rays and signal](figures/scenes/popoto_elevation_free.png)](figures/scenes/popoto_elevation_free.png) |
+
+### `popoto_elevation_shallow`
+
+Three rows at 30 m in 100 m of water over sand, a target at 50 m depth 1 km away; image-source multipath to second order.
+
+- **Sonar:** `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 4 · **Scene:** depth 100 m, 1 scene item · **Simulated (`scenes/index.json`):** 10 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_elevation_shallow.html) · [2-D Geometry PNG](scenarios/popoto_elevation_shallow.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_elevation_shallow_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_elevation_shallow.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_elevation_shallow geometry](scenarios/popoto_elevation_shallow.png)](scenarios/popoto_elevation_shallow.png) | [![popoto_elevation_shallow 3-D scene and beam](figures/scenes/popoto_elevation_shallow_3d.png)](figures/scenes/popoto_elevation_shallow_3d.png) | [![popoto_elevation_shallow 2-D rays and signal](figures/scenes/popoto_elevation_shallow.png)](figures/scenes/popoto_elevation_shallow.png) |
+
+### `popoto_elevation_rehearsal`
+
+The full stacked-row system as it would run: raw 102.4 kHz samples on twelve boards with their own clocks, the vehicle rolled and rolling, a deep and a shallow target near 1 km.
+
+- **Sonar:** `popoto_long_range_3row_clocks` (flank, 96 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 3 · **Scene:** depth 100 m, 2 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_elevation_rehearsal.html) · [2-D Geometry PNG](scenarios/popoto_elevation_rehearsal.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_elevation_rehearsal_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_elevation_rehearsal.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_elevation_rehearsal geometry](scenarios/popoto_elevation_rehearsal.png)](scenarios/popoto_elevation_rehearsal.png) | [![popoto_elevation_rehearsal 3-D scene and beam](figures/scenes/popoto_elevation_rehearsal_3d.png)](figures/scenes/popoto_elevation_rehearsal_3d.png) | [![popoto_elevation_rehearsal 2-D rays and signal](figures/scenes/popoto_elevation_rehearsal.png)](figures/scenes/popoto_elevation_rehearsal.png) |
+
+### `popoto_face_2row_shallow`
+
+Two rows on the face, 100 m over sand, a target at 60 m depth 3 km away.
+
+- **Sonar:** `popoto_long_range_2row` (flank, 64 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 4 · **Scene:** depth 100 m, 1 scene item · **Simulated (`scenes/index.json`):** 58 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_face_2row_shallow.html) · [2-D Geometry PNG](scenarios/popoto_face_2row_shallow.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_face_2row_shallow_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_face_2row_shallow.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_face_2row_shallow geometry](scenarios/popoto_face_2row_shallow.png)](scenarios/popoto_face_2row_shallow.png) | [![popoto_face_2row_shallow 3-D scene and beam](figures/scenes/popoto_face_2row_shallow_3d.png)](figures/scenes/popoto_face_2row_shallow_3d.png) | [![popoto_face_2row_shallow 2-D rays and signal](figures/scenes/popoto_face_2row_shallow.png)](figures/scenes/popoto_face_2row_shallow.png) |
+
+### `popoto_elevation_short_range`
+
+`popoto_elevation_free`'s three targets near 1 km with the shipped 2 s sweep and the short-range mode (the same sweep at 0.25 s in turn): the targets are inside the long pulse's blind range, the short pings give each its depth within 2 m in both engines.
+
+- **Sonar:** `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `free_field` · **Pings:** 6 (alt. short) · **Scene:** free field, 3 scene items · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_elevation_short_range.html) · [2-D Geometry PNG](scenarios/popoto_elevation_short_range.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_elevation_short_range_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_elevation_short_range.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_elevation_short_range geometry](scenarios/popoto_elevation_short_range.png)](scenarios/popoto_elevation_short_range.png) | [![popoto_elevation_short_range 3-D scene and beam](figures/scenes/popoto_elevation_short_range_3d.png)](figures/scenes/popoto_elevation_short_range_3d.png) | [![popoto_elevation_short_range 2-D rays and signal](figures/scenes/popoto_elevation_short_range.png)](figures/scenes/popoto_elevation_short_range.png) |
+
+## 9. Staged builds
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`popoto_testauv_trial_1row`](#popoto_testauv_trial_1row) | `popoto_testauv_1row_clocks` (flank, 32 ch, 4–6 kHz) | `image_source` | 4 | depth 30 m, 1 scene item | [Geometry](scenarios/popoto_testauv_trial_1row.png) · [3-D](figures/scenes/popoto_testauv_trial_1row_3d.png) · [Page](figures/scenes/popoto_testauv_trial_1row.png) · [WebGL](figures/scenes/popoto_testauv_trial_1row.html) |
+| [`popoto_static_trial_2row`](#popoto_static_trial_2row) | `popoto_static_2row_clocks` (flank, 64 ch, 4–6 kHz) | `image_source` | 4 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_static_trial_2row.png) · [3-D](figures/scenes/popoto_static_trial_2row_3d.png) · [Page](figures/scenes/popoto_static_trial_2row.png) · [WebGL](figures/scenes/popoto_static_trial_2row.html) |
+| [`popoto_static_trial_3row`](#popoto_static_trial_3row) | `popoto_static_3row_clocks` (flank, 96 ch, 4–6 kHz) | `image_source` | 4 | depth 30 m, 1 scene item | [Geometry](scenarios/popoto_static_trial_3row.png) · [3-D](figures/scenes/popoto_static_trial_3row_3d.png) · [Page](figures/scenes/popoto_static_trial_3row.png) · [WebGL](figures/scenes/popoto_static_trial_3row.html) |
+| [`popoto_static_free`](#popoto_static_free) | `popoto_static_3row` (flank, 96 ch, 4–6 kHz) | `free_field` | 4 | free field, 3 scene items | [Geometry](scenarios/popoto_static_free.png) · [3-D](figures/scenes/popoto_static_free_3d.png) · [Page](figures/scenes/popoto_static_free.png) · [WebGL](figures/scenes/popoto_static_free.html) |
+| [`popoto_static_passing`](#popoto_static_passing) | `popoto_static_3row` (flank, 96 ch, 4–6 kHz) | `image_source` | 8 | depth 30 m, 1 scene item | [Geometry](scenarios/popoto_static_passing.png) · [3-D](figures/scenes/popoto_static_passing_3d.png) · [Page](figures/scenes/popoto_static_passing.png) · [WebGL](figures/scenes/popoto_static_passing.html) |
+
+### `popoto_testauv_trial_1row`
+
+Stage 1: the one-row prototype on the test AUV at 10 m in 30 m of water, a +10 dB target at 500 m, 15 m deep.
+
+- **Sonar:** `popoto_testauv_1row_clocks` (flank, 32 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 4 · **Scene:** depth 30 m, 1 scene item · **Simulated (`scenes/index.json`):** 38 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_testauv_trial_1row.html) · [2-D Geometry PNG](scenarios/popoto_testauv_trial_1row.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_testauv_trial_1row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_testauv_trial_1row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_testauv_trial_1row geometry](scenarios/popoto_testauv_trial_1row.png)](scenarios/popoto_testauv_trial_1row.png) | [![popoto_testauv_trial_1row 3-D scene and beam](figures/scenes/popoto_testauv_trial_1row_3d.png)](figures/scenes/popoto_testauv_trial_1row_3d.png) | [![popoto_testauv_trial_1row 2-D rays and signal](figures/scenes/popoto_testauv_trial_1row.png)](figures/scenes/popoto_testauv_trial_1row.png) |
+
+### `popoto_static_trial_2row`
+
+Stage 2: the two-row static frame against a target 2.6 km away, 30 m below it.
+
+- **Sonar:** `popoto_static_2row_clocks` (flank, 64 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 4 · **Scene:** depth 100 m, 1 scene item · **Simulated (`scenes/index.json`):** 50 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_static_trial_2row.html) · [2-D Geometry PNG](scenarios/popoto_static_trial_2row.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_static_trial_2row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_static_trial_2row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_static_trial_2row geometry](scenarios/popoto_static_trial_2row.png)](scenarios/popoto_static_trial_2row.png) | [![popoto_static_trial_2row 3-D scene and beam](figures/scenes/popoto_static_trial_2row_3d.png)](figures/scenes/popoto_static_trial_2row_3d.png) | [![popoto_static_trial_2row 2-D rays and signal](figures/scenes/popoto_static_trial_2row.png)](figures/scenes/popoto_static_trial_2row.png) |
+
+### `popoto_static_trial_3row`
+
+Stage 3: the three-row static frame against a target at 150 m, 8 m below it.
+
+- **Sonar:** `popoto_static_3row_clocks` (flank, 96 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 4 · **Scene:** depth 30 m, 1 scene item · **Simulated (`scenes/index.json`):** 22 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_static_trial_3row.html) · [2-D Geometry PNG](scenarios/popoto_static_trial_3row.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_static_trial_3row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_static_trial_3row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_static_trial_3row geometry](scenarios/popoto_static_trial_3row.png)](scenarios/popoto_static_trial_3row.png) | [![popoto_static_trial_3row 3-D scene and beam](figures/scenes/popoto_static_trial_3row_3d.png)](figures/scenes/popoto_static_trial_3row_3d.png) | [![popoto_static_trial_3row 2-D rays and signal](figures/scenes/popoto_static_trial_3row.png)](figures/scenes/popoto_static_trial_3row.png) |
+
+### `popoto_static_free`
+
+The three-row static frame in free field, three targets about 400 m off at known depths.
+
+- **Sonar:** `popoto_static_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `free_field` · **Pings:** 4 · **Scene:** free field, 3 scene items · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_static_free.html) · [2-D Geometry PNG](scenarios/popoto_static_free.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_static_free_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_static_free.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_static_free geometry](scenarios/popoto_static_free.png)](scenarios/popoto_static_free.png) | [![popoto_static_free 3-D scene and beam](figures/scenes/popoto_static_free_3d.png)](figures/scenes/popoto_static_free_3d.png) | [![popoto_static_free 2-D rays and signal](figures/scenes/popoto_static_free.png)](figures/scenes/popoto_static_free.png) |
+
+### `popoto_static_passing`
+
+A target passing the three-row frame 400 m off at 3 m/s, eight pings, 30 m of water over sand.
+
+- **Sonar:** `popoto_static_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 8 · **Scene:** depth 30 m, 1 scene item · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_static_passing.html) · [2-D Geometry PNG](scenarios/popoto_static_passing.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_static_passing_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_static_passing.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_static_passing geometry](scenarios/popoto_static_passing.png)](scenarios/popoto_static_passing.png) | [![popoto_static_passing 3-D scene and beam](figures/scenes/popoto_static_passing_3d.png)](figures/scenes/popoto_static_passing_3d.png) | [![popoto_static_passing 2-D rays and signal](figures/scenes/popoto_static_passing.png)](figures/scenes/popoto_static_passing.png) |
+
+## 10. Direct sound and overload
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`popoto_testauv_direct_overload`](#popoto_testauv_direct_overload) | `popoto_testauv_1row` (flank, 32 ch, 4–6 kHz) | `image_source` | 2 | depth 30 m, 2 scene items | [Geometry](scenarios/popoto_testauv_direct_overload.png) · [3-D](figures/scenes/popoto_testauv_direct_overload_3d.png) · [Page](figures/scenes/popoto_testauv_direct_overload.png) · [WebGL](figures/scenes/popoto_testauv_direct_overload.html) |
+| [`popoto_testauv_direct_overload_fast`](#popoto_testauv_direct_overload_fast) | `popoto_testauv_1row` (flank, 32 ch, 4–6 kHz) | `image_source` | 2 | depth 30 m, 2 scene items | [Geometry](scenarios/popoto_testauv_direct_overload_fast.png) · [3-D](figures/scenes/popoto_testauv_direct_overload_fast_3d.png) · [Page](figures/scenes/popoto_testauv_direct_overload_fast.png) · [WebGL](figures/scenes/popoto_testauv_direct_overload_fast.html) |
+| [`popoto_testauv_direct_overload_gain_switch`](#popoto_testauv_direct_overload_gain_switch) | `popoto_testauv_1row` (flank, 32 ch, 4–6 kHz) | `image_source` | 2 | depth 30 m, 2 scene items | [Geometry](scenarios/popoto_testauv_direct_overload_gain_switch.png) · [3-D](figures/scenes/popoto_testauv_direct_overload_gain_switch_3d.png) · [Page](figures/scenes/popoto_testauv_direct_overload_gain_switch.png) · [WebGL](figures/scenes/popoto_testauv_direct_overload_gain_switch.html) |
+
+### `popoto_testauv_direct_overload`
+
+The one-row prototype with a 0.1 s pulse, targets at 150 m and 350 m, and a front end that overloads on the projector's direct sound and recovers slowly.
+
+- **Sonar:** `popoto_testauv_1row` (flank, 32 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 2 · **Scene:** depth 30 m, 2 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_testauv_direct_overload.html) · [2-D Geometry PNG](scenarios/popoto_testauv_direct_overload.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_testauv_direct_overload_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_testauv_direct_overload.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_testauv_direct_overload geometry](scenarios/popoto_testauv_direct_overload.png)](scenarios/popoto_testauv_direct_overload.png) | [![popoto_testauv_direct_overload 3-D scene and beam](figures/scenes/popoto_testauv_direct_overload_3d.png)](figures/scenes/popoto_testauv_direct_overload_3d.png) | [![popoto_testauv_direct_overload 2-D rays and signal](figures/scenes/popoto_testauv_direct_overload.png)](figures/scenes/popoto_testauv_direct_overload.png) |
+
+### `popoto_testauv_direct_overload_fast`
+
+The same with a front end that is dead for 5 ms after it last clipped and recovers with a 2 ms time constant.
+
+- **Sonar:** `popoto_testauv_1row` (flank, 32 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 2 · **Scene:** depth 30 m, 2 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_testauv_direct_overload_fast.html) · [2-D Geometry PNG](scenarios/popoto_testauv_direct_overload_fast.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_testauv_direct_overload_fast_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_testauv_direct_overload_fast.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_testauv_direct_overload_fast geometry](scenarios/popoto_testauv_direct_overload_fast.png)](scenarios/popoto_testauv_direct_overload_fast.png) | [![popoto_testauv_direct_overload_fast 3-D scene and beam](figures/scenes/popoto_testauv_direct_overload_fast_3d.png)](figures/scenes/popoto_testauv_direct_overload_fast_3d.png) | [![popoto_testauv_direct_overload_fast 2-D rays and signal](figures/scenes/popoto_testauv_direct_overload_fast.png)](figures/scenes/popoto_testauv_direct_overload_fast.png) |
+
+### `popoto_testauv_direct_overload_gain_switch`
+
+The same with the gain held 40 dB down while the projector transmits; nothing clips.
+
+- **Sonar:** `popoto_testauv_1row` (flank, 32 ch, 4–6 kHz) · **Tier:** `image_source` · **Pings:** 2 · **Scene:** depth 30 m, 2 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_testauv_direct_overload_gain_switch.html) · [2-D Geometry PNG](scenarios/popoto_testauv_direct_overload_gain_switch.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_testauv_direct_overload_gain_switch_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_testauv_direct_overload_gain_switch.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_testauv_direct_overload_gain_switch geometry](scenarios/popoto_testauv_direct_overload_gain_switch.png)](scenarios/popoto_testauv_direct_overload_gain_switch.png) | [![popoto_testauv_direct_overload_gain_switch 3-D scene and beam](figures/scenes/popoto_testauv_direct_overload_gain_switch_3d.png)](figures/scenes/popoto_testauv_direct_overload_gain_switch_3d.png) | [![popoto_testauv_direct_overload_gain_switch 2-D rays and signal](figures/scenes/popoto_testauv_direct_overload_gain_switch.png)](figures/scenes/popoto_testauv_direct_overload_gain_switch.png) |
+
+## 11. Fjord-type water
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`fjord_testauv_trial_1row`](#fjord_testauv_trial_1row) | `popoto_testauv_1row_clocks` (flank, 32 ch, 4–6 kHz) | `eigenray` | 4 | depth 50 m, 1 scene item | [Geometry](scenarios/fjord_testauv_trial_1row.png) · [3-D](figures/scenes/fjord_testauv_trial_1row_3d.png) · [Page](figures/scenes/fjord_testauv_trial_1row.png) · [WebGL](figures/scenes/fjord_testauv_trial_1row.html) |
+| [`fjord_static_trial_2row`](#fjord_static_trial_2row) | `popoto_static_2row_clocks` (flank, 64 ch, 4–6 kHz) | `eigenray` | 4 | depth 50 m, 1 scene item | [Geometry](scenarios/fjord_static_trial_2row.png) · [3-D](figures/scenes/fjord_static_trial_2row_3d.png) · [Page](figures/scenes/fjord_static_trial_2row.png) · [WebGL](figures/scenes/fjord_static_trial_2row.html) |
+| [`fjord_static_trial_3row`](#fjord_static_trial_3row) | `popoto_static_3row_clocks` (flank, 96 ch, 4–6 kHz) | `eigenray` | 4 | depth 50 m, 1 scene item | [Geometry](scenarios/fjord_static_trial_3row.png) · [3-D](figures/scenes/fjord_static_trial_3row_3d.png) · [Page](figures/scenes/fjord_static_trial_3row.png) · [WebGL](figures/scenes/fjord_static_trial_3row.html) |
+
+### `fjord_testauv_trial_1row`
+
+`popoto_testauv_trial_1row` in the fjord's water: target at 500 m.
+
+- **Sonar:** `popoto_testauv_1row_clocks` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** depth 50 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 50.5 dB at 500 m, 15 m depth · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fjord_testauv_trial_1row.html) · [2-D Geometry PNG](scenarios/fjord_testauv_trial_1row.png) · [3-D Scene & Beam PNG](figures/scenes/fjord_testauv_trial_1row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fjord_testauv_trial_1row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fjord_testauv_trial_1row geometry](scenarios/fjord_testauv_trial_1row.png)](scenarios/fjord_testauv_trial_1row.png) | [![fjord_testauv_trial_1row 3-D scene and beam](figures/scenes/fjord_testauv_trial_1row_3d.png)](figures/scenes/fjord_testauv_trial_1row_3d.png) | [![fjord_testauv_trial_1row 2-D rays and signal](figures/scenes/fjord_testauv_trial_1row.png)](figures/scenes/fjord_testauv_trial_1row.png) |
+
+### `fjord_static_trial_2row`
+
+The two-row static frame against a target 2.6 km away; a 53 m sill blocks the direct path.
+
+- **Sonar:** `popoto_static_2row_clocks` (flank, 64 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** depth 50 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 56.1 dB at 2600 m, 60 m depth · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fjord_static_trial_2row.html) · [2-D Geometry PNG](scenarios/fjord_static_trial_2row.png) · [3-D Scene & Beam PNG](figures/scenes/fjord_static_trial_2row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fjord_static_trial_2row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fjord_static_trial_2row geometry](scenarios/fjord_static_trial_2row.png)](scenarios/fjord_static_trial_2row.png) | [![fjord_static_trial_2row 3-D scene and beam](figures/scenes/fjord_static_trial_2row_3d.png)](figures/scenes/fjord_static_trial_2row_3d.png) | [![fjord_static_trial_2row 2-D rays and signal](figures/scenes/fjord_static_trial_2row.png)](figures/scenes/fjord_static_trial_2row.png) |
+
+### `fjord_static_trial_3row`
+
+The three-row static frame against a target at 150 m.
+
+- **Sonar:** `popoto_static_3row_clocks` (flank, 96 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** depth 50 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 41.4 dB at 150 m, 18 m depth · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fjord_static_trial_3row.html) · [2-D Geometry PNG](scenarios/fjord_static_trial_3row.png) · [3-D Scene & Beam PNG](figures/scenes/fjord_static_trial_3row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fjord_static_trial_3row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fjord_static_trial_3row geometry](scenarios/fjord_static_trial_3row.png)](scenarios/fjord_static_trial_3row.png) | [![fjord_static_trial_3row 3-D scene and beam](figures/scenes/fjord_static_trial_3row_3d.png)](figures/scenes/fjord_static_trial_3row_3d.png) | [![fjord_static_trial_3row 2-D rays and signal](figures/scenes/fjord_static_trial_3row.png)](figures/scenes/fjord_static_trial_3row.png) |
+
+## 12. Water that changes with range
+
+| Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`ssp_front_static_trial_2row`](#ssp_front_static_trial_2row) | `popoto_static_2row_clocks` (flank, 64 ch, 4–6 kHz) | `eigenray` | 4 | depth 100 m, 1 scene item | [Geometry](scenarios/ssp_front_static_trial_2row.png) · [3-D](figures/scenes/ssp_front_static_trial_2row_3d.png) · [Page](figures/scenes/ssp_front_static_trial_2row.png) · [WebGL](figures/scenes/ssp_front_static_trial_2row.html) |
+| [`ssp_front_testauv_trial_1row`](#ssp_front_testauv_trial_1row) | `popoto_testauv_1row_clocks` (flank, 32 ch, 4–6 kHz) | `eigenray` | 4 | depth 30 m, 1 scene item | [Geometry](scenarios/ssp_front_testauv_trial_1row.png) · [3-D](figures/scenes/ssp_front_testauv_trial_1row_3d.png) · [Page](figures/scenes/ssp_front_testauv_trial_1row.png) · [WebGL](figures/scenes/ssp_front_testauv_trial_1row.html) |
+| [`ssp_thermocline_static_trial_3row`](#ssp_thermocline_static_trial_3row) | `popoto_static_3row_clocks` (flank, 96 ch, 4–6 kHz) | `eigenray` | 4 | depth 100 m, 1 scene item | [Geometry](scenarios/ssp_thermocline_static_trial_3row.png) · [3-D](figures/scenes/ssp_thermocline_static_trial_3row_3d.png) · [Page](figures/scenes/ssp_thermocline_static_trial_3row.png) · [WebGL](figures/scenes/ssp_thermocline_static_trial_3row.html) |
+
+### `ssp_front_static_trial_2row`
+
+The two-row static frame against a target at 2.6 km, 60 m deep, with a front 1.2 to 1.4 km out.
+
+- **Sonar:** `popoto_static_2row_clocks` (flank, 64 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 57.9 dB at 2600 m, 60 m depth · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/ssp_front_static_trial_2row.html) · [2-D Geometry PNG](scenarios/ssp_front_static_trial_2row.png) · [3-D Scene & Beam PNG](figures/scenes/ssp_front_static_trial_2row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/ssp_front_static_trial_2row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![ssp_front_static_trial_2row geometry](scenarios/ssp_front_static_trial_2row.png)](scenarios/ssp_front_static_trial_2row.png) | [![ssp_front_static_trial_2row 3-D scene and beam](figures/scenes/ssp_front_static_trial_2row_3d.png)](figures/scenes/ssp_front_static_trial_2row_3d.png) | [![ssp_front_static_trial_2row 2-D rays and signal](figures/scenes/ssp_front_static_trial_2row.png)](figures/scenes/ssp_front_static_trial_2row.png) |
+
+### `ssp_front_testauv_trial_1row`
+
+The one-row prototype against a target at 500 m, 15 m deep, in 30 m of water, with a front 200 to 300 m out.
+
+- **Sonar:** `popoto_testauv_1row_clocks` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** depth 30 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 45.9 dB at 500 m, 15 m depth · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/ssp_front_testauv_trial_1row.html) · [2-D Geometry PNG](scenarios/ssp_front_testauv_trial_1row.png) · [3-D Scene & Beam PNG](figures/scenes/ssp_front_testauv_trial_1row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/ssp_front_testauv_trial_1row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![ssp_front_testauv_trial_1row geometry](scenarios/ssp_front_testauv_trial_1row.png)](scenarios/ssp_front_testauv_trial_1row.png) | [![ssp_front_testauv_trial_1row 3-D scene and beam](figures/scenes/ssp_front_testauv_trial_1row_3d.png)](figures/scenes/ssp_front_testauv_trial_1row_3d.png) | [![ssp_front_testauv_trial_1row 2-D rays and signal](figures/scenes/ssp_front_testauv_trial_1row.png)](figures/scenes/ssp_front_testauv_trial_1row.png) |
+
+### `ssp_thermocline_static_trial_3row`
+
+The three-row static frame against the same target under a mixed layer that deepens from 15 m at the array to 45 m at 3 km.
+
+- **Sonar:** `popoto_static_3row_clocks` (flank, 96 ch, 4–6 kHz) · **Tier:** `eigenray` · **Pings:** 4 · **Scene:** depth 100 m, 1 scene item · **Bellhop 1-way TL (`transmission_loss.json`):** 57.4 dB at 2600 m, 60 m depth · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/ssp_thermocline_static_trial_3row.html) · [2-D Geometry PNG](scenarios/ssp_thermocline_static_trial_3row.png) · [3-D Scene & Beam PNG](figures/scenes/ssp_thermocline_static_trial_3row_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/ssp_thermocline_static_trial_3row.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![ssp_thermocline_static_trial_3row geometry](scenarios/ssp_thermocline_static_trial_3row.png)](scenarios/ssp_thermocline_static_trial_3row.png) | [![ssp_thermocline_static_trial_3row 3-D scene and beam](figures/scenes/ssp_thermocline_static_trial_3row_3d.png)](figures/scenes/ssp_thermocline_static_trial_3row_3d.png) | [![ssp_thermocline_static_trial_3row 2-D rays and signal](figures/scenes/ssp_thermocline_static_trial_3row.png)](figures/scenes/ssp_thermocline_static_trial_3row.png) |
