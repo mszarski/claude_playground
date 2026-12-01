@@ -338,6 +338,32 @@ def test_target_motion_over_the_pings():
     assert np.allclose(sr_m["times"], want_times, atol=1e-3)
 
 
+def test_3d_page_carries_volumetric_beam_lobe_and_valid_js(tmp_path):
+    for name in ("popoto_12km_3row", "fls_120k_quay_multipath", "asiaex_dahl_2004"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            trace = tr.static_trace(name)
+            scene3d.enrich(trace, name, bellhop3d=False)
+        out = tmp_path / f"{name}.html"
+        info = page3d.write_page(trace, str(out), three="cdn")
+        assert info["bytes"] < page3d.PAGE_LIMIT_CDN
+        html = out.read_text(encoding="utf-8")
+        assert "polarLobe" in html and "['beam3d','3-D beam lobe']" in html and 'id="bsteer"' in html
+        data = _blob(out)
+        b = data["beams"]
+        assert "element_beamwidth_el_deg" in b
+        assert len(b["element_boresight"]) == 3 and np.isclose(np.linalg.norm(b["element_boresight"]), 1.0, atol=1e-3)
+        assert len(b["element_down"]) == 3 and np.isclose(np.linalg.norm(b["element_down"]), 1.0, atol=1e-3)
+    node = shutil.which("node")
+    if node is not None:
+        html = (tmp_path / "popoto_12km_3row.html").read_text(encoding="utf-8")
+        js = html.split('<script type="module">', 1)[1].split("</script>", 1)[0]
+        mjs = tmp_path / "page3d_module.mjs"
+        mjs.write_text(js, encoding="utf-8")
+        chk = subprocess.run([node, "--check", str(mjs)], capture_output=True, text=True, timeout=30)
+        assert chk.returncode == 0, chk.stderr
+
+
 # --- the pages in a browser (opt-in: Node and Playwright with Chromium) ----------------------------------------------
 
 def _browser():

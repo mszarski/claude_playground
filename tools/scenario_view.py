@@ -45,7 +45,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 
 
-def _run_keeping_provider(name, overrides, engine):
+def _backend(backend="host"):
+    from gpusonar import _gpusonar as core
+    if isinstance(backend, core.Backend):
+        return backend
+    if backend == "cuda" or (backend == "auto" and core.cuda_available()):
+        return core.Backend.Cuda
+    if backend in ("host", "auto", None):
+        return core.Backend.Host
+    raise ValueError(f"unknown backend {backend!r}; expected 'host', 'cuda' or 'auto'")
+
+
+def _run_keeping_provider(name, overrides, engine, backend: str = "host"):
     """run_scenario, keeping the provider `make_provider` returned for the run (read only: the function is wrapped
     to remember its result, nothing it does changes), so that the trace uses the run's provider and its caches."""
     from gpusonar.sim import simulator
@@ -59,7 +70,7 @@ def _run_keeping_provider(name, overrides, engine):
         return p
     simulator.make_provider = remember
     try:
-        result = run_scenario(name, overrides=overrides or None, engine=engine)
+        result = run_scenario(name, overrides=overrides or None, backend=_backend(backend), engine=engine)
     finally:
         simulator.make_provider = original
     return result, (kept[0] if kept else None)
@@ -81,7 +92,7 @@ AUDIO_DEFAULTS = {"mode": "none", "method": "auto", "factor": None, "center": 20
                   "channels": None}
 
 
-def _simulate(name: str, plan: dict, engine: str | None, sound: bool):
+def _simulate(name: str, plan: dict, engine: str | None, sound: bool, backend: str = "host"):
     """One ping under the simulator's stage taps (with the opt-in per-item reverberation taps and the ping's capture
     for single arrivals when `sound`). Returns (result, base provider, stages with "__meta__", capture box or None)."""
     from gpusonar import taps
@@ -89,7 +100,7 @@ def _simulate(name: str, plan: dict, engine: str | None, sound: bool):
     import contextlib
     with tempfile.TemporaryDirectory(prefix="gpusonar_view_") as tmp:
         with taps.sim_capture(tmp, per_item=sound), (arrivals.capture_ping() if sound else contextlib.nullcontext()) as box:
-            result, base = _run_keeping_provider(name, plan["overrides"], engine)
+            result, base = _run_keeping_provider(name, plan["overrides"], engine, backend=backend)
         stages = taps.read_sim_taps(tmp, 0)
         with open(os.path.join(tmp, "sim_taps.json"), encoding="utf-8") as f:
             stages["__meta__"] = [m for m in json.load(f) if m["ping"] == 0]
@@ -156,7 +167,7 @@ def _sound(name: str, out: str, trace: dict, record, stages: dict, box, audio_op
 
 def view(name: str, out: str, wav: int | None, html_page: bool, three: str | None, engine: str | None,
          quick: bool = False, all_rays: bool = False, truecolour: bool = False, bellhop3d: bool = True,
-         audio_opts: dict | None = None) -> dict:
+         audio_opts: dict | None = None, backend: str = "host") -> dict:
     from gpusonar.config import load_scenario_config
     from gpusonar.viz import audio, catalogue, page2d
     from gpusonar.viz import trace as tr
@@ -166,7 +177,7 @@ def view(name: str, out: str, wav: int | None, html_page: bool, three: str | Non
     t0 = time.perf_counter()
     raw = load_scenario_config(name, None, expand=False)
     plan = catalogue.view_plan(raw, quick=quick)
-    result, base, stages, box = _simulate(name, plan, engine, sound)
+    result, base, stages, box = _simulate(name, plan, engine, sound, backend=backend)
     t_sim = time.perf_counter() - t0
     trace = tr.build_trace(result, engine=engine, base_provider=base, view=plan)
     path_json = os.path.join(out, f"{name}.trace.json")
@@ -222,7 +233,7 @@ def _page3d(trace: dict, name: str, out: str, three: str | None, bellhop3d: bool
 
 
 def view3d(name: str, out: str, three: str | None, traces: str, bellhop3d: bool = True, audio_opts: dict | None = None,
-           engine: str | None = None, sim_limit: float = 330.0) -> dict:
+           engine: str | None = None, sim_limit: float = 330.0, backend: str = "host") -> dict:
     """The 3-D page from a trace a previous run wrote (`traces`/NAME.trace.json): the trace is not made again. The
     2-D page and the facts beside it are copied into `out` (for the index). A scenario with no trace there (its run
     failed or timed out) gets a page from `static_trace` (geometry, boundaries, beams and models; no eigenrays) that
@@ -255,7 +266,7 @@ def view3d(name: str, out: str, three: str | None, traces: str, bellhop3d: bool 
                 facts["audio"] = {"skipped": f"simulate {prev:.0f} s > {sim_limit:.0f} s"}
             else:
                 try:
-                    manifest, facts["audio"] = _sound_from_trace(name, out, trace, audio_opts, engine)
+                    manifest, facts["audio"] = _sound_from_trace(name, out, trace, audio_opts, engine, backend=backend)
                 except Exception as exc:                  # noqa: BLE001  (the page says so; never stops --all)
                     err = f"{type(exc).__name__}: {exc}"
                     trace.setdefault("missing", []).insert(0, f"NO SOUND on this page: the sound run failed ({err})")
@@ -268,7 +279,7 @@ def view3d(name: str, out: str, three: str | None, traces: str, bellhop3d: bool 
     return facts
 
 
-def _sound_from_trace(name: str, out: str, trace: dict, audio_opts: dict, engine: str | None):
+def _sound_from_trace(name: str, out: str, trace: dict, audio_opts: dict, engine: str | None, backend: str = "host"):
     """Simulate the traced ping again (the same view plan, so the same ping and seed) for its record, check that it
     is the trace's (sample rate, samples, channels, start time), redraw the 2-D page with the spectrogram and the
     reverberation by item, and write the sound. Returns (manifest, facts)."""
@@ -277,7 +288,7 @@ def _sound_from_trace(name: str, out: str, trace: dict, audio_opts: dict, engine
     t0 = time.perf_counter()
     raw = load_scenario_config(name, None, expand=False)
     plan = catalogue.view_plan(raw, quick=False)
-    result, _, stages, box = _simulate(name, plan, engine, True)
+    result, _, stages, box = _simulate(name, plan, engine, True, backend=backend)
     t_sim = time.perf_counter() - t0
     rec = result.records[0]
     s, ts = rec.samples, trace["sonar"]
@@ -450,6 +461,8 @@ def main(argv=None) -> int:
                     "previous run (nothing simulated); a scenario without one gets a page that says what is missing")
     ap.add_argument("--no-bellhop3d", action="store_true", help="eigenray3d pages keep the 2-D projection (no Bellhop3D run)")
     ap.add_argument("--engine", default=None, choices=("cpp", "numpy"))
+    ap.add_argument("--backend", default="host", choices=("host", "cuda", "auto"),
+                    help="synthesis backend: host (the default), cuda or auto")
     ap.add_argument("--quick", action="store_true", help="thin the densest scenes as tools/gallery.py --quick does")
     ap.add_argument("--all-rays", action="store_true", help="colour every eigenray, not only the strongest of each leg")
     ap.add_argument("--truecolour", action="store_true", help="true-colour PNG (about 3 times larger) instead of the fixed palette")
@@ -517,7 +530,8 @@ def main(argv=None) -> int:
             continue
         try:
             if args.traces and args.html:
-                call3 = (name, args.out, three, args.traces, not args.no_bellhop3d, audio_opts, args.engine, args.sim_limit)
+                call3 = (name, args.out, three, args.traces, not args.no_bellhop3d, audio_opts, args.engine, args.sim_limit,
+                         args.backend)
                 facts = _with_timeout(call3, args.timeout, view3d) if args.timeout else view3d(*call3)
                 with open(facts_path, "w", encoding="utf-8") as f:
                     json.dump(facts, f)
@@ -525,7 +539,7 @@ def main(argv=None) -> int:
                 print(json.dumps({"scenario": name, "html": facts["html"]}), flush=True)
                 continue
             call = (name, args.out, args.wav, args.html, three, args.engine, args.quick, args.all_rays, args.truecolour,
-                    not args.no_bellhop3d, audio_opts)
+                    not args.no_bellhop3d, audio_opts, args.backend)
             facts = _with_timeout(call, args.timeout) if args.timeout else view(*call)
         except Exception as exc:                      # one scenario failing does not stop --all; it is reported
             from gpusonar.viz import catalogue

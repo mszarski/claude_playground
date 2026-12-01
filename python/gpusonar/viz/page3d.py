@@ -36,7 +36,7 @@ THREE_VERSION = "0.170.0"
 THREE_CDN = f"https://cdn.jsdelivr.net/npm/three@{THREE_VERSION}/build/three.module.min.js"
 VENDORED = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "third_party", "three",
                                         "three.module.min.js"))
-DATA_BUDGET = 330_000          # bytes of page data (JSON), after thinning
+DATA_BUDGET = 322_000          # bytes of page data (JSON), after thinning
 PAGE_LIMIT_CDN = 400_000       # a page that loads three.js from the CDN
 PAGE_LIMIT_EMBED = 1_200_000   # a page with three.js embedded (0.69 MB of it the library)
 AUDIO_EMBED_CAP = 3_000_000    # `audio="embed"`: at most this many bytes of WAV in the page (4 MB as base64; ours)
@@ -190,7 +190,10 @@ def page_data(trace: dict, max_rays: int = 8, max_pairs: int = 40, tol: float = 
         beams = {"chain": beams["chain"], "broadside": beams["broadside"], "axis": beams["axis"],
                  "aperture_m": beams.get("aperture_m"), "n_elements": beams.get("n_elements"),
                  "center_frequency": beams.get("center_frequency"), "wavelength": beams.get("wavelength"),
-                 "element_beamwidth_az_deg": beams.get("element_beamwidth_az_deg"),
+                 "element_beamwidth_az_deg": _r(beams.get("element_beamwidth_az_deg"), 2),
+                 "element_beamwidth_el_deg": _r(beams.get("element_beamwidth_el_deg"), 2),
+                 "element_boresight": _r(beams.get("element_boresight"), 4),
+                 "element_down": _r(beams.get("element_down"), 4),
                  "steered": [{k: s[k] for k in ("steer_deg", "peak_deg", "edges_deg")} for s in beams.get("steered") or []],
                  "projector": None if not beams.get("projector") else
                  {k: beams["projector"].get(k) for k in ("boresight", "beamwidth_az_deg", "beamwidth_el_deg", "boresight_rel_deg")},
