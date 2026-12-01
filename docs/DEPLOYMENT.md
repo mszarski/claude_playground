@@ -1470,21 +1470,22 @@ would be a bounce of a nearer one. Each file switches grouping off.
 | File | Values, and where they come from |
 | --- | --- |
 | `fls_120k`, `fls_170k`, `fls_330k` | the settings `tools/gallery.py` ran its transit scenes with, now read from these files by the gallery (`fls_settings`; its results do not move, `tests/python/test_fls_deploy.py`): bearings −60 to 60° by 0.4° (`fov.horizontal_deg` 120; 0.43 of the 0.93° beam), cells of 0.48 m (13 or 19 range resolutions, the scale of a boat's or a buoy's highlights), `cell_statistic: mean` with `cfar.pfa` 1e-7, guard 6 m, training 30 m, `min_snr_db` 13; tracker range sigma 1.5 m, bearing sigma 0.4°, 3 hits to confirm, 2 misses, initial speed sigma 6 m/s, process noise 0.3; classifier `min_speed` and `static_speed` 0.5 m/s, `max_fit_rms` 2.5 m. Ours (the gallery's choices), not measured on hardware |
+| `fls_300k` | the stages 3–4 300 kHz array (`configs/sonars/fls_300k.yaml`, 300 m window, 60 kHz band, `c / 2B` = 12.5 mm): bearings −45.6 to 45.6° by 0.4° (`transmit.beamwidth_az` 1.6 rad, 0.45 of the 0.90° beam), target-sized 0.48 m cells (38.4 resolutions), guard 6 m, training 30 m, tracker and classifier as `fls_330k`, with the chain's default `cell_statistic: multiscale`. Ours, not measured on hardware |
+| `fls_750k` | the Phase 3 mid-range 750 kHz array (`configs/sonars/fls_750k.yaml`, 1–50 m window, 200 kHz band, `c / 2B` = 3.75 mm): bearings −60 to 60° by 0.8° (0.45 of the 1.79° beam), target-sized 0.15 m cells (40 resolutions, the scale of a harbour piling's radius or a small rock: 71 detections on the quick `harbour_fls_750k` against 3591 at one resolution a cell), guard 1.5 m, training 6 m, tracker range sigma 0.6 m, bearing sigma 0.8°, initial speed sigma 3 m/s, fit limit 1.0 m, with `cell_statistic: multiscale`. Ours, not measured on hardware |
 | `l12_5d`, `p4_2v` | the floors `derive.hpp` already derives from the sonar, written out because the standing values exceed them: a cell of one range resolution (0.30 mm, 0.37 mm), guard four resolutions, training twelve, tracker range sigma one resolution and bearing sigma a sixteenth of the beam (0.055°, 0.10°), fit limit four resolutions; the fan is the transmit's insonified sector to whole steps of about 0.43 of a beam. The detector's statistic, false-alarm budget and SNR floor and the tracker's counts and speeds keep the chain's defaults: no scene has tuned anything for these sonars |
 
 **What the files give, measured** (CPU, host backend, simulated, ours). The quick `fls_120k_transit` (4 pings): every
 track ahead, each of its four objects with a track within 0.36 to 1.85 m (both engines alike; the pinnacle also
-carries extra tracks 5 to 10 m off); with the defaults every track lay astern, 219 to 471 m from the object nearest it. The pool scenes now run:
-`pool_fls_l12_5d` 9 and 8 detections on its two pings, `pool_fls_p4_2v` 127 on its one quick ping (its walls at one
-range resolution a cell; not tuned); neither confirms a track (fewer pings than the tracker's three). With the
-defaults the C++ chain still refuses them ("the receive window is shorter than three range cells"); the Python
-chain does not refuse alike (an IndexError on `l12_5d`, a run on `p4_2v`): not changed here, a follow-up.
+carries extra tracks 5 to 10 m off); with the defaults every track lay astern, 219 to 471 m from the object nearest it.
+`point_grid_fls_300k` and `point_grid_fls_750k` find all 20 grid targets ahead; the quick `harbour_fls_750k` finds all
+six pilings, the mooring block and the quay wall in 71 detections (both engines alike). The pool scenes run with their
+files: `pool_fls_l12_5d` 9 and 8 detections on its two pings, `pool_fls_p4_2v` 127 on its one quick ping (its walls at
+one range resolution a cell; not tuned); neither confirms a track (fewer pings than the tracker's three). With the
+defaults both engines refuse the pool records alike ("the receive window is shorter than three range cells").
 
-**Not done.** No file for `fls_300k` or `fls_750k`: the floors alone give 3591 detections a ping on the quick
-`harbour_fls_750k` (the speckle of every resolution cell), and a cell of a target's size is a choice nobody has made
-for those sonars. Without a file the viewer runs the chain with `look: boresight` and says so on the page. The FLS
-tracker and classifier are the gallery's, tuned on simulated transits; tuning them for the live chain would move results
-and waits on the owner.
+**Not done.** Without a deployment file naming a sonar, the viewer runs the chain with `look: boresight` and says so on
+the page. The FLS tracker and classifier are the gallery's, tuned on simulated transits; tuning them for the live chain
+would move results and waits on the owner.
 
 ## Keys a new sonar must review
 
