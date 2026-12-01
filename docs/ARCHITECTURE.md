@@ -1,244 +1,458 @@
 # Architecture
 
-How the pieces fit, where each runs, and how to get at the data between them.
-Diagrams are drawn by `tools/architecture_diagrams.py`.
+How the pieces fit, where each runs, how the core acoustic and signal-processing algorithms work,
+and how to inspect data at every boundary. Diagrams are generated from code and configuration by
+`tools/architecture_diagrams.py` (nine PNGs under `docs/architecture/`) and checked against the
+source tree by `tests/python/test_architecture.py` and `tests/python/test_software_diagrams.py`.
 
-**Since D-160.** This file was written before decisions D-161 to D-201 and is kept as the
-overview. The current stage-by-stage description of the live chain, with every default, its
-config key and the decision behind it, is [`handoff/SOFTWARE.md`](handoff/SOFTWARE.md)
-(section 5; sections 2 to 4 for the layers, the repository map and the two engines). Where
-the two differ, that file and the code are right.
+**Current through D-290.** Companion references: [`handoff/SOFTWARE.md`](handoff/SOFTWARE.md) for
+every live-chain key, default and parity test; [`RECORD_FORMAT.md`](RECORD_FORMAT.md) for the on-disk
+container; [`CONFIGURATION.md`](CONFIGURATION.md) for YAML and `key=value` options;
+[`DEPLOYMENT.md`](DEPLOYMENT.md) for vehicle and Holoscan Sensor Bridge integration; and
+[`PHYSICS_NOTES.md`](PHYSICS_NOTES.md) for derivations. Where any prose summary disagrees with the
+tree, trust code and configs first, then `DECISIONS.md`, `STATUS.md` and `RESULTS.md`.
 
-## One record, many sources, the same stages
+---
 
-![Data flow](architecture/dataflow.png)
+## Scope, limits and standing trade-offs first
 
-- **Everything between stages is a ping record** (`RECORD_FORMAT.md`): the samples of one
-  transmit, with the array geometry, pose, waveform and time. Simulated and real data are
-  the same thing from the first stage on.
-- **Sources** yield records and are chosen by name in a config:
+- **Simulation and analysis only.** Nothing in this repository has run on an underwater vehicle,
+  physical Popoto capture boards, a Jetson, a DGX Spark, or physical Holoscan Sensor Bridge hardware
+  (`STATUS.md`, first paragraph). The board UDP forwarder (`sonar-o7m`) and vendor navigation
+  field mapping (`configs/nav/sprintnav_template.yaml`) await hardware integration.
+- **Record schema `1.1.0` (`D-283`).** `PingRecord` bumped from `1.0.0` to `1.1.0` (`RECORD_FORMAT.md`,
+  `libs/core/include/sonar/core/record.hpp`) to carry closed-form hyperbolic sweeps natively as
+  `WaveformType::Hfm = 4`. Readers at `1.1.0` accept `1.0.0` and `1.1.0` containers; older `1.0.0`
+  binaries reject `1.1.0` files. Further schema edits require owner sign-off.
+- **Default `range_doppler: full` trade-off (`D-283`).** On `Lfm` and `Hfm` sweeps (when neither
+  `sweep_bank` nor `tone: bank` is active), `LiveChain` removes both ownship closing speed on
+  detections and fitted target radial speed on tracks (`f0 T / B` on `Lfm`; `f_stop T / B = 6.0 s`
+  on the 2 s 4–6 kHz `Hfm`). That eliminates the `36 m` range bias of a `6 m/s` closing target, at
+  the cost of multiplying tracker radial-velocity scatter by `6.0 s` (`~2 m` extra range scatter on
+  broadside or slow targets; `popoto_12km` gallery outline distance moved `0.31 -> 2.32 m`, `D-279`).
+  Set `range_doppler: off` to opt out; there is no single-ping range rate on HFM.
+- **Default `cfar.range_edge_correction: pulse` trade-off (`D-264`, `D-280`).** Referencing the
+  multiscale leading edge (`range_estimate: first`) to the compressed pulse's own skirt removes the
+  SNR-dependent `-1.4` to `-3.3 m` early range offset (`< 2 mm` average bias on point echoes; all
+  `42/42` Popoto `--self-test` trials pass, `D-280`, `D-283`), at the cost of reading a weak
+  highlight within `3 dB` of a stronger arrival's skirt as part of that skirt (`popoto_12km_two_ships`
+  `ship_b` and `flank_patrol` `wreck` move `0.006 m` and `0.019 m` further from truth). Set
+  `cfar: {range_edge_correction: off}` to restore raw threshold crossings bit for bit.
+- **12 km baseline blind zone and sea-state ceiling (`D-260`, `D-262`, `D-288`).** The shipped
+  long-range face builds transmit a `2 s`, `4–6 kHz`, `197 dB` hyperbolic sweep: nothing is seen
+  inside `1.5 km` (`c T / 2`, unless the opt-in interleaved `short_range` `0.25 s` mode of `D-265`,
+  `D-269`, `D-281` is enabled), sea state 3 is held on all 5 reference classes (`+1.28 / +0.73 dB`
+  on closing/oblique resolved hulls by default; `+2.63` to `+3.43 dB` higher with opt-in
+  `cfar.hull_span_m: 100.0`, `D-288`), sea state 4 is not held on the resolved hulls, and sea state 5
+  requires a higher-energy projector not yet identified (`D-256`).
+- **Long-range depth uncertainty without water-column sound speed (`D-266`, `D-268`, `D-276`).**
+  Shallow-water window truncation and multipath dishonesty (`F1`–`F4`) are fixed (`D-268`, `D-280`),
+  giving honest uncertainties across `depth_range_sweep.json`. However, with the unconfirmed
+  `gradient_sigma_per_s: 0.05` prior deployed by default, refraction uncertainty reaches `±48.7 m` at
+  `1.7 km` and `±2479 m` at `12 km`. Separating submerged targets from surface ships beyond `~2 km`
+  without diving requires either an anchored pre-mission profile (`Q72`, `D-276`, `D-281`, reducing
+  median `sigma` to `±32.6 m` at `8 km` and `±69.7 m` at `12 km`) or deep-water multipath echo timing
+  (`multipath_depth`, `0.2` to `1.2 m` `sigma`, `D-280`).
+- **Hard channel and queue ceilings (`D-57`, `D-285`).** Sparse Bayesian DOA kernels cap at
+  `kSblMaxChannels = 64` channels per row and raise an error above it (never silently falling back).
+  Holoscan Sensor Bridge's `LinuxReceiverOp` caps ring-buffer `pages <= 4096`, which per-board
+  `HsbLiveApp` hits at 8 and 12 boards (`2x32` and `3x32`) unless clamped (`D-285`, `sonar-sjvq`).
 
-| `type` | What it reads | File |
+---
+
+## System overview: one record, many sources, shared kernels
+
+![Data flow across sources, stages and taps](architecture/dataflow.png)
+
+Everything crossing a stage boundary is a `PingRecord` (`libs/core/include/sonar/core/record.hpp`,
+on-disk HDF5 container in `libs/io/include/sonar/io/record_file.hpp`): the `n_channels x n_samples`
+float32 block (`RealPassband`, `ComplexBaseband`, or `ComplexAnalytic` under the `exp(+i omega t)`
+sign convention), per-element TX/RX positions, lever arms and boresights in the body frame
+(x forward, y starboard, z down; world frame NED), platform pose and attitude/depth/DVL history,
+medium properties, and the `Waveform` descriptor (`Cw = 0`, `Lfm = 1`, `Gaussian = 2`,
+`Arbitrary = 3`, `Hfm = 4`). Simulated pings and recorded or streamed pings are identical from the
+first processing stage onward.
+
+```mermaid
+flowchart LR
+  subgraph SRC["Sources (each yields PingRecord 1.1.0)"]
+    S1["Simulator<br/>sim.run_scenario"]
+    S2["HDF5 Container / Tap<br/>sources/container.py, taps.py"]
+    S3["WAV + YAML Sidecar<br/>sources/wav.py, wav_watch.py"]
+    S4["UDP GSFB Stream<br/>flank_stream + BoardMerger"]
+    S5["Sensor Bridge Frames<br/>sources/hsb.py"]
+    S6["PICMUS / NVUS<br/>picmus.py, nvus_scanner.py"]
+  end
+
+  REC(["PingRecord 1.1.0<br/>WaveformType::Hfm = 4"])
+  S1 & S2 & S3 & S4 & S5 & S6 --> REC
+
+  subgraph CORE["Shared C++20 / CUDA Kernels & Libraries"]
+    COND["Conditioning & Sync<br/>decimate, sync, prepare (cuFFT),<br/>whiten, TVG, DRC"]
+    DOP["Batched Doppler (opt-in)<br/>BankBpRowKernel, tone_stage<br/>libs/live/src/doppler_cuda.cu"]
+    MOT["SAS Micronavigation<br/>delay_cuda + Ceres Eq. 8"]
+    BP{{"recon::BpKernel<br/>backproject_kernel.hpp"}}
+    DET["Detection & DOA<br/>CFAR, Multiscale + Hull Top-K,<br/>SBL <= 64 ch"]
+    EL["3-D Depth, Track, Classify<br/>3-row elev, multipath_depth,<br/>Q72 SSP, Kalman EKF"]
+  end
+
+  REC --> COND
+  COND --> BP
+  COND --> DOP --> DET
+  COND --> MOT --> BP
+  BP --> IMG["GeoTIFF / PNG<br/>FLS fan, SAS, 3-D volume"]
+  BP --> DET --> EL --> REP["JSONL & UDP Reports<br/>+ chain_taps evidence"]
+```
+
+### Sources
+
+| Source `type` / entry | What it ingests | Implementation |
 | --- | --- | --- |
-| `scenario` | the simulator, from a scenario YAML | `sim/` |
-| `container` | a recording or a tap (`.h5`) | `sources/container.py` |
-| `tap` | the records after a named stage of an earlier run | `taps.py` |
-| `wav` | a WAV recording with a YAML sidecar | `sources/wav.py` |
-| `wav_watch` | a directory such recordings are dropped into | `sources/wav_watch.py` |
-| `flank_udp` | capture-board blocks arriving over UDP | `sources/flank_stream.py` |
-| `nvus_scanner` | the NVIDIA ultrasound reference's runtime | `sources/nvus_scanner.py` |
-| `picmus` | the PICMUS benchmark files | `sources/picmus.py` |
+| `scenario` | Physics & signal simulator from `configs/scenarios/<name>.yaml` | `pipeline._load_records` -> `sim.run_scenario` |
+| `tap` | Saved `PingRecord` container after an earlier run's named stage | `pipeline._load_records` -> `taps.py` |
+| `container` | Any `.h5` `PingRecord` recording or exported template | `sources/container.py`, `libs/io` |
+| `wav` / `wav_watch` | Multichannel WAV + YAML sidecar (including `type: sampled`, `D-269`), or watched directory | `sources/wav.py`, `sources/wav_watch.py` |
+| `flank_udp` | Real-time GSFB UDP blocks (whole-array or per-board via `BoardMerger` + `ClockEstimator`, `D-184`, `D-185`, `D-285`) | `sources/flank_stream.py`, `sources/board_merge.py`, `libs/live` `udp_source.cpp` / `board_merge.cpp` |
+| Sensor Bridge (`hsb`) | Fixed-size 400-sample Ethernet frames via Holoscan Sensor Bridge `LinuxReceiverOp` into `FrameReceiver` | `sources/hsb.py`, `tools/sonar_live_hsb.py` (`D-79`, `D-200`, `D-285`) |
+| `nvus_scanner` / `picmus` | NVIDIA Holoscan ultrasound reference runtime and PICMUS benchmark datasets | `sources/nvus_scanner.py`, `sources/picmus.py` |
 
-  `scenario` and `tap` are read by `pipeline.py` itself (`_load_records`); the others are
-  registered sources (`sources/base.py` `register`, `make_source`). One more path is not a
-  `type`: Holoscan Sensor Bridge frames (`sources/hsb.py`, `tools/sonar_live_hsb.py`), the
-  `flank_udp` blocks as fixed-size frames through Sensor Bridge's receiver operator into the
-  live chain (`DEPLOYMENT.md`, "Through Holoscan Sensor Bridge's receiver").
+### Three runtime callers, zero duplicated math
 
-- **Stages** are library functions on records. Three things call them, and nothing else
-  holds processing logic:
-  - `pipeline.run(config)`: a batch chain from a YAML file (`configs/chains/`), for imaging;
-  - `live.LiveChain`: one ping at a time, for the long-range arrays on a vehicle
-    (`DEPLOYMENT.md`);
-  - `holoscan_ops`: the same functions wrapped as Holoscan operators.
-- **Configuration is data.** A sonar is `configs/sonars/<name>.yaml`; a scenario is
-  `configs/scenarios/<name>.yaml`; a chain is `configs/chains/` or `configs/deploy/`.
-  `CONFIGURATION.md` lists the keys and `DESIGN.md` checks the owner's designs against them.
+Processing logic lives in library functions and C++ kernels; only three thin orchestrators wire them:
 
-## Looking at the data at every stage
+1. **Batch imaging pipeline (`gpusonar/pipeline.py`, `tools/sonar_run.py`):** executes declarative
+   `configs/chains/*.yaml` steps (`prepare`, `calibrate`, `tvg`, `whiten`, `median_tvg`, `motion`,
+   `sas_image`, `fan_image`, `volume`, `drc`) to produce calibrated GeoTIFFs, PNGs and metrics.
+2. **Real-time vehicle live chain (`gpusonar/live.py` `LiveChain` and `libs/live` `LiveChain`):**
+   processes one ping at a time in Python or standalone C++ (`build/bin/sonar_live`), held
+   numerically equal by `tests/python/test_live_cpp.py`.
+3. **Holoscan operators (`gpusonar/holoscan_ops.py` and `libs/holoscan_ops`,
+   `build/bin/sonar_live_holoscan`):** wrap the exact same functions and `libs/live` classes as
+   Holoscan SDK 4.6 operators (`UdpSourceOp`, `ReplaySourceOp`, `RecordSinkOp`, `LiveChainOp`,
+   `PassiveBearingsOp`, `ReportSinkOp`), with full whole-array `ClockEstimator` and `--listen`
+   parity since `D-285`.
 
-| To get | Do |
+---
+
+## End-to-end simulation chain
+
+![End-to-end simulation chain](architecture/simulation_chain.png)
+
+`sim.run_scenario(name_or_cfg, backend=)` (`python/gpusonar/sim/simulator.py`, `libs/sim`) synthesises
+physically calibrated channel-level hydrophone voltages and 24-bit ADC counts together with exact
+ground truth:
+
+1. **Declarative YAML composition (`config.py`, `environment.py`, `buildspec.py`):** composes
+   `configs/scenarios/` (102 scenarios), `configs/sonars/`, `configs/environments/` (one authoritative
+   site definition expanded into every physics block, `D-100`), and `configs/sediments.yaml`. When a
+   sonar defines `short_range` (`D-265`, `D-281`), `sonar.ping_schedule` interleaves short (`0.25 s`)
+   and long (`2.0 s`) pings on a continuous clock.
+2. **Scene evaluation at reflection time (`sim/scene.py`, `sim/targets.py`):** evaluates moving
+   hulls, highlight structures, rotor/wake scatterers, point-cloud seabeds, and 3-D bathymetry or
+   reflecting planes at each ping's reflection instant.
+3. **Five propagation tiers (`sim/propagation.py`, `libs/sim/src/paths.cpp`):** selected per scenario
+   by `fidelity`, all returning uniform `Eigenray` structs (delay, complex amplitude, TX/RX angles,
+   surface/bottom bounce counts) and unified on the **`exp(+i omega t)` (`+Phi > 0` sub-critical
+   phase advance)** convention (`propagation.reflection_phase: exp_plus_iwt`, `D-272`; `0.59 dB`
+   median error vs `4.44 dB` under `legacy_d36` against an exact 3-D Pekeris normal-mode solver,
+   `PHYSICS_NOTES.md` Sec. 34):
+   - `free_field`: direct slant path with Francois-Garrison absorption;
+   - `image_source`: flat boundaries plus arbitrary 3-D tilted beds and walls (`D-201`) with fluid
+     Rayleigh or elastic shear reflection (`libs/core/include/sonar/core/reflection.hpp`);
+   - `sediment`: Snell-refracted path into buried targets (`constant`, `fluid`, or `rough` frozen
+     interface realization guarded by `roughness.max_pairs = 1_000_000`, `D-236`);
+   - `eigenray`: 2-D range-dependent Bellhop along each bearing (`sim/bellhop.py`, GPL-3 child
+     process, `.arr` read with `+1j` phase);
+   - `eigenray3d` (opt-in): full 3-D horizontal-refraction Bellhop3D (`sim/bellhop3d.py`, GPL-3
+     child process, `flank_seamount_3d`).
+4. **Two-way pairing, bounce spreading and coherent echo synthesis (`libs/sim/src/synth_cuda.cu`):**
+   pairs outbound and return eigenrays, applies APL-UW TR 0702 time/angle/frequency spreading
+   (`timespread.py`), element directivity and continuous ownship motion, and sums every
+   `(scatterer, path_pair, channel)` in `synth_kernel.hpp` (OpenMP or CUDA). Analytic waveforms
+   (`Cw`, `Lfm`, `Gaussian`, and `WaveformType::Hfm = 4` with `block = 4` phasor re-seeding, `D-283`,
+   speeding up 2 s HFM CPU simulation `5x–17x`) evaluate in closed form; `Arbitrary` handles sampled
+   waveforms and `CW + sweep` pulse trains (`D-231`).
+5. **Boundary & cross-ping reverberation (`libs/sim/src/reverb_cuda.cu`, `sim/reverb.py`):**
+   computes scattering-function power across azimuth sectors on the host (bistatic geometric-mean
+   rule, `D-216`; K-distributed clutter), then synthesises channel time series on CUDA or OpenMP
+   with **per-frequency Doppler time-scaling** (`doppler: per_frequency`, `D-251`), basin late tails
+   (`basin.py`), and opt-in **cross-ping carryover** (`short_range.cross_ping` / `pings.cross_ping`,
+   `D-271`: preceding pings' echoes and reverberation at `r_prev = R + c dt / 2` with continuous
+   carrier phase `exp(+i 2 pi f_c dt)`).
+6. **Direct arrival, board clocks, ocean noise and 24-bit ADC (`sources.py`, `noise.py`,
+   `receiver.py`):** adds the projector's direct wave, per-board clock drift (`ppm`) and 38–48 kHz
+   sync reference bursts, spatially coherent Wenz/Knudsen ambient noise, hardware preamp + TVG +
+   overload recovery, and 24-bit ADC quantization/saturation. Under policy A2 (`D-269`),
+   `FlankBoardEmulator` and `BoardStreamEmulator` guard against mixed receive windows on a single
+   stream (`ValueError` rather than silent sample-offset corruption).
+
+---
+
+## Operational processing chains: batch, active live and passive listen
+
+![Operational processing chains across batch imaging, active live and passive listen](architecture/real_chains.png)
+
+### Real-time vehicle ping sequence (Path B)
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant Wet as Boards / HSB (flank_udp / hsb.py)
+  participant Nav as Nav Unit (UDP JSON / nav_adapter)
+  participant In as BoardMerger + ClockEstimator + PingAssembler
+  participant Rec as RecordWriter (.h5 schema 1.1.0)
+  participant GPU as Conditioning + BpKernel / BankBpRowKernel
+  participant Det as Multiscale + Pulse Edge + Hull Top-K + 3-D Depth
+  participant Trk as Tracker + Classifier + Report Sink
+
+  Wet->>In: GSFB blocks or 400-sample HSB frames
+  Nav->>In: Pose, attitude, DVL, SSP, water depth
+  In->>In: Merge boards, estimate clock_ppm (D-285), interpolate nav
+  In->>Rec: Write raw PingRecord before any processing
+  In->>GPU: Optional decimate + Hann-sinc board sync + blanking
+  GPU->>GPU: prepare (cuFFT) OR batched sweep_bank / tone: bank (D-287)
+  GPU->>GPU: Per-row range x bearing map (starboard / port / boresight)
+  GPU->>Det: Summed fine & 2 m cell maps (resident handoff on sweep_bank)
+  Det->>Det: Multiscale + pulse edge (D-280) + opt-in hull_span_m (D-288)
+  Det->>Det: Optional SBL DOA (<= 64 ch) + 3-row elev (D-268) + multipath_depth + Q72 SSP
+  Det->>Trk: Timed detections [range_m, bearing, depth_m +- sigma, range_rate]
+  Trk->>Trk: Observable-window EKF (D-269) + range_doppler: full (D-283) + echo grouping
+  Trk-->>Wet: JSONL file + split UDP report datagrams (+ optional chain_taps)
+```
+
+- **Path A — Batch imaging (`pipeline.run`, `tools/sonar_run.py`):** runs conditioning, optional SAS
+  micronavigation (`libs/motion`: redundant-subarray cross-correlation delays + BSD Ceres solver for
+  ASASIN Eq. 8 sway/heave residuals, `D-12`..`D-19`, `D-30`, `D-164`, `D-171`), `recon::BpKernel`
+  into 2-D FLS fans (`recon/fls.py`), trajectory-tabulated SAS stripmaps (`recon/sas.py`), or
+  refraction-corrected 3-D near-field volumes (`recon/volume.py`), followed by dynamic-range
+  compression (`drc`), cell-averaging CFAR (`detect.cfar`), and GeoTIFF/PNG export (`output.py`).
+- **Path B — Active live chain (`LiveChain` in Python and C++):**
+  - **Two equal engines:** `engine: python` (`gpusonar/live.py`) and `engine: cpp` (`libs/live`,
+    `build/bin/sonar_live`, `build/bin/sonar_live_holoscan`). Both enforce strict unknown-key and
+    invalid-choice refusal (`D-145`, `D-166`, `D-177`, `D-285`) and sub-three-cell receive-window
+    refusal (`D-286`, closing `sonar-r8nr`).
+  - **FLS and flank look directions (`D-257`, `D-286`):** flank builds use `look: starboard` (or
+    `port`); all seven FLS deployment configs (`configs/deploy/fls_{120k,170k,300k,330k,750k}.yaml`,
+    `l12_5d.yaml`, `p4_2v.yaml`) set `look: boresight` so elements laid across the bow map ahead
+    rather than astern.
+  - **Interleaved `short_range` tracking (`D-265`, `D-269`, `D-281`):** `Tracker::update` takes each
+    ping's observable window `[r_min_obs, r_max_obs]` and `range_doppler_dt` so targets outside a
+    short ping's window never accumulate false misses (`seen = 1.0`), and radial gates inflate
+    cleanly across `0.25 s <-> 2.0 s` pulse transitions (`Detection::rd_ownship_removed`, `D-283`).
+- **Path C — Passive listen & tonal chain (`sonar_live --listen`, `sonar_live_holoscan --listen`):**
+  runs in C++ (`libs/live` and `libs/holoscan_ops`, held at full feature parity since `D-285`).
+  `StreamAssembler` cuts continuous ADC streams into frames with optional `listen_decimate` and
+  `blanking`, averages channel FFT snapshots, solves multi-frequency SBL (`doa_cuda.cu`) or
+  conventional bearings, steers stacked rows for passive elevation (`elevation=1`, including
+  `look="boresight"` parity, `D-273`), and runs `TonalAnalyzer` (`tonal=1`: narrowband Goertzel
+  harmonic sets + envelope DEMON shaft/blade-rate lines, `libs/live/src/tonal.cpp`).
+
+---
+
+## How it works: core algorithms and acoustic physics
+
+![How it works: backprojection, sweeps & Doppler, multiscale/hull CFAR, and 3-D depth](architecture/how_it_works.png)
+
+### 1. Time-domain backprojection & tiled `BankBpRowKernel`
+
+`libs/recon/include/sonar/recon/backproject_kernel.hpp` (`recon::BpKernel`) is the single delay-and-sum
+formulation across FLS, SAS, 3-D volume imaging, live `range x bearing` maps, and 3-row elevation
+steering:
+
+1. **Cone & range pre-culling (`CullKernel`, `D-09`, `D-270`):** evaluates a cheap FP32 field-of-view
+   and range mask (`traj_allowance` + `kFovRoundingMargin`) so out-of-sector pixels never enter the
+   element loop.
+2. **Exact FP64 stop-and-hop-free reference delay (`reference_delay`):** solves the implicit two-way
+   arrival time $\tau = (r_{\mathrm{tx}} + \|\mathbf{x} - \mathbf{p}_{\mathrm{ref}}(\tau)\|)/c$ in
+   double precision using 3 fixed-point contractions (accurate to machine epsilon at platform speeds
+   $v \ll c$), adding sub-millimetre SAS trajectory residuals from a hardware `tex2D<float4>` texture
+   or host table (`D-07`), and splits $(n_0, \mathrm{frac}_0, \phi_0)$ while still in FP64.
+3. **Nanometre-accurate FP32 element differential (`element_delay`):** evaluates only the aperture
+   differential $\Delta r_e = (\|\mathbf{d}_e\|^2 - 2\,\mathbf{w}\cdot\mathbf{d}_e)/(r_e + r_{\mathrm{ref}})$
+   divided by per-element Doppler-adjusted sound speed $c - \dot{r}_e$, interpolates the complex
+   baseband envelope, and rotates by the exact carrier phasor $e^{+i 2\pi f_c \tau_e}$.
+4. **Tiled GPU Doppler sweep bank (`BankBpRowKernel`, `D-287`):** when `chain.doppler.mode: sweep_bank`
+   is enabled on LFM transmits (`libs/live/src/doppler_cuda.cu`), `BankBpRowKernel` processes
+   `kTile = 8` Doppler hypotheses per thread block in registers — computing the expensive FP64
+   reference delay, FOV weights and per-element `(cos, sin)` carrier phasors **once per 8 hypotheses**,
+   packing multi-row channels (`2x32`, `3x32`) into one batched cuFFT, caching packed filter spectra
+   across pings (`8` host LRU slots: `354.01 -> 0.098 ms`; `4` device LRU slots: `70–110 -> 1.01–1.75 ms`),
+   and handing device-resident `SweepBankDeviceMaps` directly to `multiscale_cells_cuda_resident`
+   (`DetectorGivenCellKernel`) without a host round-trip.
+
+### 2. Sweep waveforms, range-Doppler coupling & tone banks
+
+- **Hyperbolic vs linear sweeps (`D-247`, `D-262`, `D-283`):** a linear sweep (`Lfm`) of bandwidth $B$
+  and duration $T$ suffers a quadratic phase error $\pi B T |\dot{r}| / c$ on moving targets,
+  collapsing plain matched-filter gain by `6` to `> 12 dB` at `2–6 m/s` for $T \ge 2\text{ s}$. A
+  hyperbolic sweep (`WaveformType::Hfm = 4`, instantaneous period linear in time from $1/f_{\mathrm{start}}$
+  to $1/f_{\mathrm{stop}}$) is intrinsically Doppler-invariant across target speeds without a filter
+  bank, trading away single-ping range rate for a deterministic range-time coupling shift
+  $\Delta R = (f_{\mathrm{stop}} T / B)\,\dot{r}$ (`6.0 m` per `m/s` on the `2 s`, `4–6 kHz` baseline)
+  removed by `range_doppler: full` (`D-283`).
+- **Opt-in `sweep_bank` and `tone: bank` (`D-232`, `D-237`, `D-246`, `D-258`):** for `Lfm` waveforms,
+  `sweep_bank` steps time-scaled replicas by $\Delta\dot{r} = c / (2 B T)$ (`<= 0.24 dB` scalloping);
+  `combine: cfar` normalises each `(beam, hypothesis)` map by its own background (`D-237`), recovering
+  mover SNR where `combine: max` loses `3.4–5.3 dB` to maximum-of-$H$ noise lift. For `Cw` or hybrid
+  `CW + sweep` pulse trains, `doppler.tone: bank` runs a per-beam Doppler filter bank (`tone_stage`)
+  with automatic grating-lobe and endfire own-motion ridge notching (`tone_lobe_notch: auto`, `D-246`,
+  `D-270`) and sequential scalar EKF range-rate updates (`tracker.range_rate`, `D-258`).
+
+### 3. Multiscale, `pulse` leading-edge & resolved-hull `topk_gamma` detection
+
+- **Lugannani-Rice multiscale cell statistic (`D-93`, `D-134`, `D-150`):** `libs/live` `detector.cpp`
+  and `detector_cuda.cu` (`DetectorMedianKernel`, `DetectorRowKernel`, `DetectorCellKernel`) estimate
+  a sloped local cell-mean background per beam and simultaneously test the `0.375 m` fine peak sample
+  and `2.0 m` cell mean (plus optional `integrate_cells`) at a unified whole-ping false-alarm budget
+  (`cfar.false_alarms_per_ping = 1e-3`).
+- **Pulse-skirt leading-edge reference (`D-264`, `D-280`):** raw threshold crossings occur early on
+  strong point echoes by $\approx (c / 2\pi B)\sqrt{S / F}$ along the compressed pulse's sidelobe
+  skirt. `cfar.range_edge_correction: pulse` (default on modulated `first` pings) steps forward from
+  the onset until the rise is no longer explained within `3 dB` by the pulse's analytic autocorrelation
+  envelope, placing point echoes within `< 2 mm` of `2R/c`.
+- **Opt-in aspect-free resolved-hull scale (`cfar.hull_span_m`, `D-288`):** a `100 m` submarine hull
+  at `2 kHz` bandwidth resolves into sparse highlights across `~51` `2 m` cells, losing `3.8–6.0 dB`
+  against a point target when tested cell by cell (`D-260`). Setting `cfar.hull_span_m: 100.0`
+  (`hull_highlights: 5`, default `0.0` = off) adds `DetectorHullKernel` + `detect::topk_gamma_tail`
+  (48-point Gauss-Legendre quadrature + Lugannani-Rice saddlepoint tail), summing the top $K = 5$ of
+  $M = 51$ disjoint `2 m` blocks against background strictly outside the `100 m` hull (`guard_cells >= w_cells`).
+  Measured on `popoto_12km_deep` (`D-288`): `+2.63` to `+3.43 dB` hull margin gain, `[9,9,9,9,9,9] -> [5,5,5,5,5,5]`
+  merged detections/ping, and `closing` track classification fixed from `multipath -> mover` (`-0.09 dB`
+  point-target budget-split cost).
+
+### 4. No-dive 3-D depth estimation
+
+- **Unequal 3-row Vernier elevation (`elevation.cpp`, `D-128`, `D-268`, `D-273`):** `popoto_long_range_3row`
+  mounts three 32-element rows at `up = [-0.75, -0.20, +0.75] m` (`0.55 m` and `0.95 m` vertical
+  spacings over a `1.50 m` aperture), breaking grating-lobe periodicity. Each detection window uses
+  a `160 m` `lead` cap so `108–118 m` shallow-water multipath tails never truncate the direct arrival
+  (`D-268`), samples range at `0.125 c / B` (`0.094 m`) with 3-point parabolic peak interpolation
+  (`D-273`), folds boundary images into `[0, H]`, and widens `depth_sigma_m` to `H / sqrt(12)` when no
+  ray path explains the measured angle (`!lim.explained`, `D-268`).
+- **Exact replica-correlated `multipath_depth` & F4 guard (`D-109`, `D-268`, `D-280`):** estimates
+  target depth from surface/bottom bounce delays using one or more rows by correlating against the
+  cached exact complex baseband replica autocorrelation (`multipath_pulse_correlation`), steering
+  each row by arrival slowness `s_rx[k]` (fixing the `5.74 deg` vertical-sidelobe phase flip), probing
+  `below_search_floor`, and withholding secondary bounce detections (`reason = "secondary_arrival"`,
+  `F4`) while inflating `depth_sigma_m` on `LiveChain` (`0` dishonest timing pings across all 60
+  deep-water 2 s HFM cases, `D-280`).
+- **Locally-anchored pre-mission SSP (`Q72`, `D-276`, `D-281`):** `elevation.profile` (`supplied.anchor_local: true`,
+  `anchor_decay_m: 75.0`, default on `buildspec` `sound_speed.rung: "pre_mission"`) shifts a
+  historical/climatological profile smoothly onto the hull sensor's measured `c(z_own)` with zero
+  gradient kink (`rho'(0) = 0`), propagating depth-dependent `sigma_profile_m_s` and profile ensembles
+  through the arc ray tracer (`raytrace.cpp`) to cut 8 km depth error on 96-channel Bellhop waveforms
+  from `626.8 ± 1144.7 m` (`gradient_prior`) to `143.8 ± 24.6 m` (`true 150 m`, `D-276`).
+
+---
+
+## Inspection and taps at every boundary
+
+| Goal | Configuration / command |
 | --- | --- |
-| The records after every stage of a batch run | `output: {taps: {dir: taps/}}` in the chain's YAML |
-| The same for chosen stages | `taps: {dir: taps/, stages: [prepare, whiten]}` |
-| Every stage of the first pings of a live run | `output: {taps: {dir: ..., pings: 2}}` in the deploy YAML |
-| The samples after each stage inside the simulator | `source: {type: scenario, name: ..., sim_taps: dir/}`, or `with taps.sim_capture(dir): run_scenario(...)` |
-| What a tap directory holds | `tools/inspect_tap.py taps/` |
-| Numbers per channel (RMS, peak, clipping, strongest line) | `tools/inspect_tap.py file.h5` or `taps/ --stage prepare` |
-| Waveform, spectrum, all channels, spectrogram | add `--plot out.png` |
-| The samples for another tool | add `--wav out.wav` (32-bit float; I and Q as separate channels for baseband) or `--npy out.npy` |
-| To run later stages from a tap | `source: {type: tap, dir: taps/, stage: whiten}` and list the remaining steps |
-| To put your own waveform in | write records with `gpusonar.RecordWriter` (or a WAV and a sidecar) and name the file as the source |
+| Save `PingRecord` `.h5` containers after every batch stage | `output: {taps: {dir: taps/}}` (or `stages: [prepare, whiten]`) in chain YAML |
+| Save stage containers for the first $N$ live pings | `output: {taps: {dir: taps/, pings: 2}}` in deploy YAML |
+| Capture read-only internal `LiveChain` evidence (`D-253`) | `LiveChain(..., taps={"chain": ["detector", "tracker", "classifier"]})` (`LiveChain.chain_taps`, equal across Python & C++) |
+| Capture simulator internal arrays after each physics stage | `source: {type: scenario, name: ..., sim_taps: dir/}` or `with taps.sim_capture(dir, per_item=True):` |
+| Inspect RMS, peak, clipping, spectra, spectrograms | `tools/inspect_tap.py taps/ --stage prepare --plot out.png` (or `--wav out.wav`, `--npy out.npy`) |
+| Interactive 2-D / 3-D ray, beam, audio & live-chain viewer | `tools/scenario_view.py flank_target_1km --out dir/ --3d --audio --chain` (`D-248`, `D-253`) |
+| Resume a batch chain from a saved tap | `source: {type: tap, dir: taps/, stage: whiten}` |
 
 ![inspect_tap.py on a tapped Popoto ping](figures/inspect_tap_example.png)
 
-- A tap file is an ordinary container file, so it works as a source on any machine.
-  `test_taps.py` checks that a chain restarted from a tap gives the same image.
-- Simulator stages, in order: `echoes`, `reverberation`, `reference_and_clocks`, `noise`,
-  `hardware_gain`, `adc`. The last equals the record the simulator returns.
-- The live chain always writes the raw pings (with the pose) before processing them. That
-  recording replays through the same chain and gives the same reports (`test_live.py`).
+Simulator `sim_capture` stages in execution order (`python/gpusonar/sim/simulator.py`): `echoes`,
+optional `reverberation_start` and `reverberation_item_<i>` (`per_item=True`, `D-248`), optional
+`direct_arrival` (when direct projector sound is enabled), `reverberation`, `reference_and_clocks`,
+`noise`, `hardware_gain`, and `adc` (which equals the returned `PingRecord`).
 
-## What runs on a GPU
+---
+
+## GPU architecture, strict backend contract and benchmarks
 
 ![Stage by backend](architecture/backends.png)
 
-- The two heavy kernels, echo synthesis in the simulator and backprojection in
-  processing, are written once and compiled for the host (OpenMP) and for CUDA. So are
-  conditioning (cuFFT on the device) and CFAR. Select with `backend=` or
-  `backend: cuda` in a config; `auto` (the default everywhere, `sonar_live` included) uses the GPU when the
-  build has it and one is present. A live chain or pipeline given `cuda` where no device is usable stops
-  with an error (D-147).
-- **Asking for CUDA in a build without it is an error, never a silent fallback.** Every C++
-  entry point that takes a `Backend` throws `std::runtime_error("<name>: built without the CUDA
-  backend")` for `Backend::Cuda` when the library was built with `SONAR_ENABLE_CUDA=OFF`
-  (`libs/core` `SlabAllocator`, `libs/dsp` baseband and pulse compression, `libs/detect` CFAR,
-  `libs/recon` backprojection, `libs/sim` synthesis and reverberation, `libs/live` far-field and
-  MVDR beamformers and SBL); through the bindings this is a Python `RuntimeError`. Only `auto`
-  falls back to the host. `core.cuda_compiled()` says whether the build has the backend and
-  `core.cuda_available()` whether a device is also usable (`libs/core/include/sonar/core/platform.hpp`).
-- **Simulation on a GPU** means synthesis on a GPU: `run_scenario(name, backend=core.Backend.Cuda)`,
-  or `tools/gallery.py --backend cuda`. Reverberation's time series is generated there too
-  (`libs/sim` `reverb_batched.hpp`: the Doppler shifts, every transform, the steering sum and
-  the interpolation to the record's rate run on the device in batches); its power against
-  time and direction (NumPy over host eigenrays), its random draws (NumPy, D-61), path geometry and noise are computed on
-  the CPU. For scenes with many scatterers or long pulses synthesis is nearly all of the time
-  (91 of about 100 s per ping in `flank_patrol` on four CPU cores).
-  Measured on an L4: the 445,000-scatterer SAS scene in 96 s against 818 s on four CPU
-  cores, with the same numbers out; scenes whose background is statistical reverberation
-  gain little (`RESULTS.md`).
-- **Beamforming for the long-range arrays** goes through the backprojection kernel
-  (`flank.backprojection_map`, the live chain's default), not the NumPy far-field
-  beamformer: same detections, 11 times faster on a CPU (0.55 s against 6.1 s per ping at
-  32 channels and 50,000 samples), and it runs on a GPU unchanged.
-- **Sparse Bayesian bearings** run as three kernels (`libs/live/include/sonar/live/sbl_kernel.hpp`)
-  on CPU threads or on the device, selected by the chain's `backend`. On an L4 the whole
-  chain takes 18 ms a ping with bearings from the map and 0.48 s with SBL (`RESULTS.md`).
-- **Not on a GPU, and why.** Clustering, tracking and classification handle tens of
-  objects per ping. Whitening, median TVG, DRC, board synchronisation (threaded over boards and
-  blocks since D-191; 0.027 to 0.039 s of a ping at 64 and 96 channels on an L4 host, D-192) and motion
-  estimation are CPU code (the far-field and MVDR beamformers have a device path, `libs/live/src/beamform_cuda.cu`, D-122;
-  so has motion estimation's delay measurement, `libs/motion/src/delay_cuda.cu`, opt-in by `MotionOptions.delay_backend`
-  and slower than the host on an L4, D-148 and `STATUS.md`, "Motion estimation limits so far"; its solve is CPU only); none is the bottleneck of a chain that uses them. In the simulator,
-  reverberation's power against time and direction and its random draws stay on the CPU; on an L4 they leave
-  the whole generator 2.2 to 4.1 times faster than the host, against 5.6 to 8.8 times for its
-  device kernel alone (`RESULTS.md`, "Reverberation, before and after the batched kernels").
-- The CPU path is complete: everything runs without a GPU and gives the same results.
-  `RESULTS.md` has the GPU timings and the comparison.
+- **Ten `.cu` translation units, eleven CUDA stage rows.** Every CUDA translation unit under `libs/`
+  is verified against the source tree by `tools/software_diagrams.py` (`10` `.cu` files:
+  `synth_cuda.cu`, `reverb_cuda.cu`, `dsp_cuda.cu`, `backproject_cuda.cu`, `beamform_cuda.cu`,
+  `delay_cuda.cu`, `cfar_cuda.cu`, `detector_cuda.cu`, `doppler_cuda.cu`, `doa_cuda.cu`), and
+  `STAGES` in `tools/architecture_diagrams.py` lists all `11` CUDA-enabled stage rows (counting
+  stacked-row elevation steering on `backproject_cuda.cu`), verified by
+  `tests/python/test_architecture.py`.
+- **Single-TU device kernel rule (`D-245`).** CUDA sources compile without relocatable device code,
+  and `doppler_cuda.cu` / `detector_cuda.cu` use `--fmad=false`. Every device kernel template is
+  instantiated in **exactly one `.cu` file** and called from other TUs through host launchers
+  (`launch_on_device`, `farfield_cuda_device`, `multiscale_cells_cuda_resident`), verified via `nm`
+  in `tests/python/test_doppler_device.py`.
+- **No silent fallback (`D-147`).** `backend: auto` (default everywhere) selects CUDA when compiled
+  and a usable device is present, else host OpenMP. Requesting `backend: cuda` when built with
+  `SONAR_ENABLE_CUDA=OFF` or when no GPU is usable throws `std::runtime_error` (`RuntimeError` in
+  Python) across every library entry point. Check with `core.cuda_compiled()` and
+  `core.cuda_available()`.
+- **Measured NVIDIA L4 timings (host vs CUDA):**
+  - **Active C++ live chain (`docs/benchmarks/gpu_benchmark_all_l4.json` and `.md`, decimated pings
+    of scenario size, 1 / 2 / 3 rows of 32):** **`0.015`, `0.028` and `0.040` s/ping** on L4 CUDA vs
+    `0.15`, `0.31` and `0.46` s/ping on 8 EPYC host threads (`live_chain_ablation_l4_b2a918e.json`
+    with device multiscale statistic and `--fmad=false`: `12.7`, `25.9` and `37.5` ms/ping). Full
+    undecimated board rate (`102.4 kHz`) on L4 CUDA: `0.48`, `1.03` and `1.49` s/ping
+    (`design/popoto_stage2.json`); with `decimate` + parallel Hann-sinc sync (`D-191`–`D-195`):
+    `0.048`, `0.054` and `0.065` s/ping at 32 / 64 / 96 channels.
+  - **Batched GPU Doppler sweep bank (`D-287`, L4 job `6b0e96446c5d61fff192f809`,
+    `tools/live_chain_timing.py`, C++ CUDA median ping 2+):** on `flank_patrol` (`35` hypotheses,
+    `269,235` samples), **`0.213` s/ping (`combine: max`) and `0.250` s/ping (`combine: cfar`)** —
+    down from `0.393 / 0.418 s` in `D-242` and `3.65 / 4.02 s` unbatched (`17.1x` / `16.1x` faster);
+    on `popoto_far_mover` (`45` hypotheses, `50,206` samples), **`0.152` s/ping (`max`) and `0.188`
+    s/ping (`cfar`)** — down from `0.349 / 0.374 s` in `D-242` and `2.45 / 2.80 s` unbatched
+    (`16.2x` / `14.9x` faster); `2x32` stacked-row trial (`64` ch, `3` hyp): `0.053` / `0.057` s/ping.
+  - **Sparse Bayesian DOA & simulation (`RESULTS.md`):** active chain with `doa: sbl` takes `0.48 s/ping`
+    on L4 (`2.5x` over host); the `445,000`-scatterer SAS synthesis benchmark runs in `96 s` on L4 vs
+    `818 s` on four CPU cores; batched reverberation kernels run `5.6x–8.8x` faster (`2.2x–4.1x`
+    end-to-end with host power/draws).
+- **Host-only stages and why:** clustering, Kalman tracking, track classification, `multipath_depth`,
+  and Q72 ray tracing operate on tens of detections/tracks per ping; SAS Ceres solver (`dpc_solver.cpp`)
+  solves tiny pose graphs (note: `MotionOptions.delay_backend: cuda` exists in `delay_cuda.cu`, `D-148`,
+  but defaults to `numpy` because host delays are faster on an L4); board sync and decimation run in
+  parallel OpenMP blocks in `27–39 ms` (`D-192`).
 
-## What is C++ and what is Python
+---
 
-The long-range array's live chain exists twice, on purpose.
-
-- **C++ (`libs/live`, program `build/bin/sonar_live`)**: board blocks over UDP to ping
-  records, navigation, recording, board synchronisation, conditioning, backprojection to
-  range × bearing, CFAR, clustering, sparse Bayesian bearings, tracking, classification,
-  the JSON report. No Python at run time. This is what goes on a vehicle.
-- **Python (`gpusonar/live.py`, `tools/sonar_live.py`)**: the same chain stage by stage in
-  NumPy on top of the same C++ kernels, with taps after every stage and the simulator as a
-  source. `chain: {engine: cpp}` puts the C++ chain behind the same class.
-- The tests hold the two together: clustering, tracker state, classes, synchronisation
-  offsets and whole reports are compared (`tests/python/test_live_cpp.py`), and
-  `tests/cpp/test_live.cpp` tests the library without Python.
-
-Everywhere else the split is: kernels and file format in C++ (CUDA where listed above);
-far-field and MVDR beamforming, array calibration, the simulator's path geometry and its
-reverberation sum in C++ with the NumPy versions kept as references (D-61); the
-simulator's scene description, the Bellhop and Bellhop3D interfaces, noise, SAS motion estimation glue,
-simulator calibration and all tools in Python.
-
-Propagation in the simulator is chosen per scenario by `fidelity` (`sim/propagation.py`
-`make_provider`; `handoff/SIMULATION.md` has the models and their checks): `free_field`,
-`image_source` (flat surface and bottom and axis walls; opt-in a tilted bottom and walls as any plane,
-D-201), `sediment` (one refracted ray into the bed), `eigenray` (Bellhop, 2-D along each bearing) and,
-opt-in since 2026-11-26, `eigenray3d` (Bellhop3D over a 3-D bed, `sim/bellhop3d.py`; only the
-illustrative `flank_seamount_3d` uses it). Bellhop and Bellhop3D are GPL-3 programs run as separate
-processes: input files written, the program run, its output read; nothing of them is linked
-(`OPEN_SOURCE.md`). Every tier returns eigenrays of one form (`EigenrayProvider.eigenrays`: delays,
-amplitudes, launch and arrival directions, bounce counts), and path pairing and synthesis take them
-whatever the tier. Holoscan operators exist in both: Python wrappers of the stages
-(`holoscan_ops.py`) and C++ operators around the live library (`libs/holoscan_ops`,
-program `build/bin/sonar_live_holoscan`), built and run on a GPU machine with Holoscan 4.6.
-
-### Bearings: the map, or sparse Bayesian learning
-
-`chain: {elevation: {...}}` with an array of stacked rows adds one stage after detection
-(`gpusonar/elevation.py`, `libs/live/src/elevation.cpp`): each row is mapped on its own
-and the maps added; at each detection the whole array is steered over elevation with the
-backprojection kernel (host or CUDA: no kernel of its own); the report gains elevation,
-depth and the corrected bearing, and tracks carry depth. Both engines do it and are
-compared in `tests/python/test_elevation.py`; `tests/cpp/test_elevation.cpp` tests the
-library alone. Without the key, or with one row, the stage is not there.
-
-`chain: {doa: map}` (default) takes bearings from the beamformed map: one detection per
-beam-wide blob. `doa: sbl` keeps the map and CFAR for *where in range* something is, then
-solves for *which bearings* at each detected range with multi-frequency sparse Bayesian
-learning (`libs/live/src/doa.cpp`). It separates arrivals closer than a beamwidth,
-including coherent ones (multipath of one ping), from a single snapshot. Where a gate
-holds no discrete arrival the map's detection is kept. The same solver on averaged
-spectra of a recording gives passive bearing-time records (`sonar_live --passive`,
-`core.doa_passive`). `RESULTS.md` has the measurements, `DECISIONS.md` D-57 the reasons.
-
-## The long-range array's chain, stage by stage
+## Live chain stages, deployment and simulator calibration
 
 ![The live chain with stacked rows, both engines, active and passive](architecture/live_chain.png)
 
-- **Row split.** Rows are found from the hydrophone positions in each record (`elevation.find_rows`,
-  `core.live_find_rows`); nothing else says how many there are. Each row is mapped on its own and
-  the rows' power maps are added: detection gains, bearing and range are one row's.
-- **Elevation with candidates.** At each detection the whole array is steered over elevation with
-  the backprojection kernel. Rows several wavelengths apart repeat; a repeat within 1 dB is never
-  trusted and the report then lists the candidates.
-- **Depth.** Attitude as it was when the echo arrived (the record's attitude samples), folding of
-  surface and bottom images into the water column, and a ray trace through the assumed gradient or
-  a supplied profile. The sigma holds noise, roll and the unknown gradient; it does not hold the
-  bias multipath adds in a shallow channel (`DESIGN.md` Sec. 3).
-- **What runs on a GPU** is drawn from `LIVE_STAGES` in `tools/architecture_diagrams.py` and checked
-  by `tests/python/test_architecture.py`: conditioning, the maps, CFAR, the elevation steering
-  (the same backprojection kernel) and the sparse Bayesian bearings. Measured on an L4 with
-  decimated pings of scenario size
-  (`benchmarks/gpu_benchmark_all_l4.md`, tree `e10b17f`, which has the 1.5 m row heights): the C++ chain takes 0.015, 0.028 and
-  0.040 s a ping for one, two and three rows of 32, against 0.15, 0.31 and 0.46 s on that machine's
-  eight CPU threads. The first run (`gpu_benchmark_all_l4_15f1121.md`) gave 0.010, 0.021 and
-  0.031 s; the difference was the multiscale cell statistic (D-93), which then ran on the CPU. It now
-  runs on the chain's backend (issue sonar-01u, `libs/live` detector.hpp `multiscale_cells`), with
-  the sidelobe dropping and grouping still on the host. It gives the host's flags and detections: on
-  the benchmark's live pings the background differs from the host's by at most 4.2e-16 (relative;
-  4.3e-16 on the C++ test maps; `tests/python/test_detector_device.py`, `test_detector.cpp`
-  DetectorDevice, L4 job 6b01109defaf5e14f4b45051). The same benchmark case on the tree of `b54b4d1`
-  (same job): 0.0128, 0.0260 and 0.0369 s a ping. `tools/live_chain_ablation.py` in one job: as
-  deployed 16.0, 29.5 and 40.6 ms on the tree before (`benchmarks/live_chain_ablation_l4_1368f3d.json`)
-  and 13.1, 26.2 and 37.8 ms after (`..._b54b4d1.json`); 12.8, 26.1 and 38.1 ms with one device
-  allocation per call (`..._3d666df.json`, another job); 12.7, 25.9 and 37.5 ms compiled with
-  `--fmad=false` (`..._b2a918e.json`, a third job, same agreement). That is still 2.8 to 3.6 ms over the
-  cell-mean detector: the map comes back to the host before the statistic sends it to the device again.
-  Raw pings at the boards' full rate through the C++ chain on a GPU: 0.48, 1.03 and 1.49 s for one,
-  two and three rows (`design/popoto_stage2.json`,
-  `decimation.timing.cuda`; machine still loaded by the build, so upper figures).
-- **Passive** exists in the C++ library and program only.
-- **The sparse Bayesian kernels take at most 64 channels** (`kSblMaxChannels`,
-  `libs/live/include/sonar/live/sbl_kernel.hpp`), and there is no fallback: more raise
-  `sbl: the kernel path takes at most 64 channels`. Checked here: the active chain with `doa: sbl`
-  solves on one row, so rows of 32 are unaffected at any row count, and a single row of 72 or 96
-  fails on the host backend too. Passive bearings with stacked rows need the elevation option
-  (`elevation=1`; the generated `listen.options` set it): they then solve on rows and three rows
-  of 32 pass on both paths. Without it all 96 channels are taken as one line: the kernel path
-  (a GPU backend, or `kernels=True`) raises the error and the Eigen path returns wrong bearings.
+`LIVE_STAGES` in `tools/architecture_diagrams.py` defines the 14 active live-chain stages rendered
+above (`record`, `sync`, `prepare`, `doppler`, `rows`, `map`, `cfar`, `cluster`, `sbl`, `elevation`,
+`depth`, `track`, `classify`, `report`), and `tests/python/test_architecture.py` verifies that every
+stage marked GPU-capable (`prepare`, `doppler`, `map`, `cfar`, `sbl`, `elevation`) accepts `backend`.
 
-![Deployment view of a build](architecture/deployment_build.png)
+![Deployment view of a build from its generated files](architecture/deployment_build.png)
 
-Hardware and timing diagrams of every build are drawn from its files by `tools/build_diagrams.py`
-(`design/build_*.png`); the parts list is `design/popoto_parts.md`; a build is generated from a
-spec sheet by `tools/build_from_spec.py` (`REFERENCE_DESIGN.md`).
+![One-row wet-end to vehicle computer deployment sketch](architecture/deployment.png)
 
-## Calibrating the simulator to real data
+Hardware specs, port assignments, `template.h5` + `chain.options` (for standalone C++ `sonar_live`
+and `sonar_live_holoscan` without Python at run time), systemd service files, and self-test scenarios
+are generated from `configs/builds/<build>.yaml` by `tools/build_from_spec.py` (`REFERENCE_DESIGN.md`,
+`DEPLOYMENT.md`). Note that `deployment.png` draws a generic shared sync reference for illustration,
+whereas per-build hardware truth is driven by `deployment_build.png` and `tools/build_diagrams.py`.
 
-`SIM_CALIBRATION.md`. Separate from array calibration (`calibrate.py`), which estimates a
-real array's channel errors.
+![Calibrating the simulator to real FLS and SAS logs](architecture/sim_calibration.png)
 
-## Deployment
+`tools/calibrate_sim.py` (`gpusonar/simcal.py`, `SIM_CALIBRATION.md`) exploits the linearity of
+reverberation and noise power in `run_scenario`: it simulates seabed, surface and noise contributions
+once, images them identically to a real FLS log, and fits non-negative per-component `offset_db`
+scales (or extracts seafloor scatterer density and shadow depth from bare-seabed SAS tiles). Array
+element phase/gain calibration lives separately in `gpusonar/calibrate.py` (`libs/live/src/calibrate.cpp`).
 
-`DEPLOYMENT.md`: the Popoto array on a vehicle.
+---
 
-## Layout
+## Repository layout
 
-| Path | What |
-| --- | --- |
-| `libs/core`, `libs/dsp`, `libs/recon`, `libs/sim`, `libs/detect`, `libs/io` | C++20 / CUDA: record, conditioning, backprojection, synthesis, CFAR, container file |
-| `libs/motion` | C++20; CUDA for the delay measurement only (`delay_cuda.cu`, D-148: opt-in, NumPy stays the default and the reference): platform motion estimation, the Ceres solve of ASASIN Eq. 8 (`dpc_solver.hpp`, D-30; host only), used by `python/gpusonar/motion.py`. Built only when a Ceres without SuiteSparse is found (`SONAR_CERES_DIR`, default `/opt/ceres-nosuitesparse`; `SONAR_ALLOW_SUITESPARSE=OFF` keeps a GPL-linked Ceres out); CMake prints `motion estimation ON/OFF` |
-| `libs/live`, `apps/sonar_live.cpp` | C++20: the long-range array's live chain and the standalone program `build/bin/sonar_live` |
-| `libs/holoscan_ops`, `apps/sonar_live_holoscan.cpp` | the same chain as C++ Holoscan operators and an application (`-DSONAR_BUILD_HOLOSCAN=ON`) |
-| `python/gpusonar/` | bindings and everything else: `sim/`, `sources/`, `recon/`, `pipeline.py`, `live.py`, `taps.py`, `detect.py`, `classify.py`, `flank.py`, `motion.py`, `sync.py`, `calibrate.py`, `simcal.py`, `holoscan_ops.py` |
-| `configs/` | `sonars/`, `scenarios/`, `chains/`, `deploy/`, `builds/` (build specs and row modules) |
-| `tools/` | `test.sh`, `gallery.py`, `sonar_live.py`, `inspect_tap.py`, `calibrate_sim.py`, `design_report.py`, `scenario_diagrams.py`, `architecture_diagrams.py`, `build_diagrams.py`, `parts_list.py`, `build_from_spec.py`, `popoto_range_study.py`, `benchmark.py`, `gpu_job.sh` |
-| `tests/` | GoogleTest and pytest, one command: `tools/test.sh` |
+| Path | Language / role | Key contents |
+| --- | --- | --- |
+| `libs/core`, `libs/io` | C++20 | `PingRecord` schema `1.1.0` (`WaveformType::Hfm = 4`), NED math, reflections (`exp(+iwt)`, `D-272`), `SlabAllocator`, `Backend`, HDF5 reader/writer & validator |
+| `libs/dsp`, `libs/recon`, `libs/sim`, `libs/detect` | C++20 / CUDA | Baseband & cuFFT pulse compression (`dsp_cuda.cu`), `BpKernel` (`backproject_cuda.cu`), synthesis (`synth_cuda.cu`) & reverberation (`reverb_cuda.cu`), CFAR (`cfar_cuda.cu`) & `topk_gamma_tail` (`D-288`) |
+| `libs/motion` | C++20 / opt-in CUDA | Cross-correlation delay estimation (`delay_cuda.cu`, `D-148`, default `numpy`) and SuiteSparse-free Ceres solver for ASASIN Eq. 8 (`dpc_solver.cpp`) |
+| `libs/live`, `apps/sonar_live.cpp` | C++20 / CUDA | Complete vehicle live & passive library (`beamform_cuda.cu`, `detector_cuda.cu`, `doppler_cuda.cu`, `doa_cuda.cu`, `elevation`, `multipath_depth`, `environment` Q72 SSP, `board_merge`, `tonal`) and standalone `build/bin/sonar_live` |
+| `libs/holoscan_ops`, `apps/sonar_live_holoscan.cpp` | C++20 (Holoscan 4.6) | C++ Holoscan operators (`UdpSourceOp`, `LiveChainOp`, `PassiveBearingsOp` with `D-285` clock & `--listen` parity) and `build/bin/sonar_live_holoscan` (`-DSONAR_BUILD_HOLOSCAN=ON`) |
+| `python/bindings/`, `python/gpusonar/` | pybind11 / Python | `_gpusonar` C++ bindings (`core`), `sim/`, `sources/` (incl. `hsb.py`, `board_merge.py`), `recon/`, `viz/` (`D-248`, `D-253`), `pipeline.py`, `live.py`, `doppler.py`, `detect.py`, `classify.py`, `elevation.py`, `multipath_depth.py`, `buildspec.py`, `taps.py`, `holoscan_ops.py` |
+| `configs/` | YAML | `sonars/`, `scenarios/` (102 scenes), `environments/`, `chains/`, `deploy/` (Popoto & 7 FLS configs), `builds/`, `nav/`, `sediments.yaml` |
+| `tools/` | Python / Bash / JS | `sonar_live.py`, `sonar_live_hsb.py`, `sonar_run.py`, `gallery.py`, `scenario_view.py`, `inspect_tap.py`, `build_from_spec.py`, `architecture_diagrams.py`, `software_diagrams.py`, `live_chain_timing.py`, `refraction_depth_study.py`, `depth_range_sweep.py`, `gpu_job.sh` |
+| `tests/` | GoogleTest & pytest | `tests/cpp/` (232 C++ cases) and `tests/python/` (184+ test files holding C++/Python and Host/CUDA parity) |
