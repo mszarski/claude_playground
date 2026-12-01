@@ -344,3 +344,36 @@ def test_pop3_status_says_what_was_measured_for_each_design(built):
     assert "**Measured**" in v and "unresolved" in v and "doppler_deep12_eval.json" in v
     sec = _section(text, "The 12 km design point")
     assert "**Measured**" in sec.strip().split("\n\n", 1)[0]
+
+
+def test_design_point_table_shows_reach_limited_by_and_reference_design_lists_reverberation_rows_gain(built):
+    """sonar-8fzu (D-236): `docs/REFERENCE_DESIGN.md` documents `operation.coverage.reverberation_rows_gain`,
+    `docs/design/popoto_depth_planner.json` carries `reach_limited_by`, and *The 12 km design point* table in
+    `docs/DESIGN.md` shows `reach_limited_by` alongside `limited_by`."""
+    ref_text = (ROOT / "docs" / "REFERENCE_DESIGN.md").read_text()
+    assert "`operation.coverage.reverberation_rows_gain`" in ref_text
+
+    _, _, text = built
+    sec = _section(text, "The 12 km design point")
+    head = next(line for line in sec.splitlines() if line.startswith("| Site | Class |"))
+    assert "`limited_by`" in head and "`reach_limited_by`" in head
+
+    sites, plans = _sites()
+    for s in sites:
+        for c in ("large_submerged", "ship"):
+            rec = plans[s]["classes"][c]["recommended"]
+            assert rec["reach_limited_by"] in ("noise", "reverberation"), (s, c)
+            line = next(line for line in sec.splitlines() if line.startswith(f"| `{s}`:") and f"| `{c}` |" in line)
+            cells = [x.strip() for x in line.split("|")]
+            assert cells[6] == rec["limited_by"], (s, c, line)
+            assert cells[7] == rec["reach_limited_by"], (s, c, line)
+    # winter_200m_sand_profile ship: reverberation-limited at 12 km, noise-limited at 12.7 km reach.
+    assert plans["winter_200m_sand_profile"]["classes"]["ship"]["recommended"]["limited_by"] == "reverberation"
+    assert plans["winter_200m_sand_profile"]["classes"]["ship"]["recommended"]["reach_limited_by"] == "noise"
+
+    # xl_auv information line states reach_limited_by per site (reverberation over shelf_100m_sand).
+    xl_line = next(line for line in sec.splitlines() if line.startswith("For information, not the requirement: `xl_auv`"))
+    for s in sites:
+        rec = plans[s]["classes"]["xl_auv"]["recommended"]
+        assert f"`{s}` {rec['margin_db']:+.1f} dB, reach {rec['reach_m'] / 1e3:.1f} km (`reach_limited_by` {rec['reach_limited_by']})" in xl_line
+
