@@ -1,0 +1,14 @@
+# Minimal portable dependencies for the Physics-Grounded SAS Shadow-Prompt Pipeline
+# Works across Linux (CUDA or CPU), macOS (Apple Silicon MPS / Intel), and Windows.
+torch>=2.2.0
+torchvision>=0.17.0
+transformers>=4.46.0
+accelerate>=0.34.0
+huggingface-hub>=0.25.0
+safetensors>=0.4.3
+sentencepiece>=0.2.0
+pillow>=10.2.0
+numpy>=1.26.0
+opencv-python-headless>=4.9.0
+tifffile>=2024.2.12
+h5py>=3.10.0
