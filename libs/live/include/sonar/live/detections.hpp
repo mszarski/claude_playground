@@ -141,6 +141,7 @@ struct TrackerOptions {
   double depth_process_noise = 0.5;  ///< m per sqrt(s): how fast a track's depth may wander
   Association association = Association::Likelihood;
   RangeRate range_rate = RangeRate::Off;  ///< D5, opt-in
+  double hull_span_m = 0.0;               ///< opt-in hull glint radial tolerance (sonar-2bjq; 0, default: off)
 };
 
 /// The range interval a ping's map actually observes in a mixed-window stream (short-range mode, D-269). Inactive by
@@ -195,7 +196,7 @@ struct TrackerTap {
 /// Nearest-neighbour Kalman tracker with a constant-velocity model in the horizontal plane.
 class Tracker {
  public:
-  explicit Tracker(const TrackerOptions& options = {}) : opt_(options) {}
+  explicit Tracker(const TrackerOptions& options = {});
   /// Advance to the ping at `time` (s) with its detections. Each detection is compared with every track predicted to
   /// the detection's own time (Detection::time; the ping's when NaN or otherwise not finite; D-156), a track takes its
   /// detection at that time and a new track is born there; tracks that take none count a miss and are predicted to

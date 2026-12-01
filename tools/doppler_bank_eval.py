@@ -134,11 +134,32 @@ def chain_config(engine: str, bank: bool, max_rate: float, budget: float | None 
     return cfg
 
 
-def run_chain(records, cfg: dict):
+def _collect_all_tracks(records, chain: LiveChain, last_report: dict) -> list[dict]:
+    from gpusonar.recon import fls as _fls
+    origin0 = _fls.array_frame(records[0])[0] if records else np.zeros(3)
+    confirmed_by_id = {int(t["id"]): t for t in last_report.get("tracks", [])}
+    after = ((chain.chain_taps or {}).get("tracker") or {}).get("after") or []
+    out = []
+    for tr in after:
+        tid = int(tr["id"])
+        if tid in confirmed_by_id:
+            c = confirmed_by_id[tid]
+            out.append({"id": tid, "status": "confirmed", "confirmed": True, "hits": int(tr["hits"]), "misses": int(tr["misses"]),
+                        "kind": c.get("kind"), "x": float(c["x"]), "y": float(c["y"]), "vx": float(c["vx"]), "vy": float(c["vy"])})
+        else:
+            st = tr["state"]
+            out.append({"id": tid, "status": "tentative", "confirmed": False, "hits": int(tr["hits"]), "misses": int(tr["misses"]),
+                        "kind": None, "x": float(st[1] + origin0[0]), "y": float(st[0] + origin0[1]),
+                        "vx": float(st[3]), "vy": float(st[2])})
+    return out
+
+
+def run_chain(records, cfg: dict, with_tracks: bool = False):
     reports, seconds, thresholds = [], [], []
+    all_tracks = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        with LiveChain(cfg) as chain:
+        with LiveChain(cfg, taps={"chain": ["tracker"]} if with_tracks else None) as chain:
             for r in records:
                 t = time.perf_counter()
                 rep = chain.process(r.copy())
@@ -151,6 +172,10 @@ def run_chain(records, cfg: dict):
                 bank = json.loads(chain._bank["json"])
             else:
                 bank = json.loads(chain._cpp.doppler())
+            if with_tracks and reports:
+                all_tracks = _collect_all_tracks(records, chain, reports[-1])
+    if with_tracks:
+        return reports, seconds, thresholds, bank, all_tracks
     return reports, seconds, thresholds, bank
 
 
@@ -245,8 +270,8 @@ def main(argv=None) -> int:
     for engine in a.engines:
         res = {}
         for bank in banks:
-            reports, seconds, thr, plan = run_chain(records, chain_config(engine, bank, a.max_rate, combine=a.combine))
-            res["on" if bank else "off"] = {"targets": per_target(reports, thr, truths), "seconds": seconds,
+            reports, seconds, thr, plan, all_tracks = run_chain(records, chain_config(engine, bank, a.max_rate, combine=a.combine), with_tracks=True)
+            res["on" if bank else "off"] = {"targets": per_target(reports, thr, truths), "all_tracks": all_tracks, "seconds": seconds,
                                              "seconds_median_after_first": float(np.median(seconds[1:])) if len(seconds) > 1 else seconds[0],
                                              "detections_per_ping": [len(r["detections"]) for r in reports],
                                              "threshold_db": thr[-1], "bank": plan}

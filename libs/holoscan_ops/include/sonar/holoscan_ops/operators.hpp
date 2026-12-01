@@ -16,8 +16,10 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -29,6 +31,7 @@
 #include "sonar/io/record_file.hpp"
 #include "sonar/live/board_merge.hpp"
 #include "sonar/live/chain.hpp"
+#include "sonar/live/tonal.hpp"
 #include "sonar/live/udp_source.hpp"
 
 namespace sonar::holoscan_ops {
@@ -54,8 +57,10 @@ class ReplaySourceOp : public holoscan::Operator {
 
 /// Capture-board blocks from a UDP port, assembled into pings on the transmit marks, or with
 /// `listen` into fixed-length stretches of the untriggered stream. With stream_boards=1 in `options`
-/// the boards' own streams are merged into the whole-array stream first (live::make_board_merger). Navigation datagrams on
-/// `nav_port` (0: none) set each ping's pose. A thread of its own drains the socket.
+/// the boards' own streams are merged into the whole-array stream first (live::make_board_merger).
+/// Whole-array streams honour stream_clock_ppm and stream_clock_estimate (live::ClockEstimator), matching
+/// build/bin/sonar_live (sonar-pnyv). Navigation datagrams on `nav_port` (0: none) set each ping's pose.
+/// A thread of its own drains the socket.
 /// Stops the pipeline after `max_pings`, or when no block has arrived for `idle_seconds`.
 /// Its two socket threads are stopped and joined in stop() and, if the operator is destroyed without
 /// stop() (another operator threw and the application unwound), in the destructor: a std::thread still
@@ -83,11 +88,15 @@ class UdpSourceOp : public holoscan::Operator {
   std::unique_ptr<live::StreamAssembler> stream_;
   std::unique_ptr<live::BoardMerger> merger_;          ///< stream_boards=1: per-board streams merged first (sonar-bwu)
   std::vector<std::vector<unsigned char>> merged_;     ///< the merge's output blocks of one input block (scratch)
+  double configured_ppm_ = 0.0;                        ///< stream_clock_ppm (whole-array) or the reference board's rate
+  int stamp_clock_ = -1;                               ///< -1 for a whole-array stream, else the reference board id
+  std::map<int, live::ClockEstimator> clocks_;         ///< stream_clock_estimate=1: rate estimator by board id (-1: whole)
   std::unique_ptr<live::UdpSocket> socket_, nav_socket_;
   live::Navigation nav_;
   std::mutex mutex_;
   std::condition_variable ready_;
   std::deque<std::vector<unsigned char>> blocks_;
+  std::deque<std::int64_t> arrivals_;                  ///< each block's arrival on the host clock, ns since the epoch
   std::deque<PingRecord> done_;
   std::atomic<bool> stop_{false};
   std::thread receiver_, nav_thread_;
@@ -125,7 +134,7 @@ class LiveChainOp : public holoscan::Operator {
   std::unique_ptr<live::LiveChain> chain_;
 };
 
-/// Passive bearings of each stretch of samples: one JSON line per frame.
+/// Passive bearings of each stretch of samples (and Goertzel/DEMON lines with tonal=1): JSON lines per frame.
 class PassiveBearingsOp : public holoscan::Operator {
  public:
   HOLOSCAN_OPERATOR_FORWARD_ARGS(PassiveBearingsOp)
@@ -137,6 +146,7 @@ class PassiveBearingsOp : public holoscan::Operator {
  private:
   holoscan::Parameter<std::string> options_;
   live::PassiveOptions passive_;
+  std::unique_ptr<live::TonalAnalyzer> tonal_;
 };
 
 /// Report lines to a file (empty path: standard output) and, when `udp_host` is set, by UDP.
@@ -159,5 +169,8 @@ class ReportSinkOp : public holoscan::Operator {
 
 /// Apply "key=value key=value ..." to chain and passive options.
 void apply_options(const std::string& text, live::ChainOptions& chain, live::PassiveOptions& passive);
+
+/// Validate UDP stream, per-board merge and clock options before starting (D-166: no silently ignored key).
+void check_udp_options(const live::ChainOptions& chain, bool listen, const PingRecord& template_record);
 
 }  // namespace sonar::holoscan_ops

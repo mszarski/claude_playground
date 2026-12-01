@@ -140,17 +140,12 @@ def test_the_plan_spaces_the_hypotheses_at_half_the_resolution_and_derives_the_n
 
 @pytest.mark.parametrize("engine", ["python", "cpp"])
 def test_a_cw_mover_is_missed_today_and_found_by_the_tone_bank_with_its_range_rate(engine):
-    """Today's chain keeps the tone's 1 / T band at baseband (DOPPLER.md section 0 item 2), 8 Hz of sample rate here: the
-    C++ chain refuses the ping (fewer than three range cells), the Python chain makes a map of it whose detections are
-    nonsense (snr of thousands of dB at the window's start: a divergence of the engines on a CW record that predates D3,
-    left for a follow-up) and none near the target."""
+    """Today's chain keeps the tone's 1 / T band at baseband (DOPPLER.md section 0 item 2), 8 Hz of sample rate here:
+    both engines refuse the ping without the tone bank (fewer than three 375 m range cells in the window, sonar-r8nr), and
+    with the tone bank find the mover with its range rate."""
     rec = ping(CW, targets=(((0.0, 500.0, 0.0), (0.0, 1.0, 0.0)),))
-    if engine == "cpp":
-        with pytest.raises(ValueError, match="three range cells"):
-            run(dict(CHAIN, engine=engine), [rec])
-    else:
-        (off,) = run(dict(CHAIN, engine=engine), [rec])
-        assert near(off, 500.0, 0.0, gate_m=0.25 * C * T) is None
+    with pytest.raises(ValueError, match="LiveChain: the receive window is shorter than three range cells"):
+        run(dict(CHAIN, engine=engine), [rec])
     (on,) = run(dict(CHAIN, engine=engine, doppler=TONE), [rec])
     d = near(on, 500.0, 0.0, gate_m=0.25 * C * T)
     assert d is not None, on["detections"]

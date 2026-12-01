@@ -1,0 +1,45 @@
+# The 750 kHz mid-range forward-looking sonar (configs/sonars/fls_750k.yaml, Phase 3, 1-50 m) through the live chain:
+#   tools/sonar_live.py configs/deploy/fls_750k.yaml --replay RECORDING.h5      (or --scenario harbour_fls_750k)
+# The owner (D-255): the forward-looking sonar gets its own deployment settings. docs/DEPLOYMENT.md, "A forward-looking
+# sonar", says what each value is and why; docs/CONFIGURATION.md has the keys. Everything left out keeps the chain's
+# default (gpusonar/live.py DEFAULTS: cell_statistic multiscale, false_alarms_per_ping 1.0e-3, min_snr_db 9.0).
+# All choices below are ours (unmeasured on hardware; sonar-w3fq): a 0.15 m target-sized cell (the radius of a harbour
+# piling or small rock) instead of one 3.75 mm range resolution (which gave 3591 seafloor-speckle detections a ping on
+# quick harbour_fls_750k, D-257), with CFAR, tracker and classifier windows scaled to the 50 m range window.
+
+source:
+  type: container                # no front end is chosen for this sonar (its receive block is unconfirmed): recordings
+  path: /data/sonar/fls_750k.h5  # are replayed. A stream source is a follow-up once the front end is known.
+  sonar: fls_750k
+
+chain:
+  # The array is across the bow (array.axis athwartships, array.boresight forward). `boresight`: the chain takes the side
+  # the record's elements face, every ping (live.py look_side, libs/live look_starboard): ahead, bearings positive to
+  # starboard. The default, starboard (a flank array's), put every echo astern and mirrored (D-253).
+  look: boresight
+  # The insonified 120-degree sector (transmit.beamwidth_az 2.1 rad); 0.8 degrees is 0.45 of the beam (lambda / D =
+  # 1.79 degrees at 750 kHz over 64 x 1.0 mm; ours).
+  bearings_deg: [-60.0, 60.0, 0.8]
+  # Cells of 0.15 m (40 range resolutions of c / 2B = 3.75 mm over 200 kHz; ours): the scale of a harbour piling's
+  # 0.15 m radius or a small rock, averaging seafloor scatterers across the cell instead of flagging individual 3.75 mm
+  # resolution cells, while resolving pilings, rocks and mooring blocks that the standing 2 m cell blurs together.
+  range_cell_m: 0.15
+  # 10 and 40 cells (ours): 2 x (1.5 + 6.0) = 15 m fits inside both the 50 m window and harbour_fls_750k's 30 m window.
+  cfar: {guard_m: 1.5, train_m: 6.0}
+  tracker:
+    range_sigma: 0.6             # m: four cells, scaled for the 50 m window (ours; also multiscale's default merge_m)
+    bearing_sigma_deg: 0.8       # 0.45 of the 1.79-degree beam
+    confirm_hits: 3
+    max_misses: 2
+    initial_speed_sigma: 3.0     # m/s: harbour and close-in speeds
+    process_noise: 0.3
+  classify:
+    min_speed: 0.5               # m/s
+    static_speed: 0.5
+    max_fit_rms: 1.0             # m; scaled for the 50 m window (the standing 60 m exceeds the whole window)
+    multipath: null              # no echo grouping: its 800 m excess range is longer than the whole 50 m window
+
+output:
+  report: /data/sonar/fls_750k_%Y%m%d_%H%M%S.jsonl
+
+unconfirmed: [source]

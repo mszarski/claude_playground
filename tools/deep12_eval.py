@@ -247,12 +247,15 @@ _PREDICTED = {c["case"]: c for c in json.loads(PREDICTIONS.read_text())["cases"]
 
 
 def summarise(folder: Path) -> dict:
-    rows, backgrounds = [], {}
+    rows, backgrounds, all_tracks = [], {}, {}
     for path in sorted(folder.glob("deep12_*.json")):
         case = path.stem[len("deep12_"):]
         res = json.loads(path.read_text())
         k = parse_case(case)
         m = measured(res, k["bank"])
+        side = "on" if k["bank"] else "off"
+        if "all_tracks" in res["engines"]["cpp"][side]:
+            all_tracks[case] = res["engines"]["cpp"][side]["all_tracks"]
         thr = next(iter(m.values()))["threshold_db"]
         P = predict(case, thr)
         pre = _PREDICTED.get(case)
@@ -273,7 +276,7 @@ def summarise(folder: Path) -> dict:
     rows.sort(key=lambda r: (r["difference_db"] is not None, r["difference_db"] if r["difference_db"] is not None else 0.0))
     return {"what": "tools/deep12_eval.py: the deep12 cases measured through the chain against the planner (ours)", "folder": str(folder),
             "detector_scales": {"1 s": detector_scales(1.0), "4 s": detector_scales(4.0)}, "highlights": HIGHLIGHTS, "highlight_range_extent_m": EXTENT,
-            "rows": rows, "background_default_budget": backgrounds} | {"acceptance": None}
+            "rows": rows, "all_tracks": all_tracks, "background_default_budget": backgrounds} | {"acceptance": None}
 
 
 # name: (case, words[, a case measured with the same transmission, used until the named case itself is run])

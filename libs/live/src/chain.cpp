@@ -218,7 +218,7 @@ std::vector<std::complex<float>> range_bearing_image(const PingRecord& record, c
 
 SweepBankStage sweep_bank_stage(const PingRecord& base, const DopplerPlan& plan, const std::vector<double>& bearings, bool hann, double range_cell_m,
                                 double blank_range, double cfar_guard_m, double cfar_train_m, double cfar_pfa, Backend backend, int device,
-                                std::int64_t batch) {
+                                std::int64_t batch, const std::vector<std::vector<std::int64_t>>& rows, bool keep_device_maps) {
   // The loop's grid (line_map on the zero hypothesis, its window start), blanked cells and detector window (process).
   SweepBankStage st;
   backprojection_grid(range_cell_m, base, base.samples.start_time, st.fine_ranges, st.ranges, st.n_cells, st.cell_samples);
@@ -232,8 +232,19 @@ SweepBankStage sweep_bank_stage(const PingRecord& base, const DopplerPlan& plan,
   win.guard_m = cfar_guard_m;
   win.train_m = cfar_train_m;
   const detect::CfarOptions cw = detect::cfar_window(st.ranges[1] - st.ranges[0], c / (2.0 * band), win, cfar_pfa);
-  st.maps = sweep_bank_maps(base, plan, map_geometry(base, bearings, hann), st.fine_ranges, st.n_cells, st.cell_samples, st.skip, cw.guard,
-                            cw.train, backend, device, batch);
+  if (rows.empty()) {
+    st.maps = sweep_bank_maps(base, plan, map_geometry(base, bearings, hann), st.fine_ranges, st.n_cells, st.cell_samples, st.skip, cw.guard,
+                              cw.train, backend, device, batch, keep_device_maps);
+  } else {
+    PingRecord meta = base;
+    meta.samples.n_samples = 0;
+    meta.samples.data.clear();
+    std::vector<MapGeometry> geometries;
+    geometries.reserve(rows.size());
+    for (const auto& r : rows) geometries.push_back(map_geometry(row_record(meta, r), bearings, hann));
+    st.maps = sweep_bank_maps(base, rows, plan, geometries, st.fine_ranges, st.n_cells, st.cell_samples, st.skip, cw.guard, cw.train, backend,
+                              device, batch, keep_device_maps);
+  }
   return st;
 }
 
@@ -316,6 +327,19 @@ LiveChain::LiveChain(const ChainOptions& options)
   }
   if (opt_.range_edge && *opt_.range_edge != RangeEdge::Off && opt_.doppler.mode != DopplerMode::Off) {
     throw std::invalid_argument("LiveChain: cfar_range_edge_correction pulse is not made for doppler sweep_bank (its hypotheses' pulses are not the replica's)");
+  }
+  if (!(std::isfinite(opt_.detector.hull_span_m) && opt_.detector.hull_span_m >= 0.0)) {
+    throw std::invalid_argument("LiveChain: cfar_hull_span_m: a finite length, 0 (off) or more");
+  }
+  if (opt_.detector.hull_highlights < 1) {
+    throw std::invalid_argument("LiveChain: cfar_hull_highlights: 1 or more");
+  }
+  if (opt_.detector.hull_span_m > 0.0 && !opt_.cell_multiscale) {
+    throw std::invalid_argument("LiveChain: cfar_hull_span_m is a setting of cell_statistic multiscale");
+  }
+  if (opt_.detector.hull_span_m > 0.0) {
+    opt_.tracker.hull_span_m = opt_.detector.hull_span_m;
+    tracker_ = Tracker(opt_.tracker);
   }
   if (opt_.doppler.mode != DopplerMode::Off && !opt_.cell_multiscale) {
     throw std::invalid_argument("LiveChain: doppler sweep_bank needs cell_statistic multiscale (its thresholds carry the bank's shift)");
@@ -505,9 +529,9 @@ Report LiveChain::process(PingRecord& record) {
   const bool banked = bank_on && !(doppler_.rates.size() == 1 && doppler_.zero == 0);
   const bool normalised = banked && doppler_.combine == DopplerCombine::Cfar;
   // D8: the batched formulation (doppler_batched.hpp): on the device with backend cuda unless `batched` is off, on the
-  // host when it is on. Not with the elevation option's rows (each row's map is its own; the loop below).
+  // host when it is on (single-row and stacked elevation rows alike, sonar-j1f9).
   const DopplerBatched want_batched = opt_.doppler.batched;
-  const bool batched = banked && !stacked &&
+  const bool batched = banked &&
                        (want_batched == DopplerBatched::On || (want_batched == DopplerBatched::Auto && opt_.backend == Backend::Cuda));
   DopplerProfile& prof = doppler_profile_accumulator();
   using Clock = std::chrono::steady_clock;
@@ -517,6 +541,7 @@ Report LiveChain::process(PingRecord& record) {
     t = now;
   };
   std::vector<double> given_level;           // combine cfar: the background the detector tests against (doppler.hpp)
+  std::shared_ptr<SweepBankDeviceMaps> device_maps;
   if (!banked) {
     map_of(record);
   } else if (batched) {
@@ -524,11 +549,13 @@ Report LiveChain::process(PingRecord& record) {
     // the combined map and the detector's inputs back in one download (sweep_bank_stage; live.py calls the same).
     SweepBankStage bank = sweep_bank_stage(base, doppler_, bearings, opt_.hann, opt_.range_cell_m,
                                            bl.enabled ? 0.5 * c * blank_edge : kDerive, opt_.cfar_guard_m, opt_.cfar_train_m, opt_.cfar_pfa,
-                                           opt_.backend, opt_.device, opt_.doppler.batch);
+                                           opt_.backend, opt_.device, opt_.doppler.batch, rows,
+                                           multiscale && opt_.backend == Backend::Cuda);
     fine_ = std::move(bank.maps.fine);
     which_ = std::move(bank.maps.which);
     last_power = std::move(bank.maps.cells);
     if (normalised) given_level = std::move(bank.maps.level);
+    device_maps = std::move(bank.maps.device_maps);
     fine_ranges_ = std::move(bank.fine_ranges);
     last_ranges = std::move(bank.ranges);
     n_cells = bank.n_cells;
@@ -538,6 +565,12 @@ Report LiveChain::process(PingRecord& record) {
     // means, over the cells the detector will keep), the largest normalised value per sample over the beam's hypotheses
     // (fold_normalised); the detector is handed that maximum times the beam's centre hypothesis' background, and that
     // background as its own (live.py the same).
+    std::shared_ptr<const CachedFilterBank> host_filters;
+    if (opt_.backend == Backend::Host) {
+      auto tp = Clock::now();
+      host_filters = cached_doppler_filter_bank(base, doppler_, prof);
+      lap(tp, prof.prepare);
+    }
     NormalisedFold fold;
     std::int64_t guard_n = 0, train_n = 0;
     ++prof.pings;
@@ -548,9 +581,13 @@ Report LiveChain::process(PingRecord& record) {
         lap(t, prof.map);
       } else {
         PingRecord trial = base;
-        dsp::PulseCompressionOptions pc;
-        pc.doppler_scale = doppler_.scales[h];
-        dsp::pulse_compress(trial, pc, opt_.backend, opt_.device);
+        if (host_filters) {
+          compress_with_cached_filter(trial, *host_filters, static_cast<std::int64_t>(h));
+        } else {
+          dsp::PulseCompressionOptions pc;
+          pc.doppler_scale = doppler_.scales[h];
+          dsp::pulse_compress(trial, pc, opt_.backend, opt_.device);
+        }
         trial.samples.start_time += doppler_.shifts[h];
         lap(t, prof.compress);
         map_of(trial);
@@ -582,6 +619,12 @@ Report LiveChain::process(PingRecord& record) {
     // prepare with doppler_scale exactly 1) and mapped by the chain's beamformer; each beam keeps the largest power
     // over its own hypotheses (fold_hypothesis). A loop over the existing kernels: on the CUDA backend each
     // compression and each map runs on the device as it does without the bank (cost: hypotheses x one ping's map).
+    std::shared_ptr<const CachedFilterBank> host_filters;
+    if (opt_.backend == Backend::Host) {
+      auto tp = Clock::now();
+      host_filters = cached_doppler_filter_bank(base, doppler_, prof);
+      lap(tp, prof.prepare);
+    }
     std::vector<float> best;
     ++prof.pings;
     for (std::size_t h = 0; h < doppler_.rates.size(); ++h) {
@@ -591,9 +634,13 @@ Report LiveChain::process(PingRecord& record) {
         lap(t, prof.map);
       } else {
         PingRecord trial = base;
-        dsp::PulseCompressionOptions pc;
-        pc.doppler_scale = doppler_.scales[h];
-        dsp::pulse_compress(trial, pc, opt_.backend, opt_.device);
+        if (host_filters) {
+          compress_with_cached_filter(trial, *host_filters, static_cast<std::int64_t>(h));
+        } else {
+          dsp::PulseCompressionOptions pc;
+          pc.doppler_scale = doppler_.scales[h];
+          dsp::pulse_compress(trial, pc, opt_.backend, opt_.device);
+        }
         trial.samples.start_time += doppler_.shifts[h];   // the echo where the zero hypothesis shows it (doppler.hpp)
         lap(t, prof.compress);
         map_of(trial);
@@ -692,7 +739,9 @@ Report LiveChain::process(PingRecord& record) {
     }
     // The statistic on the chain's backend (the device gives the host's flags: detector.hpp, multiscale_cells).
     found = multiscale_detect(fine_.data(), fine_stride, fine_offset, last_power.data(), n_b, n_cells, fine_ranges_, last_ranges, bearings,
-                              co.guard, co.train, plan_, background_, opt_.backend, opt_.device, normalised ? given_level.data() : nullptr);
+                              co.guard, co.train, plan_, background_, opt_.backend, opt_.device,
+                              normalised ? given_level.data() : nullptr, device_maps.get());
+    device_maps.reset();
     detector_tapped_ = true;   // the opt-in detector tap reads background_ (nothing else changes)
     if (bank_on) {
       // Each detection's coarse range rate: the hypothesis of the strongest sample of the maximum map along its nearest
@@ -852,7 +901,16 @@ Report LiveChain::process(PingRecord& record) {
       }
       // The elevation is searched about the cluster's centroid, whichever range the detection reports (D-158): from the
       // leading edge the search, 1.5 cells beyond it, can stop short of the echo's peak.
-      const double el_range = std::isfinite(hits[i].centroid_range) ? hits[i].centroid_range : hits[i].range;
+      double el_range = std::isfinite(hits[i].centroid_range) ? hits[i].centroid_range : hits[i].range;
+      if (opt_.detector.hull_span_m > 0.0) {
+        if (!hits[i].arrivals.empty()) {
+          const auto best_arr = std::max_element(hits[i].arrivals.begin(), hits[i].arrivals.end(),
+                                                 [](const Arrival& a, const Arrival& b) { return a.snr_db < b.snr_db; });
+          el_range = best_arr->range;
+        } else if (std::isfinite(hits[i].first_range)) {
+          el_range = hits[i].first_range;
+        }
+      }
       for (std::int64_t q = 1; q < n_cells; ++q) {
         if (std::abs(last_ranges[static_cast<std::size_t>(q)] - el_range) < std::abs(last_ranges[static_cast<std::size_t>(ir)] - el_range)) ir = q;
       }

@@ -37,6 +37,8 @@ ROWS = [
     ("Detection", "Cell-averaging CFAR", "libs/detect/src/cfar.cpp", "libs/detect/src/cfar_cuda.cu", "detect.cfar(backend=)"),
     ("Detection", "Multiscale detector: the cell statistic", "libs/live/src/detector.cpp", "libs/live/src/detector_cuda.cu",
      "chain backend (flagging, grouping on the host)"),
+    ("Detection", "Batched Doppler: sweep bank and tone filter bank", "libs/live/src/doppler_batched.cpp",
+     "libs/live/src/doppler_cuda.cu", "chain doppler (sweep_bank, tone: bank; batched)"),
     ("Detection", "Sparse Bayesian bearings", "libs/live/src/doa.cpp", "libs/live/src/doa_cuda.cu", "chain doa: sbl"),
     ("Detection", "Clustering", "libs/live/src/cluster.cpp", None, "host only"),
     ("Detection", "Tracking", "libs/live/src/tracker.cpp", None, "host only"),
