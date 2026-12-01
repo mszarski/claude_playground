@@ -443,7 +443,7 @@ open; P3: 52, all open; P4: 27 (1 in progress). Recounted from the export at `05
 follow-ups were filed; counted from the file, not with `bd`): 108 not closed of 235; P1: 11 (5 in progress, 6 open); P2:
 18 (1 in progress, 17 open); P3: 52, all open; P4: 27 (1 in progress). Recounted from the export at `c431dbd` (after
 the tenth merge and its follow-ups were filed; counted from the file, not with `bd`): 110 not closed of 240; P1: 11
-(5 in progress, 6 open); P2: 20, all open; P3: 52, all open; P4: 27 (1 in progress). **Recounted from `.beads/issues.jsonl` at D-289 (2026-12-01; counted from the file, not with `bd`): 103 not closed of 251; P1: 9 (5 in progress, 4 open); P2: 12, all open; P3: 51, all open; P4: 31 (1 in progress, 30 open).** The complete actionable takeover guide by priority and owner-decision gate is [`docs/FUTURE_WORK.md`](FUTURE_WORK.md).
+(5 in progress, 6 open); P2: 20, all open; P3: 52, all open; P4: 27 (1 in progress). **Recounted from `.beads/issues.jsonl` at D-290 (2026-12-01; counted from the file, not with `bd`): 103 not closed of 256; P1: 9 (5 in progress, 4 open); P2: 12, all open; P3: 51, all open; P4: 31 (1 in progress, 30 open).** The complete actionable takeover guide by priority and owner-decision gate is [`docs/FUTURE_WORK.md`](FUTURE_WORK.md).
 "In progress" on a milestone issue means the milestone is not closed, not that someone is working on
 it now. Milestone 12 (`sonar-dzu`), `sonar-k7m` (closer to SST) and this documentation set
 (`sonar-4mu`) were closed on 2026-11-24 and 25.
