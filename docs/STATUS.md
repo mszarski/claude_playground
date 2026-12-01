@@ -2,10 +2,10 @@
 
 What exists, how each part was checked, and what is open or known to be wrong. Numbers and
 the commands that produce them are in `RESULTS.md`; reasons for choices in `DECISIONS.md`
-(now to D-282 on branch `claude/gpu-sonar-suite-u289p5`, merging `d279-gallery-defaults`, `d280-edge-and-ehf2` and `d281-buildspec-q72-short` as `7fede84`); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 34); keys in
+(now to D-283 on branch `claude/gpu-sonar-suite-u289p5`); derivations in `PHYSICS_NOTES.md` (Secs. 12 to 34); keys in
 `CONFIGURATION.md`.
 
-**Read first (D-268 to D-282, merged as `a8d0544`, `e8d8383` and `7fede84`, CUDA suite verified at `8e906c2`):**
+**Read first (D-268 to D-283, CUDA suite verified across 3 shards at `5e8c65a` / `825b451`):**
 - **What remains genuine physics or waits on operational/hardware inputs, first:** at 12 km, **as deployed (`gradient_prior`), depth
   still cannot tell a submerged target from a ship** (the sound-speed gradient prior `0.05 / s` adds 48 m of sigma at
   1.7 km and 2400 m at 12 km, and the rows' 1.5 m vertical aperture separates direct and surface paths only for a target
@@ -18,7 +18,10 @@ the commands that produce them are in `RESULTS.md`; reasons for choices in `DECI
   closed**), UDP/Sensor Bridge streaming of mixed windows and hardware enablement still wait on vendor/owner answers Q73–Q75
   and a GSFB template id Q13 (`sonar-ybfw`), while **cross-ping echoes and boundary reverberation from beyond 3 km are
   simulated (`short_range.cross_ping` / `pings.cross_ping`, D-271)** and raise `shelf_100m_sand`'s long-ping background
-  by only **+0.077 dB** (`r_prev = R + 3.19 km`); and **under D-272 (`de001e1b`, `exp(+i omega t)` reflection phase: `0.59 dB`
+  by only **+0.077 dB** (`r_prev = R + 3.19 km`); **schema `1.0.0` readers reject `WaveformType::Hfm = 4` records written under
+  D-283's schema `1.1.0`** (`1.1.0` reads both `1.0.0` and `1.1.0`), and **`LiveChain`'s new `range_doppler: full` default (`D-283`,
+  `range_doppler: off` opt-out) multiplies tracker radial-velocity scatter by `sweep_range_doppler_factor` (`6 s` on the 2 s HFM)**;
+  and **under D-272 (`de001e1b`, `exp(+i omega t)` reflection phase: `0.59 dB`
   median error against exact 3-D Pekeris normal modes vs `4.44 dB` under `legacy_d36`) and D-279 (`7e96c83`, `sonar-ittr`,
   flipping `tools/gallery.py` defaults to `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` and regenerating all 57
   gallery outputs on NVIDIA L4 `job 6b0d19b56c5d61fff190b8fd`, `627.6 s`)**: **worse against D-273's gallery first:**
@@ -28,12 +31,9 @@ the commands that produce them are in `RESULTS.md`; reasons for choices in `DECI
   (`mover`, `3.02 m/s`, confirmed tracks **`5 -> 3`**), `popoto_env_gravel_30m` ship **`15.02 -> 8.42 m`** (`1` confirmed track),
   `popoto_env_winter_sand_200m` ship **`4.44 -> 3.64 m`** (`6.03 +- 0.04 m/s`, `3` tracks), `popoto_far_mover` ship **`1.16 ->
   0.49 m`**, and FLS moving boats' centroids `0.59 -> 0.45 m`, `1.26 -> 0.84 m`, `0.84 -> 0.57 m`.
-- **What was fixed in D-280 (`3c32d61`, `sonar-ittr`, `sonar-82nx`, `sonar-ehf2` closed), building on D-268 (`c0ae437c`):**
-  1. **`LiveChain` now defaults `cfar.range_edge_correction` to `"pulse"`** on modulated pings with `range_estimate: first` and
-     `doppler.mode != sweep_bank` (`off` on `cw` pings, `centroid`, `sweep_bank`, or standalone `DetectorOptions`): **all 6
-     standard Popoto builds (`42/42` simulated trials across both Python and C++ engines) now pass `--self-test` out of the box**
-     (`job 6b0d4ade54072e8b71724a3d` + host `popoto_testauv_1x32`: `popoto_face_1x32` and `popoto_face_2x32` `"free"` range
-     checks `-3.06` / `-3.31 m` -> within **`0.056` / `0.059 m`** of Doppler-displaced truth).
+- **What was fixed in D-283 (`sonar-o6tv` closed) and D-280 (`3c32d61`, `sonar-ittr`, `sonar-82nx`, `sonar-ehf2` closed), building on D-268 (`c0ae437c`):**
+  1. **`PingRecord` schema `1.1.0` (`WaveformType::Hfm = 4`) and `LiveChain` default `range_doppler: full` with `off` opt-out (`D-283`, `sonar-o6tv` closed):**
+     `popoto_long_range` and `buildspec.waveform_type_keys("hfm")` now transmit closed-form `type: hfm` (removing `384 KB`/ping of `replica` samples and speeding up 2 s HFM CPU simulation **5x–17x**, while keeping `{type: sampled, source: hfm}` as `WaveformType::Arbitrary`), and `LiveChain` in both Python and C++ defaults unset `range_doppler` to `"full"` on `Lfm`/`Hfm` sweeps when Doppler banks are off (`f0 T / B` on `Lfm`, `f_stop T / B = 6.0 s` on 2 s `Hfm`; `off` on `Cw`/`Gaussian`/`Arbitrary` or active bank/tone; explicit `range_doppler: off` opts out; `Detection::rd_ownship_removed` preserves D-269 interleaved `short_range` target-velocity gate inflation). Combined with D-280's **`cfar.range_edge_correction: pulse` default**, **all 6 standard Popoto builds (`42/42` trials including `stream`) pass `--self-test` directly against true range (`predicted_range_bias_m: None`, L4 job `6b0e04e354072e8b7173bdea`)**, with raw range errors in both engines of **`-0.0156`, `-0.0166`, `+0.0057 m`** on `free`, **`+0.2386`, `+0.0596`, `+0.0584 m`** on `shallow`, and **`+0.6966`, `+0.0313`, `+0.0780 m`** on `rehearsal`.
   2. **`multipath_depth` exact replica autocorrelation (`multipath_pulse_correlation`), per-row vertical slowness steering,
      sub-floor fringe check, and `secondary_arrival` F4 guard (`job 6b0d455854072e8b717244ad`, `docs/tasks/depth_range_sweep.json`,
      `Engines equal: yes` on all 90 cases):** **0 dishonest timing pings and 0 wrong timing calls across all 60 deep-water
@@ -53,34 +53,30 @@ the commands that produce them are in `RESULTS.md`; reasons for choices in `DECI
   `2x32`); D-273 fixed tone-only `!steady` ordering (`M-9`), `sonar_live` / `sonar_live_holoscan` UDP/file/nav handling
   (`M-10.4`), `passive_elevation(look="boresight")` parity (`M-14.1`), `viz` `ping_schedule` timing (`M-16`), CFAR /
   Erlang / CW guards (`M-12`, `M-15`), gitless `test_tools_help.py` (`86` `--help` checks now run in tarball GPU jobs),
-  full `ctest` logs in `gpu_job.sh`, and rebalanced `shard_weights.json`; D-275 (`10d0c5b`) and D-280 (`3c32d61`) regenerated
+  full `ctest` logs in `gpu_job.sh`, and rebalanced `shard_weights.json`; D-275 (`10d0c5b`), D-280 (`3c32d61`) and D-283 (`5e8c65a`) regenerated
   `doppler_deep12_eval.json` (`ss3_baseline`), `hardware_builds.json` (`at_range` outside `blind_range_m`),
-  `sst_validation.{md,json}` + `sst_pursuit.png` (`CONFORMANCE.md` A11), and `live_popoto_12km_*` (`job 6b0d63d954072e8b71728695`).
+  `sst_validation.{md,json}` + `sst_pursuit.png` (`CONFORMANCE.md` A11), `popoto_depth_planner.json`, and `live_popoto_12km_*` (`job 6b0e04e354072e8b7173bdea`).
 
-**Latest full GPU suite (`8e906c2`, D-282, one `l4x1` shard and two `a10g-large` shards with `OMP_NUM_THREADS=4`, jobs `6b0d6c5354072e8b717297f6`,
-`6b0d62de6c5d61fff1913c6e`, `6b0d62df54072e8b71728391`):** **3692 passed, 45 skipped, 4 xfailed, none failed** (GoogleTest `228` C++ cases in
-`ctest -E pytest`, `227` passed + `1` CPU-only skip on CUDA, `0` failed; `181` Python test files; `102` scenario files).
-Before (`c7a4783`, D-278): `3684 passed, 45 skipped, 4 xfailed, none failed`; before D-275 (`1c9399c0`, D-273, with `GPUSONAR_NVUS=1`): `3680 passed, 40 skipped, 4 xfailed`; before D-268 (`d120c44d`, D-267): `3567 passed, 126
+**Latest full GPU suite (D-283, `l4x1` Shard 1 `6b0e203d54072e8b7173e7fd` at `5e8c65a` and `a10g-large` Shards 2 & 3 `6b0e075d6c5d61fff192646b`,
+`6b0e04e26c5d61fff1926007` at `825b451` with `OMP_NUM_THREADS=4`):** **3695 passed, 45 skipped, 4 xfailed, none failed** (GoogleTest `229` C++ cases in
+`ctest -E pytest`, `228` passed + `1` CPU-only skip on CUDA, `0` failed; `181` Python test files; `102` scenario files).
+Before (`8e906c2`, D-282): `3692 passed, 45 skipped, 4 xfailed, none failed`; before (`c7a4783`, D-278): `3684 passed, 45 skipped, 4 xfailed, none failed`; before D-275 (`1c9399c0`, D-273, with `GPUSONAR_NVUS=1`): `3680 passed, 40 skipped, 4 xfailed`; before D-268 (`d120c44d`, D-267): `3567 passed, 126
 skipped, 9 xfailed`. Open items 101 to 110.
 
-**Read first too (D-262, D-263): since the ninth merge the 12 km long-range baseline in the tree is a 2 s
-hyperbolic sweep (4-6 kHz) at 197 dB rms with the plain matched filter, every Doppler option off**
-(`configs/sonars/popoto_long_range.yaml`; the owner's decision D-256; ours). **What got worse with it, first:**
+**Read first too (D-262, D-263, amended by D-280 and D-283): since the ninth merge the 12 km long-range baseline in the tree is a 2 s
+hyperbolic sweep (4-6 kHz) at 197 dB rms with the plain matched filter and Doppler filter banks (`doppler.mode`, `doppler.tone`) off,
+carried natively as `WaveformType::Hfm = 4` in schema `1.1.0` with `range_doppler: full` (`off` opt-out) and `cfar.range_edge_correction: pulse` on by default since D-280 / D-283**
+(`configs/sonars/popoto_long_range.yaml`; the owner's decisions D-256, D-280, D-283; ours). **What got worse with it, first:**
 nothing is seen inside 1.5 km (c T / 2; 0.75 km with the former 1 s pulse). The three elevation scenes
 (`popoto_elevation_free`, `_shallow`, `_rehearsal`, targets at about 1 km) keep the 1 s linear sweep by stated
 override, so the stacked rows' elevation is demonstrated with the short pulse only (depth against range to 12 km was
-measured since, D-266 and D-280: above). The face builds' own trials moved their near target from 1000 m to 1700 m; the two self-checks that failed at D-267
-now pass again out of the box (42 of 42 across all 6 builds, both engines; D-268 fixed the three-row rehearsal's depth honesty at 1.7 km,
-and D-280's `cfar.range_edge_correction: pulse` default brought the one- and two-row "free" range checks from -3.06 / -3.31 m to within
-0.056 / 0.059 m of the Doppler-displaced truth). A mover's range reads 6 m per m/s of range rate off (f_stop T / B), which the plain filter cannot
-correct, and the chain gives no range rate (the sweep bank takes a linear sweep only). On the regenerated gallery
-(job 6b0a8a776c5d61fff18bd237) the winter-sand ship's track moved from 2.8 to 9.3 m from its outline (the hull) and the
+measured since, D-266 and D-280: above). The face builds' own trials moved their near target from 1000 m to 1700 m; both self-checks that failed at D-267
+pass out of the box across all 6 builds (`42/42` trials, both engines, raw range errors `-0.016` to `+0.006 m` on `free` with `predicted_range_bias_m: None`, L4 job `6b0e04e354072e8b7173bdea`). Raw single-ping detections still have no measured range rate (the sweep bank takes a linear sweep only), and `range_doppler: full` multiplies tracker radial-velocity scatter by `f_stop T / B = 6 s` while removing ownship and fitted-track closing bias. On the D-262 gallery
+(job 6b0a8a776c5d61fff18bd237; subsequently improved in D-279 `job 6b0d19b56c5d61fff190b8fd` to `3.64 m` on winter sand) the winter-sand ship's track had moved from 2.8 to 9.3 m from its outline (the hull) and the
 deep-silt scene has 2 confirmed tracks for 3 (its ship's track 305 m off, 301 before: wrong before and after).
 The projector (via secondary, the repository's sheets): the TR-1075D gives 2 s at 197 dB (10.6 % duty needed),
 the TR-1075A has 0.1 dB to spare at 6 kHz, the T335 drops out; no sheet states the longest pulse at that drive,
-and one amplifier's rating names a 1 s burst only. The simulator is 5 to 17 times slower on a CPU with the
-sampled 2 s pulse (the chain's cost a ping unchanged); the slowest GPU suite shard now takes 60 minutes of tests
-(40 before). **What it holds, measured** (NVIDIA L4, simulator and both chain engines, one seed, 6 pings;
+and one amplifier's rating names a 1 s burst only. With closed-form `WaveformType::Hfm` (D-283), the 5x–17x CPU slowdown of D-262's sampled 2 s pulse is removed and the slowest GPU suite shard drops from 60–71 minutes back to 48 min 41 s. **What it holds, measured** (NVIDIA L4, simulator and both chain engines, one seed, 6 pings;
 illustrative site, assumed class values; `docs/tasks/DOPPLER.md` HB.1 to HB.4): at the deep site at sea state 3
 with the apl_1994 bubble law every target on 6 of 6 pings from the baseline's own configuration (job
 6b0a8a7854072e8b716cb7a8): closing hull +1.28 dB, crossing +5.13, point +6.12, ship +6.26, the oblique hull
