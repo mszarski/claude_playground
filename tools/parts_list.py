@@ -260,7 +260,7 @@ def parts(d: dict, timings: dict | None = None, static: bool | None = None) -> l
 
 def stage_columns() -> list[tuple[str, dict]]:
     from build_diagrams import STAGES
-    return [(label, buildspec.describe_shipped(sonar, deploy)) for label, sonar, deploy, _ in STAGES]
+    return [(label, buildspec.describe_shipped(sonar, deploy)) for label, sonar, deploy, stem in STAGES if not stem.endswith("_ss5")]
 
 
 def findings(d: dict) -> list[str]:

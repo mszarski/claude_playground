@@ -913,7 +913,7 @@
       "item": "Capture boards (Popoto PMM6081)",
       "qty": 4,
       "status": "chosen",
-      "requirement": "8 inputs each (32 hydrophones); samples 4–6 kHz: the files assume 102.4 kHz and 24 bits; all inputs of a board sampled together; 19.7 Mbit/s a board over the network; boards of one row agree to 8.3 µs for clean beams (a twentieth of a period at 6 kHz); input range: the projector's direct sound at the nearest hydrophone (1.68 m) is 193 dB re 1 µPa = 33.6 V at the ADC, **22 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.1 ms to 1.004 s after the trigger",
+      "requirement": "8 inputs each (32 hydrophones); samples 4–6 kHz: the files assume 102.4 kHz and 24 bits; all inputs of a board sampled together; 19.7 Mbit/s a board over the network; boards of one row agree to 8.3 µs for clean beams (a twentieth of a period at 6 kHz); input range: the projector's direct sound at the nearest hydrophone (1.68 m) is 193 dB re 1 µPa = 33.6 V at the ADC, **22 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.1 ms to 2.004 s after the trigger",
       "fixed_by": "`receive.board_size`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.gain_db`; `sensitivity.clock_us_for_deg` and `projector` of popoto_elevation_study.json",
       "plan": [
         {
@@ -960,7 +960,7 @@
       "item": "Input protection, blanking and recovery",
       "qty": "32 inputs",
       "status": "unconfirmed",
-      "requirement": "the projector's direct sound at the nearest hydrophone (1.68 m) is 193 dB re 1 µPa = 33.6 V at the ADC, **22 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.1 ms to 1.004 s after the trigger; 32 of 32 hydrophones overloaded, +11 dB at the farthest (6.32 m). Required: **22 dB of gain reduction during the transmit** (or inputs that survive the overload); and a recovery time: the first usable range is 753 m with an input that has no memory, plus 0.75 m per millisecond of recovery, so for a first range of 803 m the inputs must be back within 67 ms. No board has been measured. The direct sound falls to full scale only 22 m from the projector, so no position on the platform avoids it; a source level of 175 dB would. Peak levels (3 dB more if the source level is an rms figure). Not in these numbers: hull-borne and electrical coupling from the amplifier, which could exceed the water path: a bench item. Simulated with `transmit.direct_path` and `receive.overload` (`tools/direct_sound_study.py`, `design/direct_sound_study.json`)",
+      "requirement": "the projector's direct sound at the nearest hydrophone (1.68 m) is 193 dB re 1 µPa = 33.6 V at the ADC, **22 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.1 ms to 2.004 s after the trigger; 32 of 32 hydrophones overloaded, +11 dB at the farthest (6.32 m). Required: **22 dB of gain reduction during the transmit** (or inputs that survive the overload); and a recovery time: the first usable range is 1503 m with an input that has no memory, plus 0.75 m per millisecond of recovery, so for a first range of 1553 m the inputs must be back within 67 ms. No board has been measured. The direct sound falls to full scale only 22 m from the projector, so no position on the platform avoids it; a source level of 175 dB would. Peak levels (3 dB more if the source level is an rms figure). Not in these numbers: hull-borne and electrical coupling from the amplifier, which could exceed the water path: a bench item. Simulated with `transmit.direct_path` and `receive.overload` (`tools/direct_sound_study.py`, `design/direct_sound_study.json`)",
       "fixed_by": "`transmit.lever_arm`, `transmit.waveform.source_level_db_rms`, `receive.adc_full_scale`; `projector` of popoto_elevation_study.json",
       "plan": [
         {
@@ -975,7 +975,7 @@
       "item": "Projector",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 1 s sweep (a duty of 5.6% at the shortest ping interval, 17.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
+      "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 2 s sweep (a duty of 10.6% at the shortest ping interval, 18.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
       "fixed_by": "`transmit.waveform` (source level from the 12 km link budget, DESIGN.md Sec. 5); `transmit.lever_arm`",
       "plan": [
         {
@@ -998,7 +998,7 @@
       "item": "Power amplifier and matching",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "drives the projector to 197 dB over 4–6 kHz for 1 s; electrical power = acoustic power / the projector's efficiency (not known until a projector is chosen); a trigger whose instant is in the board stream",
+      "requirement": "drives the projector to 197 dB over 4–6 kHz for 2 s; electrical power = acoustic power / the projector's efficiency (not known until a projector is chosen); a trigger whose instant is in the board stream",
       "fixed_by": "`transmit.waveform`",
       "plan": [
         {
@@ -1061,7 +1061,7 @@
       "item": "Compute unit",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "one ping every 17.9 s at the shortest. Option A, decimate first on a CPU: 0.73 s a ping on 4 shared CPU threads (C++ chain, pings of the popoto_12km scenario's size (baseband, decimated); earlier row heights, an otherwise idle machine); at the boards' full rate without decimation: 15.5 s a ping on 4 shared CPU threads (C++ chain, one full-length ping at the boards' rate (raw, 0.5 to 13 km), earlier row heights): NOT real time without decimating first; with the decimate-first stage: docs/design/popoto_stage2.json: decimation.timing.host.1.channels = 32; decimation.timing.host.1.boards = 4; decimation.timing.host.1.board_clocks = 0; decimation.timing.host.1.samples_per_channel = 1.81e+06; decimation.timing.host.1.sample_rate_hz = 1.02e+05; decimation.timing.host.1.simulate_seconds = 1.67; decimation.timing.host.1.chain_full_rate.seconds = 13.3; decimation.timing.host.1.chain_full_rate.detections = 4; decimation.timing.host.1.chain_full_rate.strongest.range_m = 6.04e+03; decimation.timing.host.1.chain_full_rate.strongest.bearing_deg = 7.04; decimation.timing.host.1.chain_full_rate.strongest.snr_db = 80.6; decimation.timing.host.1.chain_decimate_first.seconds = 13.1. Option B, a GPU: 0.015 s a ping on an NVIDIA L4 against 0.151 s on its host (AMD EPYC 7R13 Processor, 8 threads): C++ chain, bearings from the map, backprojection; median seconds per ping after the first; 15,483 samples a channel (scenario size, baseband); one raw ping at the boards' full rate (0.5 to 13 km) took 0.48 / 1.03 / 1.49 s for 1 / 2 / 3 rows on a GPU, timed on a loaded machine (`docs/design/popoto_stage2.json`, `decimation.timing.cuda`)",
+      "requirement": "one ping every 18.9 s at the shortest. Option A, decimate first on a CPU: 0.73 s a ping on 4 shared CPU threads (C++ chain, pings of the popoto_12km scenario's size (baseband, decimated); earlier row heights, an otherwise idle machine); at the boards' full rate without decimation: 15.5 s a ping on 4 shared CPU threads (C++ chain, one full-length ping at the boards' rate (raw, 0.5 to 13 km), earlier row heights): NOT real time without decimating first; with the decimate-first stage: docs/design/popoto_stage2.json: decimation.timing.host.1.channels = 32; decimation.timing.host.1.boards = 4; decimation.timing.host.1.board_clocks = 0; decimation.timing.host.1.samples_per_channel = 1.81e+06; decimation.timing.host.1.sample_rate_hz = 1.02e+05; decimation.timing.host.1.simulate_seconds = 1.67; decimation.timing.host.1.chain_full_rate.seconds = 13.3; decimation.timing.host.1.chain_full_rate.detections = 4; decimation.timing.host.1.chain_full_rate.strongest.range_m = 6.04e+03; decimation.timing.host.1.chain_full_rate.strongest.bearing_deg = 7.04; decimation.timing.host.1.chain_full_rate.strongest.snr_db = 80.6; decimation.timing.host.1.chain_decimate_first.seconds = 13.1. Option B, a GPU: 0.015 s a ping on an NVIDIA L4 against 0.151 s on its host (AMD EPYC 7R13 Processor, 8 threads): C++ chain, bearings from the map, backprojection; median seconds per ping after the first; 15,483 samples a channel (scenario size, baseband); one raw ping at the boards' full rate (0.5 to 13 km) took 0.48 / 1.03 / 1.49 s for 1 / 2 / 3 rows on a GPU, timed on a loaded machine (`docs/design/popoto_stage2.json`, `decimation.timing.cuda`)",
       "fixed_by": "docs/design/popoto_elevation_bench.json (`timing_scenario_size`, `timing_full_length`); docs/benchmarks/gpu_benchmark_all_l4.json (group `live`)",
       "plan": [
         {
@@ -1088,7 +1088,7 @@
       "item": "Storage",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "222 MB a ping as recorded (1,733,974 samples × 32 channels × 4 bytes, window 750–12700 m), 44.55 GB an hour at 201 pings recorded raw (the spec's `storage.record`; raw 44.55 GB, decimated by 17 5.24 GB); listening continuously 35.39 GB an hour",
+      "requirement": "222 MB a ping as recorded (1,733,974 samples × 32 channels × 4 bytes, window 1500–12700 m), 42.20 GB an hour at 190 pings recorded raw (the spec's `storage.record`; raw 42.20 GB, decimated by 17 4.96 GB); listening continuously 35.39 GB an hour",
       "fixed_by": "`receive.window`, `receive.sample_rate`; `output.recording` of the deployment file",
       "plan": [],
       "open": "capacity and write rate of the volume; whether to store decimated pings instead"
@@ -1098,7 +1098,7 @@
       "item": "Navigation and attitude; a static frame: tilt and compass sensor",
       "qty": 1,
       "status": "chosen",
-      "requirement": "position, velocity, roll, pitch, yaw, time-stamped against the boards' time, through the ping and until its last echo (17.9 s); roll accuracy goes one for one into elevation (one row: attitude only steers the report's frame). SPRINT-Nav: accuracy, output rate and time-stamp accuracy are from its datasheet — to be supplied",
+      "requirement": "position, velocity, roll, pitch, yaw, time-stamped against the boards' time, through the ping and until its last echo (18.9 s); roll accuracy goes one for one into elevation (one row: attitude only steers the report's frame). SPRINT-Nav: accuracy, output rate and time-stamp accuracy are from its datasheet — to be supplied",
       "fixed_by": "`nav.port`; `chain.elevation.roll_sigma_deg`, `attitude_time`; `sensitivity.roll_depth_error_m` of popoto_elevation_study.json",
       "plan": [],
       "open": "the unit's figures and message format; the adapter from its messages to the navigation datagram"
@@ -1143,7 +1143,7 @@
       "item": "Power",
       "qty": "to be supplied",
       "status": "unconfirmed",
-      "requirement": "consumers: 4 boards, the reference generator, the amplifier (pulsed: 1 s every 17.9 s at most), the compute unit, the network. No draw is known for any of them",
+      "requirement": "consumers: 4 boards, the reference generator, the amplifier (pulsed: 2 s every 18.9 s at most), the compute unit, the network. No draw is known for any of them",
       "fixed_by": "—",
       "plan": [],
       "open": "every figure"
@@ -1203,7 +1203,7 @@
       "item": "Capture boards (Popoto PMM6081)",
       "qty": 8,
       "status": "chosen",
-      "requirement": "8 inputs each (64 hydrophones); samples 4–6 kHz: the files assume 102.4 kHz and 24 bits; all inputs of a board sampled together; 19.7 Mbit/s a board over the network; boards of different rows agree to 0.87 µs for 0.05° of elevation (0.057° per µs, rows 1.5 m apart); boards of one row agree to 8.3 µs for clean beams (a twentieth of a period at 6 kHz); input range: the projector's direct sound at the nearest hydrophone (1.84 m) is 192 dB re 1 µPa = 30.7 V at the ADC, **21 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.2 ms to 1.004 s after the trigger",
+      "requirement": "8 inputs each (64 hydrophones); samples 4–6 kHz: the files assume 102.4 kHz and 24 bits; all inputs of a board sampled together; 19.7 Mbit/s a board over the network; boards of different rows agree to 0.87 µs for 0.05° of elevation (0.057° per µs, rows 1.5 m apart); boards of one row agree to 8.3 µs for clean beams (a twentieth of a period at 6 kHz); input range: the projector's direct sound at the nearest hydrophone (1.84 m) is 192 dB re 1 µPa = 30.7 V at the ADC, **21 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.2 ms to 2.004 s after the trigger",
       "fixed_by": "`receive.board_size`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.gain_db`; `sensitivity.clock_us_for_deg` and `projector` of popoto_elevation_study.json",
       "plan": [
         {
@@ -1250,7 +1250,7 @@
       "item": "Input protection, blanking and recovery",
       "qty": "64 inputs",
       "status": "unconfirmed",
-      "requirement": "the projector's direct sound at the nearest hydrophone (1.84 m) is 192 dB re 1 µPa = 30.7 V at the ADC, **21 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.2 ms to 1.004 s after the trigger; 64 of 64 hydrophones overloaded, +11 dB at the farthest (6.37 m). Required: **21 dB of gain reduction during the transmit** (or inputs that survive the overload); and a recovery time: the first usable range is 753 m with an input that has no memory, plus 0.75 m per millisecond of recovery, so for a first range of 803 m the inputs must be back within 67 ms. No board has been measured. The direct sound falls to full scale only 22 m from the projector, so no position on the platform avoids it; a source level of 176 dB would. Peak levels (3 dB more if the source level is an rms figure). Not in these numbers: hull-borne and electrical coupling from the amplifier, which could exceed the water path: a bench item. Simulated with `transmit.direct_path` and `receive.overload` (`tools/direct_sound_study.py`, `design/direct_sound_study.json`)",
+      "requirement": "the projector's direct sound at the nearest hydrophone (1.84 m) is 192 dB re 1 µPa = 30.7 V at the ADC, **21 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.2 ms to 2.004 s after the trigger; 64 of 64 hydrophones overloaded, +11 dB at the farthest (6.37 m). Required: **21 dB of gain reduction during the transmit** (or inputs that survive the overload); and a recovery time: the first usable range is 1503 m with an input that has no memory, plus 0.75 m per millisecond of recovery, so for a first range of 1553 m the inputs must be back within 67 ms. No board has been measured. The direct sound falls to full scale only 22 m from the projector, so no position on the platform avoids it; a source level of 176 dB would. Peak levels (3 dB more if the source level is an rms figure). Not in these numbers: hull-borne and electrical coupling from the amplifier, which could exceed the water path: a bench item. Simulated with `transmit.direct_path` and `receive.overload` (`tools/direct_sound_study.py`, `design/direct_sound_study.json`)",
       "fixed_by": "`transmit.lever_arm`, `transmit.waveform.source_level_db_rms`, `receive.adc_full_scale`; `projector` of popoto_elevation_study.json",
       "plan": [
         {
@@ -1265,7 +1265,7 @@
       "item": "Projector",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 1 s sweep (a duty of 5.6% at the shortest ping interval, 17.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
+      "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 2 s sweep (a duty of 10.6% at the shortest ping interval, 18.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
       "fixed_by": "`transmit.waveform` (source level from the 12 km link budget, DESIGN.md Sec. 5); `transmit.lever_arm`",
       "plan": [
         {
@@ -1288,7 +1288,7 @@
       "item": "Power amplifier and matching",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "drives the projector to 197 dB over 4–6 kHz for 1 s; electrical power = acoustic power / the projector's efficiency (not known until a projector is chosen); a trigger whose instant is in the board stream",
+      "requirement": "drives the projector to 197 dB over 4–6 kHz for 2 s; electrical power = acoustic power / the projector's efficiency (not known until a projector is chosen); a trigger whose instant is in the board stream",
       "fixed_by": "`transmit.waveform`",
       "plan": [
         {
@@ -1351,7 +1351,7 @@
       "item": "Compute unit",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "one ping every 17.9 s at the shortest. Option A, decimate first on a CPU: 1.65 s a ping on 4 shared CPU threads (C++ chain, pings of the popoto_12km scenario's size (baseband, decimated); earlier row heights, an otherwise idle machine); at the boards' full rate without decimation: 23.5 s a ping on 4 shared CPU threads (C++ chain, one full-length ping at the boards' rate (raw, 0.5 to 13 km), earlier row heights): NOT real time without decimating first; with the decimate-first stage: docs/design/popoto_stage2.json: decimation.timing.host.1.channels = 32; decimation.timing.host.1.boards = 4; decimation.timing.host.1.board_clocks = 0; decimation.timing.host.1.samples_per_channel = 1.81e+06; decimation.timing.host.1.sample_rate_hz = 1.02e+05; decimation.timing.host.1.simulate_seconds = 1.67; decimation.timing.host.1.chain_full_rate.seconds = 13.3; decimation.timing.host.1.chain_full_rate.detections = 4; decimation.timing.host.1.chain_full_rate.strongest.range_m = 6.04e+03; decimation.timing.host.1.chain_full_rate.strongest.bearing_deg = 7.04; decimation.timing.host.1.chain_full_rate.strongest.snr_db = 80.6; decimation.timing.host.1.chain_decimate_first.seconds = 13.1. Option B, a GPU: 0.028 s a ping on an NVIDIA L4 against 0.306 s on its host (AMD EPYC 7R13 Processor, 8 threads): C++ chain, bearings from the map, backprojection; median seconds per ping after the first; 15,483 samples a channel (scenario size, baseband); one raw ping at the boards' full rate (0.5 to 13 km) took 0.48 / 1.03 / 1.49 s for 1 / 2 / 3 rows on a GPU, timed on a loaded machine (`docs/design/popoto_stage2.json`, `decimation.timing.cuda`)",
+      "requirement": "one ping every 18.9 s at the shortest. Option A, decimate first on a CPU: 1.65 s a ping on 4 shared CPU threads (C++ chain, pings of the popoto_12km scenario's size (baseband, decimated); earlier row heights, an otherwise idle machine); at the boards' full rate without decimation: 23.5 s a ping on 4 shared CPU threads (C++ chain, one full-length ping at the boards' rate (raw, 0.5 to 13 km), earlier row heights): NOT real time without decimating first; with the decimate-first stage: docs/design/popoto_stage2.json: decimation.timing.host.1.channels = 32; decimation.timing.host.1.boards = 4; decimation.timing.host.1.board_clocks = 0; decimation.timing.host.1.samples_per_channel = 1.81e+06; decimation.timing.host.1.sample_rate_hz = 1.02e+05; decimation.timing.host.1.simulate_seconds = 1.67; decimation.timing.host.1.chain_full_rate.seconds = 13.3; decimation.timing.host.1.chain_full_rate.detections = 4; decimation.timing.host.1.chain_full_rate.strongest.range_m = 6.04e+03; decimation.timing.host.1.chain_full_rate.strongest.bearing_deg = 7.04; decimation.timing.host.1.chain_full_rate.strongest.snr_db = 80.6; decimation.timing.host.1.chain_decimate_first.seconds = 13.1. Option B, a GPU: 0.028 s a ping on an NVIDIA L4 against 0.306 s on its host (AMD EPYC 7R13 Processor, 8 threads): C++ chain, bearings from the map, backprojection; median seconds per ping after the first; 15,483 samples a channel (scenario size, baseband); one raw ping at the boards' full rate (0.5 to 13 km) took 0.48 / 1.03 / 1.49 s for 1 / 2 / 3 rows on a GPU, timed on a loaded machine (`docs/design/popoto_stage2.json`, `decimation.timing.cuda`)",
       "fixed_by": "docs/design/popoto_elevation_bench.json (`timing_scenario_size`, `timing_full_length`); docs/benchmarks/gpu_benchmark_all_l4.json (group `live`)",
       "plan": [
         {
@@ -1378,7 +1378,7 @@
       "item": "Storage",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "444 MB a ping as recorded (1,733,974 samples × 64 channels × 4 bytes, window 750–12700 m), 89.11 GB an hour at 201 pings recorded raw (the spec's `storage.record`; raw 89.11 GB, decimated by 17 10.48 GB); listening continuously 70.78 GB an hour",
+      "requirement": "444 MB a ping as recorded (1,733,974 samples × 64 channels × 4 bytes, window 1500–12700 m), 84.40 GB an hour at 190 pings recorded raw (the spec's `storage.record`; raw 84.40 GB, decimated by 17 9.93 GB); listening continuously 70.78 GB an hour",
       "fixed_by": "`receive.window`, `receive.sample_rate`; `output.recording` of the deployment file",
       "plan": [],
       "open": "capacity and write rate of the volume; whether to store decimated pings instead"
@@ -1388,7 +1388,7 @@
       "item": "Navigation and attitude; a static frame: tilt and compass sensor",
       "qty": 1,
       "status": "chosen",
-      "requirement": "position, velocity, roll, pitch, yaw, time-stamped against the boards' time, through the ping and until its last echo (17.9 s); roll accuracy goes one for one into elevation (0.2° is 3.5 m of depth at 1 km). SPRINT-Nav: accuracy, output rate and time-stamp accuracy are from its datasheet — to be supplied",
+      "requirement": "position, velocity, roll, pitch, yaw, time-stamped against the boards' time, through the ping and until its last echo (18.9 s); roll accuracy goes one for one into elevation (0.2° is 3.5 m of depth at 1 km). SPRINT-Nav: accuracy, output rate and time-stamp accuracy are from its datasheet — to be supplied",
       "fixed_by": "`nav.port`; `chain.elevation.roll_sigma_deg`, `attitude_time`; `sensitivity.roll_depth_error_m` of popoto_elevation_study.json",
       "plan": [],
       "open": "the unit's figures and message format; the adapter from its messages to the navigation datagram"
@@ -1433,7 +1433,7 @@
       "item": "Power",
       "qty": "to be supplied",
       "status": "unconfirmed",
-      "requirement": "consumers: 8 boards, the reference generator, the amplifier (pulsed: 1 s every 17.9 s at most), the compute unit, the network. No draw is known for any of them",
+      "requirement": "consumers: 8 boards, the reference generator, the amplifier (pulsed: 2 s every 18.9 s at most), the compute unit, the network. No draw is known for any of them",
       "fixed_by": "—",
       "plan": [],
       "open": "every figure"
@@ -1493,7 +1493,7 @@
       "item": "Capture boards (Popoto PMM6081)",
       "qty": 12,
       "status": "chosen",
-      "requirement": "8 inputs each (96 hydrophones); samples 4–6 kHz: the files assume 102.4 kHz and 24 bits; all inputs of a board sampled together; 19.7 Mbit/s a board over the network; boards of different rows agree to 0.87 µs for 0.05° of elevation (0.057° per µs, rows 1.5 m apart); boards of one row agree to 8.3 µs for clean beams (a twentieth of a period at 6 kHz); input range: the projector's direct sound at the nearest hydrophone (1.69 m) is 192 dB re 1 µPa = 33.4 V at the ADC, **22 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.1 ms to 1.004 s after the trigger",
+      "requirement": "8 inputs each (96 hydrophones); samples 4–6 kHz: the files assume 102.4 kHz and 24 bits; all inputs of a board sampled together; 19.7 Mbit/s a board over the network; boards of different rows agree to 0.87 µs for 0.05° of elevation (0.057° per µs, rows 1.5 m apart); boards of one row agree to 8.3 µs for clean beams (a twentieth of a period at 6 kHz); input range: the projector's direct sound at the nearest hydrophone (1.69 m) is 192 dB re 1 µPa = 33.4 V at the ADC, **22 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.1 ms to 2.004 s after the trigger",
       "fixed_by": "`receive.board_size`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.gain_db`; `sensitivity.clock_us_for_deg` and `projector` of popoto_elevation_study.json",
       "plan": [
         {
@@ -1540,7 +1540,7 @@
       "item": "Input protection, blanking and recovery",
       "qty": "96 inputs",
       "status": "unconfirmed",
-      "requirement": "the projector's direct sound at the nearest hydrophone (1.69 m) is 192 dB re 1 µPa = 33.4 V at the ADC, **22 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.1 ms to 1.004 s after the trigger; 96 of 96 hydrophones overloaded, +11 dB at the farthest (6.37 m). Required: **22 dB of gain reduction during the transmit** (or inputs that survive the overload); and a recovery time: the first usable range is 753 m with an input that has no memory, plus 0.75 m per millisecond of recovery, so for a first range of 803 m the inputs must be back within 67 ms. No board has been measured. The direct sound falls to full scale only 22 m from the projector, so no position on the platform avoids it; a source level of 175 dB would. Peak levels (3 dB more if the source level is an rms figure). Not in these numbers: hull-borne and electrical coupling from the amplifier, which could exceed the water path: a bench item. Simulated with `transmit.direct_path` and `receive.overload` (`tools/direct_sound_study.py`, `design/direct_sound_study.json`)",
+      "requirement": "the projector's direct sound at the nearest hydrophone (1.69 m) is 192 dB re 1 µPa = 33.4 V at the ADC, **22 dB over** full scale (2.61 V; the input's full scale is 173 dB re 1 µPa), from 1.1 ms to 2.004 s after the trigger; 96 of 96 hydrophones overloaded, +11 dB at the farthest (6.37 m). Required: **22 dB of gain reduction during the transmit** (or inputs that survive the overload); and a recovery time: the first usable range is 1503 m with an input that has no memory, plus 0.75 m per millisecond of recovery, so for a first range of 1553 m the inputs must be back within 67 ms. No board has been measured. The direct sound falls to full scale only 22 m from the projector, so no position on the platform avoids it; a source level of 175 dB would. Peak levels (3 dB more if the source level is an rms figure). Not in these numbers: hull-borne and electrical coupling from the amplifier, which could exceed the water path: a bench item. Simulated with `transmit.direct_path` and `receive.overload` (`tools/direct_sound_study.py`, `design/direct_sound_study.json`)",
       "fixed_by": "`transmit.lever_arm`, `transmit.waveform.source_level_db_rms`, `receive.adc_full_scale`; `projector` of popoto_elevation_study.json",
       "plan": [
         {
@@ -1555,7 +1555,7 @@
       "item": "Projector",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 1 s sweep (a duty of 5.6% at the shortest ping interval, 17.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
+      "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 2 s sweep (a duty of 10.6% at the shortest ping interval, 18.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
       "fixed_by": "`transmit.waveform` (source level from the 12 km link budget, DESIGN.md Sec. 5); `transmit.lever_arm`",
       "plan": [
         {
@@ -1578,7 +1578,7 @@
       "item": "Power amplifier and matching",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "drives the projector to 197 dB over 4–6 kHz for 1 s; electrical power = acoustic power / the projector's efficiency (not known until a projector is chosen); a trigger whose instant is in the board stream",
+      "requirement": "drives the projector to 197 dB over 4–6 kHz for 2 s; electrical power = acoustic power / the projector's efficiency (not known until a projector is chosen); a trigger whose instant is in the board stream",
       "fixed_by": "`transmit.waveform`",
       "plan": [
         {
@@ -1641,7 +1641,7 @@
       "item": "Compute unit",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "one ping every 17.9 s at the shortest. Option A, decimate first on a CPU: 2.50 s a ping on 4 shared CPU threads (C++ chain, pings of the popoto_12km scenario's size (baseband, decimated); earlier row heights, an otherwise idle machine); at the boards' full rate without decimation: 37.7 s a ping on 4 shared CPU threads (C++ chain, one full-length ping at the boards' rate (raw, 0.5 to 13 km), earlier row heights): NOT real time without decimating first; with the decimate-first stage: docs/design/popoto_stage2.json: decimation.timing.host.1.channels = 32; decimation.timing.host.1.boards = 4; decimation.timing.host.1.board_clocks = 0; decimation.timing.host.1.samples_per_channel = 1.81e+06; decimation.timing.host.1.sample_rate_hz = 1.02e+05; decimation.timing.host.1.simulate_seconds = 1.67; decimation.timing.host.1.chain_full_rate.seconds = 13.3; decimation.timing.host.1.chain_full_rate.detections = 4; decimation.timing.host.1.chain_full_rate.strongest.range_m = 6.04e+03; decimation.timing.host.1.chain_full_rate.strongest.bearing_deg = 7.04; decimation.timing.host.1.chain_full_rate.strongest.snr_db = 80.6; decimation.timing.host.1.chain_decimate_first.seconds = 13.1. Option B, a GPU: 0.040 s a ping on an NVIDIA L4 against 0.455 s on its host (AMD EPYC 7R13 Processor, 8 threads): C++ chain, bearings from the map, backprojection; median seconds per ping after the first; 15,483 samples a channel (scenario size, baseband); one raw ping at the boards' full rate (0.5 to 13 km) took 0.48 / 1.03 / 1.49 s for 1 / 2 / 3 rows on a GPU, timed on a loaded machine (`docs/design/popoto_stage2.json`, `decimation.timing.cuda`)",
+      "requirement": "one ping every 18.9 s at the shortest. Option A, decimate first on a CPU: 2.50 s a ping on 4 shared CPU threads (C++ chain, pings of the popoto_12km scenario's size (baseband, decimated); earlier row heights, an otherwise idle machine); at the boards' full rate without decimation: 37.7 s a ping on 4 shared CPU threads (C++ chain, one full-length ping at the boards' rate (raw, 0.5 to 13 km), earlier row heights): NOT real time without decimating first; with the decimate-first stage: docs/design/popoto_stage2.json: decimation.timing.host.1.channels = 32; decimation.timing.host.1.boards = 4; decimation.timing.host.1.board_clocks = 0; decimation.timing.host.1.samples_per_channel = 1.81e+06; decimation.timing.host.1.sample_rate_hz = 1.02e+05; decimation.timing.host.1.simulate_seconds = 1.67; decimation.timing.host.1.chain_full_rate.seconds = 13.3; decimation.timing.host.1.chain_full_rate.detections = 4; decimation.timing.host.1.chain_full_rate.strongest.range_m = 6.04e+03; decimation.timing.host.1.chain_full_rate.strongest.bearing_deg = 7.04; decimation.timing.host.1.chain_full_rate.strongest.snr_db = 80.6; decimation.timing.host.1.chain_decimate_first.seconds = 13.1. Option B, a GPU: 0.040 s a ping on an NVIDIA L4 against 0.455 s on its host (AMD EPYC 7R13 Processor, 8 threads): C++ chain, bearings from the map, backprojection; median seconds per ping after the first; 15,483 samples a channel (scenario size, baseband); one raw ping at the boards' full rate (0.5 to 13 km) took 0.48 / 1.03 / 1.49 s for 1 / 2 / 3 rows on a GPU, timed on a loaded machine (`docs/design/popoto_stage2.json`, `decimation.timing.cuda`)",
       "fixed_by": "docs/design/popoto_elevation_bench.json (`timing_scenario_size`, `timing_full_length`); docs/benchmarks/gpu_benchmark_all_l4.json (group `live`)",
       "plan": [
         {
@@ -1668,7 +1668,7 @@
       "item": "Storage",
       "qty": 1,
       "status": "specified, not chosen",
-      "requirement": "666 MB a ping as recorded (1,733,974 samples × 96 channels × 4 bytes, window 750–12700 m), 133.66 GB an hour at 201 pings recorded raw (the spec's `storage.record`; raw 133.66 GB, decimated by 17 15.73 GB); listening continuously 106.17 GB an hour",
+      "requirement": "666 MB a ping as recorded (1,733,974 samples × 96 channels × 4 bytes, window 1500–12700 m), 126.60 GB an hour at 190 pings recorded raw (the spec's `storage.record`; raw 126.60 GB, decimated by 17 14.89 GB); listening continuously 106.17 GB an hour",
       "fixed_by": "`receive.window`, `receive.sample_rate`; `output.recording` of the deployment file",
       "plan": [],
       "open": "capacity and write rate of the volume; whether to store decimated pings instead"
@@ -1678,7 +1678,7 @@
       "item": "Navigation and attitude; a static frame: tilt and compass sensor",
       "qty": 1,
       "status": "chosen",
-      "requirement": "position, velocity, roll, pitch, yaw, time-stamped against the boards' time, through the ping and until its last echo (17.9 s); roll accuracy goes one for one into elevation (0.2° is 3.5 m of depth at 1 km). SPRINT-Nav: accuracy, output rate and time-stamp accuracy are from its datasheet — to be supplied",
+      "requirement": "position, velocity, roll, pitch, yaw, time-stamped against the boards' time, through the ping and until its last echo (18.9 s); roll accuracy goes one for one into elevation (0.2° is 3.5 m of depth at 1 km). SPRINT-Nav: accuracy, output rate and time-stamp accuracy are from its datasheet — to be supplied",
       "fixed_by": "`nav.port`; `chain.elevation.roll_sigma_deg`, `attitude_time`; `sensitivity.roll_depth_error_m` of popoto_elevation_study.json",
       "plan": [],
       "open": "the unit's figures and message format; the adapter from its messages to the navigation datagram"
@@ -1723,7 +1723,7 @@
       "item": "Power",
       "qty": "to be supplied",
       "status": "unconfirmed",
-      "requirement": "consumers: 12 boards, the reference generator, the amplifier (pulsed: 1 s every 17.9 s at most), the compute unit, the network. No draw is known for any of them",
+      "requirement": "consumers: 12 boards, the reference generator, the amplifier (pulsed: 2 s every 18.9 s at most), the compute unit, the network. No draw is known for any of them",
       "fixed_by": "—",
       "plan": [],
       "open": "every figure"
