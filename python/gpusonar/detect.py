@@ -250,6 +250,11 @@ def check_plan(plan: dict) -> None:
         raise ValueError("detector plan: its first scale must be the single-sample test (cells 0); plan_detector puts it there")
     if any(int(s["cells"]) < 1 for s in scales[1:]):
         raise ValueError("detector plan: scales after the first are means of one cell or more")
+    hull = plan.get("hull")
+    if hull is not None:
+        blocks, bc, hi = int(hull["blocks"]), int(hull["block_cells"]), int(hull["highlights"])
+        if blocks < 0 or (blocks > 0 and (bc < 1 or hi < 1 or hi > blocks)):
+            raise ValueError("detector plan: invalid hull scale parameters")
 
 
 EDGE_NOISE = 2.0      # libs/live detector.hpp kEdgeNoise (3 dB)
@@ -332,6 +337,8 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
     peak = cells.max(axis=2).astype(float)
     scales = plan["scales"]
     check_plan(plan)
+    hull = plan.get("hull")
+    with_hull = hull is not None and int(hull["blocks"]) > 0
     sample_factor = float(scales[0]["factor"])          # the single-sample test's: the arrivals and the leading edge (sonar-d99)
     looks = float(plan["train_looks_per_cell"])
     correction = {float(c): [core.training_correction(s["pfa"], float(c) * looks) for s in scales] for c in np.unique(count)}
@@ -347,32 +354,151 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
         flag[:, ok] |= stat > thr[i][None, ok] * floor[:, ok]
     background_map = mean.astype(np.float32)
 
-    # Cells that a stronger cell's sidelobes explain are dropped, strongest source first.
-    fb, fj = np.nonzero(flag)
-    if len(fb):
-        fp = peak[fb, fj]
-        alive = np.ones(len(fb), dtype=bool)
-        # A cell inside the core of a stronger source (its half-power beam, the next range cell) is that source's own:
-        # not dropped by another source's sidelobe rule (it is still a source itself: a second arrival has its own sidelobes).
-        owned = np.zeros(len(fb), dtype=bool)
-        sin_b = np.sin(bearings)
+    if with_hull:
+        m_blocks, bc, k_hi = int(hull["blocks"]), int(hull["block_cells"]), int(hull["highlights"])
+        w_cells = m_blocks * bc
+        cap = max((w_cells + 1) // 2, n_c // 2 - 2)
+        h_guard = max(int(guard), min(int(hull["guard_cells"]), cap))
+        h_mean, h_count = background(cell_mean, h_guard, train)
+        if level is not None:
+            h_mean = np.asarray(level, dtype=float).reshape(n_b, n_c)
+        h_floor = np.maximum(h_mean, 1e-300)
+        h_corr = {float(c): core.training_correction(float(hull["cfar_pfa"]), float(c) * looks) for c in np.unique(h_count)}
+        hull_thr = np.array([float(hull["factor"]) * h_corr[float(c)] for c in h_count])
+        hull_stat = np.zeros((n_b, n_c), dtype=np.float32)
+        hull_equiv = np.zeros((n_b, n_c), dtype=np.float32)
+        flag_u8 = flag.astype(np.uint8)
+        a_h = j - (w_cells - 1) // 2
+        ok_h = (a_h >= 0) & (a_h + w_cells <= n_c)
+        if np.any(ok_h):
+            starts = a_h[ok_h][:, None] + np.arange(m_blocks)[None, :] * bc
+            if bc == 1:
+                bms = peak[:, starts]
+            else:
+                blk_idx = starts[:, :, None] + np.arange(bc)[None, None, :]
+                bms = peak[:, blk_idx].max(axis=3)
+            if k_hi >= m_blocks:
+                stat_h = bms.mean(axis=2)
+            else:
+                stat_h = np.partition(bms, m_blocks - k_hi, axis=2)[:, :, m_blocks - k_hi:].mean(axis=2)
+            hull_stat[:, ok_h] = stat_h.astype(np.float32)
+            hit_h = stat_h > hull_thr[None, ok_h] * h_floor[:, ok_h]
+            denom_h = np.maximum(hull_thr[None, ok_h] - 1.0, 1e-6)
+            eq_vals = (1.0 + (thr[0][None, ok_h] - 1.0) * ((stat_h / h_floor[:, ok_h] - 1.0) / denom_h)).astype(np.float32)
+            hull_equiv[:, ok_h] = np.where(hit_h, eq_vals, np.float32(0.0))
+            flag_u8[:, ok_h] = np.where((flag_u8[:, ok_h] == 0) & hit_h, np.uint8(2), flag_u8[:, ok_h])
+
+        # Sidelobe suppression including hull-only flags, followed by materializing highlight sub-blocks.
+        src_ratio = min(float(plan["source_ratio"]), float(plan["source_ratio"]) * (float(hull["factor"]) / float(scales[0]["factor"])))
         env_b, env_r = np.asarray(plan["bearing_envelope"]), np.asarray(plan["range_envelope"])
-        is_source = np.flatnonzero(fp >= plan["source_ratio"] * background_map[fb, fj].astype(float))
-        for q in is_source[np.argsort(-fp[is_source], kind="stable")]:
-            if not alive[q]:
+        fb, fj = np.nonzero(flag_u8)
+        if len(fb):
+            fp = peak[fb, fj]
+            f_kind = flag_u8[fb, fj]
+            fh = hull_stat[fb, fj].astype(float)
+            alive = np.ones(len(fb), dtype=bool)
+            owned = np.zeros(len(fb), dtype=bool)
+            sin_b = np.sin(bearings)
+            hull_half = w_cells // 2
+            is_source = np.flatnonzero(fp >= src_ratio * background_map[fb, fj].astype(float))
+            for q in is_source[np.argsort(-fp[is_source], kind="stable")]:
+                if not alive[q]:
+                    continue
+                du = np.abs(sin_b[fb] - sin_b[fb[q]])
+                e_b = env_b[np.minimum(np.floor(du / plan["u_step"] + 0.5).astype(int), len(env_b) - 1)]
+                smear = np.floor(0.25 * plan["aperture_m"] * du / plan["cell_m"] + 0.5).astype(int)
+                e_r = env_r[np.minimum(np.maximum(np.abs(fj - fj[q]) - smear, 0), n_c)]
+                weaker = alive & (fp < fp[q])
+                core_mask = (e_r >= 1.0) & (e_b >= 1.0)
+                owned |= weaker & core_mask
+                cand = weaker & ~core_mask & ~owned
+                dc_h = np.maximum(np.abs(fj - fj[q]) - smear - hull_half, 0)
+                e_rh = env_r[np.minimum(dc_h, n_c)]
+                drop_std = (f_kind != 2) & (fp <= plan["margin"] * e_r * e_b * fp[q])
+                drop_hull = (f_kind == 2) & ((e_b < 1.0) | (dc_h >= 2)) & (fh <= plan["margin"] * e_rh * e_b * fp[q])
+                alive &= ~(cand & (drop_std | drop_hull))
+            flag_u8 = np.zeros_like(flag_u8)
+            flag_u8[fb[alive], fj[alive]] = f_kind[alive]
+
+        reach = int(plan["merge_cells"]) + 1
+        cell_hull_equiv = np.zeros((n_b, n_c), dtype=np.float32)
+        for b_ in range(n_b):
+            orig_flag1 = flag_u8[b_] == 1
+            hull_js = np.flatnonzero((flag_u8[b_] != 0) & (hull_equiv[b_] > 0.0))
+            flag_u8[b_, flag_u8[b_] == 2] = 0
+            if not len(hull_js):
                 continue
-            du = np.abs(sin_b[fb] - sin_b[fb[q]])
-            e_b = env_b[np.minimum(np.floor(du / plan["u_step"] + 0.5).astype(int), len(env_b) - 1)]
-            # Off the source's bearing its energy is spread in range by the array's own length: that many cells are let off.
-            smear = np.floor(0.25 * plan["aperture_m"] * du / plan["cell_m"] + 0.5).astype(int)      # whole cells, to the nearest
-            e_r = env_r[np.minimum(np.maximum(np.abs(fj - fj[q]) - smear, 0), n_c)]
-            weaker = alive & (fp < fp[q])
-            core = (e_r >= 1.0) & (e_b >= 1.0)
-            owned |= weaker & core
-            alive &= ~(weaker & ~core & ~owned & (fp <= plan["margin"] * e_r * e_b * fp[q]))
-        flag = np.zeros_like(flag)
-        flag[fb[alive], fj[alive]] = True
-        fb, fj = fb[alive], fj[alive]
+            pos = 0
+            while pos < len(hull_js):
+                end_pos = pos + 1
+                while end_pos < len(hull_js) and int(hull_js[end_pos] - hull_js[end_pos - 1]) <= reach:
+                    end_pos += 1
+                run_js = hull_js[pos:end_pos]
+                pos = end_pos
+                eqs = hull_equiv[b_, run_js]
+                best_idx = int(np.argmax(eqs))
+                j_best = int(run_js[best_idx])
+                eq_best = np.float32(eqs[best_idx])
+                a_best = j_best - (w_cells - 1) // 2
+                if a_best < 0 or a_best + w_cells > n_c:
+                    continue
+                any_flag1 = bool(np.any(orig_flag1[a_best:a_best + w_cells]))
+                win_peaks = peak[b_, a_best:a_best + w_cells]
+                c_peak = a_best + int(np.argmax(win_peaks))
+                p_max = float(peak[b_, c_peak])
+                bg_best = max(float(background_map[b_, j_best]), 1e-300)
+                peak_is_source = p_max >= src_ratio * bg_best
+                bm = win_peaks.reshape(m_blocks, bc).max(axis=1)
+                c_grid = (a_best + np.arange(w_cells)).reshape(m_blocks, bc)
+                d_min = np.minimum(np.abs(c_grid - c_peak).min(axis=1), n_c)
+                keep_other = d_min > 1
+                if peak_is_source:
+                    keep_other &= bm > float(plan["margin"]) * env_r[d_min] * p_max
+                if any_flag1 and k_hi > 1:
+                    other_bm = bm[keep_other]
+                    if not len(other_bm):
+                        continue
+                    take = min(len(other_bm), k_hi - 1)
+                    if float(np.sort(other_bm)[::-1][:take].mean()) <= 0.8 * float(hull["factor"]) * bg_best:
+                        continue
+                order = np.argsort(-bm, kind="stable")
+                max_bm = float(bm[order[0]])
+                cut = min(max(0.5 * float(hull["factor"]) * bg_best, 0.25 * max_bm), 0.999999 * max_bm)
+                for m in order[:k_hi]:
+                    if float(bm[m]) <= cut:
+                        continue
+                    c0, c1 = a_best + int(m) * bc, a_best + (int(m) + 1) * bc
+                    flag_u8[b_, c0:c1] = 1
+                    cell_hull_equiv[b_, c0:c1] = np.maximum(cell_hull_equiv[b_, c0:c1], eq_best)
+        flag = flag_u8 > 0
+        fb, fj = np.nonzero(flag)
+    else:
+        # Cells that a stronger cell's sidelobes explain are dropped, strongest source first.
+        fb, fj = np.nonzero(flag)
+        if len(fb):
+            fp = peak[fb, fj]
+            alive = np.ones(len(fb), dtype=bool)
+            # A cell inside the core of a stronger source (its half-power beam, the next range cell) is that source's own:
+            # not dropped by another source's sidelobe rule (it is still a source itself: a second arrival has its own sidelobes).
+            owned = np.zeros(len(fb), dtype=bool)
+            sin_b = np.sin(bearings)
+            env_b, env_r = np.asarray(plan["bearing_envelope"]), np.asarray(plan["range_envelope"])
+            is_source = np.flatnonzero(fp >= plan["source_ratio"] * background_map[fb, fj].astype(float))
+            for q in is_source[np.argsort(-fp[is_source], kind="stable")]:
+                if not alive[q]:
+                    continue
+                du = np.abs(sin_b[fb] - sin_b[fb[q]])
+                e_b = env_b[np.minimum(np.floor(du / plan["u_step"] + 0.5).astype(int), len(env_b) - 1)]
+                # Off the source's bearing its energy is spread in range by the array's own length: that many cells are let off.
+                smear = np.floor(0.25 * plan["aperture_m"] * du / plan["cell_m"] + 0.5).astype(int)      # whole cells, to the nearest
+                e_r = env_r[np.minimum(np.maximum(np.abs(fj - fj[q]) - smear, 0), n_c)]
+                weaker = alive & (fp < fp[q])
+                core = (e_r >= 1.0) & (e_b >= 1.0)
+                owned |= weaker & core
+                alive &= ~(weaker & ~core & ~owned & (fp <= plan["margin"] * e_r * e_b * fp[q]))
+            flag = np.zeros_like(flag)
+            flag[fb[alive], fj[alive]] = True
+            fb, fj = fb[alive], fj[alive]
 
     # One detection per group of flagged cells that belong together: no further apart than merge_cells + 1 in range and
     # merge_u in sin(bearing) (touching cells always are). Groups in the order of their first cell, by bearing then range.
@@ -380,6 +506,8 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
     if len(fb):
         member = group_flagged(fb, fj, bearings, int(plan["merge_cells"]), float(plan["merge_u"]))
         ratio = peak / np.maximum(background_map.astype(float), 1e-300)
+        if with_hull:
+            ratio = np.maximum(ratio, cell_hull_equiv.astype(float))
         first = {}
         for i, g in enumerate(member):
             first.setdefault(int(g), i)
@@ -549,16 +677,19 @@ class Tracker:
     def __init__(self, process_noise: float = 0.05, range_sigma: float = 2.0,
                  bearing_sigma: float = np.radians(1.0), gate: float = 4.0, confirm_hits: int = 3,
                  max_misses: int = 3, initial_speed_sigma: float = 10.0, depth_process_noise: float = 0.5,
-                 association: str = "likelihood", range_rate: str = "off"):
+                 association: str = "likelihood", range_rate: str = "off", hull_span_m: float = 0.0):
         if association not in ASSOCIATIONS:
             raise ValueError(f"tracker association {association!r}: one of {ASSOCIATIONS}")
         if range_rate not in RANGE_RATE:
             raise ValueError(f"tracker range_rate {range_rate!r}: one of {RANGE_RATE}")
+        if isinstance(hull_span_m, bool) or not (isinstance(hull_span_m, (int, float, np.number)) and np.isfinite(float(hull_span_m)) and float(hull_span_m) >= 0.0):
+            raise ValueError(f"tracker hull_span_m {hull_span_m!r}: must be finite and >= 0")
         self.association = association
         # D5 (opt-in): "update": after its position update a track takes a detection's range rate (rate_usable) as a
         # second, scalar Kalman update (sequential: the noises are independent; rate_model); "update_and_gate": also a
         # pair whose rate is gate sigmas or more from the track's predicted rate is no candidate. "off": as before.
         self.range_rate = range_rate
+        self.hull_span_m = float(hull_span_m)
         self.q = process_noise
         self.depth_q = depth_process_noise     # m per sqrt(s)
         self.range_sigma = range_sigma
@@ -585,6 +716,8 @@ class Tracker:
         j = np.array([[s, d.range * c], [c, -d.range * s]])
         rs = getattr(d, "range_sigma", float("nan"))
         rs = rs if np.isfinite(rs) else self.range_sigma      # a tone's coarse range (D3); NaN: as before
+        if self.hull_span_m > 0.0:
+            rs = float(np.hypot(rs, 0.5 * self.hull_span_m))
         return j @ np.diag([rs**2, self.bearing_sigma**2]) @ j.T
 
     def _pair_measurement_cov(self, t: Track, d: Detection, pr_x: np.ndarray, pr_p: np.ndarray) -> np.ndarray:
@@ -607,6 +740,8 @@ class Tracker:
         var_rdot = max(0.0, ux * ux * float(pr_p[2, 2]) + 2.0 * ux * uy * float(pr_p[2, 3]) + uy * uy * float(pr_p[3, 3]))
         rs = getattr(d, "range_sigma", float("nan"))
         rs = float(rs) if np.isfinite(rs) else self.range_sigma
+        if self.hull_span_m > 0.0:
+            rs = float(np.hypot(rs, 0.5 * self.hull_span_m))
         s, c = np.sin(d.bearing), np.cos(d.bearing)
         j = np.array([[s, d.range * c], [c, -d.range * s]])
         return j @ np.diag([rs**2 + dk**2 * (rdot**2 + var_rdot), self.bearing_sigma**2]) @ j.T

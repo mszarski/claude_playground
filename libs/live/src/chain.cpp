@@ -328,6 +328,19 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.range_edge && *opt_.range_edge != RangeEdge::Off && opt_.doppler.mode != DopplerMode::Off) {
     throw std::invalid_argument("LiveChain: cfar_range_edge_correction pulse is not made for doppler sweep_bank (its hypotheses' pulses are not the replica's)");
   }
+  if (!(std::isfinite(opt_.detector.hull_span_m) && opt_.detector.hull_span_m >= 0.0)) {
+    throw std::invalid_argument("LiveChain: cfar_hull_span_m: a finite length, 0 (off) or more");
+  }
+  if (opt_.detector.hull_highlights < 1) {
+    throw std::invalid_argument("LiveChain: cfar_hull_highlights: 1 or more");
+  }
+  if (opt_.detector.hull_span_m > 0.0 && !opt_.cell_multiscale) {
+    throw std::invalid_argument("LiveChain: cfar_hull_span_m is a setting of cell_statistic multiscale");
+  }
+  if (opt_.detector.hull_span_m > 0.0) {
+    opt_.tracker.hull_span_m = opt_.detector.hull_span_m;
+    tracker_ = Tracker(opt_.tracker);
+  }
   if (opt_.doppler.mode != DopplerMode::Off && !opt_.cell_multiscale) {
     throw std::invalid_argument("LiveChain: doppler sweep_bank needs cell_statistic multiscale (its thresholds carry the bank's shift)");
   }
@@ -888,7 +901,16 @@ Report LiveChain::process(PingRecord& record) {
       }
       // The elevation is searched about the cluster's centroid, whichever range the detection reports (D-158): from the
       // leading edge the search, 1.5 cells beyond it, can stop short of the echo's peak.
-      const double el_range = std::isfinite(hits[i].centroid_range) ? hits[i].centroid_range : hits[i].range;
+      double el_range = std::isfinite(hits[i].centroid_range) ? hits[i].centroid_range : hits[i].range;
+      if (opt_.detector.hull_span_m > 0.0) {
+        if (!hits[i].arrivals.empty()) {
+          const auto best_arr = std::max_element(hits[i].arrivals.begin(), hits[i].arrivals.end(),
+                                                 [](const Arrival& a, const Arrival& b) { return a.snr_db < b.snr_db; });
+          el_range = best_arr->range;
+        } else if (std::isfinite(hits[i].first_range)) {
+          el_range = hits[i].first_range;
+        }
+      }
       for (std::int64_t q = 1; q < n_cells; ++q) {
         if (std::abs(last_ranges[static_cast<std::size_t>(q)] - el_range) < std::abs(last_ranges[static_cast<std::size_t>(ir)] - el_range)) ir = q;
       }

@@ -47,4 +47,13 @@ double weighted_exponential_threshold(const std::vector<double>& weights, std::i
 /// the same pfa) and slightly conservative.
 double training_correction(double pfa, double n_train);
 
+/// P((1 / k_highlights) sum_{r=1}^{k_highlights} X_{(m_blocks + 1 - r)} > x) under unit-mean noise where
+/// X_1, ..., X_{m_blocks} are independent Gamma(looks, rate = looks) block means (looks >= 1; ours, sonar-2bjq:
+/// exact order-statistic conditioning on X_{(m_blocks - k_highlights)} with 48-point Gauss-Legendre quadrature and
+/// Lugannani-Rice saddlepoint on the truncated Gamma sum).
+double topk_gamma_tail(std::int64_t m_blocks, std::int64_t k_highlights, double looks, double x);
+
+/// The x with topk_gamma_tail(m_blocks, k_highlights, looks, x) = pfa: threshold over the true mean noise power.
+double topk_gamma_threshold(std::int64_t m_blocks, std::int64_t k_highlights, double looks, double pfa);
+
 }  // namespace sonar::detect

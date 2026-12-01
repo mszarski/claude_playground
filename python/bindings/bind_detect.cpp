@@ -69,6 +69,10 @@ void bind_detect(py::module_& m) {
         "The x with weighted_exponential_tail(weights, rows, x) = pfa: a threshold over the true mean noise power.");
   m.def("training_correction", &detect::training_correction, py::arg("pfa"), py::arg("n_train"),
         "Factor on a threshold over the true mean when the mean is estimated from n_train independent exponential looks.");
+  m.def("topk_gamma_tail", &detect::topk_gamma_tail, py::arg("m_blocks"), py::arg("k_highlights"), py::arg("looks"), py::arg("x"),
+        "P((1 / k_highlights) sum of top k_highlights of m_blocks independent Gamma(looks, rate=looks) block means > x) in noise.");
+  m.def("topk_gamma_threshold", &detect::topk_gamma_threshold, py::arg("m_blocks"), py::arg("k_highlights"), py::arg("looks"), py::arg("pfa"),
+        "The x with topk_gamma_tail(m_blocks, k_highlights, looks, x) = pfa: threshold over the true mean noise power.");
   m.attr("CFAR_DEFAULT_PFA") = detect::CfarOptions{}.pfa;
   m.attr("CFAR_DEFAULT_GUARD") = detect::CfarOptions{}.guard;
   m.attr("CFAR_DEFAULT_TRAIN") = detect::CfarOptions{}.train;

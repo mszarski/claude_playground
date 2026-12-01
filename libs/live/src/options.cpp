@@ -183,6 +183,11 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("cfar_sidelobe_floor_db")) c.detector.sidelobe_floor_db = v();
   else if (is("cfar_search_factor")) c.detector.search_factor = v();
   else if (is("cfar_merge_m")) c.detector.merge_m = v();
+  else if (is("cfar_hull_span_m")) c.detector.hull_span_m = option_nonnegative(key, value);
+  else if (is("cfar_hull_highlights")) {
+    c.detector.hull_highlights = i();
+    if (c.detector.hull_highlights < 1) throw std::invalid_argument("cfar_hull_highlights: 1 or more");
+  }
   else if (is("cfar_range_estimate")) c.range_estimate = parse_range_estimate(value);
   else if (is("cfar_range_edge_correction")) c.range_edge = parse_range_edge(value);   // off | pulse; unset: chain_range_edge
   else if (is("doppler_mode")) c.doppler.mode = parse_doppler_mode(value);   // off | sweep_bank (doppler.hpp; D4)
@@ -575,6 +580,9 @@ std::string options_json(const ChainOptions& c) {
       .text("cfar_range_estimate", range_estimate_name(chain_range_estimate(c)))   // the value the chain uses (D-158)
       .text("cfar_range_edge_correction", range_edge_name(chain_range_edge(c)))    // the value the chain uses
       .text("range_doppler", range_doppler_name(chain_range_doppler(c)));
+  if (d.hull_span_m > 0.0 || d.hull_highlights != DetectorOptions{}.hull_highlights) {
+    j.num("cfar_hull_span_m", d.hull_span_m).integer("cfar_hull_highlights", d.hull_highlights);
+  }
   const DopplerOptions& dop = c.doppler;
   j.text("doppler_mode", doppler_mode_name(dop.mode)).num("doppler_max_range_rate_m_s", dop.max_range_rate).num("doppler_step_m_s", dop.step)
       .integer("doppler_hypotheses", dop.hypotheses).num("doppler_unknown_ownship_m_s", dop.unknown_ownship)
