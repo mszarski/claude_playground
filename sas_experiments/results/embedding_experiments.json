@@ -1,0 +1,821 @@
+{
+  "throughput": {
+    "clipstral_ms_per_img_cpu": 972.0,
+    "dinov2_ms_per_img_cpu": 473.2
+  },
+  "sassed": {
+    "num_train_chips": 71,
+    "num_test_chips": 39,
+    "observed_classes": [
+      "soft_dark_mud",
+      "flat_hardpack_sand",
+      "patchy_seagrass",
+      "rock_reef_outcrop",
+      "cobble_rubble_field",
+      "fine_sand_ripples",
+      "broad_sand_waves"
+    ],
+    "zero_shot_clipstral_test": {
+      "log_db_short_prompts": {
+        "accuracy": 0.359,
+        "macro_f1": 0.2836,
+        "ovr_roc_auc": 0.7445,
+        "macro_ap": 0.5147
+      },
+      "log_db_phenomenology_prompts": {
+        "accuracy": 0.1795,
+        "macro_f1": 0.0751,
+        "ovr_roc_auc": 0.7493,
+        "macro_ap": 0.5143
+      },
+      "raw_linear_phenomenology_prompts": {
+        "accuracy": 0.2051,
+        "macro_f1": 0.0948,
+        "ovr_roc_auc": 0.6746,
+        "macro_ap": 0.3703
+      }
+    },
+    "preprocessing_ablation_probes": {
+      "clipstral_log_db": {
+        "linear_probe": {
+          "accuracy": 0.9231,
+          "macro_f1": 0.6759,
+          "ovr_roc_auc": 0.8411,
+          "macro_ap": 0.7081
+        },
+        "knn_5": {
+          "accuracy": 0.8718,
+          "macro_f1": 0.7277,
+          "ovr_roc_auc": 0.8016,
+          "macro_ap": 0.6992
+        }
+      },
+      "clipstral_raw_linear": {
+        "linear_probe": {
+          "accuracy": 0.8974,
+          "macro_f1": 0.6619,
+          "ovr_roc_auc": 0.7486,
+          "macro_ap": 0.5613
+        },
+        "knn_5": {
+          "accuracy": 0.9231,
+          "macro_f1": 0.7737,
+          "ovr_roc_auc": 0.7215,
+          "macro_ap": 0.5481
+        }
+      },
+      "clipstral_multichannel_3ch": {
+        "linear_probe": {
+          "accuracy": 0.9231,
+          "macro_f1": 0.6735,
+          "ovr_roc_auc": 0.897,
+          "macro_ap": 0.7571
+        },
+        "knn_5": {
+          "accuracy": 0.8974,
+          "macro_f1": 0.6501,
+          "ovr_roc_auc": 0.797,
+          "macro_ap": 0.6855
+        }
+      },
+      "dinov2_cls_log_db": {
+        "linear_probe": {
+          "accuracy": 0.9487,
+          "macro_f1": 0.6964,
+          "ovr_roc_auc": 0.7788,
+          "macro_ap": 0.5933
+        },
+        "knn_5": {
+          "accuracy": 0.9231,
+          "macro_f1": 0.6796,
+          "ovr_roc_auc": 0.7369,
+          "macro_ap": 0.5306
+        }
+      },
+      "dinov2_patchmean_log_db": {
+        "linear_probe": {
+          "accuracy": 0.9487,
+          "macro_f1": 0.6964,
+          "ovr_roc_auc": 0.8041,
+          "macro_ap": 0.6449
+        },
+        "knn_5": {
+          "accuracy": 0.9487,
+          "macro_f1": 0.6964,
+          "ovr_roc_auc": 0.716,
+          "macro_ap": 0.5282
+        }
+      },
+      "dinov2_cls_raw_linear": {
+        "linear_probe": {
+          "accuracy": 0.9231,
+          "macro_f1": 0.6857,
+          "ovr_roc_auc": 0.841,
+          "macro_ap": 0.6568
+        },
+        "knn_5": {
+          "accuracy": 0.9744,
+          "macro_f1": 0.8235,
+          "ovr_roc_auc": 0.8242,
+          "macro_ap": 0.6382
+        }
+      },
+      "dinov2_cls_multichannel_3ch": {
+        "linear_probe": {
+          "accuracy": 0.8462,
+          "macro_f1": 0.6323,
+          "ovr_roc_auc": 0.7865,
+          "macro_ap": 0.7272
+        },
+        "knn_5": {
+          "accuracy": 0.8718,
+          "macro_f1": 0.6351,
+          "ovr_roc_auc": 0.7851,
+          "macro_ap": 0.6389
+        }
+      }
+    },
+    "few_shot_log_db": {
+      "clipstral": {
+        "1_shot": {
+          "accuracy_mean": 0.6564,
+          "accuracy_std": 0.1066,
+          "macro_f1_mean": 0.4878,
+          "auc_mean": 0.8061
+        },
+        "2_shot": {
+          "accuracy_mean": 0.7467,
+          "accuracy_std": 0.065,
+          "macro_f1_mean": 0.5554,
+          "auc_mean": 0.8238
+        },
+        "4_shot": {
+          "accuracy_mean": 0.8616,
+          "accuracy_std": 0.029,
+          "macro_f1_mean": 0.6392,
+          "auc_mean": 0.8396
+        },
+        "8_shot": {
+          "accuracy_mean": 0.9026,
+          "accuracy_std": 0.0281,
+          "macro_f1_mean": 0.6613,
+          "auc_mean": 0.8391
+        },
+        "16_shot": {
+          "accuracy_mean": 0.9231,
+          "accuracy_std": 0.0,
+          "macro_f1_mean": 0.6759,
+          "auc_mean": 0.8411
+        }
+      },
+      "dinov2": {
+        "1_shot": {
+          "accuracy_mean": 0.6738,
+          "accuracy_std": 0.0901,
+          "macro_f1_mean": 0.5773,
+          "auc_mean": 0.7574
+        },
+        "2_shot": {
+          "accuracy_mean": 0.7549,
+          "accuracy_std": 0.0744,
+          "macro_f1_mean": 0.5701,
+          "auc_mean": 0.7641
+        },
+        "4_shot": {
+          "accuracy_mean": 0.9046,
+          "accuracy_std": 0.0401,
+          "macro_f1_mean": 0.6694,
+          "auc_mean": 0.7823
+        },
+        "8_shot": {
+          "accuracy_mean": 0.9395,
+          "accuracy_std": 0.0204,
+          "macro_f1_mean": 0.6897,
+          "auc_mean": 0.784
+        },
+        "16_shot": {
+          "accuracy_mean": 0.9487,
+          "accuracy_std": 0.0,
+          "macro_f1_mean": 0.6964,
+          "auc_mean": 0.7788
+        }
+      }
+    },
+    "subaperture_8look_video_ablation": {
+      "num_samples": 36,
+      "zero_shot_full_aperture_img": {
+        "accuracy": 0.1667,
+        "macro_f1": 0.0881,
+        "ovr_roc_auc": 0.8563,
+        "macro_ap": 0.5484
+      },
+      "zero_shot_8look_frame_mean": {
+        "accuracy": 0.25,
+        "macro_f1": 0.1814,
+        "ovr_roc_auc": 0.8756,
+        "macro_ap": 0.5595
+      },
+      "zero_shot_8look_3drope_video": {
+        "accuracy": 0.25,
+        "macro_f1": 0.1724,
+        "ovr_roc_auc": 0.8671,
+        "macro_ap": 0.5257
+      },
+      "probe_full_aperture_img": {
+        "linear_probe": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ovr_roc_auc": 0.8996,
+          "macro_ap": 0.8031
+        },
+        "knn_5": {
+          "accuracy": 0.7692,
+          "macro_f1": 0.66,
+          "ovr_roc_auc": 0.7418,
+          "macro_ap": 0.6436
+        }
+      },
+      "probe_8look_frame_mean": {
+        "linear_probe": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ovr_roc_auc": 0.8061,
+          "macro_ap": 0.6878
+        },
+        "knn_5": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ovr_roc_auc": 0.7187,
+          "macro_ap": 0.6128
+        }
+      },
+      "probe_8look_3drope_video": {
+        "linear_probe": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ovr_roc_auc": 0.8474,
+          "macro_ap": 0.761
+        },
+        "knn_5": {
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ovr_roc_auc": 0.7318,
+          "macro_ap": 0.6769
+        }
+      }
+    }
+  },
+  "sctd": {
+    "num_scenes_trainval": 109,
+    "num_scenes_test": 53,
+    "num_target_chips_test": 55,
+    "zero_shot_clipstral_test": {
+      "full_scene_short_prompts": {
+        "accuracy": 0.8113,
+        "macro_f1": 0.7468,
+        "ovr_roc_auc": 0.9284,
+        "macro_ap": 0.7984
+      },
+      "full_scene_phenomenology_prompts": {
+        "accuracy": 0.8113,
+        "macro_f1": 0.7156,
+        "ovr_roc_auc": 0.9717,
+        "macro_ap": 0.9075
+      },
+      "full_scene_ensemble_prompts": {
+        "accuracy": 0.8113,
+        "macro_f1": 0.7452,
+        "ovr_roc_auc": 0.9582,
+        "macro_ap": 0.8554
+      },
+      "context_chip_short_prompts": {
+        "accuracy": 0.7455,
+        "macro_f1": 0.6728,
+        "ovr_roc_auc": 0.9063,
+        "macro_ap": 0.8063
+      },
+      "context_chip_phenomenology_prompts": {
+        "accuracy": 0.6727,
+        "macro_f1": 0.6222,
+        "ovr_roc_auc": 0.9524,
+        "macro_ap": 0.8714
+      },
+      "context_chip_ensemble_prompts": {
+        "accuracy": 0.8,
+        "macro_f1": 0.7509,
+        "ovr_roc_auc": 0.9538,
+        "macro_ap": 0.8574
+      },
+      "tight_chip_phenomenology_prompts": {
+        "accuracy": 0.5636,
+        "macro_f1": 0.4833,
+        "ovr_roc_auc": 0.8957,
+        "macro_ap": 0.7371
+      }
+    },
+    "v_star_scale_stratification_zero_shot": {
+      "small_targets_lt_4pct_full_scene_acc": 0.75,
+      "large_targets_ge_4pct_full_scene_acc": 0.8163,
+      "small_targets_cropped_chip_acc": 0.5
+    },
+    "supervised_probes": {
+      "clipstral_full_scene": {
+        "linear_probe": {
+          "accuracy": 0.8868,
+          "macro_f1": 0.8067,
+          "ovr_roc_auc": 0.9802,
+          "macro_ap": 0.9498
+        },
+        "knn_5": {
+          "accuracy": 0.7736,
+          "macro_f1": 0.645,
+          "ovr_roc_auc": 0.9241,
+          "macro_ap": 0.8378
+        }
+      },
+      "dinov2_full_scene": {
+        "linear_probe": {
+          "accuracy": 0.9245,
+          "macro_f1": 0.8864,
+          "ovr_roc_auc": 0.9865,
+          "macro_ap": 0.9529
+        },
+        "knn_5": {
+          "accuracy": 0.9057,
+          "macro_f1": 0.8653,
+          "ovr_roc_auc": 0.9656,
+          "macro_ap": 0.9515
+        }
+      },
+      "clipstral_context_chip": {
+        "linear_probe": {
+          "accuracy": 0.9273,
+          "macro_f1": 0.8554,
+          "ovr_roc_auc": 0.9705,
+          "macro_ap": 0.9148
+        },
+        "knn_5": {
+          "accuracy": 0.7818,
+          "macro_f1": 0.6515,
+          "ovr_roc_auc": 0.9162,
+          "macro_ap": 0.7675
+        }
+      },
+      "dinov2_context_chip": {
+        "linear_probe": {
+          "accuracy": 0.8909,
+          "macro_f1": 0.7778,
+          "ovr_roc_auc": 0.9702,
+          "macro_ap": 0.9082
+        },
+        "knn_5": {
+          "accuracy": 0.7091,
+          "macro_f1": 0.6333,
+          "ovr_roc_auc": 0.8874,
+          "macro_ap": 0.7728
+        }
+      },
+      "clipstral_tight_chip": {
+        "linear_probe": {
+          "accuracy": 0.8545,
+          "macro_f1": 0.7375,
+          "ovr_roc_auc": 0.946,
+          "macro_ap": 0.8311
+        },
+        "knn_5": {
+          "accuracy": 0.8364,
+          "macro_f1": 0.7405,
+          "ovr_roc_auc": 0.8991,
+          "macro_ap": 0.714
+        }
+      },
+      "dinov2_tight_chip": {
+        "linear_probe": {
+          "accuracy": 0.8727,
+          "macro_f1": 0.7941,
+          "ovr_roc_auc": 0.9542,
+          "macro_ap": 0.8903
+        },
+        "knn_5": {
+          "accuracy": 0.6545,
+          "macro_f1": 0.5766,
+          "ovr_roc_auc": 0.8165,
+          "macro_ap": 0.6751
+        }
+      }
+    },
+    "few_shot_context_chips": {
+      "clipstral": {
+        "1_shot": {
+          "accuracy_mean": 0.4705,
+          "accuracy_std": 0.1475,
+          "macro_f1_mean": 0.4044,
+          "auc_mean": 0.7102
+        },
+        "2_shot": {
+          "accuracy_mean": 0.5658,
+          "accuracy_std": 0.1143,
+          "macro_f1_mean": 0.4671,
+          "auc_mean": 0.7846
+        },
+        "4_shot": {
+          "accuracy_mean": 0.6858,
+          "accuracy_std": 0.1274,
+          "macro_f1_mean": 0.6011,
+          "auc_mean": 0.8399
+        },
+        "8_shot": {
+          "accuracy_mean": 0.7811,
+          "accuracy_std": 0.0746,
+          "macro_f1_mean": 0.6752,
+          "auc_mean": 0.8861
+        },
+        "16_shot": {
+          "accuracy_mean": 0.8727,
+          "accuracy_std": 0.0325,
+          "macro_f1_mean": 0.7764,
+          "auc_mean": 0.9419
+        }
+      },
+      "dinov2": {
+        "1_shot": {
+          "accuracy_mean": 0.4429,
+          "accuracy_std": 0.1253,
+          "macro_f1_mean": 0.3872,
+          "auc_mean": 0.6942
+        },
+        "2_shot": {
+          "accuracy_mean": 0.5745,
+          "accuracy_std": 0.1126,
+          "macro_f1_mean": 0.486,
+          "auc_mean": 0.7623
+        },
+        "4_shot": {
+          "accuracy_mean": 0.6858,
+          "accuracy_std": 0.1148,
+          "macro_f1_mean": 0.585,
+          "auc_mean": 0.8455
+        },
+        "8_shot": {
+          "accuracy_mean": 0.7476,
+          "accuracy_std": 0.0622,
+          "macro_f1_mean": 0.6431,
+          "auc_mean": 0.8822
+        },
+        "16_shot": {
+          "accuracy_mean": 0.8567,
+          "accuracy_std": 0.0475,
+          "macro_f1_mean": 0.7409,
+          "auc_mean": 0.936
+        }
+      }
+    },
+    "two_stage_yolov7_fusion_map50": {
+      "yolov7_proposals_alone": {
+        "per_class_ap50": {
+          "0": 0.2316,
+          "1": 0.0,
+          "2": 0.5589
+        },
+        "map50": 0.2635
+      },
+      "yolov7_plus_clipstral_zeroshot": {
+        "per_class_ap50": {
+          "0": 0.0457,
+          "1": 0.012,
+          "2": 0.5648
+        },
+        "map50": 0.2075
+      },
+      "yolov7_plus_clipstral_linear_probe": {
+        "per_class_ap50": {
+          "0": 0.1185,
+          "1": 0.0646,
+          "2": 0.5778
+        },
+        "map50": 0.2536
+      },
+      "yolov7_plus_dinov2_linear_probe": {
+        "per_class_ap50": {
+          "0": 0.1796,
+          "1": 0.1774,
+          "2": 0.6033
+        },
+        "map50": 0.3201
+      }
+    }
+  },
+  "aperturelab_sas": {
+    "num_chips_trainval": 119,
+    "num_chips_test": 54,
+    "num_targets_total": 79,
+    "target_vs_clutter_zero_shot_clipstral_test": {
+      "shadow_roi_keep_ratio_short_prompts": {
+        "accuracy": 0.2407,
+        "macro_f1": 0.2278,
+        "roc_auc": 0.5682,
+        "avg_precision": 0.2276
+      },
+      "shadow_roi_keep_ratio_phenomenology_prompts": {
+        "accuracy": 0.7963,
+        "macro_f1": 0.6487,
+        "roc_auc": 0.7182,
+        "avg_precision": 0.5335
+      },
+      "shadow_roi_keep_ratio_448px_phenomenology_prompts": {
+        "accuracy": 0.7963,
+        "macro_f1": 0.6487,
+        "roc_auc": 0.6955,
+        "avg_precision": 0.4339
+      },
+      "shadow_roi_squash_phenomenology_prompts": {
+        "accuracy": 0.7778,
+        "macro_f1": 0.6318,
+        "roc_auc": 0.6636,
+        "avg_precision": 0.5134
+      },
+      "tight_highlight_sq_phenomenology_prompts": {
+        "accuracy": 0.8148,
+        "macro_f1": 0.6332,
+        "roc_auc": 0.5955,
+        "avg_precision": 0.4424
+      }
+    },
+    "target_vs_clutter_probes": {
+      "clipstral_shadow_roi_keep_ratio": {
+        "linear_probe": {
+          "accuracy": 0.6667,
+          "macro_f1": 0.6137,
+          "roc_auc": 0.7977,
+          "avg_precision": 0.5169
+        },
+        "knn_5": {
+          "accuracy": 0.7037,
+          "macro_f1": 0.6667,
+          "roc_auc": 0.9148,
+          "avg_precision": 0.6997
+        }
+      },
+      "clipstral_shadow_roi_squash": {
+        "linear_probe": {
+          "accuracy": 0.7037,
+          "macro_f1": 0.6667,
+          "roc_auc": 0.9273,
+          "avg_precision": 0.7842
+        },
+        "knn_5": {
+          "accuracy": 0.6667,
+          "macro_f1": 0.6346,
+          "roc_auc": 0.8545,
+          "avg_precision": 0.4433
+        }
+      },
+      "clipstral_tight_highlight_sq": {
+        "linear_probe": {
+          "accuracy": 0.7222,
+          "macro_f1": 0.6727,
+          "roc_auc": 0.9182,
+          "avg_precision": 0.6658
+        },
+        "knn_5": {
+          "accuracy": 0.6667,
+          "macro_f1": 0.6346,
+          "roc_auc": 0.8932,
+          "avg_precision": 0.5199
+        }
+      },
+      "clipstral_multichannel_3ch": {
+        "linear_probe": {
+          "accuracy": 0.6481,
+          "macro_f1": 0.5984,
+          "roc_auc": 0.8455,
+          "avg_precision": 0.5271
+        },
+        "knn_5": {
+          "accuracy": 0.5556,
+          "macro_f1": 0.5235,
+          "roc_auc": 0.8,
+          "avg_precision": 0.4033
+        }
+      },
+      "dinov2_shadow_roi": {
+        "linear_probe": {
+          "accuracy": 0.6111,
+          "macro_f1": 0.5872,
+          "roc_auc": 0.8841,
+          "avg_precision": 0.6149
+        },
+        "knn_5": {
+          "accuracy": 0.4815,
+          "macro_f1": 0.475,
+          "roc_auc": 0.7591,
+          "avg_precision": 0.3374
+        }
+      },
+      "dinov2_tight_highlight_sq": {
+        "linear_probe": {
+          "accuracy": 0.5556,
+          "macro_f1": 0.5325,
+          "roc_auc": 0.8409,
+          "avg_precision": 0.7401
+        },
+        "knn_5": {
+          "accuracy": 0.463,
+          "macro_f1": 0.4583,
+          "roc_auc": 0.6909,
+          "avg_precision": 0.2734
+        }
+      },
+      "dinov2_multichannel_3ch": {
+        "linear_probe": {
+          "accuracy": 0.6296,
+          "macro_f1": 0.6029,
+          "roc_auc": 0.8,
+          "avg_precision": 0.3718
+        },
+        "knn_5": {
+          "accuracy": 0.5185,
+          "macro_f1": 0.5077,
+          "roc_auc": 0.825,
+          "avg_precision": 0.4065
+        }
+      }
+    },
+    "few_shot_target_vs_clutter": {
+      "clipstral_shadow_roi": {
+        "1_shot": {
+          "accuracy_mean": 0.5689,
+          "accuracy_std": 0.1356,
+          "macro_f1_mean": 0.4771,
+          "auc_mean": 0.5866
+        },
+        "2_shot": {
+          "accuracy_mean": 0.6444,
+          "accuracy_std": 0.0648,
+          "macro_f1_mean": 0.5203,
+          "auc_mean": 0.6244
+        },
+        "4_shot": {
+          "accuracy_mean": 0.6408,
+          "accuracy_std": 0.0604,
+          "macro_f1_mean": 0.552,
+          "auc_mean": 0.6789
+        },
+        "8_shot": {
+          "accuracy_mean": 0.6467,
+          "accuracy_std": 0.059,
+          "macro_f1_mean": 0.5545,
+          "auc_mean": 0.7073
+        },
+        "16_shot": {
+          "accuracy_mean": 0.6407,
+          "accuracy_std": 0.0454,
+          "macro_f1_mean": 0.5672,
+          "auc_mean": 0.7229
+        }
+      },
+      "dinov2_shadow_roi": {
+        "1_shot": {
+          "accuracy_mean": 0.4126,
+          "accuracy_std": 0.1607,
+          "macro_f1_mean": 0.3615,
+          "auc_mean": 0.577
+        },
+        "2_shot": {
+          "accuracy_mean": 0.5593,
+          "accuracy_std": 0.142,
+          "macro_f1_mean": 0.4538,
+          "auc_mean": 0.5661
+        },
+        "4_shot": {
+          "accuracy_mean": 0.503,
+          "accuracy_std": 0.1307,
+          "macro_f1_mean": 0.4496,
+          "auc_mean": 0.6262
+        },
+        "8_shot": {
+          "accuracy_mean": 0.5259,
+          "accuracy_std": 0.1095,
+          "macro_f1_mean": 0.4846,
+          "auc_mean": 0.6624
+        },
+        "16_shot": {
+          "accuracy_mean": 0.5481,
+          "accuracy_std": 0.0825,
+          "macro_f1_mean": 0.5185,
+          "auc_mean": 0.7243
+        }
+      }
+    },
+    "fine_grained_4class_targets": {
+      "num_trainval": 69,
+      "num_test": 10,
+      "zero_shot_clipstral_all_targets_short": {
+        "accuracy": 0.3165,
+        "macro_f1": 0.3004,
+        "ovr_roc_auc": 0.6469,
+        "macro_ap": 0.4203
+      },
+      "zero_shot_clipstral_all_targets_phenomenology": {
+        "accuracy": 0.443,
+        "macro_f1": 0.3793,
+        "ovr_roc_auc": 0.794,
+        "macro_ap": 0.5802
+      },
+      "clipstral_probe_shadow_roi": {
+        "linear_probe": {
+          "accuracy": 0.8,
+          "macro_f1": 0.6518,
+          "ovr_roc_auc": 0.9792,
+          "macro_ap": 0.9792
+        },
+        "knn_5": {
+          "accuracy": 0.7,
+          "macro_f1": 0.5542,
+          "ovr_roc_auc": 0.9516,
+          "macro_ap": 0.9167
+        }
+      },
+      "dinov2_probe_shadow_roi": {
+        "linear_probe": {
+          "accuracy": 0.7,
+          "macro_f1": 0.6389,
+          "ovr_roc_auc": 0.8896,
+          "macro_ap": 0.7389
+        },
+        "knn_5": {
+          "accuracy": 0.6,
+          "macro_f1": 0.5125,
+          "ovr_roc_auc": 0.6476,
+          "macro_ap": 0.5705
+        }
+      }
+    },
+    "full_swath_v_star_target_presence": {
+      "clipstral_zeroshot": {
+        "accuracy": 0.4286,
+        "macro_f1": 0.4167,
+        "roc_auc": 0.3333,
+        "avg_precision": 0.5595
+      },
+      "clipstral_probe": {
+        "linear_probe": {
+          "accuracy": 0.4286,
+          "macro_f1": 0.4167,
+          "roc_auc": 0.4167,
+          "avg_precision": 0.5845
+        },
+        "knn_5": {
+          "accuracy": 0.4286,
+          "macro_f1": 0.3,
+          "roc_auc": 0.4167,
+          "avg_precision": 0.6845
+        }
+      },
+      "dinov2_probe": {
+        "linear_probe": {
+          "accuracy": 0.2857,
+          "macro_f1": 0.2857,
+          "roc_auc": 0.3333,
+          "avg_precision": 0.525
+        },
+        "knn_5": {
+          "accuracy": 0.5714,
+          "macro_f1": 0.5333,
+          "roc_auc": 0.5,
+          "avg_precision": 0.7095
+        }
+      }
+    },
+    "two_stage_yolov7_fusion_map50": {
+      "yolov7_proposals_alone": {
+        "per_class_ap50": {
+          "0": 0.0,
+          "1": 0.0389
+        },
+        "map50": 0.0194
+      },
+      "yolov7_plus_clipstral_zeroshot": {
+        "per_class_ap50": {
+          "0": 0.0,
+          "1": 0.0511
+        },
+        "map50": 0.0255
+      },
+      "yolov7_plus_clipstral_linear_probe": {
+        "per_class_ap50": {
+          "0": 0.0,
+          "1": 0.0293
+        },
+        "map50": 0.0146
+      },
+      "yolov7_plus_dinov2_linear_probe": {
+        "per_class_ap50": {
+          "0": 0.0,
+          "1": 0.0415
+        },
+        "map50": 0.0208
+      }
+    }
+  }
+}

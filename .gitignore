@@ -1,1 +1,27 @@
 *.png
+!sas_experiments/results/figures/*.png
+
+# Environment & secrets
+.env
+.env.*
+sas_experiments/.venv/
+__pycache__/
+*.pyc
+
+# Downloaded sonar datasets, weights, and training runs
+sas_experiments/data/
+sas_experiments/weights/
+sas_experiments/runs/
+sas_experiments/third_party/
+sas_experiments/results/embeddings/
+*.pt
+*.pth
+*.safetensors
+*.h5
+*.hdf5
+*.tif
+*.tiff
+*.zip
+*.rar
+*.tar.gz
+

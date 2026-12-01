@@ -1,0 +1,129 @@
+{
+  "task": "sctd",
+  "model": "yolov7-tiny",
+  "epochs": 10,
+  "img_size": 352,
+  "batch_size": 16,
+  "train_wall_sec": 441.84,
+  "test_eval_wall_sec": 18.61,
+  "best_weights": "sas_experiments/runs/yolov7/sctd/weights/best.pt",
+  "test_metrics": {
+    "per_class": {
+      "aircraft": {
+        "images": 53,
+        "instances": 8,
+        "precision": 1.0,
+        "recall": 0.0,
+        "map50": 0.128,
+        "map50_95": 0.032
+      },
+      "human": {
+        "images": 53,
+        "instances": 6,
+        "precision": 1.0,
+        "recall": 0.0,
+        "map50": 0.0372,
+        "map50_95": 0.0133
+      },
+      "ship": {
+        "images": 53,
+        "instances": 41,
+        "precision": 0.697,
+        "recall": 0.56,
+        "map50": 0.576,
+        "map50_95": 0.182
+      }
+    },
+    "overall": {
+      "images": 53,
+      "instances": 55,
+      "precision": 0.899,
+      "recall": 0.187,
+      "map50": 0.247,
+      "map50_95": 0.0756
+    }
+  },
+  "val_history": [
+    {
+      "epoch": "0/9",
+      "train_loss": 0.08821,
+      "precision": 0.6944,
+      "recall": 0.03246,
+      "map50": 0.01283,
+      "map50_95": 0.002184
+    },
+    {
+      "epoch": "1/9",
+      "train_loss": 0.08531,
+      "precision": 0.7506,
+      "recall": 0.06302,
+      "map50": 0.03864,
+      "map50_95": 0.009524
+    },
+    {
+      "epoch": "2/9",
+      "train_loss": 0.08745,
+      "precision": 0.7579,
+      "recall": 0.1379,
+      "map50": 0.1038,
+      "map50_95": 0.0249
+    },
+    {
+      "epoch": "3/9",
+      "train_loss": 0.07794,
+      "precision": 0.8406,
+      "recall": 0.1775,
+      "map50": 0.187,
+      "map50_95": 0.04473
+    },
+    {
+      "epoch": "4/9",
+      "train_loss": 0.081,
+      "precision": 0.5135,
+      "recall": 0.2721,
+      "map50": 0.06144,
+      "map50_95": 0.01267
+    },
+    {
+      "epoch": "5/9",
+      "train_loss": 0.08361,
+      "precision": 0.09867,
+      "recall": 0.5217,
+      "map50": 0.0687,
+      "map50_95": 0.015
+    },
+    {
+      "epoch": "6/9",
+      "train_loss": 0.08096,
+      "precision": 0.8581,
+      "recall": 0.1866,
+      "map50": 0.2296,
+      "map50_95": 0.06716
+    },
+    {
+      "epoch": "7/9",
+      "train_loss": 0.06784,
+      "precision": 0.9102,
+      "recall": 0.1542,
+      "map50": 0.2127,
+      "map50_95": 0.06816
+    },
+    {
+      "epoch": "8/9",
+      "train_loss": 0.07483,
+      "precision": 0.9285,
+      "recall": 0.1785,
+      "map50": 0.2452,
+      "map50_95": 0.07563
+    },
+    {
+      "epoch": "9/9",
+      "train_loss": 0.08408,
+      "precision": 0.8999,
+      "recall": 0.2276,
+      "map50": 0.306,
+      "map50_95": 0.1103
+    }
+  ],
+  "num_test_images_with_proposals": 53
+}

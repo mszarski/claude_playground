@@ -1,0 +1,98 @@
+[
+  {
+    "dataset": "sassed",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "sctd",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "aperturelab_sas_v1_1",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "aperturelab_sas_v1",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "aperturelab_sss_v1",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "airsas",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "seafloor_ai",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "sonarvision_v6",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "gavia_sss_mine",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "ocean_instruction",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "seabed_objects_klsg",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "sss_seafloor_sediments",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "subpipe",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "uxo_acoustic_optical",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "sovis",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  },
+  {
+    "dataset": "ai4shipwrecks",
+    "http_status": 200,
+    "reachable": true,
+    "authorized": true
+  }
+]
