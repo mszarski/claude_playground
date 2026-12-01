@@ -15,18 +15,23 @@ simulation and analysis: nothing has run on a vehicle, the boards or real data.
 ## Read first
 
 1. `docs/handoff/README.md`: reading orders, current state, risks, what waits on the owner.
+   `docs/FUTURE_WORK.md`: complete takeover roadmap — owner decisions blocking default flips, ready
+   pure-software packages, acoustic extensions, and hardware/real-data bring-up.
 2. `docs/HANDOFF.md`, all of it. Sections 2 (rules), 3 (build and test on this machine) and 11 (how to
    work here) are binding. Then `docs/handoff/SOFTWARE.md`, `TESTS.md`, `SIMULATION.md`, `HARDWARE.md`,
    `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
-3. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
+3. Visual & system overviews: `docs/ARCHITECTURE.md` (how simulation and real chains work end to end),
+   `docs/HYDROPHONE_LAYOUTS.md` (all 20 array geometries, Popoto/flank builds, and 3-D beam patterns), and
+   `docs/SCENARIO_ATLAS.md` (all 102 scenarios with geometry diagrams and 2-D/3-D scene views).
+4. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
    `docs/DECISIONS.md`: why. It is append-only: later entries amend earlier ones; add a new entry or a
    pointer, never rewrite an old one. Before changing a file, `grep -n "<file or key>" docs/DECISIONS.md`.
-4. The task documents, which hold work that waits on the owner (questions first, then plan):
+5. The task documents, which hold work that waits on the owner (questions first, then plan):
    `docs/tasks/VEHICLE_ADAPTERS.md`, `docs/tasks/REAL_DATA.md`, `docs/tasks/PROPAGATION_3D.md`,
-   `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/`; both may exist only on
-   the session branch `claude/gpu-sonar-suite-u289p5`).
-5. Sources: `docs/REFERENCES.md`, with its status words `confirmed` (read in the source), `via secondary`,
-   `ours`, `unconfirmed`. Every change names its source in those words.
+   `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/`).
+6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md` and `docs/REFERENCES.md`, with status words
+   `confirmed` (read in the source), `via secondary`, `ours`, `unconfirmed`. Every change names its source
+   in those words.
 
 Where documents disagree, trust: code and configs, then `docs/DECISIONS.md`, `docs/STATUS.md`,
 `docs/RESULTS.md`, the rest. Do not quote a number from memory: find it in `docs/RESULTS.md` or a JSON
@@ -40,8 +45,8 @@ under `docs/` and check the decision that last moved it. Current counts and timi
 - The two live-chain engines stay equal: a behaviour change in `python/gpusonar/live.py`, `detect.py` or
   `classify.py` is made in `libs/live` in the same package, held by `tests/python/test_live_cpp.py`.
 - Stop and ask the owner before: a default result moves (bring before -> after numbers on a
-  representative case, worst first); changing the record schema (`docs/RECORD_FORMAT.md`, frozen since
-  milestone 2); changing any FPGA code; adding a large or copyleft dependency; acting when a paper and a
+  representative case, worst first); changing the record schema (`docs/RECORD_FORMAT.md`, at 1.1.0 since
+  D-283); changing any FPGA code; adding a large or copyleft dependency; acting when a paper and a
   cited reference disagree in a way that changes results. New behaviour is opt-in unless the owner says
   otherwise; the defaults the owner chose are listed in `docs/HANDOFF.md` section 2.
 - GPL/LGPL code is used only as a separate test oracle or a separately run tool, never linked or copied
@@ -130,16 +135,16 @@ The full table, including the data-set variables, is `docs/handoff/TESTS.md` sec
 
 ## Issue Tracking
 
-Use the `bd` command for issue tracking instead of markdown TODOs:
-```bash
-bd create "Task description" -p 1 --json
-bd ready --json
-bd update <id> --status in_progress --json
-bd show <id> --json
-```
+Use the `bd` command for all issue tracking instead of markdown TODOs:
 
+- Create issues: `bd create "Task description" -p 1 --json`
+- Find work: `bd ready --json`
+- Update status: `bd update <id> --status in_progress --json`
+- View details: `bd show <id> --json`
 
-<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
+Use `--json` flags for programmatic parsing.
+
+<!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:46cd31e7 -->
 ## Beads Issue Tracker
 
 This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
@@ -183,6 +188,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
    # Team-maintainer opt-in only, unless current instructions forbid it:
    git pull --rebase
+   bd dolt push
    git push
    git status
    ```
