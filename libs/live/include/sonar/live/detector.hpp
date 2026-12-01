@@ -122,6 +122,12 @@ struct DetectorOptions {
   /// spread over +-|mismatch| x T: out to this distance the range sidelobe envelope is raised to the sweep's mismatch
   /// loss at the mismatch that reaches it, sweep_mismatch(pi B x / c)^2 (x m from the stronger cell). 0: as it was.
   double pedestal_m = 0.0;
+  /// Opt-in sparse hull-highlight scale (sonar-2bjq; 0, default: off, bit-identical). Above 0, tests each window of
+  /// `hull_span_m` m along range on the mean of its `hull_highlights` strongest disjoint sub-blocks (at least one range
+  /// resolution each; 2 m cells on the long-range arrays) against a background estimated outside the hull span, and
+  /// merges flagged cells on a beam within `hull_span_m` unless `merge_m` was explicitly given.
+  double hull_span_m = 0.0;
+  std::int64_t hull_highlights = 5;
 };
 
 /// How many separate false detections a map of noise gives: the measured part.
@@ -163,8 +169,23 @@ struct DetectorScale {
   std::vector<double> weights;  ///< the statistic's weights (statistic.hpp)
 };
 
+struct DetectorHull {
+  double span_m = 0.0;            ///< configured hull_span_m (0: off)
+  std::int64_t blocks = 0;        ///< M disjoint sub-blocks in the hull window (0: off)
+  std::int64_t block_cells = 1;   ///< range cells per sub-block (>= 1, at least one range resolution)
+  std::int64_t highlights = 0;    ///< K <= blocks: strongest sub-blocks averaged
+  std::int64_t guard_cells = 0;   ///< guard cells either side for the hull background (outside the hull span)
+  double looks = 1.0;             ///< equivalent looks of one sub-block (one row)
+  double tests = 0.0;             ///< effective independent tests across the map
+  double search = 0.0;            ///< search constant used
+  double pfa = 0.0;               ///< false-alarm probability per test
+  double cfar_pfa = 0.0;          ///< exp(-x0 * hazard(x0)): hazard-matched probability for training_correction
+  double factor = 0.0;            ///< threshold over the true mean noise power
+};
+
 struct DetectorPlan {
   std::vector<DetectorScale> scales;
+  DetectorHull hull;                     ///< opt-in sparse hull-highlight scale (blocks == 0 when off)
   std::int64_t rows = 1;                 ///< maps added in power (stacked rows)
   std::int64_t samples_per_cell = 1;
   double cell_m = 0.0, step_m = 0.0, resolution_m = 0.0;
@@ -195,6 +216,8 @@ struct DetectorPlan {
   std::string json() const;
   /// The threshold of scale `s` over the background estimated from `count` training cells.
   double threshold(std::size_t s, double count) const;
+  /// The threshold of the sparse hull-highlight scale over the background estimated from `count` training cells.
+  double hull_threshold(double count) const;
   /// The single-sample test's threshold over the true mean noise power: scales[0].factor. plan_detector always puts
   /// that test first (`cells` 0), whatever `integrate_cells` holds; the flag test, the arrivals and the leading edge
   /// (RangeEstimate::First) all read scale 0 as it. Throws std::invalid_argument for a plan whose first scale is not
@@ -246,7 +269,9 @@ struct DetectorCells {
   std::vector<double> level;          ///< the background (detector_background)
   std::vector<float> background;      ///< the same in float, as the detector reports it
   std::vector<float> peak;            ///< the cell's strongest sample
-  std::vector<unsigned char> flag;    ///< 1 where any test of the plan passes
+  std::vector<unsigned char> flag;    ///< 1 where a standard test passes, 2 where only the opt-in hull scale passes
+  std::vector<float> hull_stat;       ///< top-K sub-block mean where the opt-in hull scale ran (empty when off)
+  std::vector<float> hull_equiv;      ///< threshold-matched single-sample equivalent ratio where hull scale passed (empty when off)
 };
 
 /// The statistic of multiscale_detect on `backend`. Backend::Host is the reference (the loops of detector.cpp);

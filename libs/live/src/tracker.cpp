@@ -26,7 +26,8 @@ M2 measurement_cov(const Detection& d, const TrackerOptions& o) {
   M2 j;
   j << s, d.range * c, c, -d.range * s;
   M2 p = M2::Zero();
-  const double rs = std::isfinite(d.range_sigma) ? d.range_sigma : o.range_sigma;   // a tone's coarse range (D3); NaN: as before
+  double rs = std::isfinite(d.range_sigma) ? d.range_sigma : o.range_sigma;   // a tone's coarse range (D3); NaN: as before
+  if (o.hull_span_m > 0.0) rs = std::hypot(rs, 0.5 * o.hull_span_m);
   p(0, 0) = rs * rs;
   p(1, 1) = o.bearing_sigma * o.bearing_sigma;
   return j * p * j.transpose();
@@ -48,7 +49,8 @@ M2 pair_measurement_cov(const Track& t, const Detection& d, const V4& pr_x, cons
   const double ux = r > 0.0 ? dx / r : std::sin(d.bearing), uy = r > 0.0 ? dy / r : std::cos(d.bearing);
   const double rdot = ux * (pr_x[2] - ovx) + uy * (pr_x[3] - ovy);
   const double var_rdot = std::max(0.0, ux * ux * pr_p(2, 2) + 2.0 * ux * uy * pr_p(2, 3) + uy * uy * pr_p(3, 3));
-  const double rs = std::isfinite(d.range_sigma) ? d.range_sigma : o.range_sigma;
+  double rs = std::isfinite(d.range_sigma) ? d.range_sigma : o.range_sigma;
+  if (o.hull_span_m > 0.0) rs = std::hypot(rs, 0.5 * o.hull_span_m);
   const double s = std::sin(d.bearing), c = std::cos(d.bearing);
   M2 j;
   j << s, d.range * c, c, -d.range * s;
@@ -89,6 +91,12 @@ void take_depth(Track& t, const Detection& d) {
 }
 
 }  // namespace
+
+Tracker::Tracker(const TrackerOptions& options) : opt_(options) {
+  if (!(std::isfinite(opt_.hull_span_m) && opt_.hull_span_m >= 0.0)) {
+    throw std::invalid_argument("tracker hull_span_m must be finite and >= 0");
+  }
+}
 
 RangeRate parse_range_rate(const std::string& name) {
   if (name == "off") return RangeRate::Off;

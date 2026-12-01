@@ -73,7 +73,12 @@ DEFAULTS = {
              # sample over the threshold lies (c / (2 pi B)) sqrt(S / F) before its peak (S its SNR, F the threshold): -1.9 m
              # at 37 dB on a 4-6 kHz sweep. None (not given): "pulse" with range_estimate first and doppler sweep_bank off,
              # else "off" (chain_range_edge); "pulse" given with mean, peak, centroid or sweep_bank is refused.
-             "range_edge_correction": None},
+             "range_edge_correction": None,
+             # Opt-in sparse hull-highlight scale (sonar-2bjq; 0.0, default: off, bit-identical): tests each window of
+             # hull_span_m along range on the mean of its hull_highlights strongest disjoint sub-blocks against a background
+             # outside the hull span, merges detections on a beam within hull_span_m (unless merge_m is given), and widens the
+             # tracker's radial measurement sigma by 0.5 * hull_span_m in quadrature.
+             "hull_span_m": 0.0, "hull_highlights": 5},
     "min_snr_db": 9.0,
     # Sweep range-Doppler coupling (sonar-fyj, sonar-o6tv): an echo closing at v reads factor x v nearer with an up-chirp
     # (farther with a down-chirp; detect.sweep_range_doppler_factor: f0 T / B for LFM, f_stop T / B for HFM). None (not
@@ -215,6 +220,8 @@ def _map_geometry(record, cfg: dict) -> dict:
     step, the number of cells, the CFAR window in cells and the derived settings."""
     given = _given(cfg)
     given["bearing_step_deg"] = float(cfg["bearings_deg"][2])
+    if float(cfg["cfar"]["hull_span_m"]) > 0.0:
+        given["cfar_hull_span_m"] = float(cfg["cfar"]["hull_span_m"])
     d = core.live_derive(record, given)
     w, s = record.transmit.waveform, record.samples
     c = record.environment.sound_speed
@@ -248,12 +255,13 @@ def detector_plan(record, cfg: dict | None = None, rows: int | None = None) -> d
     `elevation` is configured, else 1)."""
     cfg = _merge(DEFAULTS, cfg)
     check_keys(cfg)                        # as live_detector_plan refuses a key it does not read (sonar-1rf)
+    check_choices(cfg)
     g = _map_geometry(record, cfg)
     rows = _rows_of(record, cfg) if rows is None else int(rows)
     b = cfg["bearings_deg"]
     bearings = np.radians(np.arange(b[0], b[1] + 0.5 * b[2], b[2]))
     o = detector_options(cfg, record)
-    o.setdefault("merge_m", float(g["derived"]["tracker_range_sigma"]))
+    o.setdefault("merge_m", max(float(g["derived"]["tracker_range_sigma"]), float(cfg["cfar"]["hull_span_m"])))
     plan = core.live_detector_plan(record, g["n_cells"], g["k"], g["step"], [float(v) for v in bearings], rows, g["guard"], g["train"],
                                    cfg["window"] == "hann" and cfg["beamformer"] != "mvdr", o)
     plan["train_cells"] = 2 * g["train"]
@@ -499,6 +507,16 @@ def check_choices(cfg: dict) -> None:
     if edge not in (None, "off") and doppler.on(cfg.get("doppler")):
         raise ValueError("chain.cfar.range_edge_correction: pulse is not made for doppler sweep_bank (its hypotheses' pulses are not "
                          "the replica's; libs/live LiveChain refuses it too)")
+    cfar_cfg = cfg.get("cfar") or {}
+    hull_span = cfar_cfg.get("hull_span_m", 0.0)
+    if isinstance(hull_span, bool) or not (isinstance(hull_span, (int, float, np.number)) and np.isfinite(float(hull_span)) and float(hull_span) >= 0.0):
+        raise ValueError(f"chain.cfar.hull_span_m: {hull_span!r} (a finite length, 0 (off) or more)")
+    hull_hi = cfar_cfg.get("hull_highlights", 5)
+    if isinstance(hull_hi, bool) or not (isinstance(hull_hi, (int, np.integer)) and int(hull_hi) >= 1):
+        raise ValueError(f"chain.cfar.hull_highlights: {hull_hi!r} (whole number, 1 or more)")
+    if float(hull_span) > 0.0 and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
+        raise ValueError(f"chain.cfar.hull_span_m: is a setting of cell_statistic multiscale, not "
+                         f"{cfg.get('cell_statistic')!r} (libs/live LiveChain refuses it too)")
 
 
 RANGE_RATE_FROM = ("tone", "any")        # chain.tracker.range_rate_from (D5); libs/live the same words
@@ -730,6 +748,11 @@ def detector_options(cfg: dict, record=None) -> dict:
         o["integrate_cells"] = [int(v) for v in f["integrate_cells"]]
     if f.get("merge_m") is not None:
         o["merge_m"] = float(f["merge_m"])
+    hull_span = float(f.get("hull_span_m", 0.0))
+    hull_hi = int(f.get("hull_highlights", 5))
+    if hull_span > 0.0 or hull_hi != 5:
+        o["hull_span_m"] = hull_span
+        o["hull_highlights"] = hull_hi
     estimate = chain_range_estimate(cfg)
     if estimate not in RANGE_ESTIMATES:
         raise ValueError(f"chain.cfar.range_estimate: {estimate!r} ({' or '.join(RANGE_ESTIMATES)})")
@@ -1706,6 +1729,8 @@ class LiveChain:
         cfg = self.cfg
         given = _given(cfg)
         given["bearing_step_deg"] = float(cfg["bearings_deg"][2])
+        if float(cfg["cfar"]["hull_span_m"]) > 0.0:
+            given["cfar_hull_span_m"] = float(cfg["cfar"]["hull_span_m"])
         if self._elevation is not None:
             given["min_row_elements"] = int(self._elevation["min_row_elements"])
             if self._elevation["row_tolerance_m"] is not None:
@@ -1728,7 +1753,8 @@ class LiveChain:
                                       confirm_hits=t["confirm_hits"], max_misses=t["max_misses"],
                                       initial_speed_sigma=t["initial_speed_sigma"], process_noise=t["process_noise"],
                                       depth_process_noise=(self._elevation or {}).get("depth_process_noise", 0.5),
-                                      association=t["association"], range_rate=t["range_rate"])
+                                      association=t["association"], range_rate=t["range_rate"],
+                                      hull_span_m=float(cfg["cfar"]["hull_span_m"]))
         self.tracker.tap = "tracker" in self._chain_taps             # opt-in, read only
         self.resolved = json.loads(d["json"])
 
@@ -1812,7 +1838,8 @@ class LiveChain:
                                        _zlib.crc32(_struct.pack("<d", float(w_.replica_sample_rate))))
                            if w_.type == core.WaveformType.Arbitrary and len(w_.replica) else 0)
                 pulse = (int(w_.type), float(w_.f_start), float(w_.f_stop), float(w_.duration), float(w_.window_alpha), int(rep_crc))
-                key = (power.shape[1], k, train, n_rows, shift, None if bank is None else float(bank["pedestal_m"]), divisor, pulse)
+                key = (power.shape[1], k, train, n_rows, shift, None if bank is None else float(bank["pedestal_m"]), divisor, pulse,
+                       float(cfg["cfar"]["hull_span_m"]), int(cfg["cfar"]["hull_highlights"]))
                 if self._plan_key != key:
                     o = detector_options(cfg, record)
                     if divisor != 1.0:
@@ -1820,7 +1847,7 @@ class LiveChain:
                     if bank is not None:
                         o["threshold_offset_db"] = shift            # the Doppler bank's shift on every test (libs/live the same)
                         o["pedestal_m"] = float(bank["pedestal_m"])  # and its pedestal along range
-                    o.setdefault("merge_m", float(cfg["tracker"]["range_sigma"]))
+                    o.setdefault("merge_m", max(float(cfg["tracker"]["range_sigma"]), float(cfg["cfar"]["hull_span_m"])))
                     o["row_tolerance_m"] = self._row_tolerance
                     if self._elevation is not None:
                         o["min_row_elements"] = int(self._elevation["min_row_elements"])
@@ -1909,7 +1936,14 @@ class LiveChain:
             order = sorted(range(len(hits)), key=lambda i: -hits[i].snr_db)[:int(el_cfg["max_detections"])]
             # The elevation is searched about the cluster's centroid, whichever range the detection reports (D-158; libs/live
             # chain.cpp the same): from the leading edge the search, 1.5 cells beyond it, can stop short of the echo's peak.
-            el_range = [h.centroid_range if np.isfinite(h.centroid_range) else h.range for h in hits]
+            def _el_at(h):
+                if float(cfg["cfar"]["hull_span_m"]) > 0.0:
+                    if h.arrivals:
+                        return float(max(h.arrivals, key=lambda a: a[1])[0])
+                    if np.isfinite(h.first_range):
+                        return float(h.first_range)
+                return h.centroid_range if np.isfinite(h.centroid_range) else h.range
+            el_range = [_el_at(h) for h in hits]
             background = [float(mean[int(np.argmin(np.abs(self.bearings - hits[i].bearing))),
                                      int(np.argmin(np.abs(ranges - el_range[i])))]) / looks for i in order]
             window = "rect" if cfg["beamformer"] == "mvdr" else cfg["window"]

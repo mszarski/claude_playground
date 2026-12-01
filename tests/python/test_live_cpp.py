@@ -1260,7 +1260,7 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     from gpusonar import live
     chain = dict(_every_option_chain(tmp_path), cell_statistic=cell_statistic)
     if cell_statistic == "multiscale":
-        chain["cfar"] = dict(chain["cfar"], range_edge_correction="off")     # away from the multiscale default ("pulse")
+        chain["cfar"] = dict(chain["cfar"], range_edge_correction="off", hull_span_m=100.0, hull_highlights=4)     # away from the multiscale defaults
     o = live.cpp_chain_options(chain, live.sync_reference(chain))
     flat = live.program_options(chain)                           # no record: the binding is given no detection-probability table either
     via_binding = json.loads(core.LiveChainCpp(dict(o)).options())
@@ -1296,6 +1296,9 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     assert via_text["backend"] == "host" and via_text["look"] == "port" and via_text["window"] == "rect"
     assert via_text["range_doppler"] == "off" and defaults["range_doppler"] == "full"
     assert via_text["cfar_range_edge_correction"] == "off" and defaults["cfar_range_edge_correction"] == "pulse"
+    if cell_statistic == "multiscale":
+        assert via_text["cfar_hull_span_m"] == pytest.approx(100.0) and via_text["cfar_hull_highlights"] == 4
+        assert "cfar_hull_span_m" not in defaults and "cfar_hull_highlights" not in defaults
     assert len(_same_options(via_text, defaults)) > 100
 
 

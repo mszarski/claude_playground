@@ -650,15 +650,17 @@ void bind_live(py::module_& m) {
 
   py::class_<live::Tracker>(m, "LiveTracker")
       .def(py::init([](double process_noise, double range_sigma, double bearing_sigma, double gate, std::int64_t confirm_hits,
-                       std::int64_t max_misses, double initial_speed_sigma, const std::string& association, const std::string& range_rate) {
+                       std::int64_t max_misses, double initial_speed_sigma, const std::string& association, const std::string& range_rate,
+                       double hull_span_m) {
              live::TrackerOptions o{process_noise, range_sigma, bearing_sigma, gate, confirm_hits, max_misses, initial_speed_sigma};
              o.association = live::parse_association(association);
              o.range_rate = live::parse_range_rate(range_rate);
+             o.hull_span_m = hull_span_m;
              return live::Tracker(o);
            }),
            py::arg("process_noise") = 0.05, py::arg("range_sigma") = 2.0, py::arg("bearing_sigma") = 0.017453292519943295,
            py::arg("gate") = 4.0, py::arg("confirm_hits") = 3, py::arg("max_misses") = 3, py::arg("initial_speed_sigma") = 10.0,
-           py::arg("association") = "likelihood", py::arg("range_rate") = "off")
+           py::arg("association") = "likelihood", py::arg("range_rate") = "off", py::arg("hull_span_m") = 0.0)
       .def("update",
            [](live::Tracker& t, double time, const std::vector<std::tuple<double, double, double, std::int64_t>>& dets,
               const std::optional<std::vector<std::optional<double>>>& times,
@@ -870,6 +872,7 @@ void bind_live(py::module_& m) {
         number(given, "range_cell_m", o.range_cell_m);
         number(given, "cfar_guard_m", o.cfar_guard_m);
         number(given, "cfar_train_m", o.cfar_train_m);
+        number(given, "cfar_hull_span_m", o.detector.hull_span_m);
         number(given, "tracker_range_sigma", o.tracker.range_sigma);
         number(given, "tracker_bearing_sigma", o.tracker.bearing_sigma);
         number(given, "multipath_bearing", o.classify.multipath_bearing);
@@ -1143,6 +1146,10 @@ void bind_live(py::module_& m) {
         number(kw, "search_factor", o.search_factor);
         number(kw, "threshold_offset_db", o.threshold_offset_db);
         number(kw, "pedestal_m", o.pedestal_m);
+        number(kw, "hull_span_m", o.hull_span_m);
+        if (kw.contains("hull_highlights") && !kw["hull_highlights"].is_none()) {
+          o.hull_highlights = kw["hull_highlights"].cast<std::int64_t>();
+        }
         if (kw.contains("range_estimate") && !kw["range_estimate"].is_none()) o.range_estimate = live::parse_range_estimate(kw["range_estimate"].cast<std::string>());
         if (kw.contains("range_edge_correction") && !kw["range_edge_correction"].is_none()) o.range_edge = live::parse_range_edge(kw["range_edge_correction"].cast<std::string>());
         if (kw.contains("integrate_cells") && !kw["integrate_cells"].is_none()) o.integrate_cells = kw["integrate_cells"].cast<std::vector<std::int64_t>>();
@@ -1152,7 +1159,10 @@ void bind_live(py::module_& m) {
         if (kw.contains("min_row_elements") && !kw["min_row_elements"].is_none()) min_elements = kw["min_row_elements"].cast<std::int64_t>();
         const live::SonarFacts facts = live::sonar_facts(record, live::row_tolerance(record, tolerance), min_elements);
         double merge_m = 0.0;
-        number(kw, "merge_m", merge_m);
+        if (kw.contains("merge_m") && !kw["merge_m"].is_none()) {
+          merge_m = kw["merge_m"].cast<double>();
+          o.merge_m = merge_m;
+        }
         kw.refuse_unread("live_detector_plan: ");
         // The lines whose maps are added: the array's rows when the chain stacks them (rows > 1), else every channel as one.
         std::vector<std::vector<std::int64_t>> lines;
@@ -1173,6 +1183,23 @@ void bind_live(py::module_& m) {
           scales.append(d);
         }
         out["scales"] = scales;
+        if (p.hull.blocks > 0) {
+          py::dict hd;
+          hd["span_m"] = p.hull.span_m;
+          hd["blocks"] = p.hull.blocks;
+          hd["block_cells"] = p.hull.block_cells;
+          hd["highlights"] = p.hull.highlights;
+          hd["guard_cells"] = p.hull.guard_cells;
+          hd["looks"] = p.hull.looks;
+          hd["tests"] = p.hull.tests;
+          hd["search"] = p.hull.search;
+          hd["pfa"] = p.hull.pfa;
+          hd["cfar_pfa"] = p.hull.cfar_pfa;
+          hd["factor"] = p.hull.factor;
+          out["hull"] = hd;
+        } else {
+          out["hull"] = py::none();
+        }
         out["rows"] = p.rows;
         out["samples_per_cell"] = p.samples_per_cell;
         out["cell_m"] = p.cell_m;
@@ -1238,6 +1265,20 @@ void bind_live(py::module_& m) {
           c.weights = d["weights"].cast<std::vector<double>>();
           p.scales.push_back(c);
         }
+        if (plan.contains("hull") && !plan["hull"].is_none()) {
+          const py::dict hd = plan["hull"].cast<py::dict>();
+          p.hull.span_m = hd["span_m"].cast<double>();
+          p.hull.blocks = hd["blocks"].cast<std::int64_t>();
+          p.hull.block_cells = hd["block_cells"].cast<std::int64_t>();
+          p.hull.highlights = hd["highlights"].cast<std::int64_t>();
+          p.hull.guard_cells = hd["guard_cells"].cast<std::int64_t>();
+          p.hull.looks = hd["looks"].cast<double>();
+          p.hull.tests = hd["tests"].cast<double>();
+          p.hull.search = hd["search"].cast<double>();
+          p.hull.pfa = hd["pfa"].cast<double>();
+          p.hull.cfar_pfa = hd["cfar_pfa"].cast<double>();
+          p.hull.factor = hd["factor"].cast<double>();
+        }
         p.rows = plan["rows"].cast<std::int64_t>();
         p.samples_per_cell = plan["samples_per_cell"].cast<std::int64_t>();
         p.cell_m = plan["cell_m"].cast<double>();
@@ -1273,6 +1314,10 @@ void bind_live(py::module_& m) {
         out["background"] = grid(cells.background);
         out["peak"] = grid(cells.peak);
         out["flag"] = grid(cells.flag);
+        if (!cells.hull_stat.empty()) {
+          out["hull_stat"] = grid(cells.hull_stat);
+          out["hull_equiv"] = grid(cells.hull_equiv);
+        }
         std::vector<float> background;
         const std::vector<live::Detection> found =
             live::multiscale_group(fine.data(), stride, fine_offset, n_b, n_cells, fine_ranges, cell_ranges, bearings, p, cells, background);
@@ -1470,6 +1515,10 @@ void bind_live(py::module_& m) {
         get("cfar_sidelobe_floor_db", o.detector.sidelobe_floor_db);
         get("cfar_search_factor", o.detector.search_factor);
         get("cfar_merge_m", o.detector.merge_m);
+        get("cfar_hull_span_m", o.detector.hull_span_m);
+        if (kw.contains("cfar_hull_highlights") && !kw["cfar_hull_highlights"].is_none()) {
+          o.detector.hull_highlights = kw["cfar_hull_highlights"].cast<std::int64_t>();
+        }
         if (kw.contains("cfar_range_estimate") && !kw["cfar_range_estimate"].is_none()) o.range_estimate = live::parse_range_estimate(kw["cfar_range_estimate"].cast<std::string>());
         if (kw.contains("cfar_range_edge_correction") && !kw["cfar_range_edge_correction"].is_none()) o.range_edge = live::parse_range_edge(kw["cfar_range_edge_correction"].cast<std::string>());
         if (kw.contains("range_doppler") && !kw["range_doppler"].is_none()) o.range_doppler = live::parse_range_doppler(kw["range_doppler"].cast<std::string>());   // sonar-fyj, sonar-o6tv

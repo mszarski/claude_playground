@@ -117,13 +117,15 @@ ChainDefaults resolve(ChainOptions& o, const PingRecord& record) {
         at_least(kStanding.multipath_bearing, kMultipathSigmas * bearing_floor, "classify.multipath.bearing_deg", d.scaled);
   }
   if (!take(o.classify.max_fit_rms, "classify.max_fit_rms")) {
-    o.classify.max_fit_rms = at_least(kStanding.classify_max_fit_rms, kFitRmsSigmas * kCellsPerResolution * f.range_resolution,
-                                      "classify.max_fit_rms", d.scaled);
+    double fit_floor = kFitRmsSigmas * kCellsPerResolution * f.range_resolution;
+    if (o.detector.hull_span_m > 0.0) fit_floor = std::max(fit_floor, 0.75 * o.detector.hull_span_m);
+    o.classify.max_fit_rms = at_least(kStanding.classify_max_fit_rms, fit_floor, "classify.max_fit_rms", d.scaled);
   }
   if (!take(o.classify.max_fit_rms_bearing, "classify.max_fit_rms_bearing_deg")) {
     // No standing value: 0 (off) until a sonar's beamwidth is known (sonar-4jm).
     o.classify.max_fit_rms_bearing = kFitRmsSigmas * bearing_floor / std::sqrt(2.0);
   }
+  if (o.detector.hull_span_m > 0.0) o.tracker.hull_span_m = o.detector.hull_span_m;
   d.range_cell_m = o.range_cell_m;
   d.cfar_guard_m = o.cfar_guard_m;
   d.cfar_train_m = o.cfar_train_m;
