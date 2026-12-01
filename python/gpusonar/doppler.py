@@ -149,13 +149,15 @@ def batched(cfg: dict | None, backend) -> bool:
 
 
 def batched_maps(base, bearings, cfg: dict | None, hann: bool, range_cell_m: float, blank_range, guard_m: float, train_m: float,
-                 pfa: float, backend) -> dict:
+                 pfa: float, backend, rows=None) -> dict:
     """The sweep bank's combined map by its batched formulation from the baseband record `base` (before compression):
     libs/live sweep_bank_stage (core.live_sweep_bank), the function the C++ chain calls. On the device with the cuda
-    backend, on CPU threads otherwise. Returns fine, which, cells, level (cfar; None with max), fine_ranges, ranges, k."""
+    backend, on CPU threads otherwise (single-row and stacked elevation `rows` alike). Returns fine, which, cells, level
+    (cfar; None with max), fine_ranges, ranges, k."""
+    row_list = [] if rows is None else [[int(c) for c in r] for r in rows]
     return core.live_sweep_bank(base, [float(b) for b in bearings], cpp_options(cfg), hann=bool(hann), range_cell_m=float(range_cell_m),
                                 blank_range=float("nan") if blank_range is None else float(blank_range), guard_m=float(guard_m),
-                                train_m=float(train_m), pfa=float(pfa), backend=backend)
+                                train_m=float(train_m), pfa=float(pfa), backend=backend, rows=row_list)
 
 
 def tone_on(cfg: dict | None) -> bool:

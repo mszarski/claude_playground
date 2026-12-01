@@ -38,6 +38,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -218,6 +219,10 @@ struct MapGeometry {
   std::vector<Vec3d> dirs;
 };
 
+/// Device-resident combined map arrays from sweep_bank_maps on CUDA, handed directly to multiscale_detect so the combined
+/// map is not re-uploaded (sonar-j1f9). Opaque outside the CUDA translation units.
+struct SweepBankDeviceMaps;
+
 /// D8: the sweep bank's combined map, as the chain's per-hypothesis loop leaves it: `fine` and `which` [n_bearing][n_cells
 /// x k] (the maximum, or with combine cfar the normalised map), `cells` [n_bearing][n_cells] (the detector's cell means),
 /// `level` (cfar: the background the detector is given, 0 in the skipped cells). `batch`: the hypotheses a batch held.
@@ -226,15 +231,27 @@ struct SweepBankMaps {
   std::vector<std::int32_t> which;
   std::vector<double> level;
   std::int64_t batch = 0;
+  std::shared_ptr<SweepBankDeviceMaps> device_maps;
 };
+
+/// Drop all cached host and device Doppler compression filter banks (for tests and memory reclamation).
+void clear_doppler_filter_cache();
 
 /// D8: every hypothesis of `plan` compressed from the baseband record `base` (before compression), mapped onto
 /// `fine_ranges` (n_cells x k, the zero hypothesis' grid) by the backprojection kernel and folded, by the batched
 /// formulation (doppler_batched.hpp): on the device with Backend::Cuda, on CPU threads otherwise. combine cfar: `skip`
 /// blanked cells and the detector's window (`guard`, `train`). `batch` 0: as many hypotheses at a time as memory allows.
+/// `keep_device_maps`: on Backend::Cuda, keep the combined map on the device in `SweepBankMaps::device_maps` for the detector.
 SweepBankMaps sweep_bank_maps(const PingRecord& base, const DopplerPlan& plan, const MapGeometry& geometry, const std::vector<double>& fine_ranges,
                               std::int64_t n_cells, std::int64_t k, std::int64_t skip, std::int64_t guard, std::int64_t train, Backend backend,
-                              int device, std::int64_t batch);
+                              int device, std::int64_t batch, bool keep_device_maps = false);
+
+/// Multi-row overload for stacked elevation builds (`rows` non-empty, `geometries` one per row): compresses all rows'
+/// channels together and sums each hypothesis' row maps in power before folding, matching `LiveChain`'s multi-row map.
+SweepBankMaps sweep_bank_maps(const PingRecord& base, const std::vector<std::vector<std::int64_t>>& rows, const DopplerPlan& plan,
+                              const std::vector<MapGeometry>& geometries, const std::vector<double>& fine_ranges, std::int64_t n_cells,
+                              std::int64_t k, std::int64_t skip, std::int64_t guard, std::int64_t train, Backend backend, int device,
+                              std::int64_t batch, bool keep_device_maps = false);
 
 // ------------------------------------------------------------------------------------------------------------------------
 // D3 part B: the tone's Doppler filter bank (docs/tasks/DOPPLER.md D3; gpusonar/doppler.py tone_stage), opt-in.

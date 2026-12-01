@@ -762,3 +762,253 @@ TEST(Options, ToneLobeNotchKeysAreReadAndEchoedOnlyWhenSet) {
   std::istringstream b("doppler_tone_lobe_notch=on\n");
   EXPECT_THROW(read_options(m, pa, b), std::invalid_argument);
 }
+
+// --- sonar-j1f9: filter caching, multi-row batched bank, and given-level detector kernel ---------------------------------
+
+namespace {
+
+PingRecord stacked_record(int n_rows, double range, double rate, double amp, double z_target = 12.0) {
+  PingRecord r;
+  const double start = 2.0 * 190.0 / kC;
+  const auto n = static_cast<std::int64_t>(std::ceil((2.0 * 310.0 / kC + 1.0 - start) * kFs));
+  const std::int64_t total_el = kElements * n_rows;
+  r.samples.resize(total_el, n, SampleKind::ComplexBaseband);
+  r.samples.sample_rate = kFs;
+  r.samples.center_frequency = kFc;
+  r.samples.start_time = start;
+  r.transmit.waveform.type = WaveformType::Lfm;
+  r.transmit.waveform.f_start = 6000.0;
+  r.transmit.waveform.f_stop = 10000.0;
+  r.transmit.waveform.duration = 1.0;
+  r.environment.sound_speed = kC;
+  for (int row = 0; row < n_rows; ++row) {
+    const double z_row = (static_cast<double>(row) - 0.5 * (n_rows - 1)) * 0.30;
+    for (std::int64_t e = 0; e < kElements; ++e) {
+      Element el;
+      el.lever_arm = Vec3d{(static_cast<double>(e) - 0.5 * (kElements - 1)) * kPitch, 0.0, z_row};
+      el.boresight = Vec3d{0.0, 1.0, 0.0};
+      r.geometry.rx.push_back(el);
+    }
+  }
+  set_default_channel_tables(r);
+  const Waveform& w = r.transmit.waveform;
+  const double eta = (kC - rate) / (kC + rate), k = (w.f_stop - w.f_start) / w.duration;
+  const Vec3d target{15.0, range, z_target};
+  for (std::int64_t c = 0; c < total_el; ++c) {
+    const Vec3d p = r.geometry.rx[static_cast<std::size_t>(c)].lever_arm;
+    const double tau = (norm(target) + norm(target - p)) / kC;
+    Cf* x = r.samples.channel_complex(c);
+    for (std::int64_t i = 0; i < n; ++i) {
+      const double t = start + static_cast<double>(i) / kFs;
+      const double u = eta * (t - tau);
+      if (u < 0.0 || u > w.duration) continue;
+      const double cycles = w.f_start * u + 0.5 * k * u * u - kFc * t;
+      x[i] += Cf(static_cast<float>(amp * std::cos(2.0 * kPi * cycles)), static_cast<float>(amp * std::sin(2.0 * kPi * cycles)));
+    }
+  }
+  return r;
+}
+
+}  // namespace
+
+TEST(DopplerBatched, FilterBankCacheHitsAcrossPingsAndInvalidatesWhenParametersChange) {
+  for (const DopplerBatched batched_mode : {DopplerBatched::On, DopplerBatched::Off}) {
+    PingRecord p0 = empty_record();
+    add_echo(p0, 250.0, 2.0, 0.2);
+    add_noise(p0, 0.05, 21);
+    PingRecord p1 = empty_record();
+    add_echo(p1, 255.0, 2.0, 0.2);
+    add_noise(p1, 0.05, 22);
+
+    ChainOptions o = options(true);
+    o.doppler.batched = batched_mode;
+    clear_doppler_filter_cache();
+    doppler_profile_reset();
+
+    LiveChain cold_chain(o);
+    PingRecord c0 = p0, c1 = p1;
+    Report cold_rep = cold_chain.process(c0);
+    cold_rep.processing_seconds = 0.0;
+    const std::vector<float> cold_power = cold_chain.last_power;
+    const std::vector<std::int32_t> cold_which = cold_chain.last_hypotheses();
+    const DopplerProfile after_first = doppler_profile();
+    EXPECT_EQ(after_first.filter_misses, 1);
+    EXPECT_EQ(after_first.filter_hits, 0);
+
+    (void)cold_chain.process(c1);
+    const DopplerProfile after_second = doppler_profile();
+    EXPECT_EQ(after_second.filter_misses, 1);
+    EXPECT_EQ(after_second.filter_hits, 1);
+
+    doppler_profile_reset();
+    LiveChain warm_chain(o);
+    PingRecord w0 = p0;
+    Report warm_rep = warm_chain.process(w0);
+    warm_rep.processing_seconds = 0.0;
+    const DopplerProfile after_warm = doppler_profile();
+    EXPECT_EQ(after_warm.filter_misses, 0);
+    EXPECT_EQ(after_warm.filter_hits, 1);
+    EXPECT_EQ(warm_rep.json(), cold_rep.json());
+    EXPECT_EQ(warm_chain.last_power, cold_power);
+    EXPECT_EQ(warm_chain.last_hypotheses(), cold_which);
+  }
+
+  // Every parameter that changes the matched-filter transfer functions must miss the bank cache.
+  ChainOptions base_opt = options(true);
+  base_opt.doppler.batched = DopplerBatched::On;
+  PingRecord base_rec = empty_record();
+  clear_doppler_filter_cache();
+  doppler_profile_reset();
+  {
+    LiveChain ch(base_opt);
+    PingRecord r = base_rec;
+    (void)ch.process(r);
+  }
+  EXPECT_EQ(doppler_profile().filter_misses, 1);
+  doppler_profile_reset();
+
+  // Duration change.
+  {
+    PingRecord r = base_rec;
+    r.transmit.waveform.duration = 0.8;
+    LiveChain ch(base_opt);
+    (void)ch.process(r);
+    EXPECT_EQ(doppler_profile().filter_misses, 1);
+    doppler_profile_reset();
+  }
+  // Bandwidth change.
+  {
+    PingRecord r = base_rec;
+    r.transmit.waveform.f_stop = 9500.0;
+    LiveChain ch(base_opt);
+    (void)ch.process(r);
+    EXPECT_EQ(doppler_profile().filter_misses, 1);
+    doppler_profile_reset();
+  }
+  // Sample-rate change.
+  {
+    PingRecord r = base_rec;
+    r.samples.sample_rate = 10000.0;
+    LiveChain ch(base_opt);
+    (void)ch.process(r);
+    EXPECT_EQ(doppler_profile().filter_misses, 1);
+    doppler_profile_reset();
+  }
+  // Sound-speed change.
+  {
+    PingRecord r = base_rec;
+    r.environment.sound_speed = 1515.0;
+    LiveChain ch(base_opt);
+    (void)ch.process(r);
+    EXPECT_EQ(doppler_profile().filter_misses, 1);
+    doppler_profile_reset();
+  }
+  // Hypothesis rates change.
+  {
+    ChainOptions o2 = base_opt;
+    o2.doppler.max_range_rate = 1.8;
+    PingRecord r = base_rec;
+    LiveChain ch(o2);
+    (void)ch.process(r);
+    EXPECT_EQ(doppler_profile().filter_misses, 1);
+    doppler_profile_reset();
+  }
+}
+
+TEST(DopplerBatched, StackedElevationRowsTwoAndThreeRowMatchTheLoopBitForBit) {
+  for (const int n_rows : {2, 3}) {
+    for (const DopplerCombine combine : {DopplerCombine::Max, DopplerCombine::Cfar}) {
+      PingRecord rec = stacked_record(n_rows, 250.0, 2.0, 0.25);
+      add_noise(rec, 0.04, static_cast<unsigned>(30 + n_rows));
+      ChainOptions loop = options(true, 1.5);
+      loop.doppler.combine = combine;
+      loop.doppler.batched = DopplerBatched::Off;
+      loop.elevation.enabled = true;
+      loop.elevation.gradient_sigma = 0.0;
+
+      LiveChain ref(loop);
+      PingRecord ref_rec = rec;
+      Report ra = ref.process(ref_rec);
+      ra.processing_seconds = 0.0;
+      ASSERT_EQ(ra.rows, n_rows);
+      ASSERT_GE(ra.detections.size(), 1U);
+
+      for (const std::int64_t batch : {std::int64_t{0}, std::int64_t{1}, std::int64_t{4}}) {
+        ChainOptions on = loop;
+        on.doppler.batched = DopplerBatched::On;
+        on.doppler.batch = batch;
+        doppler_profile_reset();
+        LiveChain chain(on);
+        PingRecord b_rec = rec;
+        Report rb = chain.process(b_rec);
+        rb.processing_seconds = 0.0;
+        EXPECT_EQ(doppler_profile().batched_calls, 1);
+        EXPECT_EQ(rb.json(), ra.json()) << "rows=" << n_rows << " combine=" << doppler_combine_name(combine) << " batch=" << batch;
+        EXPECT_EQ(chain.last_power, ref.last_power);
+        EXPECT_EQ(chain.last_ranges, ref.last_ranges);
+        EXPECT_EQ(chain.last_hypotheses(), ref.last_hypotheses());
+      }
+    }
+  }
+
+  // Non-contiguous / unequal row sizes via dead_channels, plus blanking (skip > 0).
+  PingRecord rec = stacked_record(2, 260.0, 2.0, 0.35);
+  rec.transmit.waveform.duration = 0.25;
+  add_noise(rec, 0.04, 77);
+  ChainOptions loop = options(true, 1.5);
+  loop.doppler.combine = DopplerCombine::Cfar;
+  loop.doppler.batched = DopplerBatched::Off;
+  loop.elevation.enabled = true;
+  loop.blanking.enabled = true;
+  loop.blanking.recovery_s = 0.03;
+  loop.blanking.zero = false;
+  loop.dead_channels = {2, 19};
+  ChainOptions on = loop;
+  on.doppler.batched = DopplerBatched::On;
+  on.doppler.batch = 3;
+  LiveChain ref(loop), batched(on);
+  PingRecord r1 = rec, r2 = rec;
+  Report rep1 = ref.process(r1), rep2 = batched.process(r2);
+  rep1.processing_seconds = rep2.processing_seconds = 0.0;
+  EXPECT_EQ(rep2.json(), rep1.json());
+  EXPECT_EQ(batched.last_power, ref.last_power);
+}
+
+TEST(DopplerBatched, DetectorGivenCellKernelMatchesHostReferenceBitForBit) {
+  const PingRecord r = empty_record();
+  const SonarFacts facts = sonar_facts(r);
+  const std::vector<double> b = {0.0, 0.02, 0.04, 0.06};
+  const std::int64_t n_b = 4, n_c = 80, k = 4, skip = 5;
+  const std::int64_t stride = (n_c + skip) * k, offset = skip * k;
+  std::mt19937 gen(99);
+  std::exponential_distribution<float> exp_dist(1.0F);
+  std::vector<float> fine(static_cast<std::size_t>(n_b * stride), 0.0F);
+  std::vector<float> cell_mean(static_cast<std::size_t>(n_b * n_c), 0.0F);
+  std::vector<double> given_level(static_cast<std::size_t>(n_b * n_c), 1.0);
+  for (std::int64_t bi = 0; bi < n_b; ++bi) {
+    for (std::int64_t j = 0; j < n_c; ++j) {
+      double s = 0.0;
+      for (std::int64_t q = 0; q < k; ++q) {
+        const float v = exp_dist(gen) * static_cast<float>(1 + bi);
+        fine[static_cast<std::size_t>(bi * stride + offset + j * k + q)] = v;
+        s += static_cast<double>(v);
+      }
+      cell_mean[static_cast<std::size_t>(bi * n_c + j)] = static_cast<float>(s / static_cast<double>(k));
+      given_level[static_cast<std::size_t>(bi * n_c + j)] = 0.8 + 0.5 * static_cast<double>(bi) + 0.002 * static_cast<double>(j);
+    }
+  }
+  fine[static_cast<std::size_t>(1 * stride + offset + 40 * k + 2)] = 250.0F;
+  cell_mean[static_cast<std::size_t>(1 * n_c + 40)] += 250.0F / static_cast<float>(k);
+
+  DetectorOptions d;
+  d.integrate_cells = {4};
+  const DetectorPlan plan = plan_detector(r, facts, d, n_c, k, 0.25, b, 1, 2, 16, true, 3.0);
+  DetectorCells ref_out, kern_out;
+  multiscale_cells(Backend::Host, fine.data(), stride, offset, cell_mean.data(), n_b, n_c, 2, 16, plan, ref_out, 0, given_level.data());
+  multiscale_cells_kernels_on_host(fine.data(), stride, offset, cell_mean.data(), n_b, n_c, 2, 16, plan, kern_out, given_level.data());
+  EXPECT_EQ(kern_out.level, ref_out.level);
+  EXPECT_EQ(kern_out.background, ref_out.background);
+  EXPECT_EQ(kern_out.peak, ref_out.peak);
+  EXPECT_EQ(kern_out.flag, ref_out.flag);
+  EXPECT_GE(std::count(kern_out.flag.begin(), kern_out.flag.end(), 1), 1);
+}

@@ -122,7 +122,43 @@ struct DetectorCellKernel {
   }
 };
 
-/// The three kernels above on the device, launched from detector_cuda.cu, the one translation unit that instantiates them
+struct DetectorGivenCellKernel {
+  const float* fine;            ///< [n_bearing * fine_stride]
+  std::int64_t fine_stride, fine_offset;
+  const double* csum;           ///< DetectorRowKernel's (read when n_scales > 1)
+  const double* given_level;    ///< [n_bearing * n_cells]
+  const double* threshold;      ///< [n_scales * n_cells]
+  const std::int64_t* cells;    ///< [n_scales]
+  std::int64_t n_scales, n_cells, k;
+  double* level;                ///< [n], may be null
+  float* background;            ///< [n]
+  float* peak;                  ///< [n]
+  unsigned char* flag;          ///< [n]
+
+  SONAR_HD void operator()(std::int64_t i) const {
+    const std::int64_t b = i / n_cells, j = i % n_cells;
+    const double mean = given_level[i];
+    if (level != nullptr) level[i] = mean;
+    background[i] = static_cast<float>(mean);
+    const float* f = fine + b * fine_stride + fine_offset + j * k;
+    float top = 0.0F;
+    for (std::int64_t s = 0; s < k; ++s) top = top < f[s] ? f[s] : top;
+    peak[i] = top;
+    const double floor = mean < 1e-300 ? 1e-300 : mean;
+    bool hit = static_cast<double>(top) > threshold[j] * floor;
+    if (n_scales > 1) {
+      const double* c = csum + b * (n_cells + 1);
+      for (std::int64_t s = 1; s < n_scales && !hit; ++s) {
+        const std::int64_t m = cells[s], a = j - (m - 1) / 2, e = a + m;
+        if (a < 0 || e > n_cells) continue;
+        hit = (c[e] - c[a]) / static_cast<double>(m) > threshold[s * n_cells + j] * floor;
+      }
+    }
+    flag[i] = hit ? 1 : 0;
+  }
+};
+
+/// The kernels above on the device, launched from detector_cuda.cu, the one translation unit that instantiates them
 /// for CUDA (backproject_kernel.hpp launch_on_device says why: one instantiation of a kernel template in one .cu file).
 void launch_on_device(const DetectorMedianKernel& kernel, std::int64_t n);
 void launch_on_device(const DetectorRowKernel& kernel, std::int64_t n);

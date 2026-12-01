@@ -1,21 +1,188 @@
-// D8: the host side of the batched Doppler stages (doppler_batched.hpp): the memory and batch arithmetic, the inputs the
-// kernels take (each hypothesis' filter, the backprojection's groups), and the executor: HostExec here, CudaExec in
-// doppler_cuda.cu.
+// D8: the host side of the batched Doppler stages (doppler_batched.hpp): the memory and batch arithmetic, the cached
+// matched-filter bank across pings (sonar-j1f9), the single-row and multi-row backprojection inputs, and the executor:
+// HostExec here, CudaExec in doppler_cuda.cu.
 #include <algorithm>
 #include <chrono>
+#include <complex>
+#include <cstdint>
+#include <cstring>
+#include <list>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
+#include <vector>
 
+#include "sonar/core/parallel.hpp"
 #include "sonar/dsp/exec_host.hpp"
+#include "sonar/dsp/fft.hpp"
 #include "sonar/dsp/pulse_compression.hpp"
 #include "sonar/live/detector.hpp"
 #include "sonar/live/doppler.hpp"
 #include "sonar/live/doppler_batched.hpp"
+#include "sonar/live/elevation.hpp"
 #include "sonar/recon/backproject.hpp"
 
 namespace sonar::live {
 
 namespace {
 DopplerProfile g_doppler_profile;
+
+std::uint64_t double_bits(double v) {
+  std::uint64_t u = 0;
+  std::memcpy(&u, &v, sizeof(u));
+  return u;
+}
+
+std::uint32_t float_bits(float v) {
+  std::uint32_t u = 0;
+  std::memcpy(&u, &v, sizeof(u));
+  return u;
+}
+
+struct HypFilterKey {
+  int type = 0;
+  std::uint64_t f_start = 0, f_stop = 0, duration = 0, window_alpha = 0, replica_rate = 0;
+  std::vector<std::uint32_t> replica;
+  std::uint64_t sample_rate = 0, center_frequency = 0, scale = 0;
+  std::int64_t n_samples = 0;
+
+  bool operator==(const HypFilterKey& o) const {
+    return type == o.type && f_start == o.f_start && f_stop == o.f_stop && duration == o.duration &&
+           window_alpha == o.window_alpha && replica_rate == o.replica_rate && sample_rate == o.sample_rate &&
+           center_frequency == o.center_frequency && scale == o.scale && n_samples == o.n_samples &&
+           replica == o.replica;
+  }
+};
+
+struct CachedHypFilter {
+  std::int64_t n_fft = 0;
+  std::vector<std::complex<float>> spec;
+};
+
+struct BankFilterKey {
+  int type = 0;
+  std::uint64_t f_start = 0, f_stop = 0, duration = 0, window_alpha = 0, replica_rate = 0;
+  std::vector<std::uint32_t> replica;
+  std::uint64_t sample_rate = 0, center_frequency = 0, sound_speed = 0;
+  std::int64_t n_samples = 0;
+  std::vector<std::uint64_t> rates;
+  std::vector<std::uint64_t> scales;
+
+  bool operator==(const BankFilterKey& o) const {
+    return type == o.type && f_start == o.f_start && f_stop == o.f_stop && duration == o.duration &&
+           window_alpha == o.window_alpha && replica_rate == o.replica_rate && sample_rate == o.sample_rate &&
+           center_frequency == o.center_frequency && sound_speed == o.sound_speed && n_samples == o.n_samples &&
+           rates == o.rates && scales == o.scales && replica == o.replica;
+  }
+};
+
+constexpr std::size_t kMaxCachedBanks = 8;
+constexpr std::size_t kMaxCachedHypFilters = 256;
+
+std::mutex g_filter_mutex;
+std::uint64_t g_next_bank_id = 0;
+std::list<std::pair<BankFilterKey, std::shared_ptr<const CachedFilterBank>>> g_bank_cache;
+std::list<std::pair<HypFilterKey, std::shared_ptr<const CachedHypFilter>>> g_hyp_cache;
+
+BankFilterKey make_bank_key(const PingRecord& base, const DopplerPlan& plan) {
+  const Waveform& w = base.transmit.waveform;
+  const Samples& s = base.samples;
+  BankFilterKey k;
+  k.type = static_cast<int>(w.type);
+  k.f_start = double_bits(w.f_start);
+  k.f_stop = double_bits(w.f_stop);
+  k.duration = double_bits(w.duration);
+  k.window_alpha = double_bits(w.window_alpha);
+  k.replica_rate = double_bits(w.replica_sample_rate);
+  if (w.type == WaveformType::Arbitrary && !w.replica.empty()) {
+    k.replica.resize(w.replica.size());
+    for (std::size_t i = 0; i < w.replica.size(); ++i) k.replica[i] = float_bits(w.replica[i]);
+  }
+  k.sample_rate = double_bits(s.sample_rate);
+  k.center_frequency = double_bits(s.center_frequency);
+  k.sound_speed = double_bits(base.environment.sound_speed);
+  k.n_samples = s.n_samples;
+  k.rates.resize(plan.rates.size());
+  for (std::size_t i = 0; i < plan.rates.size(); ++i) k.rates[i] = double_bits(plan.rates[i]);
+  k.scales.resize(plan.scales.size());
+  for (std::size_t i = 0; i < plan.scales.size(); ++i) k.scales[i] = double_bits(plan.scales[i]);
+  return k;
+}
+
+std::shared_ptr<const CachedHypFilter> get_or_build_hyp_filter(const PingRecord& base, const BankFilterKey& bk, double scale) {
+  HypFilterKey hk;
+  hk.type = bk.type;
+  hk.f_start = bk.f_start;
+  hk.f_stop = bk.f_stop;
+  hk.duration = bk.duration;
+  hk.window_alpha = bk.window_alpha;
+  hk.replica_rate = bk.replica_rate;
+  hk.replica = bk.replica;
+  hk.sample_rate = bk.sample_rate;
+  hk.center_frequency = bk.center_frequency;
+  hk.scale = double_bits(scale);
+  hk.n_samples = bk.n_samples;
+  {
+    const std::lock_guard<std::mutex> lock(g_filter_mutex);
+    for (auto it = g_hyp_cache.begin(); it != g_hyp_cache.end(); ++it) {
+      if (it->first == hk) {
+        auto found = it->second;
+        g_hyp_cache.splice(g_hyp_cache.begin(), g_hyp_cache, it);
+        return found;
+      }
+    }
+  }
+  auto built = std::make_shared<CachedHypFilter>();
+  dsp::PulseCompressionOptions pc;
+  pc.doppler_scale = scale;
+  built->spec = dsp::compression_filter(base.transmit.waveform, base.samples.sample_rate, base.samples.center_frequency,
+                                        base.samples.n_samples, pc, built->n_fft);
+  {
+    const std::lock_guard<std::mutex> lock(g_filter_mutex);
+    for (auto it = g_hyp_cache.begin(); it != g_hyp_cache.end(); ++it) {
+      if (it->first == hk) {
+        g_hyp_cache.splice(g_hyp_cache.begin(), g_hyp_cache, it);
+        return it->second;
+      }
+    }
+    g_hyp_cache.emplace_front(std::move(hk), built);
+    while (g_hyp_cache.size() > kMaxCachedHypFilters) g_hyp_cache.pop_back();
+  }
+  return built;
+}
+
+PingRecord header_record(const PingRecord& base, const std::vector<std::int64_t>* row_channels) {
+  PingRecord out;
+  out.transmit = base.transmit;
+  out.geometry = base.geometry;
+  out.navigation = base.navigation;
+  out.calibration = base.calibration;
+  out.environment = base.environment;
+  out.metadata = base.metadata;
+  const std::int64_t n_ch = row_channels != nullptr ? static_cast<std::int64_t>(row_channels->size()) : base.samples.n_channels;
+  out.samples.resize(n_ch, 1, base.samples.kind);
+  out.samples.sample_rate = base.samples.sample_rate;
+  out.samples.center_frequency = base.samples.center_frequency;
+  out.samples.start_time = base.samples.start_time;
+  out.samples.storage = base.samples.storage;
+  out.samples.storage_scale = base.samples.storage_scale;
+  if (row_channels != nullptr) {
+    const auto n_old = static_cast<std::size_t>(base.samples.n_channels);
+    auto keep = [&](auto& v, const auto& from) {
+      if (from.size() != n_old) return;
+      v.clear();
+      v.reserve(row_channels->size());
+      for (std::int64_t c : *row_channels) v.push_back(from[static_cast<std::size_t>(c)]);
+    };
+    keep(out.geometry.rx, base.geometry.rx);
+    keep(out.calibration.gain, base.calibration.gain);
+    keep(out.calibration.phase, base.calibration.phase);
+    keep(out.calibration.delay, base.calibration.delay);
+    keep(out.calibration.position_offset, base.calibration.position_offset);
+  }
+  return out;
+}
+
 }  // namespace
 
 DopplerProfile doppler_profile() { return g_doppler_profile; }
@@ -23,10 +190,90 @@ void doppler_profile_reset() { g_doppler_profile = DopplerProfile{}; }
 DopplerProfile& doppler_profile_accumulator() { return g_doppler_profile; }
 
 #if SONAR_HAVE_CUDA
-// doppler_cuda.cu: the same templates on the device.
-void sweep_bank_cuda(const SweepBankBatchedInput& in, const SweepBankBatchedOutput& out, DopplerProfile& prof, int device);
+// doppler_cuda.cu: the same templates on the device, with device-cached filter banks and optional resident output maps.
+std::shared_ptr<SweepBankDeviceMaps> sweep_bank_cuda(const SweepBankBatchedInput& in, const SweepBankBatchedOutput& out,
+                                                     DopplerProfile& prof, int device, bool keep_device_maps);
 std::int64_t doppler_cuda_free_bytes(int device);
+void clear_doppler_cuda_filter_cache();
 #endif
+
+void clear_doppler_filter_cache() {
+  {
+    const std::lock_guard<std::mutex> lock(g_filter_mutex);
+    g_bank_cache.clear();
+    g_hyp_cache.clear();
+  }
+#if SONAR_HAVE_CUDA
+  clear_doppler_cuda_filter_cache();
+#endif
+}
+
+std::shared_ptr<const CachedFilterBank> cached_doppler_filter_bank(const PingRecord& base, const DopplerPlan& plan, DopplerProfile& prof) {
+  const BankFilterKey key = make_bank_key(base, plan);
+  {
+    const std::lock_guard<std::mutex> lock(g_filter_mutex);
+    for (auto it = g_bank_cache.begin(); it != g_bank_cache.end(); ++it) {
+      if (it->first == key) {
+        auto found = it->second;
+        g_bank_cache.splice(g_bank_cache.begin(), g_bank_cache, it);
+        ++prof.filter_hits;
+        return found;
+      }
+    }
+  }
+  ++prof.filter_misses;
+  const std::size_t n_h = plan.scales.size();
+  std::vector<std::shared_ptr<const CachedHypFilter>> hyps(n_h);
+  std::size_t total_complex = 0;
+  for (std::size_t h = 0; h < n_h; ++h) {
+    hyps[h] = get_or_build_hyp_filter(base, key, plan.scales[h]);
+    total_complex += static_cast<std::size_t>(hyps[h]->n_fft);
+  }
+  auto bank = std::make_shared<CachedFilterBank>();
+  bank->n_fft.resize(n_h);
+  bank->offsets.resize(n_h);
+  bank->packed.resize(2 * total_complex);
+  bank->ptrs.resize(n_h);
+  std::size_t cursor = 0;
+  for (std::size_t h = 0; h < n_h; ++h) {
+    const auto nf = static_cast<std::size_t>(hyps[h]->n_fft);
+    bank->n_fft[h] = hyps[h]->n_fft;
+    bank->offsets[h] = cursor;
+    std::memcpy(bank->packed.data() + 2 * cursor, hyps[h]->spec.data(), 2 * nf * sizeof(float));
+    bank->ptrs[h] = bank->packed.data() + 2 * cursor;
+    cursor += nf;
+  }
+  {
+    const std::lock_guard<std::mutex> lock(g_filter_mutex);
+    for (auto it = g_bank_cache.begin(); it != g_bank_cache.end(); ++it) {
+      if (it->first == key) {
+        g_bank_cache.splice(g_bank_cache.begin(), g_bank_cache, it);
+        return it->second;
+      }
+    }
+    bank->id = ++g_next_bank_id;
+    g_bank_cache.emplace_front(key, bank);
+    while (g_bank_cache.size() > kMaxCachedBanks) g_bank_cache.pop_back();
+  }
+  return bank;
+}
+
+void compress_with_cached_filter(PingRecord& trial, const CachedFilterBank& bank, std::int64_t h) {
+  Samples& s = trial.samples;
+  if (s.n_samples <= 0 || s.n_channels <= 0) return;
+  const auto n = static_cast<std::size_t>(s.n_samples);
+  const auto n_fft = static_cast<std::size_t>(bank.n_fft[static_cast<std::size_t>(h)]);
+  const auto* h_spec = reinterpret_cast<const std::complex<float>*>(bank.ptrs[static_cast<std::size_t>(h)]);
+  parallel_for_host(s.n_channels, [&](std::int64_t c) {
+    std::vector<std::complex<float>> x(n_fft, {0.0F, 0.0F});
+    std::complex<float>* ch = s.channel_complex(c);
+    std::copy(ch, ch + n, x.begin());
+    dsp::fft(x, false);
+    for (std::size_t i = 0; i < n_fft; ++i) x[i] *= h_spec[i];
+    dsp::fft(x, true);
+    std::copy(x.begin(), x.begin() + static_cast<std::ptrdiff_t>(n), ch);
+  });
+}
 
 SweepBankBytes sweep_bank_bytes(std::int64_t n_ch, std::int64_t n, std::int64_t max_fft, std::int64_t n_h, std::int64_t n_b,
                                 std::int64_t n_cells, std::int64_t k, std::int64_t skip, std::int64_t train, bool cfar, bool sloped) {
@@ -75,57 +322,114 @@ std::vector<std::int64_t> sweep_bank_runs(const std::vector<std::int64_t>& n_fft
   return runs;
 }
 
-SweepBankMaps sweep_bank_maps(const PingRecord& base, const DopplerPlan& plan, const MapGeometry& geometry, const std::vector<double>& fine_ranges,
-                              std::int64_t n_cells, std::int64_t k, std::int64_t skip, std::int64_t guard, std::int64_t train, Backend backend,
-                              int device, std::int64_t batch) {
+SweepBankMaps sweep_bank_maps(const PingRecord& base, const std::vector<std::vector<std::int64_t>>& rows, const DopplerPlan& plan,
+                              const std::vector<MapGeometry>& geometries, const std::vector<double>& fine_ranges, std::int64_t n_cells,
+                              std::int64_t k, std::int64_t skip, std::int64_t guard, std::int64_t train, Backend backend, int device,
+                              std::int64_t batch, bool keep_device_maps) {
   DopplerProfile& prof = doppler_profile_accumulator();
   const auto t0 = std::chrono::steady_clock::now();
   const Samples& s = base.samples;
   if (s.kind != SampleKind::ComplexBaseband) throw std::invalid_argument("sweep_bank_maps: the record must be complex baseband before compression");
   const auto n_h = static_cast<std::int64_t>(plan.rates.size());
-  const auto n_b = static_cast<std::int64_t>(geometry.dirs.size());
+  const bool stacked = !rows.empty();
+  const std::size_t n_rows = stacked ? rows.size() : 1U;
+  if (geometries.size() != n_rows) throw std::invalid_argument("sweep_bank_maps: one MapGeometry per row is required");
+  const auto n_b = static_cast<std::int64_t>(geometries[0].dirs.size());
+  for (const MapGeometry& g : geometries) {
+    if (static_cast<std::int64_t>(g.dirs.size()) != n_b) throw std::invalid_argument("sweep_bank_maps: row geometries must share n_bearings");
+  }
   if (static_cast<std::int64_t>(fine_ranges.size()) != n_cells * k) throw std::invalid_argument("sweep_bank_maps: fine_ranges must hold n_cells x k ranges");
   if (static_cast<std::int64_t>(plan.first.size()) != n_b) throw std::invalid_argument("sweep_bank_maps: the plan's beams and the geometry's differ");
   if (n_h < 1) throw std::invalid_argument("sweep_bank_maps: the plan has no hypothesis");
-  // Each hypothesis' filter, as pulse_compress makes it with its doppler_scale (the zero one's is exactly 1).
-  std::vector<std::vector<std::complex<float>>> filters(static_cast<std::size_t>(n_h));
-  std::vector<const float*> filter_ptr(static_cast<std::size_t>(n_h));
-  std::vector<std::int64_t> n_fft(static_cast<std::size_t>(n_h));
-  for (std::int64_t h = 0; h < n_h; ++h) {
-    dsp::PulseCompressionOptions pc;
-    pc.doppler_scale = plan.scales[static_cast<std::size_t>(h)];
-    filters[static_cast<std::size_t>(h)] =
-        dsp::compression_filter(base.transmit.waveform, s.sample_rate, s.center_frequency, s.n_samples, pc, n_fft[static_cast<std::size_t>(h)]);
-    filter_ptr[static_cast<std::size_t>(h)] = reinterpret_cast<const float*>(filters[static_cast<std::size_t>(h)].data());
+
+  // Cached matched-filter spectra across pings (sonar-j1f9).
+  const std::shared_ptr<const CachedFilterBank> filter_bank = cached_doppler_filter_bank(base, plan, prof);
+
+  // Backprojection inputs per row, without duplicating the sample array on the host.
+  std::int64_t total_ch = 0;
+  std::vector<recon::BpGroup> row_groups(n_rows);
+  std::vector<std::int64_t> row_ch_offsets(n_rows, 0);
+  std::vector<Vec3d> row_origins(n_rows);
+  std::vector<Vec3d> row_dirs;
+  row_dirs.reserve(n_rows * static_cast<std::size_t>(n_b));
+  std::vector<recon::BpRecord> all_records;
+  for (std::size_t r = 0; r < n_rows; ++r) {
+    const PingRecord hdr = header_record(base, stacked ? &rows[r] : nullptr);
+    const std::vector<const PingRecord*> pings{&hdr};
+    const std::vector<std::vector<float>> weights{geometries[r].weights};
+    const recon::BpInputs bp = recon::make_inputs(pings, &weights);
+    if (bp.groups.size() != 1) throw std::logic_error("sweep_bank_maps: one ping's inputs expected");
+    recon::BpGroup grp = bp.groups[0];
+    grp.first_record = total_ch;
+    grp.sample_offset = 0;
+    grp.n_samples = s.n_samples;
+    row_groups[r] = grp;
+    row_ch_offsets[r] = total_ch;
+    row_origins[r] = geometries[r].origin;
+    row_dirs.insert(row_dirs.end(), geometries[r].dirs.begin(), geometries[r].dirs.end());
+    all_records.insert(all_records.end(), bp.records.begin(), bp.records.end());
+    total_ch += hdr.samples.n_channels;
   }
-  // The backprojection's inputs of the record (samples aside: the kernel reads each hypothesis' compressed ones), one group
-  // per hypothesis, read later by its shift as the loop's `trial.samples.start_time += shifts[h]` (doppler.hpp).
-  const std::vector<const PingRecord*> pings{&base};
-  const std::vector<std::vector<float>> weights{geometry.weights};
-  const recon::BpInputs bp = recon::make_inputs(pings, &weights);
-  if (bp.groups.size() != 1 || bp.groups[0].sample_offset != 0) throw std::logic_error("sweep_bank_maps: one ping's inputs expected");
-  std::vector<recon::BpGroup> groups(static_cast<std::size_t>(n_h), bp.groups[0]);
+
+  std::vector<float> packed_samples;
+  const float* samples_ptr = s.data.data();
+  if (stacked) {
+    bool identity = (total_ch == s.n_channels);
+    std::int64_t idx = 0;
+    for (std::size_t r = 0; r < n_rows && identity; ++r) {
+      for (std::int64_t c : rows[r]) {
+        if (c != idx++) {
+          identity = false;
+          break;
+        }
+      }
+    }
+    if (!identity) {
+      const auto per_ch = static_cast<std::size_t>(2 * s.n_samples);
+      packed_samples.resize(static_cast<std::size_t>(total_ch) * per_ch);
+      std::size_t dst = 0;
+      for (std::size_t r = 0; r < n_rows; ++r) {
+        for (std::int64_t c : rows[r]) {
+          if (c < 0 || c >= s.n_channels) throw std::invalid_argument("sweep_bank_maps: row channel out of range");
+          std::memcpy(packed_samples.data() + dst, s.channel(c), per_ch * sizeof(float));
+          dst += per_ch;
+        }
+      }
+      samples_ptr = packed_samples.data();
+    }
+  }
+
+  std::vector<double> start_times(static_cast<std::size_t>(n_h));
   for (std::int64_t h = 0; h < n_h; ++h) {
     double t = base.samples.start_time;
     if (h != plan.zero) t += plan.shifts[static_cast<std::size_t>(h)];
-    groups[static_cast<std::size_t>(h)].start_time = t;
+    start_times[static_cast<std::size_t>(h)] = t;
   }
   recon::BpOptions o;                       // range_bearing_image's
   o.interp = recon::Interp::Linear;
   o.device = device;
 
   SweepBankBatchedInput in;
-  in.samples = s.data.data();
-  in.n_ch = s.n_channels;
+  in.samples = samples_ptr;
+  in.n_ch = total_ch;
   in.n = s.n_samples;
   in.n_h = n_h;
-  in.n_fft = n_fft.data();
-  in.filters = filter_ptr.data();
-  in.groups = groups.data();
-  in.records = bp.records.data();
+  in.n_fft = filter_bank->n_fft.data();
+  in.filters = filter_bank->ptrs.data();
+  in.filter_bank_id = filter_bank->id;
+  in.packed_filters = filter_bank->packed.data();
+  in.packed_filter_floats = filter_bank->packed.size();
+  in.filter_offsets = filter_bank->offsets.data();
+  in.records = all_records.data();
   in.bp = o;
-  in.origin = geometry.origin;
-  in.dirs = geometry.dirs.data();
+  in.n_rows = static_cast<std::int64_t>(n_rows);
+  in.row_groups = row_groups.data();
+  in.row_ch_offsets = row_ch_offsets.data();
+  in.row_origins = row_origins.data();
+  in.row_dirs = row_dirs.data();
+  in.start_times = start_times.data();
+  in.origin = row_origins[0];
+  in.dirs = row_dirs.data();
   in.ranges = fine_ranges.data();
   in.n_b = n_b;
   in.n_cells = n_cells;
@@ -140,7 +444,7 @@ SweepBankMaps sweep_bank_maps(const PingRecord& base, const DopplerPlan& plan, c
   if (in.cfar) detector_background_window(n_cells - in.skip, guard, train, offset, in.sloped);
   in.offset = offset.data();
   std::int64_t max_fft = 1;
-  for (std::int64_t v : n_fft) max_fft = std::max(max_fft, v);
+  for (std::int64_t v : filter_bank->n_fft) max_fft = std::max(max_fft, v);
   const SweepBankBytes bytes = sweep_bank_bytes(in.n_ch, in.n, max_fft, n_h, n_b, n_cells, k, in.skip, train, in.cfar, in.sloped);
 
   SweepBankMaps m;
@@ -159,12 +463,14 @@ SweepBankMaps sweep_bank_maps(const PingRecord& base, const DopplerPlan& plan, c
     in.batch = sweep_bank_batch(bytes, n_h, budget, batch);
     m.batch = in.batch;
     prof.prepare += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    sweep_bank_cuda(in, out, prof, device);
+    m.device_maps = sweep_bank_cuda(in, out, prof, device, keep_device_maps);
     return m;
 #else
+    (void)keep_device_maps;
     throw std::runtime_error("sweep_bank_maps: built without the CUDA backend");
 #endif
   }
+  (void)keep_device_maps;
   // On the host the formulation is for tests: a budget of 1 GiB unless the batch is given.
   in.batch = sweep_bank_batch(bytes, n_h, std::int64_t{1} << 30, batch);
   m.batch = in.batch;
@@ -172,6 +478,12 @@ SweepBankMaps sweep_bank_maps(const PingRecord& base, const DopplerPlan& plan, c
   dsp::HostExec ex;
   sweep_bank_batched(ex, in, out, prof);
   return m;
+}
+
+SweepBankMaps sweep_bank_maps(const PingRecord& base, const DopplerPlan& plan, const MapGeometry& geometry, const std::vector<double>& fine_ranges,
+                              std::int64_t n_cells, std::int64_t k, std::int64_t skip, std::int64_t guard, std::int64_t train, Backend backend,
+                              int device, std::int64_t batch, bool keep_device_maps) {
+  return sweep_bank_maps(base, {}, plan, {geometry}, fine_ranges, n_cells, k, skip, guard, train, backend, device, batch, keep_device_maps);
 }
 
 }  // namespace sonar::live
