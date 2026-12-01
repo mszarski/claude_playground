@@ -32,7 +32,7 @@ core = gs.core
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / "configs" / "deploy"
 EXE = ROOT / "build" / "bin" / "sonar_live"
-FLS_FILES = {"fls_120k", "fls_170k", "fls_330k", "l12_5d", "p4_2v"}
+FLS_FILES = {"fls_120k", "fls_170k", "fls_300k", "fls_330k", "fls_750k", "l12_5d", "p4_2v"}
 GALLERY_FILES = ("fls_120k", "fls_170k", "fls_330k")      # the transit sonars: the gallery's settings
 STRIP = ("processing_seconds",)
 
@@ -297,17 +297,19 @@ def test_sonar_live_with_the_fls_file_on_a_replay_equals_the_python_chain(transi
 
 @pytest.mark.parametrize("scene", ["pool_fls_l12_5d", "pool_fls_p4_2v"])
 def test_the_pool_scenes_run_with_their_files_and_the_defaults_refuse_them(scene):
-    """With the chain's defaults the C++ engine refuses the pool records (2 m cells: fewer than three in a 2.2 m or 5 m
-    window). With the sonar's own file (cells of one range resolution) both engines run them: detections ahead, within
-    the window and the fan, the engines alike; no confirmed track (two pings, or one in --quick for p4_2v, under the
-    tracker's three). The Python engine on the defaults does not refuse alike (an IndexError on l12_5d, a run on p4_2v):
-    a follow-up, not changed here."""
+    """With the chain's defaults both engines refuse the pool records with the same words (2 m cells: fewer than three in
+    a 2.2 m or 5 m window; sonar-w3fq). With the sonar's own file (cells of one range resolution) both engines run them:
+    detections ahead, within the window and the fan, the engines alike; no confirmed track (two pings, or one in --quick
+    for p4_2v, under the tracker's three)."""
     g = gallery()
     cfg = load_scenario_config(scene)
     g.QUICK[scene](cfg)
     records = run_scenario(cfg).records
-    with pytest.raises(ValueError, match="shorter than three range cells"):
-        _run(records, {}, "cpp")
+    msg = "LiveChain: the receive window is shorter than three range cells"
+    for engine in ("python", "cpp"):
+        with pytest.raises(ValueError) as exc:
+            _run(records, {}, engine)
+        assert str(exc.value) == msg
     deploy = load_yaml(DEPLOY / f"{cfg['sonar']}.yaml")
     lo, hi = SonarModel.load(cfg["sonar"]).config["receive"]["window"]["range"]
     b = deploy["chain"]["bearings_deg"]
@@ -318,18 +320,90 @@ def test_the_pool_scenes_run_with_their_files_and_the_defaults_refuse_them(scene
         assert all(lo <= d["range_m"] <= hi and b[0] - 1e-9 <= d["bearing_deg"] <= b[1] + 1e-9 for d in r["detections"])
 
 
+def test_pool_fls_p4_2v_walls_is_also_refused_by_defaults_in_both_engines():
+    """sonar-w3fq: the third pool FLS scene (pool_fls_p4_2v_walls, 5-10 m window) is refused with the same words by both
+    engines under DEFAULTS."""
+    cfg = load_scenario_config("pool_fls_p4_2v_walls")
+    cfg["scene"] = [dict(it, density=200.0) for it in cfg["scene"] if it.get("label") == "float_2"]
+    records = run_scenario(cfg).records
+    msg = "LiveChain: the receive window is shorter than three range cells"
+    for engine in ("python", "cpp"):
+        with pytest.raises(ValueError) as exc:
+            _run(records, {}, engine)
+        assert str(exc.value) == msg
+
+
+# --- fls_300k and fls_750k (sonar-w3fq) --------------------------------------------------------------------------------
+
+def test_fls_300k_and_fls_750k_files_detect_their_grid_targets_alike_in_both_engines():
+    """sonar-w3fq: configs/deploy/fls_300k.yaml (0.48 m target-sized cells) and configs/deploy/fls_750k.yaml (0.15 m
+    cells) detect every target of point_grid_fls_300k (thinned to its [20, 80] m rows in a 15-90 m window for CPU speed)
+    and point_grid_fls_750k ([5, 15] m rows in a 3-20 m window) ahead and without false detections, with both engines
+    equal and no derivation warnings."""
+    c300 = load_scenario_config("point_grid_fls_300k")
+    c300["sonar_overrides"] = {"receive": {"window": {"range": [15.0, 90.0]}}}
+    c300["scene"][0]["ranges"] = [20, 80]
+    c750 = load_scenario_config("point_grid_fls_750k")
+    c750["sonar_overrides"] = {"receive": {"window": {"range": [3.0, 20.0]}}}
+    c750["scene"][0]["ranges"] = [5, 15]
+    cases = (("fls_300k", c300), ("fls_750k", c750))
+    for sonar_name, sc in cases:
+        records = run_scenario(sc).records
+        chain = load_yaml(DEPLOY / f"{sonar_name}.yaml")["chain"]
+        runs = {}
+        for engine in ("python", "cpp"):
+            with LiveChain(dict(copy.deepcopy(chain), engine=engine, backend="host")) as lc:
+                runs[engine] = [lc.process(r.copy()) for r in records]
+                assert lc.resolved["warnings"] == [], (sonar_name, engine, lc.resolved["warnings"])
+        _same(runs["python"], runs["cpp"])
+        dets = runs["cpp"][0]["detections"]
+        grid = sc["scene"][0]
+        want = [(float(r), float(b)) for r in grid["ranges"] for b in grid["bearings_deg"]]
+        assert len(dets) == len(want), (sonar_name, dets)
+        for r_true, b_true in want:
+            assert any(abs(d["range_m"] - r_true) <= chain["range_cell_m"] and
+                       abs(d["bearing_deg"] - b_true) <= chain["bearings_deg"][2] for d in dets), (sonar_name, r_true, b_true)
+
+
+def test_fls_750k_file_runs_harbour_fls_750k_alike_in_both_engines_without_speckle_flood():
+    """sonar-w3fq (D-257): at one range resolution a cell (3.75 mm) the quick harbour_fls_750k gave 3591 detections of
+    individual seafloor scatterers; with configs/deploy/fls_750k.yaml (0.15 m cells) both engines give the same report
+    (under 120 detections; measured 71) and detect all six pilings, the mooring block and the quay wall."""
+    g = gallery()
+    cfg = load_scenario_config("harbour_fls_750k")
+    g.QUICK["harbour_fls_750k"](cfg)
+    records = run_scenario(cfg).records
+    chain = load_yaml(DEPLOY / "fls_750k.yaml")["chain"]
+    runs = {}
+    for engine in ("python", "cpp"):
+        with LiveChain(dict(copy.deepcopy(chain), engine=engine, backend="host")) as lc:
+            runs[engine] = [lc.process(r.copy()) for r in records]
+            assert lc.resolved["warnings"] == []
+    _same(runs["python"], runs["cpp"])
+    dets = runs["cpp"][0]["detections"]
+    assert 8 <= len(dets) < 120
+    pts = [(d["range_m"] * np.cos(np.radians(d["bearing_deg"])),
+            d["range_m"] * np.sin(np.radians(d["bearing_deg"]))) for d in dets]
+    objects = {"piling_1": (14.0, -6.0), "piling_2": (14.0, -2.0), "piling_3": (14.0, 2.0),
+               "piling_4": (20.0, -6.0), "piling_5": (20.0, -2.0), "piling_6": (20.0, 2.0),
+               "mooring_block": (10.5, 6.5), "quay_wall": (28.0, 0.0)}
+    for name, (tx, ty) in objects.items():
+        assert min(float(np.hypot(px - tx, py - ty)) for px, py in pts) < 0.8, name
+
+
 # --- the viewer --------------------------------------------------------------------------------------------------------
 
 def test_the_viewer_takes_the_look_from_the_file_and_says_so_only_without_one(fls_point_pings):
     from gpusonar.viz import chain as vchain
-    cfg, source = vchain.chain_config("fls_120k")
-    assert cfg["look"] == "boresight" and "configs/deploy/fls_120k.yaml" in source
-    same, note = vchain.look_toward_boresight(cfg, "fls_120k", fls_point_pings[0])
-    assert same == cfg and note is None                          # the file gives the look: no workaround
-    bare, source = vchain.chain_config("fls_300k")               # no deployment file names it
+    for name in ("fls_120k", "fls_300k", "fls_750k"):
+        cfg, source = vchain.chain_config(name)
+        assert cfg["look"] == "boresight" and f"configs/deploy/{name}.yaml" in source
+        same, note = vchain.look_toward_boresight(cfg, name, fls_point_pings[0])
+        assert same == cfg and note is None                      # the file gives the look: no workaround
+    bare, source = vchain.chain_config("unlisted_fls")           # a sonar name no deployment file names
     assert bare == {} and "defaults" in source
     rec = SonarModel.load("fls_300k", {"receive": {"window": {"range": [10.0, 11.0]}, "tvg": None}}).make_record(make_pose())
-    cfg, note = vchain.look_toward_boresight(bare, "fls_300k", rec)
+    cfg, note = vchain.look_toward_boresight(bare, "unlisted_fls", rec)
     assert cfg == {"look": "boresight"} and "look: boresight" in note and "no deployment file" in note
     flank = SonarModel.load("flank_32", {"receive": {"window": {"range": [100.0, 120.0]}}}).make_record(make_pose())
     assert vchain.look_toward_boresight({}, "flank_32", flank) == ({}, None)          # the default already faces it

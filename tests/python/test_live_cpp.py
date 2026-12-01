@@ -1990,3 +1990,56 @@ def test_bindings_reject_mismatched_shapes_and_unconvertible_velocities(pings):
     with pytest.raises((ValueError, TypeError)):
         core.synthesize_into(pings[0].copy(), q, q, amp, "not_an_array", None, None, True,
                              core.Backend.Host, (0.0, 0.0, 0.0), None, None, None)
+
+
+def test_short_cw_and_sub_three_cell_windows_refuse_with_the_same_words():
+    """sonar-r8nr, sonar-w3fq: whenever a ping's usable receive window holds fewer than three range cells — a short CW
+    record without doppler.tone (where c / 2B = c T / 2 leaves 1 cell and Python used to report ~2900 dB detections), the
+    pool sonars under DEFAULTS (2 m cells in 2.2 m and 5 m windows, where Python raised IndexError on l12_5d and ran on
+    p4_2v), or an already pulse-compressed record with 0, 1 or 2 cells — both engines raise the exact same message."""
+    from gpusonar import recon
+    from gpusonar.sim import Scene, make_pose, simulate_ping
+    from gpusonar.sonar import SonarModel
+
+    msg = "LiveChain: the receive window is shorter than three range cells"
+
+    def assert_both_refuse(rec, cfg):
+        excs = []
+        for engine in ("python", "cpp"):
+            with LiveChain(dict(cfg, engine=engine, backend="host")) as chain:
+                with pytest.raises(ValueError) as exc:
+                    chain.process(rec.copy())
+                excs.append(str(exc.value))
+        assert excs == [msg, msg]
+
+    # (a) Short CW record with doppler.tone off (sonar-r8nr).
+    cw = {"type": "cw", "f_start": 8.0e+3, "f_stop": 8.0e+3, "duration": 0.5, "window_alpha": 1.0}
+    sonar_cw = SonarModel.load("flank_32", {"receive": {"window": {"range": [100.0, 900.0]}}, "transmit": {"waveform": cw}})
+    rec_cw = simulate_ping(sonar_cw, make_pose(), Scene().add_points([[0.0, 500.0, 0.0]], velocity=(0.0, 1.0, 0.0), target_strength_db=-20.0),
+                           environment={"sound_speed": 1500.0}, noise_rms=1.0e-4, adc=False, absorption_model="none",
+                           rng=np.random.default_rng(1))
+    for bf in ("backprojection", "farfield"):
+        assert_both_refuse(rec_cw, {"bearings_deg": [-50.0, 50.0, 1.0], "beamformer": bf})
+
+    # (b) Pool FLS sonars under DEFAULTS: 1 cell on l12_5d (2.2 m window), 2 cells on p4_2v (5.0 m window) (sonar-w3fq).
+    for sonar_name, pt in (("l12_5d", [1.5, 0.0, 0.0]), ("p4_2v", [7.5, 0.0, 0.0])):
+        rec_pool = simulate_ping(SonarModel.load(sonar_name), make_pose(),
+                                 Scene().add_points([pt], target_strength_db=-20.0), rng=np.random.default_rng(2))
+        for bf in ("backprojection", "farfield"):
+            assert_both_refuse(rec_pool, {"beamformer": bf})
+
+    # (c) Already pulse-compressed records with 0, 1 and 2 range cells (backprojection, farfield and mvdr).
+    for hi_m in (100.5, 103.5, 105.5):   # 2 m cells in [100, hi_m]: 0, 1 and 2 cells
+        s_short = SonarModel.load("flank_32", {"receive": {"window": {"range": [100.0, hi_m]}},
+                                               "transmit": {"waveform": {"duration": 0.02}}})
+        rec_pre = simulate_ping(s_short, make_pose(), Scene(), noise_rms=1.0e-4, adc=False, rng=np.random.default_rng(3))
+        recon.prepare([rec_pre])
+        for bf in ("backprojection", "farfield"):
+            assert_both_refuse(rec_pre, {"bearings_deg": [-20.0, 20.0, 5.0], "range_cell_m": 2.0, "beamformer": bf})
+    # Pre-compressed MVDR with plenty of samples for block covariance but range_cell_m leaving 2 cells.
+    s_mvdr = SonarModel.load("flank_32", {"receive": {"window": {"range": [100.0, 300.0]}},
+                                          "transmit": {"waveform": {"duration": 0.02}}})
+    rec_mvdr = simulate_ping(s_mvdr, make_pose(), Scene(), noise_rms=1.0e-4, adc=False, rng=np.random.default_rng(4))
+    recon.prepare([rec_mvdr])
+    assert_both_refuse(rec_mvdr, {"bearings_deg": [-20.0, 20.0, 5.0], "range_cell_m": 90.0, "beamformer": "mvdr"})
+

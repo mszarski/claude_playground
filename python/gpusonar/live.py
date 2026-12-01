@@ -1749,15 +1749,22 @@ class LiveChain:
             r1 = 0.5 * c * (t0 + (s_.n_samples - 1) / s_.sample_rate - w.duration)
             k = max(int(np.ceil(cfg["range_cell_m"] / (0.75 * c / (2.0 * band)))), 1)   # samples of the image per cell
             step = cfg["range_cell_m"] / k
-            fine_r = r0 + step * np.arange(int((r1 - r0) / step) // k * k)
+            n_cells = int((r1 - r0) / step) // k
+            if n_cells < 3:
+                raise ValueError("LiveChain: the receive window is shorter than three range cells")
+            fine_r = r0 + step * np.arange(n_cells * k)
             fan = flank.backprojection_map(record, fine_r, self.bearings, window=cfg["window"], interp="linear",
                                            backend=self.backend)
             return (np.abs(fan.image) ** 2).T, fine_r, k      # [bearing, range]
         else:
-            bm = (flank.mvdr_beamform(record, self.bearings, backend=self.backend) if cfg["beamformer"] == "mvdr"
-                  else flank.farfield_beamform(record, self.bearings, window=cfg["window"], backend=self.backend)).valid()
+            raw = (flank.mvdr_beamform(record, self.bearings, backend=self.backend) if cfg["beamformer"] == "mvdr"
+                   else flank.farfield_beamform(record, self.bearings, window=cfg["window"], backend=self.backend))
+            sample_m = raw.ranges[1] - raw.ranges[0]
+            bm = raw.valid()
             fine, fine_ranges = np.abs(bm.data) ** 2, bm.ranges
-            k = max(int(round(cfg["range_cell_m"] / (fine_ranges[1] - fine_ranges[0]))), 1)
+            k = max(int(np.floor(cfg["range_cell_m"] / sample_m + 0.5)), 1)
+            if fine.shape[1] // k < 3:
+                raise ValueError("LiveChain: the receive window is shorter than three range cells")
             return fine, fine_ranges, k
 
     def _after_map(self, record, fine, fine_ranges, k, index, tap, sync_facts, t_wall):
