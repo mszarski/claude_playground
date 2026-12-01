@@ -1040,7 +1040,7 @@ void bind_live(py::module_& m) {
   m.def(
       "live_sweep_bank",
       [](const PingRecord& base, const std::vector<double>& bearings, const py::dict& options, bool hann, double range_cell_m, double blank_range,
-         double guard_m, double train_m, double pfa, Backend backend, int device) {
+         double guard_m, double train_m, double pfa, Backend backend, int device, const std::vector<std::vector<std::int64_t>>& rows) {
         const Keys kw(options);
         const live::DopplerOptions o = doppler_options(kw);
         kw.refuse_unread("live_sweep_bank: ");
@@ -1048,7 +1048,7 @@ void bind_live(py::module_& m) {
         {
           py::gil_scoped_release release;
           const live::DopplerPlan plan = live::plan_doppler(base, bearings, o);
-          st = live::sweep_bank_stage(base, plan, bearings, hann, range_cell_m, blank_range, guard_m, train_m, pfa, backend, device, o.batch);
+          st = live::sweep_bank_stage(base, plan, bearings, hann, range_cell_m, blank_range, guard_m, train_m, pfa, backend, device, o.batch, rows);
         }
         const auto nb = static_cast<py::ssize_t>(bearings.size()), nf = static_cast<py::ssize_t>(st.fine_ranges.size());
         const auto nc = static_cast<py::ssize_t>(st.n_cells);
@@ -1077,11 +1077,12 @@ void bind_live(py::module_& m) {
       },
       py::arg("base"), py::arg("bearings"), py::arg("options"), py::arg("hann"), py::arg("range_cell_m"), py::arg("blank_range"),
       py::arg("guard_m"), py::arg("train_m"), py::arg("pfa"), py::arg("backend") = Backend::Host, py::arg("device") = 0,
+      py::arg("rows") = std::vector<std::vector<std::int64_t>>{},
       "D8: the sweep bank's combined map by its batched formulation (libs/live chain.hpp sweep_bank_stage; on the device with "
       "backend Cuda, on CPU threads otherwise) for the baseband record `base` before compression: fine and which [bearing, fine "
       "range] (the maximum, or with combine cfar the normalised map), cells [bearing, cell], level (cfar: the background the "
-      "detector is given; None with max), fine_ranges, ranges, k, skip, batch. blank_range: m, NaN for none. Options as the "
-      "flat doppler_* keys. Both engines' batched bank is this function.");
+      "detector is given; None with max), fine_ranges, ranges, k, skip, batch. blank_range: m, NaN for none. `rows`: optional "
+      "stacked elevation rows' channel indices. Options as the flat doppler_* keys. Both engines' batched bank is this function.");
   m.def(
       "live_sweep_bank_layout",
       [](std::int64_t n_channels, std::int64_t n_samples, std::int64_t max_fft, std::int64_t n_hypotheses, std::int64_t n_bearings,
@@ -1122,11 +1123,18 @@ void bind_live(py::module_& m) {
         d["batches"] = p.batches;
         d["tone_calls"] = p.tone_calls;
         d["batched_calls"] = p.batched_calls;
+        d["filter_hits"] = p.filter_hits;
+        d["filter_misses"] = p.filter_misses;
+        d["device_filter_hits"] = p.device_filter_hits;
+        d["device_filter_misses"] = p.device_filter_misses;
+        d["detector_resident_calls"] = p.detector_resident_calls;
         return d;
       },
       py::arg("reset") = false,
       "Seconds in each part of the Doppler stages (the sweep bank, the tone path) since the last reset, both formulations "
       "and both engines' compiled parts (libs/live doppler_batched.hpp DopplerProfile); `reset` clears it after reading.");
+  m.def("clear_doppler_filter_cache", &live::clear_doppler_filter_cache,
+        "Drop all cached host and device Doppler compression filter banks (libs/live doppler.hpp clear_doppler_filter_cache).");
   m.def("live_sweep_mismatch", &live::sweep_mismatch, py::arg("phi"),
         "|integral_0^1 exp(i phi u^2) du|: a linear sweep's compressed peak with a quadratic phase error phi at its ends (doppler.hpp).");
   m.def("live_bank_threshold_db", &live::bank_threshold_db, py::arg("per_beam"),

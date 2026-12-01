@@ -303,7 +303,7 @@ struct SweepBankStage {
 };
 SweepBankStage sweep_bank_stage(const PingRecord& base, const DopplerPlan& plan, const std::vector<double>& bearings, bool hann, double range_cell_m,
                                 double blank_range, double cfar_guard_m, double cfar_train_m, double cfar_pfa, Backend backend, int device,
-                                std::int64_t batch);
+                                std::int64_t batch, const std::vector<std::vector<std::int64_t>>& rows = {}, bool keep_device_maps = false);
 
 class LiveChain {
  public:

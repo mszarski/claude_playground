@@ -12,6 +12,7 @@
 #include "sonar/core/parallel.hpp"
 #include "sonar/detect/statistic.hpp"
 #include "sonar/live/detector_kernel.hpp"
+#include "sonar/live/doppler_batched.hpp"
 #include "sonar/dsp/fft.hpp"
 #include "sonar/dsp/pulse_compression.hpp"
 
@@ -503,6 +504,10 @@ void multiscale_cells_cuda(const float* fine, std::int64_t fine_stride, std::int
                            std::int64_t n_cells, std::int64_t guard, std::int64_t train, bool sloped, const std::vector<double>& offset,
                            const std::vector<double>& threshold, const std::vector<std::int64_t>& cells, std::int64_t k, double* level,
                            float* background, float* peak, unsigned char* flag, int device);
+bool multiscale_cells_cuda_resident(const SweepBankDeviceMaps& dm, std::int64_t fine_stride, std::int64_t fine_offset, std::int64_t n_b,
+                                    std::int64_t n_cells, std::int64_t guard, std::int64_t train, bool sloped, const std::vector<double>& offset,
+                                    const std::vector<double>& threshold, const std::vector<std::int64_t>& cells, std::int64_t k,
+                                    bool use_given_level, double* level, float* background, float* peak, unsigned char* flag, int device);
 #endif
 
 namespace {
@@ -528,18 +533,27 @@ BackgroundWindow cell_thresholds(const DetectorPlan& plan, std::int64_t n_cells,
 
 void multiscale_cells_kernels_on_host(const float* fine, std::int64_t fine_stride, std::int64_t fine_offset, const float* cell_mean,
                                       std::int64_t n_b, std::int64_t n_cells, std::int64_t guard, std::int64_t train,
-                                      const DetectorPlan& plan, DetectorCells& out) {
+                                      const DetectorPlan& plan, DetectorCells& out, const double* given_level) {
   check_plan(plan);
   std::vector<double> threshold;
   std::vector<std::int64_t> cells;
   const BackgroundWindow bw = cell_thresholds(plan, n_cells, guard, train, threshold, cells);
   const auto n = static_cast<std::size_t>(n_b * n_cells);
-  std::vector<double> scratch(bw.sloped ? static_cast<std::size_t>(n_b * 4 * train) : 0U), median(static_cast<std::size_t>(4 * n_b), 0.0);
-  std::vector<double> csum(static_cast<std::size_t>(n_b * (n_cells + 1))), slope(static_cast<std::size_t>(2 * n_b));
   out.level.assign(n, 0.0);
   out.background.assign(n, 0.0F);
   out.peak.assign(n, 0.0F);
   out.flag.assign(n, 0);
+  if (given_level != nullptr) {
+    std::vector<double> csum(cells.size() > 1 ? static_cast<std::size_t>(n_b * (n_cells + 1)) : 0U), slope(cells.size() > 1 ? static_cast<std::size_t>(2 * n_b) : 0U);
+    if (cells.size() > 1) parallel_for_host(n_b, DetectorRowKernel{cell_mean, nullptr, csum.data(), slope.data(), n_cells, train, false});
+    parallel_for_host(n_b * n_cells, DetectorGivenCellKernel{fine, fine_stride, fine_offset, csum.data(), given_level, threshold.data(),
+                                                             cells.data(), static_cast<std::int64_t>(cells.size()), n_cells,
+                                                             plan.samples_per_cell, out.level.data(), out.background.data(), out.peak.data(),
+                                                             out.flag.data()});
+    return;
+  }
+  std::vector<double> scratch(bw.sloped ? static_cast<std::size_t>(n_b * 4 * train) : 0U), median(static_cast<std::size_t>(4 * n_b), 0.0);
+  std::vector<double> csum(static_cast<std::size_t>(n_b * (n_cells + 1))), slope(static_cast<std::size_t>(2 * n_b));
   if (bw.sloped) parallel_for_host(4 * n_b, DetectorMedianKernel{cell_mean, scratch.data(), median.data(), n_cells, train});
   parallel_for_host(n_b, DetectorRowKernel{cell_mean, median.data(), csum.data(), slope.data(), n_cells, train, bw.sloped});
   parallel_for_host(n_b * n_cells, DetectorCellKernel{fine, fine_stride, fine_offset, csum.data(), slope.data(), bw.offset.data(), threshold.data(),
@@ -549,10 +563,11 @@ void multiscale_cells_kernels_on_host(const float* fine, std::int64_t fine_strid
 
 void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stride, std::int64_t fine_offset, const float* cell_mean,
                       std::int64_t n_b, std::int64_t n_cells, std::int64_t guard, std::int64_t train, const DetectorPlan& plan,
-                      DetectorCells& out, int device, const double* given_level) {
-  (void)device;  // used by the CUDA backend only
+                      DetectorCells& out, int device, const double* given_level, const SweepBankDeviceMaps* device_maps) {
+  (void)device;       // used by the CUDA backend only
+  (void)device_maps;  // used by the CUDA backend only
   check_plan(plan);
-  if (backend == Backend::Cuda && given_level == nullptr) {
+  if (backend == Backend::Cuda && (given_level == nullptr || device_maps != nullptr)) {
 #if SONAR_HAVE_CUDA
     std::vector<double> threshold;
     std::vector<std::int64_t> cells;
@@ -562,10 +577,20 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
     out.background.assign(n, 0.0F);
     out.peak.assign(n, 0.0F);
     out.flag.assign(n, 0);
-    multiscale_cells_cuda(fine, fine_stride, fine_offset, cell_mean, n_b, n_cells, guard, train, bw.sloped, bw.offset, threshold, cells,
-                          plan.samples_per_cell, out.with_level ? out.level.data() : nullptr, out.background.data(), out.peak.data(),
-                          out.flag.data(), device);
-    return;
+    if (device_maps != nullptr &&
+        multiscale_cells_cuda_resident(*device_maps, fine_stride, fine_offset, n_b, n_cells, guard, train, bw.sloped, bw.offset,
+                                       threshold, cells, plan.samples_per_cell, given_level != nullptr,
+                                       out.with_level ? out.level.data() : nullptr, out.background.data(), out.peak.data(),
+                                       out.flag.data(), device)) {
+      ++doppler_profile_accumulator().detector_resident_calls;
+      return;
+    }
+    if (given_level == nullptr) {
+      multiscale_cells_cuda(fine, fine_stride, fine_offset, cell_mean, n_b, n_cells, guard, train, bw.sloped, bw.offset, threshold, cells,
+                            plan.samples_per_cell, out.with_level ? out.level.data() : nullptr, out.background.data(), out.peak.data(),
+                            out.flag.data(), device);
+      return;
+    }
 #else
     throw std::runtime_error("multiscale_cells: built without the CUDA backend");
 #endif
@@ -617,10 +642,12 @@ std::vector<Detection> multiscale_detect(const float* fine, std::int64_t fine_st
                                          std::int64_t n_b, std::int64_t n_cells, const std::vector<double>& fine_ranges,
                                          const std::vector<double>& cell_ranges, const std::vector<double>& bearings,
                                          std::int64_t guard, std::int64_t train, const DetectorPlan& plan, std::vector<float>& background,
-                                         Backend backend, int device, const double* given_level) {
+                                         Backend backend, int device, const double* given_level,
+                                         const SweepBankDeviceMaps* device_maps) {
   DetectorCells statistic;
   statistic.with_level = false;
-  multiscale_cells(backend, fine, fine_stride, fine_offset, cell_mean, n_b, n_cells, guard, train, plan, statistic, device, given_level);
+  multiscale_cells(backend, fine, fine_stride, fine_offset, cell_mean, n_b, n_cells, guard, train, plan, statistic, device, given_level,
+                   device_maps);
   return multiscale_group(fine, fine_stride, fine_offset, n_b, n_cells, fine_ranges, cell_ranges, bearings, plan, statistic, background);
 }
 
