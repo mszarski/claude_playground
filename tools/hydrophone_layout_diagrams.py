@@ -1100,10 +1100,15 @@ def plot_3d_beam_panel(
     positions_override: np.ndarray | None = None,
     az_peaks: list[float] | None = None,
     el_peaks: list[float] | None = None,
+    sector_az_deg: tuple[float, float, int] | None = None,
+    sector_el_deg: tuple[float, float, int] | None = None,
     elev_view: float = 24.0,
     azim_view: float = -48.0,
 ):
-    """Render one 3-D polar dB surface `R(az, el) = max(0, (B_dB + dyn_db)/dyn_db)` in body `(x_fwd, y_stbd, -z_up)`."""
+    """Render one 3-D polar dB surface `R(az, el) = max(0, (B_dB + dyn_db)/dyn_db)` in body `(x_fwd, y_stbd, -z_up)`,
+    optionally overlaid with the translucent multi-beam bank (`sector_az_deg` / `sector_el_deg`) formed each ping."""
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
     f_eval = meta["fc_hz"] if freq_hz is None else freq_hz
     az_deg = adaptive_angles_deg([steer_az_deg] + (az_peaks or []), -89.5, 89.5, base_n=115, fine_half=5.5, fine_n=33)
     el_deg = adaptive_angles_deg([steer_el_deg] + (el_peaks or []), -85.0, 85.0, base_n=85, fine_half=7.0, fine_n=25)
@@ -1112,7 +1117,6 @@ def plot_3d_beam_panel(
 
     if band_avg:
         freqs = np.linspace(meta["f_start_hz"], meta["f_stop_hz"], 17)
-        # Weight by 1/f^2 for HFM or uniform for LFM/CW/Gaussian
         if meta["waveform_type"] == "hfm":
             w_f = 1.0 / (freqs ** 2)
         else:
@@ -1127,6 +1131,35 @@ def plot_3d_beam_panel(
 
     db = 20.0 * np.log10(np.maximum(amp, 10.0 ** (-dyn_db / 20.0 - 0.5)))
     R = np.clip((db + dyn_db) / dyn_db, 0.0, 1.0)
+
+    # Optional translucent multi-beam bank overlay (`sector_az_deg = (az_min, az_max, n_ribs)`)
+    if sector_az_deg is not None:
+        s_lo, s_hi, n_ribs = sector_az_deg
+        s_arc = np.radians(np.linspace(s_lo, s_hi, 49))
+        arc_d = unit_dirs_from_az_el(meta, s_arc, np.full_like(s_arc, np.radians(steer_el_deg)))
+        fan_v = [[0.0, 0.0, 0.0]] + [[0.96 * float(p[0]), 0.96 * float(p[1]), -0.96 * float(p[2])] for p in arc_d]
+        ax.add_collection3d(Poly3DCollection([fan_v], facecolors="#0ea5e9", edgecolors="none", alpha=0.11))
+        ax.plot(0.96 * arc_d[:, 0], 0.96 * arc_d[:, 1], -0.96 * arc_d[:, 2], color="#0284c7", lw=0.95, ls="-", alpha=0.65)
+        # Vertical rib arcs showing each formed beam's vertical -3 dB span
+        el_half = min(np.degrees(meta["rx_bw_el_rad"]) * 0.5, 72.0) if math.isfinite(meta["rx_bw_el_rad"]) else 72.0
+        if meta["n_rows"] > 1:
+            el_half = 5.1  # 3-row coherent elevation -3 dB half-width (~10.2 deg FWHM)
+        el_rib = np.radians(np.linspace(steer_el_deg - el_half, steer_el_deg + el_half, 25))
+        for az_r in np.linspace(s_lo, s_hi, n_ribs):
+            d_r = unit_dirs_from_az_el(meta, np.full_like(el_rib, np.radians(az_r)), el_rib)
+            ax.plot([0.0, 0.96 * float(d_r[len(d_r)//2, 0])],
+                    [0.0, 0.96 * float(d_r[len(d_r)//2, 1])],
+                    [0.0, -0.96 * float(d_r[len(d_r)//2, 2])],
+                    color="#0284c7", lw=0.55, ls=":", alpha=0.42)
+            ax.plot(0.92 * d_r[:, 0], 0.92 * d_r[:, 1], -0.92 * d_r[:, 2],
+                    color="#0ea5e9", lw=0.65, alpha=0.38)
+
+    if sector_el_deg is not None:
+        e_lo, e_hi, n_eribs = sector_el_deg
+        for el_r in np.linspace(e_lo, e_hi, n_eribs):
+            u_e = unit_dirs_from_az_el(meta, np.radians(steer_az_deg), np.radians(el_r))
+            ax.plot([0.0, 0.94 * float(u_e[0])], [0.0, 0.94 * float(u_e[1])], [0.0, -0.94 * float(u_e[2])],
+                    color="#7c3aed", lw=0.7, ls="--", alpha=0.45)
 
     # Convert body-NED unit vector `dirs` to right-handed visual `(X=x_fwd, Y=y_stbd, Z=-z_down=up)`
     X = R * dirs[..., 0]
@@ -1145,16 +1178,16 @@ def plot_3d_beam_panel(
         antialiased=True, shade=False, zorder=3,
     )
 
-    # Reference hemisphere equator & meridian rings at R = 1.0 and -3 dB ring (R = (dyn_db - 3)/dyn_db)
+    # Reference hemisphere equator & meridian rings at R = 1.0
     th = np.linspace(-np.pi / 2, np.pi / 2, 121)
     eq_dirs = unit_dirs_from_az_el(meta, th, np.zeros_like(th))
     mer_dirs = unit_dirs_from_az_el(meta, np.zeros_like(th), th)
-    ax.plot(eq_dirs[:, 0], eq_dirs[:, 1], -eq_dirs[:, 2], color=MUTED, lw=0.75, ls="--", alpha=0.55)
-    ax.plot(mer_dirs[:, 0], mer_dirs[:, 1], -mer_dirs[:, 2], color=MUTED, lw=0.75, ls=":", alpha=0.55)
+    ax.plot(eq_dirs[:, 0], eq_dirs[:, 1], -eq_dirs[:, 2], color=MUTED, lw=0.75, ls="--", alpha=0.50)
+    ax.plot(mer_dirs[:, 0], mer_dirs[:, 1], -mer_dirs[:, 2], color=MUTED, lw=0.75, ls=":", alpha=0.50)
 
     # Steering / peak ray line
     u_st = unit_dirs_from_az_el(meta, np.radians(steer_az_deg), np.radians(steer_el_deg))
-    ax.plot([0, 1.08 * u_st[0]], [0, 1.08 * u_st[1]], [0, -1.08 * u_st[2]], color=ORANGE, lw=1.5, zorder=6)
+    ax.plot([0, 1.08 * u_st[0]], [0, 1.08 * u_st[1]], [0, -1.08 * u_st[2]], color=ORANGE, lw=1.6, zorder=6)
 
     # Scaled physical array inset near origin (`scale = 0.26` radius)
     pos_use = meta["positions"] if positions_override is None else positions_override
@@ -1186,40 +1219,185 @@ def plot_3d_beam_panel(
     ax.set_xlabel("x fwd", fontsize=7.0, labelpad=-6)
     ax.set_ylabel("y stbd", fontsize=7.0, labelpad=-6)
     ax.set_zlabel("-z up", fontsize=7.0, labelpad=-6)
-    ax.set_title(title, fontsize=8.0, pad=4, loc="left")
+    ax.set_title(title, fontsize=7.8, pad=4, loc="left")
+
+
+def draw_formed_beams_3d(summaries: dict[str, dict], out_path: Path) -> Path:
+    """4-panel 3-D diagram showing the full bank of beams formed simultaneously each ping vs. a single target beam."""
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
+    with plt.rc_context(RC):
+        fig = plt.figure(figsize=(16.4, 10.8))
+        gs = fig.add_gridspec(2, 2, left=0.035, right=0.955, top=0.875, bottom=0.045, hspace=0.22, wspace=0.11)
+
+        # --- Panel A: Popoto 1x32 (241 simultaneous 5.3° x 180° vertical fan sheets covering 12 km ship) ---
+        ax_a = fig.add_subplot(gs[0, 0], projection="3d", facecolor=SURFACE, computed_zorder=False)
+        m_1r = summaries["popoto_long_range"]
+        # Draw 13 translucent vertical fan sheets representing the 241 simultaneous beams (-60..+60 deg)
+        el_sheet = np.radians(np.linspace(-72.0, 72.0, 29))
+        for az_b in np.linspace(-60.0, 60.0, 13):
+            d_s = unit_dirs_from_az_el(m_1r, np.full_like(el_sheet, np.radians(az_b)), el_sheet)
+            verts = [[0.0, 0.0, 0.0]] + [[0.88 * float(p[0]), 0.88 * float(p[1]), -0.88 * float(p[2])] for p in d_s]
+            ax_a.add_collection3d(Poly3DCollection([verts], facecolors="#0ea5e9", edgecolors="#0284c7",
+                                                   linewidths=0.45, alpha=0.11, zorder=1))
+        plot_3d_beam_panel(
+            ax_a, m_1r,
+            title="A) Popoto 1x32 — 241 Simultaneous Azimuth Fan Sheets (-60°..+60°, 0.5° step)\n"
+                  "Cyan sheets = full 241-beam bank tiling 120° x 180°; viridis = Beam #128 (+3.8°) on 12 km Ship",
+            freq_hz=5.0e3, steer_az_deg=3.8, window="hann", mode="rx", dyn_db=35.0,
+            sector_az_deg=(-60.0, 60.0, 13), elev_view=23, azim_view=-50,
+        )
+        u_ship_1r = unit_dirs_from_az_el(m_1r, np.radians(3.8), np.radians(-0.12))
+        ax_a.scatter([1.03 * u_ship_1r[0]], [1.03 * u_ship_1r[1]], [-1.03 * u_ship_1r[2]],
+                     c=RED, s=58, marker="D", edgecolors="white", linewidths=0.8, depthshade=False, zorder=18)
+        ax_a.text2D(
+            0.03, 0.86, "Red ◆ = 12 km Ship (az +3.8°, el -0.1°)\nInside Beam #128 (-0.01 dB loss)",
+            transform=ax_a.transAxes, color=RED, fontsize=7.2, fontweight="bold", zorder=25,
+            bbox=dict(boxstyle="round,pad=0.24", fc="white", ec=RED, lw=0.75, alpha=0.94),
+        )
+
+        # --- Panel B: Popoto 3x32 Two-Stage Beamforming (241 Az Detection Fans + 121 Coherent El Beams) ---
+        ax_b = fig.add_subplot(gs[0, 1], projection="3d", facecolor=SURFACE, computed_zorder=False)
+        m_3r = summaries["popoto_long_range_3row"]
+        # Draw 6 translucent 3-row elevation lobes stacked along the ship's +3.8 deg bearing (-30..+30 deg)
+        az_sub = np.radians(np.linspace(-6.0, 13.6, 21))
+        for el_st in (-30.0, -20.0, -10.0, 10.0, 20.0, 30.0):
+            el_sub = np.radians(np.linspace(el_st - 5.2, el_st + 5.2, 13))
+            AZs, ELs = np.meshgrid(az_sub, el_sub, indexing="xy")
+            ds_sub = unit_dirs_from_az_el(m_3r, AZs, ELs)
+            amp_s = beam_response_amplitude(m_3r, ds_sub, 5.0e3, 3.8, el_st, "uniform", "rx")
+            Rs = np.clip((20.0 * np.log10(np.maximum(amp_s, 1e-2)) + 25.0) / 25.0, 0.0, 1.0) * 0.90
+            ax_b.plot_surface(Rs * ds_sub[..., 0], Rs * ds_sub[..., 1], -Rs * ds_sub[..., 2],
+                              color="#8b5cf6", alpha=0.16, linewidth=0.15, edgecolor="#6d28d9", shade=False, zorder=2)
+        plot_3d_beam_panel(
+            ax_b, m_3r,
+            title="B) Popoto 3x32 — Two-Stage: 241 Az Detection Fans (cyan) + 121 Elevation Beams (violet)\n"
+                  "Stage 1 sums 3 rows in power (0 blind spots); Stage 2 steers 121 el beams (-30..+30°) -> 0° hits Ship!",
+            freq_hz=5.0e3, steer_az_deg=3.8, steer_el_deg=0.0, window="uniform", mode="rx", dyn_db=35.0,
+            el_peaks=[-23.6, -11.5, 11.5, 23.6], sector_az_deg=(-60.0, 60.0, 13), sector_el_deg=(-30.0, 30.0, 7),
+            elev_view=22, azim_view=-50,
+        )
+        u_ship_3r = unit_dirs_from_az_el(m_3r, np.radians(3.8), np.radians(-0.12))
+        ax_b.scatter([1.03 * u_ship_3r[0]], [1.03 * u_ship_3r[1]], [-1.03 * u_ship_3r[2]],
+                     c=RED, s=58, marker="D", edgecolors="white", linewidths=0.8, depthshade=False, zorder=18)
+        ax_b.text2D(
+            0.03, 0.86, "Red ◆ = 12 km Ship (±1,070 m -3 dB el span)\n+4.8 dB DI + boundary rejection",
+            transform=ax_b.transAxes, color=RED, fontsize=7.2, fontweight="bold", zorder=25,
+            bbox=dict(boxstyle="round,pad=0.24", fc="white", ec=RED, lw=0.75, alpha=0.94),
+        )
+
+        # --- Panel C: FLS 120 kHz (241 simultaneous 0.83° x 20° forward stave beams painting 120° fan) ---
+        ax_c = fig.add_subplot(gs[1, 0], projection="3d", facecolor=SURFACE, computed_zorder=False)
+        m_fls = summaries["fls_120k"]
+        el_fls = np.radians(np.linspace(-10.0, 10.0, 15))
+        for az_f in np.linspace(-60.0, 60.0, 17):
+            d_f = unit_dirs_from_az_el(m_fls, np.full_like(el_fls, np.radians(az_f)), el_fls)
+            verts_f = [[0.0, 0.0, 0.0]] + [[0.90 * float(p[0]), 0.90 * float(p[1]), -0.90 * float(p[2])] for p in d_f]
+            ax_c.add_collection3d(Poly3DCollection([verts_f], facecolors="#0ea5e9", edgecolors="#0284c7",
+                                                   linewidths=0.4, alpha=0.14, zorder=1))
+        plot_3d_beam_panel(
+            ax_c, m_fls,
+            title="C) FLS `fls_120k` (128 el cross-bow) — 241 Simultaneous 0.83° x 20° Forward Staves\n"
+                  "All 241 thin vertical staves form in parallel each ping to paint the continuous 120° forward fan",
+            freq_hz=120.0e3, steer_az_deg=18.0, window="hann", mode="two_way", dyn_db=35.0,
+            sector_az_deg=(-60.0, 60.0, 17), elev_view=23, azim_view=-36,
+        )
+
+        # --- Panel D: SAS `sas_minsas120` (Multi-Ping Overlapping TX x RX Cones -> 2 cm Synthetic Aperture) ---
+        ax_d = fig.add_subplot(gs[1, 1], projection="3d", facecolor=SURFACE)
+        m_sas = summaries["sas_minsas120"]
+        # Draw 5 along-track ping stations at x_station in [-0.52, -0.26, 0.0, +0.26, +0.52] illuminating target at (0, 0.82, -0.22)
+        tgt_sas = np.array([0.0, 0.82, -0.22])
+        for x_st in (-0.50, -0.25, 0.0, 0.25, 0.50):
+            st_o = np.array([x_st, -0.35, 0.18])
+            # Real-aperture 5.5 deg azimuth cone footprint from station to seabed swath
+            for d_az in (-0.09, 0.09):
+                p_end = np.array([x_st + d_az * 1.15, 0.82, -0.22])
+                ax_d.plot([st_o[0], p_end[0]], [st_o[1], p_end[1]], [st_o[2], p_end[2]],
+                          color="#0284c7", lw=0.75, ls="--", alpha=0.48)
+            cone_v = [[st_o[0], st_o[1], st_o[2]],
+                      [x_st - 0.11, 0.82, -0.22],
+                      [x_st + 0.11, 0.82, -0.22]]
+            ax_d.add_collection3d(Poly3DCollection([cone_v], facecolors="#0ea5e9", edgecolors="none", alpha=0.13))
+            ax_d.scatter([st_o[0]], [st_o[1]], [st_o[2]], c=INK if abs(x_st) > 1e-3 else RED, s=26, depthshade=False)
+        ax_d.plot([-0.62, 0.62], [-0.35, -0.35], [0.18, 0.18], color=INK, lw=1.8)
+        ax_d.text(-0.60, -0.35, 0.27, "AUV track (+x, step v·T = 0.54 m <= L/2)", fontsize=7.2, color=INK, fontweight="bold")
+        # Seabed swath patch & 2 cm synthetic aperture focal cell
+        Xg_d, Yg_d = np.meshgrid(np.linspace(-0.75, 0.75, 10), np.linspace(0.55, 0.92, 6))
+        ax_d.plot_surface(Xg_d, Yg_d, np.full_like(Xg_d, -0.22), color="#c9a467", alpha=0.38, shade=False)
+        # Coherent synthetic-aperture razor beam
+        sa_v = [[-0.50, -0.35, 0.18], [0.50, -0.35, 0.18], [tgt_sas[0], tgt_sas[1], tgt_sas[2]]]
+        ax_d.add_collection3d(Poly3DCollection([sa_v], facecolors="#f59e0b", edgecolors=ORANGE, linewidths=1.1, alpha=0.28))
+        ax_d.scatter([tgt_sas[0]], [tgt_sas[1]], [tgt_sas[2]], c=RED, s=58, marker="*", depthshade=False, zorder=10)
+        ax_d.text(tgt_sas[0] - 0.36, tgt_sas[1] - 0.05, tgt_sas[2] + 0.08,
+                  "Coherent multi-ping focus:\n2.1 x 1.9 cm SAS pixel!", color=RED, fontsize=7.4, fontweight="bold")
+        ax_d.set_xlim(-0.85, 0.85)
+        ax_d.set_ylim(-0.60, 0.95)
+        ax_d.set_zlim(-0.45, 0.55)
+        ax_d.set_box_aspect((1.0, 1.0, 0.78))
+        ax_d.view_init(elev=23, azim=-52)
+        ax_d.xaxis.pane.fill = False
+        ax_d.yaxis.pane.fill = False
+        ax_d.zaxis.pane.fill = False
+        ax_d.tick_params(labelsize=6.5, pad=0)
+        ax_d.set_xlabel("x along-track", fontsize=7.0, labelpad=-6)
+        ax_d.set_ylabel("y ground range", fontsize=7.0, labelpad=-6)
+        ax_d.set_zlabel("-z height", fontsize=7.0, labelpad=-6)
+        ax_d.set_title(
+            "D) SAS `sas_minsas120` — Overlapping Real-Aperture Cones Coherently Fused Across Pings\n"
+            "Cyan = per-ping 5.5° real TX x RX cones (step <= L/2); gold = synthetic aperture focusing to 2 cm pixel",
+            fontsize=7.8, pad=4, loc="left",
+        )
+
+        fig.suptitle("How Formed Receive Beams Cover Targets: Simultaneous Multi-Beam Banks vs. Single Beam Lobes",
+                     fontsize=12.2, fontweight="bold", x=0.035, y=0.965, ha="left")
+        fig.text(
+            0.035, 0.925,
+            "Digital beamforming forms ALL sector beams in parallel from the same hydrophone recording on every ping (nothing scans mechanically, zero gaps between 0.5° beams).\n"
+            "Radial lobe size represents directional gain in dB (-35 to 0 dB), while each beam extends to full ocean range (e.g. 12 km along the orange ray).",
+            fontsize=8.6, color=MUTED,
+        )
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(out_path, dpi=140)
+        plt.close(fig)
+    return out_path
 
 
 def draw_beams_3d_gallery(summaries: dict[str, dict], out_path: Path) -> Path:
     with plt.rc_context(RC):
         fig = plt.figure(figsize=(18.0, 9.8))
-        gs = fig.add_gridspec(2, 4, left=0.02, right=0.935, top=0.88, bottom=0.04, hspace=0.22, wspace=0.08)
+        gs = fig.add_gridspec(2, 4, left=0.02, right=0.935, top=0.875, bottom=0.04, hspace=0.22, wspace=0.08)
 
         panels = [
-            # (idx, sonar_name, kwargs)
             ("popoto_long_range", dict(
-                title="a) popoto_long_range (1x32, 5 kHz, Hann)\n5.3° Hann (3.2° unif) az fan x 180° el sheet",
-                freq_hz=5.0e3, window="hann", mode="rx", dyn_db=35.0, elev_view=23, azim_view=-52,
+                title="a) popoto_long_range (1x32, 5 kHz, Hann)\n1 of 241 beams (5.3°x180°); cyan = ±60° bank",
+                freq_hz=5.0e3, window="hann", mode="rx", dyn_db=35.0,
+                sector_az_deg=(-60.0, 60.0, 13), elev_view=23, azim_view=-52,
             )),
             ("popoto_long_range_3row", dict(
-                title="b) popoto_long_range_3row (3x32, 5 kHz)\n3.2° x 10.2° 3-D pencil + Vernier sidelobes",
-                freq_hz=5.0e3, window="uniform", mode="rx", dyn_db=35.0, el_peaks=[-23.6, -11.5, 11.5, 23.6], elev_view=22, azim_view=-50,
+                title="b) popoto_long_range_3row (3x32, 5 kHz)\n1 of 241 az x 121 el beams (3.2°x10.2°); cyan = ±60°",
+                freq_hz=5.0e3, window="uniform", mode="rx", dyn_db=35.0,
+                el_peaks=[-23.6, -11.5, 11.5, 23.6], sector_az_deg=(-60.0, 60.0, 13), sector_el_deg=(-30.0, 30.0, 7),
+                elev_view=22, azim_view=-50,
             )),
             ("popoto_long_range_3row", dict(
                 title="c) popoto_long_range_3row steered (+50°,+12°)\n6 kHz: 0 dB grating cone @ -66.5° (`sonar-68e`)",
                 freq_hz=6.0e3, steer_az_deg=50.0, steer_el_deg=12.0, window="uniform", mode="rx", dyn_db=35.0,
-                az_peaks=[-66.5, -60.0], el_peaks=[-12.0, 0.0], elev_view=25, azim_view=-55,
+                az_peaks=[-66.5, -60.0], el_peaks=[-12.0, 0.0], sector_az_deg=(-60.0, 60.0, 13), elev_view=25, azim_view=-55,
             )),
             ("popoto_4x8", dict(
                 title="d) popoto_4x8 (4x8ch = 1x32 line, 27.5 kHz)\nd = 1.72 λ: multi-cone 3-D grating rings",
                 freq_hz=27.5e3, window="uniform", mode="rx", dyn_db=30.0, az_peaks=[-35.5, 35.5], elev_view=24, azim_view=-50,
             )),
             ("fls_120k", dict(
-                title="e) fls_120k (128 el cross-bow, 120 kHz)\n0.83° az x 20° el fan pointing +x ahead",
-                freq_hz=120.0e3, window="hann", mode="two_way", dyn_db=35.0, elev_view=22, azim_view=-36,
+                title="e) fls_120k (128 el cross-bow, 120 kHz)\n1 of 241 staves (0.83°x20°); cyan = ±60° fan",
+                freq_hz=120.0e3, window="hann", mode="two_way", dyn_db=35.0,
+                sector_az_deg=(-60.0, 60.0, 13), elev_view=22, azim_view=-36,
             )),
             ("fls_750k", dict(
-                title="f) fls_750k (64 el, 750 kHz, steered +25°)\n1.6° x 10.2° 3-D beam, alias-free across ±60°",
-                freq_hz=750.0e3, steer_az_deg=25.0, window="hann", mode="rx", dyn_db=35.0, elev_view=22, azim_view=-36,
+                title="f) fls_750k (64 el, 750 kHz, steered +25°)\n1 of 151 beams (1.6°x10.2°); cyan = ±60° fan",
+                freq_hz=750.0e3, steer_az_deg=25.0, window="hann", mode="rx", dyn_db=35.0,
+                sector_az_deg=(-60.0, 60.0, 13), elev_view=22, azim_view=-36,
             )),
             ("sas_minsas120", dict(
                 title="g) sas_minsas120 (48 el, 330 kHz, two-way)\nDepressed -15° stbd; TX x el crushes aliases",
@@ -1237,18 +1415,18 @@ def draw_beams_3d_gallery(summaries: dict[str, dict], out_path: Path) -> Path:
             ax.set_facecolor(SURFACE)
             plot_3d_beam_panel(ax, summaries[sname], **kw)
 
-        # Shared colorbar on the right
         cax = fig.add_axes([0.948, 0.16, 0.014, 0.64])
         sm = cm.ScalarMappable(cmap=cm.viridis, norm=colors.Normalize(vmin=-35.0, vmax=0.0))
         sm.set_array([])
         cb = fig.colorbar(sm, cax=cax)
         cb.set_label("normalized beam response B_dB (dB re peak; radial R = (B_dB + D)/D)", fontsize=8.5)
 
-        fig.suptitle("3-D Spherical Polar Beam Gallery Across FLS, SAS, Sub-bottom, and Popoto Arrays", fontsize=12.0, fontweight="bold", x=0.02, y=0.965, ha="left")
+        fig.suptitle("3-D Spherical Polar Beam Gallery (1 Selected Beam Lobe + Simultaneous Formed Sector Bank)", fontsize=12.0, fontweight="bold", x=0.02, y=0.965, ha="left")
         fig.text(
-            0.02, 0.928,
-            "Plotted in common vehicle body coordinates (`+x` forward, `+y` starboard, `-z` up). Red dots at origin = scaled 3-D element geometry from `configs/sonars/*.yaml`; orange ray = steering vector.",
-            fontsize=8.8, color=MUTED,
+            0.02, 0.925,
+            "Viridis surface = 1 selected beam's 3-D dB gain pattern; translucent cyan fan/ribs = the full simultaneous bank of beams formed each ping (±60° sector).\n"
+            "Red dots at origin = scaled 3-D element geometry from `configs/sonars/*.yaml`; orange ray = selected beam's steering vector.",
+            fontsize=8.5, color=MUTED,
         )
         out_path.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(out_path, dpi=140)
@@ -1268,19 +1446,23 @@ def draw_beams_3d_steered_and_vernier(summaries: dict[str, dict], out_path: Path
         configs_4 = [
             dict(
                 title="A) Hypothetical Uniform 3x32 (`up = [-0.75, 0.00, +0.75] m`, 5 kHz CW)\nEqual 0.75 m = 2.5 λ spacing creates full 0 dB elevation grating fans @ ±23.6° & ±53.1°!",
-                freq_hz=5.0e3, positions_override=pos_uniform, el_peaks=[-53.1, -23.6, 23.6, 53.1], dyn_db=30.0, elev_view=20, azim_view=-54,
+                freq_hz=5.0e3, positions_override=pos_uniform, el_peaks=[-53.1, -23.6, 23.6, 53.1],
+                sector_az_deg=(-60.0, 60.0, 13), dyn_db=30.0, elev_view=20, azim_view=-54,
             ),
             dict(
                 title="B) Shipped Unequal 3x32 (`up = [-0.75, -0.20, +0.75] m`, 5 kHz CW)\nAsymmetric 0.55 / 0.95 / 1.50 m Vernier baselines break the ±23.6° grating fans!",
-                freq_hz=5.0e3, positions_override=None, el_peaks=[-23.6, -11.5, 11.5, 23.6], dyn_db=30.0, elev_view=20, azim_view=-54,
+                freq_hz=5.0e3, positions_override=None, el_peaks=[-23.6, -11.5, 11.5, 23.6],
+                sector_az_deg=(-60.0, 60.0, 13), dyn_db=30.0, elev_view=20, azim_view=-54,
             ),
             dict(
                 title="C) Narrowband 6 kHz CW Steered Past Limit (`az = +52°, el = 0°`)\n`d = 0.60 λ_6kHz` > 0.5 λ produces a sharp 0 dB grating-lobe cone at `az = -61.6°` (`sonar-68e`)",
-                freq_hz=6.0e3, band_avg=False, steer_az_deg=52.0, az_peaks=[-61.6], el_peaks=[-25.0, 25.0], dyn_db=30.0, elev_view=24, azim_view=-56,
+                freq_hz=6.0e3, band_avg=False, steer_az_deg=52.0, az_peaks=[-61.6], el_peaks=[-25.0, 25.0],
+                sector_az_deg=(-60.0, 60.0, 13), dyn_db=30.0, elev_view=24, azim_view=-56,
             ),
             dict(
                 title="D) Broadband 4–6 kHz 2 s HFM Band-Averaged Steered (`az = +52°, el = 0°`)\nMainlobe stays locked at +52° (0 dB) while dispersive grating cone smears & drops across band!",
-                band_avg=True, steer_az_deg=52.0, az_peaks=[-75.0, -61.6], dyn_db=30.0, elev_view=24, azim_view=-56,
+                band_avg=True, steer_az_deg=52.0, az_peaks=[-75.0, -61.6],
+                sector_az_deg=(-60.0, 60.0, 13), dyn_db=30.0, elev_view=24, azim_view=-56,
             ),
         ]
 
@@ -2102,17 +2284,28 @@ def markdown_reference() -> str:
     )
     L.append("![2-D beam patterns and grating lobes](layouts/beam_patterns_and_grating_lobes.png)\n")
 
-    L.append("### 7.2 3-D Spherical Polar Beam Gallery (`beams_3d_gallery.png`)\n")
+    L.append("### 7.2 How Formed Receive Beam Banks Cover Targets (`formed_beams_3d.png`)\n")
     L.append(
-        "Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, (B_dB(az, el) + D) / D)` in common vehicle body "
-        "coordinates (`+x` forward, `+y` starboard, `-z` up), computed directly from `SonarModel.positions` and `directivity.hpp`:\n"
+        "Digital beamforming forms **all sector beams simultaneously** from the same multi-channel `PingRecord` on every ping "
+        "(e.g., `241` beams across `[-60, +60] deg` in `0.5 deg` steps on Popoto and FLS — nothing scans mechanically, and adjacent `0.5 deg` "
+        "beams overlap by `> 90 %` with zero blind gaps). On `3x32` stacked arrays, Stage 1 forms `241` wide-elevation (`180 deg`) azimuth "
+        "fans per row and sums their powers incoherently (`0` vertical blind spots), and Stage 2 coherently steers `121` elevation beams "
+        "(`[-30, +30] deg` in `0.5 deg` steps, `10.2 deg` / `+-1,070 m` at `12 km` FWHM) on each detection to measure target depth:\n"
+    )
+    L.append("![Simultaneous formed receive beam banks across Popoto 1x32, 3x32, FLS, and SAS](layouts/formed_beams_3d.png)\n")
+
+    L.append("### 7.3 3-D Spherical Polar Beam Gallery (`beams_3d_gallery.png`)\n")
+    L.append(
+        "Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, (B_dB(az, el) + D) / D)` of **one selected beam** "
+        "in common vehicle body coordinates (`+x` forward, `+y` starboard, `-z` up), overlaid with translucent cyan ribs showing the full "
+        "simultaneous multi-beam bank formed on every ping:\n"
     )
     L.append("![3-D spherical polar beam gallery](layouts/beams_3d_gallery.png)\n")
 
-    L.append("### 7.3 3-D Uniform vs Unequal Vernier Spacing & Narrowband vs Broadband HFM Steering (`beams_3d_steered_and_vernier.png`)\n")
+    L.append("### 7.4 3-D Uniform vs Unequal Vernier Spacing & Narrowband vs Broadband HFM Steering (`beams_3d_steered_and_vernier.png`)\n")
     L.append("![3-D steered and Vernier elevation beam comparison](layouts/beams_3d_steered_and_vernier.png)\n")
 
-    L.append("### 7.4 Interactive Offline 3-D WebGL Beam Explorer (`beams_3d_viewer.html`)\n")
+    L.append("### 7.5 Interactive Offline 3-D WebGL Beam Explorer (`beams_3d_viewer.html`)\n")
     L.append(
         "- **Interactive Explorer:** [layouts/beams_3d_viewer.html](layouts/beams_3d_viewer.html) (self-contained offline HTML/WebGL1 application, "
         "`< 80 KB`, zero network dependencies; works directly via `file://` or any static HTTP server).\n"
@@ -2154,6 +2347,7 @@ def generate_all(out_dir: Path | str | None = None, doc_path: Path | str | None 
         draw_sas_and_subbottom(summaries, out / "sas_and_subbottom_arrays.png"),
         draw_popoto_and_flank(summaries, out / "popoto_and_flank_arrays.png"),
         draw_beam_patterns_2d(summaries, out / "beam_patterns_and_grating_lobes.png"),
+        draw_formed_beams_3d(summaries, out / "formed_beams_3d.png"),
         draw_beams_3d_gallery(summaries, out / "beams_3d_gallery.png"),
         draw_beams_3d_steered_and_vernier(summaries, out / "beams_3d_steered_and_vernier.png"),
         write_beams_3d_viewer_html(summaries, out / "beams_3d_viewer.html"),
