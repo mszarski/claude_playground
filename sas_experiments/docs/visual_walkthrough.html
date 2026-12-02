@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SAS Shadow-Prompt & YOLOv7 Shadow-Labeling Visual Walkthrough</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --fg: #f8fafc;
+      --muted: #cbd5e1;
+      --accent: #2563eb;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f8fafc;
+        --card: #ffffff;
+        --border: #cbd5e1;
+        --fg: #0f172a;
+        --muted: #475569;
+        --accent: #1d4ed8;
+      }
+    }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+    }
+    .wrap {
+      max-width: 1360px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.25rem;
+      margin: 0 0 12px 0;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      cursor: pointer;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--fg);
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    .stage {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stage img {
+      max-width: 100%;
+      max-height: 76vh;
+      object-fit: contain;
+    }
+    .caption {
+      margin-top: 10px;
+      font-size: 0.9rem;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>SAS Shadow-Prompt Pipeline &amp; YOLOv7 Shadow-Labeling Visual Walkthrough</h1>
+    <div class="toolbar">
+      <div id="tabs" class="tabs"></div>
+      <div>
+        <button id="prevBtn" type="button">&larr; Prev</button>
+        <span id="counter" style="font-family: monospace; padding: 0 8px;">1/11</span>
+        <button id="nextBtn" type="button">Next &rarr;</button>
+      </div>
+    </div>
+    <div class="stage">
+      <a id="imgLink" href="../results/figures/visual_example_5_real_sonar_gallery.png" target="_blank" rel="noopener">
+        <img id="slideImg" src="../results/figures/visual_example_5_real_sonar_gallery.png" alt="SAS Visual Example" />
+      </a>
+    </div>
+    <div id="caption" class="caption"></div>
+  </div>
+
+  <script>
+    const SLIDES = [
+      {
+        tab: "1. Real Sonar (4 Sensors)",
+        src: "../results/figures/visual_example_5_real_sonar_gallery.png",
+        caption: "Real sonar across 4 field/lab instruments: Portuguese Navy Teledyne Gavia AUV (900-1800 kHz MILCO sea mine vs NOMBO rock), Penn State ARL AirSAS complex64 target + shadow, NSWC SASSED reef outcrop, and held-out SCTD aircraft/ship/human."
+      },
+      {
+        tab: "2. Synthetic SAS Physics",
+        src: "../results/figures/visual_example_6_synthetic_sas_gallery.png",
+        caption: "Physics-simulated ApertureLab SAS v1.1 (2.5 cm/px): grazing-angle shadow law L = h/tan(theta_g) from 6.1 deg (4.94 m tail) to 30.7 deg (1.03 m tail), mud vs 592-rock boulder fields, and man-made debris rejection (propeller, fish trap)."
+      },
+      {
+        tab: "3. YOLOv7 Shadow Anatomy",
+        src: "../results/figures/visual_example_7_yolo_shadow_labeling_anatomy.png",
+        caption: "Visualizing synthetic regimes R1..R5, real Gavia AUV regimes G1..G3 (operator highlight+shadow vs highlight-only vs 2.2x loose), and across-range acoustic profiles (highlight step + shadow taper vs +200 px boulder spike)."
+      },
+      {
+        tab: "4. Shadow Labeling Metrics",
+        src: "../results/figures/visual_example_8_yolo_shadow_ablation_metrics.png",
+        caption: "Controlled YOLOv7-tiny + Clipstral benchmarks: capped shadows double recall (0.20 -> 0.40), Stage-2 Clipstral rescues boulder false alarms (+92.2% AP on R4), and Gavia shadow+NOMBO labels boost MILCO precision +66% (2.2x loose drops AP -42.3%)."
+      },
+      {
+        tab: "5. 8000x3200 Swath",
+        src: "../results/figures/visual_example_1_swath_pipeline.png",
+        caption: "End-to-end 8000x3200 swath detection: Stage-1 multiscale CFAR auto-detects shadow_dir=right (~2,400 rocks) and Stage-2 Clipstral alerts on the cylinder target (ROI02, p=0.730) while rejecting rounded boulders (ROI05, p=0.287)."
+      },
+      {
+        tab: "6. Shadow vs Short Prompts",
+        src: "../results/figures/visual_example_2_shadow_vs_short_prompts.png",
+        caption: "Physics-grounded highlight+shadow prompts vs naive object nouns across 4 SAS mine/UXO geometries (cylinder, truncated_cone, wedge_stl, wedge_belly) and glacial boulder clutter with 2D-RoPE aspect preservation."
+      },
+      {
+        tab: "7. SCTD Wrecks & SAR",
+        src: "../results/figures/visual_example_3_sctd_field_wrecks.png",
+        caption: "Zero-shot Clipstral marine_wrecks triage (0.972 test ROC-AUC) on held-out SCTD field sonar scenes: sunken aircraft (#1, p=0.301), shipwreck (#1, p=0.664), and human drowning victim (#1, p=0.501)."
+      },
+      {
+        tab: "8. SASSED 8-Look k-Space",
+        src: "../results/figures/visual_example_4_sassed_subaperture_kspace.png",
+        caption: "Real complex64 SAS calibration ([-22, +12] dB log compression + 3-channel physics stack) and 8-look azimuth Doppler k-space sub-aperture video encoded with Clipstral's 3D-RoPE temporal_encoder."
+      },
+      {
+        tab: "9. Head-to-Head Overview",
+        src: "../results/figures/head_to_head_overview.png",
+        caption: "Cross-dataset head-to-head comparison of Clipstral (1.24B), DINOv2-Base (86M), and YOLOv7-tiny (6M) across SASSED, SCTD, and ApertureLab SAS."
+      },
+      {
+        tab: "10. Few-Shot & Ablations",
+        src: "../results/figures/few_shot_and_ablations.png",
+        caption: "Few-shot learning curves (1..16 shots) and SAS acoustic preprocessing / aspect-ratio ablations."
+      },
+      {
+        tab: "11. YOLOv7 + Two-Stage",
+        src: "../results/figures/yolov7_and_twostage_fusion.png",
+        caption: "YOLOv7-tiny training curves and two-stage foundation-model proposal re-scoring."
+      }
+    ];
+
+    let idx = 0;
+    const tabsEl = document.getElementById("tabs");
+    const imgEl = document.getElementById("slideImg");
+    const linkEl = document.getElementById("imgLink");
+    const capEl = document.getElementById("caption");
+    const cntEl = document.getElementById("counter");
+
+    function render() {
+      const s = SLIDES[idx];
+      imgEl.src = s.src;
+      linkEl.href = s.src;
+      capEl.textContent = s.caption;
+      cntEl.textContent = (idx + 1) + "/" + SLIDES.length;
+      tabsEl.innerHTML = "";
+      SLIDES.forEach((item, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = item.tab;
+        if (i === idx) b.className = "active";
+        b.onclick = () => { idx = i; render(); };
+        tabsEl.appendChild(b);
+      });
+    }
+
+    document.getElementById("prevBtn").onclick = () => { idx = (idx - 1 + SLIDES.length) % SLIDES.length; render(); };
+    document.getElementById("nextBtn").onclick = () => { idx = (idx + 1) % SLIDES.length; render(); };
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") document.getElementById("prevBtn").click();
+      if (e.key === "ArrowRight") document.getElementById("nextBtn").click();
+    });
+    render();
+  </script>
+</body>
+</html>

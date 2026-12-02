@@ -4,6 +4,7 @@ This directory benchmarks **[`mistralai/Mistral-Multimodal-Embed-1B` (Clipstral)
 
 ## Documentation & Results
 
+* **[`docs/VISUAL_WALKTHROUGH.md`](docs/VISUAL_WALKTHROUGH.md)** *(+ offline browser viewer [`docs/visual_walkthrough.html`](docs/visual_walkthrough.html))* — **Full Visual Walkthrough** of all 11 real & synthetic sonar galleries, `YOLOv7` shadow-labeling anatomy (`R1..R5`, `G1..G3`), and cross-model benchmark figures, rendered natively on GitHub.
 * **[`docs/ENGINEERING_FINDINGS.md`](docs/ENGINEERING_FINDINGS.md)** — **Consolidated Engineering, CV/ML & Acoustic Physics Findings** (shadow-prompt physics, `YOLOv7` shadow-labeling laws across synthetic `ApertureLab` & real `Teledyne Gavia` AUV / `SCTD` / `AirSAS` sonar, `V*` swath limit, CFAR trailing-edge halo fix, stealth-facet preservation, 8-look k-space video, CPU `bfloat16` trap, and air-gapped packaging) with visual pipeline examples.
 * **[`docs/SHADOW_PIPELINE.md`](docs/SHADOW_PIPELINE.md)** — **Portable Physics-Grounded SAS Shadow-Prompt Pipeline** (`CUDA` / Apple `MPS` / `CPU` across Linux, macOS, and Windows) with Stage-1 CFAR highlight–shadow ROI extraction, directional shadow adaptation, CLI, and Python API.
 * **[`docs/DATASETS.md`](docs/DATASETS.md)** — Full catalog of **16** SAS, Side-Scan Sonar (SSS), Forward-Looking Sonar (FLS), and Sonar–Language datasets (both used and unused in this benchmark), including access status and download instructions.
