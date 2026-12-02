@@ -2093,7 +2093,9 @@ def markdown_reference() -> str:
         "source, e.g. `32` hydrophones per row, `9 m x 2 m` vertical vehicle face, `500 m` maximum operating depth, and the "
         "`64`-channel `50 MSPS` converter in the ultrasound reference source), **via secondary** (quoted by `docs/plan/GPU-FLS-Phased-Plan.pdf` "
         "from the Popoto PMM6081 interface document or published Kraken MINSAS sheets), **ours** (derived design choices and "
-        "software contracts), and **unconfirmed** (typed assumptions in config carrying `unconfirmed:` flags).\n"
+        "software contracts), and **unconfirmed** (typed assumptions in config carrying `unconfirmed:` flags). "
+        "For an intuitive first-principles guide to 3-D beams, sidelobes/grating lobes, Vernier elevation, sound-speed refraction, "
+        "convergence zones, and HFM Doppler, see [POPOTO_PHYSICS_PRIMER.md](POPOTO_PHYSICS_PRIMER.md).\n"
     )
 
     L.append("## 1. What Is At Risk in the Array & Front-End Designs\n")

@@ -27,7 +27,7 @@ How to read this file:
 - Owner questions are cited as **S-n** (`docs/STATUS.md`, "Open questions for the project owner"), **VA-n**
   (`docs/tasks/VEHICLE_ADAPTERS.md`, section 3), **RD-n** (`docs/tasks/REAL_DATA.md`, section 3) and **HN-n**
   (`docs/HOLOSCAN_NOTES.md`, section 10).
-- Companion files of this set: `docs/handoff/README.md` (entry point), [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md) (`docs/layouts/*.png`, `docs/layouts/beams_3d_viewer.html`), [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md), [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md), `docs/handoff/SOFTWARE.md`,
+- Companion files of this set: `docs/handoff/README.md` (entry point), [`docs/POPOTO_PHYSICS_PRIMER.md`](../POPOTO_PHYSICS_PRIMER.md) (`docs/primer/*.png`), [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md) (`docs/layouts/*.png`, `docs/layouts/beams_3d_viewer.html`), [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md), [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md), `docs/handoff/SOFTWARE.md`,
   `docs/handoff/TESTS.md`, `docs/handoff/OUTPUTS.md`, and `docs/HANDOFF.md`.
 
 ## 1. What is unknown or at risk

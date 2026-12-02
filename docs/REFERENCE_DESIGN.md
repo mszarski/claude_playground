@@ -9,7 +9,9 @@ boards at 64 kHz, a static frame), which `tests/python/test_buildspec.py` takes 
 
 What a build spec covers: one or more horizontal rows of omnidirectional hydrophones on a face or a frame,
 capture boards of a fixed number of inputs streaming samples, one projector beside the array, a chirp, active
-pinging with detection, tracking and (with two or more rows) elevation and depth, and passive listening.
+pinging with detection, tracking and (with two or more rows) elevation and depth, and passive listening. For an
+illustrated physics primer on why Popoto's pitch, unequal row heights, 4–6 kHz HFM waveform, and sound-speed profile
+behave as they do, read [POPOTO_PHYSICS_PRIMER.md](POPOTO_PHYSICS_PRIMER.md).
 
 ## The steps
 

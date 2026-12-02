@@ -27,8 +27,8 @@ where two documents disagree, trust in this order: code and configs, `docs/DECIS
 
 **A hardware engineer**
 
-1. [HARDWARE.md](HARDWARE.md) and [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md):
-   the arrays, element coordinates, board wiring, grating-lobe cones, formed sector beam banks (`docs/layouts/formed_beams_3d.png`), 3-D beam patterns
+1. [`docs/POPOTO_PHYSICS_PRIMER.md`](../POPOTO_PHYSICS_PRIMER.md) (`docs/primer/*.png`), [HARDWARE.md](HARDWARE.md) and [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md):
+   underwater acoustic & beamforming fundamentals, the arrays, element coordinates, board wiring, grating-lobe cones, formed sector beam banks (`docs/layouts/formed_beams_3d.png`), 3-D beam patterns
    (`docs/layouts/beams_3d_viewer.html`), projector, navigation unit, what is assumed and
    what is unconfirmed (consolidated in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md)).
 2. [`docs/STATUS.md`](../STATUS.md), "Open questions for the project owner", questions 1

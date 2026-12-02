@@ -7,7 +7,7 @@ backprojection kernel, the same config system and the same simulator.
 
 **Continuing the work?** Start at [`docs/handoff/README.md`](docs/handoff/README.md): the
 entry point of the handoff set (state, risks, hardware, software, tests, outputs, and a map
-of every other document).
+of every other document). **New to underwater acoustics or the Popoto array?** Read [`docs/POPOTO_PHYSICS_PRIMER.md`](docs/POPOTO_PHYSICS_PRIMER.md) (`docs/primer/*.png`) for a self-contained visual primer on digital beamforming, 3-D Vernier beams, lobes, sound-speed refraction, shadow and convergence zones, HFM Doppler, and reverberation.
 
 **State of the project.** Everything here is software, simulation and analysis: no sonar
 described in it is built, and nothing has run on a vehicle, on the Popoto boards, on a DGX
