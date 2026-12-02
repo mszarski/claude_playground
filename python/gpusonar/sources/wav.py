@@ -98,9 +98,10 @@ class WavSource(Source):
     type_name = "wav"
 
     def __init__(self, sidecar: str):
+        from .. import config
         self._sidecar_path = str(sidecar)
         with open(self._sidecar_path, "r", encoding="utf-8") as f:
-            cfg = yaml.safe_load(f)
+            cfg = yaml.load(f, Loader=config._Loader)  # noqa: S506 (a SafeLoader subclass)
         if not isinstance(cfg, dict):
             raise SidecarError(f"{sidecar}: sidecar must be a YAML mapping")
         self._cfg = cfg

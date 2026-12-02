@@ -58,19 +58,52 @@ SHADOW_TOLERANCE = 2e-4
 # Bellhop3D's 3-D field is up to 3.6 dB below N x 2-D, D-149/D-197) and not -20, +6 (the summit's line) or +32.
 CROSS_SLOPE_GRAZING_DEG = 10.0
 CROSS_SLOPE_TURN_DEG = 1.8
+CROSS_SLOPE_BEAMWIDTH_DEG = 3.6
 
 
 def cross_slope_report(bathymetry: Bathymetry, origin, azimuths, max_range: float, step: float = 10.0,
-                       grazing_deg: float = CROSS_SLOPE_GRAZING_DEG, turn_deg: float = CROSS_SLOPE_TURN_DEG) -> dict:
+                       grazing_deg: float = CROSS_SLOPE_GRAZING_DEG, turn_deg: float = CROSS_SLOPE_TURN_DEG,
+                       beamwidth_deg: float = CROSS_SLOPE_BEAMWIDTH_DEG) -> dict:
     """Where an N x 2-D run about the horizontal `origin` misses horizontal refraction by the bed: per bearing
-    (`azimuths`, radians) the largest cross-bearing slope (degrees) within `max_range` and the out-of-plane turn
-    (degrees) of a ray grazing it at `grazing_deg`. `flagged` marks the bearings whose turn exceeds `turn_deg`."""
+    (`azimuths`, radians) the largest cross-bearing slope (degrees) within `max_range`, the largest cross-slope across
+    the horizontal `-3 dB` beam swath `[-0.5 * beamwidth_deg, +0.5 * beamwidth_deg]` (`max_swath_cross_slope_deg`),
+    the inward lateral wall slope across the swath (`channeling_focus_deg`, positive in a canyon/trough where both
+    walls turn paths towards the bearing), the bounce-cycle-averaged net cross-slope (`net_cross_slope_deg`, over one
+    skip distance `2 D / tan g` so antisymmetric localized sills narrower than a bounce cancel), and the resulting
+    out-of-plane turns (`turn_deg` single-bounce on the bearing; `effective_turn_deg` over the swath and bounce cycle).
+    `flagged` marks bearings whose `effective_turn_deg` exceeds `turn_deg`."""
     az = np.atleast_1d(np.asarray(azimuths, dtype=float))
     r = np.arange(0.0, float(max_range) + step, step)
-    slope = np.array([np.abs(cross_bearing_slope(bathymetry, origin, a, r)).max() for a in az])
-    turn = np.degrees(np.abs(out_of_plane_turn(slope, np.radians(grazing_deg))))
-    return dict(azimuth_deg=np.degrees(az), slope_deg=np.degrees(np.arctan(slope)), turn_deg=turn,
-                flagged=turn > turn_deg, grazing_deg=float(grazing_deg), threshold_deg=float(turn_deg))
+    g = np.radians(float(grazing_deg))
+    bw = np.radians(float(beamwidth_deg))
+    offsets = np.linspace(-0.5, 0.5, 5) * bw if bw > 0.0 else np.array([0.0])
+    slope, swath_max, focus_peak, net_slope, eff_turn = [], [], [], [], []
+    for a in az:
+        swath = np.stack([cross_bearing_slope(bathymetry, origin, float(a + da), r) for da in offsets], axis=0)
+        s0 = swath[len(offsets) // 2]
+        slope.append(float(np.abs(s0).max()))
+        swath_max.append(float(np.abs(swath).max()))
+        focus_r = np.maximum(0.5 * (swath[0] - swath[-1]), 0.0) if len(offsets) > 1 else np.zeros_like(r)
+        focus_peak.append(float(focus_r.max()))
+        d0 = bathymetry.depth(float(origin[0]) + r * np.cos(a), float(origin[1]) + r * np.sin(a))
+        skip = 2.0 * max(abs(float(np.median(d0))), float(step)) / max(float(np.tan(g)), 1e-6)
+        win = max(1, min(len(r), int(round(skip / float(step)))))
+        ker = np.ones(win) / win
+        s_cyc = float(np.abs(np.convolve(swath.mean(axis=0), ker, mode="valid")).max())
+        f_cyc = float(np.maximum(np.convolve(focus_r, ker, mode="valid"), 0.0).max())
+        net_slope.append(s_cyc)
+        t_net = float(np.degrees(np.abs(out_of_plane_turn(s_cyc, g))))
+        t_foc = float(np.degrees(np.abs(out_of_plane_turn(f_cyc, g))))
+        eff_turn.append(max(t_net, t_foc))
+    slope_arr = np.asarray(slope)
+    turn = np.degrees(np.abs(out_of_plane_turn(slope_arr, g)))
+    eff_turn_arr = np.asarray(eff_turn)
+    return dict(azimuth_deg=np.degrees(az), slope_deg=np.degrees(np.arctan(slope_arr)),
+                max_swath_cross_slope_deg=np.degrees(np.arctan(np.asarray(swath_max))),
+                channeling_focus_deg=np.degrees(np.arctan(np.asarray(focus_peak))),
+                net_cross_slope_deg=np.degrees(np.arctan(np.asarray(net_slope))),
+                turn_deg=turn, effective_turn_deg=eff_turn_arr, flagged=eff_turn_arr > turn_deg,
+                grazing_deg=float(grazing_deg), threshold_deg=float(turn_deg), beamwidth_deg=float(beamwidth_deg))
 
 
 class Horizon:
@@ -266,21 +299,25 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
 
 
 def _warn_cross_slope(provider, bathymetry, origin, azimuths, max_range) -> None:
-    """Warn, once per call, where the N x 2-D fan crosses steep cross-bearing relief; the provider keeps the
-    largest turn found so far as `cross_slope` (like `truncation`). Nothing else changes."""
+    """Warn, once per call, where the N x 2-D fan crosses steep cross-bearing relief or a channelling swath; the
+    provider keeps the largest turn found so far as `cross_slope` (like `truncation`). Nothing else changes."""
     rep = cross_slope_report(bathymetry, origin, azimuths, max_range)
     if not rep["flagged"].any():
         return
-    worst = int(np.argmax(rep["turn_deg"]))
-    found = dict(turn_deg=float(rep["turn_deg"][worst]), slope_deg=float(rep["slope_deg"][worst]),
+    worst = int(np.argmax(rep["effective_turn_deg"]))
+    slope_deg = float(max(rep["slope_deg"][worst], rep["channeling_focus_deg"][worst]))
+    turn_deg = float(max(rep["turn_deg"][worst], rep["effective_turn_deg"][worst]))
+    found = dict(turn_deg=turn_deg, effective_turn_deg=float(rep["effective_turn_deg"][worst]),
+                 slope_deg=slope_deg, max_swath_cross_slope_deg=float(rep["max_swath_cross_slope_deg"][worst]),
+                 channeling_focus_deg=float(rep["channeling_focus_deg"][worst]),
                  azimuth_deg=float(rep["azimuth_deg"][worst]), bearings_flagged=int(rep["flagged"].sum()),
                  bearings=len(rep["flagged"]))
     previous = getattr(provider, "cross_slope", None)
-    if previous is None or found["turn_deg"] > previous["turn_deg"]:
+    if previous is None or found["effective_turn_deg"] > previous.get("effective_turn_deg", previous["turn_deg"]):
         provider.cross_slope = found
     import warnings
     warnings.warn(f"reverberation over relief: N x 2-D on {found['bearings_flagged']} of {found['bearings']} bearings where the bed "
-                  f"slopes across the bearing (up to {found['slope_deg']:.1f} deg at {found['azimuth_deg']:.0f} deg): a ray grazing it at "
-                  f"{CROSS_SLOPE_GRAZING_DEG:g} deg leaves its vertical plane by {found['turn_deg']:.1f} deg (over {CROSS_SLOPE_TURN_DEG:g}). "
-                  "Horizontal refraction by the bed is not modelled; over a 12 deg seamount flank it moved levels by 3 to 4 dB "
+                  f"slopes across the bearing or swath (up to {found['slope_deg']:.1f} deg at {found['azimuth_deg']:.0f} deg): a ray grazing it at "
+                  f"{CROSS_SLOPE_GRAZING_DEG:g} deg leaves its vertical plane by {found['effective_turn_deg']:.1f} deg (over {CROSS_SLOPE_TURN_DEG:g}). "
+                  "Horizontal refraction by the bed is not modelled; over a 12 deg seamount flank or canyon it moved levels by 3 to 6 dB "
                   "(docs/tasks/PROPAGATION_3D.md)", RuntimeWarning, stacklevel=3)

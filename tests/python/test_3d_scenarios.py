@@ -134,18 +134,38 @@ def test_the_twin_differs_only_in_the_tier(name3d):
 
 
 def test_what_the_cross_slope_warning_says_about_each_bed():
-    """The warning (P1) reads the slope across each bearing ON that bearing: it flags the seamount's flank bearing and
-    the oblique sill, not the 1 degree bank (0.35 degree a bounce at 10 degrees grazing, under its 1.8) and NOT the canyon's
-    axis, where the slope across the bearing is zero although the walls are 400 m away (a case it cannot see)."""
-    flagged = {}
-    for name3d in ("flank_seamount_3d_opening", "flank_bank_3d", "flank_ridge_3d", "flank_canyon_3d"):
+    """sonar-cu1g: `cross_slope_report` samples across the horizontal `-3 dB` beam swath and averages over one bounce
+    skip distance `2 D / tan g`: it flags the seamount's flank bearing (`-3.98 dB` 3-D effect) AND the canyon's axis
+    (`+6.16 dB` channelling from the walls inside the swath, even though cross-slope right on the axis is zero), while
+    leaving the level control, the 1 degree bank (`0.01 dB`), and the narrow oblique sill (`-0.20 dB`, whose front and
+    back cross-slopes cancel within one bounce cycle) unflagged."""
+    flagged, reports = {}, {}
+    for name3d in ("flank_level_3d", "flank_seamount_3d", "flank_seamount_3d_opening", "flank_bank_3d", "flank_ridge_3d", "flank_canyon_3d"):
         typed = load_scenario_config(name3d, expand=False)
         bed = bathymetry.make_bathymetry(typed["bathymetry"])
         origin = np.asarray(typed["platform"]["position"][:2], float)
         last = [p for label, _, p in target_points(typed) if label in ("target", "broadside")][-1]
         bearing = np.arctan2(last[1] - origin[1], last[0] - origin[0])
-        flagged[name3d] = bool(cross_slope_report(bed, origin, [bearing], float(np.hypot(*(last[:2] - origin))))["flagged"][0])
-    assert flagged == {"flank_seamount_3d_opening": True, "flank_bank_3d": False, "flank_ridge_3d": True, "flank_canyon_3d": False}
+        rep = cross_slope_report(bed, origin, [bearing], float(np.hypot(*(last[:2] - origin))))
+        reports[name3d] = rep
+        flagged[name3d] = bool(rep["flagged"][0])
+    assert flagged == {
+        "flank_level_3d": False,
+        "flank_seamount_3d": True,
+        "flank_seamount_3d_opening": True,
+        "flank_bank_3d": False,
+        "flank_ridge_3d": False,
+        "flank_canyon_3d": True,
+    }
+    # Canyon: 0 deg right on the axis, >7 deg inward wall slope across the 3.6 deg swath -> effective turn > 1.8 deg.
+    canyon = reports["flank_canyon_3d"]
+    assert canyon["slope_deg"][0] == pytest.approx(0.0, abs=1e-9)
+    assert canyon["max_swath_cross_slope_deg"][0] > 7.0 and canyon["channeling_focus_deg"][0] > 7.0
+    assert canyon["effective_turn_deg"][0] > canyon["threshold_deg"]
+    # Oblique sill: local slope ~5.9 deg on each face, but antisymmetric across the crest -> net bounce-cycle turn < 1.8 deg.
+    ridge = reports["flank_ridge_3d"]
+    assert ridge["slope_deg"][0] == pytest.approx(5.88, abs=0.1)
+    assert ridge["effective_turn_deg"][0] < ridge["threshold_deg"]
 
 
 # --- with the oracles ------------------------------------------------------------------------------------------

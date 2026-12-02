@@ -141,8 +141,10 @@ class Mapping:
     @classmethod
     def load(cls, path) -> "Mapping":
         import yaml
+
+        from . import config
         with open(path, encoding="utf-8") as f:
-            return cls(yaml.safe_load(f))
+            return cls(yaml.load(f, Loader=config._Loader))  # noqa: S506 (a SafeLoader subclass)
 
     # -- one record --------------------------------------------------------------------------------
 

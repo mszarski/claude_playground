@@ -33,12 +33,13 @@ class WavWatchSource(Source):
         self.failed: dict[str, str] = {}
 
     def _ready(self, sidecar: str) -> bool:
+        from .. import config
         try:
             with open(sidecar, encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
+                cfg = yaml.load(f, Loader=config._Loader) or {}  # noqa: S506 (a SafeLoader subclass)
             files = cfg.get("files") or [cfg["file"]]
             newest = max(os.path.getmtime(os.path.join(self.directory, name)) for name in files)
-        except (OSError, KeyError, TypeError, yaml.YAMLError):
+        except (OSError, KeyError, TypeError, AttributeError, yaml.YAMLError):
             return False                      # still being written, or its audio is not there yet
         return time.time() - max(newest, os.path.getmtime(sidecar)) >= self.settle
 

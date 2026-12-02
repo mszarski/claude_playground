@@ -54,10 +54,14 @@ span of its greatest range over the ensemble's profiles).
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import copy
 import json
+import math
 
 import numpy as np
+
+from .sonar_equation import k_threshold_inflation_db
 
 DEFAULTS = {
     "classes": [],
@@ -76,9 +80,13 @@ DEFAULTS = {
     "null_db": -10.0,
     "surface_z": 0.0,
     "reverberation": None,
+    "k_shape": None,
+    "k_pfa": 1.0e-6,
+    "workers": 1,
 }
 REVERBERATION_KEYS = ("items", "frequency_hz", "beam_integral_deg", "max_bounces", "note", "steer_deg", "rows_gain_db",
-                      "rows_gain_against_reverberation_db")
+                      "rows_gain_against_reverberation_db", "volume_scattering_db_m3", "volume_scattering_strength_db",
+                      "k_shape", "k_pfa")
 PD_SNR_DB = np.arange(-20.0, 60.01, 0.5)          # the table's grid: one row's link-budget SNR, dB
 
 
@@ -134,6 +142,9 @@ def cpp_options(cfg: dict | None, sound_speed: float = 1500.0) -> dict:
             raise ValueError(f"coverage.classes: each needs name, ts_db and depth_m [shallowest, deepest]; got {item}")
         if any(ch in str(item["name"]) for ch in ':;"\\'):
             raise ValueError(f"coverage.classes: the name {item['name']!r} may not hold : ; \" or \\")
+    workers = int(c["workers"])
+    if isinstance(c["workers"], bool) or workers < 1:
+        raise ValueError(f"coverage.workers: {c['workers']!r}; must be an integer >= 1")
     o = {"pd": float(c["pd"]), "n_ranges": int(c["n_ranges"]), "n_depths": int(c["n_depths"]), "n_report": int(c["n_report"]),
          "recommend": int(bool(c["recommend"])), "own_depth_min": float(c["own_depth_limits_m"][0]), "own_depth_max": float(c["own_depth_limits_m"][1]),
          "bottom_clearance": float(c["bottom_clearance_m"]), "n_own": int(c["n_own"]), "refresh_depth": float(q["depth_m"]),
@@ -143,6 +154,8 @@ def cpp_options(cfg: dict | None, sound_speed: float = 1500.0) -> dict:
          # every arrival of the echo adds as a pressure (coverage.hpp `echo_coherent`, as lloyd.py sums its images), except with
          # `reverberation: false`, which is the picture exactly as before the reverberation term and this change (sonar-w2w3)
          "echo_coherent": int(c["reverberation"] is not False)}
+    if workers > 1:
+        o["workers"] = workers
     if c["classes"]:
         o["classes"] = ";".join(f"{i['name']}:{float(i['ts_db'])!r}:{float(i['depth_m'][0])!r}:{float(i['depth_m'][1])!r}" for i in c["classes"])
     for key, value in b.items():
@@ -158,6 +171,12 @@ def cpp_options(cfg: dict | None, sound_speed: float = 1500.0) -> dict:
     if table is not None:
         o.update(surface_loss_grazing=table[0], surface_loss_table_db=table[1])
     o.update(reverberation_options(c["reverberation"], sound_speed))
+    if c["k_shape"] is not None or c["k_pfa"] != 1.0e-6:
+        k_threshold_inflation_db(c["k_shape"], c["k_pfa"])
+        if c["k_shape"] is not None and math.isfinite(float(c["k_shape"])) and "reverb_k_shape" not in o:
+            o["reverb_k_shape"] = float(c["k_shape"])
+        if c["k_pfa"] != 1.0e-6 and "reverb_k_pfa" not in o:
+            o["reverb_k_pfa"] = float(c["k_pfa"])
     half = halfspace(c["bottom"], sound_speed)
     if half is not None:
         o.update(bottom=1, bottom_speed=float(half["speed"]), bottom_density=float(half["density"]), bottom_attenuation=float(half.get("attenuation", 0.0)))
@@ -169,25 +188,50 @@ def cpp_options(cfg: dict | None, sound_speed: float = 1500.0) -> dict:
 def reverberation_options(block, sound_speed: float = 1500.0) -> dict:
     """The C++ options of `coverage.reverberation` (DEFAULTS' comment): reverb 2 (not given: the member says it is not
     included), 0 (false: as before the term existed) or 1 with the scattering-strength tables of the simulator's laws
-    (gpusonar/reverb_budget.py `strength_tables`) on its grazing grid."""
+    (gpusonar/reverb_budget.py `strength_tables`) on its grazing grid and/or water-column volume scattering."""
     if block is None:
         return {"reverb": 2}
     if block is False:
         return {"reverb": 0}
     if isinstance(block, dict) and set(block) == {"note"}:            # a site whose scattering is not known: said, with the reason
         return {"reverb": 2, "reverb_note": _note_text(block["note"])}
-    if not isinstance(block, dict) or set(block) - set(REVERBERATION_KEYS) or not {"items", "frequency_hz"} <= set(block):
+    if not isinstance(block, dict) or set(block) - set(REVERBERATION_KEYS):
         raise ValueError(f"coverage.reverberation: give {{items: [...], frequency_hz: F[, beam_integral_deg: B][, note: text]}}, {{note: text}} (or false); got {block!r}")
-    if not block["items"]:
-        return {"reverb": 2, **({"reverb_note": _note_text(block["note"])} if block.get("note") else {})}
+    sv_raw = block.get("volume_scattering_db_m3", block.get("volume_scattering_strength_db"))
+    has_vol_col = sv_raw is not None
+    if has_vol_col and (isinstance(sv_raw, bool) or not isinstance(sv_raw, (int, float)) or math.isnan(float(sv_raw))):
+        raise ValueError(f"coverage.reverberation.volume_scattering_db_m3: must be a number or None; got {sv_raw!r}")
+    has_vol_col = has_vol_col and math.isfinite(float(sv_raw))
+    if not has_vol_col and not {"items", "frequency_hz"} <= set(block):
+        raise ValueError(f"coverage.reverberation: give {{items: [...], frequency_hz: F[, beam_integral_deg: B][, note: text]}}, {{note: text}} (or false); got {block!r}")
     from . import reverb_budget
-    tables = reverb_budget.strength_tables(block["items"], float(block["frequency_hz"]), float(sound_speed))
-    o = {"reverb": 1, "reverb_grazing": [float(v) for v in reverb_budget.GRAZING]}
+    items = list(block.get("items") or [])
+    boundary_items, vol_layers = [], []
+    for item in items:
+        if reverb_budget.boundary_of(item) == "volume":
+            top, bot = (float(v) for v in item["layer"])
+            sv_item = float(item["sv_db"]) + float(item.get("offset_db", 0.0))
+            areal = 10.0 ** (sv_item / 10.0) * abs(bot - top)
+            vol_layers.append((0.5 * (top + bot), areal))
+        else:
+            boundary_items.append(item)
+    if boundary_items and "frequency_hz" not in block:
+        raise ValueError("coverage.reverberation: boundary `items` require `frequency_hz`")
+    if not boundary_items and not vol_layers and not has_vol_col:
+        return {"reverb": 2, **({"reverb_note": _note_text(block["note"])} if block.get("note") else {})}
+    o: dict = {"reverb": 1}
+    if boundary_items:
+        tables = reverb_budget.strength_tables(boundary_items, float(block["frequency_hz"]), float(sound_speed))
+        o["reverb_grazing"] = [float(v) for v in reverb_budget.GRAZING]
+        for side in ("bottom", "surface"):
+            if tables[side] is not None:
+                o[f"reverb_{side}_strength"] = [float(v) for v in tables[side].ravel()]
+    if vol_layers:
+        o["reverb_volume_layers"] = ";".join(f"{z!r}:{s!r}" for z, s in vol_layers)
+    if has_vol_col:
+        o["reverb_volume_db"] = float(sv_raw)
     if block.get("note"):
         o["reverb_note"] = _note_text(block["note"])
-    for side in ("bottom", "surface"):
-        if tables[side] is not None:
-            o[f"reverb_{side}_strength"] = [float(v) for v in tables[side].ravel()]
     if block.get("beam_integral_deg") is not None:
         o["reverb_beam_integral"] = float(np.radians(float(block["beam_integral_deg"])))
     if block.get("max_bounces") is not None:
@@ -202,6 +246,13 @@ def reverberation_options(block, sound_speed: float = 1500.0) -> dict:
             raise ValueError(f"coverage.reverberation.rows_gain_against_reverberation_db: {g!r}: a number of dB (>= 0); `incoherent` is "
                              "resolved where the build's rows are known (a build spec's operation.coverage.reverberation_rows_gain)")
         o["reverb_rows_gain_against_reverb_db"] = float(g)
+    if block.get("k_shape") is not None or block.get("k_pfa") is not None:
+        pf = float(block.get("k_pfa", 1.0e-6))
+        k_threshold_inflation_db(block.get("k_shape"), pf)
+        if block.get("k_shape") is not None and math.isfinite(float(block["k_shape"])):
+            o["reverb_k_shape"] = float(block["k_shape"])
+        if block.get("k_pfa") is not None and pf != 1.0e-6:
+            o["reverb_k_pfa"] = pf
     return o
 
 
@@ -335,6 +386,53 @@ def field(profile: dict, water_depth, own_depth: float, target_depths, ranges, c
     from . import _gpusonar as core
     return core.coverage_field(profile, float(water_depth or 0.0), float(own_depth), float(own_depth) + float(projector_below_m), [float(r) for r in ranges],
                                [float(z) for z in target_depths], cpp_options(cfg), sonar)
+
+
+def evaluate_own_depths(profile: dict, water_depth, own_depths, target_depths, ranges, cfg: dict | None, sonar: dict,
+                        projector_below_m: float = 0.0, workers: int = 1) -> list[dict]:
+    """Evaluate `field(...)` across candidate `own_depths` in deterministic order (`ThreadPoolExecutor` when `workers > 1`:
+    `core.coverage_field` releases the GIL, so candidate depths run in parallel without altering any result)."""
+    n_workers = int(workers)
+    if isinstance(workers, bool) or n_workers < 1:
+        raise ValueError(f"workers must be an integer >= 1; got {workers!r}")
+    depths = [float(z) for z in own_depths]
+    if n_workers == 1 or len(depths) <= 1:
+        return [field(profile, water_depth, z, target_depths, ranges, cfg, sonar, projector_below_m) for z in depths]
+    with ThreadPoolExecutor(max_workers=min(n_workers, len(depths))) as pool:
+        return list(pool.map(lambda z: field(profile, water_depth, z, target_depths, ranges, cfg, sonar, projector_below_m), depths))
+
+
+def volume_reverberation_db(water_depth, own_depth: float, delays, sv_db: float, sonar: dict, psi: float,
+                            sound_speed: float = 1500.0, absorption_db_per_km: float = 0.0, surface_coefficient: float = -1.0,
+                            bottom: dict | None = None, max_bounces: int = 1, n_slices: int = 16) -> np.ndarray:
+    """Python reference for water-column volume reverberation re the source level (dB) at two-way `delays` (s), for an
+    isovelocity water column of `water_depth` (None or <= 0: deep water) with uniform volume scattering `sv_db` (dB re 1/m)."""
+    from . import reverb_budget as rb
+    from .sim.propagation import ImageSourceProvider
+    from .sim.reverb import volume_layer_strength
+
+    d = np.atleast_1d(np.asarray(delays, dtype=float))
+    bw = float(sonar["bandwidth"])
+    cw_len = float(sonar["pulse"]) if sonar.get("cw") else None
+    alpha_m = float(absorption_db_per_km) / 1000.0
+    c = float(sound_speed)
+    if water_depth is None or not (float(water_depth) > 0.0):
+        # Deep water: lower hemisphere + upper cap (and surface-reflected continuation when max_bounces >= 1).
+        r = 0.5 * c * d
+        sv = 10.0 ** (float(sv_db) / 10.0)
+        dr_eff = c / (2.0 * bw) * (2.0 / 3.0 if cw_len else 1.0)
+        dz_dir = r + np.minimum(r, float(own_depth))
+        dz_ref = np.where(r > float(own_depth), (r - float(own_depth)) * float(surface_coefficient) ** 2, 0.0) if max_bounces >= 1 else 0.0
+        s = float(psi) * sv * (dz_dir + dz_ref) * dr_eff / np.maximum(r, 1e-9) ** 3 * 10.0 ** (-2.0 * alpha_m * r / 10.0)
+        return np.where(s > 0.0, 10.0 * np.log10(s), -np.inf)
+    wd = float(water_depth)
+    dz = wd / int(n_slices)
+    half = halfspace(bottom, c) if bottom is not None else None
+    prov = ImageSourceProvider(c, surface_z=0.0, bottom_z=wd if half is not None else None, bottom=half, max_order=int(max_bounces),
+                               surface_coefficient=float(surface_coefficient))
+    law = volume_layer_strength(float(sv_db), dz)
+    layers = [((m + 0.5) * dz, law) for m in range(int(n_slices))]
+    return rb.level_db(prov, np.array([0.0, 0.0, float(own_depth)]), layers, d, bw, float(psi), alpha_m, cw_length=cw_len)
 
 
 def summary(profile: dict, water_depth, own_depth: float, cfg: dict, sonar: dict, table, range_m, projector_below_m: float = 0.0) -> dict:

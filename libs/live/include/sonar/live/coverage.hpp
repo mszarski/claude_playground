@@ -54,6 +54,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <vector>
@@ -153,6 +154,17 @@ struct CoverageOptions {
   /// coherent fits flank_patrol as well (within 0.1 dB) but puts deterministic multi-bounce nulls into a duct's ranges
   /// (the +5 dB class from 10 m over the 100 m shelf: 5.6 km against 7.0), which a real bottom's roughness smears (ours).
   bool echo_coherent = false;
+  /// Water-column volume scattering (sonar-6jca; opt-in, default -inf = off): uniform column scattering strength in
+  /// dB re 1/m (m^2 / m^3), and/or discrete SST volume-layer sheets (centre depth z in m, linear areal strength Sv x thickness).
+  double reverb_volume_db = -std::numeric_limits<double>::infinity();
+  std::vector<double> reverb_volume_z;
+  std::vector<double> reverb_volume_strength;
+  /// Compound K-distribution reverberation tail inflation (sonar-6jca; Abraham & Lyons 2002 eq. 7, D-196; opt-in,
+  /// default +inf = Rayleigh so all default budgets stay bit-identical).
+  double reverb_k_shape = std::numeric_limits<double>::infinity();
+  double reverb_k_pfa = 1.0e-6;
+  /// Threads for candidate own-depth and profile-ensemble evaluation in Coverage::update (default 1: serial).
+  std::int64_t workers = 1;
 };
 
 /// What a chain's coverage picture must be told about its site and was not: "" when the water depth and the bottom are
@@ -204,6 +216,9 @@ struct CoverageField {
 CoverageField coverage_field(const MultipathProfile& water, double water_depth, double array_depth, double projector_depth,
                              const std::vector<double>& ranges, const std::vector<double>& depths, const CoverageOptions& options,
                              const CoverageSonar& sonar);
+/// Detection-threshold inflation (dB >= 0; 0 for +inf = Rayleigh) of heavy-tailed K reverberation of shape `k_shape`
+/// (Abraham & Lyons 2002 `alpha`, D-196) above Rayleigh at false-alarm probability `pfa`.
+double coverage_k_threshold_inflation_db(double k_shape, double pfa = 1.0e-6);
 /// One row's link-budget SNR (dB) of a target at straight slant range `slant` with the two-way factor `factor_db`.
 double coverage_snr_db(const CoverageOptions& options, const CoverageSonar& sonar, double slant, double ts_db, double factor_db);
 /// The same over the power sum of noise and reverberation at `reverb_db` (re the source level). With the term off
