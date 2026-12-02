@@ -144,11 +144,14 @@ std::string nearest_key(const std::string& key, const std::vector<std::string>& 
 }
 
 Backend parse_backend(const std::string& value) {
-  const std::string b = option_choice("backend", value, {"auto", "host", "cuda"});
+  const std::string b = option_choice("backend", value, {"auto", "host", "cuda", "metal"});
   if (b == "cuda") return Backend::Cuda;
+  if (b == "metal") return Backend::Metal;
   if (b == "host") return Backend::Host;
-  // "auto", as gpusonar.live has it: CUDA when the build has it and a device is present, else the host.
-  return cuda_available() ? Backend::Cuda : Backend::Host;
+  // "auto", as gpusonar.live has it: CUDA when present, else Apple Metal when present, else the host.
+  if (cuda_available()) return Backend::Cuda;
+  if (metal_available()) return Backend::Metal;
+  return Backend::Host;
 }
 
 void program_defaults(ChainOptions& chain, PassiveOptions& passive) {
@@ -761,7 +764,7 @@ std::string options_json(const ChainOptions& c) {
       .num("coverage_reverb_converge_db", v.reverb_converge_db).integer("coverage_reverb_bounce_cap", v.reverb_bounce_cap)
       .num("coverage_reverb_rows_gain_db", v.reverb_rows_gain_db)
       .num("coverage_reverb_rows_gain_against_reverb_db", v.reverb_rows_gain_against_reverb_db);
-  j.text("backend", c.backend == Backend::Cuda ? "cuda" : "host");
+  j.text("backend", c.backend == Backend::Cuda ? "cuda" : (c.backend == Backend::Metal ? "metal" : "host"));
   return j.str();
 }
 

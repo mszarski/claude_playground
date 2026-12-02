@@ -89,14 +89,50 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
   RayEnd out;
   const std::vector<double>&d = prof_->depth, &c = prof_->speed, &g_all = prof_->gradient;
   const double p = p_;
+  auto knot_sa = [&](std::size_t k, double& sk, double& ak) {
+    if (k < kCacheKnots) {
+      const std::uint64_t bit = std::uint64_t{1} << k;
+      if (!(knot_mask_ & bit)) {
+        knot_s_[k] = std::sqrt(std::max(1.0 - (p * c[k]) * (p * c[k]), 0.0));
+        knot_atanh_[k] = std::atanh(knot_s_[k]);
+        knot_mask_ |= bit;
+      }
+      sk = knot_s_[k];
+      ak = knot_atanh_[k];
+    } else {
+      sk = std::sqrt(std::max(1.0 - (p * c[k]) * (p * c[k]), 0.0));
+      ak = std::atanh(sk);
+    }
+  };
   for (std::int64_t step = 0; step < max_steps && !dead_; ++step) {
+    if (cyc_steps_ > 0 && knot_ == anchor_knot_ && s_ == anchor_s_ && cyc_dr_ > 0.0 && r_ + cyc_dr_ < r_end) {
+      const double raw = (r_end - r_) / cyc_dr_ - 1e-6;
+      if (raw >= 1.0) {
+        std::int64_t k = static_cast<std::int64_t>(raw);
+        while (k > 0 && r_ + static_cast<double>(k) * cyc_dr_ >= r_end) --k;
+        const int db = cyc_ns_ + cyc_nb_;
+        if (db > 0) k = std::min<std::int64_t>(k, std::max<std::int64_t>(0, (static_cast<std::int64_t>(max_bounces) - (ns_ + nb_)) / db));
+        k = std::min<std::int64_t>(k, std::max<std::int64_t>(0, (max_steps - 1 - step) / cyc_steps_));
+        if (k > 0) {
+          r_ += static_cast<double>(k) * cyc_dr_;
+          t_ += static_cast<double>(k) * cyc_dt_;
+          ns_ += static_cast<int>(k) * cyc_ns_;
+          nb_ += static_cast<int>(k) * cyc_nb_;
+          turns_ += static_cast<int>(k) * cyc_turns_;
+          step += k * cyc_steps_;
+          total_steps_ += k * cyc_steps_;
+        }
+      }
+    }
     const bool down = s_ > 0.0;
-    const std::size_t i = prof_->layer(z_, down);
-    const double g = g_all[i], z_lo = d[i], z_hi = d[i + 1], c_lo = c[i], c_hi = c[i + 1];
-    double s_b, zb, dr, dt;
-    bool reach = true;
+    const std::size_t i = knot_ >= 0 ? static_cast<std::size_t>(down ? knot_ : knot_ - 1) : prof_->layer(z_, down);
+    const double g = g_all[i], z_lo = d[i], c_lo = c[i], c_hi = c[i + 1];
+    double s_b, zb, dr, dt, atanh_sb = atanh_s_;
+    std::size_t next_k;
+    bool reach = true, next_have_atanh = have_atanh_;
     if (g == 0.0) {
-      zb = down ? z_hi : z_lo;
+      next_k = down ? (i + 1) : i;
+      zb = d[next_k];
       dr = std::abs(zb - z_) * (p * c_lo) / std::abs(s_);
       if (r_ + dr >= r_end) {
         const double frac = r_end - r_;
@@ -106,37 +142,78 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
       s_b = s_;
     } else {
       // where it leaves the layer: the boundary ahead if it gets there before turning, else the one behind
+      const double atanh_s = have_atanh_ ? atanh_s_ : std::atanh(s_);
+      double sk, ak;
       if (down) {
         reach = p * c_hi < 1.0;
-        s_b = reach ? std::sqrt(std::max(1.0 - (p * c_hi) * (p * c_hi), 0.0)) : -std::sqrt(std::max(1.0 - (p * c_lo) * (p * c_lo), 0.0));
-        zb = reach ? z_hi : z_lo;
+        next_k = reach ? (i + 1) : i;
+        knot_sa(next_k, sk, ak);
+        s_b = reach ? sk : -sk;
+        atanh_sb = reach ? ak : -ak;
+        zb = d[next_k];
       } else {
         reach = p * c_lo < 1.0;
-        s_b = reach ? -std::sqrt(std::max(1.0 - (p * c_lo) * (p * c_lo), 0.0)) : std::sqrt(std::max(1.0 - (p * c_hi) * (p * c_hi), 0.0));
-        zb = reach ? z_lo : z_hi;
+        next_k = reach ? i : (i + 1);
+        knot_sa(next_k, sk, ak);
+        s_b = reach ? -sk : sk;
+        atanh_sb = reach ? -ak : ak;
+        zb = d[next_k];
       }
       dr = (s_ - s_b) / (p * g);
       if (r_ + dr >= r_end) {
         const double s_e = s_ - p * g * (r_end - r_);
         const double z_end = z_lo + (std::sqrt(std::max(1.0 - s_e * s_e, 0.0)) / p - c_lo) / g;
-        return {z_end, t_ + (std::atanh(s_) - std::atanh(s_e)) / g, s_e, ns_, nb_, turns_ + static_cast<int>(s_ * s_e < 0.0), true};
+        return {z_end, t_ + (atanh_s - std::atanh(s_e)) / g, s_e, ns_, nb_, turns_ + static_cast<int>(s_ * s_e < 0.0), true};
       }
       if (!reach) ++turns_;
-      dt = (std::atanh(s_) - std::atanh(s_b)) / g;
+      dt = (atanh_s - atanh_sb) / g;
+      next_have_atanh = true;
     }
     r_ += dr;
     t_ += dt;
     z_ = zb;
     s_ = s_b;
+    knot_ = static_cast<std::int64_t>(next_k);
+    atanh_s_ = atanh_sb;
+    have_atanh_ = next_have_atanh;
     if (z_ <= 0.0 && s_ < 0.0) {
       s_ = -s_;
+      atanh_s_ = -atanh_s_;
       ++ns_;
     } else if (z_ >= prof_->bottom && s_ > 0.0) {
       s_ = -s_;
+      atanh_s_ = -atanh_s_;
       ++nb_;
     }
-    if (s_ == 0.0) s_ = z_ <= 0.0 ? 1e-12 : -1e-12;   // grazing a boundary exactly: nudge back into the water
-    if (ns_ + nb_ > max_bounces) dead_ = true;
+    if (s_ == 0.0) {
+      s_ = z_ <= 0.0 ? 1e-12 : -1e-12;   // grazing a boundary exactly: nudge back into the water
+      atanh_s_ = s_;
+      have_atanh_ = true;
+    }
+    ++total_steps_;
+    if (ns_ + nb_ > max_bounces) {
+      dead_ = true;
+      break;
+    }
+    if (!down && s_ > 0.0 && cyc_steps_ == 0) {
+      if (anchor_knot_ == knot_ && anchor_s_ == s_ && r_ > anchor_r_) {
+        cyc_dr_ = r_ - anchor_r_;
+        cyc_dt_ = t_ - anchor_t_;
+        cyc_ns_ = ns_ - anchor_ns_;
+        cyc_nb_ = nb_ - anchor_nb_;
+        cyc_turns_ = turns_ - anchor_turns_;
+        cyc_steps_ = total_steps_ - anchor_steps_;
+      } else {
+        anchor_knot_ = knot_;
+        anchor_s_ = s_;
+        anchor_r_ = r_;
+        anchor_t_ = t_;
+        anchor_ns_ = ns_;
+        anchor_nb_ = nb_;
+        anchor_turns_ = turns_;
+        anchor_steps_ = total_steps_;
+      }
+    }
   }
   dead_ = true;
   out.z = z_;

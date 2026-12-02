@@ -316,6 +316,9 @@ def of_build(spec: dict, site: dict) -> dict:
         env = environment.normalise(env, f"{where}.environment")
     facts = environment.coverage_site(env, f"{where}.environment" + (f" ({env['name']})" if env.get("name") else ""))
     d = buildspec.describe(buildspec.sonar_config(spec))                    # without the deployment file: this is part of it
+    op_chain = (spec.get("operation") or {}).get("chain")
+    if isinstance(op_chain, dict) and "cfar" in op_chain:
+        d["deploy"] = {"chain": {**buildspec.deployed_chain(d), "cfar": copy.deepcopy(op_chain["cfar"])}}
     classes = classes_of(buildspec.target_classes_of(spec, range_m=float(d["window_m"][1])))
     g_rev = depthplan.rows_gain_against_reverberation(site.get("reverberation_rows_gain"), buildspec.detection(d), f"{where}.reverberation_rows_gain")[0]
     if not classes:

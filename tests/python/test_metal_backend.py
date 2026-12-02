@@ -336,6 +336,12 @@ def test_metal_backend_error_on_unavailable_or_end_to_end_on_macos():
         grid = pts.reshape(1, 2, 3)
         with pytest.raises(RuntimeError, match="SONAR_HAVE_METAL=OFF|Metal"):
             multigpu.backproject_tiles([bb], grid, backend="metal")
+        from gpusonar.live import LiveChain
+        for eng in ("python", "cpp"):
+            with pytest.raises(RuntimeError, match="backend.*metal.*no Metal device"):
+                LiveChain({"engine": eng, "backend": "metal"})
+        import json as _json
+        assert _json.loads(core.live_options_from_text("backend=metal"))["backend"] == "metal"
         return
 
     # On Apple Silicon macOS with an active Metal GPU, verify end-to-end parity against Host!

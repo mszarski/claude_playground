@@ -65,10 +65,18 @@ class RayStepper {
   double p() const { return p_; }
 
  private:
+  static constexpr std::size_t kCacheKnots = 64;
   const RayProfile* prof_;
-  double p_, s_, z_, r_ = 0.0, t_ = 0.0;
+  double p_, s_, z_, r_ = 0.0, t_ = 0.0, atanh_s_ = 0.0;
+  std::int64_t knot_ = -1;
   int ns_ = 0, nb_ = 0, turns_ = 0;
-  bool dead_ = false;
+  bool dead_ = false, have_atanh_ = false;
+  std::int64_t anchor_knot_ = -1, anchor_steps_ = 0, cyc_steps_ = 0, total_steps_ = 0;
+  double anchor_s_ = 0.0, anchor_r_ = 0.0, anchor_t_ = 0.0, cyc_dr_ = 0.0, cyc_dt_ = 0.0;
+  int anchor_ns_ = 0, anchor_nb_ = 0, anchor_turns_ = 0, cyc_ns_ = 0, cyc_nb_ = 0, cyc_turns_ = 0;
+  std::uint64_t knot_mask_ = 0;
+  double knot_s_[kCacheKnots];
+  double knot_atanh_[kCacheKnots];
 };
 
 /// The ray leaving depth z0 at grazing angle `launch` (rad, positive DOWN), at horizontal range r_end.

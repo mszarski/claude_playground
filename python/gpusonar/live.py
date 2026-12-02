@@ -448,7 +448,7 @@ def _merge(base: dict, over: dict | None) -> dict:
 
 # The words a chain setting may be; libs/live options.cpp refuses anything else in the same way.
 CHOICES = {"beamformer": ("backprojection", "farfield", "mvdr"), "look": ("starboard", "port", "boresight"), "window": ("hann", "rect"),
-           "backend": ("auto", "host", "cuda")}
+           "backend": ("auto", "host", "cuda", "metal")}
 
 
 def look_side(record, look: str, axis=None) -> str:
@@ -1569,7 +1569,15 @@ class LiveChain:
         if want == "cuda" and not core.cuda_available():   # asking for CUDA means CUDA; auto is the one that falls back
             raise RuntimeError("backend: cuda, but no CUDA device is usable here (built without CUDA or no device); "
                                "use backend auto to run on the host when there is none")
-        self.backend = core.Backend.Cuda if want == "cuda" or (want == "auto" and core.cuda_available()) else core.Backend.Host
+        if want == "metal" and not core.metal_available():
+            raise RuntimeError("backend: metal, but no Metal device is usable here (built without Metal or no device); "
+                               "use backend auto to run on the host when there is none")
+        if want == "cuda" or (want == "auto" and core.cuda_available()):
+            self.backend = core.Backend.Cuda
+        elif want == "metal" or (want == "auto" and core.metal_available()):
+            self.backend = core.Backend.Metal
+        else:
+            self.backend = core.Backend.Host
         if self.cfg["cell_statistic"] not in CELL_STATISTICS:
             raise ValueError(f"cell_statistic: {self.cfg['cell_statistic']!r} (mean, peak or multiscale)")
         self.detector = None                   # the multiscale detector's plan for the last map (libs/live detector.hpp)

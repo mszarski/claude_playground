@@ -5,30 +5,32 @@ This file is the guidance for coding agents working in this repository.
 ## What this repository is
 
 **The GPU sonar suite is the main work here.** One GPU software suite for a forward-looking sonar (FLS), a
-synthetic aperture sonar (SAS) and a long-range flank array ("Popoto"): a C++20/CUDA core (`libs/`), the
+synthetic aperture sonar (SAS) and a long-range flank array ("Popoto"): a C++20/CUDA/Metal core (`libs/`), the
 Python package `gpusonar` (`python/gpusonar/`), applications (`apps/`), tools (`tools/`), YAML configuration
 (`configs/`), tests (`tests/cpp` GoogleTest, `tests/python` pytest) and documents (`docs/`). One record
-format, one backprojection kernel, one simulator for all modes. The long-range live chain exists in two
-engines, Python (`python/gpusonar/live.py`) and C++ (`libs/live`), held equal by tests. All of it is
-simulation and analysis: nothing has run on a vehicle, the boards or real data.
+format, one backprojection kernel, one simulator for all modes, across OpenMP host, NVIDIA CUDA, and Apple
+Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in two engines, Python
+(`python/gpusonar/live.py`) and C++ (`libs/live`), held equal by tests. All of it is simulation and analysis:
+nothing has run on a vehicle, the boards, real data, or native macOS hardware yet.
 
 ## Read first
 
 1. `docs/handoff/README.md`: reading orders, current state, risks, what waits on the owner.
-   `docs/FUTURE_WORK.md`: complete takeover roadmap — owner decisions blocking default flips, ready
-   pure-software packages, acoustic extensions, and hardware/real-data bring-up.
+   `docs/FUTURE_WORK.md`: complete takeover roadmap — applied owner recommendations (`D-291`–`D-297`), completed
+   software packages, all 13 open acoustic/3-D extensions, and hardware/Metal/real-data bring-up.
 2. `docs/HANDOFF.md`, all of it. Sections 2 (rules), 3 (build and test on this machine) and 11 (how to
-   work here) are binding. Then `docs/handoff/SOFTWARE.md`, `TESTS.md`, `SIMULATION.md`, `HARDWARE.md`,
-   `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
+   work here) are binding. Then `docs/handoff/SOFTWARE.md` (and `docs/METAL.md`), `TESTS.md`, `SIMULATION.md`,
+   `HARDWARE.md`, `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
 3. Visual & system overviews: `docs/ARCHITECTURE.md` (how simulation and real chains work end to end),
-   `docs/HYDROPHONE_LAYOUTS.md` (all 20 array geometries, Popoto/flank builds, and 3-D beam patterns), and
-   `docs/SCENARIO_ATLAS.md` (all 102 scenarios with geometry diagrams and 2-D/3-D scene views).
+   `docs/HYDROPHONE_LAYOUTS.md` (all 25 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
+   `docs/SCENARIO_ATLAS.md` (all 102 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
 4. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
    `docs/DECISIONS.md`: why. It is append-only: later entries amend earlier ones; add a new entry or a
    pointer, never rewrite an old one. Before changing a file, `grep -n "<file or key>" docs/DECISIONS.md`.
-5. The task documents, which hold work that waits on the owner (questions first, then plan):
+5. The task documents, which hold work that waits on the owner or open acoustic/3-D extensions:
    `docs/tasks/VEHICLE_ADAPTERS.md`, `docs/tasks/REAL_DATA.md`, `docs/tasks/PROPAGATION_3D.md`,
-   `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/`).
+   `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/` and Section 7 of
+   `docs/ASSUMPTIONS_AND_REFERENCES.md`).
 6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md` and `docs/REFERENCES.md`, with status words
    `confirmed` (read in the source), `via secondary`, `ours`, `unconfirmed`. Every change names its source
    in those words.

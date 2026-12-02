@@ -130,9 +130,13 @@ def test_transmit_grid_moves_by_energy_where_noise_limits_and_agrees_with_the_pl
     res = T["grid"]["results"]
     R = json.loads(COMMITTED.read_text())
     sens = R["sensitivity"]["results"]["deep_no_bottom_return_sea_state_5"]["sea_state_4(9.8 m/s, from 12.6)"]["by_geometry"]["3x32"]
+    stored_tx = R["transmit"]["grid"]["results"]["deep_no_bottom_return__ss4__apl_1994"]["1 s 197 dB"]
     deep = res["deep_no_bottom_return__ss4__apl_1994"]
     for c in ("large_submerged", "ship"):
-        assert abs(deep["1 s 197 dB"][c]["margin_db"] - sens[c]["A"]["margin_db"]) < 2e-3          # nothing moved: the sensitivity table's sea state 4
+        # D-293 (Q67) enabled the 3rd `hull_span_m: 100.0` CFAR scale on shipped long-range builds (+0.073 dB threshold step vs stored 2-scale JSON)
+        d_thresh = deep["1 s 197 dB"][c]["threshold_db"] - stored_tx[c]["threshold_db"]
+        assert 0.070 < d_thresh < 0.076
+        assert abs((deep["1 s 197 dB"][c]["margin_db"] + d_thresh) - sens[c]["A"]["margin_db"]) < 2e-3
         a, b, lv = deep["1 s 197 dB"][c], deep["4 s 197 dB"][c], deep["1 s 203 dB"][c]
         assert abs((lv["noise_only_db"] - a["noise_only_db"]) - 6.0) < 1e-6                         # the level step, exactly
         assert abs((b["noise_only_db"] - a["noise_only_db"]) - (10 * np.log10(4.0) + a["threshold_db"] - b["threshold_db"])) < 1e-6
@@ -288,8 +292,10 @@ def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path
     vid = "3x32|2k|1s|197dB"
     cm_deep = R_committed["grid"]["results"][vid]["deep_no_bottom_return"]["classes"]["ship"]
     cr_deep = Rr["grid"]["results"][vid]["deep_no_bottom_return"]["classes"]["ship"]
+    d_thresh = Rr["grid"]["variants"][vid]["threshold_db"] - R_committed["transmit"]["grid"]["results"]["deep_no_bottom_return__as_stated"]["1 s 197 dB"]["ship"]["threshold_db"]
+    assert 0.070 < d_thresh < 0.076
     assert cr_deep["A"]["own_depth_m"] == cm_deep["A"]["own_depth_m"]
-    assert cr_deep["A"]["margin_db"] == pytest.approx(cm_deep["A"]["margin_db"], abs=1e-3)
+    assert (cr_deep["A"]["margin_db"] + d_thresh) == pytest.approx(cm_deep["A"]["margin_db"], abs=1e-3)
 
     # Coarse 1 km range grid keeps CPU runtime to a few seconds while testing both sea-state-5 and shelf reverberation.
     rr_coarse = np.linspace(2000.0, 12000.0, 11)

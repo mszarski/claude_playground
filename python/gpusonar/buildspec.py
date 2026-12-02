@@ -1669,6 +1669,8 @@ def deployed_chain(d: dict) -> dict:
     """The chain settings the detector's figures are computed for: the build's deployment file's (`d["deploy"]["chain"]`),
     else what `chain_config` gives a build with nothing changed. Synchronisation is left out (it does not touch the detector)."""
     chain = copy.deepcopy(((d.get("deploy") or {}).get("chain")) or DEFAULT_CHAIN)
+    if d.get("deploy") is None and float((d.get("window_m") or (0.0, 0.0))[1]) >= LONG_RANGE_WINDOW_MIN_M:
+        chain.setdefault("cfar", dict(LONG_RANGE_HULL_CFAR))
     chain.pop("sync", None)
     return chain
 

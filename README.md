@@ -11,136 +11,66 @@ of every other document).
 
 **State of the project.** Everything here is software, simulation and analysis: no sonar
 described in it is built, and nothing has run on a vehicle, on the Popoto boards, on a DGX
-Spark, a Jetson or Sensor Bridge hardware. Milestones 1 to 10 of 13 are done on the CPU, 12
-(propagation and reverberation) as far as open literature allows (audited 2026-11-25), and
-the CUDA backend has been run and benchmarked on rented GPUs. **Worst first, on branch `claude/gpu-sonar-suite-u289p5`
-(D-268 to D-289, CUDA verified across 3 shards at `b965256`: `3771 passed, 47 skipped, 4 xfailed, none failed`):
-as deployed (`gradient_prior`), depth still cannot tell a submerged target from a ship at 12 km**: the sound-speed
-gradient prior adds 2400 m of sigma there (48 m at 1.7 km), and the rows' 1.5 m aperture separates the direct and
-surface paths only for a target deeper than a tenth of the range (**`buildspec.py` `sound_speed.rung: "pre_mission"` defaults
-`anchor_local: true`, D-281 `13eb191` building on D-276 `6d327f3`, cutting 12 km median `|dz|` `148.8 -> 16.4 m` and `sigma`
-`±2479 -> ±70 m`, separating `submerged >= 60 m` from the surface in `9/24` cases at 12 km and `15/24` at 8 km vs
-`0/24` deployed, while shipped `popoto_face_3x32.yaml` stays on `rung: local` until an operational pre-mission SSP source is named, `sonar-971n`**); schema `1.0.0` readers reject `waveform_type = 4` (`WaveformType::Hfm` in schema `1.1.0`, D-283); and on the D-279 regenerated L4 gallery (job `6b0d19b56c5d61fff190b8fd`, `627.6 s`, with `FLANK_MULTIPATH = True`,
-`RANGE_DOPPLER = "full"`, and D-272's `exp(+i omega t)` reflection phase), **worse against D-273's gallery first:** `popoto_12km` moves `0.31 -> 2.32 m` off its ship outline (`centroid` `2.61 -> 3.48 m`, `mover`), FLS still mooring buoys shift up to `+0.16 m`, and `fls_170k_traffic` `boat_closing` centroid moves `4.51 -> 5.85 m` (`0.00 m` from outline), **while improving** `flank_patrol` wreck **`14.13 -> 5.57 m`** and submarine **`0.94 -> 0.27 m`** (`5 -> 3` tracks), `popoto_env_gravel_30m` **`15.02 -> 8.42 m`** (`1` track), `popoto_env_winter_sand_200m` **`4.44 -> 3.64 m`**, `popoto_far_mover` **`1.16 -> 0.49 m`**, and FLS moving boats' centroids (`0.59 -> 0.45 m`, `1.26 -> 0.84 m`, `0.84 -> 0.57 m`). D-266's shallow-water dishonesty F1 (`sonar-4e2h`), multipath-timing F2/F3, deep carrier-fringe pulls, and F4 secondary-arrival ghosts (`sonar-1l0m`, `sonar-ehf2`) are fixed
-in D-268, D-273 and D-280 (`c0ae437c`, `bd3fa6f0`, `3c32d61`; 90-case 2 s HFM GPU sweep job `6b0d455854072e8b717244ad`: **0 dishonest timing pings and 0 wrong timing calls across all 60 deep-water cases**, telling `30..300 m` `"submerged"` on `6/6` pings from `1.7` to `12 km` at `own_depth = 225 m`, `ghost_dishonest` `4 -> 2`, `Engines equal: yes` on all 90 cases, and `19/19` `test_depth_range_sweep.py` passed, while in `100 m` water at `3 km, z = 30 m` `+3 dB` energy clears `min_gain` on a bottom-bounce alias `0.6 +- 0.9 m`). Also fixed in D-269..D-289: `short_range` mode (`D-265`, wired into `buildspec.py` in `D-281`, `sonar-qsna` and `sonar-2fm5` closed; vendor hardware inputs `sonar-ybfw`) classifies the 12 km ship
-`"mover"` and 800 m object `"static"`, keeps near tracks at `every: 3` (93 % of long update rate), holds `8 m/s` radial
-movers across 42 m pulse-transition steps in `[1.5, 3.0] km`, refreshes `Coverage` per pulse/window, guards UDP/HSB
-emulators under policy A2, and simulates cross-ping echoes and boundary reverberation from beyond 3 km
-(`short_range.cross_ping` / `pings.cross_ping`, `r_prev = R + 3.19 km`, raising `shelf_100m_sand`'s long-ping background
-by at most `+0.077 dB`); 2-row `sonar-hygi` parity, multi-row `tone_lobe_notch`, `classify` `rate_mover` order (`M-9`),
-`look: boresight` 3-D projection (`M-14.1`), `SonarEquation` coherent grazing angles (`M-18`), and C++/CUDA/pybind safety
-hazards are fixed; `M-1` sub-critical reflection and Bellhop arrival phase use `exp(+i omega t)` by default
-(`propagation.reflection_phase: exp_plus_iwt | legacy_d36`, `0.59 dB` vs `4.44 dB` median against exact 3-D Pekeris
-normal modes; closing hull recovered on `alternate`, `trk False -> True`); **`LiveChain` defaults `cfar.range_edge_correction` to `pulse` on modulated leading-edge pings (`D-280`) and `range_doppler` to `full` on `Lfm`/`Hfm` sweeps when neither bank nor tone is active (`D-283`, `range_doppler: off` opt-out; `WaveformType::Hfm = 4` analytic pulse in schema `1.1.0`), so all 6 standard Popoto builds (`42/42` trials including `stream`) pass `--self-test` directly against true range** (`predicted_range_bias_m: None`, `popoto_face_1x32..3x32` "free" range checks `-0.016 / -0.017 / +0.006 m`, L4 job `6b0e04e354072e8b7173bdea`); and **D-284..D-288 speed up the L4 GPU Doppler sweep bank `1.7–2.3x` (`flank_patrol` `0.393/0.418 -> 0.213/0.250 s`, `popoto_far_mover` `0.349/0.374 -> 0.152/0.188 s`, `sonar-j1f9` closed), add an opt-in aspect-free sparse multi-highlight hull detector `cfar.hull_span_m` (`+3.43/+3.41 dB` on 100 m hulls; `popoto_12km_deep` `oblique` `+6.85 -> +9.48 dB`, `closing` `multipath -> mover`, `sonar-2bjq`), wire whole-array `clock_ppm`/`clock` and `--listen` parity across Holoscan and `sonar_live_hsb.py receive` (`sonar-pnyv` closed), refuse `< 3`-cell windows in Python `LiveChain` (`sonar-r8nr` closed), add `configs/deploy/fls_{300k,750k}.yaml` (`sonar-w3fq`), and reconcile `software_diagrams.py`, `SIMULATION.md`, `REFERENCE_DESIGN.md`, and `DESIGN.md` (`sonar-bbqr`, `sonar-8fzu` closed)**. **Since D-262 (merged
-with the ninth batch, D-263, and made analytic `WaveformType::Hfm = 4` in D-283) the 12 km long-range baseline is a 2 s hyperbolic sweep at 197 dB with the plain
-filter** (the owner's decision, D-256). Worst first, what it cost: nothing is seen inside 1.5 km (0.75 km
-before); the three elevation scenes keep the 1 s linear sweep (targets at about 1 km); single-ping detections carry no range rate while `range_doppler: full` removes ownship and fitted-track closing bias (`f_stop T / B = 6 m` per m/s) at the cost of multiplying tracker velocity scatter by `6 s`; no projector sheet states the longest pulse at that
-drive (via secondary). Analytic `WaveformType::Hfm = 4` removes the `384 KB`/ping sampled replica and the 5x–17x CPU synthesis slowdown of `type: sampled`. What it holds, measured through the
-simulator and both chain engines (NVIDIA L4, illustrative deep site with a bubble law, one seed, 6 pings): at sea
-state 3 every target on 6 of 6 pings, the two resolved `large_submerged` hulls by +1.28 and +0.73 dB by default (`+9.48 dB` on `oblique` with opt-in `cfar.hull_span_m: 100.0`, D-288); not at sea state 4; sea state 5 needs a larger
-transmitter not yet identified; the summer mud's shadow is held by neither design. On the reverberation-limited
-12 km shelf scene the hulls give 9.84 to 12.61 dB, all tracked as movers. The 1 s linear sweep it replaced held
-neither the closing nor the oblique hull nor the ship at the deep site (0 of 6, D-260). The planner's margins
-are the model's, for an unresolved, non-moving target. Nothing is on a side branch.
-The long-range design is honest about where it stands in its budget too: by the planner one long row at 197 dB
-has +1.9 dB at 12 km on the chain's own detector with the 2 s pulse (free field, the ship-sized target; -1.1 dB
-with the 1 s pulse); the 12 km requirement is for
-`large_submerged` first and `ship` second (the owner, 2026-11-26), and by the planner three rows hold it for
-both in free field but not at two of the six illustrative sites (`docs/DESIGN.md`, POP-3, "partly met"; since
-D-260 the cell also states what was measured, since D-262 with the 2 s baseline), depth at range is limited by what is known of the sound-speed
-profile, two stacked rows at 3 km in shallow water read the surface or the sea bed
-(the depth sigma says so), and three rows in 100 m of water at 1 to 2 km are honest since D-268/D-280 (`0.9 +- 39.3 m` on a 4 m ship at 1.7 km, `0` wrong calls across physical `shelf100_own30` cases) while remaining uninformative beyond about 2 km under the deployed gradient prior (`2400 m` sigma at 12 km). The
-full GPU suite last ran on D-289's tree (`b965256`) across three CUDA shards (3771 passed, 47
-skipped, 4 xfailed, none failed; Hugging Face jobs `6b0ea1de54072e8b7174743a` on L4, `6b0e90796c5d61fff192f358` and `6b0e907a6c5d61fff192f35a` on A10G; before it, D-283: 3695 passed, 45 skipped, 4 xfailed; D-282 at `8e906c2`: 3692 passed, 45 skipped, 4 xfailed; D-267: 3567 passed, 126 skipped, 9 xfailed), the opt-in
+Spark, a Jetson, native Apple Silicon macOS hardware, or Sensor Bridge hardware. Milestones 1 to 10 of 13 are done on the CPU, 12
+(propagation and reverberation) in open-literature form (audited 2026-11-25, with all 13 remaining open acoustic & 3-D propagation extensions specified in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](docs/ASSUMPTIONS_AND_REFERENCES.md) Section 7 and [`docs/FUTURE_WORK.md`](docs/FUTURE_WORK.md) Section 4), the CUDA backend has been run and benchmarked on rented NVIDIA GPUs, and a complete Apple Silicon Metal 3 + Accelerate GPU backend (`Backend::Metal`, [`docs/METAL.md`](docs/METAL.md), D-296) is implemented with 48-bit `ds_float` `< 0.05 ps` delay precision (`unconfirmed` on physical Mac hardware until run there). **Worst first, on branch `claude/gpu-sonar-suite-u289p5` (D-268 to D-297):**
+- **12 km no-dive depth with anchored `pre_mission` climatology (`D-293`, Q71/Q72):** `popoto_face_3x32` and `popoto_face_3x32_ss5` now ship with `sound_speed: {rung: pre_mission, profile_file: temperate_climatology.yaml, anchor_local: true}` (`unconfirmed` operational feed, `sonar-971n`), cutting 12 km median `|dz|` `148.8 -> 16.4 m` and `sigma` `±2479 -> ±70 m` (`submerged >= 60 m` separated in `9/24` cases at 12 km and `15/24` at 8 km vs `0/24` on `rung: local`), at the cost of relying on an assumed climatological column until a forecast/CTD feed is wired, leaving worst-case single-ping `|dz|` bounded to `564 m` under unmeasured deep eddies (`> z_own + 75 m`), and lengthening single-thread Ping-1 `coverage` ray-fan tracing (`~125 s` vs `~67 s`, `~0.00 s` cached thereafter).
+- **Default `cfar.hull_span_m: 100.0` (`D-293`, Q67), `classify.max_step_fraction: 0.65` (`D-292`, Q64), and Sea State 5 alternate (`D-293`, Q68):** long-range Popoto deployments enable `cfar: {hull_span_m: 100.0, hull_highlights: 5}`, gaining `+2.1..+3.4 dB` on resolved 100 m hulls, collapsing `[9..9] -> [5..5]` split detections, and fixing 12 km `closing` `multipath -> mover`, at the cost of `+0.073..+0.082 dB` single-sample point-target threshold increase (`-0.078..-0.073 dB` planner margin shift, `0` pass/fail flips) and merging same-beam contacts `< 100 m`. `classify.max_step_fraction: 0.65` (`rule: "hop"`) eliminates stationary two-cluster wake-hop false movers (`fls_170k_traffic` `2.54 m/s` on `11 m` jump -> `uncertain`), and all 7 FLS deploy files are tuned (`D-292`, Q65: `pool_fls_p4_2v` speckle `[127] -> [13]`, `pool_fls_l12_5d` resolving `5/5` `< 0.04 m`). `popoto_face_3x32_ss5` (`4 s` `203 dB` HFM) holds Sea State 5 (`12.6 m/s` wind: `closing` `5/6` `+1.22 dB`, `oblique` `4/6` `+0.56 dB`) at a `3.0 km` monostatic blind range, `19.1 %` duty, and an `unconfirmed` `2 x Massa TR-1075D` phased pair (`POP-3` scoped `"met"`, `design_report.py --check` `exit 0`).
+- **Completed across D-268–D-297:** all `42/42` Popoto `--self-test` trials pass directly against true range (`predicted_range_bias_m: None`, L4 `job 6b0e04e354072e8b7173bdea`), `multipath_depth` achieves `0/60` dishonest deep-water cases (`job 6b0d455854072e8b717244ad`), sub-critical reflection & Bellhop `.arr` phases use `exp(+i omega t)` (`0.59 dB` vs `4.44 dB` median against Pekeris modes, D-272), GPU `sweep_bank` runs `1.7–2.3x` faster (`D-287`, `job 6b0e96446c5d61fff192f809`), `HsbLiveApp` and `HsbSourceOp` clamp `pages <= 4096` for 8/12-board streams (`D-291`), per-board `tx_mark` alignment, `clock_scale_range`, `omega x L` lever-arm velocity, and `GSFB` `FLAG_TEMPLATE` `short_range` streaming are in both engines (`D-291`), planar-wall & bed multipath ghost classification and plain-chain CUDA resident fine maps are in place (`D-292`), C++ `Coverage` includes volume reverberation and opt-in K-clutter Sommerfeld tails (`D-294`), `--plan-by reach` extends `shelf_100m_sand` `xl_auv` reach `4.90 -> 8.02 km` (`D-294`), swath cross-slope warnings and universal `_Loader` YAML checks pass (`D-294`), and formed-beam 3-D layouts (`docs/layouts/formed_beams_3d.png` + all `102 × 4` scenario views) and CUDA Doppler audio (`job 6b0f647454072e8b71760e82`) are committed (`D-290`, `D-295`, `D-297`).
+The full GPU suite runs across three CUDA shards on Hugging Face Jobs (exact shard counts and job IDs in [`docs/STATUS.md`](docs/STATUS.md) and [`docs/DECISIONS.md`](docs/DECISIONS.md); D-289 at `b965256`: `3771 passed, 47 skipped, 4 xfailed, none failed`; D-283: `3695 passed, 45 skipped, 4 xfailed`; D-282: `3692 passed`; D-267: `3567 passed`), the opt-in
 3-D propagation tier and the slow Bellhop3D checks included; the first suite on the fifth batch had
 failed 4 tests, because new device code had made two programs built from one library disagree in the
 last digits on the GPU (fixed, with a test that guards it, D-245); the
 whole CPU suite has not been
 rerun on the present tree (last whole run on record: the tree of D-157, 157 of 157 ctest
 entries). Since D-227 the shipped sites state their boundary scattering (illustrative values) and the
-depth plan and the coverage pictures include it: the +5 dB class over the 100 m shelf now reaches
-2.56 km in the plan (8.02 to 9.58 km before) and the +25 dB classes stay noise-limited at 12 km; the
+depth plan and the coverage pictures include it: the +5 dB class over the 100 m shelf reaches
+4.90 km in the margin-planned depth plan (`8.02 km` at `13 m` depth under `--plan-by reach`, D-294; `8.80 km` with `3.38 dB` measured row gain) and the +25 dB classes stay noise-limited at 12 km; the
 free-field link budgets have no site and stay noise-only, and say so. A trade study per site and
 class (D-233; `docs/design/popoto_trade_study.md`, illustrative sites, assumed target strengths) finds
 the +5 dB class short of 12 km at every site with the shipped three rows of 32, and at three sites no
-variant tried reaches it; by that model the +25 dB classes are met at four of six sites, not at sea state 5 or
-over summer mud (a point target's figures; measured, see above); the owner has since said 12 km is for
-`large_submerged` first and `ship` second (D-235) and set the sea state (D-255: the baseline at sea state 3, an
-alternate at sea state 5), while the detection probabilities and the waters are still open. The sweep's Doppler
+variant tried reaches it; by that model the +25 dB classes are met at four of six sites on the baseline, and since D-293 `POP-3` is scoped (`P_d >= 0.5`, `false_alarms_per_ping <= 0.001`) to non-shadow waters up to Sea State 3 (`6.9 m/s` wind) on the baseline (`2 s` `197 dB` HFM) and up to Sea State 5 (`12.6 m/s` wind) on the alternate `popoto_face_3x32_ss5` (`4 s` `203 dB` HFM, `unconfirmed` `2 x Massa TR-1075D`). The sweep's Doppler
 bank exists in the live chain as an option (D-232) and with its default combiner lowers every target's
 margin by 3.4 to 5.3 dB on the scenes measured, so it stays off; an opt-in CFAR combiner and a tone path
 (D-237) give the movers their margin back. **The simulator's boundary reverberation applied Doppler as one
 shift at the record's centre frequency where each frequency should shift (D-249); fixed, and the
-per-frequency law the default, since D-251 (the owner: "FIx it").** What moved with it: on the
-regenerated gallery `fls_170k_traffic` has one mover not on a moving object and `popoto_env_gravel_30m` one
-confirmed track fewer (3 -> 2; 3 again with the 2 s baseline, D-262); D-259 found the first a wake track that appears in 5 of 8 seeds under the new
-law and 3 of 8 under the old (a rate, not shown to be caused by the fix) and the second a track on no object.
-The outputs made before the fix were regenerated (D-260); worse there: the closing hull untracked at the last
-alternating ping of the 12 km large-submerged scene, and 4 false detections on 4 target-free pings on
-`popoto_12km_doppler` with the default chain. Measured on
-a GPU (D-241 to D-243): with the tone path on, 22 false detections on 4 target-free pings at 12 km at the
-default budget, which D-246 found to be mostly that simulator artefact; counted again with the corrected
-simulator (D-252): 0 with the grating-lobe notch, 17 without it, on 4 target-free pings at the default
-budget; by the owner's decision the tone path stays off by default (D-244, D-252), with the notch merged
-for it (D-246); without it the default chain is blind on the tone-and-sweep scene (`flank_patrol_doppler_tone`:
-0 of 6 pings for all three targets); with the bank on the chain costs 1.9 to 3.2 times its cost a
-ping on an NVIDIA L4 since D-287 (`0.213 / 0.250 s` on `flank_patrol` and `0.152 / 0.188 s` on `popoto_far_mover`, job `6b0e96446c5d61fff192f809`, down from 3.4 to 6.0 times in D-242). Tracks can take the measured range rate since D-258 (opt-in): on the device the small
-vehicle becomes a mover from ping 3 (2.03 m/s, true 2.0); the 12 km oblique target's class flickers on
-alternating pings. The owner's baseline is the plain sweep on the three-row face with every Doppler
-option off (D-244); by the model the transmitter then shipped (1 s, 197 dB) held 12 km for both classes at the deep
-illustrative site up to sea state 3 for a point target, and a table of transmit options by sea state gives the
-energy each sea state needs (D-247; `docs/design/popoto_trade_study.md` sections 0 and 0a, which since D-260
-also carry the measured table); a hyperbolic sweep gains little on the real reverberation-limited 12 km scene,
-and at the noise-limited deep site a 2 s hyperbolic sweep at 197 dB holds the resolved hull at sea state 3
-where a 1 s one does not (D-260): it is the baseline since D-262 (above). All seven
-forward-looking sonars have their own deployment files since D-257 and D-286 (`fls_120k`, `170k`, `300k`, `330k`, `750k`, `l12_5d`, `p4_2v`, with opt-in `look: boresight`: the chain's
-default look, a flank array's, puts an FLS's echoes astern). On 2026-11-26 the boundary models, the sediment tier and time
-spreading were aligned to the read references (`docs/references/CONFORMANCE.md`, D-208 to D-224); what
-got worse is in each decision (for example surface reverberation about 1 dB lower in the multipath
-scenes, D-216). Every shipped SAS scene
+per-frequency law the default, since D-251 (the owner: "FIx it").** Since D-292 (`Q64`, `Q65`), `classify.max_step_fraction: 0.65` (`rule: "hop"`) demotes stationary two-cluster wake-hop false movers on `fls_170k_traffic`, and all seven
+forward-looking sonars have tuned deployment files (`fls_120k`, `170k`, `300k`, `330k`, `750k`, `l12_5d`, `p4_2v`, with `look: boresight`). With the Doppler bank on, the chain costs 1.9 to 3.2 times its cost a
+ping on an NVIDIA L4 since D-287 (`0.213 / 0.250 s` on `flank_patrol` and `0.152 / 0.188 s` on `popoto_far_mover`, job `6b0e96446c5d61fff192f809`). Every shipped SAS scene
 but one (`sas_auv_multipath`) is free field: no surface or bed multipath (D-201). [`docs/STATUS.md`](docs/STATUS.md) says
 what works, how each part was checked, and lists what is open or known to be wrong;
 [`docs/RESULTS.md`](docs/RESULTS.md) has the numbers.
 
-**Pictures, 3-D beams, and sound of every scenario** (D-248, D-253, D-290): **all 102 of 102 scenarios** now have committed geometry and transmission-loss diagrams (`docs/scenarios/<name>.png`), 2-D eigenray/bounce/signal pages (`docs/figures/scenes/<name>.png`), 3-D volumetric beam and scene perspective figures (`docs/figures/scenes/<name>_3d.png`), and interactive `three.js` 3-D WebGL scenario and volumetric beam pages (`docs/figures/scenes/<name>.html`, `--three cdn`; offline `three.js` is also vendored under `third_party/three/` with the owner's approval), indexed in [`docs/SCENARIO_ATLAS.md`](docs/SCENARIO_ATLAS.md) and [`docs/figures/scenes/index.html`](docs/figures/scenes/index.html). Four tone-and-sweep scenes have no rays
-or sound on a CPU, six no sound, and nobody has listened to the sound yet (`docs/tasks/VISUALIZATION.md`).
+**Pictures, formed 3-D beams, and sound of every scenario** (D-248, D-253, D-290, D-295, D-297): **all 102 of 102 scenarios** carry committed geometry and transmission-loss diagrams (`docs/scenarios/<name>.png`), 2-D eigenray/bounce/signal pages (`docs/figures/scenes/<name>.png`), 3-D formed-beam sector corridor and target-bearing perspective figures (`docs/figures/scenes/<name>_3d.png`, upgraded in D-297), and interactive `three.js` 3-D WebGL scenario and volumetric beam pages (`docs/figures/scenes/<name>.html`, `--three cdn`; offline `three.js` vendored under `third_party/three/`), indexed in [`docs/SCENARIO_ATLAS.md`](docs/SCENARIO_ATLAS.md) and [`docs/figures/scenes/index.html`](docs/figures/scenes/index.html). All 4 slow Doppler tone-and-sweep scenes have verified CUDA traces and `228` WAVs (`job 6b0f647454072e8b71760e82`, D-295), while human listening review remains open (`docs/tasks/VISUALIZATION.md`).
 Since D-253 the same page can draw the live chain (`tools/scenario_view.py NAME --chain`, with
-`--chain-engine python|cpp|both` and `--chain-full`): the cell map, detections, tracks and the truth, read from
-the report line and from opt-in taps in both engines (the tracker's gates, associations and covariances, the
-classifier's evidence, the detector's background; default off, report lines bit-identical with taps off and
-on). For a forward-looking sonar the viewer uses its deployment file (`look: boresight`, D-257, D-286), falling back to `look: port` when none is given. Two
-chain pages are committed under [`docs/figures/scenes/chain/`](docs/figures/scenes/chain/). Time stretch is the
-default sound for records under 0.5 s (the owner, 2026-11-27). Every array's hydrophone geometry and 3-D beam pattern is documented in [`docs/HYDROPHONE_LAYOUTS.md`](docs/HYDROPHONE_LAYOUTS.md) (`docs/layouts/overview_all_sonars.png`, `docs/layouts/popoto_and_flank_arrays.png`, `docs/layouts/beams_3d_gallery.png`, `docs/layouts/beams_3d_steered_and_vernier.png`, and the offline interactive WebGL explorer [`docs/layouts/beams_3d_viewer.html`](docs/layouts/beams_3d_viewer.html)).
+`--chain-engine python|cpp|both` and `--chain-full`). Every array's hydrophone geometry, formed sector beam bank (`docs/layouts/formed_beams_3d.png`), and 3-D beam pattern is documented in [`docs/HYDROPHONE_LAYOUTS.md`](docs/HYDROPHONE_LAYOUTS.md) (`docs/layouts/overview_all_sonars.png`, `docs/layouts/popoto_and_flank_arrays.png`, `docs/layouts/beams_3d_gallery.png`, `docs/layouts/beams_3d_steered_and_vernier.png`, and the offline interactive WebGL explorer [`docs/layouts/beams_3d_viewer.html`](docs/layouts/beams_3d_viewer.html)).
 
 ## What is in it
 
 - **One record format** (HDF5, schema 1.1.0; reads 1.0.0 and 1.1.0) between every source and every stage, with
   taps after any stage that are themselves sources.
-- **Imaging**: time-domain backprojection for forward-looking sonar, stripmap and rail
+- **Three compute backends (`Host` OpenMP, `CUDA`, and `Apple Metal` [`docs/METAL.md`](docs/METAL.md))**: time-domain backprojection for forward-looking sonar, stripmap and rail
   SAS, and 3D near-field imaging of buried objects; conditioning, pulse compression,
   motion estimation from the data (Ceres), ray culling, sessions that keep samples on the
-  device.
+  device (48-bit `ds_float` double-single delay/phase precision on Metal 3).
 - **A long-range chain for a towed or hull-mounted line array** (`libs/live`, in C++ and
-  mirrored in Python): board synchronisation, beamforming (backprojection, far-field,
-  MVDR, sparse Bayesian bearings), a detector with a stated false-alarm budget, tracking,
-  classification, a report per ping. For two or three stacked rows: elevation and depth
-  (shown at about 1 km; honest in shallow water since D-268/D-280, and uninformative beyond about 2 km as
-  deployed without a pre-mission sound-speed profile, D-266, D-281). Depth from the timing of the surface echo (`0/60` dishonest deep-water cases on the 2 s HFM sweep, D-280; opt-in, in no shipped build). Rays through the sound-speed profile the
-  vehicle holds. A coverage picture (where it can and cannot detect). Passive bearings
+  mirrored in Python): board synchronisation (including `tx_mark` alignment and `clock_scale_range`), beamforming (backprojection, far-field,
+  MVDR, sparse Bayesian bearings), a 3-scale detector (`cfar.hull_span_m: 100.0` default on long-range Popoto) with a stated false-alarm budget, tracking,
+  classification (`max_step_fraction: 0.65` wake-hop guard and opt-in planar-wall/bed multipath ghosts), a report per ping. For two or three stacked rows: elevation and depth
+  (honest in shallow water since D-268/D-280, and using anchored `pre_mission` climatology on 3-row Popoto face builds since D-293). Depth from the timing of the surface echo (`0/60` dishonest deep-water cases on the 2 s HFM sweep, D-280; opt-in). Rays through the sound-speed profile the
+  vehicle holds. A coverage picture (with boundary and volume reverberation plus opt-in K-clutter tails in both Python and C++). Passive bearings
   and tonal analysis (Goertzel lines, DEMON). The same program runs on a simulation, a
-  recording, an emulated board over UDP, and as Holoscan operators.
+  recording, an emulated board over UDP (including mixed-window `GSFB` `FLAG_TEMPLATE` `short_range`), and as Holoscan operators.
 - **A simulator** with four propagation tiers in general use (free field, image source with
   opt-in tilted beds and walls, sediment interface, eigenrays from Bellhop run as a separate
-  program) and an opt-in fifth (eigenrays over a 3-D bed from Bellhop3D, also a separate program;
-  one illustrative scenario uses it), reverberation from bottom,
+  program) and an opt-in fifth (eigenrays over a 3-D bed from Bellhop3D, also a separate program), reverberation from bottom,
   surface and volume, time, angle and frequency spreading of bounce paths, targets and
   specular shapes, one-way sources, noise with a spectrum and array coherence, the
   projector's direct sound and receiver overload, a basin's late reverberation, and sound
   speed that changes with range. Checked against APL-UW TR 0702 section by section and
-  against three sets of measured channel soundings.
-- **Designs traced to config files**: 120, 170 and 330 kHz forward-looking sonars, a
+  against three sets of measured channel soundings; all 13 remaining open acoustic & 3-D extensions are specified in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](docs/ASSUMPTIONS_AND_REFERENCES.md) Section 7.
+- **Designs traced to config files**: 120, 170, 300, 330 and 750 kHz forward-looking sonars, a
   MINSAS-class SAS, and a 4 to 6 kHz long-range array on Popoto boards as a staged build
-  (a one-row prototype, a static frame, the vehicle's face with one to three rows), with
+  (a one-row prototype, a static frame, the vehicle's face with one to three rows plus the 4 s 203 dB Sea State 5 alternate), with
   link budgets, a depth planner, projector requirements, parts lists and checklists
   generated from each build's spec.
 
@@ -151,7 +81,7 @@ unrelated to the sonar suite.
 
 Requirements (Ubuntu 24.04 names): `cmake ninja-build g++ libhdf5-dev libeigen3-dev
 libgtest-dev libomp-dev`, Python 3.10+ with `pybind11 numpy scipy h5py pyyaml pytest`.
-A CUDA toolkit is optional.
+A CUDA toolkit (Linux/NVIDIA) or Xcode Metal 3 + Accelerate toolchain (Apple Silicon macOS, [`docs/METAL.md`](docs/METAL.md)) is optional.
 
 Motion estimation needs Ceres Solver built **without SuiteSparse** (SuiteSparse is GPL and
 the Ubuntu Ceres package links it):

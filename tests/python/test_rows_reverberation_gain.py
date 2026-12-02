@@ -31,10 +31,13 @@ SHELF = "shelf_100m_sand"
 def shelf3():
     """The 3 x 32 face over the shelf: the default plan and the plan with the study's measured gain (one cache: the
     factor and the reverberation level do not depend on the rows' gain)."""
-    # D-256: the shipped face sends the 2 s hyperbolic sweep since; the study's figures held here (docs/design/popoto_trade_study.json,
-    # `shelf_with_measured_gain`, and the reaches below) were made at the grid's 1 s linear sweep, which is stated here
+    # D-256 & D-293 (Q67): the shipped face sends the 2 s hyperbolic sweep with `cfar.hull_span_m: 100.0` since; the study's
+    # figures held here (docs/design/popoto_trade_study.json, `shelf_with_measured_gain`, and the reaches below) were made at
+    # the grid's 1 s linear sweep and 2-scale point detector (`hull_span_m: 0.0`), stated here (`shelf3_shipped` below tests
+    # the shipped 2 s HFM + `hull_span_m: 100.0` build).
     spec = copy.deepcopy(bs.load("popoto_face_3x32"))
     spec["projector"]["waveform"] = {"type": "lfm", "duration_s": 1.0, "window_alpha": 0.1}
+    spec.setdefault("operation", {}).setdefault("chain", {})["cfar"] = {"hull_span_m": 0.0}
     d = bs.derive(spec)
     env = next(e for e in bs.environments_of(spec) if e["name"] == SHELF)
     classes = bs.target_classes_of(spec, range_m=12000.0)

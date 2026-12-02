@@ -16,6 +16,7 @@
 #include "sonar/live/beamform.hpp"
 #include "sonar/live/detector.hpp"
 #include "sonar/live/doppler_batched.hpp"
+#include "sonar/live/live_metal.hpp"
 #include "sonar/dsp/exec_host.hpp"
 
 namespace sonar::live {
@@ -577,8 +578,9 @@ ToneStage tone_stage(const PingRecord& record, const std::vector<double>& bearin
   // D8: the bank, its CFAR and the leakage rule by the batched formulation (doppler_batched.hpp) on the device, or on
   // the host when asked (doppler.batched on); the loop below otherwise (the code before D8). On the device the beams
   // stay where the beamformer makes them; on the host the batched form takes the reference beamformer's beams.
-  const bool batched = options.batched == DopplerBatched::On || (options.batched == DopplerBatched::Auto && backend == Backend::Cuda);
-  const bool device_beams = batched && backend == Backend::Cuda;
+  const bool is_gpu = backend == Backend::Cuda || backend == Backend::Metal;
+  const bool batched = options.batched == DopplerBatched::On || (options.batched == DopplerBatched::Auto && is_gpu);
+  const bool device_beams = batched && is_gpu;
   DopplerProfile& prof = doppler_profile_accumulator();
   const auto t_beams = std::chrono::steady_clock::now();
   BeamMap beams;
@@ -706,6 +708,12 @@ ToneStage tone_stage(const PingRecord& record, const std::vector<double>& bearin
       tone_bank_cuda(in, power.data(), ratio.data(), flag.data(), prof, device);
 #else
       throw std::runtime_error("doppler tone: built without the CUDA backend");
+#endif
+    } else if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+      tone_bank_metal(in, power.data(), ratio.data(), flag.data(), prof, device);
+#else
+      throw std::runtime_error("doppler tone: built without the Metal backend");
 #endif
     } else {
       dsp::HostExec ex;

@@ -226,7 +226,7 @@ and simulated trials that the tests run.
 | Raw data rate while receiving (Mbit/s) | 79 | 157 | 236 | 79 | 157 | 236 |
 | Cables: one per hydrophone + the sync reference to each board | 32 + 4 | 64 + 8 | 96 + 12 | 32 + 4 | 64 + 8 | 96 + 12 |
 
-Reach is where noise alone would end detection on the link budget of Sec. 5 with the source level in the file (197 dB, **not chosen for the test AUV or the static array**): where one row's SNR falls to what the chain's own detector needs for a detection probability of 0.5 on one ping with the stage's rows added (15.3, 13.0, 11.5, 15.8, 13.2, 11.8 dB for the six stages in turn; `gpusonar.buildspec.detection`). Reverberation and the channel decide earlier or later.
+Reach is where noise alone would end detection on the link budget of Sec. 5 with the source level in the file (197 dB, **not chosen for the test AUV or the static array**): where one row's SNR falls to what the chain's own detector needs for a detection probability of 0.5 on one ping with the stage's rows added (15.3, 13.0, 11.5, 15.8, 13.3, 11.8 dB for the six stages in turn; `gpusonar.buildspec.detection`). Reverberation and the channel decide earlier or later.
 
 **Stage 1, one row on the test AUV: what it is for.** It proves the chain on real boards and under way: capture, synchronisation of four boards, the
 stream, recording, conditioning, beamforming, detection, tracking with ownship's motion taken out, classification, the report to the vehicle. Bearing

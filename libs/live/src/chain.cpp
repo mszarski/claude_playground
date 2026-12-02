@@ -16,6 +16,7 @@
 #include "sonar/detect/cfar.hpp"
 #include "sonar/live/detector.hpp"
 #include "sonar/live/doppler_batched.hpp"
+#include "sonar/live/live_metal.hpp"
 #include "sonar/dsp/baseband.hpp"
 #include "sonar/dsp/pulse_compression.hpp"
 #include "sonar/recon/backproject.hpp"
@@ -175,6 +176,13 @@ std::vector<std::complex<float>> range_bearing_image(const PingRecord& record, c
 
 std::vector<float> range_bearing_power(const PingRecord& record, const std::vector<double>& ranges,
                                        const std::vector<double>& bearings, bool hann, Backend backend, int device) {
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    return range_bearing_power_metal(record, ranges, bearings, hann, device);
+#else
+    throw std::runtime_error("range_bearing_power: built without the Metal backend");
+#endif
+  }
   const std::vector<std::complex<float>> image = range_bearing_image(record, ranges, bearings, hann, backend, device);
   std::vector<float> power(image.size());
   for (std::size_t i = 0; i < power.size(); ++i) power[i] = std::norm(image[i]);
@@ -362,6 +370,10 @@ LiveChain::LiveChain(const ChainOptions& options)
     throw std::runtime_error("LiveChain: backend cuda, but no CUDA device is usable here (built without CUDA or no device); "
                              "use backend auto to run on the host when there is none");
   }
+  if (opt_.backend == Backend::Metal && !metal_available()) {
+    throw std::runtime_error("LiveChain: backend metal, but no Metal device is usable here (built without Metal or no device); "
+                             "use backend auto to run on the host when there is none");
+  }
 }
 
 Report LiveChain::process(PingRecord& record) {
@@ -531,8 +543,9 @@ Report LiveChain::process(PingRecord& record) {
   // D8: the batched formulation (doppler_batched.hpp): on the device with backend cuda unless `batched` is off, on the
   // host when it is on (single-row and stacked elevation rows alike, sonar-j1f9).
   const DopplerBatched want_batched = opt_.doppler.batched;
+  const bool is_gpu = opt_.backend == Backend::Cuda || opt_.backend == Backend::Metal;
   const bool batched = banked &&
-                       (want_batched == DopplerBatched::On || (want_batched == DopplerBatched::Auto && opt_.backend == Backend::Cuda));
+                       (want_batched == DopplerBatched::On || (want_batched == DopplerBatched::Auto && is_gpu));
   DopplerProfile& prof = doppler_profile_accumulator();
   using Clock = std::chrono::steady_clock;
   const auto lap = [](Clock::time_point& t, double& to) {
@@ -582,7 +595,7 @@ Report LiveChain::process(PingRecord& record) {
     SweepBankStage bank = sweep_bank_stage(base, doppler_, bearings, opt_.hann, opt_.range_cell_m,
                                            bl.enabled ? 0.5 * c * blank_edge : kDerive, opt_.cfar_guard_m, opt_.cfar_train_m, opt_.cfar_pfa,
                                            opt_.backend, opt_.device, opt_.doppler.batch, rows,
-                                           multiscale && opt_.backend == Backend::Cuda);
+                                           multiscale && is_gpu);
     fine_ = std::move(bank.maps.fine);
     which_ = std::move(bank.maps.which);
     last_power = std::move(bank.maps.cells);

@@ -182,9 +182,11 @@ ground truth:
 6. **Direct arrival, board clocks, ocean noise and 24-bit ADC (`sources.py`, `noise.py`,
    `receiver.py`):** adds the projector's direct wave, per-board clock drift (`ppm`) and 38–48 kHz
    sync reference bursts, spatially coherent Wenz/Knudsen ambient noise, hardware preamp + TVG +
-   overload recovery, and 24-bit ADC quantization/saturation. Under policy A2 (`D-269`),
-   `FlankBoardEmulator` and `BoardStreamEmulator` guard against mixed receive windows on a single
-   stream (`ValueError` rather than silent sample-offset corruption).
+   overload recovery, and 24-bit ADC quantization/saturation. Under `Q13` (`sonar-ybfw`),
+   `FlankBoardEmulator`, `PingAssembler` / `PingAssemblerCpp`, `BoardMerger` / `BoardMergerCpp`, and
+   `FrameStream` / `FrameReceiver` support two-template real-passband `short_range` schedules via
+   `FLAG_TEMPLATE = 0x01` and `template_id` (`uint8` at reserved byte 46 of the 128-byte `GSFB` header;
+   single-template streams leave flags/byte 46 at `0`).
 
 ---
 
@@ -383,15 +385,28 @@ optional `reverberation_start` and `reverberation_item_<i>` (`per_item=True`, `D
   (`launch_on_device`, `farfield_cuda_device`, `multiscale_cells_cuda_resident`), verified via `nm`
   in `tests/python/test_doppler_device.py`.
 - **No silent fallback (`D-147`).** `backend: auto` (default everywhere) selects CUDA when compiled
-  and a usable device is present, else host OpenMP. Requesting `backend: cuda` when built with
-  `SONAR_ENABLE_CUDA=OFF` or when no GPU is usable throws `std::runtime_error` (`RuntimeError` in
-  Python) across every library entry point. Check with `core.cuda_compiled()` and
-  `core.cuda_available()`.
+  and a usable device is present, else Apple Metal when compiled and a Metal 3 GPU is present, else
+  host OpenMP. Requesting `backend: cuda` or `backend: metal` when built without that backend or when
+  no device is usable throws `std::runtime_error` (`RuntimeError` in Python) across every library
+  entry point. Check with `core.cuda_compiled()`, `core.cuda_available()`, `core.metal_compiled()`,
+  and `core.metal_available()`.
+- **Apple Silicon Metal 3 + Accelerate GPU backend (`Backend::Metal`, `-DSONAR_ENABLE_METAL=AUTO|ON|OFF`,
+  [`docs/METAL.md`](METAL.md), `sonar-azds`).** Six `.metal` / `.mm` translation-unit pairs (`synth_metal`,
+  `reverb_metal`, `pulse_compression_metal`, `backproject_metal`, `cfar_metal`, `live_metal`) plus
+  `metal_runtime.mm` accelerate every simulation, DSP, imaging, CFAR, and live-chain stage on Apple M1–M4
+  GPUs using zero-copy page-aligned `MTLResourceStorageModeShared` unified memory and Accelerate `vDSP` FFTs.
+  Because Metal Shading Language lacks hardware `double`, `libs/core/include/sonar/core/ds_float.hpp`
+  provides a header-only 48-bit double-single (`{float hi, float lo}`) FMA type (`MTLLanguageVersion3_0` +
+  `MTLMathModeSafe` / `fastMathEnabled = NO`) shared between C++20 and Metal 3, verified on Linux CI
+  (`test_metal.cpp`) to `< 0.05 ps` delay error and `< 2e-9` cycles carrier-phase error across Popoto 12 km,
+  SAS, and 5 MHz FLS (`unconfirmed` on native Apple Silicon hardware until run on macOS).
 - **Measured NVIDIA L4 timings (host vs CUDA):**
   - **Active C++ live chain (`docs/benchmarks/gpu_benchmark_all_l4.json` and `.md`, decimated pings
     of scenario size, 1 / 2 / 3 rows of 32):** **`0.015`, `0.028` and `0.040` s/ping** on L4 CUDA vs
     `0.15`, `0.31` and `0.46` s/ping on 8 EPYC host threads (`live_chain_ablation_l4_b2a918e.json`
-    with device multiscale statistic and `--fmad=false`: `12.7`, `25.9` and `37.5` ms/ping). Full
+    with device multiscale statistic and `--fmad=false`: `12.7`, `25.9` and `37.5` ms/ping; plain
+    `Backend::Cuda` `backprojection` now also keeps the fine power map device-resident into
+    `multiscale_cells_cuda_resident` and downloads only flagged bearing rows, `sonar-1m4`). Full
     undecimated board rate (`102.4 kHz`) on L4 CUDA: `0.48`, `1.03` and `1.49` s/ping
     (`design/popoto_stage2.json`); with `decimate` + parallel Hann-sinc sync (`D-191`–`D-195`):
     `0.048`, `0.054` and `0.065` s/ping at 32 / 64 / 96 channels.
@@ -406,11 +421,12 @@ optional `reverberation_start` and `reverberation_item_<i>` (`per_item=True`, `D
     on L4 (`2.5x` over host); the `445,000`-scatterer SAS synthesis benchmark runs in `96 s` on L4 vs
     `818 s` on four CPU cores; batched reverberation kernels run `5.6x–8.8x` faster (`2.2x–4.1x`
     end-to-end with host power/draws).
-- **Host-only stages and why:** clustering, Kalman tracking, track classification, `multipath_depth`,
-  and Q72 ray tracing operate on tens of detections/tracks per ping; SAS Ceres solver (`dpc_solver.cpp`)
-  solves tiny pose graphs (note: `MotionOptions.delay_backend: cuda` exists in `delay_cuda.cu`, `D-148`,
-  but defaults to `numpy` because host delays are faster on an L4); board sync and decimation run in
-  parallel OpenMP blocks in `27–39 ms` (`D-192`).
+- **Host-only stages and why:** clustering, Kalman tracking, track classification (`max_step_fraction = 0.65`
+  cluster-hop guard `Q64` and opt-in planar-wall / short-delay bed multipath ghost rules `sonar-izys`),
+  `multipath_depth`, and Q72 ray tracing operate on tens of detections/tracks per ping; SAS Ceres solver
+  (`dpc_solver.cpp`) solves tiny pose graphs (note: `MotionOptions.delay_backend: cuda` exists in
+  `delay_cuda.cu`, `D-148`, but defaults to `numpy` because host delays are faster on an L4); board sync
+  and decimation run in parallel OpenMP blocks in `27–39 ms` (`D-192`).
 
 ---
 

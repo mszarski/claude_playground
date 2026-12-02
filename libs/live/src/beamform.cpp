@@ -11,6 +11,7 @@
 #include "sonar/dsp/exec_host.hpp"
 #include "sonar/dsp/fft.hpp"
 #include "sonar/live/beamform_batched.hpp"
+#include "sonar/live/live_metal.hpp"
 
 namespace sonar::live {
 
@@ -173,16 +174,23 @@ BeamMap farfield_beamform(const PingRecord& record, const std::vector<double>& b
   const std::vector<double> tau = steering_delays(record, bearings);
   const double df = s.sample_rate / static_cast<double>(n), fc = s.center_frequency;
   BeamMap out = empty_map(record, bearings);
-  (void)device;  // used by the CUDA backend only
+  (void)device;
 #if !SONAR_HAVE_CUDA
   if (backend == Backend::Cuda) throw std::runtime_error("farfield_beamform: built without the CUDA backend");
 #endif
-  if (backend == Backend::Cuda || batched) {
+#if !(defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL)
+  if (backend == Backend::Metal) throw std::runtime_error("farfield_beamform: built without the Metal backend");
+#endif
+  if (backend == Backend::Cuda || backend == Backend::Metal || batched) {
     auto* data = reinterpret_cast<float*>(out.data.data());
     if (out.n_bearings == 0) return out;
     if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
       farfield_cuda(s.data.data(), w.data(), tau.data(), n, n_el, out.n_bearings, df, fc, data, g_beamform_profile, device);
+#endif
+    } else if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+      farfield_metal(s.data.data(), w.data(), tau.data(), n, n_el, out.n_bearings, df, fc, data, g_beamform_profile, device);
 #endif
     } else {
       dsp::HostExec ex;
@@ -218,9 +226,12 @@ BeamMap farfield_beamform(const PingRecord& record, const std::vector<double>& b
 BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& bearings, const MvdrOptions& o, Backend backend,
                       int device, bool batched) {
   require_conditioned(record, "mvdr_beamform");
-  (void)device;  // used by the CUDA backend only
+  (void)device;
 #if !SONAR_HAVE_CUDA
   if (backend == Backend::Cuda) throw std::runtime_error("mvdr_beamform: built without the CUDA backend");
+#endif
+#if !(defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL)
+  if (backend == Backend::Metal) throw std::runtime_error("mvdr_beamform: built without the Metal backend");
 #endif
   if (o.n_subbands < 1 || o.block < 1 || o.guard_blocks < 0 || !(o.loading >= 0.0)) {
     throw std::invalid_argument("mvdr_beamform: n_subbands and block must be positive, guard_blocks and loading not negative");
@@ -243,7 +254,7 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
 
   const std::vector<double> tau = steering_delays(record, bearings);
   BeamMap out = empty_map(record, bearings);
-  if ((backend == Backend::Cuda || batched) && n_b > 0) {
+  if ((backend == Backend::Cuda || backend == Backend::Metal || batched) && n_b > 0) {
     // The batched formulation: the bins of each sub-band are found here, by the same
     // comparisons as below; the executor does the rest.
     std::vector<std::int32_t> band(static_cast<std::size_t>(n), -1), sub;
@@ -271,6 +282,10 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
     if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
       status = mvdr_cuda(in, data, g_beamform_profile, device);
+#endif
+    } else if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+      status = mvdr_metal(in, data, g_beamform_profile, device);
 #endif
     } else {
       dsp::HostExec ex;
