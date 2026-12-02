@@ -20,6 +20,7 @@
 #include "sonar/live/doppler.hpp"
 #include "sonar/live/doppler_batched.hpp"
 #include "sonar/live/elevation.hpp"
+#include "sonar/live/live_metal.hpp"
 #include "sonar/recon/backproject.hpp"
 
 namespace sonar::live {
@@ -205,6 +206,9 @@ void clear_doppler_filter_cache() {
   }
 #if SONAR_HAVE_CUDA
   clear_doppler_cuda_filter_cache();
+#endif
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  clear_doppler_metal_filter_cache();
 #endif
 }
 
@@ -468,6 +472,19 @@ SweepBankMaps sweep_bank_maps(const PingRecord& base, const std::vector<std::vec
 #else
     (void)keep_device_maps;
     throw std::runtime_error("sweep_bank_maps: built without the CUDA backend");
+#endif
+  }
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    const std::int64_t budget = doppler_metal_working_set_bytes(device) / 2;
+    in.batch = sweep_bank_batch(bytes, n_h, budget, batch);
+    m.batch = in.batch;
+    prof.prepare += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    m.device_maps = sweep_bank_metal(in, out, prof, device, keep_device_maps);
+    return m;
+#else
+    (void)keep_device_maps;
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   }
   (void)keep_device_maps;

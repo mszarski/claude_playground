@@ -169,12 +169,18 @@ def resolve_seafloor_z(records, options: MotionOptions) -> float:
     return float(options.seafloor_z)
 
 
-DELAY_BACKENDS = ("numpy", "host", "cuda")
+DELAY_BACKENDS = ("numpy", "host", "cuda", "metal", "auto")
 
 
 def _delay_backend(options: MotionOptions):
     """None for the NumPy reference, else the core.Backend of the C++ port."""
     name = options.delay_backend
+    if isinstance(name, core.Backend):
+        if name == core.Backend.Cuda and not core.cuda_available():
+            raise RuntimeError("motion: delay_backend 'cuda' needs a CUDA build and a usable device")
+        if name == core.Backend.Metal and not core.metal_available():
+            raise RuntimeError("motion: delay_backend 'metal' needs a Metal build and a usable device")
+        return name
     if name not in DELAY_BACKENDS:
         raise ValueError(f"motion: delay_backend must be one of {DELAY_BACKENDS}, not {name!r}")
     if name == "numpy":
@@ -183,6 +189,13 @@ def _delay_backend(options: MotionOptions):
         if not core.cuda_available():
             raise RuntimeError("motion: delay_backend 'cuda' needs a CUDA build and a usable device")
         return core.Backend.Cuda
+    if name == "metal":
+        if not core.metal_available():
+            raise RuntimeError("motion: delay_backend 'metal' needs a Metal build and a usable device")
+        return core.Backend.Metal
+    if name == "auto":
+        return core.Backend.Cuda if core.cuda_available() else (
+            core.Backend.Metal if core.metal_available() else core.Backend.Host)
     return core.Backend.Host
 
 

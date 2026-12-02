@@ -193,19 +193,40 @@ def _stage(name, params, state: RunResult, backend):
     raise ValueError(f"unknown stage {name!r}")
 
 
+def resolve_backend(want) -> core.Backend:
+    """Resolve 'auto', 'host', 'cuda', 'metal' or a `core.Backend` enum value."""
+    if isinstance(want, core.Backend):
+        return want
+    if want not in ("auto", "host", "cuda", "metal"):
+        raise ValueError(f"backend: {want!r} (auto, host, cuda or metal; auto, the default, uses CUDA or Metal "
+                         "when a device is present, else the host; cuda or metal without a usable device is an error)")
+    if want == "cuda":
+        if not core.cuda_available():
+            raise RuntimeError("backend: cuda, but no CUDA device is usable here (built without CUDA or no device); "
+                               "use backend auto to run on the host when there is none")
+        return core.Backend.Cuda
+    if want == "metal":
+        if not core.metal_available():
+            raise RuntimeError("backend: metal, but no Metal device is usable here (built without Metal or no device); "
+                               "use backend auto to run on the host when there is none")
+        return core.Backend.Metal
+    if want == "host":
+        return core.Backend.Host
+    return core.Backend.Cuda if core.cuda_available() else (
+        core.Backend.Metal if core.metal_available() else core.Backend.Host)
+
+
 def run(config, backend=None) -> RunResult:
     """Run a processing chain from a config mapping or a YAML file path."""
     cfg = load_yaml(config) if isinstance(config, (str, os.PathLike)) else config
     out_cfg = cfg.get("output", {}) or {}
     want = cfg.get("backend", "auto")
-    if want not in ("auto", "host", "cuda"):
-        raise ValueError(f"backend: {want!r} (auto, host or cuda; auto, the default, uses CUDA when a device is present, "
-                         "else the host; cuda without a usable device is an error)")
-    if backend is None and want == "cuda" and not core.cuda_available():
-        raise RuntimeError("backend: cuda, but no CUDA device is usable here (built without CUDA or no device); "
-                           "use backend auto to run on the host when there is none")
-    backend = backend if backend is not None else (
-        core.Backend.Cuda if want != "host" and core.cuda_available() else core.Backend.Host)
+    if backend is None:
+        backend = resolve_backend(want)
+    else:
+        if want not in ("auto", "host", "cuda", "metal"):
+            raise ValueError(f"backend: {want!r} (auto, host, cuda or metal)")
+        backend = resolve_backend(backend)
     log = _Log(out_cfg.get("log"))
     debug_dir = out_cfg.get("debug_dir")
     if debug_dir:
@@ -218,7 +239,8 @@ def run(config, backend=None) -> RunResult:
     t_start = time.perf_counter()
     try:
         log.write(event="start", config_yaml=dump_yaml(cfg), backend=str(backend).split(".")[-1],
-                  cuda_devices=[core.cuda_device_name(i) for i in range(core.cuda_device_count())])
+                  cuda_devices=[core.cuda_device_name(i) for i in range(core.cuda_device_count())],
+                  metal_devices=[core.metal_device_name(i) for i in range(core.metal_device_count())])
         state = RunResult(records=_load_records(cfg["source"], log))
         if tap:
             tap.records("source", state.records)

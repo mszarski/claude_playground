@@ -75,6 +75,10 @@ PYBIND11_MODULE(_gpusonar, m) {
   m.def("cuda_available", &cuda_available);
   m.def("cuda_device_count", &cuda_device_count);
   m.def("cuda_device_name", [](int d) { return std::string(cuda_device_name(d)); });
+  m.def("metal_compiled", &metal_compiled);
+  m.def("metal_available", &metal_available);
+  m.def("metal_device_count", &metal_device_count);
+  m.def("metal_device_name", [](int d) { return std::string(metal_device_name(d)); });
 
   m.def("rotation_ned", [](double roll, double pitch, double yaw) {
     const Mat3d r = rotation_ned(roll, pitch, yaw);
@@ -332,7 +336,10 @@ PYBIND11_MODULE(_gpusonar, m) {
   m.def("validate", &io::validate, "Check one ping record.");
   m.def("validate_file", &io::validate_file, "Check every record in a container file.");
 
-  py::enum_<Backend>(m, "Backend").value("Host", Backend::Host).value("Cuda", Backend::Cuda);
+  py::enum_<Backend>(m, "Backend")
+      .value("Host", Backend::Host)
+      .value("Cuda", Backend::Cuda)
+      .value("Metal", Backend::Metal);
   bind_sim(m);
   bind_recon(m);
   bind_detect(m);

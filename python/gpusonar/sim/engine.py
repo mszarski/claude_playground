@@ -200,9 +200,13 @@ def ran(stage: str, what: str) -> None:
 
 
 def on_backend(backend) -> str:
-    """'cpp_host' or 'cpp_cuda': the C++ code on the backend it was given (it has no silent fallback: a CUDA
-    backend on a build without CUDA raises)."""
-    return "cpp_cuda" if backend == core.Backend.Cuda else "cpp_host"
+    """'cpp_host', 'cpp_cuda' or 'cpp_metal': the C++ code on the backend it was given (it has no silent fallback:
+    a CUDA or Metal backend on a build without it raises)."""
+    if backend == core.Backend.Cuda:
+        return "cpp_cuda"
+    if backend == core.Backend.Metal:
+        return "cpp_metal"
+    return "cpp_host"
 
 
 def begin_ping() -> contextvars.Token:

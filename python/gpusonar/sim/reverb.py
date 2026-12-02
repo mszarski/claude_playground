@@ -505,7 +505,8 @@ def _series_cpp(rng, coarse, density, same_in_azimuth, pulse_low, offsets, fs, n
     # on the backend (older builds: neither).
     named = bool(getattr(core, "SIM_REVERB_ROWS", False))
     rows = np.ascontiguousarray(rows, dtype=np.int64)
-    resident = bool(getattr(core, "SIM_REVERB_BATCHED", False)) and (BATCHED_ON_HOST or backend == core.Backend.Cuda)
+    resident = bool(getattr(core, "SIM_REVERB_BATCHED", False)) and (
+        BATCHED_ON_HOST or backend in (core.Backend.Cuda, core.Backend.Metal))
     normals = None
     for first in range(0, n_active, run):
         count = min(run, n_active - first)

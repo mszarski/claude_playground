@@ -5,6 +5,7 @@
 
 #include "sonar/core/parallel.hpp"
 #include "sonar/detect/cfar_kernel.hpp"
+#include "sonar/detect/metal_detect.hpp"
 
 namespace sonar::detect {
 
@@ -41,7 +42,7 @@ void cfar(Backend backend, const float* power, std::int64_t n_rows, std::int64_t
           const CfarOptions& options, unsigned char* detections, float* ratio, int device) {
   if (options.guard < 0 || options.train < 1) throw std::invalid_argument("cfar: guard >= 0 and train >= 1");
   if (!(options.pfa > 0.0 && options.pfa < 1.0)) throw std::invalid_argument("cfar: pfa must be in (0, 1)");
-  (void)device;  // used by the CUDA backend only
+  (void)device;  // used by the CUDA / Metal backends only
   if (n_rows <= 0 || n_cols <= 0) return;
   // The window shrinks at the edges, so the multiplier depends on the cell count.
   std::vector<double> factor(static_cast<std::size_t>(2 * options.train + 1), 0.0);
@@ -55,6 +56,14 @@ void cfar(Backend backend, const float* power, std::int64_t n_rows, std::int64_t
     return;
 #else
     throw std::runtime_error("cfar: built without the CUDA backend");
+#endif
+  }
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    cfar_metal(power, n, n_cols, options, factor, detections, ratio, device);
+    return;
+#else
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   }
   const CfarKernel k{power, factor.data(), detections, ratio, n_cols, options.guard, options.train};

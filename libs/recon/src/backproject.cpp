@@ -6,6 +6,7 @@
 #include "sonar/core/directivity.hpp"
 #include "sonar/core/parallel.hpp"
 #include "sonar/recon/backproject_kernel.hpp"
+#include "sonar/recon/metal_recon.hpp"
 #include "sonar/recon/sinc_table.hpp"
 
 namespace sonar::recon {
@@ -282,6 +283,14 @@ void backproject(Backend backend, const BpInputs& inputs, const std::vector<Vec3
     throw std::runtime_error("backproject: built without the CUDA backend");
 #endif
   }
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    backproject_metal(inputs, points, options, table, image, weight_sum, stats, nullptr);
+    return;
+#else
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
+#endif
+  }
   backproject_host(inputs, table, points, options, image, weight_sum, stats);
 }
 
@@ -290,6 +299,8 @@ BpSession::BpSession(BpInputs inputs) : inputs_(std::move(inputs)), sinc_table_(
 BpSession::~BpSession() {
 #if SONAR_HAVE_CUDA
   for (BpResident* r : resident_) bp_resident_destroy(r);
+#elif defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  for (BpResident* r : resident_) bp_metal_resident_destroy(r);
 #endif
 }
 
@@ -298,6 +309,9 @@ std::size_t BpSession::resident_bytes() const {
 #if SONAR_HAVE_CUDA
   const std::lock_guard<std::mutex> lock(mutex_);
   for (const BpResident* r : resident_) n += bp_resident_bytes(r);
+#elif defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  const std::lock_guard<std::mutex> lock(mutex_);
+  for (const BpResident* r : resident_) n += bp_metal_resident_bytes(r);
 #endif
   return n;
 }
@@ -325,6 +339,25 @@ void BpSession::backproject(Backend backend, const std::vector<Vec3d>& points, c
     return;
 #else
     throw std::runtime_error("backproject: built without the CUDA backend");
+#endif
+  }
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    const BpResident* resident = nullptr;
+    {
+      const std::lock_guard<std::mutex> lock(mutex_);
+      for (const BpResident* r : resident_) {
+        if (bp_metal_resident_device(r) == options.device) resident = r;
+      }
+      if (resident == nullptr) {
+        resident_.push_back(bp_metal_resident_create(inputs_, sinc_table_, options.device));
+        resident = resident_.back();
+      }
+    }
+    backproject_metal(inputs_, points, options, sinc_table_, image, weight_sum, stats, resident);
+    return;
+#else
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   }
   backproject_host(inputs_, sinc_table_, points, options, image, weight_sum, stats);

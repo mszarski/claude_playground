@@ -13,6 +13,7 @@
 #include "sonar/detect/statistic.hpp"
 #include "sonar/live/detector_kernel.hpp"
 #include "sonar/live/doppler_batched.hpp"
+#include "sonar/live/live_metal.hpp"
 #include "sonar/dsp/fft.hpp"
 #include "sonar/dsp/pulse_compression.hpp"
 
@@ -747,6 +748,47 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
     }
 #else
     throw std::runtime_error("multiscale_cells: built without the CUDA backend");
+#endif
+  }
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    std::vector<double> threshold;
+    std::vector<std::int64_t> cells;
+    const BackgroundWindow bw = cell_thresholds(plan, n_cells, guard, train, threshold, cells);
+    const auto n = static_cast<std::size_t>(n_b * n_cells);
+    out.level.assign(out.with_level ? n : 0U, 0.0);
+    out.background.assign(n, 0.0F);
+    out.peak.assign(n, 0.0F);
+    out.flag.assign(n, 0);
+    std::vector<double> hull_offset, hull_thr;
+    const std::int64_t m_blocks = plan.hull.blocks, bc = plan.hull.block_cells, k_hi = plan.hull.highlights;
+    const std::int64_t h_guard = effective_hull_guard(n_cells, guard, plan);
+    if (m_blocks > 0) {
+      BackgroundWindow hbw = hull_thresholds(plan, n_cells, h_guard, train, hull_thr);
+      hull_offset = std::move(hbw.offset);
+      out.hull_stat.assign(n, 0.0F);
+      out.hull_equiv.assign(n, 0.0F);
+    } else {
+      out.hull_stat.clear();
+      out.hull_equiv.clear();
+    }
+    float* hull_stat_ptr = m_blocks > 0 ? out.hull_stat.data() : nullptr;
+    float* hull_equiv_ptr = m_blocks > 0 ? out.hull_equiv.data() : nullptr;
+    if (device_maps != nullptr &&
+        multiscale_cells_metal_resident(*device_maps, fine_stride, fine_offset, n_b, n_cells, guard, train, bw.sloped, bw.offset,
+                                        threshold, cells, plan.samples_per_cell, m_blocks, bc, k_hi, h_guard, hull_offset, hull_thr,
+                                        given_level != nullptr, out.with_level ? out.level.data() : nullptr, out.background.data(),
+                                        out.peak.data(), out.flag.data(), hull_stat_ptr, hull_equiv_ptr, device)) {
+      ++doppler_profile_accumulator().detector_resident_calls;
+      return;
+    }
+    multiscale_cells_metal(fine, fine_stride, fine_offset, cell_mean, n_b, n_cells, guard, train, bw.sloped, bw.offset, threshold, cells,
+                           plan.samples_per_cell, m_blocks, bc, k_hi, h_guard, hull_offset, hull_thr, given_level,
+                           out.with_level ? out.level.data() : nullptr, out.background.data(), out.peak.data(),
+                           out.flag.data(), hull_stat_ptr, hull_equiv_ptr, device);
+    return;
+#else
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   }
   // The reference.

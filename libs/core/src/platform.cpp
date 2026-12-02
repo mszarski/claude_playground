@@ -4,6 +4,10 @@
 #include <cuda_runtime_api.h>
 #endif
 
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+#include "sonar/core/metal_runtime.hpp"
+#endif
+
 namespace sonar {
 
 bool cuda_compiled() {
@@ -40,6 +44,39 @@ const char* cuda_device_name(int device) {
   (void)device;
 #endif
   return "";
+}
+
+bool metal_compiled() {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  return true;
+#else
+  return false;
+#endif
+}
+
+bool metal_available() {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  return metal_runtime_available();
+#else
+  return false;
+#endif
+}
+
+int metal_device_count() {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  return metal_runtime_device_count();
+#else
+  return 0;
+#endif
+}
+
+const char* metal_device_name(int device) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  return metal_runtime_device_name(device);
+#else
+  (void)device;
+  return "";
+#endif
 }
 
 }  // namespace sonar
