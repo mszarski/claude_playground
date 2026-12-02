@@ -28,7 +28,19 @@ duty = 2 s every 18.9 s; level unchanged, so the drive voltages and volt-amperes
   sends the same sweep cut to 0.25 s after each 2 s ping, at the same level** (9.0 dB less energy, the cycle 23.2 s for
   18.93 s). Not known, for the makers (`docs/STATUS.md` questions 73 and 74): whether the projector and its drive board
   can change the pulse length from one ping to the next, and how soon after a transmission the receiver can listen
-  (`projector.blanking_after_s` of a build spec is null). Nothing in this document's tables includes the mode.
+  (`projector.blanking_after_s` of the face specs now holds an `unconfirmed` 0.05 s placeholder, opening the disabled
+  `short_range` preset at 225 m). Nothing in this document's tables includes the mode.
+- **Sea-state-5 alternate (`Q68`, `configs/builds/popoto_face_3x32_ss5.yaml`, measured in `D-260` `candidate_ss5_hfm4p203`)**:
+  a **4.0 s hyperbolic sweep (`type: hfm`) at 203.0 dB rms** (`209 dB re 1 uPa^2 s at 1 m` a ping, `19.1 %` duty = 4.0 s
+  every 20.9 s) for sea state 5 (12.6 m/s wind). No single listed unit reaches 203.0 dB rms (`Massa TR-1075D` reaches
+  202.0 / 202.4 / 201.7 dB at 4 / 5 / 6 kHz at its 30 % duty rating, 1.3 dB short). Backed in
+  `tools/projector_candidates.py` (`SOURCE_ARRAYS`, `--no-json`) by an **unconfirmed** two-projector phased source array
+  **`2 x Massa TR-1075D`** (+6.0 dB coherent on-axis gain -> 208.0 / 208.4 / 207.7 dB rated across 4 / 5 / 6 kHz at
+  <= 30 % duty; 197.0 dB rms per unit = 298 / 334 / 265 V rms, 317 / 286 / 336 VA each, cavitation-free below 18 m per
+  unit by Massa's statement scaled with static pressure; with two Benthowave BII5062 stages it reaches
+  203.0 / 203.0 / 202.7 dB at 984 / 899 / 984 W supply power in the pulse, 172–188 Wh per hour; with Instruments Inc.
+  L2 / L6 or AE Techron 7224 / 8504 it holds 203.0 dB flat across 4–6 kHz). Status: single-unit curves **via secondary**,
+  array mutual coupling, off-axis sector narrowing (about ±30° along the pair's axis) and 4 s pulse duration **unconfirmed**.
 - Not caused by this change, found on the way: the committed `projector_candidates.json` before this change gave the
   direct sound 3 dB lower than the tool gives today at the same level (22.1 against 25.1 dB, worst hydrophone, rms
   convention) for every candidate: it was older than a change to `buildspec.describe`'s convention. Not investigated.

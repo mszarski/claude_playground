@@ -1,32 +1,25 @@
-# Build spec: the ALTERNATE design for sea state 5 (opt-in; the owner, 2026-11-27, D-255: "Make it sea state 5 but have
-# that as an alternate and the baseline is sea state 3"). The shipped full face (configs/builds/popoto_face_3x32.yaml,
-# the BASELINE: since D-256 a hyperbolic 2 s sweep at 197 dB, 12 km up to sea state 3) with ONLY the transmit changed:
-# 4 s at 200 dB, linear.
+# Build spec: the ALTERNATE design for sea state 5 (12.6 m/s wind; opt-in; the owner, 2026-11-27, D-255: "Make it sea state 5
+# but have that as an alternate and the baseline is sea state 3"). The shipped full face (`configs/builds/popoto_face_3x32.yaml`,
+# the BASELINE: hyperbolic 2 s sweep at 197 dB rms, 12 km up to sea state 3, 6.9 m/s wind) with ONLY the transmit energy changed:
+# 4.0 s hyperbolic sweep (`type: hfm`) at 203.0 dB rms (209 dB re 1 uPa^2 s at 1 m a ping).
 #
-# STATUS (the owner, 2026-11-28, D-256): A PLACEHOLDER. Sea state 5 needs a larger transmitter, not yet identified, and is
-# NOT claimed as met. Measured at the deep site at sea state 5 (docs/tasks/DOPPLER.md DM.1, DM.6; ours, one seed) this
-# build as configured (4 s at 200 dB, linear, plain filter) fails the closing and oblique hulls and the ship (0 of 6 each);
-# only 4 s at 203 dB or 8 s at 203 dB (hyperbolic) held the resolved hulls, and no single listed projector gives either.
-# Its linear sweep is stated explicitly here (the shipped base sonar is the hyperbolic sweep since D-256).
+# STATUS (owner approval Q68, measured in D-260 `candidate_ss5_hfm4p203`): WORKING SEA-STATE-5 ALTERNATE, backed by an
+# UNCONFIRMED two-projector phased `Massa TR-1075D` source array (`2 x Massa TR-1075D` in `tools/projector_candidates.py` and
+# `docs/design/projector_selection.md`: +6.0 dB coherent on-axis gain -> 197.0 dB rms per unit for 203.0 dB rms on axis across
+# 4-6 kHz, within each unit's 201.7 dB 30 % duty sheet rating at 19.1 % duty = 4.0 s every 20.9 s; cavitation-free below 18 m
+# per unit at 197 dB by Massa's statement scaled with static pressure; single-unit figures `via secondary`, array mutual
+# coupling and 4 s pulse duration `unconfirmed`).
 #
-# Why 4 s at 200 dB (docs/design/popoto_trade_study.md section 0, `tools/popoto_trade_study.py --transmit`; ours, model;
-# sites illustrative, target strengths assumed): the least energy a ping that holds `large_submerged` and `ship` at 12 km
-# at the deep site at sea state 5 with the apl_1994 bubble law is 206 dB re 1 uPa^2 s at 1 m (+9 dB over the shipped
-# 197). Three options give it: 2 s at 203 dB (no single listed projector: two TR-1075D in phase, unconfirmed), 4 s at
-# 200 dB (the Massa TR-1075D gives 201.7 dB at its rated drive at 19 % duty, free of cavitation below 29 m by its maker's
-# statement scaled with static pressure; via secondary: the sheets as read in docs/design/projector_selection.md,
-# tools/projector_candidates.py), 8 s at 197 dB (0.0 dB short at 32 % duty, a 6 km blind range). The planner's margins for
-# this option at sea state 5 with the law: +2.0 dB (`large_submerged`) / +2.9 dB (`ship`), for an echo with no radial speed.
-# What it costs (the same table): blind range c T / 2 = 3.0 km (the receive window opens there: operation.range_m null);
-# ping interval 20.9 s, duty 19.1 %; 817 W acoustic, 1923 W from the supply in the pulse, 367 W mean (omnidirectional; 50 %
-# transducer and 85 % amplifier efficiency, working values); the planner's own depths at this site (225 m for `ship`, 395 m
-# for `large_submerged`) are far below the 29 m cavitation depth. The plain matched filter's peak loss on a mover grows
-# with the pulse: 14.8 / 20.9 dB at 2 / 8 m/s for a 4 s linear sweep (closed form; 8.8 / 14.8 dB at 1 s).
-# The waveform's SHAPE is TO BE CHOSEN FROM THE deep12 RUN (tools/doppler_gpu_runs.sh `deep12`; docs/tasks/DOPPLER.md
-# "Deep site at 12 km"): linear (as here, the shipped shape) with the plain filter, linear with the sweep bank
-# (`doppler: {mode: sweep_bank, combine: cfar}`, 173 hypotheses a beam at 8 m/s), or hyperbolic (`source: hfm`: no bank,
-# a range bias of 3 T = 12 m per m/s at 4 s, and an unknown projector response across the band for its 1 / f^2 spectrum).
-# The projector itself is not chosen: projector.model stays null and every projector figure here is unconfirmed.
+# Why 4.0 s HFM at 203.0 dB rms (`docs/tasks/doppler_deep12_eval.json`, `docs/tasks/DOPPLER.md` DM.6; ours, one seed, 6 pings):
+# the former 4 s at 200 dB (206 dB a ping) linear placeholder met the point-target planner (+2.0 / +2.9 dB) but failed the
+# closing and oblique resolved hulls and the ship (0 of 6 each). Measured at the deep site at sea state 5 (12.6 m/s wind) with
+# the `apl_1994` bubble law, 4.0 s HFM at 203.0 dB rms (209 dB a ping, plain matched filter) holds every target: `closing` 5 of 6
+# (+1.22 dB), `oblique` 4 of 6 (+0.56 dB), `crossing` 6 of 6 (+4.71 dB), `ship` 6 of 6 (+4.18 dB), `point` 6 of 6 (+5.07 dB),
+# and gains +2.1 to +2.8 dB more on the resolved hulls with `cfar.hull_span_m: 100.0` (Q67, D-257). Planner margins at
+# `deep_no_bottom_return_sea_state_5`: +4.9 dB (`large_submerged`, 395 m own depth) and +5.9 dB (`ship`, 225 m own depth).
+# What it costs: blind range c T / 2 = 3.0 km (receive window opens there: `operation.range_m` null); ping interval 20.9 s,
+# duty 19.1 %; range-Doppler bias f_stop T / B = 12 m per m/s removed by default (`range_doppler: full`, `sonar-o6tv`).
+# No projector hardware is chosen yet: `projector.model` stays null and every projector figure here is `unconfirmed`.
 build: popoto_face_3x32_ss5
 title: "Full face, three rows of 32, sea-state-5 transmitter (alternate)"
 stage: "6a: full face, 3 x 32, alternate for sea state 5"
@@ -84,13 +77,19 @@ sync:
   elevation_error_deg: 0.05      # the elevation error allowed from clock error between rows: sets the required agreement
 
 projector:
-  model: null                    # not chosen (the plan's PMT-28 covers 20-35 kHz only)
+  model: null                    # not chosen (candidate source array: `2 x Massa TR-1075D`, unconfirmed; the plan's PMT-28 covers 20-35 kHz only)
   amplifier: null
-  source_level_db_rms: 200.0         # RMS level, dB re 1 uPa at 1 m: the alternate's 4 s at 200 dB (206 dB re 1 uPa^2 s at 1 m a ping; see the head); not a part's figure
+  source_level_db_rms: 203.0         # RMS level, dB re 1 uPa at 1 m: 4.0 s at 203.0 dB (209 dB re 1 uPa^2 s at 1 m a ping; Q68, D-260); unconfirmed (`2 x Massa TR-1075D` in phase)
   band_hz: [4000.0, 6000.0]
-  waveform: {type: lfm, duration_s: 4.0, window_alpha: 0.1}   # a placeholder (D-256): sea state 5 needs a larger transmitter, not yet identified
-  blanking_after_s: null         # recovery of the inputs after the direct sound: NOT KNOWN (a bench measurement)
+  waveform: {type: hfm, duration_s: 4.0, window_alpha: 0.1}   # Q68, D-260 (`candidate_ss5_hfm4p203`): 4.0 s hyperbolic sweep, plain matched filter
+  blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)
   position_m: [4.0, 0, 0]        # body frame [along, out, down] from the array's centre: a placeholder
+
+short_range:                     # Q73-Q75 preset (`docs/design/short_range_mode.md`): disabled on live GSFB stream until Q13 per-ping window id
+  enabled: false
+  pulse_s: 0.25
+  every: 1
+  range_m: [225.0, 3000.0]       # opens after 0.25 s pulse + 0.05 s recovery placeholder (225 m)
 
 navigation:
   unit: SPRINT-Nav               # the owner: "sprintnav IMU and dvl". Its figures are from its datasheet - to be supplied
@@ -100,10 +99,17 @@ navigation:
   attitude_rate_sigma_deg_s: 0.5
   confirmed: [unit]
 
-sound_speed:
+sound_speed:                     # D-281, owner approval Q71/Q72: pre-mission profile ladder anchored to live own-ship sound speed (`configs/builds/profiles/temperate_climatology.yaml`)
   nominal_m_s: 1500.0
-  rung: gradient_prior           # the owner: no long-range profile; the platform measures the local value (navigation datagram)
-  gradient_per_s: 0.017          # isothermal water: an assumption ("Won't always we need to handle it")
+  rung: pre_mission
+  profile:
+    depth: [0.0, 50.0, 200.0, 600.0, 1000.0]
+    speed: [1510.0, 1509.0, 1492.0, 1486.0, 1492.0]
+  sigma_profile_m_s: [2.0, 2.5, 1.5, 0.8, 0.5]
+  anchor_local: true
+  anchor_decay_m: 75.0
+  sample_sigma_m_s: 0.2
+  gradient_per_s: 0.017          # fallback prior when no profile applies (`submerged` no-profile check)
   gradient_sigma_per_s: 0.05
 
 water_depth:
@@ -145,3 +151,5 @@ trial:                           # the water the simulated trials are in: placeh
 # Every target strength, depth, speed, water and operating depth limit in these two files is an ASSUMED PLACEHOLDER.
 targets: reference_classes        # configs/builds/targets/reference_classes.yaml: ship, xl_auv, large_submerged
 environments: illustrative        # configs/builds/environments/illustrative.yaml
+unconfirmed:
+  - "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)"

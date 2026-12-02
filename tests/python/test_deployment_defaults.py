@@ -243,3 +243,56 @@ def test_the_rehearsal_sync_reference_reaches_the_cpp_receivers():
         template = SonarModel.load(cfg["source"]["sonar"]).make_record(gs.core.Pose())
         gs.core.PingAssemblerCpp(template, {}, ref)
         gs.core.PingDecimator(template, {}, ref)
+
+
+def test_long_range_popoto_deployments_enable_hull_span_cfar_by_default():
+    """Q67 (D-262): long-range Popoto deployments (`popoto_face_1row`, `popoto_face_2row`, `popoto_vehicle`,
+    `popoto_vehicle_elevation`, `popoto_vehicle_elevation_ss5`) set `chain.cfar: {hull_span_m: 100.0, hull_highlights: 5}`,
+    while short-range static/test-AUV and rehearsal deployments omit it."""
+    files = deployed()
+    long_popoto = {"popoto_face_1row", "popoto_face_2row", "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"}
+    for name, cfg in files.items():
+        if not name.startswith("popoto_"):
+            continue
+        if name in long_popoto:
+            assert cfg["chain"]["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5}, name
+            o = live.cpp_chain_options(cfg["chain"])
+            assert float(o["cfar_hull_span_m"]) == pytest.approx(100.0) and int(o["cfar_hull_highlights"]) == 5, name
+        else:
+            assert "cfar" not in cfg["chain"], name
+
+
+def test_dynamic_popoto_deployments_carry_placeholder_nav_lever_arms_flagged_unconfirmed():
+    """sonar-vjq: generated Popoto deployments and `popoto_vehicle.yaml` emit `nav.lever_arm_m: [0.0, 0.0, 0.0]`
+    and `nav.mount_rpy_deg: [0.0, 0.0, 0.0]`, flag both in `unconfirmed`, and load cleanly in `NavListener` and `program_options`."""
+    from gpusonar.live import NavListener
+
+    files = deployed()
+    shipped = {"popoto_static_2row", "popoto_static_3row", "popoto_testauv_1row", "popoto_face_1row", "popoto_face_2row",
+               "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"}
+    for name in shipped:
+        cfg = files[name]
+        assert cfg["nav"]["lever_arm_m"] == [0.0, 0.0, 0.0], name
+        assert cfg["nav"]["mount_rpy_deg"] == [0.0, 0.0, 0.0], name
+        assert {"nav.lever_arm_m", "nav.mount_rpy_deg"} <= set(cfg["unconfirmed"]), name
+        listener = NavListener.from_config(dict(cfg["nav"], port=0) if "port" in cfg["nav"] else cfg["nav"])
+        listener.close()
+        opts = live.program_options(cfg["chain"], None, cfg)
+        assert opts["nav_lever_arm_m"] == "0,0,0" and opts["nav_mount_rpy_deg"] == "0,0,0"
+
+
+
+def test_full_face_deployments_enable_pre_mission_anchored_ssp_flagged_unconfirmed():
+    """Q71/Q72 (D-281): `popoto_vehicle_elevation` and `popoto_vehicle_elevation_ss5` carry the `pre_mission` locally
+    anchored SSP (`anchor_local: true`, `anchor_decay_m: 75.0`, `sample_sigma_m_s: 0.2`) and flag the illustrative
+    climatology profile in `unconfirmed`."""
+    files = deployed()
+    for name in ("popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"):
+        cfg = files[name]
+        el = cfg["chain"]["elevation"]
+        assert el["gradient_per_s"] is None and isinstance(el["ssp"], dict)
+        assert el["profile"]["supplied"]["anchor_local"] is True
+        assert el["profile"]["supplied"]["anchor_decay_m"] == pytest.approx(75.0)
+        assert el["profile"]["supplied"]["sample_sigma_m_s"] == pytest.approx(0.2)
+        assert "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)" in cfg["unconfirmed"]
+

@@ -418,7 +418,13 @@ def self_test(spec: dict, out: Path, kinds=KINDS, engines=("python", "cpp"), log
                     chain.pop("engine", None)
                     chain["tracker"] = dict(chain.get("tracker") or {}, confirm_hits=2)
                     if chain.get("elevation"):
-                        chain["elevation"] = dict(chain["elevation"], water_depth=None)
+                        chain["elevation"] = dict(
+                            chain["elevation"],
+                            ssp=None,
+                            profile=None,
+                            gradient_per_s=float(bs.get(spec, "sound_speed", "gradient_per_s", 0.017)),
+                            water_depth=None,
+                        )
                         chain["elevation"].pop("sector_from_depth", None)
                     ok = True
                     for engine in engines:
@@ -447,7 +453,14 @@ def self_test(spec: dict, out: Path, kinds=KINDS, engines=("python", "cpp"), log
                     chain.pop("engine", None)
                     chain["tracker"] = dict(chain.get("tracker") or {}, confirm_hits=2)
                     if chain.get("elevation"):
-                        chain["elevation"] = dict(chain["elevation"], gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=truth.get("water_depth"))   # the simulated water is isovelocity
+                        chain["elevation"] = dict(
+                            chain["elevation"],
+                            ssp=None,
+                            profile=None,
+                            gradient_per_s=None,
+                            gradient_sigma_per_s=0.0,
+                            water_depth=truth.get("water_depth"),
+                        )   # the simulated water is isovelocity
                         if truth.get("water_depth") is None:
                             chain["elevation"].pop("sector_from_depth", None)
                     ok = True
@@ -566,6 +579,22 @@ def planning_table() -> str:
     return "\n".join(L)
 
 
+def write_fields_doc(path: Path | None = None) -> Path:
+    """Update the generated field and planning tables in `docs/REFERENCE_DESIGN.md`."""
+    import re
+    doc = path or (ROOT / "docs" / "REFERENCE_DESIGN.md")
+    text = doc.read_text()
+    for head, repl in (
+        (r"\| Field \| Unit \| Needed \| Meaning \| Where to find it \| If unknown \|", planning_table()),
+        (r"\| Field \| Unit \| Needed \| Meaning \| Where a spec sheet has it \| If unknown \|", field_table()),
+    ):
+        text, n = re.subn(head + r"(?:\n\|.*\|)+", repl, text, count=1)
+        if n != 1:
+            raise RuntimeError(f"table header {head!r} not found in {doc}")
+    doc.write_text(text)
+    return doc
+
+
 # --- the shipped builds -------------------------------------------------------------------------------
 
 def shipped_files() -> dict:
@@ -593,11 +622,16 @@ def main(argv=None):
     ap.add_argument("--only", help="self-tests to run, comma separated: " + ", ".join(KINDS))
     ap.add_argument("--engines", default="python,cpp")
     ap.add_argument("--fields", action="store_true", help="print the table of the spec's fields")
+    ap.add_argument("--write-fields", action="store_true", help="update the field tables in docs/REFERENCE_DESIGN.md")
     ap.add_argument("--write-shipped", action="store_true")
     ap.add_argument("--check-shipped", action="store_true")
     args = ap.parse_args(argv)
     if args.fields:
         print(field_table() + "\n\n" + planning_table())
+        return 0
+    if args.write_fields:
+        p = write_fields_doc()
+        print("wrote", p.relative_to(ROOT))
         return 0
     if args.write_shipped or args.check_shipped:
         bad = []

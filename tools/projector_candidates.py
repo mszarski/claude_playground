@@ -121,6 +121,19 @@ CANDIDATES = [
      "area_m2": math.pi * 0.115 * 0.168 * 1.6, "cav": None, "convention": "'SL = 20*logVi + TVR ... Vi in Vrms'", "pulse_max": "200 s at 600 W, duty <= 40 %", "note": "ripple of +/-4 dB across the band, cable-length dependent"},
 ]
 
+# Coherent multi-unit source arrays backed by CANDIDATES (status: unconfirmed; mutual coupling, wet-end phasing network,
+# and 4 s pulse duration at rated drive are unconfirmed RFQ items). On-axis source level gains 20 log10 N over one unit's
+# level when N units are driven in phase at half-wavelength spacing (tools/projector_requirements.py; D-260, Q68).
+SOURCE_ARRAYS = [
+    {"model": "2 x Massa TR-1075D", "unit_model": "Massa TR-1075D", "units": 2, "status": "unconfirmed",
+     "spacing_m": 0.15, "coherent_gain_db": 20.0 * math.log10(2),
+     "what": "two Massa TR-1075D pistons driven in phase (parallel or one step-up stage each), half a wavelength apart (0.15 m at 5 kHz)",
+     "note": "unconfirmed source-array candidate for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, "
+             "19.1 % duty; Q68, D-260): each unit runs at 197.0 dB rms (inside its 30 % duty rating) and is cavitation-free below "
+             "18 m per unit by Massa's statement scaled with static pressure; mutual coupling, sector narrowing along the pair's "
+             "axis (about +/-30 deg at -3 dB) and 4 s pulse duration are unconfirmed"},
+]
+
 
 II = "https://instrumentsinc.com/amplifier-and-sensor-specs"
 # Power amplifiers, from the makers' public pages and sheets (opened 2026-11-18). limit_va: volt-amperes the sheet allows in a
@@ -256,6 +269,37 @@ def evaluate(c: dict, d: dict, depth_required: float, depths) -> dict:
     return out
 
 
+def evaluate_source_array(sa: dict, by_model: dict, d: dict, depth_required: float, depths) -> dict:
+    """Evaluate a coherent N-unit source array (`SOURCE_ARRAYS`, status `unconfirmed`) against build `d`."""
+    import copy as _copy
+    unit = by_model[sa["unit_model"]]
+    gain = float(sa["coherent_gain_db"])
+    d_unit = _copy.deepcopy(d)
+    d_unit["source_level_db"] = float(d["source_level_db"]) - gain
+    u = evaluate(unit, d_unit, depth_required, depths)
+    at_rated = [lv + gain for lv in u["level_at_rated_db"]]
+    sl = float(d["source_level_db"])
+    unit_sl = d_unit["source_level_db"]
+    return {
+        "model": sa["model"],
+        "unit_model": sa["unit_model"],
+        "units": int(sa["units"]),
+        "status": sa["status"],
+        "spacing_m": float(sa["spacing_m"]),
+        "coherent_gain_db": gain,
+        "per_unit_level_db": unit_sl,
+        "level_at_rated_db": at_rated,
+        "meets_level_across_band": min(at_rated) >= sl,
+        "short_by_db": max(sl - min(at_rated), 0.0),
+        "per_unit_drive": u["drive_for"][f"{unit_sl:g}"],
+        "least_depth_for_level_maker_m": u.get("least_depth_for_level_maker_m"),
+        "depth_rating_m": u["depth_rating_m"],
+        "depth_ok": u["depth_ok"],
+        "what": sa["what"],
+        "note": sa["note"],
+    }
+
+
 def f3(x, fmt="{:.1f}"):
     return " / ".join(fmt.format(v) for v in x)
 
@@ -294,6 +338,24 @@ def main():
                      f"{r['direct_worst_db']:+.1f} dB ({r['direct_reduction_db']:+.1f})"])
     pr.table(["Model", "Level at rated drive, 4 / 5 / 6 kHz (dB)", f"{sl:g} dB across the band from one unit", f"Units in phase for {sl:g} dB",
               f"For {sl:g} dB at 4 / 5 / 6 kHz", f"For {sl - 3:g} dB", f"For {sl - 6:g} dB", f"Depth rating against {a.depth_required:g} m", f"Direct sound at {sl:g} dB, worst hydrophone (change)"], rows)
+    by = {c["model"]: c for c in CANDIDATES}
+    sa_res = [evaluate_source_array(sa, by, d, a.depth_required, a.depths) for sa in SOURCE_ARRAYS]
+    print("**Coherent source-array candidates (unconfirmed; mutual coupling and pulse duration not on the sheets)**:\n")
+    sa_rows = []
+    for sa, sr in zip(SOURCE_ARRAYS, sa_res):
+        ud = sr["per_unit_drive"]
+        upow = f"; {f3(ud['volt_amperes'], '{:.0f}')} VA each" if "volt_amperes" in ud else ""
+        sa_rows.append([
+            f"{sr['model']} ({sr['status']})",
+            f3(sr["level_at_rated_db"]),
+            "**yes**" if sr["meets_level_across_band"] else f"no, {sr['short_by_db']:.1f} dB short",
+            f"{sr['per_unit_level_db']:.1f} dB ({f3(ud['volts_rms'], '{:.0f}')} V{upow}" + ("" if ud["within_rating"] else ", over rating") + ")",
+            f"{sr['least_depth_for_level_maker_m']:.0f} m" if sr.get("least_depth_for_level_maker_m") is not None else "—",
+            f"{sr['depth_rating_m']:g} m" + (": ok" if sr["depth_ok"] else ": **fails**"),
+            sa["note"],
+        ])
+    pr.table(["Source array", "Combined level at rated drive, 4 / 5 / 6 kHz (dB)", f"Meets {sl:g} dB across band",
+              f"Per unit for {sl:g} dB on axis", f"Least depth for {sl:g} dB (maker, per unit)", f"Depth rating against {a.depth_required:g} m", "Status and notes"], sa_rows)
     print("**Cavitation** (rms source level; the maker's statement scaled as 20 log of static pressure, and the uniform-face bound of projector_requirements.py for the unit's wet area):\n")
     rows = []
     for c, r in zip(CANDIDATES, res):
@@ -307,8 +369,7 @@ def main():
     pr.table(["Amplifier", "Kind", "Rating", "Band", "Supply the sheet assumes", "Size, mass", "Mute or gating", "Form"],
              [[x["model"], x["kind"], x["rating"], x["band"], x["supply"], x["size"], x["mute"], x["housing"]] for x in AMPLIFIERS])
     interval, pulse = d["ping_interval_s"], d["pulse_s"]
-    by = {c["model"]: c for c in CANDIDATES}
-    cases = [("Neptune T335", sl, 1), ("Massa TR-1075A", sl, 1), ("Neptune T170", sl - 6.0, 2)]
+    cases = [("Neptune T335", sl, 1), ("Massa TR-1075A", sl, 1), ("Neptune T170", sl - 6.0, 2), ("Massa TR-1075D", sl - 6.0, 2)]
     print(f"**Projector on amplifier** (level across 4 / 5 / 6 kHz when the amplifier's watts or volt-amperes run out before {sl:g} dB; "
           "supply power in the pulse where the sheet gives an efficiency, for a linear stage divided by the load's power factor):\n")
     rows, chains = [], []
@@ -327,7 +388,8 @@ def main():
     if not a.no_json:
         dest = ROOT / "docs" / "design" / "projector_candidates.json"
         dest.write_text(json.dumps({"build": a.build, "source_level_db": sl, "duty": duty, "depth_required_m": a.depth_required,
-                                    "amplifiers": AMPLIFIERS, "chains": chains, "candidates": [{**{k: (None if isinstance(v, float) and math.isinf(v) else v) for k, v in c.items()}, "computed": r} for c, r in zip(CANDIDATES, res)]},
+                                    "amplifiers": AMPLIFIERS, "chains": chains, "source_arrays": sa_res,
+                                    "candidates": [{**{k: (None if isinstance(v, float) and math.isinf(v) else v) for k, v in c.items()}, "computed": r} for c, r in zip(CANDIDATES, res)]},
                                    indent=1, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
         print(f"wrote {dest.relative_to(ROOT)}", file=sys.stderr)
 

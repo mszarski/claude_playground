@@ -127,6 +127,9 @@ SCHEMA = {
         "timestamp_sigma_s": ("num", "s", False, "accuracy of its time stamps against the boards' time", "interface document", F),
         "attitude_time": (("arrival", "transmit"), "", False, "use attitude as it was when each echo arrived (needs samples through the ping) or at the transmit", "", "vehicle: arrival; typed-in pose: transmit"),
         "attitude_rate_sigma_deg_s": ("num", "deg/s", False, "sigma added per second an echo lies beyond the attitude samples", "", "0.5 assumed"),
+        "lever_arm_m": ("vec3", "m", False, "surveyed offset from the navigation unit's reference point to the array's reference point, in the unit's body axes [forward, starboard, down] (D-167, sonar-vjq)", "platform survey", "[0.0, 0.0, 0.0], flagged unconfirmed"),
+        "mount_rpy_deg": ("vec3", "deg", False, "surveyed mounting angles [roll, pitch, yaw] of the array's axes against the navigation unit's (ASASIN Eq. 2 order: yaw, then pitch, then roll; D-167, sonar-vjq)", "platform survey", "[0.0, 0.0, 0.0], flagged unconfirmed"),
+        "sound_speed_lever_arm_m": ("vec3", "m", False, "offset from the navigation unit's reference point to the own-ship sound-speed sensor, in the unit's body axes [forward, starboard, down] (recorded in hardware.navigation for survey traceability; sonar-vjq)", "platform survey", F),
         "static_pose": ("map", "", False, "static only: {x, y, z, roll, pitch, yaw} north, east, down in m; radians", "trial plan", "level at depth_m, heading north"),
         "tilt_sensor": ("bool", "", False, "static only: the frame sends navigation datagrams from a tilt and compass sensor", "frame design", "false: the typed-in pose"),
     },
@@ -174,7 +177,7 @@ SCHEMA = {
     "operation": {
         "range_m": ("vec2", "m", True, "[first, last] range the receive window covers; first null: the blind range of the pulse", "requirement", "must be given"),
         "bearings_deg": ("list", "deg", False, "[first, last, step] from broadside", "requirement", "[-60, 60, 0.5]"),
-        "chain": ("map", "", False, "settings of the chain laid over the defaults (docs/CONFIGURATION.md)", "", "the defaults"),
+        "chain": ("map", "", False, "settings of the chain laid over the defaults (docs/CONFIGURATION.md; long-range builds with receive window >= 5 km and multiscale detection default `cfar` to `{hull_span_m: 100.0, hull_highlights: 5}`, D-257 / Q67)", "", "the defaults (`cfar: {hull_span_m: 100.0, hull_highlights: 5}` when window >= 5 km)"),
         "site_kind": (("open", "enclosed"), "", False, "the water the build is deployed in. enclosed: a fjord, a harbour, a basin, where sound keeps arriving for about a second after "
                       "every strong arrival: the deployment file gets `chain.min_snr_db: 15` (buildspec.ENCLOSED_WATER_CHAIN; docs/DEPLOYMENT.md, a trial in a fjord or a harbour), "
                       "laid under `operation.chain`. Stacked rows there also need a cast for their depth: `sound_speed.rung: profile` with the site's profile, which is site data and "
@@ -209,7 +212,8 @@ TOP = {"build": "name of the build: file names follow it", "title": "one line fo
        "targets": "target classes the build is planned against: a list ({name, target_strength_db or cylinder, depth_m, speed_m_s, status, note}) or the name of a file under configs/builds/targets/ "
                   "(gpusonar.target_classes.FIELDS)",
        "environments": "waters the build is planned in: a list ({name, water_depth_m, bottom, wind_speed_m_s or sea_state, rms_wave_height_m, bubble_model, profile, own_depth_limits_m, ...}) or the name of a file "
-                       "under configs/builds/environments/ (gpusonar.depthplan.ENVIRONMENT_FIELDS)"}
+                       "under configs/builds/environments/ (gpusonar.depthplan.ENVIRONMENT_FIELDS)",
+       "unconfirmed": "additional unconfirmed notes carried verbatim into the generated deployment file's `unconfirmed` list"}
 ROW_WORDS = {2: "two_rows", 3: "three_rows", 4: "four_rows"}
 # Thresholds of the chain typed here for the long-range array (2 m cells, 100 m guard, 300 m training, tracker and classifier
 # gates). The chain is being changed to derive them from the sonar's band and pulse; when that is merged this dictionary should
@@ -218,6 +222,11 @@ ROW_WORDS = {2: "two_rows", 3: "three_rows", 4: "four_rows"}
 # Only what a build decides. The range cell, CFAR windows, SNR floor, tracker and classifier sizes are the chain's own:
 # it derives or defaults them from the sonar (libs/live derive.hpp, gpusonar.live), and a second copy here would drift.
 DEFAULT_CHAIN = {"bearings_deg": [-60.0, 60.0, 0.5], "look": "starboard"}
+# Long-range Popoto deployments (receive window closing at >= 5 km, multiscale detector) default `chain.cfar` to the
+# 100 m resolved-hull energy integrator (`hull_span_m: 100.0, hull_highlights: 5`, D-257 / owner approval Q67, sonar-2bjq);
+# short-range (< 5 km) static and test-AUV builds keep point-only CFAR (`0.0` / omitted) unless `operation.chain.cfar` sets it.
+LONG_RANGE_WINDOW_MIN_M = 5000.0
+LONG_RANGE_HULL_CFAR = {"hull_span_m": 100.0, "hull_highlights": 5}
 # What a deployment file's `chain` gains for enclosed water (`operation.site_kind: enclosed`: a fjord, a harbour), laid over
 # the chain's own defaults and under the build's `operation.chain`. The owner's choice between this and the short CFAR
 # window (`cfar: {guard_m: 30, train_m: 100}`), from docs/figures/fjord_rehearsal.md: on the fjord scenarios as shipped both
@@ -327,7 +336,8 @@ def _kind_ok(kind, v) -> bool:
         return v in kind
     return {"num": num, "int": isinstance(v, int) and not isinstance(v, bool), "str": isinstance(v, str), "bool": isinstance(v, bool),
             "list": isinstance(v, list), "map": isinstance(v, dict),
-            "vec2": isinstance(v, list) and len(v) == 2, "vec3": isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) for x in v)}[kind]
+            "vec2": isinstance(v, list) and len(v) == 2,
+            "vec3": isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and np.isfinite(float(x)) for x in v)}[kind]
 
 
 def short_range_enabled(spec: dict) -> bool:
@@ -356,6 +366,10 @@ def validate(spec: dict) -> list[Issue]:
     for key in spec:
         if key not in SCHEMA and key not in TOP:
             err(key, f"unknown section; sections are {', '.join(SCHEMA)}")
+    if spec.get("unconfirmed") is not None:
+        unc = spec["unconfirmed"]
+        if not isinstance(unc, list) or not all(isinstance(x, str) and x.strip() for x in unc):
+            err("unconfirmed", "must be a list of non-empty strings")
     for section, fields in SCHEMA.items():
         sec = spec.get(section)
         if sec is None:
@@ -958,7 +972,9 @@ def sonar_config(spec: dict) -> dict:
                    "position_m": [float(x) for x in (a.get("board_position_m") or [0.0, 0.0, 0.0])], "cable_slack_m": float(a.get("cable_slack_m", 0.5))},
         "sync": {"scheme": scheme, "elevation_error_deg": float(get(spec, "sync", "elevation_error_deg", 0.05))},
         "projector": {k: pj.get(k) for k in ("model", "amplifier", "blanking_after_s") if pj.get(k) is not None},
-        "navigation": {k: v for k, v in (spec.get("navigation") or {}).items() if k in ("unit", "adapter", "rate_hz", "timestamp_sigma_s", "tilt_sensor") and v is not None},
+        "navigation": {k: ([float(x) for x in v] if k in ("lever_arm_m", "mount_rpy_deg", "sound_speed_lever_arm_m") else v)
+                       for k, v in (spec.get("navigation") or {}).items()
+                       if k in ("unit", "adapter", "rate_hz", "timestamp_sigma_s", "tilt_sensor", "lever_arm_m", "mount_rpy_deg", "sound_speed_lever_arm_m") and v is not None},
         "sound_speed": {"rung": get(spec, "sound_speed", "rung", "gradient_prior")},
         "water_depth": {"source": get(spec, "water_depth", "source", "unknown")},
         "compute": {"option": compute_option(spec), **{k: v for k, v in (spec.get("compute") or {}).items() if k == "unit" and v is not None}},
@@ -1000,6 +1016,9 @@ def sonar_config(spec: dict) -> dict:
                           ("navigation", ("unit", "rate_hz", "timestamp_sigma_s")), ("compute", ("unit",))):
         for key in keys:
             _flag(spec, flags, section, key, f"hardware.{section}.{key}")
+    for key in ("lever_arm_m", "mount_rpy_deg", "sound_speed_lever_arm_m"):
+        if get(spec, "navigation", key) is not None:
+            _flag(spec, flags, "navigation", key, f"hardware.navigation.{key}")
     cfg = {"name": names(spec)["sonar"], "mode": "flank", "nominal_sound_speed": c, "build": spec["build"], "platform": platform, "array": arr,
            "transmit": transmit, **({"short_range": sr_block} if sr_block is not None else {}), "receive": receive, "hardware": hardware, "unconfirmed": flags}
     return cfg
@@ -1109,9 +1128,12 @@ def chain_config(spec: dict, sync: bool | None = None) -> dict:
     if get(spec, "operation", "coverage") is not None:
         from . import coverage
         chain["coverage"] = coverage.of_build(spec, spec["operation"]["coverage"])     # raises when the site lacks water depth, bottom or wind
+    op_chain = get(spec, "operation", "chain", {}) or {}
+    if window_range(spec)[1] >= LONG_RANGE_WINDOW_MIN_M and op_chain.get("cell_statistic", "multiscale") == "multiscale":
+        chain["cfar"] = copy.deepcopy(LONG_RANGE_HULL_CFAR)                            # D-257 / Q67: 100 m hull energy integration on long-range builds
     if get(spec, "operation", "site_kind", "open") == "enclosed":
         chain = deep_merge(chain, ENCLOSED_WATER_CHAIN)     # a fjord or a harbour: the late tail's clutter stays under 15 dB; the build's own `operation.chain` still wins
-    chain = deep_merge(chain, get(spec, "operation", "chain", {}) or {})
+    chain = deep_merge(chain, op_chain)
     if chain.get("multipath_depth") is not None:            # wherever it is on (the owner): through rays, and no flagged depth reported
         chain["multipath_depth"] = {**MULTIPATH_DEPTH_DEPLOYED, **chain["multipath_depth"]}
     return chain
@@ -1131,6 +1153,7 @@ def deploy_config(spec: dict) -> dict:
     rows = int(spec["array"]["rows"])
     static = p["kind"] == "static"
     net, sto = spec.get("network") or {}, spec.get("storage") or {}
+    nav_sec = spec.get("navigation") or {}
     sonar = names(spec)["sonar"] + ("_clocks" if needs_sync(spec) else "")
     cfg: dict = {"source": {"type": "flank_udp", "sonar": sonar, "host": "0.0.0.0", "port": int(net.get("stream_port", 5700)),
                               # the stream has ended after this long without a block (the program's idle_seconds): three ping intervals, at least 30 s
@@ -1142,6 +1165,8 @@ def deploy_config(spec: dict) -> dict:
         cfg["nav"] = {"static": {k: float(v) for k, v in pose.items()}}
     else:
         cfg["nav"] = {"port": int(net.get("nav_port", 5702))}
+    cfg["nav"]["lever_arm_m"] = [float(x) for x in (nav_sec.get("lever_arm_m") or [0.0, 0.0, 0.0])]
+    cfg["nav"]["mount_rpy_deg"] = [float(x) for x in (nav_sec.get("mount_rpy_deg") or [0.0, 0.0, 0.0])]
     cfg["chain"] = chain_config(spec)
     stem = f"/data/sonar/{spec['build']}_%Y%m%d_%H%M%S"
     cfg["output"] = {"recording": sto.get("recording", stem + ".h5"), "report": sto.get("report", stem + ".jsonl"),
@@ -1152,6 +1177,10 @@ def deploy_config(spec: dict) -> dict:
         flags.append("chain.sync")
     if "static" in cfg["nav"] and status(spec, "navigation", "static_pose") != "confirmed" and status(spec, "platform", "depth_m") != "confirmed":
         flags.append("nav.static")
+    _flag(spec, flags, "navigation", "lever_arm_m", "nav.lever_arm_m")
+    _flag(spec, flags, "navigation", "mount_rpy_deg", "nav.mount_rpy_deg")
+    if nav_sec.get("sound_speed_lever_arm_m") is not None:
+        _flag(spec, flags, "navigation", "sound_speed_lever_arm_m", "navigation.sound_speed_lever_arm_m")
     if rows > 1:
         el_c = cfg["chain"]["elevation"]
         for section, key, target in (("navigation", "roll_sigma_deg", "chain.elevation.roll_sigma_deg"),
@@ -1181,6 +1210,9 @@ def deploy_config(spec: dict) -> dict:
             flags.append("chain.coverage.classes")
         if env.get("illustrative", True) or status(spec, "projector", "source_level_db_rms") != "confirmed":
             flags.append("chain.coverage.budget")
+    for note in (spec.get("unconfirmed") or []):
+        if note not in flags:
+            flags.append(str(note))
     cfg["unconfirmed"] = flags
     return cfg
 
@@ -1673,26 +1705,97 @@ def detection(d: dict, pd: float | None = None, rows: int | None = None) -> dict
     key = json.dumps([cfg.get("array"), cfg["transmit"], cfg["receive"]["window"], cfg.get("nominal_sound_speed"), chain, pd, rows], sort_keys=True, default=str)
     if key in _DETECTION_CACHE:
         return copy.deepcopy(_DETECTION_CACHE[key])
+    from scipy import optimize
     record = detector_template(cfg)
     n = d["per_row"][0]
     full = live._merge(live.DEFAULTS, chain)
+    live.check_keys(full)
 
     def need(p, r):
-        return float(live.budget_threshold_db(record, chain, pd=p, rows=r, row_elements=n))
+        mod = _steady_pd_model(cfg, chain, r, n)
+        return float(optimize.brentq(lambda s: _eval_steady_pd(mod, s) - p, -20.0, 80.0, xtol=1e-3))
 
     one, mine = need(pd, 1), need(pd, rows)
     statistic = full["cell_statistic"]
     loss = live.snr_loss_db(record, float(live._map_geometry(record, full)["cell"]), full["window"], statistic, n)
+    mod_rows = _steady_pd_model(cfg, chain, rows, n)
     out = {"probability": pd, "threshold_db": mine, "threshold_one_row_db": one, "rows": rows, "rows_gain_db": one - mine,
            "probability_high": HIGH_DETECTION_PROBABILITY, "threshold_high_db": need(HIGH_DETECTION_PROBABILITY, rows),
            "statistic": statistic, "false_alarms_per_ping": float(full["cfar"]["false_alarms_per_ping"]) if statistic == "multiscale" else None,
            "window_loss_db": loss["window_db"], "straddle_loss_db": loss["cell_db"],
-           "sample_threshold_db": float(live.detection_threshold_db(chain, record=record, rows=rows)) if statistic == "multiscale" else None,
+           "sample_threshold_db": mod_rows["sample_threshold_db"] if statistic == "multiscale" else None,
            "includes": "the aperture window's loss, where the echo falls between the map's samples, the detector's thresholds for its false-alarm budget over this build's window, "
                        "the rows' maps added in power",
            "leaves_out": "an echo that fluctuates from ping to ping, an echo longer than the range resolution, reverberation, the sweep's taper, noise shared between rows"}
     _DETECTION_CACHE[key] = out
     return copy.deepcopy(out)
+
+
+_PD_MODEL_CACHE: dict = {}
+_SAMPLE_CORR_CACHE: dict = {}
+
+
+def _steady_pd_model(sonar_cfg: dict, chain: dict, rows: int, row_elements: int) -> dict:
+    """Cached detector response model for `detection` and `detection_probability`: identical arithmetic to
+    `gpusonar.live.detection_probability(..., fluctuation="none")`, computing `live_sample_correlation` and
+    `detector_plan` once per (sonar, chain, rows) instead of on every `brentq` iteration or depth-plan point."""
+    from . import core, detect, live
+    key = json.dumps([sonar_cfg.get("array"), sonar_cfg["transmit"], sonar_cfg["receive"]["window"],
+                      sonar_cfg.get("nominal_sound_speed"), chain, int(rows), int(row_elements)], sort_keys=True, default=str)
+    if key in _PD_MODEL_CACHE:
+        return _PD_MODEL_CACHE[key]
+    record = detector_template(sonar_cfg)
+    cfg = live._merge(live.DEFAULTS, chain)
+    statistic = cfg["cell_statistic"]
+    g = live._map_geometry(record, cfg)
+    n = int(row_elements or record.samples.n_channels // int(rows))
+    w = record.transmit.waveform
+    swept = abs(w.f_stop - w.f_start) > 0.0
+    cells = live._cell_response(g["resolution"], g["cell"], g["k"], swept)
+    loss = live._window_loss(n, cfg["window"])
+    floor = 10.0 ** (cfg["min_snr_db"] / 10.0)
+    n_train = 2 * g["train"]
+    corr_key = json.dumps([sonar_cfg["transmit"], sonar_cfg["receive"]["window"],
+                           sonar_cfg.get("nominal_sound_speed"), g["step"], g["k"]], sort_keys=True, default=str)
+    if corr_key not in _SAMPLE_CORR_CACHE:
+        _SAMPLE_CORR_CACHE[corr_key] = core.live_sample_correlation(record, g["step"], g["k"])
+    corr = _SAMPLE_CORR_CACHE[corr_key]
+    looks = core.equivalent_looks(core.mean_power_weights(corr, g["k"]))
+    best_sample = cells.max(axis=2).max(axis=1)
+    best_mean = cells.mean(axis=2).max(axis=1)
+    tests = []
+    sample_th_db = None
+    if statistic == "multiscale":
+        plan = live.detector_plan(record, cfg, int(rows))
+        s0 = plan["scales"][0]
+        f0 = s0["factor"] * core.training_correction(s0["pfa"], plan["train_cells"] * plan["train_looks_per_cell"])
+        sample_th_db = float(max(cfg["min_snr_db"], 10.0 * np.log10(f0)))
+        for s in plan["scales"]:
+            factor = s["factor"] * core.training_correction(s["pfa"], plan["train_cells"] * plan["train_looks_per_cell"])
+            if s["cells"] == 0:
+                tests.append((max(factor, floor), 1.0, best_sample))
+            elif s["cells"] == 1:
+                tests.append((factor, looks, best_mean))
+    elif statistic == "mean":
+        tests.append((max(detect.cfar_threshold_factor(cfg["cfar"]["pfa"], n_train), floor), looks, best_mean))
+    else:
+        harmonic = float(np.sum(1.0 / np.arange(1, g["k"] + 1)))
+        tests.append((max(detect.cfar_threshold_factor(cfg["cfar"]["pfa"], n_train), floor) * harmonic, 1.0, best_sample))
+    model = {"loss": loss, "n_places": int(cells.shape[0]), "rows": int(rows), "tests": tests, "sample_threshold_db": sample_th_db}
+    _PD_MODEL_CACHE[key] = model
+    return model
+
+
+def _eval_steady_pd(model: dict, snr_db):
+    from scipy import stats
+    snr = 10.0 ** (np.atleast_1d(np.asarray(snr_db, dtype=float)) / 10.0) / model["loss"]
+    pd = np.zeros((len(snr), model["n_places"]))
+    rows = model["rows"]
+    for threshold, m, share in model["tests"]:
+        dof = 2.0 * rows * m
+        pd = np.maximum(pd, stats.ncx2.sf(dof * threshold, dof, np.maximum(dof * snr[:, None] * share[None, :], 1e-12)))
+    out = pd.mean(axis=1)
+    return float(out[0]) if np.ndim(snr_db) == 0 else out
 
 
 def detection_for_row(n: int, pitch: float, rows: int = 1, pulse_s: float | None = None, window_m=None, base_sonar: str = "popoto_long_range", pd: float | None = None) -> dict:
@@ -1715,10 +1818,9 @@ def detection_for_row(n: int, pitch: float, rows: int = 1, pulse_s: float | None
 def detection_probability(d: dict, row_snr_db, rows: int | None = None):
     """The probability that the build's chain detects, on one ping, a steady point echo whose link-budget SNR of one row
     is `row_snr_db` (a number or an array): gpusonar.live.detection_probability on the build's template and chain."""
-    from . import live
     chain = deployed_chain(d)
     rows = _rows_added(d, chain) if rows is None else int(rows)
-    return live.detection_probability(row_snr_db, detector_template(d["sonar_config"]), chain, rows=rows, row_elements=d["per_row"][0])
+    return _eval_steady_pd(_steady_pd_model(d["sonar_config"], chain, rows, d["per_row"][0]), row_snr_db)
 
 
 def budget(d: dict, wind: float = 5.0, target_strength_db: float = 0.0):

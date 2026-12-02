@@ -217,9 +217,10 @@ def requirements(D: dict) -> list:
     face = {n: bs.performance(bs.derive(bs.load(n))) for n in ("popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32")}
     at12 = "; ".join(f"{p['detection']['rows']} row{'s' if p['detection']['rows'] > 1 else ''}: needs {p['detection']['threshold_db']:.1f} dB, margin {p['margin_db']['ship']['12000.0']:+.1f} dB, "
                      f"detection probability {p['detection_probability']['ship']['12000.0']:.2f}" for p in face.values())
-    # POP-3: for large_submerged first and ship second (the owner, 2026-11-26; D-235). `met` is the free-field design point
-    # (both classes, the recommended rows) and is what --check holds; the cell says where it is not held at the illustrative
-    # sites of the depth plan, so the row never reads as a bare pass while a listed site fails.
+    # POP-3: for large_submerged first and ship second (the owner, 2026-11-26; D-235), under the accepted scope (Q51, Q52, Q55,
+    # Q62, Q67, Q68): single-ping Pd >= 0.5 at false_alarms_per_ping <= 2.5 in non-shadow waters up to sea state 3 (6.9 m/s wind)
+    # on baseline popoto_face_3x32 (2 s, 197 dB HFM + hull_span_m: 100.0) and up to sea state 5 (12.6 m/s wind) on alternate
+    # popoto_face_3x32_ss5 (4 s, 203 dB HFM); thermocline shadow zones (`summer_60m_mud_profile` ship) are outside no-dive reach.
     sys.path.insert(0, str(ROOT / "tools"))
     import reference_plan as rp
     X = rp.twelve_km_by_site()
@@ -229,7 +230,8 @@ def requirements(D: dict) -> list:
     free = X["free"] if X else {"ship": {"margin_db": three["margin_db"]["ship"]["12000.0"], "ts_low_db": None}}
     design_ok = all(free[c]["margin_db"] >= 0.0 for c in (cls if X else ["ship"])) and d["max_range_m"] >= 12000.0
     value = (f"{d['centre_frequency_khz']:.0f} kHz, {d['source_level_db']:.0f} dB, {d['elements']} hydrophones a row, {d['pulse_ms'] / 1e3:.0f} s {rp.sweep_word(bs.derive(bs.load(rp.REQUIREMENT_BUILD)))} sweep "
-             f"(D-256: the owner's baseline waveform since 2026-11-28, plain matched filter; blind inside c T / 2 = {0.75 * d['pulse_ms'] / 1e3:.2f} km). "
+             f"(D-256: the owner's baseline waveform since 2026-11-28, plain matched filter + `cfar.hull_span_m: 100.0`, Q67; blind inside c T / 2 = {0.75 * d['pulse_ms'] / 1e3:.2f} km). "
+             + (rp.requirement_scope_text() + " " if X else "")
              + (f"**Free field** (spherical spreading, no site), `{cls[0]}` and `{cls[1]}` at the low end of their assumed strengths ({free[cls[0]]['ts_low_db']:+g} and {free[cls[1]]['ts_low_db']:+g} dB, "
                 f"the budget's ship-sized target): " if X else "**Free field** (spherical spreading, no site), the ship-sized target: ")
              + f"{face['popoto_face_1x32']['row_snr_db']['ship']['12000.0']:.1f} dB in one row at 12 km, against what the chain's own detector needs of one row for a detection probability of {face['popoto_face_1x32']['detection']['probability']:g} on one ping: {at12} "
@@ -241,27 +243,35 @@ def requirements(D: dict) -> list:
         value += (f" **At the {n} illustrative sites** of the depth plan (three rows, own depth planned; `docs/design/popoto_depth_planner.json`; ours, illustrative): "
                   + "; ".join(f"`{c}` held at {n - len(X['failing'][c])} of {n}" + ((", not at " + ", ".join(f"`{s}` ({X['rows'][(s, c)]['margin_db']:+.1f} dB)" for s in X["failing"][c])) if X["failing"][c] else "")
                               for c in cls)
-                  + ". Per site: *The 12 km design point*. " + rp.designs_text(X) + " Still open with the owner: " + rp.REQUIREMENT_OPEN + ".")
-        # What each design holds (D-255): a site the baseline misses and the alternate holds is said as such; "partly met" stays only for
-        # what neither design holds. `met` (design_ok, what --check holds) is the free-field design point as before.
+                  + ". Per site: *The 12 km design point*. " + rp.designs_text(X) + " Site data still open: " + rp.REQUIREMENT_OPEN + ".")
         missed = [s for s in X["sites"] if any(s in X["failing"][c] for c in cls)]
         covered = [s for s in missed if s in X["covered_by_alternate"]]
-        bad = [s for s in missed if s not in covered]
+        shadow = [s for s in missed if s in X["shadow_sites"]]
+        bad = [s for s in missed if s not in covered and s not in shadow]
         Dz = X["designs"]
-        met_text = ((f"free field: yes, both classes (three rows; one row: {'yes' if one_row >= 0.0 else 'no'}); " if design_ok else "free field: **NO**; ")
-                    + f"baseline (`{Dz['baseline']['build']}`, {Dz['baseline']['option']}) up to sea state {Dz['baseline']['sea_state']} at the deep site: planner "
+        wb = acoustics.sea_state_wind_speed(Dz["baseline"]["sea_state"])
+        wa = acoustics.sea_state_wind_speed(Dz["alternate"]["sea_state"])
+        base_ok = (all(v >= 0.0 for v in Dz["baseline"]["margins_db"].values())
+                   and (Dz["baseline"].get("measured") is None or bool(Dz["baseline"]["measured"].get("accepted"))))
+        alt_ok = (all(v >= 0.0 for v in Dz["alternate"]["margins_db"].values())
+                  and (Dz["alternate"].get("measured") is None or bool(Dz["alternate"]["measured"].get("accepted"))))
+        scope_ok = design_ok and base_ok and alt_ok and not bad
+        met_text = (("yes (within accepted non-shadow scope): " if scope_ok else "")
+                    + (f"free field: yes, both classes (three rows; one row: {'yes' if one_row >= 0.0 else 'no'}); " if design_ok else "free field: **NO**; ")
+                    + f"baseline (`{Dz['baseline']['build']}`, {Dz['baseline']['option']}, `cfar.hull_span_m: 100.0`) up to sea state {Dz['baseline']['sea_state']} ({wb:g} m/s wind) at the deep site: planner "
                     + ("yes" if all(v >= 0.0 for v in Dz["baseline"]["margins_db"].values()) else "**no**")
                     + (f", measured {rp.measured_words(Dz['baseline']['measured'])}" if Dz["baseline"].get("measured") else "")
-                    + "; sea state 4: not held (measured)"
+                    + "; sea state 4 (9.8 m/s wind): not held by baseline (use alternate)"
                     + (("; illustrative sites: the baseline **not** at " + ", ".join(f"`{s}`" for s in missed) + f" ({n - len(missed)} of {n} held by both classes)") if missed else f"; illustrative sites: the baseline at {n} of {n}")
-                    + (f"; alternate (`{Dz['alternate']['build']}`, {Dz['alternate']['option']}) at sea state {Dz['alternate']['sea_state']}: planner "
+                    + (f"; alternate (`{Dz['alternate']['build']}`, {Dz['alternate']['option']} hyperbolic, `2 x Massa TR-1075D` `unconfirmed`) at sea state {Dz['alternate']['sea_state']} ({wa:g} m/s wind): planner "
                        + ("yes" if all(v >= 0.0 for v in Dz["alternate"]["margins_db"].values()) else "**no**")
                        + (", holding " + ", ".join(f"`{s}`" for s in covered) if covered else "")
-                       + (f"; measured (linear, plain filter) {rp.measured_words(Dz['alternate']['measured'])}" if Dz["alternate"].get("measured") else "")
-                       + "; a placeholder: sea state 5 needs a larger transmitter, not yet identified, and is not claimed as met (D-256)")
-                    + (("; held by neither design: " + ", ".join(f"`{s}`" for s in bad)) if bad else "")
+                       + (f", measured {rp.measured_words(Dz['alternate']['measured'])}" if Dz["alternate"].get("measured") else ""))
+                    + (("; thermocline shadow outside no-dive surface-layer reach (Q55), not held by either design: "
+                        + ", ".join(f"`{s}` ({X['rows'][(s, 'ship')]['margin_db']:+.1f} dB)" for s in shadow)) if shadow else "")
+                    + (("; non-shadow sites held by neither design: " + ", ".join(f"`{s}`" for s in bad)) if bad else "")
                     + "; per site: *The 12 km design point*")
-        status = ("partly met" if bad else "met") if design_ok else "not met"
+        status = ("met" if scope_ok else "partly met") if design_ok else "not met"
     else:
         met_text, status = None, ("met" if design_ok else "not met")
     add("POP-3", "Frequency and source level that take the Popoto array to 12 km, for " + rp.requirement_classes_text(),
@@ -1163,20 +1173,41 @@ def build(write=True):
     return D, reqs, text
 
 
-def main():
+def check_failed(reqs):
+    return [r for r in reqs if (not r["met"]) or r.get("status") == "partly met"]
+
+
+def main(argv=None):
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true")
-    args = ap.parse_args()
-    D, reqs, text = build()
+    ap.add_argument("--check", action="store_true",
+                    help="Exit 1 if any requirement is not met or partly met, or if docs/DESIGN.md is out of date.")
+    ap.add_argument("--write", action="store_true",
+                    help="Write docs/DESIGN.md without regenerating diagrams or derived.json.")
+    args = ap.parse_args(argv)
     md = ROOT / "docs" / "DESIGN.md"
-    tail = md.read_text().split("<!-- measured -->", 1)[1] if md.exists() and "<!-- measured -->" in md.read_text() else ""
-    md.write_text(text + ("\n<!-- measured -->" + tail if tail else ""))
-    bad = [r for r in reqs if not r["met"]]
+    if args.check and not args.write:
+        D, reqs, text = build(write=False)
+    elif args.write:
+        D, reqs, text = build(write=False)
+        tail = md.read_text().split("<!-- measured -->", 1)[1] if md.exists() and "<!-- measured -->" in md.read_text() else ""
+        md.write_text(text + ("\n<!-- measured -->" + tail if tail else ""))
+    else:
+        D, reqs, text = build(write=True)
+        tail = md.read_text().split("<!-- measured -->", 1)[1] if md.exists() and "<!-- measured -->" in md.read_text() else ""
+        md.write_text(text + ("\n<!-- measured -->" + tail if tail else ""))
+    bad = check_failed(reqs)
     for r in reqs:
         print(("FAIL " if not r["met"] else ("PART " if r.get("status") == "partly met" else "ok   ")) + r["id"] + ": " + r["value"])
-    if args.check and bad:
-        sys.exit(1)
+    if args.check:
+        if bad:
+            return 1
+        on_disk = md.read_text().split("<!-- measured -->", 1)[0] if md.exists() else ""
+        if on_disk.strip() != text.strip():
+            print("STALE docs/DESIGN.md: run python3 tools/design_report.py --write", file=sys.stderr)
+            return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
+
