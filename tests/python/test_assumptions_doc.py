@@ -87,6 +87,7 @@ def test_sections_and_mermaid_tier_diagram_present(doc_text: str) -> None:
         "## 4. SST (`APL-UW TR 0702`) Equivalence & Literature Conformance Synthesis",
         "## 5. Waveforms, Target Scattering, Imaging, Detection, Depth & Tracking Assumptions",
         "## 6. Register of `unconfirmed` Hardware & Operational Assumptions, Oracles & Bibliography",
+        "## 7. Open Acoustic & 3-D Propagation Frontier (Bucket 3 Technical Specifications)",
     ]
     for heading in expected_headings:
         assert heading in doc_text, f"Missing section heading: {heading}"
@@ -228,3 +229,139 @@ def test_conformance_hfm_and_hull_detector_cross_references(doc_text: str) -> No
     notes = PHYSICS_NOTES_PATH.read_text(encoding="utf-8")
     assert "## 35. Analytic hyperbolic FM" in notes
     assert "## 36. Aspect-free top-K disjoint sub-block order-statistic tail" in notes
+
+
+def test_bucket3_acoustic_and_3d_frontier_complete(doc_text: str) -> None:
+    sec7_heading = "## 7. Open Acoustic & 3-D Propagation Frontier (Bucket 3 Technical Specifications)"
+    assert sec7_heading in doc_text
+    sec7 = doc_text.split(sec7_heading, 1)[1]
+
+    bucket3_targets: dict[str, tuple[str, ...]] = {
+        "sonar-hpzg": (
+            "configs/sediments.yaml",
+            "python/gpusonar/sim/propagation.py",
+            "libs/sim/src/penetration.cpp",
+            "python/gpusonar/sim/bellhop.py",
+            "python/gpusonar/sim/bellhop3d.py",
+            "python/gpusonar/depthplan.py",
+        ),
+        "sonar-zl0i": (
+            "python/gpusonar/sim/penetration.py",
+            "python/gpusonar/sim/engine.py",
+            "libs/sim/src/penetration.cpp",
+            "libs/sim/include/sonar/sim/penetration.hpp",
+            "tests/python/test_sediment_roughness.py",
+        ),
+        "sonar-3k1": (
+            "python/gpusonar/sim/bottom.py",
+            "python/gpusonar/sim/propagation.py",
+            "libs/sim/src/paths.cpp",
+            "tests/python/test_jackson_2007_bottom.py",
+        ),
+        "sonar-uc2c": (
+            "python/gpusonar/sim/bottom.py",
+            "tests/python/test_bottom_models.py",
+            "tests/python/test_mourad_jackson_1989.py",
+            "tests/python/test_jackson_briggs_1992.py",
+        ),
+        "sonar-cct8": (
+            "python/gpusonar/sim/bottom.py",
+            "python/gpusonar/sim/sediment_fit.py",
+            "tools/fit_sediment.py",
+            "tests/python/test_williams_jackson_1998.py",
+        ),
+        "sonar-xtqu": (
+            "python/gpusonar/sim/timespread.py",
+            "python/gpusonar/sim/surface.py",
+            "python/gpusonar/sim/reverb_specular.py",
+            "tests/python/test_forward_scatter_dahl.py",
+            "tests/python/test_kirchhoff_go.py",
+        ),
+        "sonar-64sm": (
+            "python/gpusonar/sim/surface.py",
+            "tests/python/test_gallaudet_boundaries.py",
+            "tests/python/test_surface_dahl_1997.py",
+        ),
+        "sonar-9le": (
+            "python/gpusonar/sim/surface.py",
+            "configs/scenarios/fls_120k_transit.yaml",
+            "tests/python/test_surface_papers_1997.py",
+        ),
+        "sonar-rcq": (
+            "python/gpusonar/sim/bellhop3d.py",
+            "python/gpusonar/sim/bathymetry.py",
+            "configs/scenarios/flank_seamount_3d.yaml",
+            "tests/python/test_seamount_3d.py",
+        ),
+        "sonar-3rnh": (
+            "python/gpusonar/sim/bellhop3d.py",
+            "python/gpusonar/sim/reverb_relief.py",
+            "tests/python/test_bellhop3d_provider.py",
+            "tests/python/test_3d_scenarios.py",
+        ),
+        "sonar-7iy": (
+            "python/gpusonar/sim/reverb_relief.py",
+            "python/gpusonar/sim/bellhop.py",
+            "tests/python/test_reverb_relief.py",
+        ),
+        "sonar-pup": (
+            "python/gpusonar/environment.py",
+            "python/gpusonar/sim/bellhop.py",
+            "python/gpusonar/sim/bellhop3d.py",
+            "tests/python/test_ssp_range.py",
+        ),
+        "sonar-ya2c": (
+            "configs/scenarios/sas_auv_multipath.yaml",
+            "configs/scenarios/sas_auv_multipath_free.yaml",
+            "python/gpusonar/recon/sas.py",
+            "tests/python/test_multipath_scenes.py",
+        ),
+    }
+    assert len(bucket3_targets) == 13
+
+    issues_jsonl = ROOT / ".beads" / "issues.jsonl"
+    known_ids = {
+        json.loads(line)["id"]
+        for line in issues_jsonl.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+    for issue_id, target_paths in bucket3_targets.items():
+        assert issue_id in known_ids, f"Issue `{issue_id}` missing from .beads/issues.jsonl"
+        assert f"`{issue_id}`" in sec7, f"Bucket 3 issue `{issue_id}` missing from Section 7"
+        for rel_path in target_paths:
+            assert (ROOT / rel_path).is_file(), f"Missing target path `{rel_path}` for `{issue_id}`"
+            assert f"`{rel_path}`" in sec7, f"Target path `{rel_path}` not cited in Section 7 for `{issue_id}`"
+
+    for spec_token in (
+        "9.41–9.42",
+        "13.26",
+        "M.36–M.47",
+        "13.78",
+        "pi^(-1/2)",
+        "1.89",
+        "2.10",
+        "70 kHz",
+        "10.4 dB",
+        "5–6 dB",
+        "178,767 -> 63,747",
+    ):
+        assert spec_token in sec7, f"Missing Bucket 3 specification token `{spec_token}` in Section 7"
+
+    sst_gaps = (ROOT / "docs" / "tasks" / "SST_GAPS_JACKSON.md").read_text(encoding="utf-8")
+    prop_3d = (ROOT / "docs" / "tasks" / "PROPAGATION_3D.md").read_text(encoding="utf-8")
+    assert "Current State (2026-12-01" in sst_gaps and "docs/ASSUMPTIONS_AND_REFERENCES.md" in sst_gaps
+    assert "Current State (2026-12-01" in prop_3d and "docs/ASSUMPTIONS_AND_REFERENCES.md" in prop_3d
+    for acoustic_id in (
+        "sonar-hpzg",
+        "sonar-zl0i",
+        "sonar-3k1",
+        "sonar-uc2c",
+        "sonar-cct8",
+        "sonar-xtqu",
+        "sonar-64sm",
+        "sonar-9le",
+    ):
+        assert f"`{acoustic_id}`" in sst_gaps, f"Missing `{acoustic_id}` in SST_GAPS_JACKSON.md"
+    for prop_id in ("sonar-rcq", "sonar-3rnh", "sonar-7iy", "sonar-pup", "sonar-ya2c"):
+        assert f"`{prop_id}`" in prop_3d, f"Missing `{prop_id}` in PROPAGATION_3D.md"
+
