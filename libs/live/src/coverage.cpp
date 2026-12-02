@@ -2,11 +2,14 @@
 #include "sonar/live/coverage.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <iomanip>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
+#include <thread>
 
 #include "sonar/live/option_value.hpp"
 #include "sonar/live/raytrace.hpp"
@@ -278,11 +281,13 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
   const std::size_t ng = o.reverb_grazing.size();
   const bool bottom = ng >= 2 && o.reverb_bottom_strength.size() == ng * ng && water_depth > 0.0;
   const bool surface = ng >= 2 && o.reverb_surface_strength.size() == ng * ng;
+  const bool vol_layers = !o.reverb_volume_z.empty() && o.reverb_volume_z.size() == o.reverb_volume_strength.size();
+  const bool vol_col = std::isfinite(o.reverb_volume_db);
   double t_max = 0.0;
   for (double t : delays) {
     if (std::isfinite(t)) t_max = std::max(t_max, t);
   }
-  if (!(bottom || surface) || !(psi > 0.0) || !(sonar.bandwidth > 0.0) || !(t_max > 0.0)) return out;
+  if (!(bottom || surface || vol_layers || vol_col) || !(psi > 0.0) || !(sonar.bandwidth > 0.0) || !(t_max > 0.0)) return out;
   const RayProfile prof(water.depth, water.speed, water_depth);
   const double c_bot = prof.speed.back();
   const double c_min = *std::min_element(prof.speed.begin(), prof.speed.end()), c_max = *std::max_element(prof.speed.begin(), prof.speed.end());
@@ -301,6 +306,23 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
   loss.surface_loss_db = o.surface_loss_db;
   loss.surface_loss_grazing = o.surface_loss_grazing;
   loss.surface_loss_table_db = o.surface_loss_table_db;
+  struct VolSheet {
+    double z, areal;
+    bool one_sided;
+  };
+  std::vector<VolSheet> vol_sheets;
+  if (vol_layers) {
+    for (std::size_t m = 0; m < o.reverb_volume_z.size(); ++m) {
+      const double zm = o.reverb_volume_z[m], sm = o.reverb_volume_strength[m];
+      if (sm > 0.0 && zm >= 0.0 && (!(water_depth > 0.0) || zm <= water_depth)) vol_sheets.push_back({zm, sm, true});
+    }
+  }
+  if (vol_col && water_depth > 0.0) {
+    constexpr int kVolSlices = 16;
+    const double dz = water_depth / static_cast<double>(kVolSlices);
+    const double sv = std::pow(10.0, o.reverb_volume_db / 10.0);
+    for (int m = 0; m < kVolSlices; ++m) vol_sheets.push_back({(static_cast<double>(m) + 0.5) * dz, sv * dz, false});
+  }
   // A path to a ring: its delay, its power with the absorption over its own delay already applied (the pair's
   // 10^(-alpha c (t_a + t_b) / 10) is the product of the two legs': the same number, made once a path instead of once a
   // pair), where its grazing angle falls on the tables' grid (index and fraction), found once a path, and its boundary
@@ -353,41 +375,102 @@ std::vector<double> coverage_reverberation_db(const MultipathProfile& water, dou
       got.push_back(path);
     }
   };
+  auto vol_paths = [&](const RayFan& fan, std::size_t k, double z_in, bool one_sided, std::vector<Path>& got) {
+    got.clear();
+    raw.clear();
+    const double src_z = fan.source_depth();
+    const double side = z_in >= src_z ? 1.0 : -1.0;
+    double z = z_in;
+    if (std::abs(z - src_z) < 1e-4) z = src_z + 1e-3;
+    if (water_depth > 0.0) z = std::clamp(z, 1e-3, water_depth - 1e-3 * std::max(water_depth, 1.0));
+    else z = std::max(z, 1e-3);
+    fan.arrivals(k, z, raw);
+    for (const RayArrival& q : raw) {
+      if (one_sided && !(q.s_end * side > 0.0)) continue;
+      if (q.n_bottom > 0 && !o.bottom) continue;
+      double power = q.amplitude * q.amplitude;
+      if (q.n_surface > 0) {
+        const double flat = o.surface_coefficient * std::pow(10.0, -multipath_surface_loss_db(loss, q.grazing_surface) / 20.0);
+        power *= std::pow(flat * flat, q.n_surface);
+      }
+      if (q.n_bottom > 0) {
+        const cd r = rayleigh_reflection(q.grazing_bottom, c_bot, o.bottom_speed, o.bottom_density, o.bottom_attenuation, o.bottom_shear_speed,
+                                         o.bottom_shear_attenuation);
+        power *= std::pow(std::norm(r), q.n_bottom);
+      }
+      Path path{q.time, power * std::pow(10.0, -alpha * c_path * q.time / 10.0), 0.0};
+      path.n = q.n_surface + q.n_bottom;
+      got.push_back(path);
+    }
+  };
   // The scattered energy against delay of every pair of paths with at most `cap` boundary reflections each way: into
   // `low` the pairs with at most `split` each way, into `high` the rest.
   auto accumulate = [&](int cap, int split, std::vector<double>& low, std::vector<double>& high) {
     low.assign(n_bins, 0.0);
     high.assign(n_bins, 0.0);
-    const double rise = own + (water_depth > 0.0 ? 2.0 * water_depth * cap + water_depth : 2.0 * own);
-    const std::vector<double> fan_angles = launches(rise, rings.front(), rings.back(), o.ray_fan);
-    const RayFan rx(prof, array_depth, rings, fan_angles, cap);
-    const RayFan tx_own = one ? RayFan(prof, array_depth, {rings.front()}, std::vector<double>{-0.1, 0.1}, 0) : RayFan(prof, projector_depth, rings, fan_angles, cap);
-    const RayFan& tx = one ? rx : tx_own;
-    for (int side = 0; side < 2; ++side) {
-      const bool on_bottom = side == 0;
-      if (on_bottom ? !bottom : !surface) continue;
-      const std::vector<double>& table = on_bottom ? o.reverb_bottom_strength : o.reverb_surface_strength;
-      for (std::size_t k = 0; k < rings.size(); ++k) {
-        paths(rx, k, on_bottom, b);
-        if (b.empty()) continue;
-        if (one) a = b; else paths(tx, k, on_bottom, a);
-        const double area = rings[k] * d_rho;      // per radian of azimuth
-        for (const Path& p : a) {
-          // The table's two rows about this path's grazing angle, blended once (bilinear, clamped at the grid's ends): then
-          // each pair is a blend of two numbers of that row.
-          const double* r0 = table.data() + p.cell * n_grid;
-          const double* r1 = r0 + n_grid;
-          const double pw = p.power * area;
-          for (const Path& q : b) {
-            const double t = p.t + q.t;
-            const auto at = static_cast<std::size_t>(t / bin);
-            if (at >= n_bins) continue;
-            const std::size_t j = q.cell;
-            const double v = q.frac;
-            const double strength = (1.0 - p.frac) * ((1.0 - v) * r0[j] + v * r0[j + 1]) + p.frac * ((1.0 - v) * r1[j] + v * r1[j + 1]);
-            (std::max(p.n, q.n) > split ? high : low)[at] += pw * q.power * strength;
+    if (bottom || surface || !vol_sheets.empty()) {
+      const double rise = own + (water_depth > 0.0 ? 2.0 * water_depth * cap + water_depth : 2.0 * own);
+      const std::vector<double> fan_angles = launches(rise, rings.front(), rings.back(), o.ray_fan);
+      const RayFan rx(prof, array_depth, rings, fan_angles, cap);
+      const RayFan tx_own = one ? RayFan(prof, array_depth, {rings.front()}, std::vector<double>{-0.1, 0.1}, 0) : RayFan(prof, projector_depth, rings, fan_angles, cap);
+      const RayFan& tx = one ? rx : tx_own;
+      for (int side = 0; side < 2; ++side) {
+        const bool on_bottom = side == 0;
+        if (on_bottom ? !bottom : !surface) continue;
+        const std::vector<double>& table = on_bottom ? o.reverb_bottom_strength : o.reverb_surface_strength;
+        for (std::size_t k = 0; k < rings.size(); ++k) {
+          paths(rx, k, on_bottom, b);
+          if (b.empty()) continue;
+          if (one) a = b; else paths(tx, k, on_bottom, a);
+          const double area = rings[k] * d_rho;      // per radian of azimuth
+          for (const Path& p : a) {
+            // The table's two rows about this path's grazing angle, blended once (bilinear, clamped at the grid's ends): then
+            // each pair is a blend of two numbers of that row.
+            const double* r0 = table.data() + p.cell * n_grid;
+            const double* r1 = r0 + n_grid;
+            const double pw = p.power * area;
+            for (const Path& q : b) {
+              const double t = p.t + q.t;
+              const auto at = static_cast<std::size_t>(t / bin);
+              if (at >= n_bins) continue;
+              const std::size_t j = q.cell;
+              const double v = q.frac;
+              const double strength = (1.0 - p.frac) * ((1.0 - v) * r0[j] + v * r0[j + 1]) + p.frac * ((1.0 - v) * r1[j] + v * r1[j + 1]);
+              (std::max(p.n, q.n) > split ? high : low)[at] += pw * q.power * strength;
+            }
           }
         }
+      }
+      for (const VolSheet& vs : vol_sheets) {
+        for (std::size_t k = 0; k < rings.size(); ++k) {
+          vol_paths(rx, k, vs.z, vs.one_sided, b);
+          if (b.empty()) continue;
+          if (one) a = b; else vol_paths(tx, k, vs.z, vs.one_sided, a);
+          const double area = rings[k] * d_rho * vs.areal;
+          for (const Path& p : a) {
+            const double pw = p.power * area;
+            for (const Path& q : b) {
+              const double t = p.t + q.t;
+              const auto at = static_cast<std::size_t>(t / bin);
+              if (at >= n_bins) continue;
+              (std::max(p.n, q.n) > split ? high : low)[at] += pw * q.power;
+            }
+          }
+        }
+      }
+    }
+    if (vol_col && !(water_depth > 0.0)) {
+      const double sv = std::pow(10.0, o.reverb_volume_db / 10.0);
+      const double dR = 0.5 * c_path * bin;
+      const double flat_surf = o.surface_coefficient * std::pow(10.0, -multipath_surface_loss_db(loss, 0.5) / 20.0);
+      for (std::size_t at = 0; at < n_bins; ++at) {
+        const double t_b = (static_cast<double>(at) + 0.5) * bin, R = 0.5 * c_path * t_b;
+        if (!(R > 0.5 * dR)) continue;
+        const double dz_direct = R + std::min(R, own);
+        const double dz_refl = (cap >= 1 && R > own) ? (R - own) * (flat_surf * flat_surf) : 0.0;
+        const double atten = std::pow(10.0, -2.0 * alpha * R / 10.0);
+        low[at] += sv * dz_direct * dR / (R * R * R) * atten;
+        if (dz_refl > 0.0) (1 > split ? high : low)[at] += sv * dz_refl * dR / (R * R * R) * atten;
       }
     }
   };
@@ -576,6 +659,48 @@ bool set_coverage_option(CoverageOptions& o, const std::string& key, const std::
   else if (k == "reverb_rows_gain_db") o.reverb_rows_gain_db = option_nonnegative(key, value);
   else if (k == "reverb_rows_gain_against_reverb_db") o.reverb_rows_gain_against_reverb_db = option_nonnegative(key, value);
   else if (k == "echo_coherent") o.echo_coherent = on();
+  else if (k == "reverb_volume_db" || k == "volume_scattering_db_m3" || k == "volume_scattering_strength_db") {
+    if (value == "none" || value == "None" || value.empty()) {
+      o.reverb_volume_db = -kInf;
+    } else {
+      const double sv = v();
+      if (std::isnan(sv)) throw std::invalid_argument(key + ": must be a number or -inf");
+      o.reverb_volume_db = sv;
+    }
+  }
+  else if (k == "reverb_volume_layers") {
+    o.reverb_volume_z.clear();
+    o.reverb_volume_strength.clear();
+    std::istringstream all(value);
+    for (std::string item; std::getline(all, item, ';');) {
+      if (item.empty()) continue;
+      std::istringstream one(item);
+      std::string zs, ss;
+      if (!(std::getline(one, zs, ':') && std::getline(one, ss, ':'))) return false;
+      const double z = option_nonnegative(key, zs), s = option_nonnegative(key, ss);
+      o.reverb_volume_z.push_back(z);
+      o.reverb_volume_strength.push_back(s);
+    }
+  }
+  else if (k == "reverb_k_shape" || k == "k_shape") {
+    if (value == "none" || value == "None" || value == "inf" || value == "+inf" || value.empty()) {
+      o.reverb_k_shape = kInf;
+    } else {
+      const double nu = v();
+      if (std::isnan(nu) || !(nu > 0.0)) throw std::invalid_argument(key + ": must be positive (or inf for Rayleigh)");
+      o.reverb_k_shape = nu;
+    }
+  }
+  else if (k == "reverb_k_pfa" || k == "k_pfa") {
+    const double pf = v();
+    if (std::isnan(pf) || !(pf > 0.0 && pf < 1.0)) throw std::invalid_argument(key + ": must lie strictly between 0 and 1");
+    o.reverb_k_pfa = pf;
+  }
+  else if (k == "workers") {
+    const std::int64_t w = i();
+    if (w < 1) throw std::invalid_argument(key + ": must be at least 1");
+    o.workers = w;
+  }
   else return false;
   return true;
 }
@@ -676,6 +801,46 @@ CoverageField coverage_field(const MultipathProfile& water, double water_depth, 
   return f;
 }
 
+double coverage_k_threshold_inflation_db(double k_shape, double pfa) {
+  if (std::isnan(pfa) || !(pfa > 0.0 && pfa < 1.0)) throw std::invalid_argument("coverage_k_threshold_inflation_db: pfa must lie in (0, 1)");
+  if (std::isnan(k_shape) || !(k_shape > 0.0)) throw std::invalid_argument("coverage_k_threshold_inflation_db: k_shape must be positive");
+  if (!std::isfinite(k_shape) || k_shape >= 1.0e10) return 0.0;
+  const double t_ray = -std::log(pfa);
+  if (k_shape >= 1.0e5) return std::max(0.0, 10.0 / std::log(10.0) * (t_ray - 2.0) / (2.0 * k_shape));
+  auto log_exc = [k_shape](double t) {
+    constexpr int kN = 128;
+    const double x = 2.0 * std::sqrt(k_shape * t);
+    const double u0 = std::asinh(k_shape / x);
+    const double curv = std::hypot(x, k_shape);
+    const double span = 16.0 / std::sqrt(curv) + 3.0 / std::sqrt(std::max(x, 0.25));
+    const double du = 2.0 * span / static_cast<double>(kN);
+    const double f0 = k_shape * u0 - curv;
+    double s = 0.0;
+    for (int k = 0; k <= kN; ++k) {
+      const double u = (u0 - span) + static_cast<double>(k) * du;
+      const double w = (k == 0 || k == kN) ? 0.5 : 1.0;
+      s += w * std::exp((k_shape * u - x * std::cosh(u)) - f0);
+    }
+    double lead = 0.0;
+    if (k_shape >= 50.0) {
+      const double x2 = x * x;
+      lead = k_shape * std::log1p(x2 / (2.0 * k_shape * (k_shape + curv))) - x2 / (k_shape + curv) +
+             0.5 * std::log(k_shape / (2.0 * kPi)) - 1.0 / (12.0 * k_shape) + 1.0 / (360.0 * k_shape * k_shape * k_shape);
+    } else {
+      lead = k_shape * std::log(0.5 * (k_shape + curv)) - curv - std::lgamma(k_shape);
+    }
+    return lead + std::log(s * du);
+  };
+  const double target = std::log(pfa);
+  double lo = std::log(t_ray), hi = lo + std::max(0.5, 8.0 / std::sqrt(std::max(k_shape, 0.05)));
+  while (log_exc(std::exp(hi)) > target) hi += 6.0;
+  for (int it = 0; it < 60; ++it) {
+    const double mid = 0.5 * (lo + hi);
+    if (log_exc(std::exp(mid)) > target) lo = mid; else hi = mid;
+  }
+  return std::max(0.0, 10.0 * std::log10(std::exp(0.5 * (lo + hi)) / t_ray));
+}
+
 double coverage_snr_db(const CoverageOptions& o, const CoverageSonar& sonar, double slant, double ts_db, double factor_db) {
   const double tl = 20.0 * std::log10(std::max(slant, 1.0)) + o.absorption_db_per_km * slant / 1000.0;
   return o.source_level_db - 2.0 * tl + ts_db - (o.noise_spectrum_db + 10.0 * std::log10(sonar.bandwidth)) + 10.0 * std::log10(sonar.bandwidth * sonar.pulse) +
@@ -688,10 +853,11 @@ double coverage_snr_db(const CoverageOptions& o, const CoverageSonar& sonar, dou
   const double tl = 20.0 * std::log10(std::max(slant, 1.0)) + o.absorption_db_per_km * slant / 1000.0;
   const double echo = o.source_level_db - 2.0 * tl + ts_db + factor_db;
   const double noise = echo - noise_only;          // the noise after processing, in the echo's units
-  // combine(SNR + G, SRR + g) - G with G the rows' gain against noise (CoverageOptions::reverb_rows_gain_db; 0: as one row)
-  // and g their gain against reverberation (reverb_rows_gain_against_reverb_db; 0, the default: none, and the sum as before)
+  // combine(SNR + G, SRR + g - dK) - G with G the rows' gain against noise (CoverageOptions::reverb_rows_gain_db; 0: as one row),
+  // g their gain against reverberation (reverb_rows_gain_against_reverb_db; 0: none), and dK the opt-in K-tail inflation (0 for inf = Rayleigh)
   double excess = o.source_level_db + reverb_db - noise + o.reverb_rows_gain_db;
   if (o.reverb_rows_gain_against_reverb_db != 0.0) excess -= o.reverb_rows_gain_against_reverb_db;
+  if (std::isfinite(o.reverb_k_shape) && o.reverb_k_shape > 0.0) excess += coverage_k_threshold_inflation_db(o.reverb_k_shape, o.reverb_k_pfa);
   return noise_only - 10.0 * std::log10(1.0 + std::pow(10.0, excess / 10.0));
 }
 
@@ -787,7 +953,9 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
   if (!(array_depth > 0.0) || !(projector_depth > 0.0)) return fail("the sonar is not below the surface");
   if (opt_.reverb == 1) {
     const std::size_t ng = opt_.reverb_grazing.size();
-    if (ng < 2 || (opt_.reverb_bottom_strength.size() != ng * ng && opt_.reverb_surface_strength.size() != ng * ng)) {
+    const bool has_boundary = ng >= 2 && (opt_.reverb_bottom_strength.size() == ng * ng || opt_.reverb_surface_strength.size() == ng * ng);
+    const bool has_volume = std::isfinite(opt_.reverb_volume_db) || (!opt_.reverb_volume_z.empty() && opt_.reverb_volume_z.size() == opt_.reverb_volume_strength.size());
+    if (!has_boundary && !has_volume) {
       return fail("reverberation is included but no scattering-strength table matches the grazing grid");
     }
     if (!(opt_.reverb_beam_integral > 0.0 || sonar.beam_integral > 0.0)) return fail("reverberation is included but the beam's integral over azimuth is not known");
@@ -831,6 +999,8 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
       made->ranges = ranges_;
       candidates_ = made;
     }
+    std::vector<std::size_t> order_slots;
+    std::vector<std::size_t> missing_slots;
     for (std::int64_t i = 0; i < opt_.n_own; ++i) {
       const double z = opt_.own_depth_min + (deepest - opt_.own_depth_min) * static_cast<double>(i) / static_cast<double>(opt_.n_own - 1);
       if (!(z + offset > 0.0)) continue;
@@ -838,8 +1008,36 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
       while (slot < candidates_->own.size() && candidates_->own[slot] != z) ++slot;
       if (slot == candidates_->own.size()) {
         candidates_->own.push_back(z);
-        candidates_->results.push_back(evaluate(opt_, sonar, ranges_, water, water_now, z, z + offset, false));
+        candidates_->results.emplace_back();
+        missing_slots.push_back(slot);
       }
+      order_slots.push_back(slot);
+    }
+    if (opt_.workers > 1 && missing_slots.size() > 1) {
+      const std::size_t n_threads = std::min(static_cast<std::size_t>(opt_.workers), missing_slots.size());
+      std::atomic<std::size_t> next{0};
+      std::vector<std::thread> pool;
+      pool.reserve(n_threads);
+      for (std::size_t t = 0; t < n_threads; ++t) {
+        pool.emplace_back([&]() {
+          for (;;) {
+            const std::size_t idx = next.fetch_add(1);
+            if (idx >= missing_slots.size()) break;
+            const std::size_t slot = missing_slots[idx];
+            const double z = candidates_->own[slot];
+            candidates_->results[slot] = evaluate(opt_, sonar, ranges_, water, water_now, z, z + offset, false);
+          }
+        });
+      }
+      for (std::thread& th : pool) th.join();
+    } else {
+      for (std::size_t slot : missing_slots) {
+        const double z = candidates_->own[slot];
+        candidates_->results[slot] = evaluate(opt_, sonar, ranges_, water, water_now, z, z + offset, false);
+      }
+    }
+    for (std::size_t slot : order_slots) {
+      const double z = candidates_->own[slot];
       const std::vector<ClassResult>& there = candidates_->results[slot];
       const auto a = reach(there), b = reach(best);
       const double step = (r1 - r0) / static_cast<double>(n_r - 1);
@@ -851,14 +1049,41 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
   }
   // The profiles the water may also be (elevation.profile.ensemble): the span of each class's greatest range.
   std::vector<double> span_lo(now.size(), kInf), span_hi(now.size(), -kInf);
-  for (const std::vector<double>& speeds : water.ensemble) {
-    MultipathProfile member;
-    member.depth = water.depth;
-    member.speed = speeds;
-    const std::vector<ClassResult> m = evaluate(opt_, sonar, ranges_, member, water_now, array_depth, projector_depth, false);
-    for (std::size_t k = 0; k < m.size(); ++k) {
-      span_lo[k] = std::min(span_lo[k], m[k].max_range);
-      span_hi[k] = std::max(span_hi[k], m[k].max_range);
+  if (opt_.workers > 1 && water.ensemble.size() > 1) {
+    std::vector<std::vector<ClassResult>> members(water.ensemble.size());
+    const std::size_t n_threads = std::min(static_cast<std::size_t>(opt_.workers), water.ensemble.size());
+    std::atomic<std::size_t> next{0};
+    std::vector<std::thread> pool;
+    pool.reserve(n_threads);
+    for (std::size_t t = 0; t < n_threads; ++t) {
+      pool.emplace_back([&]() {
+        for (;;) {
+          const std::size_t idx = next.fetch_add(1);
+          if (idx >= water.ensemble.size()) break;
+          MultipathProfile member;
+          member.depth = water.depth;
+          member.speed = water.ensemble[idx];
+          members[idx] = evaluate(opt_, sonar, ranges_, member, water_now, array_depth, projector_depth, false);
+        }
+      });
+    }
+    for (std::thread& th : pool) th.join();
+    for (const std::vector<ClassResult>& m : members) {
+      for (std::size_t k = 0; k < m.size(); ++k) {
+        span_lo[k] = std::min(span_lo[k], m[k].max_range);
+        span_hi[k] = std::max(span_hi[k], m[k].max_range);
+      }
+    }
+  } else {
+    for (const std::vector<double>& speeds : water.ensemble) {
+      MultipathProfile member;
+      member.depth = water.depth;
+      member.speed = speeds;
+      const std::vector<ClassResult> m = evaluate(opt_, sonar, ranges_, member, water_now, array_depth, projector_depth, false);
+      for (std::size_t k = 0; k < m.size(); ++k) {
+        span_lo[k] = std::min(span_lo[k], m[k].max_range);
+        span_hi[k] = std::max(span_hi[k], m[k].max_range);
+      }
     }
   }
   const std::int64_t n_rep = std::clamp<std::int64_t>(opt_.n_report, 2, n_r);
@@ -921,6 +1146,10 @@ const std::string& Coverage::update(const CoverageSonar& sonar, double range_fir
     const double psi = opt_.reverb_beam_integral > 0.0 ? opt_.reverb_beam_integral : sonar.beam_integral;
     s << ", \"reverberation\": \"included\", \"beam_integral_deg\": " << std::round(psi * 180.0 / kPi * 100.0) / 100.0;
     if (opt_.reverb_steer != 0.0 && !(opt_.reverb_beam_integral > 0.0)) s << ", \"beam_steer_deg\": " << std::round(opt_.reverb_steer * 180.0 / kPi * 10.0) / 10.0;
+    if (std::isfinite(opt_.reverb_k_shape) && opt_.reverb_k_shape > 0.0) {
+      s << ", \"k_shape\": " << opt_.reverb_k_shape << ", \"k_threshold_inflation_db\": "
+        << std::round(coverage_k_threshold_inflation_db(opt_.reverb_k_shape, opt_.reverb_k_pfa) * 1000.0) / 1000.0;
+    }
     if (!opt_.reverb_note.empty()) s << ", \"reverberation_note\": \"" << quoted(opt_.reverb_note) << "\"";
   } else if (opt_.reverb == 2) {
     if (!opt_.reverb_note.empty()) {

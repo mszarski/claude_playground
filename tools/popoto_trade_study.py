@@ -186,9 +186,32 @@ def _class_depths(zt, env, classes, c):
     return (zt >= lo - 1e-6) & (zt <= top + 1e-6)
 
 
-def _best(m: np.ndarray, own: np.ndarray, rr: np.ndarray, i_r: int) -> dict:
-    """At the own depth that maximises the margin at the range of interest: margin, depth, reach (last range held, the planner's rule)."""
-    k = int(np.argmax(m[:, i_r]))
+PLAN_BY_MODES = ("margin", "reach")
+
+
+def _best(m: np.ndarray, own: np.ndarray, rr: np.ndarray, i_r: int, plan_by: str = "margin") -> dict:
+    """At the own depth that maximises the margin at the range of interest (`plan_by='margin'`, default) or the
+    furthest held range (`plan_by='reach'`, ties broken by interpolated crossing range and margin at the range of
+    interest): margin, depth, reach (last range held, the planner's rule)."""
+    if plan_by not in PLAN_BY_MODES:
+        raise ValueError(f"plan_by must be one of {PLAN_BY_MODES}; got {plan_by!r}")
+    if plan_by == "margin":
+        k = int(np.argmax(m[:, i_r]))
+        held = m[k] >= 0.0
+        return {"own_depth_m": float(own[k]), "margin_db": float(m[k, i_r]), "reach_m": float(rr[np.flatnonzero(held)[-1]]) if held.any() else 0.0, "_k": k}
+
+    def score(j: int):
+        idx = np.flatnonzero(m[j] >= 0.0)
+        if not idx.size:
+            return (0.0, 0.0, float(m[j, i_r]))
+        last = int(idx[-1])
+        grid_r = float(rr[last])
+        interp_r = grid_r
+        if last + 1 < len(rr) and m[j, last] > m[j, last + 1]:
+            interp_r += float((rr[last + 1] - rr[last]) * m[j, last] / (m[j, last] - m[j, last + 1]))
+        return (grid_r, interp_r, float(m[j, i_r]))
+
+    k = max(range(len(own)), key=score)
     held = m[k] >= 0.0
     return {"own_depth_m": float(own[k]), "margin_db": float(m[k, i_r]), "reach_m": float(rr[np.flatnonzero(held)[-1]]) if held.any() else 0.0, "_k": k}
 
@@ -238,7 +261,7 @@ def margin(noise, srr, T: float, G: float, g_rev: float, echo_db: float = 0.0, r
     return reverb_budget.with_reverberation(n + T + G, srr + echo_db + rev_db + g_rev) - T - G
 
 
-def summarise(pp: dict, name: str, speed=None) -> dict | None:
+def summarise(pp: dict, name: str, speed=None, plan_by: str = "margin") -> dict | None:
     """One class at one site for one variant: bound A (the planner's), bound B, the noise-only planner, the reverberation-only
     ceiling (what no source level exceeds), the limiting term, and each credit."""
     c = pp["classes"].get(name)
@@ -247,10 +270,10 @@ def summarise(pp: dict, name: str, speed=None) -> dict | None:
     own, rr, i_r, T, G, rows = pp["own"], pp["rr"], pp["i_r"], pp["T"], pp["G"], pp["rows"]
     g_full = 10.0 * np.log10(rows)
     noise, srr = c["noise"], c["srr"]
-    out = {"noise_only": _clean(_best(noise, own, rr, i_r))}
+    out = {"noise_only": _clean(_best(noise, own, rr, i_r, plan_by=plan_by))}
     for bound, g in (("A", 0.0), ("B", g_full)):
         m = margin(noise, srr, T, G, g)
-        b = _best(m, own, rr, i_r)
+        b = _best(m, own, rr, i_r, plan_by=plan_by)
         k = b.pop("_k")
         e = {**b, "rows_gain_against_reverberation_db": float(g), "margin_noise_only_there_db": float(noise[k, i_r])}
         if srr is not None:
@@ -265,17 +288,22 @@ def summarise(pp: dict, name: str, speed=None) -> dict | None:
                      best_ceiling_over_own_depth_db=None)
         cr = {}
         moving = speed is not None and float(speed[1]) > 0.0
-        cr["sweep_bank"] = _clean(_best(margin(noise, srr, T, G, g, echo_db=CREDITS["sweep_bank"]["db"]), own, rr, i_r)) if moving else None
-        cr["baffle"] = _clean(_best(margin(noise, srr, T, G, g, rev_db=CREDITS["baffle"]["db"]), own, rr, i_r))
-        cr["bank_and_baffle"] = _clean(_best(margin(noise, srr, T, G, g, echo_db=CREDITS["sweep_bank"]["db"] if moving else 0.0, rev_db=CREDITS["baffle"]["db"]), own, rr, i_r))
+        cr["sweep_bank"] = _clean(_best(margin(noise, srr, T, G, g, echo_db=CREDITS["sweep_bank"]["db"]), own, rr, i_r, plan_by=plan_by)) if moving else None
+        cr["baffle"] = _clean(_best(margin(noise, srr, T, G, g, rev_db=CREDITS["baffle"]["db"]), own, rr, i_r, plan_by=plan_by))
+        cr["bank_and_baffle"] = _clean(_best(margin(noise, srr, T, G, g, echo_db=CREDITS["sweep_bank"]["db"] if moving else 0.0, rev_db=CREDITS["baffle"]["db"]), own, rr, i_r, plan_by=plan_by))
         tone_ok = speed is not None and float(speed[1]) >= CREDITS["tone"]["min_radial_m_s"]
-        cr["tone"] = _clean(_best(noise - CREDITS["tone"]["peak_power_db"], own, rr, i_r)) if tone_ok else None
+        cr["tone"] = _clean(_best(noise - CREDITS["tone"]["peak_power_db"], own, rr, i_r, plan_by=plan_by)) if tone_ok else None
         cr["tone_needs"] = (f"a radial speed of {CREDITS['tone']['min_radial_m_s']:g} m/s or more (the class's speeds: {speed[0]:g}-{speed[1]:g} m/s; "
                             f"{'never reached' if not tone_ok else 'not at its slowest or crossing' if float(speed[0]) < CREDITS['tone']['min_radial_m_s'] else 'reached when not crossing'})") if speed is not None else None
         e["credits"] = cr
         out[bound] = e
     out["met_12km"] = {"A": bool(out["A"]["margin_db"] >= 0.0), "B": bool(out["B"]["margin_db"] >= 0.0), "noise_only": bool(out["noise_only"]["margin_db"] >= 0.0)}
     return out
+
+
+def reach_optimal_summary(pp: dict, name: str, speed=None) -> dict | None:
+    """Convenience helper (`sonar-b1p0`): `summarise(..., plan_by='reach')` picking own depth to maximise reach."""
+    return summarise(pp, name, speed=speed, plan_by="reach")
 
 
 def _clean(b: dict) -> dict:
@@ -320,7 +348,8 @@ def seed_sliced_factor(cache: dict, env_name: str, proj_z: float, band, base_rr:
             cache[new] = {k: (v[..., idx] if isinstance(v, np.ndarray) else v) for k, v in cache[key].items()}
 
 
-def run_grid(sites: list, classes: list, variants: list, log=print, bellhop: bool = True, range_m: float = RANGE_M) -> dict:
+def run_grid(sites: list, classes: list, variants: list, log=print, bellhop: bool = True, range_m: float = RANGE_M,
+             plan_by: str = "margin") -> dict:
     bs, depthplan, _ = _imports()
     from gpusonar.sim.bellhop import find_bellhop
     res = {"variants": {}, "results": {}, "skipped": {}, "seconds": {}}
@@ -353,7 +382,7 @@ def run_grid(sites: list, classes: list, variants: list, log=print, bellhop: boo
             res["results"].setdefault(vid, {})[name] = {"own_depths_m": [float(pp["own"][0]), float(pp["own"][-1])], "range_step_m": float(np.median(np.diff(pp["rr"]))),
                                                         "ranges_m": [float(pp["rr"][0]), float(pp["rr"][-1])], "method": pp["plan"]["method"],
                                                         "reverberation": pp["plan"]["reverberation"]["note"],
-                                                        "classes": {c["name"]: summarise(pp, c["name"], c.get("speed_m_s")) for c in classes}}
+                                                        "classes": {c["name"]: summarise(pp, c["name"], c.get("speed_m_s"), plan_by=plan_by) for c in classes}}
             a = {c: r["A"]["margin_db"] for c, r in res["results"][vid][name]["classes"].items() if r}
             log(f"{name} {vid}: " + ", ".join(f"{c} {m:+.1f}" for c, m in a.items()) + f"  ({time.time() - t0:.0f} s)")
         res["seconds"][name] = round(time.time() - t0, 1)
@@ -383,7 +412,7 @@ def perturbed(env: dict) -> dict:
     return out
 
 
-def run_sensitivity(sites, classes, lengths=LENGTHS, rows=ROWS, log=print, bellhop=True) -> dict:
+def run_sensitivity(sites, classes, lengths=LENGTHS, rows=ROWS, log=print, bellhop=True, plan_by: str = "margin") -> dict:
     """The shipped waveform, every geometry, each site perturbed: does the smallest geometry that holds 12 km change?"""
     bs, _, _ = _imports()
     from gpusonar.sim.bellhop import find_bellhop
@@ -409,7 +438,7 @@ def run_sensitivity(sites, classes, lengths=LENGTHS, rows=ROWS, log=print, bellh
                     except Exception as exc:  # noqa: BLE001
                         row[f"{r}x{n}"] = {"skipped": f"{type(exc).__name__}: {exc}"}
                         continue
-                    row[f"{r}x{n}"] = {c["name"]: {b: {k: v for k, v in summarise(pp, c["name"], c.get("speed_m_s"))[b].items() if k in ("margin_db", "reach_m", "own_depth_m", "limited_by", "reverberation_only_ceiling_db")}
+                    row[f"{r}x{n}"] = {c["name"]: {b: {k: v for k, v in summarise(pp, c["name"], c.get("speed_m_s"), plan_by=plan_by)[b].items() if k in ("margin_db", "reach_m", "own_depth_m", "limited_by", "reverberation_only_ceiling_db")}
                                                    for b in ("A", "B", "noise_only")} for c in classes if pp["classes"].get(c["name"]) is not None}
             out.setdefault(env["name"], {})[label] = {"environment": {k: v for k, v in e.items() if k in ("bottom_scattering", "wind_speed_m_s", "sea_state")}, "by_geometry": row}
             log(f"sensitivity {env['name']} {label}: " + ", ".join(f"{g} " + "/".join(f"{x['A']['margin_db']:+.1f}" for x in v.values()) for g, v in row.items() if "skipped" not in v))
@@ -883,7 +912,7 @@ def tx_multi_ping(d: dict) -> dict:
             "textbook": TX_TEXTBOOK_PINGS}
 
 
-def run_transmit(envs: dict, classes: list, options: list, log=print, bellhop: bool = True) -> dict:
+def run_transmit(envs: dict, classes: list, options: list, log=print, bellhop: bool = True, plan_by: str = "margin") -> dict:
     """The shipped 3 x 32 face with each transmit option at each environment: the planner's margin at 12 km (bound A) and its
     parts (planned with every class of the build, as the grid is, since the planner's target-depth grid follows the classes; TX_CLASSES kept), worst over each class's depths at the low end of its strength, at the recommended own depth; and the same with the
     plain matched filter's peak loss on a mover (TX_RADIAL), at that own depth."""
@@ -914,9 +943,9 @@ def run_transmit(envs: dict, classes: list, options: list, log=print, bellhop: b
                 if x is None:
                     continue
                 m = margin(x["noise"], x["srr"], pp["T"], pp["G"], 0.0)
-                b = _best(m, pp["own"], pp["rr"], pp["i_r"])
+                b = _best(m, pp["own"], pp["rr"], pp["i_r"], plan_by=plan_by)
                 k = b.pop("_k")
-                s = summarise(pp, cl["name"], cl.get("speed_m_s"))
+                s = summarise(pp, cl["name"], cl.get("speed_m_s"), plan_by=plan_by)
                 movers = {f"{r:g}": float(margin(x["noise"], x["srr"], pp["T"], pp["G"], 0.0, echo_db=-sweep_mismatch_loss_db(r, B, float(d["pulse_s"]), c))[k, pp["i_r"]]) for r in TX_RADIAL}
                 row[cl["name"]] = {"margin_db": b["margin_db"], "own_depth_m": b["own_depth_m"], "reach_m": b["reach_m"], "noise_only_db": float(x["noise"][k, pp["i_r"]]),
                                    "limited_by": s["A"]["limited_by"], "ceiling_db": s["A"]["reverberation_only_ceiling_db"], "threshold_db": float(pp["T"]),
@@ -1004,7 +1033,8 @@ def tx_requirement(T: dict) -> dict:
     return out
 
 
-def run_transmit_study(sites: list, classes: list, log=print, bellhop: bool = True, envs: dict | None = None, options: list | None = None) -> dict:
+def run_transmit_study(sites: list, classes: list, log=print, bellhop: bool = True, envs: dict | None = None,
+                       options: list | None = None, plan_by: str = "margin") -> dict:
     bs, _, _ = _imports()
     t0 = time.time()
     options = tx_options() if options is None else options
@@ -1014,11 +1044,13 @@ def run_transmit_study(sites: list, classes: list, log=print, bellhop: bool = Tr
     T = {"command": command_line(), "date": datetime.date.today().isoformat(), "git_head_when_run": git_head(), "classes": [c["name"] for c in cls],
          "geometry": f"{TX_GEOMETRY[0]}x{TX_GEOMETRY[1]}", "band_hz": list(SHIPPED["band_hz"]), "bubble_law": next((e.get("bubble_model") for e in sites if e["name"] == TX_BUBBLE_SITE), None),
          "options": [], "radial_m_s": list(TX_RADIAL)}
+    if plan_by != "margin":
+        T["plan_by"] = plan_by
     for o in options:
         d = bs.derive(variant_spec(TX_GEOMETRY[0], TX_GEOMETRY[1], "2k", o["pulse_s"], o["source_level_db"]))
         T["options"].append({**o, "costs": tx_costs(d)})
     T["multi_ping"] = tx_multi_ping(bs.derive(variant_spec(TX_GEOMETRY[0], TX_GEOMETRY[1])))
-    T["grid"] = run_transmit(envs, classes, T["options"], log=log, bellhop=bellhop)     # every class planned (the target-depth grid is theirs); two kept
+    T["grid"] = run_transmit(envs, classes, T["options"], log=log, bellhop=bellhop, plan_by=plan_by)     # every class planned (the target-depth grid is theirs); two kept
     T["answers"] = tx_answers(T)
     T["requirement"] = tx_requirement(T)
     T["seconds"] = round(time.time() - t0, 1)
@@ -1910,6 +1942,8 @@ def main(argv=None) -> int:
     ap.add_argument("--site", action="append", help="one of the illustrative environments (repeatable; default all)")
     ap.add_argument("--class", dest="cls", action="append", help="a target class of the build (repeatable; default all)")
     ap.add_argument("--quick", action="store_true", help="one variant (3x32, shipped), one site (deep_no_bottom_return unless --site), one class (ship unless --class)")
+    ap.add_argument("--plan-by", choices=PLAN_BY_MODES, default="margin",
+                    help="own-depth criterion: 'margin' at 12 km (default, committed tables) or 'reach' (furthest held range, sonar-b1p0)")
     ap.add_argument("--no-bellhop", action="store_true")
     ap.add_argument("--out", default=str(OUT), help="output prefix (default docs/design/popoto_trade_study): PREFIX.json, PREFIX.md")
     args = ap.parse_args(argv)
@@ -1939,8 +1973,10 @@ def main(argv=None) -> int:
     if args.quick:
         sites = sites[:1] if not args.site else sites
         classes = classes[:1] if not args.cls else classes
-        g = run_grid(sites, classes, [(3, 32, "2k", 1.0, SHIPPED["source_level_db"])], bellhop=not args.no_bellhop)
+        g = run_grid(sites, classes, [(3, 32, "2k", 1.0, SHIPPED["source_level_db"])], bellhop=not args.no_bellhop, plan_by=args.plan_by)
         R = {"command": command_line(), "grid": g, "answers": answers(g, classes)}
+        if args.plan_by != "margin":
+            R["plan_by"] = args.plan_by
         out.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(R, indent=1, default=float) + "\n")
         return 0
@@ -1950,9 +1986,11 @@ def main(argv=None) -> int:
         R["classes"] = [{k: c[k] for k in ("name", "title", "ts_db", "depth_m", "speed_m_s", "status") if k in c} for c in classes]
         R["sites"] = [{k: v for k, v in e.items()} for e in sites]
         R["credits"], R["bands"], R["pulses"], R["hardware"] = CREDITS, BANDS, {f"{k:g}": v for k, v in PULSES.items()}, DATA
+        if args.plan_by != "margin":
+            R["plan_by"] = args.plan_by
         g = {"variants": {}, "results": {}, "skipped": {}, "seconds": {}}
         for site in sites:                                                       # one site at a time, saved after each
-            part = run_grid([site], classes, variants, bellhop=not args.no_bellhop)
+            part = run_grid([site], classes, variants, bellhop=not args.no_bellhop, plan_by=args.plan_by)
             g["variants"].update(part["variants"])
             for vid, r in part["results"].items():
                 g["results"].setdefault(vid, {}).update(r)
@@ -1960,11 +1998,15 @@ def main(argv=None) -> int:
             g["seconds"].update(part["seconds"])
             R["grid"] = {**g, "command": command_line(), "total_seconds": round(time.time() - t0, 1), "date": datetime.date.today().isoformat(),
                          "variants_planned": [variant_id(*v) for v in variants]}
+            if args.plan_by != "margin":
+                R["grid"]["plan_by"] = args.plan_by
             R["answers"] = answers(R["grid"], classes)
             path.write_text(json.dumps(R, indent=1, default=float) + "\n")
     if args.sensitivity:
         t0 = time.time()
-        R["sensitivity"] = {"command": command_line(), "results": run_sensitivity(sites, classes, bellhop=not args.no_bellhop), "seconds": round(time.time() - t0, 1)}
+        R["sensitivity"] = {"command": command_line(), "results": run_sensitivity(sites, classes, bellhop=not args.no_bellhop, plan_by=args.plan_by), "seconds": round(time.time() - t0, 1)}
+        if args.plan_by != "margin":
+            R["sensitivity"]["plan_by"] = args.plan_by
         path.write_text(json.dumps(R, indent=1, default=float) + "\n")
     if args.coverage:
         site = next(e for e in bs.environments_of(spec3) if e["name"] == spec3["operation"]["coverage"]["environment"])
@@ -1988,7 +2030,7 @@ def main(argv=None) -> int:
         R["crosscheck"] = {"command": command_line(), **crosscheck(R)}
         path.write_text(json.dumps(R, indent=1, default=float) + "\n")
     if args.transmit:                                                        # its own tree stamp: the grid's (the report's first line) stays the grid's
-        R["transmit"] = run_transmit_study(sites, classes, bellhop=not args.no_bellhop)
+        R["transmit"] = run_transmit_study(sites, classes, bellhop=not args.no_bellhop, plan_by=args.plan_by)
         path.write_text(json.dumps(R, indent=1, default=float) + "\n")
     if args.report:
         if R.get("grid"):

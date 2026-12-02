@@ -251,8 +251,10 @@ def load_recording(path: str, channels=None) -> Recording:
     elif ext in (".yaml", ".yml"):
         import yaml
         from scipy.io import wavfile
+
+        from .. import config
         with open(path, "r", encoding="utf-8") as f:
-            cfg = yaml.safe_load(f)
+            cfg = yaml.load(f, Loader=config._Loader)  # noqa: S506 (a SafeLoader subclass)
         base = os.path.dirname(os.path.abspath(path))
         files = cfg.get("files") or [cfg["file"]]
         blocks, rates = [], set()

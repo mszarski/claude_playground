@@ -23,11 +23,70 @@ optimistic wherever the boundaries' reverberation exceeds the noise: say so wher
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 
 import numpy as np
 
 from . import acoustics
 from .sonar import SonarModel
+
+
+def _log_k_exceedance(t: float, nu: float, n: int = 128) -> float:
+    """Natural logarithm of P(I > t) for a unit-mean K-distributed intensity of shape `nu`
+    (Abraham & Lyons 2002 eq. 7, Jackson & Richardson 2007 eq. 16.35):
+    P(I > t) = (2 / Gamma(nu)) (nu t)^(nu / 2) K_nu(2 sqrt(nu t)), evaluated via Sommerfeld's
+    integral about its saddle point so that all shapes from 1e-4 to 1e12 hold without overflow."""
+    x = 2.0 * math.sqrt(nu * t)
+    u0 = math.asinh(nu / x)
+    curv = math.hypot(x, nu)
+    span = 16.0 / math.sqrt(curv) + 3.0 / math.sqrt(max(x, 0.25))
+    du = 2.0 * span / n
+    f0 = nu * u0 - curv
+    s = 0.0
+    for k in range(n + 1):
+        u = (u0 - span) + k * du
+        w = 0.5 if (k == 0 or k == n) else 1.0
+        s += w * math.exp((nu * u - x * math.cosh(u)) - f0)
+    if nu >= 50.0:
+        x2 = x * x
+        lead = (nu * math.log1p(x2 / (2.0 * nu * (nu + curv))) - x2 / (nu + curv)
+                + 0.5 * math.log(nu / (2.0 * math.pi)) - 1.0 / (12.0 * nu) + 1.0 / (360.0 * nu ** 3))
+    else:
+        lead = nu * math.log(0.5 * (nu + curv)) - curv - math.lgamma(nu)
+    return lead + math.log(s * du)
+
+
+def k_threshold_inflation_db(k_shape: float | None, pfa: float = 1.0e-6) -> float:
+    """Detection-threshold inflation (dB >= 0) of heavy-tailed K-distributed reverberation of shape
+    `k_shape` (Abraham & Lyons 2002 `alpha`, D-196 `shape`, J&R `nu`) above Rayleigh reverberation of
+    the same mean power at false-alarm probability `pfa`. `None` or `+inf` returns `0.0` (Rayleigh)."""
+    pf = float(pfa)
+    if math.isnan(pf) or not (0.0 < pf < 1.0):
+        raise ValueError(f"k_pfa must lie strictly between 0 and 1; got {pfa!r}")
+    if k_shape is None:
+        return 0.0
+    if isinstance(k_shape, bool):
+        raise ValueError(f"k_shape must be a positive number or None; got {k_shape!r}")
+    nu = float(k_shape)
+    if math.isnan(nu) or nu <= 0.0:
+        raise ValueError(f"k_shape must be positive (or None / inf for Rayleigh); got {k_shape!r}")
+    if math.isinf(nu) or nu >= 1.0e10:
+        return 0.0
+    t_ray = -math.log(pf)
+    if nu >= 1.0e5:
+        return max(0.0, 10.0 / math.log(10.0) * (t_ray - 2.0) / (2.0 * nu))
+    target = math.log(pf)
+    lo = math.log(t_ray)
+    hi = lo + max(0.5, 8.0 / math.sqrt(max(nu, 0.05)))
+    while _log_k_exceedance(math.exp(hi), nu) > target:
+        hi += 6.0
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if _log_k_exceedance(math.exp(mid), nu) > target:
+            lo = mid
+        else:
+            hi = mid
+    return max(0.0, 10.0 * math.log10(math.exp(0.5 * (lo + hi)) / t_ray))
 
 
 @dataclass
@@ -46,6 +105,16 @@ class SonarEquation:
     absorption_model: str = "francois_garrison"
     array_gain_db: float | None = None  # default: 10 log10(N), uncorrelated noise (from_sonar: against isotropic sea noise)
     reverberation_db: object = None     # range -> reverberation level re SL at that delay, dB (reverb_budget.at_ranges); None: noise only
+    volume_scattering_db_m3: float | None = None  # opt-in water-column Sv (dB re 1/m); None: none
+    k_shape: float | None = None        # opt-in K-distribution shape nu (Abraham & Lyons 2002; None / inf: Rayleigh)
+    k_pfa: float = 1.0e-6               # false-alarm probability for K-tail threshold inflation
+
+    def __post_init__(self) -> None:
+        if self.k_shape is not None or self.k_pfa != 1.0e-6:
+            k_threshold_inflation_db(self.k_shape, self.k_pfa)
+        if self.volume_scattering_db_m3 is not None:
+            if isinstance(self.volume_scattering_db_m3, bool) or math.isnan(float(self.volume_scattering_db_m3)):
+                raise ValueError(f"volume_scattering_db_m3 must be a number or None; got {self.volume_scattering_db_m3!r}")
 
     @classmethod
     def from_sonar(cls, sonar: SonarModel, noise_spectrum_db: float, **kw) -> "SonarEquation":
@@ -55,6 +124,8 @@ class SonarEquation:
         w = sonar.waveform_config
         if sonar.source_level_db_rms is None:
             raise ValueError(f"sonar {sonar.name!r} has no source level; the chain is uncalibrated")
+        if "volume_scattering_strength_db" in kw and "volume_scattering_db_m3" not in kw:
+            kw["volume_scattering_db_m3"] = kw.pop("volume_scattering_strength_db")
         if kw.get("array_gain_db") is None:
             kw["array_gain_db"] = isotropic_noise_gain_db(sonar.positions, sonar.center_frequency, sonar.nominal_sound_speed, sonar.boresight)
         return cls(float(sonar.source_level_db_rms), sonar.center_frequency, sonar.bandwidth,
@@ -94,28 +165,59 @@ class SonarEquation:
             return self.noise_spectrum_db - 10.0 * np.log10(self.pulse_duration) - self.array_gain()
         return self.noise_level_in_band() - self.processing_gain() - self.array_gain()
 
+    def _has_volume(self) -> bool:
+        return self.volume_scattering_db_m3 is not None and math.isfinite(float(self.volume_scattering_db_m3))
+
+    def _has_reverberation(self) -> bool:
+        return self.reverberation_db is not None or self._has_volume()
+
+    def volume_reverberation_level(self, range_m):
+        """Spherical water-column volume reverberation after processing, in the echo's units (dB re 1 uPa^2); -inf when unset."""
+        if not self._has_volume():
+            return np.full(np.shape(range_m), -np.inf) if np.ndim(range_m) else -np.inf
+        r = np.asarray(range_m, dtype=float)
+        bw = self.bandwidth if self.bandwidth > 0.0 else (1.0 / self.pulse_duration if self.pulse_duration > 0.0 else 1.0)
+        c = float(acoustics.sound_speed(self.temperature, self.salinity, self.depth))
+        solid_angle = 4.0 * np.pi * 10.0 ** (-self.array_gain() / 10.0)
+        vol_db = 10.0 * np.log10(solid_angle * r * r * c / (2.0 * bw))
+        out = self.source_level_db - 2.0 * self.transmission_loss(r) + float(self.volume_scattering_db_m3) + vol_db
+        return out if np.ndim(range_m) else float(out)
+
     def reverberation_level(self, range_m):
         """Reverberation at the delay of a target at `range_m`, after processing, in the echo's units (dB re 1 uPa^2);
         -inf without the term."""
-        if self.reverberation_db is None:
+        has_v = self._has_volume()
+        if self.reverberation_db is None and not has_v:
             return np.full(np.shape(range_m), -np.inf) if np.ndim(range_m) else -np.inf
-        return self.source_level_db + np.asarray(self.reverberation_db(range_m), dtype=float)
+        if self.reverberation_db is not None and not has_v:
+            return self.source_level_db + np.asarray(self.reverberation_db(range_m), dtype=float)
+        if self.reverberation_db is None:
+            return self.volume_reverberation_level(range_m)
+        rl_b = self.source_level_db + np.asarray(self.reverberation_db(range_m), dtype=float)
+        rl_v = np.asarray(self.volume_reverberation_level(range_m), dtype=float)
+        tot = 10.0 * np.log10(10.0 ** (rl_b / 10.0) + 10.0 ** (rl_v / 10.0))
+        return tot if np.ndim(range_m) else float(tot)
 
     def signal_to_reverberation(self, range_m):
         """Echo over reverberation (dB; +inf without the term). Independent of the source level."""
         return self.echo_level(range_m) - self.reverberation_level(range_m)
 
+    def k_threshold_inflation(self) -> float:
+        """K-distribution threshold inflation (dB >= 0; 0 for Rayleigh when `k_shape` is None or inf)."""
+        return k_threshold_inflation_db(self.k_shape, self.k_pfa)
+
     def snr(self, range_m):
-        """Output SNR (dB) after pulse compression and beamforming: over noise alone, or with `reverberation_db` over
-        the power sum of noise and reverberation."""
-        if self.reverberation_db is None:
+        """Output SNR (dB) after pulse compression and beamforming: over noise alone, or over the power sum of noise
+        and reverberation (with heavy-tailed K reverberation inflating the reverberation term when `k_shape` is set)."""
+        if not self._has_reverberation():
             return self.signal_to_noise(range_m)
-        n, r = self.signal_to_noise(range_m), self.signal_to_reverberation(range_m)
+        n = self.signal_to_noise(range_m)
+        r = self.signal_to_reverberation(range_m) - self.k_threshold_inflation()
         return -10.0 * np.log10(10.0 ** (-np.asarray(n) / 10.0) + 10.0 ** (-np.asarray(r) / 10.0))
 
     def limited_by(self, range_m):
         """"noise" or "reverberation": the larger of the two after processing at that range."""
-        r = self.signal_to_reverberation(range_m) < self.signal_to_noise(range_m)
+        r = (self.signal_to_reverberation(range_m) - self.k_threshold_inflation()) < self.signal_to_noise(range_m)
         return np.where(r, "reverberation", "noise") if np.ndim(r) else ("reverberation" if r else "noise")
 
     def detection_range(self, threshold_db: float, r_min: float = 1.0, r_max: float = 1e6) -> float:
@@ -133,11 +235,14 @@ class SonarEquation:
     def table(self, ranges) -> list[dict]:
         rows = [{"range_m": float(r), "tl_db": float(self.transmission_loss(r)),
                  "echo_level_db": float(self.echo_level(r)), "snr_db": float(self.snr(r))} for r in ranges]
-        if self.reverberation_db is not None:            # the two parts and which limits (the noise-only table is unchanged)
+        if self._has_reverberation():            # the two parts and which limits (the noise-only table is unchanged)
+            k_inf = self.k_threshold_inflation()
             for row in rows:
                 r = row["range_m"]
                 row.update(snr_noise_db=float(self.signal_to_noise(r)), srr_db=float(self.signal_to_reverberation(r)),
                            reverberation_level_db=float(self.reverberation_level(r)), limited_by=str(self.limited_by(r)))
+                if self.k_shape is not None and math.isfinite(float(self.k_shape)):
+                    row["k_threshold_inflation_db"] = float(k_inf)
         return rows
 
 

@@ -269,3 +269,49 @@ def test_the_report_states_what_was_measured_and_no_longer_says_not_run():
         t.DEEP12 = real
     # D-256 renamed the 1 s sweep in this sentence (it is no longer the shipped one); the sentence is otherwise as before
     assert "**Not run.** No transmit option other than the 1 s linear sweep (shipped until D-256)" in old and "UNRESOLVED" not in old
+
+
+def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path):
+    """sonar-b1p0: `--plan-by reach` (and `reach_optimal_summary`) picks the own depth that holds the class out to the
+    greatest range instead of maximising margin at 12 km, extending both deep-water sea-state-5 `ship` reach and
+    reverberation-limited `xl_auv` reach on `shelf_100m_sand` (~5 km at 5 m -> 8 km at 13 m), while leaving default
+    `--plan-by margin` outputs and schema untouched."""
+    t = tool()
+    R_committed = json.loads(COMMITTED.read_text())
+    assert "plan_by" not in R_committed and "plan_by" not in R_committed["grid"]
+
+    # End-to-end CLI `--plan-by reach` records `plan_by` and breaks 12 km ties identically to `margin` mode.
+    out_r = tmp_path / "by_reach"
+    assert t.main(["--quick", "--site", "deep_no_bottom_return", "--class", "ship", "--plan-by", "reach", "--out", str(out_r)]) == 0
+    Rr = json.loads(out_r.with_suffix(".json").read_text())
+    assert Rr["plan_by"] == "reach"
+    vid = "3x32|2k|1s|197dB"
+    cm_deep = R_committed["grid"]["results"][vid]["deep_no_bottom_return"]["classes"]["ship"]
+    cr_deep = Rr["grid"]["results"][vid]["deep_no_bottom_return"]["classes"]["ship"]
+    assert cr_deep["A"]["own_depth_m"] == cm_deep["A"]["own_depth_m"]
+    assert cr_deep["A"]["margin_db"] == pytest.approx(cm_deep["A"]["margin_db"], abs=1e-3)
+
+    # Coarse 1 km range grid keeps CPU runtime to a few seconds while testing both sea-state-5 and shelf reverberation.
+    rr_coarse = np.linspace(2000.0, 12000.0, 11)
+    spec = t.variant_spec(3, 32, "2k", 1.0, 197.0)
+    d_spec = bs.derive(spec)
+    envs = {e["name"]: e for e in bs.environments_of(spec)}
+    classes = bs.target_classes_of(spec, range_m=12000.0)
+
+    # Deep sea-state-5 (`ship`): reach-planned own depth extends reach by >= 1 km.
+    ship_cls = [c for c in classes if c["name"] == "ship"]
+    pp_ss5 = t.parts(d_spec, envs["deep_no_bottom_return_sea_state_5"], ship_cls, {}, ranges=rr_coarse)
+    sm_ss5 = t.summarise(pp_ss5, "ship", ship_cls[0].get("speed_m_s"))
+    sr_ss5 = t.reach_optimal_summary(pp_ss5, "ship", ship_cls[0].get("speed_m_s"))
+    assert sr_ss5["A"]["reach_m"] >= sm_ss5["A"]["reach_m"] + 1000.0
+    assert sr_ss5["A"]["margin_db"] <= sm_ss5["A"]["margin_db"] + 1e-9
+
+    # Reverberation-limited shelf_100m_sand (`xl_auv`): 5 km at 5 m own depth -> 8 km at 13 m own depth.
+    xl_cls = [c for c in classes if c["name"] == "xl_auv"]
+    pp_shelf = t.parts(d_spec, envs["shelf_100m_sand"], xl_cls, {}, ranges=rr_coarse)
+    sm_shelf = t.summarise(pp_shelf, "xl_auv", xl_cls[0].get("speed_m_s"))
+    sr_shelf = t.reach_optimal_summary(pp_shelf, "xl_auv", xl_cls[0].get("speed_m_s"))
+    assert sm_shelf["A"]["own_depth_m"] == 5.0 and sm_shelf["A"]["reach_m"] <= 5000.0
+    assert sr_shelf["A"]["reach_m"] >= 8000.0 and sr_shelf["A"]["reach_m"] >= sm_shelf["A"]["reach_m"] + 3000.0
+    assert sr_shelf["A"]["margin_db"] <= sm_shelf["A"]["margin_db"] + 1e-9
+    assert sr_shelf["noise_only"] == sm_shelf["noise_only"]

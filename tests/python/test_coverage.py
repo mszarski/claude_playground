@@ -237,3 +237,129 @@ def test_the_tool_runs_as_a_program(tmp_path):
     assert all("max_range_ensemble_m" in c for c in R["summary"]["classes"]) and '"coverage"' in p.stdout
     grid = R["grid"]
     assert np.array(grid["pd"]["ship"]).shape == (len(grid["target_depths_m"]), len(grid["ranges_m"]))
+
+
+def test_volume_reverberation_in_cpp_coverage_matches_python_reference():
+    """sonar-6jca (item 5): C++ `coverage_reverberation_db` and `Coverage` match Python `reverb_budget.level_db`,
+    `coverage.volume_reverberation_db`, and `SonarEquation(volume_scattering_db_m3=...)` for both discrete SST volume
+    layers (`{model: volume, layer: [top, bottom], sv_db}`) and uniform water-column scattering (`volume_scattering_db_m3`)."""
+    from gpusonar import reverb_budget as rb
+    from gpusonar.sim.propagation import ImageSourceProvider
+    from gpusonar.sonar_equation import SonarEquation
+
+    ranges = np.array([1000.0, 1500.0, 2200.0, 3000.0, 4000.0])
+    delays = 2.0 * ranges / 1500.0
+    psi, band, fc, alpha_km = 0.1, 2000.0, 5000.0, 0.32
+    sonar_dict = {"f_centre": fc, "bandwidth": band, "pulse": 1.0}
+    w100 = coverage.water([0.0, 100.0], [1500.0, 1500.0])
+
+    # 1. Discrete SST volume layer in free-field (no boundary reflections) and over a SAND waveguide.
+    layer_item = {"model": "volume", "layer": [20.0, 40.0], "sv_db": -72.0}
+    done, law = rb.item_law(layer_item, fc, 1500.0)
+    for order, surf_c, bot in ((1, 0.0, None), (2, -1.0, SAND)):
+        cfg = {"reverberation": {"items": [layer_item], "frequency_hz": fc, "max_bounces": order},
+               "surface": {"coefficient": surf_c}, "bottom": bot, "rays": {"fan": 1440},
+               "budget": {"absorption_db_per_km": alpha_km}}
+        cpp_lv = np.asarray(core.coverage_reverberation_db(w100, 100.0, 10.0, 10.0, list(delays), coverage.cpp_options(cfg), sonar_dict, psi))
+        prov = ImageSourceProvider(1500.0, surface_z=0.0, bottom_z=100.0 if bot else None, bottom=bot, max_order=order, surface_coefficient=surf_c)
+        py_lv = rb.level_db(prov, np.array([0.0, 0.0, 10.0]), [(done["boundary_z"], law)], delays, band, psi, alpha_km / 1000.0)
+        assert np.max(np.abs(cpp_lv - py_lv)) < 0.3, (order, cpp_lv - py_lv)
+
+    # 2. Uniform water-column volume scattering in deep water against `coverage.volume_reverberation_db` and `SonarEquation`.
+    sv_db = -78.0
+    deep_cfg = {"reverberation": {"volume_scattering_db_m3": sv_db, "max_bounces": 1},
+                "surface": {"coefficient": 0.0}, "budget": {"absorption_db_per_km": 0.0}}
+    r_near = np.array([200.0, 400.0])   # inside own_depth=500 m -> full sphere of solid angle 2 * psi
+    cpp_deep = np.asarray(core.coverage_reverberation_db(ISO, 0.0, 500.0, 500.0, list(2.0 * r_near / 1500.0),
+                                                         coverage.cpp_options(deep_cfg), sonar_dict, psi))
+    py_deep = coverage.volume_reverberation_db(None, 500.0, 2.0 * r_near / 1500.0, sv_db, sonar_dict, psi,
+                                               sound_speed=1500.0, surface_coefficient=0.0)
+    assert np.max(np.abs(cpp_deep - py_deep)) < 0.15, cpp_deep - py_deep
+    # Alias `volume_scattering_strength_db` produces bit-identical options and levels.
+    alias_cfg = {"reverberation": {"volume_scattering_strength_db": sv_db, "max_bounces": 1},
+                 "surface": {"coefficient": 0.0}, "budget": {"absorption_db_per_km": 0.0}}
+    assert coverage.cpp_options(alias_cfg) == coverage.cpp_options(deep_cfg)
+    # Match SonarEquation(volume_scattering_db_m3=sv_db) for 1 omnidirectional element (AG=0 dB -> psi=2*pi, solid angle 4*pi).
+    eq = SonarEquation(200.0, fc, band, 1.0, 1, 45.0, absorption_model="none", array_gain_db=0.0, volume_scattering_db_m3=sv_db)
+    c_eq = float(gs.acoustics.sound_speed(eq.temperature, eq.salinity, eq.depth))
+    cpp_omni = np.asarray(core.coverage_reverberation_db(coverage.water([0.0, 5000.0], [c_eq, c_eq]), 0.0, 500.0, 500.0,
+                                                         list(2.0 * r_near / c_eq), coverage.cpp_options(deep_cfg), sonar_dict, 2.0 * np.pi))
+    assert np.max(np.abs((200.0 + cpp_omni) - eq.reverberation_level(r_near))) < 0.15
+
+    # 3. Shallow waveguide uniform column (`water_depth=100 m`, free-field boundaries) and `Coverage.summary` end-to-end.
+    wg_cfg = {"reverberation": {"volume_scattering_db_m3": -70.0, "max_bounces": 1, "beam_integral_deg": 10.0},
+              "surface": {"coefficient": 0.0}, "classes": CLASSES, "budget": CFG["budget"]}
+    cpp_wg = np.asarray(core.coverage_reverberation_db(w100, 100.0, 50.0, 50.0, list(delays), coverage.cpp_options(wg_cfg), sonar_dict, np.radians(10.0)))
+    py_wg = coverage.volume_reverberation_db(100.0, 50.0, delays, -70.0, sonar_dict, np.radians(10.0),
+                                             absorption_db_per_km=CFG["budget"]["absorption_db_per_km"], surface_coefficient=0.0)
+    assert np.max(np.abs(cpp_wg - py_wg)) < 0.25, cpp_wg - py_wg
+    table = coverage.pd_table(record(), {})
+    s_vol = coverage.summary(w100, 100.0, 50.0, dict(wg_cfg, bottom=SAND), SONAR, table, D["window_m"])
+    s_off = coverage.summary(w100, 100.0, 50.0, dict(CFG, bottom=SAND), SONAR, table, D["window_m"])
+    assert s_vol["reverberation"] == "included"
+    xl_vol = next(c for c in s_vol["classes"] if c["name"] == "xl_auv")
+    xl_off = next(c for c in s_off["classes"] if c["name"] == "xl_auv")
+    assert xl_vol["max_range_m"] < xl_off["max_range_m"] and xl_vol["limited_by"] == "reverberation"
+
+
+def test_k_distribution_threshold_inflation_and_rayleigh_default():
+    """sonar-6jca (item 4): opt-in `k_shape` inflates reverberation threshold by Abraham & Lyons (2002) eq. (7) / D-196
+    (1.685 dB at shape 10, 2.694 dB at shape 5 at Pfa=1e-6), while default `None` / `inf` stays bit-identical."""
+    from gpusonar.sonar_equation import SonarEquation, k_threshold_inflation_db
+
+    assert k_threshold_inflation_db(None) == 0.0 and k_threshold_inflation_db(float("inf")) == 0.0
+    assert k_threshold_inflation_db(10.0) == pytest.approx(1.685, abs=0.001)
+    assert k_threshold_inflation_db(5.0) == pytest.approx(2.694, abs=0.001)
+    assert k_threshold_inflation_db(1.0) > k_threshold_inflation_db(5.0) > k_threshold_inflation_db(50.0) > 0.0
+    for bad in (0.0, -2.0, float("nan"), True):
+        with pytest.raises(ValueError):
+            k_threshold_inflation_db(bad)
+
+    # SonarEquation: Rayleigh default bit-identical; reverberation-dominated SNR drops by exact K inflation; noise-only unchanged.
+    ranges = np.array([1000.0, 3000.0])
+    base = SonarEquation(200.0, 5000.0, 2000.0, 1.0, 32, -40.0, volume_scattering_db_m3=-70.0)
+    k5 = SonarEquation(200.0, 5000.0, 2000.0, 1.0, 32, -40.0, volume_scattering_db_m3=-70.0, k_shape=5.0)
+    kinf = SonarEquation(200.0, 5000.0, 2000.0, 1.0, 32, -40.0, volume_scattering_db_m3=-70.0, k_shape=float("inf"))
+    assert np.array_equal(kinf.snr(ranges), base.snr(ranges))
+    assert np.allclose(base.snr(ranges) - k5.snr(ranges), k_threshold_inflation_db(5.0), atol=1e-3)
+    assert k5.detection_range(10.0) == pytest.approx(base.detection_range(10.0 + k_threshold_inflation_db(5.0)), rel=1e-4)
+    noise_only_k = SonarEquation(200.0, 5000.0, 2000.0, 1.0, 32, 50.0, k_shape=5.0)
+    noise_only_r = SonarEquation(200.0, 5000.0, 2000.0, 1.0, 32, 50.0)
+    assert np.array_equal(noise_only_k.snr(ranges), noise_only_r.snr(ranges))
+
+    # C++ Coverage & field: default leaves options & SNR bit-identical; k_shape=5 drops reverberation-dominated SNR by 2.694 dB.
+    w100 = coverage.water([0.0, 100.0], [1500.0, 1500.0])
+    quiet_budget = dict(CFG["budget"], noise_spectrum_db=-40.0)
+    rev_base = dict(CFG, budget=quiet_budget, bottom=SAND,
+                    reverberation={"items": [{"mu_db": -27.0}], "frequency_hz": SONAR["f_centre"], "beam_integral_deg": 5.0})
+    rev_k5 = dict(rev_base, reverberation=dict(rev_base["reverberation"], k_shape=5.0))
+    f_ray = coverage.field(w100, 100.0, 50.0, [50.0], [2000.0, 4000.0], rev_base, SONAR)
+    f_k5 = coverage.field(w100, 100.0, 50.0, [50.0], [2000.0, 4000.0], rev_k5, SONAR)
+    assert np.allclose(f_ray["snr_0db_target_db"] - f_k5["snr_0db_target_db"], k_threshold_inflation_db(5.0), atol=1e-3)
+    table = coverage.pd_table(record(), {})
+    s_ray = coverage.summary(w100, 100.0, 50.0, rev_base, SONAR, table, D["window_m"])
+    s_k5 = coverage.summary(w100, 100.0, 50.0, rev_k5, SONAR, table, D["window_m"])
+    assert "k_shape" not in s_ray and s_k5["k_shape"] == 5.0 and s_k5["k_threshold_inflation_db"] == pytest.approx(2.694, abs=0.002)
+    xl_ray = next(c for c in s_ray["classes"] if c["name"] == "xl_auv")
+    xl_k5 = next(c for c in s_k5["classes"] if c["name"] == "xl_auv")
+    assert xl_k5["max_range_m"] < xl_ray["max_range_m"]
+
+
+def test_parallel_candidate_own_depths_are_bit_identical_to_serial():
+    """sonar-6jca (item 2): multi-threaded candidate own-depth and ensemble evaluation (`workers > 1`) in Python
+    `coverage.evaluate_own_depths` and C++ `core.Coverage` matches `workers=1` bit for bit."""
+    from test_raytrace_cpp import PROFILES
+
+    d, c, water_d, _ = PROFILES["strong thermocline"]
+    ens = [[v - 0.8 for v in c], [v + 0.8 for v in c]]
+    w = coverage.water(d, c, rung="built", ensemble=ens)
+    own_list = [15.0, 40.0, 90.0, 150.0]
+    f1 = coverage.evaluate_own_depths(w, water_d, own_list, [20.0, 80.0], RANGES, dict(CFG, bottom=SAND), SONAR, workers=1)
+    f4 = coverage.evaluate_own_depths(w, water_d, own_list, [20.0, 80.0], RANGES, dict(CFG, bottom=SAND), SONAR, workers=4)
+    for a, b in zip(f1, f4):
+        for key in a:
+            assert np.array_equal(a[key], b[key]), key
+    table = coverage.pd_table(record(), {})
+    s1 = coverage.summary(w, water_d, 20.0, dict(CFG, bottom=SAND, workers=1), SONAR, table, D["window_m"], 4.0)
+    s4 = coverage.summary(w, water_d, 20.0, dict(CFG, bottom=SAND, workers=4), SONAR, table, D["window_m"], 4.0)
+    assert {k: v for k, v in s1.items() if k != "seconds"} == {k: v for k, v in s4.items() if k != "seconds"}

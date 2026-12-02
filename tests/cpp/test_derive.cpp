@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include "sonar/live/chain.hpp"
+#include "sonar/live/coverage.hpp"
 #include "sonar/live/derive.hpp"
 #include "sonar/live/doa.hpp"
 #include "sonar/live/sbl_kernel.hpp"
@@ -398,4 +399,56 @@ TEST(Stream, BlocksOfTwoThreeAndFourByteSamples) {
     EXPECT_FALSE(other.feed(block.data(), block.size(), out));
     EXPECT_EQ(other.bad_blocks, 1);
   }
+}
+
+TEST(Coverage, VolumeScatteringKThresholdAndParallelCandidates) {
+  // Abraham & Lyons (2002) Sec. IV / D-196 worked example at Pfa = 1e-6: 1.685 dB (shape 10) and 2.694 dB (shape 5).
+  EXPECT_DOUBLE_EQ(coverage_k_threshold_inflation_db(std::numeric_limits<double>::infinity()), 0.0);
+  EXPECT_NEAR(coverage_k_threshold_inflation_db(10.0), 1.685184, 1e-3);
+  EXPECT_NEAR(coverage_k_threshold_inflation_db(5.0), 2.694027, 1e-3);
+  EXPECT_THROW(coverage_k_threshold_inflation_db(0.0), std::invalid_argument);
+  EXPECT_THROW(coverage_k_threshold_inflation_db(-1.0), std::invalid_argument);
+  EXPECT_THROW(coverage_k_threshold_inflation_db(5.0, 1.0), std::invalid_argument);
+
+  CoverageOptions o;
+  ASSERT_TRUE(set_coverage_option(o, "coverage_classes", "auv:5:20:80;ship:25:2:6"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_source_level_db", "197"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_noise_spectrum_db", "-40"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_array_gain_db", "15"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_absorption_db_per_km", "0.32"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_water_depth", "100"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_bottom", "1"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_bottom_speed", "1650"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_bottom_density", "1.9"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_bottom_attenuation", "0.8"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_reverb", "1"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_volume_scattering_db_m3", "-70"));
+  ASSERT_TRUE(set_coverage_option(o, "coverage_reverb_beam_integral", "0.1"));
+  CoverageSonar sonar{5000.0, 2000.0, 1.0, 0.1, false};
+  MultipathProfile water;
+  water.rung = "supplied";
+  water.depth = {0.0, 100.0};
+  water.speed = {1500.0, 1500.0};
+  water.ensemble = {{1498.0, 1502.0}, {1502.0, 1498.0}};
+
+  const std::vector<double> rl = coverage_reverberation_db(water, 100.0, 50.0, 50.0, {1.5, 3.0}, o, sonar, 0.1);
+  ASSERT_EQ(rl.size(), 2U);
+  EXPECT_TRUE(std::isfinite(rl[0]) && std::isfinite(rl[1]));
+  EXPECT_GT(rl[0], rl[1]);   // nearer delay has stronger volume reverberation
+
+  CoverageOptions ok5 = o;
+  ASSERT_TRUE(set_coverage_option(ok5, "coverage_k_shape", "5.0"));
+  const double snr_ray = coverage_snr_db(o, sonar, 2000.0, 5.0, 0.0, rl[0]);
+  const double snr_k5 = coverage_snr_db(ok5, sonar, 2000.0, 5.0, 0.0, rl[0]);
+  EXPECT_NEAR(snr_ray - snr_k5, coverage_k_threshold_inflation_db(5.0), 1e-3);
+
+  // Serial (workers=1) and multi-threaded (workers=4) candidate & ensemble evaluation match identically.
+  Coverage c1(o);
+  CoverageOptions o4 = o;
+  ASSERT_TRUE(set_coverage_option(o4, "coverage_workers", "4"));
+  Coverage c4(o4);
+  c1.set_pd_table({0.0, 10.0, 20.0}, {0.0, 0.5, 1.0});
+  c4.set_pd_table({0.0, 10.0, 20.0}, {0.0, 0.5, 1.0});
+  EXPECT_EQ(c1.update(sonar, 500.0, 8000.0, 30.0, 34.0, 100.0, water),
+            c4.update(sonar, 500.0, 8000.0, 30.0, 34.0, 100.0, water));
 }

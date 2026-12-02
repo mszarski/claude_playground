@@ -255,8 +255,8 @@ def sediment_table(path=None) -> dict:
 
     from .. import config
     file = Path(path) if path is not None else config.config_dir() / "sediments.yaml"
-    with open(file) as f:
-        return yaml.safe_load(f) or {}
+    with open(file, encoding="utf-8") as f:
+        return yaml.load(f, Loader=config._Loader) or {}  # noqa: S506 (a SafeLoader subclass)
 
 
 REFLECTION_KEYS = ("rho", "nu", "delta")
