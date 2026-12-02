@@ -543,7 +543,39 @@ Report LiveChain::process(PingRecord& record) {
   std::vector<double> given_level;           // combine cfar: the background the detector tests against (doppler.hpp)
   std::shared_ptr<SweepBankDeviceMaps> device_maps;
   if (!banked) {
-    map_of(record);
+    if (opt_.backend == Backend::Cuda && opt_.beamformer == "backprojection") {
+      backprojection_grid(opt_.range_cell_m, record, grid_start, fine_ranges_, last_ranges, n_cells, cell_samples_);
+      std::int64_t skip = 0;
+      if (bl.enabled) {
+        const double min_range = 0.5 * c * blank_edge;
+        while (skip < n_cells - 3 && last_ranges[static_cast<std::size_t>(skip)] < min_range) ++skip;
+      }
+      std::vector<PingRecord> subs;
+      std::vector<recon::BpInputs> row_inputs;
+      std::vector<MapGeometry> geometries;
+      if (!stacked) {
+        geometries.push_back(map_geometry(record, bearings, opt_.hann));
+        const std::vector<std::vector<float>> weights(1, geometries.back().weights);
+        const std::vector<const PingRecord*> pings{&record};
+        row_inputs.push_back(recon::make_inputs(pings, &weights));
+      } else {
+        subs.reserve(rows.size());
+        geometries.reserve(rows.size());
+        row_inputs.reserve(rows.size());
+        for (const auto& r : rows) {
+          subs.push_back(row_record(record, r));
+          geometries.push_back(map_geometry(subs.back(), bearings, opt_.hann));
+          const std::vector<std::vector<float>> weights(1, geometries.back().weights);
+          const std::vector<const PingRecord*> pings{&subs.back()};
+          row_inputs.push_back(recon::make_inputs(pings, &weights));
+        }
+      }
+      fine_.clear();
+      device_maps = backprojection_power_cuda_resident(row_inputs, geometries, fine_ranges_, n_cells, cell_samples_, skip,
+                                                       opt_.cell_peak, multiscale, opt_.device, last_power);
+    } else {
+      map_of(record);
+    }
   } else if (batched) {
     // Every hypothesis, the zero one too, from the baseband record `base`: one upload a ping, batches of hypotheses,
     // the combined map and the detector's inputs back in one download (sweep_bank_stage; live.py calls the same).
@@ -575,10 +607,10 @@ Report LiveChain::process(PingRecord& record) {
     std::int64_t guard_n = 0, train_n = 0;
     ++prof.pings;
     for (std::size_t h = 0; h < doppler_.rates.size(); ++h) {
-      auto t = Clock::now();
+      auto t_lap = Clock::now();
       if (static_cast<std::int64_t>(h) == doppler_.zero) {
         map_of(record);
-        lap(t, prof.map);
+        lap(t_lap, prof.map);
       } else {
         PingRecord trial = base;
         if (host_filters) {
@@ -589,9 +621,9 @@ Report LiveChain::process(PingRecord& record) {
           dsp::pulse_compress(trial, pc, opt_.backend, opt_.device);
         }
         trial.samples.start_time += doppler_.shifts[h];
-        lap(t, prof.compress);
+        lap(t_lap, prof.compress);
         map_of(trial);
-        lap(t, prof.map);
+        lap(t_lap, prof.map);
       }
       ++prof.hypotheses;
       if (h == 0) {
@@ -610,7 +642,7 @@ Report LiveChain::process(PingRecord& record) {
         normalised_start(n_b, n_cells, cell_samples_, skip, fold);
       }
       fold_normalised(doppler_, static_cast<std::int64_t>(h), fine_.data(), guard_n, train_n, fold);
-      lap(t, prof.fold);
+      lap(t_lap, prof.fold);
     }
     normalised_map(fold, fine_, last_power, given_level);
     which_ = std::move(fold.which);
@@ -628,10 +660,10 @@ Report LiveChain::process(PingRecord& record) {
     std::vector<float> best;
     ++prof.pings;
     for (std::size_t h = 0; h < doppler_.rates.size(); ++h) {
-      auto t = Clock::now();
+      auto t_lap = Clock::now();
       if (static_cast<std::int64_t>(h) == doppler_.zero) {
         map_of(record);
-        lap(t, prof.map);
+        lap(t_lap, prof.map);
       } else {
         PingRecord trial = base;
         if (host_filters) {
@@ -642,14 +674,14 @@ Report LiveChain::process(PingRecord& record) {
           dsp::pulse_compress(trial, pc, opt_.backend, opt_.device);
         }
         trial.samples.start_time += doppler_.shifts[h];   // the echo where the zero hypothesis shows it (doppler.hpp)
-        lap(t, prof.compress);
+        lap(t_lap, prof.compress);
         map_of(trial);
-        lap(t, prof.map);
+        lap(t_lap, prof.map);
       }
       const std::int64_t stride = n_b > 0 ? static_cast<std::int64_t>(fine_.size()) / n_b : 0;
       if (h == 0) fold_start(n_b, stride, best, which_);
       fold_hypothesis(doppler_, static_cast<std::int64_t>(h), fine_.data(), n_b, stride, best, which_);
-      lap(t, prof.fold);
+      lap(t_lap, prof.fold);
       ++prof.hypotheses;
     }
     fine_ = std::move(best);
@@ -738,9 +770,16 @@ Report LiveChain::process(PingRecord& record) {
       plan_pulse_ = pulse;
     }
     // The statistic on the chain's backend (the device gives the host's flags: detector.hpp, multiscale_cells).
-    found = multiscale_detect(fine_.data(), fine_stride, fine_offset, last_power.data(), n_b, n_cells, fine_ranges_, last_ranges, bearings,
-                              co.guard, co.train, plan_, background_, opt_.backend, opt_.device,
-                              normalised ? given_level.data() : nullptr, device_maps.get());
+    DetectorCells statistic;
+    statistic.with_level = false;
+    multiscale_cells(opt_.backend, fine_.empty() ? nullptr : fine_.data(), fine_stride, fine_offset, last_power.data(),
+                     n_b, n_cells, co.guard, co.train, plan_, statistic, opt_.device,
+                     normalised ? given_level.data() : nullptr, device_maps.get());
+    if (fine_.empty() && device_maps != nullptr) {
+      download_flagged_fine_rows(*device_maps, statistic.flag.data(), fine_);
+    }
+    found = multiscale_group(fine_.empty() ? nullptr : fine_.data(), fine_stride, fine_offset, n_b, n_cells, fine_ranges_,
+                             last_ranges, bearings, plan_, statistic, background_);
     device_maps.reset();
     detector_tapped_ = true;   // the opt-in detector tap reads background_ (nothing else changes)
     if (bank_on) {
@@ -858,10 +897,10 @@ Report LiveChain::process(PingRecord& record) {
   if (tone_.plan.on) {
     // D3: the tone path's detections join the sweep's (doppler.hpp merge_tone). On a ping whose pulse is the tone alone
     // the zero-Doppler map is the tone's reverberation at c T / 2: its detections are not reported.
-    for (const Detection& t : merge_tone(hits, tone_)) {
-      if (bl.enabled && t.range < 0.5 * record.environment.sound_speed * blank_edge) continue;
-      if (burst_lo >= 0.0 && (t.range <= burst_lo || t.range >= burst_hi)) continue;
-      hits.push_back(t);
+    for (const Detection& td : merge_tone(hits, tone_)) {
+      if (bl.enabled && td.range < 0.5 * record.environment.sound_speed * blank_edge) continue;
+      if (burst_lo >= 0.0 && (td.range <= burst_lo || td.range >= burst_hi)) continue;
+      hits.push_back(td);
     }
   }
 
@@ -1280,7 +1319,24 @@ Report LiveChain::process(PingRecord& record) {
   co2.time = t;   // positions at the report's time (the ping's transmit time), not at each track's last detection (D-156)
   // Echo grouping after the elevation step below, which finds the bounces (sonar-bal; python/gpusonar/live.py the same).
   const bool group = co2.multipath;
+  const bool group_bed = co2.multipath_static;
+  std::vector<WallPlane> walls_tr;
+  walls_tr.reserve(co2.walls.size());
+  for (const WallPlane& w : co2.walls) {
+    WallPlane wt = w;
+    wt.px = w.py - origin_.y;
+    wt.py = w.px - origin_.x;
+    wt.nx = w.ny;
+    wt.ny = w.nx;
+    if (w.bounded) {
+      wt.t_lo = -w.t_hi;
+      wt.t_hi = -w.t_lo;
+    }
+    walls_tr.push_back(wt);
+  }
   co2.multipath = false;
+  co2.multipath_static = false;
+  co2.walls.clear();
   std::vector<TrackClass> classes = classify_tracks(confirmed, co2, tap_classifier_ ? &evidence_ : nullptr);
   // sonar-fyj, sonar-o6tv: the target's own part, from its fitted velocity, on the reported position (before anything reads it).
   if (rd_mode == RangeDoppler::Full && !bank_on) shift_for_target_doppler(classes, sweep_factor, co2.origin_x, co2.origin_y);
@@ -1333,9 +1389,13 @@ Report LiveChain::process(PingRecord& record) {
   if (tap_classifier_) {
     for (const TrackClass& tc : classes) before_grouping.emplace_back(tc.kind, tc.parent);
   }
-  if (group) {
-    co2.multipath = true;
-    group_echoes(classes, co2, bounces);
+  if (group || group_bed || !walls_tr.empty()) {
+    co2.multipath = group;
+    co2.multipath_static = group_bed;
+    co2.walls = std::move(walls_tr);
+    if (group) group_echoes(classes, co2, bounces);
+    if (group_bed) group_bed_echoes(classes, co2, bounces);
+    if (!co2.walls.empty()) group_wall_ghosts(classes, co2, bounces);
   } else {
     for (TrackClass& tc : classes) {
       if (std::find(bounces.begin(), bounces.end(), tc.id) != bounces.end()) tc.kind = Kind::Multipath;

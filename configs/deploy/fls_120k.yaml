@@ -36,6 +36,8 @@ chain:
     min_speed: 0.5               # m/s
     static_speed: 0.5
     max_fit_rms: 2.5             # m; the standing 60 m is a fifth of the window
+    max_step_fraction: 0.65      # Q64 (sonar-ya9s): demote stationary wake/clutter cluster hops to uncertain
+    detections: {min_mover_cells: 4}   # Q65 (sonar-w3fq): reject <= 3-cell wave-glint / seabed-clutter false movers
     multipath: null              # no echo grouping: its 800 m excess range is longer than the whole 300 m window, so every
                                  # farther track on a bearing would be a bounce of a nearer one; the gallery groups none
 

@@ -1537,3 +1537,60 @@ TEST(MultipathDepth, SecondarySurfaceBounceArrivalIsWithheldOnSameBearing) {
   EXPECT_EQ(rep.detections[2].find("secondary_arrival"), std::string::npos) << rep.detections[2];
 }
 
+TEST(Classify, ClusterHopAndPlanarWallAndBedGhosts) {
+  // Q64 (sonar-ya9s) & sonar-izys: stationary cluster hop is demoted to Uncertain (rule "hop"), while planar-wall
+  // mirror/mixed ghosts and causal weaker bed bounces become Multipath with parent pointing to the water-side object.
+  auto make_track = [](std::int64_t id, const std::vector<HistoryPoint>& pts, double snr) {
+    Track tr;
+    tr.id = id;
+    tr.hits = static_cast<std::int64_t>(pts.size());
+    tr.confirmed = true;
+    tr.history = pts;
+    for (auto& p : tr.history) {
+      p.mx = p.x;
+      p.my = p.y;
+    }
+    tr.snr.assign(pts.size(), snr);
+    return tr;
+  };
+  std::vector<HistoryPoint> hop_pts, sphere_pts, wall_pts, bed_pts;
+  for (int i = 0; i < 10; ++i) {
+    const double t = 0.5 * i;
+    hop_pts.push_back({t, -15.0, i < 5 ? 40.0 + 0.05 * i : 50.0 + 0.05 * (i - 5)});
+    sphere_pts.push_back({t, 8.0, 45.0});
+    wall_pts.push_back({t, 32.0, 45.0});
+    bed_pts.push_back({t, 8.2, 46.4});
+  }
+  const Track t_sphere = make_track(1, sphere_pts, 42.0);
+  const Track t_wall = make_track(2, wall_pts, 31.0);
+  const Track t_bed = make_track(3, bed_pts, 28.0);
+  const Track t_hop = make_track(4, hop_pts, 22.0);
+  const std::vector<const Track*> all{&t_sphere, &t_wall, &t_bed, &t_hop};
+
+  ClassifyOptions co;
+  co.max_fit_rms = 5.0;
+  co.multipath_static = true;
+  co.walls = parse_walls_text("20:0:-1:0:2.5;-25:80:25:80");
+  ASSERT_EQ(co.walls.size(), 2U);
+  EXPECT_EQ(parse_walls_text(format_walls_text(co.walls)).size(), 2U);
+
+  std::vector<ClassEvidence> ev;
+  const auto got = classify_tracks(all, co, &ev);
+  ASSERT_EQ(got.size(), 4U);
+  EXPECT_EQ(got[0].kind, Kind::Static);
+  EXPECT_EQ(got[1].kind, Kind::Multipath);
+  EXPECT_EQ(got[1].parent, 1);
+  EXPECT_EQ(got[2].kind, Kind::Multipath);
+  EXPECT_EQ(got[2].parent, 1);
+  EXPECT_EQ(got[3].kind, Kind::Uncertain);
+  EXPECT_EQ(ev[3].rule, "hop");
+
+  co.max_step_fraction = 0.0;
+  EXPECT_EQ(classify_tracks(all, co)[3].kind, Kind::Mover);
+
+  co.max_step_fraction = 1.5;
+  EXPECT_THROW(classify_tracks(all, co), std::invalid_argument);
+  EXPECT_THROW(parse_walls_text("0:0:0:0:1"), std::invalid_argument);
+}
+
+

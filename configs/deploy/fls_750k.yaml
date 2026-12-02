@@ -37,6 +37,7 @@ chain:
     min_speed: 0.5               # m/s
     static_speed: 0.5
     max_fit_rms: 1.0             # m; scaled for the 50 m window (the standing 60 m exceeds the whole window)
+    max_step_fraction: 0.65      # Q64 (sonar-ya9s): demote stationary wake/clutter cluster hops to uncertain
     multipath: null              # no echo grouping: its 800 m excess range is longer than the whole 50 m window
 
 output:

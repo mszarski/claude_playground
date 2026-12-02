@@ -15,11 +15,13 @@
 
 #include <complex>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "sonar/core/platform.hpp"
 #include "sonar/core/record.hpp"
+#include "sonar/recon/backproject.hpp"
 
 namespace sonar::live {
 
@@ -84,5 +86,22 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
 struct BeamformProfile;
 BeamformProfile beamform_profile();
 void beamform_profile_reset();
+
+struct MapGeometry;
+struct SweepBankDeviceMaps;
+
+/// Device-resident backprojection power map for plain LiveChain on Backend::Cuda (sonar-1m4): computes each row's
+/// backprojected power directly on `device` (accumulating stacked rows in power on the device), writes `[n_bearings *
+/// n_cells]` cell powers (`cell_peak`: max, else mean) to `host_cells`, and when `keep_device_maps` is true returns
+/// device-resident `fine` and `cell_mean` (after `skip_cells` blanked cells) for `multiscale_cells_cuda_resident`.
+std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_resident(
+    const std::vector<recon::BpInputs>& row_inputs, const std::vector<MapGeometry>& geometries,
+    const std::vector<double>& fine_ranges, std::int64_t n_cells, std::int64_t cell_samples,
+    std::int64_t skip_cells, bool cell_peak, bool keep_device_maps, int device, std::vector<float>& host_cells);
+
+/// Copies only the bearing rows of `dm.fine` that hold at least one non-zero cell in `flag` (`[dm.n_b * dm.n_cells]`)
+/// into `host_fine` (`[dm.n_b * dm.fine_stride]`), so `multiscale_group` reads exact fine samples on detected beams
+/// without downloading unflagged beams (0 bytes transferred on target-free pings; sonar-1m4).
+void download_flagged_fine_rows(const SweepBankDeviceMaps& dm, const unsigned char* flag, std::vector<float>& host_fine);
 
 }  // namespace sonar::live

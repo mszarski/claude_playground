@@ -26,6 +26,13 @@ from gpusonar.live import LiveChain  # noqa: E402
 
 SONARS = {1: "popoto_long_range", 2: "popoto_long_range_2row", 3: "popoto_long_range_3row"}
 PINGS = 2
+_PINGS_CACHE: dict[int, list] = {}
+
+
+def _cached_pings(rows: int) -> list:
+    if rows not in _PINGS_CACHE:
+        _PINGS_CACHE[rows] = list(gba.live_pings(SONARS[rows], PINGS))
+    return [r.copy() for r in _PINGS_CACHE[rows]]
 
 
 def _maps(rows: int, monkeypatch) -> list[dict]:
@@ -44,7 +51,7 @@ def _maps(rows: int, monkeypatch) -> list[dict]:
 
     monkeypatch.setattr(detect, "multiscale", capture)
     with LiveChain(cfg) as live:
-        for r in gba.live_pings(SONARS[rows], PINGS):
+        for r in _cached_pings(rows):
             live.process(r)
     assert len(seen) == PINGS
     return seen
@@ -103,3 +110,36 @@ def test_the_binding_refuses_a_negative_guard_or_no_training_cells():
         core.live_multiscale_detect(fine, mean, list(range(40)), list(range(20)), [0.0, 0.1], -1, 4, {})
     with pytest.raises(ValueError, match="train"):
         core.live_multiscale_detect(fine, mean, list(range(40)), list(range(20)), [0.0, 0.1], 1, 0, {})
+
+
+@pytest.mark.parametrize("rows", [1, 2, 3])
+def test_plain_live_chain_keeps_fine_map_device_resident_and_matches_host(rows):
+    """sonar-1m4: plain C++ `LiveChain` (`doppler.mode == off`, `beamformer == backprojection`, `cell_statistic == multiscale`)
+    computes its fine power map and cell means directly into device memory and runs `multiscale_cells_cuda_resident`
+    (`doppler_profile()['detector_resident_calls'] == PINGS`) without downloading the ~2.7 MB fine map on every ping,
+    matching `Backend.Host`."""
+    import json
+    from gpusonar import live
+    deploy = load_yaml(ROOT / "configs" / "deploy" / ("popoto_vehicle.yaml" if rows == 1 else "popoto_vehicle_elevation.yaml"))["chain"]
+    deploy.pop("sync", None)
+    pings = _cached_pings(rows)
+    base_opt = live.cpp_chain_options(dict(deploy, doa="map", beamformer="backprojection", backend="host"))
+    core.doppler_profile(reset=True)
+    host_chain = core.LiveChainCpp(dict(base_opt, backend="host"))
+    host_reps = [json.loads(host_chain.process(r.copy())) for r in pings]
+    assert core.doppler_profile(reset=True)["detector_resident_calls"] == 0
+    assert any(r["detections"] for r in host_reps)
+    if not core.cuda_available():
+        pytest.skip("the device-resident plain chain test needs a CUDA build and a device (CUDA "
+                    + ("compiled, no device" if core.cuda_compiled() else "not compiled") + ")")
+    cuda_chain = core.LiveChainCpp(dict(base_opt, backend="cuda"))
+    cuda_reps = [json.loads(cuda_chain.process(r.copy())) for r in pings]
+    assert core.doppler_profile(reset=True)["detector_resident_calls"] == PINGS
+    for hr, cr in zip(host_reps, cuda_reps):
+        assert len(hr["detections"]) == len(cr["detections"])
+        for hd, cd in zip(hr["detections"], cr["detections"]):
+            assert hd["range_m"] == pytest.approx(cd["range_m"], abs=1e-5)
+            assert hd["bearing_deg"] == pytest.approx(cd["bearing_deg"], abs=1e-5)
+            assert hd["snr_db"] == pytest.approx(cd["snr_db"], abs=1e-4)
+        assert [(t["id"], t["kind"]) for t in hr["tracks"]] == [(t["id"], t["kind"]) for t in cr["tracks"]]
+

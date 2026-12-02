@@ -485,3 +485,72 @@ def test_time_spreading_and_bottom_reverberation_refuse_a_tilted_bed():
         warnings.simplefilter("ignore")
         with pytest.raises(ValueError, match="reverberation on the bottom with propagation.bottom_slope"):
             run_scenario(cfg)
+
+
+@pytest.mark.parametrize("engine", ["cpp"])
+def test_live_chain_classifies_wall_and_sloping_bed_ghosts_alike_in_both_engines(engine, monkeypatch):
+    """sonar-izys: with `classify.walls` from `propagation.walls` and `multipath_static: True`, both Python and C++
+    `LiveChain` engines keep the real water-side objects (`moored_sphere`, `block`, `float_1..3`, `far_wall`) `static`
+    and classify the wall mirror/mixed ghosts and sloping-bed bounces as `multipath` with matching `parent` track IDs."""
+    import copy
+    from pathlib import Path
+    from gpusonar.config import load_scenario_config, load_yaml
+    from gpusonar.live import LiveChain
+    from gpusonar.sim import run_scenario
+
+    monkeypatch.setenv("GPUSONAR_SIM_ENGINE", engine)
+    root = Path(__file__).resolve().parents[2]
+
+    # (1) Quay wall + 5-degree cross-sloping bed (`fls_120k_quay_multipath`, thinned scatterers for CPU speed).
+    quay = load_scenario_config("fls_120k_quay_multipath")
+    quay["pings"] = {"count": 5, "interval": 0.5}
+    quay["scene"] = [dict(it, density=0.3 if it["type"] == "plate" else 25.0)
+                     for it in quay["scene"] if it.get("label") != "seabed"]
+    q_recs = run_scenario(quay).records
+    q_chain = copy.deepcopy(load_yaml(root / "configs" / "deploy" / "fls_120k.yaml")["chain"])
+    q_chain["cell_statistic"] = "multiscale"
+    q_chain["classify"] = dict(q_chain["classify"], walls=quay["propagation"]["walls"], multipath_static=True)
+    q_runs = {}
+    for live_eng in ("python", "cpp"):
+        with LiveChain(dict(copy.deepcopy(q_chain), engine=live_eng, backend="host")) as lc:
+            q_runs[live_eng] = [lc.process(r.copy()) for r in q_recs][-1]["tracks"]
+    assert [(t["id"], t["kind"], t["parent"]) for t in q_runs["python"]] == [
+        (t["id"], t["kind"], t["parent"]) for t in q_runs["cpp"]]
+    q_tracks = q_runs["cpp"]
+    sphere_tr = min(q_tracks, key=lambda t: np.hypot(t["x"] - 45.0, t["y"] - 8.0))
+    block_tr = min(q_tracks, key=lambda t: np.hypot(t["x"] - 60.0, t["y"] + 6.0))
+    assert np.hypot(sphere_tr["x"] - 45.0, sphere_tr["y"] - 8.0) < 1.5 and sphere_tr["kind"] == "static"
+    assert np.hypot(block_tr["x"] - 60.0, block_tr["y"] + 6.0) < 1.5 and block_tr["kind"] == "static"
+    # Mirror image of block (60, -6) across y = 20 lies near (60, 46), plus mixed wall ghost and bed/surface bounces.
+    block_mirror = min(q_tracks, key=lambda t: np.hypot(t["x"] - 60.0, t["y"] - 46.0))
+    assert np.hypot(block_mirror["x"] - 60.0, block_mirror["y"] - 46.0) < 2.0
+    assert block_mirror["kind"] == "multipath" and block_mirror["parent"] == block_tr["id"]
+    block_children = [t for t in q_tracks if t["kind"] == "multipath" and t["parent"] == block_tr["id"]]
+    sphere_children = [t for t in q_tracks if t["kind"] == "multipath" and t["parent"] == sphere_tr["id"]]
+    assert len(block_children) >= 3    # wall both + wall mixed + bed/surface bounce
+    assert len(sphere_children) >= 2   # both mixed wall-bounce paths of the moored sphere
+
+    # (2) Pool side walls + far wall (`pool_fls_p4_2v_walls`, 4 pings so confirm_hits=3 confirms tracks).
+    pool = load_scenario_config("pool_fls_p4_2v_walls")
+    pool["pings"] = {"count": 4, "interval": 0.1}
+    pool["scene"] = [dict(it, density=150.0 if it["type"] == "plate" else 800.0)
+                     for it in pool["scene"] if not str(it.get("label", "")).startswith("ladder")]
+    p_recs = run_scenario(pool).records
+    p_chain = copy.deepcopy(load_yaml(root / "configs" / "deploy" / "p4_2v.yaml")["chain"])
+    p_chain["classify"] = dict(p_chain["classify"], walls=pool["propagation"]["walls"])
+    p_runs = {}
+    for live_eng in ("python", "cpp"):
+        with LiveChain(dict(copy.deepcopy(p_chain), engine=live_eng, backend="host")) as lc:
+            p_runs[live_eng] = [lc.process(r.copy()) for r in p_recs][-1]["tracks"]
+    assert [(t["id"], t["kind"], t["parent"]) for t in p_runs["python"]] == [
+        (t["id"], t["kind"], t["parent"]) for t in p_runs["cpp"]]
+    p_tracks = p_runs["cpp"]
+    floats = {}
+    for name, (fx, fy) in (("float_1", (7.5, -0.6)), ("float_2", (7.5, 0.0)), ("float_3", (7.5, 0.6))):
+        ft = min(p_tracks, key=lambda t: np.hypot(t["x"] - fx, t["y"] - fy))
+        assert np.hypot(ft["x"] - fx, ft["y"] - fy) < 0.15 and ft["kind"] == "static"
+        floats[name] = ft["id"]
+    assert any(abs(t["x"] - 9.5) < 0.15 and abs(t["y"]) < 2.0 and t["kind"] == "static" for t in p_tracks)
+    ghost_parents = {t["parent"] for t in p_tracks if t["kind"] == "multipath"}
+    assert {floats["float_1"], floats["float_2"], floats["float_3"]} <= ghost_parents
+

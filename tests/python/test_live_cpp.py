@@ -1210,7 +1210,10 @@ def _every_option_chain(tmp_path):
              "max_iterations": 25, "tolerance": 0.02},
         tracker={"range_sigma": 4.0, "bearing_sigma_deg": 0.8, "confirm_hits": 4, "max_misses": 3, "initial_speed_sigma": 6.0, "process_noise": 0.07, "ping_interval_s": 1.5,
                  "association": "in_order"},
-        classify={"min_speed": 1.2, "static_speed": 0.8, "max_fit_rms": 50.0,
+        classify={"min_speed": 1.2, "static_speed": 0.8, "max_fit_rms": 50.0, "max_step_fraction": 0.55,
+                  "multipath_static": True,
+                  "walls": [{"point": [0.0, 20.0, 0.0], "normal": [0.0, -1.0, 0.0], "gate_m": 2.0, "bounds": {"x": [-10.0, 50.0]}},
+                            [10.0, -15.0, 40.0, -15.0]],
                   "multipath": {"max_excess_range": 700.0, "bearing_deg": 2.5, "velocity": 2.0}},
         decimate={"output_rate": 20000.0, "taps": 101, "oversample": 2.5, "band_margin": 1.4},
         blanking={"recovery_s": 0.002, "taper_s": 0.001, "mode": "ignore"},
@@ -1299,6 +1302,9 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     if cell_statistic == "multiscale":
         assert via_text["cfar_hull_span_m"] == pytest.approx(100.0) and via_text["cfar_hull_highlights"] == 4
         assert "cfar_hull_span_m" not in defaults and "cfar_hull_highlights" not in defaults
+    assert via_text["classify_max_step_fraction"] == pytest.approx(0.55) and "classify_max_step_fraction" not in defaults
+    assert via_text["multipath_static"] is True and "multipath_static" not in defaults
+    assert "classify_walls" in via_text and "classify_walls" not in defaults
     assert len(_same_options(via_text, defaults)) > 100
 
 
@@ -2045,4 +2051,39 @@ def test_short_cw_and_sub_three_cell_windows_refuse_with_the_same_words():
     rec_mvdr = simulate_ping(s_mvdr, make_pose(), Scene(), noise_rms=1.0e-4, adc=False, rng=np.random.default_rng(4))
     recon.prepare([rec_mvdr])
     assert_both_refuse(rec_mvdr, {"bearings_deg": [-20.0, 20.0, 5.0], "range_cell_m": 90.0, "beamformer": "mvdr"})
+
+
+def test_live_tracker_classify_parity_on_hop_guard_and_wall_bed_ghosts():
+    """Q64 (sonar-ya9s) & sonar-izys: Python `classify_tracks` and C++ `LiveTracker.classify` produce identical results
+    and error checks on stationary cluster hops (`max_step_fraction`), planar walls (`{point, normal}` and `[x0,y0,x1,y1]`),
+    and short-delay bed bounces (`multipath_static`)."""
+    from gpusonar import classify, detect
+
+    py_tr = detect.Tracker(range_sigma=5.0, bearing_sigma=np.radians(2.0), confirm_hits=3, max_misses=2, initial_speed_sigma=10.0)
+    cpp_tr = core.LiveTracker(range_sigma=5.0, bearing_sigma=np.radians(2.0), confirm_hits=3, max_misses=2, initial_speed_sigma=10.0)
+
+    # Track 1: stationary object at (8, 45), Track 2: wall mirror ghost at (32, 45), Track 3: bed bounce at +1.5 m,
+    # Track 4: cluster-hop wake track sitting near (-15, 40) for 5 pings then jumping 10 m to (-15, 50) for 5 pings.
+    for i in range(10):
+        t = i * 0.5
+        hop_y = 40.0 + 0.05 * i if i < 5 else 50.0 + 0.05 * (i - 5)
+        pts = [(8.0, 45.0, 42.0), (32.0, 45.0, 30.0), (8.2, 46.5, 28.0), (-15.0, hop_y, 22.0)]
+        py_dets = [detect.Detection(range=float(np.hypot(x, y)), bearing=float(np.arctan2(x, y)), snr_db=s, cells=4) for x, y, s in pts]
+        cpp_dets = [(float(np.hypot(x, y)), float(np.arctan2(x, y)), s, 4) for x, y, s in pts]
+        py_confirmed = py_tr.update(t, py_dets)
+        cpp_tr.update(t, cpp_dets)
+
+    walls = [{"point": [20.0, 0.0, 0.0], "normal": [-1.0, 0.0, 0.0]}, [-30.0, 80.0, 30.0, 80.0]]
+    for step_frac in (0.0, 0.65):
+        py_cls = classify.classify_tracks(py_confirmed, min_speed=0.5, static_speed=0.5, max_fit_rms=5.0,
+                                          max_step_fraction=step_frac, multipath_static=True, walls=walls)
+        cpp_cls = cpp_tr.classify(min_speed=0.5, static_speed=0.5, max_fit_rms=5.0,
+                                  max_step_fraction=step_frac, multipath_static=True, walls=walls)
+        assert [(c.id, c.kind, c.parent) for c in py_cls] == [(c["id"], c["kind"], c["parent"]) for c in cpp_cls]
+        by_id = {c.id: c for c in py_cls}
+        assert by_id[1].kind == "static"
+        assert by_id[2].kind == "multipath" and by_id[2].parent == 1
+        assert by_id[3].kind == "multipath" and by_id[3].parent == 1
+        assert by_id[4].kind == ("mover" if step_frac == 0.0 else "uncertain")
+
 

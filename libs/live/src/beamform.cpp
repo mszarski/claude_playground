@@ -363,4 +363,16 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
   return out;
 }
 
+#if !SONAR_HAVE_CUDA
+std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_resident(
+    const std::vector<recon::BpInputs>&, const std::vector<MapGeometry>&, const std::vector<double>&,
+    std::int64_t, std::int64_t, std::int64_t, bool, bool, int, std::vector<float>&) {
+  throw std::runtime_error("backprojection_power_cuda_resident: built without the CUDA backend");
+}
+
+void download_flagged_fine_rows(const SweepBankDeviceMaps&, const unsigned char*, std::vector<float>&) {
+  throw std::runtime_error("download_flagged_fine_rows: built without the CUDA backend");
+}
+#endif
+
 }  // namespace sonar::live
