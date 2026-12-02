@@ -15,11 +15,15 @@ namespace sonar::recon {
 void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
                       const BpOptions& options, const std::vector<float>& sinc_table,
                       std::complex<float>* image, float* weight_sum, BpStats* stats,
-                      const BpResident* resident);
+                      BpResident* resident);
 BpResident* bp_resident_create(const BpInputs& inputs, const std::vector<float>& sinc_table, int device);
 void bp_resident_destroy(BpResident* resident);
+void bp_resident_update(BpResident* resident, const BpInputs& inputs, const std::vector<float>& sinc_table);
 int bp_resident_device(const BpResident* resident);
 std::size_t bp_resident_bytes(const BpResident* resident);
+void* bp_resident_samples_ptr(const BpResident* resident);
+std::uint64_t bp_resident_graph_launches(const BpResident* resident);
+std::uint64_t bp_resident_graph_captures(const BpResident* resident);
 #endif
 
 namespace {
@@ -271,6 +275,14 @@ void backproject_host(const BpInputs& inputs, const std::vector<float>& table,
 void backproject(Backend backend, const BpInputs& inputs, const std::vector<Vec3d>& points,
                  const BpOptions& options, std::complex<float>* image, float* weight_sum,
                  BpStats* stats) {
+  if (options.cuda_graph) {
+    if (backend != Backend::Cuda) {
+      throw std::invalid_argument("backproject: cuda_graph requires Backend::Cuda");
+    }
+    if (!cuda_available()) {
+      throw std::invalid_argument("backproject: cuda_graph requires Backend::Cuda with an available CUDA device");
+    }
+  }
   if (points.empty() || inputs.groups.empty()) return;
   check_options(options);
   (void)culling_enabled(options, points.size());
@@ -294,48 +306,160 @@ void backproject(Backend backend, const BpInputs& inputs, const std::vector<Vec3
   backproject_host(inputs, table, points, options, image, weight_sum, stats);
 }
 
-BpSession::BpSession(BpInputs inputs) : inputs_(std::move(inputs)), sinc_table_(make_sinc_table()) {}
+BpSession::BpSession(BpInputs inputs, bool cuda_graph)
+    : inputs_(std::move(inputs)), sinc_table_(make_sinc_table()), cuda_graph_(cuda_graph) {}
 
-BpSession::~BpSession() {
-#if SONAR_HAVE_CUDA
-  for (BpResident* r : resident_) bp_resident_destroy(r);
-#elif defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
-  for (BpResident* r : resident_) bp_metal_resident_destroy(r);
-#endif
-}
+BpSession::~BpSession() = default;
 
 std::size_t BpSession::resident_bytes() const {
   std::size_t n = 0;
 #if SONAR_HAVE_CUDA
   const std::lock_guard<std::mutex> lock(mutex_);
-  for (const BpResident* r : resident_) n += bp_resident_bytes(r);
+  for (const auto& r : resident_) n += bp_resident_bytes(r.get());
 #elif defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
   const std::lock_guard<std::mutex> lock(mutex_);
-  for (const BpResident* r : resident_) n += bp_metal_resident_bytes(r);
+  for (const auto& r : resident_) n += bp_metal_resident_bytes(r.get());
 #endif
   return n;
 }
 
+std::uint64_t BpSession::cuda_graph_launches() const {
+  std::uint64_t total = 0;
+#if SONAR_HAVE_CUDA
+  const std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto& r : resident_) total += bp_resident_graph_launches(r.get());
+#endif
+  return total;
+}
+
+std::uint64_t BpSession::cuda_graph_captures() const {
+  std::uint64_t total = 0;
+#if SONAR_HAVE_CUDA
+  const std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto& r : resident_) total += bp_resident_graph_captures(r.get());
+#endif
+  return total;
+}
+
+void BpSession::update_pings(BpInputs inputs) {
+  const std::lock_guard<std::mutex> lock(mutex_);
+  inputs_ = std::move(inputs);
+#if SONAR_HAVE_CUDA
+  for (auto& r : resident_) bp_resident_update(r.get(), inputs_, sinc_table_);
+#elif defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  resident_.clear();
+#endif
+}
+
+void BpSession::ensure_cuda_resident(int device) const {
+#if SONAR_HAVE_CUDA
+  if (!cuda_available()) {
+    if (cuda_graph_) {
+      throw std::invalid_argument("BackprojectSession: cuda_graph requires an available CUDA device");
+    }
+    throw std::runtime_error("BackprojectSession: no usable CUDA device");
+  }
+  const std::lock_guard<std::mutex> lock(mutex_);
+  for (const auto& r : resident_) {
+    if (bp_resident_device(r.get()) == device) return;
+  }
+  resident_.emplace_back(bp_resident_create(inputs_, sinc_table_, device), &bp_resident_destroy);
+#else
+  (void)device;
+  if (cuda_graph_) {
+    throw std::invalid_argument("BackprojectSession: cuda_graph requires Backend::Cuda");
+  }
+  throw std::runtime_error("backproject: built without the CUDA backend");
+#endif
+}
+
+// Zero-copy borrowed DLPack v1.0 (`confirmed`) sample slab view, inspired by NVIDIA/cuRF v0.1.0
+// `include/curf/tensor.h` (`confirmed`; `ours` clean-room implementation with shared_ptr keepalive).
+DeviceTensorView BpSession::samples_dlpack(int device, std::shared_ptr<void> keepalive) const {
+  std::vector<std::int64_t> shape;
+  if (inputs_.groups.size() == 1) {
+    shape = {inputs_.groups[0].n_records, inputs_.groups[0].n_samples};
+  } else if (inputs_.groups.size() > 1) {
+    const std::int64_t r0 = inputs_.groups[0].n_records;
+    const std::int64_t s0 = inputs_.groups[0].n_samples;
+    bool uniform = true;
+    for (const BpGroup& g : inputs_.groups) {
+      if (g.n_records != r0 || g.n_samples != s0) {
+        uniform = false;
+        break;
+      }
+    }
+    if (uniform) {
+      shape = {static_cast<std::int64_t>(inputs_.groups.size()), r0, s0};
+    } else {
+      shape = {static_cast<std::int64_t>(inputs_.samples.size())};
+    }
+  } else {
+    shape = {static_cast<std::int64_t>(inputs_.samples.size())};
+  }
+  const DLDataType dt{static_cast<std::uint8_t>(kDLComplex), 64, 1};
+
+  if (device >= 0) {
+    ensure_cuda_resident(device);
+  }
+#if SONAR_HAVE_CUDA
+  {
+    std::shared_ptr<BpResident> found;
+    {
+      const std::lock_guard<std::mutex> lock(mutex_);
+      for (const auto& r : resident_) {
+        if (device < 0 || bp_resident_device(r.get()) == device) {
+          found = r;
+          break;
+        }
+      }
+    }
+    if (found) {
+      struct CombinedKeepalive {
+        std::shared_ptr<BpResident> resident;
+        std::shared_ptr<void> extra;
+      };
+      auto holder = std::make_shared<CombinedKeepalive>(CombinedKeepalive{found, std::move(keepalive)});
+      return DeviceTensorView(bp_resident_samples_ptr(found.get()),
+                              DLDevice{kDLCUDA, bp_resident_device(found.get())}, dt, std::move(shape), {},
+                              std::move(holder));
+    }
+  }
+#endif
+  void* host_ptr = inputs_.samples.empty() ? nullptr : const_cast<std::complex<float>*>(inputs_.samples.data());
+  return DeviceTensorView(host_ptr, DLDevice{kDLCPU, 0}, dt, std::move(shape), {}, std::move(keepalive));
+}
+
 void BpSession::backproject(Backend backend, const std::vector<Vec3d>& points, const BpOptions& options,
                             std::complex<float>* image, float* weight_sum, BpStats* stats) {
+  BpOptions run_opt = options;
+  if (cuda_graph_) run_opt.cuda_graph = true;
+  if (run_opt.cuda_graph) {
+    if (backend != Backend::Cuda) {
+      throw std::invalid_argument("backproject: cuda_graph requires Backend::Cuda");
+    }
+    if (!cuda_available()) {
+      throw std::invalid_argument("backproject: cuda_graph requires Backend::Cuda with an available CUDA device");
+    }
+  }
   if (points.empty() || inputs_.groups.empty()) return;
-  check_options(options);
-  (void)culling_enabled(options, points.size());
+  check_options(run_opt);
+  (void)culling_enabled(run_opt, points.size());
   if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
-    const BpResident* resident = nullptr;
+    std::shared_ptr<BpResident> resident;
     {
       // Upload once per device; other devices wait only while one is being filled.
       const std::lock_guard<std::mutex> lock(mutex_);
-      for (const BpResident* r : resident_) {
-        if (bp_resident_device(r) == options.device) resident = r;
+      for (const auto& r : resident_) {
+        if (bp_resident_device(r.get()) == run_opt.device) resident = r;
       }
       if (resident == nullptr) {
-        resident_.push_back(bp_resident_create(inputs_, sinc_table_, options.device));
+        resident_.emplace_back(bp_resident_create(inputs_, sinc_table_, run_opt.device), &bp_resident_destroy);
         resident = resident_.back();
       }
     }
-    backproject_cuda(inputs_, points, options, sinc_table_, image, weight_sum, stats, resident);
+    backproject_cuda(inputs_, points, run_opt, sinc_table_, image, weight_sum, stats, resident.get());
     return;
 #else
     throw std::runtime_error("backproject: built without the CUDA backend");
@@ -343,24 +467,25 @@ void BpSession::backproject(Backend backend, const std::vector<Vec3d>& points, c
   }
   if (backend == Backend::Metal) {
 #if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
-    const BpResident* resident = nullptr;
+    std::shared_ptr<BpResident> resident;
     {
       const std::lock_guard<std::mutex> lock(mutex_);
-      for (const BpResident* r : resident_) {
-        if (bp_metal_resident_device(r) == options.device) resident = r;
+      for (const auto& r : resident_) {
+        if (bp_metal_resident_device(r.get()) == run_opt.device) resident = r;
       }
       if (resident == nullptr) {
-        resident_.push_back(bp_metal_resident_create(inputs_, sinc_table_, options.device));
+        resident_.emplace_back(bp_metal_resident_create(inputs_, sinc_table_, run_opt.device),
+                               &bp_metal_resident_destroy);
         resident = resident_.back();
       }
     }
-    backproject_metal(inputs_, points, options, sinc_table_, image, weight_sum, stats, resident);
+    backproject_metal(inputs_, points, run_opt, sinc_table_, image, weight_sum, stats, resident.get());
     return;
 #else
     throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   }
-  backproject_host(inputs_, sinc_table_, points, options, image, weight_sum, stats);
+  backproject_host(inputs_, sinc_table_, points, run_opt, image, weight_sum, stats);
 }
 
 void debug_delays(const BpInputs& inputs, const std::vector<Vec3d>& points, const BpOptions& options,

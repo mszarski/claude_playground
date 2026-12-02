@@ -14,9 +14,11 @@
 
 #include <complex>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <vector>
 
+#include "sonar/core/dlpack_abi.hpp"
 #include "sonar/core/platform.hpp"
 #include "sonar/core/record.hpp"
 #include "sonar/core/vec.hpp"
@@ -105,7 +107,10 @@ struct BpOptions {
   std::int64_t grid_rows = 0;
   std::int64_t grid_cols = 0;
   std::int32_t device = 0;  ///< CUDA device index (multi-GPU: one call per device, per image tile)
+  bool cuda_graph = false;  ///< opt-in steady-state CUDA Graph capture/replay (Backend::Cuda only)
 };
+
+using BackprojectOptions = BpOptions;
 
 /// What culling did, for the processing log.
 struct BpStats {
@@ -165,7 +170,7 @@ struct BpResident;
 /// host backend a session just saves rebuilding the inputs.
 class BpSession {
  public:
-  explicit BpSession(BpInputs inputs);
+  explicit BpSession(BpInputs inputs, bool cuda_graph = false);
   ~BpSession();
   BpSession(const BpSession&) = delete;
   BpSession& operator=(const BpSession&) = delete;
@@ -178,12 +183,31 @@ class BpSession {
   /// Bytes held on all devices so far.
   std::size_t resident_bytes() const;
 
+  void set_cuda_graph(bool enable) { cuda_graph_ = enable; }
+  bool cuda_graph() const { return cuda_graph_; }
+  std::uint64_t cuda_graph_launches() const;
+  std::uint64_t cuda_graph_captures() const;
+
+  /// Replace the session's ping inputs in place (reusing resident device slabs when sizes fit).
+  /// Steady-state fixed-pointer CUDA Graph replay inspired by NVIDIA/cuRF v0.1.0
+  /// BackprojectionAccumulator (Apache-2.0, `confirmed`; `ours` clean-room implementation).
+  void update_pings(BpInputs inputs);
+  /// Pre-upload resident inputs to `device` on Backend::Cuda.
+  void ensure_cuda_resident(int device = 0) const;
+  /// Zero-copy borrowed DLPack v1.0 view (`confirmed`; `ours` clean-room DeviceTensorView
+  /// inspired by NVIDIA/cuRF v0.1.0 `include/curf/tensor.h`, `confirmed`) of the ping samples
+  /// (kDLCUDA when resident on CUDA, else kDLCPU).
+  DeviceTensorView samples_dlpack(int device = -1, std::shared_ptr<void> keepalive = {}) const;
+
  private:
   BpInputs inputs_;
   std::vector<float> sinc_table_;
+  bool cuda_graph_ = false;
   mutable std::mutex mutex_;
-  std::vector<BpResident*> resident_;
+  mutable std::vector<std::shared_ptr<BpResident>> resident_;
 };
+
+using BackprojectSession = BpSession;
 
 /// The culling mask on its own: one byte per (ping, block), 1 = visit. Host backend.
 std::vector<unsigned char> cull_mask(const BpInputs& inputs, const std::vector<Vec3d>& points,

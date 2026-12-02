@@ -16,10 +16,12 @@
 #include <array>
 #include <complex>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "sonar/core/dlpack_abi.hpp"
 #include "sonar/core/platform.hpp"
 #include "sonar/core/record.hpp"
 #include "sonar/live/beamform.hpp"
@@ -186,6 +188,7 @@ struct ChainOptions {
   CoverageOptions coverage;          ///< the coverage picture in the report line (coverage.hpp); off by default
   Backend backend = Backend::Host;
   int device = 0;
+  bool cuda_graph = false;           ///< opt-in steady-state CUDA Graph capture/replay on Backend::Cuda
 };
 
 /// The range estimate a chain with these options uses: `range_estimate` when given, else `first` for
@@ -258,6 +261,8 @@ struct Report {
   std::string profile_rung{};  ///< the sound-speed ladder's rung this ping (ladder on), with what a built profile holds
   std::int64_t profile_bins = 0;
   double profile_lo = 0.0, profile_hi = 0.0;
+  bool report_cuda_graph = false;          ///< true when cuda_graph is enabled on the chain
+  std::uint64_t cuda_graph_launches = 0;   ///< cumulative CUDA Graph launches so far (emitted only when report_cuda_graph)
   std::string extra{};       ///< further JSON members of the report line from opt-in stages, verbatim
   std::string json() const;  ///< one line, the same fields as the Python chain's report
   /// The line as UDP datagrams of at most `max_bytes`: the line itself when it fits. Otherwise several
@@ -308,6 +313,8 @@ SweepBankStage sweep_bank_stage(const PingRecord& base, const DopplerPlan& plan,
                                 double blank_range, double cfar_guard_m, double cfar_train_m, double cfar_pfa, Backend backend, int device,
                                 std::int64_t batch, const std::vector<std::vector<std::int64_t>>& rows = {}, bool keep_device_maps = false);
 
+struct PlainCudaGraphCache;
+
 class LiveChain {
  public:
   explicit LiveChain(const ChainOptions& options = {});
@@ -333,6 +340,15 @@ class LiveChain {
   // The last ping's map, for display and taps.
   std::vector<float> last_power;
   std::vector<double> last_ranges, bearings;
+  /// Cumulative CUDA Graph launches executed by this chain instance (0 when cuda_graph is false).
+  /// CUDA Runtime Stream Capture / `cudaGraphExec_t` replay (`confirmed`; steady-state pattern
+  /// inspired by NVIDIA/cuRF v0.1.0 `BackprojectionAccumulator`, Apache-2.0, `confirmed`; `ours`).
+  std::uint64_t cuda_graph_launches() const { return cuda_graph_launches_; }
+  /// Zero-copy borrowed DLPack v1.0 (`confirmed`) view of the latest ping's fine power map
+  /// [n_bearings, n_fine_samples] (kDLCUDA on GPU device memory when CUDA resident maps hold it,
+  /// kDLCPU on host otherwise; inspired by NVIDIA/cuRF v0.1.0 `include/curf/tensor.h`, `confirmed`;
+  /// `ours` clean-room implementation).
+  DeviceTensorView fine_power_dlpack() const;
   /// Opt-in taps of what exists only inside the chain (docs/tasks/VISUALIZATION.md section 15), off by default; read
   /// only: the report is bit-identical with them on or off. python/gpusonar/live.py LiveChain `taps.chain` the same.
   void set_taps(bool tracker, bool classifier, bool detector = false) {
@@ -383,6 +399,14 @@ class LiveChain {
   std::int64_t pings_without_time_ = 0; ///< Report::pings_without_time
   bool tap_tracker_ = false, tap_classifier_ = false, tracker_tapped_ = false, tap_detector_ = false, detector_tapped_ = false;
   std::vector<ClassEvidence> evidence_;
+  std::uint64_t cuda_graph_launches_ = 0;
+  std::shared_ptr<PlainCudaGraphCache> plain_cuda_cache_;
+  std::shared_ptr<SweepBankDeviceMaps> last_device_maps_;
+  std::shared_ptr<std::vector<float>> last_fine_host_;
+  std::int64_t last_fine_n_b_ = 0;
+  std::int64_t last_fine_n_cols_ = 0;
+  std::int64_t last_fine_stride_ = 0;
+  std::int64_t last_fine_offset_ = 0;
 };
 
 struct PassiveOptions {

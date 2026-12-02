@@ -42,6 +42,7 @@ DEFAULTS = {
     "beamformer": "backprojection",            # the kernel; or "farfield" / "mvdr" (flank.py, the C++ beamformers). All three run
                                                # on `backend` below, host or CUDA
     "backend": "auto",                         # "auto": CUDA when built and present, else host; "host"; "cuda"
+    "cuda_graph": False,                       # opt-in steady-state CUDA Graph capture/replay on backend "cuda"
     "look": "starboard",                       # which side of a line array the bearings are on: starboard, port, or boresight
                                                # (the side the record's elements face, every ping: look_side; opt-in, sonar-tpex)
     # Sizes that follow from the sonar are None here: derived from the first ping's band, pulse and array by
@@ -481,6 +482,11 @@ def check_choices(cfg: dict) -> None:
     for key, allowed in CHOICES.items():
         if cfg.get(key) not in allowed:
             raise ValueError(f"chain.{key}: {cfg.get(key)!r} ({', '.join(allowed[:-1])} or {allowed[-1]})")
+    cg = cfg.get("cuda_graph", False)
+    if not isinstance(cg, (bool, np.bool_)):
+        raise ValueError(f"chain.cuda_graph: {cg!r} (expected true or false)")
+    if cg and cfg.get("backend") in ("host", "metal"):
+        raise ValueError(f"chain.cuda_graph: requires backend 'cuda', not {cfg.get('backend')!r}")
     rd = cfg.get("range_doppler")
     if rd is not None and rd not in detect.RANGE_DOPPLER:
         raise ValueError(f"chain.range_doppler: {rd!r} ({', '.join(detect.RANGE_DOPPLER[:-1])} or "
@@ -689,6 +695,8 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
         o["classify_max_step_fraction"] = step_frac
     if c.get("multipath_static"):
         o["multipath_static"] = True
+    if cfg.get("cuda_graph"):
+        o["cuda_graph"] = True
     if c.get("walls"):
         o["classify_walls"] = classify.format_walls_text(c["walls"])
     det = live_detection_rules(c.get("detections"))
@@ -1566,6 +1574,8 @@ class LiveChain:
         self.boards_out_of_sync = 0
         check_choices(self.cfg)
         want = self.cfg["backend"]
+        if self.cfg["cuda_graph"] and not core.cuda_available():
+            raise ValueError("chain.cuda_graph: requires backend 'cuda' and a usable CUDA device")
         if want == "cuda" and not core.cuda_available():   # asking for CUDA means CUDA; auto is the one that falls back
             raise RuntimeError("backend: cuda, but no CUDA device is usable here (built without CUDA or no device); "
                                "use backend auto to run on the host when there is none")
@@ -1587,6 +1597,9 @@ class LiveChain:
         if self.cfg["engine"] not in ("python", "cpp"):
             raise ValueError(f"engine: {self.cfg['engine']!r} (python or cpp)")
         self._cpp = None
+        self._bp_graph_sessions = []
+        self._py_cuda_graph_launches = 0
+        self._last_fine = None
         if self.cfg["engine"] == "cpp" or self.cfg["doa"] == "sbl":
             # One C++ object does synchronisation, conditioning, beamforming, detection, bearings,
             # tracking and classification; this class keeps the navigation, recording, taps and report.
@@ -1599,10 +1612,30 @@ class LiveChain:
         self.last = {}                         # the most recent beam map and detections, for display
         self._bank = self._which = self._normalised = None        # the Doppler bank's plan and its hypothesis per map sample, this ping (D4)
 
+    @property
+    def cuda_graph_launches(self) -> int:
+        """Cumulative CUDA Graph launches executed by this chain instance (CUDA Runtime Stream Capture API,
+        `confirmed`; steady-state replay inspired by `NVIDIA/cuRF` v0.1.0 `BackprojectionAccumulator`,
+        Apache-2.0, `confirmed`; `ours` clean-room implementation)."""
+        if self._cpp is not None:
+            return int(self._cpp.cuda_graph_launches)
+        return int(self._py_cuda_graph_launches)
+
+    def fine_power_dlpack(self):
+        """Zero-copy borrowed DLPack v1.0 `DeviceTensorView` (`confirmed`; inspired by `NVIDIA/cuRF` v0.1.0
+        `include/curf/tensor.h`, Apache-2.0, `confirmed`; `ours` clean-room implementation) of the latest
+        ping's fine power map `[n_bearings, n_fine_samples]`."""
+        if self._cpp is not None:
+            return self._cpp.fine_power_dlpack()
+        if self._last_fine is None:
+            raise RuntimeError("LiveChain.fine_power_dlpack: no fine power map available")
+        return core.DeviceTensorView(self._last_fine)
+
     # -- one ping ----------------------------------------------------------------------------
 
     def process(self, record) -> dict:
         t_wall = time.perf_counter()
+        self._last_fine = None
         index = self.pings
         self.pings += 1
         tap = None
@@ -1786,21 +1819,22 @@ class LiveChain:
             else:
                 subs = elevation.row_records(record, rows)
         grid_start = record.samples.start_time
-        def map_of(prepared, row_subs=None):
+        use_graph_bp = bool(cfg["cuda_graph"]) and self.backend == core.Backend.Cuda and (bank is None or not doppler.several(bank))
+        def map_of(prepared, row_subs=None, use_graph=False):
             if rows is None:
-                return self._fine_map(prepared, grid_start)
+                return self._fine_map(prepared, grid_start, row_slot=0, use_graph=use_graph)
             # Each row beamformed on its own, the rows' power added: a row's bearing response
             # does not depend on the elevation the arrival comes from.
             from . import elevation
             total = None
-            for sub in (row_subs if row_subs is not None else elevation.row_records(prepared, rows)):
-                f_, ranges_, k_ = self._fine_map(sub, grid_start)
+            for idx, sub in enumerate(row_subs if row_subs is not None else elevation.row_records(prepared, rows)):
+                f_, ranges_, k_ = self._fine_map(sub, grid_start, row_slot=idx, use_graph=use_graph)
                 total = f_ if total is None else total + f_
             return total, ranges_, k_
 
         which = normalised = None
         if bank is None or not doppler.several(bank):
-            fine, fine_ranges, k = map_of(record, subs)
+            fine, fine_ranges, k = map_of(record, subs, use_graph=use_graph_bp)
         elif doppler.batched(cfg["doppler"], self.backend):
             # D8: every hypothesis, the zero one too, from the baseband record by the batched formulation (on the device with
             # the cuda backend: one upload a ping, the combined map and the detector's inputs back in one download); the
@@ -1880,7 +1914,7 @@ class LiveChain:
         self.tracker.tap = "tracker" in self._chain_taps             # opt-in, read only
         self.resolved = json.loads(d["json"])
 
-    def _fine_map(self, record, grid_start=None):
+    def _fine_map(self, record, grid_start=None, row_slot: int = 0, use_graph: bool = False):
         """Power over bearing x fine range for one line of hydrophones, the fine ranges and
         the number of fine samples per range cell. `grid_start` (s): the range grid from this window start instead of the
         record's (the Doppler bank: every hypothesis on the zero one's grid; libs/live line_map the same)."""
@@ -1901,6 +1935,33 @@ class LiveChain:
             if n_cells < 3:
                 raise ValueError("LiveChain: the receive window is shorter than three range cells")
             fine_r = r0 + step * np.arange(n_cells * k)
+            if use_graph:
+                # Steady-state fixed-pointer CUDA Graph replay via persistent BackprojectSession
+                # (CUDA Runtime Stream Capture API, `confirmed`; inspired by `NVIDIA/cuRF` v0.1.0
+                # `BackprojectionAccumulator`, Apache-2.0, `confirmed`; `ours`).
+                from .recon import fls as _fls
+                all_pos = record.rx_positions()
+                _, forward, _, _ = _fls.array_frame(record)
+                origin = all_pos.mean(axis=0)
+                centred = all_pos - origin
+                _, _, vt = np.linalg.svd(centred, full_matrices=False)
+                across = vt[0] - forward * (vt[0] @ forward)
+                across /= np.linalg.norm(across)
+                if (all_pos[-1] - all_pos[0]) @ across < 0:
+                    across = -across
+                pts = _fls.polar_points(origin, forward, across, fine_r, self.bearings)
+                weights = [_fls.aperture_weights(record, cfg["window"], all_pos).tolist()]
+                while len(self._bp_graph_sessions) <= row_slot:
+                    self._bp_graph_sessions.append(None)
+                sess = self._bp_graph_sessions[row_slot]
+                if sess is None:
+                    sess = core.BackprojectSession([record], weights=weights, cuda_graph=True)
+                    self._bp_graph_sessions[row_slot] = sess
+                else:
+                    sess.update_pings([record], weights=weights)
+                flat = sess.backproject(pts.reshape(-1, 3), interp="linear", backend=self.backend)
+                self._py_cuda_graph_launches = int(self._bp_graph_sessions[0].cuda_graph_launches())
+                return (np.abs(flat.reshape(pts.shape[:2])) ** 2).T, fine_r, k
             fan = flank.backprojection_map(record, fine_r, self.bearings, window=cfg["window"], interp="linear",
                                            backend=self.backend)
             return (np.abs(fan.image) ** 2).T, fine_r, k      # [bearing, range]
@@ -1946,6 +2007,7 @@ class LiveChain:
                 fine, fine_ranges = fine[:, skip * k:], fine_ranges[skip * k:]
                 if which is not None:
                     which = which[:, skip * k:]
+            self._last_fine = np.ascontiguousarray(fine, dtype=np.float32)
             cell = ranges[1] - ranges[0]
             # The window in cells of this map, by the library's one conversion (libs/detect cfar_window: rounded up, the
             # guard at least one range resolution): the C++ chain calls the same function.
@@ -2498,6 +2560,8 @@ class LiveChain:
                                      bearing_gate=float(getattr(self, "_multipath_bearing", float("nan"))))
         if self._coverage is not None:         # hook: one member of the report line, refreshed when something changed
             report.update(json.loads("{" + self._coverage.update(record, tuple(float(v) for v in origin), rays_bottom, rays_water) + "}"))
+        if cfg.get("cuda_graph"):
+            report["cuda_graph_launches"] = self.cuda_graph_launches
         report = finite_or_null(report)           # null where libs/live writes null: a non-finite snr_db, for one
         if self._chain_taps:
             self.chain_taps = {"tracker": self.tracker.last_tap if self.tracker is not None else None,

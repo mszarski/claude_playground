@@ -418,6 +418,7 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("dead_channels")) c.dead_channels = option_integers(key, value);
   // auto (as gpusonar.live): CUDA when the build has it and a device is present, else the host. Without the key: the host.
   else if (is("backend")) c.backend = p.sbl.backend = parse_backend(value);
+  else if (is("cuda_graph")) c.cuda_graph = on();
   else if (is("sbl_kernels")) c.sbl.kernels = p.sbl.kernels = on();
   else if (is("tracker_range_sigma")) c.tracker.range_sigma = v();
   else if (is("tracker_bearing_sigma_deg")) c.tracker.bearing_sigma = v() * kDeg;
@@ -765,6 +766,7 @@ std::string options_json(const ChainOptions& c) {
       .num("coverage_reverb_rows_gain_db", v.reverb_rows_gain_db)
       .num("coverage_reverb_rows_gain_against_reverb_db", v.reverb_rows_gain_against_reverb_db);
   j.text("backend", c.backend == Backend::Cuda ? "cuda" : (c.backend == Backend::Metal ? "metal" : "host"));
+  if (c.cuda_graph) j.flag("cuda_graph", c.cuda_graph);
   return j.str();
 }
 

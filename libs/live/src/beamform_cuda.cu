@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "sonar/core/allocator.hpp"
+#include "sonar/core/cuda_graph.hpp"
+#include "sonar/core/dlpack_abi.hpp"
 #include "sonar/core/parallel_cuda.hpp"
 #include "sonar/dsp/exec_cuda.hpp"
 #include "sonar/live/beamform.hpp"
@@ -17,6 +19,10 @@
 #include "sonar/live/doppler.hpp"
 #include "sonar/live/doppler_device.hpp"
 #include "sonar/recon/backproject_kernel.hpp"
+
+namespace sonar::recon {
+void launch_on_device_stream(const BpKernel& kernel, std::int64_t n_points, cudaStream_t stream);
+}  // namespace sonar::recon
 
 namespace sonar::live {
 
@@ -279,6 +285,274 @@ void download_flagged_fine_rows(const SweepBankDeviceMaps& dm, const unsigned ch
                "download flagged fine rows");
     b = b_end;
   }
+}
+
+namespace {
+
+struct PlainBpPointsPtrKernel {
+  const Vec3d* origin_ptr;
+  const Vec3d* dirs;
+  const double* ranges;
+  std::int64_t fine_stride;
+  Vec3d* points;
+
+  SONAR_HD void operator()(std::int64_t ip) const {
+    const std::int64_t b = ip / fine_stride;
+    const std::int64_t s = ip % fine_stride;
+    const Vec3d origin = *origin_ptr;
+    const Vec3d d = dirs[b];
+    const double r = ranges[s];
+#if defined(__CUDA_ARCH__)
+    points[ip] = {__dadd_rn(origin.x, __dmul_rn(d.x, r)),
+                  __dadd_rn(origin.y, __dmul_rn(d.y, r)),
+                  __dadd_rn(origin.z, __dmul_rn(d.z, r))};
+#else
+    points[ip] = origin + d * r;
+#endif
+  }
+};
+
+struct PlainCudaGraphKey {
+  std::uintptr_t slab_base = 0;
+  std::int64_t n_b = 0;
+  std::int64_t fine_stride = 0;
+  std::int64_t n_cells = 0;
+  std::int64_t cell_samples = 0;
+  std::int64_t skip_cells = 0;
+  std::int64_t kept_cells = 0;
+  std::uint8_t cell_peak = 0;
+  std::uint8_t with_fine = 0;
+  std::vector<std::size_t> row_groups;
+  std::vector<std::size_t> row_records;
+  std::vector<std::size_t> row_samples;
+
+  bool operator==(const PlainCudaGraphKey& o) const {
+    return slab_base == o.slab_base && n_b == o.n_b && fine_stride == o.fine_stride &&
+           n_cells == o.n_cells && cell_samples == o.cell_samples && skip_cells == o.skip_cells &&
+           kept_cells == o.kept_cells && cell_peak == o.cell_peak && with_fine == o.with_fine &&
+           row_groups == o.row_groups && row_records == o.row_records && row_samples == o.row_samples;
+  }
+};
+
+}  // namespace
+
+struct PlainCudaGraphCache {
+  int device = -1;
+  SlabAllocator slab{Backend::Cuda};
+  CudaGraphRunner<PlainCudaGraphKey> runner;
+
+  ~PlainCudaGraphCache() {
+    if (device >= 0 && slab.committed()) {
+      cudaSetDevice(device);
+    }
+    runner.reset();
+    slab.release();
+  }
+};
+
+// Steady-state CUDA Graph capture/replay for plain backprojection power maps (CUDA Runtime Stream
+// Capture API, `confirmed`; fixed-pointer accumulator replay inspired by NVIDIA/cuRF v0.1.0
+// `BackprojectionAccumulator`, Apache-2.0, `confirmed`; `ours` clean-room implementation).
+std::shared_ptr<PlainCudaGraphCache> plain_cuda_graph_cache_create() {
+  return std::make_shared<PlainCudaGraphCache>();
+}
+
+std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_graph(
+    PlainCudaGraphCache& cache, const std::vector<recon::BpInputs>& row_inputs,
+    const std::vector<MapGeometry>& geometries, const std::vector<double>& fine_ranges,
+    std::int64_t n_cells, std::int64_t cell_samples, std::int64_t skip_cells, bool cell_peak,
+    bool keep_device_maps, int device, std::vector<float>& host_cells, std::uint64_t& graph_launches_out) {
+  if (row_inputs.empty() || geometries.size() != row_inputs.size() || n_cells <= 0 || cell_samples <= 0) {
+    host_cells.clear();
+    graph_launches_out = cache.runner.graph_launches();
+    return nullptr;
+  }
+  const auto n_b = static_cast<std::int64_t>(geometries[0].dirs.size());
+  if (n_b == 0) {
+    host_cells.clear();
+    graph_launches_out = cache.runner.graph_launches();
+    return nullptr;
+  }
+  const std::size_t n_rows = row_inputs.size();
+  const std::int64_t fine_stride = n_cells * cell_samples;
+  const std::int64_t kept_cells = std::max<std::int64_t>(n_cells - skip_cells, 0);
+  const auto n_points = static_cast<std::size_t>(n_b * fine_stride);
+  const auto n_total_cells = static_cast<std::size_t>(n_b * n_cells);
+  const bool with_fine = keep_device_maps && kept_cells > 0;
+
+  cuda_check(cudaSetDevice(device), "select device");
+
+  std::size_t total_groups = 0, total_records = 0, total_samples = 0;
+  PlainCudaGraphKey key;
+  key.n_b = n_b;
+  key.fine_stride = fine_stride;
+  key.n_cells = n_cells;
+  key.cell_samples = cell_samples;
+  key.skip_cells = skip_cells;
+  key.kept_cells = kept_cells;
+  key.cell_peak = cell_peak ? 1U : 0U;
+  key.with_fine = with_fine ? 1U : 0U;
+  key.row_groups.reserve(n_rows);
+  key.row_records.reserve(n_rows);
+  key.row_samples.reserve(n_rows);
+  for (const recon::BpInputs& in : row_inputs) {
+    key.row_groups.push_back(in.groups.size());
+    key.row_records.push_back(in.records.size());
+    key.row_samples.push_back(in.samples.size());
+    total_groups += in.groups.size();
+    total_records += in.records.size();
+    total_samples += in.samples.size();
+  }
+
+  const std::size_t align = cache.slab.alignment();
+  std::size_t req_bytes = 0;
+  for (const std::size_t bytes : {
+           static_cast<std::size_t>(fine_stride) * sizeof(double),
+           n_rows * sizeof(Vec3d),
+           n_rows * static_cast<std::size_t>(n_b) * sizeof(Vec3d),
+           n_points * sizeof(Vec3d),
+           2 * n_points * sizeof(float),
+           n_total_cells * sizeof(float),
+           (with_fine ? n_points : std::size_t{0}) * sizeof(float),
+           (with_fine ? static_cast<std::size_t>(n_b * kept_cells) : std::size_t{0}) * sizeof(float),
+           total_groups * sizeof(recon::BpGroup),
+           total_records * sizeof(recon::BpRecord),
+           2 * total_samples * sizeof(float),
+       }) {
+    req_bytes += align_up(bytes, align);
+  }
+
+  if (cache.device != device || !cache.slab.committed() || cache.slab.capacity() < req_bytes) {
+    cache.runner.invalidate();
+    cache.slab.release();
+    cache.device = device;
+    cache.slab.reserve(req_bytes);
+    cache.slab.commit();
+  } else {
+    cache.slab.reset();
+  }
+
+  double* d_ranges = cache.slab.allocate_array<double>(static_cast<std::size_t>(fine_stride));
+  Vec3d* d_origins = cache.slab.allocate_array<Vec3d>(n_rows);
+  Vec3d* d_dirs = cache.slab.allocate_array<Vec3d>(n_rows * static_cast<std::size_t>(n_b));
+  Vec3d* d_points = cache.slab.allocate_array<Vec3d>(n_points);
+  float* d_image = cache.slab.allocate_array<float>(2 * n_points);
+  float* d_full_cells = cache.slab.allocate_array<float>(n_total_cells);
+  float* d_fine = with_fine ? cache.slab.allocate_array<float>(n_points) : nullptr;
+  float* d_kept_cells =
+      with_fine ? cache.slab.allocate_array<float>(static_cast<std::size_t>(n_b * kept_cells)) : nullptr;
+  recon::BpGroup* d_groups = cache.slab.allocate_array<recon::BpGroup>(total_groups);
+  recon::BpRecord* d_records = cache.slab.allocate_array<recon::BpRecord>(total_records);
+  float* d_samples = cache.slab.allocate_array<float>(2 * total_samples);
+  key.slab_base = reinterpret_cast<std::uintptr_t>(d_ranges);
+
+  cudaStream_t s_up = cache.runner.ensure_stream(device);
+  cuda_check(cudaMemcpyAsync(d_ranges, fine_ranges.data(), static_cast<std::size_t>(fine_stride) * sizeof(double),
+                             cudaMemcpyHostToDevice, s_up),
+             "upload fine ranges");
+
+  std::vector<Vec3d> host_origins(n_rows);
+  for (std::size_t r_idx = 0; r_idx < n_rows; ++r_idx) host_origins[r_idx] = geometries[r_idx].origin;
+  cuda_check(cudaMemcpyAsync(d_origins, host_origins.data(), n_rows * sizeof(Vec3d), cudaMemcpyHostToDevice, s_up),
+             "upload origins");
+
+  std::size_t grp_cursor = 0, rec_cursor = 0, smp_cursor = 0;
+  for (std::size_t r_idx = 0; r_idx < n_rows; ++r_idx) {
+    const recon::BpInputs& inputs = row_inputs[r_idx];
+    const MapGeometry& g = geometries[r_idx];
+    cuda_check(cudaMemcpyAsync(d_dirs + r_idx * static_cast<std::size_t>(n_b), g.dirs.data(),
+                               static_cast<std::size_t>(n_b) * sizeof(Vec3d), cudaMemcpyHostToDevice, s_up),
+               "upload bearing directions");
+    if (!inputs.groups.empty()) {
+      cuda_check(cudaMemcpyAsync(d_groups + grp_cursor, inputs.groups.data(),
+                                 inputs.groups.size() * sizeof(recon::BpGroup), cudaMemcpyHostToDevice, s_up),
+                 "upload bp groups");
+      grp_cursor += inputs.groups.size();
+    }
+    if (!inputs.records.empty()) {
+      cuda_check(cudaMemcpyAsync(d_records + rec_cursor, inputs.records.data(),
+                                 inputs.records.size() * sizeof(recon::BpRecord), cudaMemcpyHostToDevice, s_up),
+                 "upload bp records");
+      rec_cursor += inputs.records.size();
+    }
+    if (!inputs.samples.empty()) {
+      cuda_check(cudaMemcpyAsync(d_samples + 2 * smp_cursor,
+                                 reinterpret_cast<const float*>(inputs.samples.data()),
+                                 2 * inputs.samples.size() * sizeof(float), cudaMemcpyHostToDevice, s_up),
+                 "upload bp samples");
+      smp_cursor += inputs.samples.size();
+    }
+  }
+  cuda_check(cudaStreamSynchronize(s_up), "sync plain bp uploads before graph");
+
+  recon::BpOptions bp_opt;
+  bp_opt.interp = recon::Interp::Linear;
+  bp_opt.device = device;
+
+  cache.runner.run(device, key, [&](cudaStream_t stream) {
+    std::size_t g_off = 0, r_off = 0, s_off = 0;
+    for (std::size_t r_idx = 0; r_idx < n_rows; ++r_idx) {
+      const std::size_t ng = key.row_groups[r_idx];
+      const std::size_t nr = key.row_records[r_idx];
+      const std::size_t ns = key.row_samples[r_idx];
+      parallel_for_cuda_async(static_cast<std::int64_t>(n_points),
+                              PlainBpPointsPtrKernel{d_origins + r_idx,
+                                                     d_dirs + r_idx * static_cast<std::size_t>(n_b), d_ranges,
+                                                     fine_stride, d_points},
+                              stream);
+      cuda_check(cudaMemsetAsync(d_image, 0, 2 * n_points * sizeof(float), stream), "zero bp image");
+      const recon::BpKernel k{d_groups + g_off, d_records + r_off, d_samples + 2 * s_off, d_points,
+                              nullptr, d_image, nullptr, static_cast<std::int64_t>(ng), bp_opt,
+                              nullptr, recon::TrajectoryAccess{}, 0, 0};
+      recon::launch_on_device_stream(k, static_cast<std::int64_t>(n_points), stream);
+      if (with_fine) {
+        parallel_for_cuda_async(static_cast<std::int64_t>(n_points),
+                                PlainBpFineAccumKernel{d_image, d_fine, r_idx > 0}, stream);
+      }
+      parallel_for_cuda_async(static_cast<std::int64_t>(n_total_cells),
+                              PlainBpCellAccumKernel{d_image, fine_stride, n_cells, cell_samples, skip_cells,
+                                                     kept_cells, cell_peak, r_idx > 0, d_full_cells,
+                                                     d_kept_cells},
+                              stream);
+      g_off += ng;
+      r_off += nr;
+      s_off += ns;
+    }
+  });
+  graph_launches_out = cache.runner.graph_launches();
+
+  std::shared_ptr<SweepBankDeviceMaps> res;
+  if (with_fine) {
+    res = std::make_shared<SweepBankDeviceMaps>();
+    res->device = device;
+    res->n_b = n_b;
+    res->n_cells = kept_cells;
+    res->fine_stride = fine_stride;
+    res->fine_offset = skip_cells * cell_samples;
+    res->fine = DeviceBuffer<float>(n_points);
+    res->cell_mean = DeviceBuffer<float>(static_cast<std::size_t>(n_b * kept_cells));
+    cuda_check(cudaMemcpy(res->fine.data(), d_fine, n_points * sizeof(float), cudaMemcpyDeviceToDevice),
+               "copy device fine map");
+    cuda_check(cudaMemcpy(res->cell_mean.data(), d_kept_cells,
+                          static_cast<std::size_t>(n_b * kept_cells) * sizeof(float), cudaMemcpyDeviceToDevice),
+               "copy device cell mean");
+  }
+  host_cells.resize(n_total_cells);
+  cuda_check(cudaMemcpy(host_cells.data(), d_full_cells, n_total_cells * sizeof(float), cudaMemcpyDeviceToHost),
+             "download cell powers");
+  return res;
+}
+
+DeviceTensorView device_maps_fine_dlpack(const std::shared_ptr<SweepBankDeviceMaps>& dm) {
+  if (!dm || dm->fine.data() == nullptr || dm->n_b <= 0 || dm->n_cells <= 0 ||
+      dm->fine_stride <= dm->fine_offset) {
+    throw std::runtime_error("LiveChain::fine_power_dlpack: no device fine power map available");
+  }
+  const std::int64_t n_cols = dm->fine_stride - dm->fine_offset;
+  return DeviceTensorView(static_cast<void*>(dm->fine.data() + dm->fine_offset),
+                          DLDevice{kDLCUDA, dm->device},
+                          DLDataType{static_cast<std::uint8_t>(kDLFloat), 32, 1},
+                          {dm->n_b, n_cols}, {dm->fine_stride, 1}, dm);
 }
 
 }  // namespace sonar::live
