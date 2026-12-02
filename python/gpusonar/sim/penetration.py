@@ -332,7 +332,16 @@ class RoughPatches:
 
     def __init__(self, *, c_w: float, c_s: float, interface_z: float, a_rho: float, nu: float, delta: float,
                  frequency: float, w2: float, gamma2: float, K0: float, seed: int = 0, patch: float | None = None,
-                 refine: float = 3.0, floor_db: float = 30.0, bin: float | None = None, max_pairs: int = DEFAULT_MAX_PAIRS):
+                 refine: float = 3.0, floor_db: float = 30.0, bin: float | None = None, max_pairs: int = DEFAULT_MAX_PAIRS,
+                 shear_speed: float = 0.0):
+        if float(shear_speed) > 0.0:
+            import warnings
+            warnings.warn(
+                "sediment: penetration='rough' (RoughPatches, J&R Ch. 15) models fluid perturbation scattering only; "
+                f"shear_speed = {float(shear_speed):g} m/s is ignored on roughness-scattered bins",
+                UserWarning,
+                stacklevel=2,
+            )
         self.c_w, self.c_s, self.interface_z = float(c_w), float(c_s), float(interface_z)
         self.a_rho, self.nu, self.delta = float(a_rho), float(nu), float(delta)
         self.frequency, self.w2, self.gamma2, self.K0 = float(frequency), float(w2), float(gamma2), float(K0)
@@ -428,3 +437,118 @@ def roughness_from_config(roughness: dict) -> dict:
     if "max_pairs" in out:
         res["max_pairs"] = int(out["max_pairs"])
     return res
+
+
+# --- Elastic P/SV transmission across a flat water-elastic interface (sonar-hpzg) ----------------------------------
+
+def _check_elastic_args(c_water: float, speed: float, density: float, attenuation: float, water_density: float,
+                        shear_speed: float, shear_attenuation: float) -> float:
+    vals = (c_water, speed, density, attenuation, water_density, shear_speed, shear_attenuation)
+    if not all(np.isfinite(float(v)) for v in vals) or not (c_water > 0.0 and speed > 0.0 and density > 0.0 and water_density > 0.0):
+        raise ValueError("elastic_transmission: c_water, speed, density and water_density must be finite and > 0")
+    if not (attenuation >= 0.0 and shear_speed >= 0.0 and shear_attenuation >= 0.0):
+        raise ValueError("elastic_transmission: attenuation, shear_speed and shear_attenuation must be >= 0")
+    return float(density) / float(water_density)
+
+
+def elastic_p_transmission(grazing, c_water: float, speed: float, density: float, attenuation: float = 0.0,
+                           water_density: float = 1.0, shear_speed: float = 0.0, shear_attenuation: float = 0.0,
+                           convention: str = "exp_plus_iwt"):
+    """Compressional P-wave pressure/dilatation transmission coefficient W_pp(theta) = a_rho V_wp^pot(theta) across a
+    flat water-elastic interface (Jackson & Richardson 2007, Eq. 9.41 `confirmed`, after Brekhovskikh & Godin 1990 `via
+    secondary`; Brekhovskikh & Lysanov 2003, Sec. 4.2 `via secondary`; rationalised form `ours`):
+
+        W_pp(theta) = -2 m sin(g) cos(2 theta_t) s / [m sin(g) (cos^2(2 theta_t) s + sin^2(2 theta_t) p) + p s],
+
+    with m = density / water_density, p = sqrt((c_w / c_p)^2 - cos^2 g), s = sqrt((c_w / c_t)^2 - cos^2 g) on the
+    decaying branch Im >= 0 in exp(-i omega t), and cos(2 theta_t) = 2 cos^2 g / (c_w / c_t)^2 - 1. Reduces
+    identically to `propagation.fluid_transmission` (1 + R_fluid, J&R 8.47/8.55 `confirmed`) when `shear_speed == 0` or
+    at normal incidence (g = pi/2), and lowers transmitted P-wave amplitude when shear conversion steals energy.
+    Conjugated into exp(+i omega t) by default (`convention="exp_plus_iwt"`, D-272).
+    C++ twin: `core.elastic_p_transmission`."""
+    from .propagation import _check_reflection_phase
+    _check_reflection_phase(convention, "elastic_p_transmission: convention")
+    m = _check_elastic_args(c_water, speed, density, attenuation, water_density, shear_speed, shear_attenuation)
+    g = np.asarray(grazing, dtype=float)
+    cg, sg = np.cos(g), np.sin(g)
+    db_fac = 40.0 * np.pi * np.log10(np.e)
+    delta = float(attenuation) / db_fac
+    c_b = float(speed) / (1.0 + 1j * delta)
+    n = float(c_water) / c_b
+    p = _branch(np.sqrt(n * n - cg * cg + 0j))
+    ms = m * sg
+    if float(shear_speed) == 0.0:
+        w = 1.0 + (ms - p) / (ms + p)
+        return w if convention == "legacy_d36" else np.conj(w)
+    delta_t = float(shear_attenuation) / db_fac
+    cw_f, cs_f = float(c_water), float(shear_speed)
+    n_t = complex(cw_f / cs_f, (cw_f * delta_t) / cs_f)
+    s = _branch(np.sqrt(n_t * n_t - cg * cg + 0j))
+    cos2t = 2.0 * cg * cg / (n_t * n_t) - 1.0
+    c2t_sq = cos2t * cos2t
+    denom = ms * (c2t_sq * s + (1.0 - c2t_sq) * p) + p * s
+    w = ((-2.0 * ms) * (cos2t * s)) / denom
+    return w if convention == "legacy_d36" else np.conj(w)
+
+
+def elastic_sv_transmission(grazing, c_water: float, speed: float, density: float, attenuation: float = 0.0,
+                            water_density: float = 1.0, shear_speed: float = 0.0, shear_attenuation: float = 0.0,
+                            convention: str = "exp_plus_iwt"):
+    """Vertically polarised SV shear-wave scaled potential transmission coefficient W_ps(theta) = a_rho V_wt^pot(theta)
+    across a flat water-elastic interface (Jackson & Richardson 2007, Eq. 9.42 `confirmed`; Brekhovskikh & Lysanov 2003,
+    Sec. 4.2 `via secondary`; rationalised form `ours`). Zero when `shear_speed == 0`.
+    C++ twin: `core.elastic_sv_transmission`."""
+    from .propagation import _check_reflection_phase
+    _check_reflection_phase(convention, "elastic_sv_transmission: convention")
+    m = _check_elastic_args(c_water, speed, density, attenuation, water_density, shear_speed, shear_attenuation)
+    g = np.asarray(grazing, dtype=float)
+    if float(shear_speed) == 0.0:
+        return np.zeros(g.shape, dtype=np.complex128)
+    cg, sg = np.cos(g), np.sin(g)
+    db_fac = 40.0 * np.pi * np.log10(np.e)
+    delta = float(attenuation) / db_fac
+    c_b = float(speed) / (1.0 + 1j * delta)
+    n = float(c_water) / c_b
+    p = _branch(np.sqrt(n * n - cg * cg + 0j))
+    ms = m * sg
+    delta_t = float(shear_attenuation) / db_fac
+    cw_f, cs_f = float(c_water), float(shear_speed)
+    n_t = complex(cw_f / cs_f, (cw_f * delta_t) / cs_f)
+    s = _branch(np.sqrt(n_t * n_t - cg * cg + 0j))
+    nt_sq = n_t * n_t
+    cos2t = 2.0 * cg * cg / nt_sq - 1.0
+    c2t_sq = cos2t * cos2t
+    denom = ms * (c2t_sq * s + (1.0 - c2t_sq) * p) + p * s
+    w = (((-4.0 * ms * cg) * (p * s)) / nt_sq) / denom
+    return w if convention == "legacy_d36" else np.conj(w)
+
+
+def elastic_transmitted_fluxes(grazing, c_water: float, speed: float, density: float, attenuation: float = 0.0,
+                               water_density: float = 1.0, shear_speed: float = 0.0, shear_attenuation: float = 0.0):
+    """(reflected_flux, p_flux, sv_flux) per unit incident water vertical energy flux across a flat water-elastic
+    interface. In the lossless limit (`attenuation == 0`, `shear_attenuation == 0`), their sum equals 1 for all
+    grazing angles in (0, pi/2]."""
+    from .propagation import rayleigh_reflection
+    m = _check_elastic_args(c_water, speed, density, attenuation, water_density, shear_speed, shear_attenuation)
+    g = np.asarray(grazing, dtype=float)
+    cg, sg = np.cos(g), np.sin(g)
+    db_fac = 40.0 * np.pi * np.log10(np.e)
+    delta = float(attenuation) / db_fac
+    n = float(c_water) / (float(speed) / (1.0 + 1j * delta))
+    p = _branch(np.sqrt(n * n - cg * cg + 0j))
+    r = rayleigh_reflection(g, c_water, speed, density, attenuation, water_density, shear_speed, shear_attenuation,
+                            convention="legacy_d36")
+    w_pp = elastic_p_transmission(g, c_water, speed, density, attenuation, water_density, shear_speed,
+                                  shear_attenuation, convention="legacy_d36")
+    w_ps = elastic_sv_transmission(g, c_water, speed, density, attenuation, water_density, shear_speed,
+                                   shear_attenuation, convention="legacy_d36")
+    ms_safe = np.maximum(m * sg, 1e-300)
+    f_p = np.where(sg > 0.0, (p.real / ms_safe) * np.abs(w_pp) ** 2, 0.0)
+    if float(shear_speed) == 0.0:
+        f_s = np.zeros_like(f_p)
+    else:
+        delta_t = float(shear_attenuation) / db_fac
+        n_t = float(c_water) * (1.0 + 1j * delta_t) / float(shear_speed)
+        s = _branch(np.sqrt(n_t * n_t - cg * cg + 0j))
+        f_s = np.where(sg > 0.0, (s.real / ms_safe) * np.abs(w_ps) ** 2, 0.0)
+    return np.abs(r) ** 2, f_p, f_s

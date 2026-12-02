@@ -377,7 +377,123 @@ def _vertical(k2, horizontal):
     return np.where(b.imag < 0.0, -b, b)          # decays away from the interface
 
 
-def reflection(grazing, rho: float, nu: float, delta: float, nu_t: float = 0.0, delta_t: float = 0.0):
+LAYER_KEYS = ("thickness_m", "rho", "nu", "delta", "speed", "density", "density_ratio", "attenuation",
+              "water_density", "sediment", "sediment_file", "sigma2", "shear_speed", "nu_t")
+
+
+def _resolve_layers(layers, water_sound_speed: float) -> list[dict]:
+    """Normalise an opt-in `layers` sequence into [{thickness_m, rho, nu, delta[, sigma2]}].
+    Accepts either dimensionless {thickness_m, rho, nu, delta} or physical {thickness_m, speed, density, attenuation}
+    (or {thickness_m, sediment: name}). Refuses shear in upper layers (J&R 2007 p. 341)."""
+    out = []
+    c_w = float(water_sound_speed)
+    if not (c_w > 0.0 and np.isfinite(c_w)):
+        raise ValueError("layered_reflection: water sound_speed must be finite and > 0")
+    for idx, raw in enumerate(layers):
+        if not isinstance(raw, dict):
+            raise ValueError(f"layers[{idx}]: expected a dict")
+        unknown = [k for k in raw if k not in LAYER_KEYS and k != "_inv_nu"]
+        if unknown:
+            raise ValueError(f"layers[{idx}]: unknown key(s) {unknown}")
+        if float(raw.get("shear_speed", 0.0) or 0.0) != 0.0 or float(raw.get("nu_t", 0.0) or 0.0) != 0.0:
+            raise ValueError(f"layers[{idx}]: fluid sediment layers must have shear_speed = 0; only the underlying "
+                             "half-space may be elastic (Jackson & Richardson 2007, p. 341)")
+        if raw.get("thickness_m") is None:
+            raise ValueError(f"layers[{idx}]: thickness_m (m, >= 0) is required")
+        d = float(raw["thickness_m"])
+        base = {}
+        if "sediment" in raw:
+            base = sediment_reflection(raw["sediment"], raw.get("sediment_file"), shear=False)
+            if not is_reflection_only(raw["sediment"], raw.get("sediment_file")):
+                s_entry = _entry(raw["sediment"], raw.get("sediment_file"))
+                if "sigma2" in s_entry:
+                    base["sigma2"] = float(s_entry["sigma2"])
+        w_rho = float(raw.get("water_density", 1.0))
+        if not (w_rho > 0.0 and np.isfinite(w_rho)):
+            raise ValueError(f"layers[{idx}]: water_density must be > 0")
+        rho = float(raw["rho"]) if "rho" in raw else (
+            float(raw["density_ratio"]) if "density_ratio" in raw else (
+                float(raw["density"]) / w_rho if "density" in raw else base.get("rho")))
+        nu = float(raw["nu"]) if "nu" in raw else (
+            float(raw["speed"]) / c_w if "speed" in raw else base.get("nu"))
+        delta = float(raw["delta"]) if "delta" in raw else (
+            float(raw["attenuation"]) / DB_PER_WAVELENGTH if "attenuation" in raw else base.get("delta", 0.0))
+        if rho is None or nu is None or delta is None:
+            raise ValueError(f"layers[{idx}]: give (rho, nu[, delta]), (speed, density[, attenuation]), or sediment")
+        if not (d >= 0.0 and rho > 0.0 and nu > 0.0 and delta >= 0.0 and all(np.isfinite([d, rho, nu, delta]))):
+            raise ValueError(f"layers[{idx}]: need thickness_m >= 0, rho > 0, nu > 0, delta >= 0")
+        item = {
+            "thickness_m": d,
+            "rho": rho,
+            "nu": nu,
+            "_inv_nu": (c_w / float(raw["speed"])) if "speed" in raw else float(raw.get("_inv_nu", 1.0 / nu)),
+            "delta": delta,
+        }
+        if "sigma2" in raw or "sigma2" in base:
+            item["sigma2"] = float(raw.get("sigma2", base.get("sigma2")))
+        out.append(item)
+    return out
+
+
+def layered_reflection(grazing, frequency: float, sound_speed: float, layers, rho: float, nu: float, delta: float,
+                       nu_t: float = 0.0, delta_t: float = 0.0):
+    """Plane-wave pressure reflection coefficient V(theta) (in J&R's exp(-i omega t) convention, matching
+    `bottom.reflection`) across N homogeneous fluid layers (`layers[0]` at the water-sediment interface,
+    `layers[-1]` over the basement half-space `(rho, nu, delta[, nu_t, delta_t])`).
+
+    Exact recursive input-impedance / Airy formulation (Olson & Jackson 2020, arXiv:2009.12420 `confirmed`;
+    Brekhovskikh & Lysanov 2003, Sec. 2.4 `via secondary`; elastic half-space J&R 2007, 9.34-9.40 `confirmed`)
+    in non-singular homogeneous pair form Z_in = U / W (`ours`) with bounded exponentials E_j = exp(2 i k_w p_j d_j)
+    (|E_j| <= 1 since Im(p_j) >= 0). Twins (conjugated into exp(+i omega t) by default):
+    `propagation.layered_reflection`, `core.layered_reflection`."""
+    freq = float(frequency)
+    c_w = float(sound_speed)
+    if not (freq > 0.0 and np.isfinite(freq) and c_w > 0.0 and np.isfinite(c_w)):
+        raise ValueError("layered_reflection: frequency and sound_speed must be finite and > 0")
+    resolved = _resolve_layers(layers, c_w)
+    g = np.asarray(grazing, dtype=float)
+    cg, sg = np.cos(g), np.sin(g)
+    kappa = (1.0 / float(nu)) * (1.0 + 1j * float(delta))
+    p = _vertical(kappa * kappa, cg)
+    if float(nu_t) == 0.0:
+        U = np.full(g.shape, complex(float(rho)), dtype=np.complex128)
+        W = np.array(p, dtype=np.complex128, copy=True)
+    else:
+        n_t = (1.0 / float(nu_t)) * (1.0 + 1j * float(delta_t))
+        s = _vertical(n_t * n_t, cg)
+        cos2t = 2.0 * cg * cg / (n_t * n_t) - 1.0
+        c2t_sq = cos2t * cos2t
+        U = float(rho) * (c2t_sq * s + (1.0 - c2t_sq) * p)
+        W = p * s
+    k_w = 2.0 * np.pi * freq / c_w
+    for lyr in reversed(resolved):
+        d = lyr["thickness_m"]
+        if d == 0.0:
+            continue
+        m_j = lyr["rho"]
+        kap_j = lyr["_inv_nu"] * (1.0 + 1j * lyr["delta"])
+        p_j = _vertical(kap_j * kap_j, cg)
+        phi = k_w * p_j * d
+        E = np.exp(2j * phi)
+        one_plus_E = 1.0 + E
+        one_minus_E = 1.0 - E
+        small = np.abs(phi) < 1e-6
+        p_safe = np.where(small, 1.0 + 0j, p_j)
+        q_over_p = np.where(small, (k_w * d) * (-2j * (1.0 + 1j * phi - (2.0 / 3.0) * (phi * phi))),
+                            one_minus_E / p_safe)
+        U_next = U * one_plus_E + (m_j * W) * q_over_p
+        W_next = W * one_plus_E + (p_j / m_j) * (U * one_minus_E)
+        scale = np.maximum(np.abs(U_next), np.abs(W_next))
+        scale = np.where(scale > 0.0, scale, 1.0)
+        U = U_next / scale
+        W = W_next / scale
+    us = U * sg
+    out = (us - W) / (us + W)
+    return complex(out) if g.ndim == 0 else out
+
+
+def reflection(grazing, rho: float, nu: float, delta: float, nu_t: float = 0.0, delta_t: float = 0.0, *,
+               layers=None, frequency: float | None = None, sound_speed: float = NOMINAL_SOUND_SPEED):
     """Flat-interface pressure reflection coefficient V of the fluid sediment at a grazing angle
     (equal to Jackson and Richardson 2007, eqs. (8.49)-(8.53)).
 
@@ -389,8 +505,13 @@ def reflection(grazing, rho: float, nu: float, delta: float, nu_t: float = 0.0, 
     s_q = sin theta_q / a_q = sqrt(1 / a_q^2 - cos^2 theta_w) on the branch that decays into the
     bottom (as the fluid's), so that no critical angle divides by zero. nu_t = 0 is the fluid
     coefficient, computed by the fluid expression itself (bit-identical to before A8); as nu_t -> 0
-    the elastic one tends to it (tests/python/test_elastic_bottom.py). Twins:
-    `propagation.rayleigh_reflection`, libs/sim paths.cpp `rayleigh_reflection`."""
+    the elastic one tends to it (tests/python/test_elastic_bottom.py). With opt-in `layers` (and
+    `frequency` in Hz), evaluates `layered_reflection`. Twins:
+    `propagation.rayleigh_reflection`, `propagation.layered_reflection`, libs/sim paths.cpp `rayleigh_reflection`."""
+    if layers is not None:
+        if frequency is None:
+            raise ValueError("bottom.reflection: `frequency` (Hz) is required when `layers` is given")
+        return layered_reflection(grazing, frequency, sound_speed, layers, rho, nu, delta, nu_t, delta_t)
     g = np.asarray(grazing, dtype=float)
     kappa = (1.0 + 1j * delta) / nu
     p = _vertical(kappa**2, np.cos(g))
@@ -403,16 +524,34 @@ def reflection(grazing, rho: float, nu: float, delta: float, nu_t: float = 0.0, 
     return (num - p * s) / (num + p * s)
 
 
-def _perturbation_factor(ti, ts, phi, k, rho, nu, delta):
-    """sigma_pert / W(Q), and Q, for broadcast angle arrays."""
-    k2sq = (k * (1.0 + 1j * delta) / nu) ** 2
+def _perturbation_factor(ti, ts, phi, k, rho, nu, delta, layers=None, frequency=None, sound_speed=None):
+    """sigma_pert / W(Q), and Q, for broadcast angle arrays. With opt-in `layers`, evaluates J&R (2007) Eq. (13.26)
+    (Moe & Jackson 1994; confirmed) using the stratified reflection coefficient V_layered(theta) and the surficial
+    fluid properties immediately below z = 0."""
     ki, ks = k * np.cos(ti), k * np.cos(ts)                       # horizontal wavenumbers
+    q = np.sqrt(np.maximum(ki**2 + ks**2 - 2.0 * ki * ks * np.cos(phi), 0.0))
+    if layers is not None:
+        resolved = _resolve_layers(layers, sound_speed)
+        non_empty = [lyr for lyr in resolved if lyr["thickness_m"] > 0.0]
+        top_rho = non_empty[0]["rho"] if non_empty else float(rho)
+        top_nu = non_empty[0]["nu"] if non_empty else float(nu)
+        top_delta = non_empty[0]["delta"] if non_empty else float(delta)
+        a_p = top_nu / (1.0 + 1j * top_delta)
+        v_i = np.asarray(layered_reflection(ti, frequency, sound_speed, resolved, rho, nu, delta))
+        v_s = np.asarray(layered_reflection(ts, frequency, sound_speed, resolved, rho, nu, delta))
+        t_prod = (1.0 + v_i) * (1.0 + v_s)
+        # J&R (13.26): A_ww = (1/2) [1 + V(ti)][1 + V(ts)] G, with [1 + V(ti)][1 + V(ts)] * B = a_rho sin(ti) sin(ts) [1 - V(ti)][1 - V(ts)]
+        b_times_t = top_rho * np.sin(ti) * np.sin(ts) * (1.0 - v_i) * (1.0 - v_s)
+        cos_prod = np.cos(ti) * np.cos(ts) * np.cos(phi)
+        a_ww = 0.5 * ((1.0 - 1.0 / top_rho) * (t_prod * cos_prod - b_times_t)
+                      + (-1.0 + 1.0 / (a_p * a_p * top_rho)) * t_prod)
+        return (k**4) * (np.abs(a_ww) ** 2), q
+    k2sq = (k * (1.0 + 1j * delta) / nu) ** 2
     b1i, b1s = k * np.sin(ti), k * np.sin(ts)
     b2i, b2s = _vertical(k2sq, ki), _vertical(k2sq, ks)
     v = (rho * b1i - b2i) / (rho * b1i + b2i)
     t, g = 1.0 + v, b1i * (1.0 - v)
     q_dot_ki = ki * ks * np.cos(phi) - ki**2                      # Q = Ks - Ki
-    q = np.sqrt(np.maximum(ki**2 + ks**2 - 2.0 * ki * ks * np.cos(phi), 0.0))
     rhs1 = 1j * g * (1.0 - rho)
     rhs2 = t * (b1i**2 - b2i**2 / rho - (1.0 - 1.0 / rho) * q_dot_ki)
     # A - B = rhs1;  i b1s A + (i b2s / rho) B = rhs2   ->   A
@@ -431,11 +570,13 @@ def _power_law(q, w2, gamma2):
 
 
 def perturbation_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
-                          delta: float, w2: float, gamma2: float, azimuth=np.pi, **_ignored):
-    """Roughness cross section by first-order perturbation theory (the module's derivation)."""
+                          delta: float, w2: float, gamma2: float, azimuth=np.pi, layers=None, **_ignored):
+    """Roughness cross section by first-order perturbation theory (the module's derivation; J&R Eq. 13.26 when
+    opt-in `layers` is given)."""
     ti, ts, phi = _angles(grazing_in, grazing_out, azimuth)
     k = 2.0 * np.pi * float(frequency) / float(sound_speed)
-    factor, q = _perturbation_factor(ti, ts, phi, k, rho, nu, delta)
+    factor, q = _perturbation_factor(ti, ts, phi, k, rho, nu, delta, layers=layers,
+                                     frequency=frequency, sound_speed=sound_speed)
     return factor * _power_law(q, w2, gamma2)
 
 
@@ -512,25 +653,28 @@ def _integral_over_q2(q_h, q_z, w2, gamma2):
 
 
 def kirchhoff_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
-                       delta: float, w2: float, gamma2: float, azimuth=np.pi, **_ignored):
+                       delta: float, w2: float, gamma2: float, azimuth=np.pi, layers=None, **_ignored):
     """Roughness cross section in the Kirchhoff (tangent-plane) approximation: near specular."""
     ti, ts, phi = _angles(grazing_in, grazing_out, azimuth)
     k = 2.0 * np.pi * float(frequency) / float(sound_speed)
     q_h, q_z = _kirchhoff_geometry(ti, ts, phi, k)
     q2 = q_h**2 + q_z**2
-    v = reflection(np.arcsin(np.clip(np.sqrt(q2) / (2.0 * k), 0.0, 1.0)), rho, nu, delta)
+    facet_g = np.arcsin(np.clip(np.sqrt(q2) / (2.0 * k), 0.0, 1.0))
+    v = (reflection(facet_g, rho, nu, delta, layers=layers, frequency=frequency, sound_speed=sound_speed)
+         if layers is not None else reflection(facet_g, rho, nu, delta))
     with np.errstate(divide="ignore", invalid="ignore"):
         out = np.abs(v) ** 2 / (8.0 * np.pi) * (q2 / q_z) ** 2 * _integral_over_q2(q_h, q_z, w2, gamma2)
     return np.where(q_z > 0.0, out, 0.0)
 
 
 def small_slope_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
-                         delta: float, w2: float, gamma2: float, azimuth=np.pi, **_ignored):
+                         delta: float, w2: float, gamma2: float, azimuth=np.pi, layers=None, **_ignored):
     """Roughness cross section in the lowest-order small-slope approximation: perturbation
     theory away from the specular direction, Kirchhoff in it."""
     ti, ts, phi = _angles(grazing_in, grazing_out, azimuth)
     k = 2.0 * np.pi * float(frequency) / float(sound_speed)
-    factor, _ = _perturbation_factor(ti, ts, phi, k, rho, nu, delta)
+    factor, _ = _perturbation_factor(ti, ts, phi, k, rho, nu, delta, layers=layers,
+                                     frequency=frequency, sound_speed=sound_speed)
     q_h, q_z = _kirchhoff_geometry(ti, ts, phi, k)
     with np.errstate(divide="ignore", invalid="ignore"):
         out = factor * _integral_over_q2(q_h, q_z, w2, gamma2) / (2.0 * np.pi * q_z**2)
@@ -657,7 +801,7 @@ def _shadowed(average, ti, ts, phi, slope: float, shadowing: str):
 
 def composite_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
                        delta: float, w2: float, gamma2: float, azimuth=np.pi, small_scale_kh: float = 0.5,
-                       slope_nodes: int = 12, shadowing: str = "wagner", **_ignored):
+                       slope_nodes: int = 12, shadowing: str = "wagner", layers=None, **_ignored):
     """Perturbation cross section of the small-scale relief (K > Kc) averaged over the slopes
     of the large-scale relief (composite roughness). For low and moderate grazing angles.
     `shadowing`: "wagner" (the default since C1 of docs/references/bottom_mourad_jackson_1989.md)
@@ -669,21 +813,22 @@ def composite_strength(grazing_in, grazing_out, frequency: float, sound_speed: f
     slope, kc = large_scale_slope(frequency, sound_speed, w2=w2, gamma2=gamma2, small_scale_kh=small_scale_kh)
 
     def small_scale(li, ls, ph):
-        factor, q = _perturbation_factor(li, ls, ph, k, rho, nu, delta)
+        factor, q = _perturbation_factor(li, ls, ph, k, rho, nu, delta, layers=layers,
+                                         frequency=frequency, sound_speed=sound_speed)
         return factor * np.where(q >= kc, _power_law(q, w2, gamma2), 0.0)
     return _shadowed(_slope_average(small_scale, ti, ts, phi, slope, slope_nodes), ti, ts, phi, slope, shadowing)
 
 
 def combined_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
                       delta: float, w2: float, gamma2: float, azimuth=np.pi, small_scale_kh: float = 0.5,
-                      slope_nodes: int = 12, shadowing: str = "wagner", **_ignored):
+                      slope_nodes: int = 12, shadowing: str = "wagner", layers=None, **_ignored):
     """The small-slope cross section averaged over the large-scale slopes: Kirchhoff near the
     specular direction, perturbation theory at intermediate angles, composite roughness at
     small grazing angles. `shadowing` as for `composite_strength` (default "wagner"; "none" is the
     model before C1, bit for bit)."""
     ti, ts, phi = _angles(grazing_in, grazing_out, azimuth)
     slope, _ = large_scale_slope(frequency, sound_speed, w2=w2, gamma2=gamma2, small_scale_kh=small_scale_kh)
-    par = dict(rho=rho, nu=nu, delta=delta, w2=w2, gamma2=gamma2)
+    par = dict(rho=rho, nu=nu, delta=delta, w2=w2, gamma2=gamma2, **({} if layers is None else {"layers": layers}))
     return _shadowed(_slope_average(lambda li, ls, ph: small_slope_strength(li, ls, frequency, sound_speed, azimuth=ph, **par),
                                     ti, ts, phi, slope, slope_nodes), ti, ts, phi, slope, shadowing)
 
@@ -800,7 +945,7 @@ def _warn_large_gamma2(roughness_model: str, gamma2: float) -> None:
 
 def roughness_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
                        delta: float, w2: float, gamma2: float, azimuth=np.pi, roughness_model: str | None = None,
-                       small_scale_kh: float = 0.5, shadowing: str | None = None, **_ignored):
+                       small_scale_kh: float = 0.5, shadowing: str | None = None, layers=None, **_ignored):
     """Cross section per unit area and solid angle from interface roughness. `azimuth` is the
     angle between the horizontal directions of the incident and scattered waves: pi for
     backscatter, 0 for forward scatter. `roughness_model`: "small_slope" (the default,
@@ -832,6 +977,8 @@ def roughness_strength(grazing_in, grazing_out, frequency: float, sound_speed: f
     _warn_large_gamma2(roughness_model, gamma2)
     args = (grazing_in, grazing_out, frequency, sound_speed)
     par = dict(rho=rho, nu=nu, delta=delta, w2=w2, gamma2=gamma2, azimuth=azimuth)
+    if layers is not None:
+        par["layers"] = layers
     if roughness_model == "perturbation":
         return perturbation_strength(*args, **par)
     if roughness_model == "kirchhoff":
@@ -967,10 +1114,133 @@ def item_volume_spectral(item: dict) -> dict:
     return given
 
 
+def _exp_slab_integral(mu, nu_exp, d: float):
+    """Exact integral int_0^d exp(-mu u - nu_exp (d - u)) du for Re(mu) >= 0, Re(nu_exp) >= 0, avoiding positive
+    real exponents and 0/0 when mu == nu_exp."""
+    if d == 0.0:
+        return np.zeros(np.broadcast_shapes(np.shape(mu), np.shape(nu_exp)), dtype=np.complex128)
+    mu, nu_exp = np.broadcast_arrays(np.asarray(mu, dtype=np.complex128), np.asarray(nu_exp, dtype=np.complex128))
+    swap = mu.real < nu_exp.real
+    hi = np.where(swap, nu_exp, mu)
+    lo = np.where(swap, mu, nu_exp)
+    diff = hi - lo                                                        # Re(diff) >= 0
+    z = diff * d
+    small = np.abs(z) < 1e-6
+    z_safe = np.where(small, 1.0 + 0j, z)
+    frac = np.where(small, d * (1.0 - 0.5 * z + (z * z) / 6.0), (1.0 - np.exp(-z_safe)) / np.where(small, 1.0 + 0j, diff))
+    return np.exp(-lo * d) * frac
+
+
+def _layered_field_modes(theta, k_w: float, resolved_layers: list[dict], rho: float, nu: float, delta: float):
+    """Upward impedance pass + downward field decomposition v_j(u) = A_j exp(i beta_j u) + Btilde_j exp(i beta_j (d_j - u))
+    (J&R 2007 App. M M.36-M.40) across N fluid layers over fluid half-space (rho, nu, delta)."""
+    cg, sg = np.cos(theta), np.sin(theta)
+    kap_b = (1.0 + 1j * float(delta)) / float(nu)
+    p_b = _vertical(kap_b * kap_b, cg)
+    n_layers = len(resolved_layers)
+    U = np.full(theta.shape, complex(float(rho)), dtype=np.complex128)
+    W = np.array(p_b, dtype=np.complex128, copy=True)
+    pairs = [(None, None)] * (n_layers + 1)
+    pairs[n_layers] = (U, W)
+    p_list = [None] * n_layers
+    for j in range(n_layers - 1, -1, -1):
+        lyr = resolved_layers[j]
+        d = lyr["thickness_m"]
+        kap_j = (1.0 + 1j * lyr["delta"]) / lyr["nu"]
+        p_j = _vertical(kap_j * kap_j, cg)
+        p_list[j] = p_j
+        if d == 0.0:
+            pairs[j] = (U, W)
+            continue
+        m_j = lyr["rho"]
+        phi = k_w * p_j * d
+        E = np.exp(2j * phi)
+        one_plus_E = 1.0 + E
+        one_minus_E = 1.0 - E
+        small = np.abs(phi) < 1e-6
+        p_safe = np.where(small, 1.0 + 0j, p_j)
+        q_over_p = np.where(small, (k_w * d) * (-2j * (1.0 + 1j * phi - (2.0 / 3.0) * (phi * phi))),
+                            one_minus_E / p_safe)
+        U_next = U * one_plus_E + (m_j * W) * q_over_p
+        W_next = W * one_plus_E + (p_j / m_j) * (U * one_minus_E)
+        scale = np.maximum(np.abs(U_next), np.abs(W_next))
+        scale = np.where(scale > 0.0, scale, 1.0)
+        U, W = U_next / scale, W_next / scale
+        pairs[j] = (U, W)
+
+    U0, W0 = pairs[0]
+    v_top = (2.0 * U0 * sg) / (U0 * sg + W0)                              # 1 + V_0(theta)
+    modes = []
+    for j, lyr in enumerate(resolved_layers):
+        d = lyr["thickness_m"]
+        p_j = p_list[j]
+        beta_j = k_w * p_j
+        if d == 0.0:
+            modes.append((v_top, np.zeros_like(v_top), beta_j, 0.0))
+            continue
+        m_j = lyr["rho"]
+        Uj, Wj = pairs[j + 1]
+        r_bot = (p_j * Uj - m_j * Wj) / (p_j * Uj + m_j * Wj)
+        exp_half = np.exp(1j * beta_j * d)
+        E = exp_half * exp_half
+        A_j = v_top / (1.0 + r_bot * E)
+        Btilde_j = A_j * r_bot * exp_half
+        v_top = A_j * exp_half + Btilde_j
+        modes.append((A_j, Btilde_j, beta_j, d))
+    return modes, v_top, k_w * p_b
+
+
+def _layered_volume_stockhausen(ti, ts, frequency: float, sound_speed: float, layers, rho: float, nu: float,
+                                delta: float, sigma2: float):
+    """Stockhausen / J&R App. M (M.36)-(M.47) depth-integrated volume scattering across N fluid layers plus the
+    underlying fluid half-space."""
+    c_w = float(sound_speed)
+    resolved = _resolve_layers(layers, c_w)
+    k_w = 2.0 * np.pi * float(frequency) / c_w
+    modes_i, v_bi, beta_bi = _layered_field_modes(ti, k_w, resolved, rho, nu, delta)
+    modes_s, v_bs, beta_bs = _layered_field_modes(ts, k_w, resolved, rho, nu, delta)
+    total = np.zeros(ti.shape, dtype=float)
+
+    def quad_terms(A, Bt, beta):
+        # |A e^(i beta u) + Bt e^(i beta (d - u))|^2 = sum_m c_m exp(-mu_m u - nu_m (d - u)) with Re(mu_m), Re(nu_m) >= 0
+        b_im = beta.imag
+        b_re = beta.real
+        return (
+            (np.abs(A) ** 2, 2.0 * b_im + 0j, np.zeros_like(beta)),
+            (np.abs(Bt) ** 2, np.zeros_like(beta), 2.0 * b_im + 0j),
+            (A * np.conj(Bt), (b_im - 1j * b_re), (b_im + 1j * b_re)),
+            (np.conj(A) * Bt, (b_im + 1j * b_re), (b_im - 1j * b_re)),
+        )
+
+    for j, lyr in enumerate(resolved):
+        A_i, Bt_i, beta_i, d = modes_i[j]
+        if d == 0.0:
+            continue
+        A_s, Bt_s, beta_s, _ = modes_s[j]
+        s2_j = lyr.get("sigma2", float(sigma2))
+        sig_vol_j = s2_j * (20.0 / np.log(10.0)) * k_w * lyr["delta"] / lyr["nu"]
+        if sig_vol_j == 0.0:
+            continue
+        layer_int = np.zeros(ti.shape, dtype=np.complex128)
+        for ci, mui, nui in quad_terms(A_i, Bt_i, beta_i):
+            for cs, mus, nus in quad_terms(A_s, Bt_s, beta_s):
+                layer_int = layer_int + (ci * cs) * _exp_slab_integral(mui + mus, nui + nus, d)
+        total = total + (sig_vol_j / (lyr["rho"] ** 2)) * layer_int.real
+
+    sig_vol_b = float(sigma2) * (20.0 / np.log(10.0)) * k_w * float(delta) / float(nu)
+    decay_b = 2.0 * (beta_bi.imag + beta_bs.imag)
+    base_term = np.where(decay_b > 0.0,
+                         sig_vol_b * (np.abs(v_bi) ** 2) * (np.abs(v_bs) ** 2) / (float(rho) ** 2 * np.maximum(decay_b, 1e-300)),
+                         0.0)
+    return total + base_term
+
+
 def volume_strength(grazing_in, grazing_out, frequency: float, sound_speed: float, *, rho: float, nu: float,
-                    delta: float, sigma2: float | None = None, volume_model: str | None = None, **_ignored):
+                    delta: float, sigma2: float | None = None, volume_model: str | None = None, layers=None,
+                    **_ignored):
     """Cross section per unit area and solid angle from scatterers inside the sediment
-    (equal to Jackson and Richardson 2007, eqs. (14.7)-(14.9), with (8.26) for the attenuation).
+    (equal to Jackson and Richardson 2007, eqs. (14.7)-(14.9), with (8.26) for the attenuation; App. M (M.36)-(M.47)
+    when opt-in `layers` is given).
     `volume_model` (`VOLUME_MODELS`): None or "stockhausen" is this term; "mourad_jackson_1989" is
     `mourad_jackson_1989_volume` (backscatter only; needs w2 and gamma2, which `strength` passes);
     "williams_jackson_1998" is `williams_jackson_1998_volume` (any geometry; needs w3, gamma3, mu; `sigma2` unused)."""
@@ -988,6 +1258,8 @@ def volume_strength(grazing_in, grazing_out, frequency: float, sound_speed: floa
         raise ValueError(f"unknown volume_model {volume_model!r}" + (f"; did you mean {near[0]!r}?" if near else "")
                          + f" (one of {VOLUME_MODELS})")
     ti, ts = np.broadcast_arrays(np.asarray(grazing_in, dtype=float), np.asarray(grazing_out, dtype=float))
+    if layers is not None:
+        return _layered_volume_stockhausen(ti, ts, frequency, sound_speed, layers, rho, nu, delta, float(sigma2))
     k = 2.0 * np.pi * float(frequency) / float(sound_speed)
     sigma_vol = sigma2 * (20.0 / np.log(10.0)) * k * delta / nu   # 1/m
     return _through_interface(ti, ts, k, rho, nu, delta, sigma_vol)

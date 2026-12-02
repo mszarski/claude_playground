@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <string>
 
+#include "sonar/core/reflection.hpp"
+#include "sonar/sim/penetration.hpp"
 #include "sonar/sim/synth.hpp"
 #include "vec_caster.hpp"
 
@@ -16,6 +18,36 @@ namespace {
 
 using ArrD = py::array_t<double, py::array::c_style | py::array::forcecast>;
 using ArrC = py::array_t<std::complex<double>, py::array::c_style | py::array::forcecast>;
+using cd = std::complex<double>;
+
+std::vector<FluidLayer> parse_fluid_layers(const py::object& layers_obj, double water_density) {
+  std::vector<FluidLayer> out;
+  if (layers_obj.is_none()) return out;
+  const auto seq = layers_obj.cast<py::sequence>();
+  out.reserve(seq.size());
+  for (const py::handle item : seq) {
+    if (py::isinstance<py::dict>(item)) {
+      const auto d = item.cast<py::dict>();
+      if (d.contains("shear_speed") && d["shear_speed"].cast<double>() != 0.0) {
+        throw std::invalid_argument(
+            "layered_reflection: layers must be fluid (shear_speed = 0); only the half-space may be elastic");
+      }
+      const double w_rho = d.contains("water_density") ? d["water_density"].cast<double>() : water_density;
+      if (!(w_rho > 0.0) || !std::isfinite(w_rho)) {
+        throw std::invalid_argument("layered_reflection: water_density must be > 0");
+      }
+      const double rho_ratio = d.contains("density_ratio")
+                                   ? d["density_ratio"].cast<double>()
+                                   : d["density"].cast<double>() / w_rho;
+      const double att = d.contains("attenuation") ? d["attenuation"].cast<double>() : 0.0;
+      out.push_back({d["thickness_m"].cast<double>(), d["speed"].cast<double>(), rho_ratio, att});
+    } else {
+      const auto t = item.cast<std::tuple<double, double, double, double>>();
+      out.push_back({std::get<0>(t), std::get<1>(t), std::get<2>(t), std::get<3>(t)});
+    }
+  }
+  return out;
+}
 
 Vec3d row3(const ArrD& a, py::ssize_t i) {
   auto v = a.unchecked<2>();
@@ -179,6 +211,86 @@ void bind_sim(py::module_& m) {
   m.def("synth_arrival_passes_for", &sim::arrival_passes_for, py::arg("window_end"), py::arg("speed"),
         py::arg("sound_speed"), py::arg("frequency"), py::arg("tolerance") = 1e-4,
         "Fewest passes of the arrival-time solve that leave under `tolerance` radians.");
+  m.def(
+      "layered_reflection",
+      [](const ArrD& grazing, double freq_hz, double c_water, const py::object& layers, double speed, double density,
+         double attenuation, double water_density, double shear_speed, double shear_attenuation, bool legacy_phase) {
+        if (!(water_density > 0.0) || !std::isfinite(water_density)) {
+          throw std::invalid_argument("layered_reflection: water_density must be > 0");
+        }
+        const auto parsed = parse_fluid_layers(layers, water_density);
+        const double density_ratio = density / water_density;
+        py::array_t<cd> out(std::vector<py::ssize_t>(grazing.shape(), grazing.shape() + grazing.ndim()));
+        for (py::ssize_t i = 0; i < grazing.size(); ++i) {
+          out.mutable_data()[i] =
+              layered_reflection(grazing.data()[i], freq_hz, c_water, parsed.data(), parsed.size(), speed,
+                                 density_ratio, attenuation, shear_speed, shear_attenuation, legacy_phase);
+        }
+        return out;
+      },
+      py::arg("grazing"), py::arg("freq_hz"), py::arg("c_water"), py::arg("layers"), py::arg("speed"),
+      py::arg("density"), py::arg("attenuation") = 0.0, py::arg("water_density") = 1.0, py::arg("shear_speed") = 0.0,
+      py::arg("shear_attenuation") = 0.0, py::arg("legacy_phase") = false,
+      "Plane-wave pressure reflection coefficient across N fluid sediment layers terminated by a fluid or elastic\n"
+      "half-space (Brekhovskikh & Lysanov 2003 Sec. 2.4; Jackson & Richardson 2007 Eq. 13.26, App. M M.36-M.47).");
+  m.def(
+      "elastic_p_transmission",
+      [](const ArrD& grazing, double c_water, double speed, double density, double attenuation, double water_density,
+         double shear_speed, double shear_attenuation, bool legacy_phase) {
+        if (!(water_density > 0.0) || !std::isfinite(water_density)) {
+          throw std::invalid_argument("elastic_p_transmission: water_density must be > 0");
+        }
+        const double density_ratio = density / water_density;
+        py::array_t<cd> out(std::vector<py::ssize_t>(grazing.shape(), grazing.shape() + grazing.ndim()));
+        for (py::ssize_t i = 0; i < grazing.size(); ++i) {
+          out.mutable_data()[i] = sim::elastic_p_transmission(grazing.data()[i], c_water, speed, density_ratio,
+                                                              attenuation, shear_speed, shear_attenuation, legacy_phase);
+        }
+        return out;
+      },
+      py::arg("grazing"), py::arg("c_water"), py::arg("speed"), py::arg("density"), py::arg("attenuation") = 0.0,
+      py::arg("water_density") = 1.0, py::arg("shear_speed") = 0.0, py::arg("shear_attenuation") = 0.0,
+      py::arg("legacy_phase") = false,
+      "Compressional P-wave transmission coefficient W_pp(theta) across a flat water-elastic interface.");
+  m.def(
+      "elastic_sv_transmission",
+      [](const ArrD& grazing, double c_water, double speed, double density, double attenuation, double water_density,
+         double shear_speed, double shear_attenuation, bool legacy_phase) {
+        if (!(water_density > 0.0) || !std::isfinite(water_density)) {
+          throw std::invalid_argument("elastic_sv_transmission: water_density must be > 0");
+        }
+        const double density_ratio = density / water_density;
+        py::array_t<cd> out(std::vector<py::ssize_t>(grazing.shape(), grazing.shape() + grazing.ndim()));
+        for (py::ssize_t i = 0; i < grazing.size(); ++i) {
+          out.mutable_data()[i] = sim::elastic_sv_transmission(
+              grazing.data()[i], c_water, speed, density_ratio, attenuation, shear_speed, shear_attenuation, legacy_phase);
+        }
+        return out;
+      },
+      py::arg("grazing"), py::arg("c_water"), py::arg("speed"), py::arg("density"), py::arg("attenuation") = 0.0,
+      py::arg("water_density") = 1.0, py::arg("shear_speed") = 0.0, py::arg("shear_attenuation") = 0.0,
+      py::arg("legacy_phase") = false,
+      "Vertically polarised SV shear-wave scaled potential transmission coefficient W_ps(theta) across a flat\n"
+      "water-elastic interface.");
+  m.def(
+      "elastic_p_transmission_ratio",
+      [](const ArrD& grazing, double c_water, double speed, double density, double attenuation, double water_density,
+         double shear_speed, double shear_attenuation, bool legacy_phase) {
+        if (!(water_density > 0.0) || !std::isfinite(water_density)) {
+          throw std::invalid_argument("elastic_p_transmission_ratio: water_density must be > 0");
+        }
+        const double density_ratio = density / water_density;
+        py::array_t<cd> out(std::vector<py::ssize_t>(grazing.shape(), grazing.shape() + grazing.ndim()));
+        for (py::ssize_t i = 0; i < grazing.size(); ++i) {
+          out.mutable_data()[i] = sim::elastic_p_transmission_ratio(
+              grazing.data()[i], c_water, speed, density_ratio, attenuation, shear_speed, shear_attenuation, legacy_phase);
+        }
+        return out;
+      },
+      py::arg("grazing"), py::arg("c_water"), py::arg("speed"), py::arg("density"), py::arg("attenuation") = 0.0,
+      py::arg("water_density") = 1.0, py::arg("shear_speed") = 0.0, py::arg("shear_attenuation") = 0.0,
+      py::arg("legacy_phase") = false,
+      "Non-singular ratio W_pp(theta) / V_wp^fluid(theta) for elastic P-wave sediment penetration.");
   m.attr("SYNTH_ARRIVAL_PASSES") = std::make_pair(sim::SynthParams{}.arrival_passes_out,
                                                   sim::SynthParams{}.arrival_passes_back);
   m.attr("SYNTH_SAMPLED_ARRIVAL_PASSES") = sim::kSampledArrivalPasses;
