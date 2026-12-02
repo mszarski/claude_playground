@@ -143,9 +143,10 @@ def _batched_options(d: dict) -> dict:
 
 
 def batched(cfg: dict | None, backend) -> bool:
-    """Whether the sweep bank runs by its batched formulation (D8): `batched: on`, or `auto` on the cuda backend."""
+    """Whether the sweep bank runs by its batched formulation (D8): `batched: on`, or `auto` on CUDA / Metal."""
     b = merged(cfg)["batched"]
-    return b == "on" or (b == "auto" and backend == core.Backend.Cuda)
+    is_gpu = backend in (core.Backend.Cuda, core.Backend.Metal, "cuda", "metal")
+    return b == "on" or (b == "auto" and is_gpu)
 
 
 def batched_maps(base, bearings, cfg: dict | None, hann: bool, range_cell_m: float, blank_range, guard_m: float, train_m: float,

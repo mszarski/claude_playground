@@ -33,8 +33,25 @@ def backproject_tiles(records, points: np.ndarray, devices=None, backend=core.Ba
     thread each, and `devices` (default `[0]`) only sets how many tiles there are: the host
     path takes no device index.
     """
+    if isinstance(backend, str):
+        if backend == "auto":
+            backend = core.Backend.Cuda if core.cuda_available() else (
+                core.Backend.Metal if core.metal_available() else core.Backend.Host)
+        elif backend == "cuda":
+            backend = core.Backend.Cuda
+        elif backend == "metal":
+            backend = core.Backend.Metal
+        elif backend == "host":
+            backend = core.Backend.Host
+        else:
+            raise ValueError(f"backproject_tiles: unknown backend {backend!r}")
     if devices is None:
-        devices = list(range(max(core.cuda_device_count(), 1))) if backend == core.Backend.Cuda else [0]
+        if backend == core.Backend.Cuda:
+            devices = list(range(max(core.cuda_device_count(), 1)))
+        elif backend == core.Backend.Metal:
+            devices = list(range(max(core.metal_device_count(), 1)))
+        else:
+            devices = [0]
     devices = list(devices)
     if not devices:
         raise ValueError("backproject_tiles: devices is empty")

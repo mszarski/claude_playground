@@ -7,6 +7,7 @@
 #include "sonar/core/parallel.hpp"
 #include "sonar/dsp/exec_host.hpp"
 #include "sonar/dsp/fft.hpp"
+#include "sonar/sim/metal_sim.hpp"
 #include "sonar/sim/reverb_batched.hpp"
 #include "sonar/sim/reverb_kernel.hpp"
 
@@ -166,6 +167,9 @@ void reverb_accumulate(Backend backend, const ReverbParams& params, const Reverb
 #if !SONAR_HAVE_CUDA
   if (backend == Backend::Cuda) throw std::runtime_error("reverb: built without the CUDA backend");
 #endif
+#if !(defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL)
+  if (backend == Backend::Metal) throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
+#endif
   const std::int64_t n_low = params.n_low;
   const double fc = params.center_frequency, c = params.sound_speed;
   const double fs_low = params.sample_rate / static_cast<double>(params.decimation);
@@ -241,7 +245,7 @@ void reverb_accumulate(Backend backend, const ReverbParams& params, const Reverb
     }
   };
 
-  if (backend == Backend::Cuda || params.batched) {
+  if (backend == Backend::Cuda || backend == Backend::Metal || params.batched) {
     // The batched formulation (reverb_batched.hpp): the host shapes the deviates, the
     // executor does the rest.
     std::vector<float> pulse_low(static_cast<std::size_t>(2 * n_taps));
@@ -282,6 +286,10 @@ void reverb_accumulate(Backend backend, const ReverbParams& params, const Reverb
     if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
       reverb_accumulate_cuda(setup, n_sectors, shape_fn, context, total, g_profile, device);
+#endif
+    } else if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+      reverb_accumulate_metal(setup, n_sectors, shape_fn, context, total, g_profile, device);
 #endif
     } else {
       dsp::HostExec ex;
@@ -378,12 +386,20 @@ void reverb_finish(const ReverbParams& params, const float* total, std::int64_t 
 #if !SONAR_HAVE_CUDA
   if (backend == Backend::Cuda) throw std::runtime_error("reverb: built without the CUDA backend");
 #endif
+#if !(defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL)
+  if (backend == Backend::Metal) throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
+#endif
   ReverbStopwatch watch;
-  if (backend == Backend::Cuda || params.batched) {
+  if (backend == Backend::Cuda || backend == Backend::Metal || params.batched) {
     if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
       reverb_finish_cuda(total, n_channels, n_low, n, params.decimation, start, fs, params.start_time, fc, params.carrier,
                          params.real_output, out, device);
+#endif
+    } else if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+      reverb_finish_metal(total, n_channels, n_low, n, params.decimation, start, fs, params.start_time, fc, params.carrier,
+                          params.real_output, out, device);
 #endif
     } else {
       dsp::HostExec ex;

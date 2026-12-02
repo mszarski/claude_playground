@@ -9,6 +9,7 @@
 
 #include "sonar/core/parallel.hpp"
 #include "sonar/dsp/fft.hpp"
+#include "sonar/live/live_metal.hpp"
 #include "sonar/live/sbl_kernel.hpp"
 
 namespace sonar::live {
@@ -283,9 +284,14 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
   // The kernel path (sbl_kernel.hpp): what a GPU runs, and the same code on the host when asked for.
   // The update kernel keeps one solved steering vector on the stack, sized for kSblMaxChannels: a longer
   // line is solved by the host reference instead, and the result says so (never an error, never silently).
-  const bool want_kernels = o.kernels || o.backend == Backend::Cuda;
+  const bool want_kernels = o.kernels || o.backend == Backend::Cuda || o.backend == Backend::Metal;
   const bool use_kernels = want_kernels && n <= kSblMaxChannels;
   out.fallback = want_kernels && !use_kernels;
+  if (o.backend == Backend::Metal && !use_kernels) {
+#if !(defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL)
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
+#endif
+  }
   const Backend backend = use_kernels ? o.backend : Backend::Host;
   std::vector<Cd> a_all, y_all;
   std::vector<double> k_cov, k_z, k_num, k_den;
@@ -296,6 +302,12 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
     void operator()(SblCudaState* s) const { sbl_cuda_close(s); }
   };
   std::unique_ptr<SblCudaState, Closer> device;
+#endif
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  struct MetalCloser {
+    void operator()(SblMetalState* s) const { sbl_metal_close(s); }
+  };
+  std::unique_ptr<SblMetalState, MetalCloser> metal_device;
 #endif
   if (use_kernels) {
     const auto per_a = static_cast<std::size_t>(n * m_grid), per_y = static_cast<std::size_t>(n * frame.n_snapshots);
@@ -313,6 +325,12 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
       device.reset(sbl_cuda_open(n, m_grid, static_cast<std::int64_t>(n_f), frame.n_snapshots, a_flat, y_flat, o.device));
 #else
       throw std::runtime_error("sbl: built without the CUDA backend");
+#endif
+    } else if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+      metal_device.reset(sbl_metal_open(n, m_grid, static_cast<std::int64_t>(n_f), frame.n_snapshots, a_flat, y_flat, o.device));
+#else
+      throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
     } else {
       k_cov.resize(2 * n_f * static_cast<std::size_t>(n * n));
@@ -332,6 +350,10 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
       if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
         sbl_cuda_step(device.get(), gamma.data(), act32.data(), n_act, sigma2.data(), k_num.data(), k_den.data());
+#endif
+      } else if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+        sbl_metal_step(metal_device.get(), gamma.data(), act32.data(), n_act, sigma2.data(), k_num.data(), k_den.data());
 #endif
       } else {
         parallel_for_host(nf * n * n, SblCovKernel{a_flat, gamma.data(), act32.data(), sigma2.data(), k_cov.data(), n, m_grid, n_act});

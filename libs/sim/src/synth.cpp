@@ -6,6 +6,7 @@
 #include <string>
 
 #include "sonar/core/parallel.hpp"
+#include "sonar/sim/metal_sim.hpp"
 #include "sonar/sim/synth_kernel.hpp"
 
 namespace sonar::sim {
@@ -169,6 +170,14 @@ void synthesize(Backend backend, const SynthParams& params, const std::vector<Sy
     return;
 #else
     throw std::runtime_error("synthesize: built without the CUDA backend");
+#endif
+  }
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    synthesize_metal(params, rx, paths, out);
+    return;
+#else
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   }
   SynthKernel<HostAccumulate> k{params, rx.data(), paths.data(), out,

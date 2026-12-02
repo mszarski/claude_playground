@@ -186,6 +186,10 @@ std::vector<std::complex<float>> compression_filter(const Waveform& waveform, do
 void pulse_compress_cuda(float* data, std::int64_t n_channels, std::int64_t n, std::int64_t n_fft,
                          const std::complex<float>* h, int device);
 #endif
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+void pulse_compress_metal(float* data, std::int64_t n_channels, std::int64_t n, std::int64_t n_fft,
+                          const std::complex<float>* h, int device);
+#endif
 
 void pulse_compress(PingRecord& record, const PulseCompressionOptions& opt, Backend backend, int device) {
   Samples& s = record.samples;
@@ -208,6 +212,15 @@ void pulse_compress(PingRecord& record, const PulseCompressionOptions& opt, Back
     return;
 #else
     throw std::runtime_error("pulse_compress: built without the CUDA backend");
+#endif
+  }
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    pulse_compress_metal(s.data.data(), s.n_channels, s.n_samples, static_cast<std::int64_t>(n_fft), h.data(),
+                         device);
+    return;
+#else
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   }
   (void)device;

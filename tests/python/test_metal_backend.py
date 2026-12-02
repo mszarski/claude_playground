@@ -1,0 +1,358 @@
+"""Apple Metal 3 + Accelerate backend (`Backend.Metal`) tests:
+- runtime queries (`metal_compiled`, `metal_available`, `metal_device_count`, `metal_device_name`),
+- 48-bit `ds_float` binary32 arrival-time and carrier-phase accuracy across 12 km Popoto (`t = 16 s`),
+  330 kHz SAS (`sas_minsas120`), and 5 MHz FLS (`l12_5d`),
+- static validation of all `.metal` shaders and `.mm` pipeline entry points,
+- Python `"metal"` / `"auto"` resolution, `sim/engine.py` `"cpp_metal"` reporting, and clean
+  `RuntimeError` on builds without Metal (plus end-to-end GPU parity when `metal_available()` is True).
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+import re
+import sys
+
+import numpy as np
+import pytest
+
+import gpusonar as gs
+from gpusonar import doppler, motion, pipeline
+from gpusonar import _gpusonar as core
+from gpusonar.recon import multigpu
+from gpusonar.sim import engine as sim_engine
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _f32(x: float | np.floating) -> np.float32:
+    return np.float32(x)
+
+
+def _quick_two_sum(a: np.float32, b: np.float32) -> tuple[np.float32, np.float32]:
+    s = np.float32(a + b)
+    v = np.float32(s - a)
+    e = np.float32(b - v)
+    return s, e
+
+
+def _two_sum(a: np.float32, b: np.float32) -> tuple[np.float32, np.float32]:
+    s = np.float32(a + b)
+    v = np.float32(s - a)
+    e = np.float32(np.float32(a - np.float32(s - v)) + np.float32(b - v))
+    return s, e
+
+
+def _two_prod(a: np.float32, b: np.float32) -> tuple[np.float32, np.float32]:
+    p = np.float32(a * b)
+    # Exact IEEE-754 single-rounding FMA residual: float32(float64(a)*float64(b) - float64(p))
+    e = np.float32(float(a) * float(b) - float(p))
+    return p, e
+
+
+def _ds_from_f64(d: float) -> tuple[np.float32, np.float32]:
+    hi = np.float32(d)
+    lo = np.float32(d - float(hi))
+    return hi, lo
+
+
+def _ds_to_f64(a: tuple[np.float32, np.float32]) -> float:
+    return float(a[0]) + float(a[1])
+
+
+def _ds_add(a: tuple[np.float32, np.float32], b: tuple[np.float32, np.float32]) -> tuple[np.float32, np.float32]:
+    s = _two_sum(a[0], b[0])
+    t = _two_sum(a[1], b[1])
+    c = _quick_two_sum(s[0], np.float32(s[1] + t[0]))
+    return _quick_two_sum(c[0], np.float32(c[1] + t[1]))
+
+
+def _ds_sub(a: tuple[np.float32, np.float32], b: tuple[np.float32, np.float32]) -> tuple[np.float32, np.float32]:
+    return _ds_add(a, (np.float32(-b[0]), np.float32(-b[1])))
+
+
+def _ds_mul(a: tuple[np.float32, np.float32], b: tuple[np.float32, np.float32]) -> tuple[np.float32, np.float32]:
+    p = _two_prod(a[0], b[0])
+    cross = np.float32(float(a[1]) * float(b[0]) + float(np.float32(a[0] * b[1])))
+    return _quick_two_sum(p[0], np.float32(p[1] + cross))
+
+
+def _ds_div(a: tuple[np.float32, np.float32], b: tuple[np.float32, np.float32]) -> tuple[np.float32, np.float32]:
+    q1 = np.float32(a[0] / b[0])
+    r = _ds_sub(a, _ds_mul((q1, np.float32(0.0)), b))
+    q2 = np.float32(r[0] / b[0])
+    r = _ds_sub(r, _ds_mul((q2, np.float32(0.0)), b))
+    q3 = np.float32(r[0] / b[0])
+    return _ds_add(_quick_two_sum(q1, q2), (q3, np.float32(0.0)))
+
+
+def _ds_sqrt(a: tuple[np.float32, np.float32]) -> tuple[np.float32, np.float32]:
+    approx = np.float32(a[0] + a[1])
+    if approx <= 0.0:
+        return np.float32(0.0), np.float32(0.0)
+    y = (np.float32(1.0 / math.sqrt(float(approx))), np.float32(0.0))
+    for _ in range(2):
+        y2 = _ds_mul(y, y)
+        rem = _ds_sub((np.float32(1.0), np.float32(0.0)), _ds_mul(a, y2))
+        y = _ds_add(y, _ds_mul(y, (np.float32(0.5 * rem[0]), np.float32(0.5 * rem[1]))))
+    x = _ds_mul(a, y)
+    res = _ds_sub(a, _ds_mul(x, x))
+    return _ds_add(x, _ds_mul((np.float32(0.5 * y[0]), np.float32(0.5 * y[1])), res))
+
+
+def _ds_frac_part_f32(v: np.float32) -> np.float32:
+    return np.float32(v - np.trunc(v))
+
+
+def _ds_frac_cycles(fc: tuple[np.float32, np.float32], tau: tuple[np.float32, np.float32]) -> float:
+    p0 = _two_prod(fc[0], tau[0])
+    p1 = _two_prod(fc[0], tau[1])
+    p2 = _two_prod(fc[1], tau[0])
+    p3 = _two_prod(fc[1], tau[1])
+    s = _two_sum(_ds_frac_part_f32(p0[0]), _ds_frac_part_f32(p0[1]))
+    s = _ds_add(s, _two_sum(_ds_frac_part_f32(p1[0]), _ds_frac_part_f32(p1[1])))
+    s = _ds_add(s, _two_sum(_ds_frac_part_f32(p2[0]), _ds_frac_part_f32(p2[1])))
+    s = _ds_add(s, _two_sum(_ds_frac_part_f32(p3[0]), _ds_frac_part_f32(p3[1])))
+    val = _ds_to_f64(s)
+    return val - math.floor(val)
+
+
+def _strip_comments(text: str) -> str:
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+    text = re.sub(r"//[^\n]*", "", text)
+    return text
+
+
+def test_metal_runtime_queries_and_enum():
+    assert hasattr(core.Backend, "Metal")
+    assert core.Backend.Metal != core.Backend.Host
+    assert core.Backend.Metal != core.Backend.Cuda
+    compiled = core.metal_compiled()
+    avail = core.metal_available()
+    count = core.metal_device_count()
+    name0 = core.metal_device_name(0)
+    assert isinstance(compiled, bool)
+    assert isinstance(avail, bool)
+    assert isinstance(count, int)
+    assert isinstance(name0, str)
+    if sys.platform != "darwin" or not compiled:
+        assert compiled is False
+        assert avail is False
+        assert count == 0
+        assert name0 == ""
+    elif avail:
+        assert count >= 1
+        assert len(name0) > 0
+
+
+@pytest.mark.parametrize(
+    "label,range_m,fc_hz",
+    [
+        ("popoto_12km_16s", 12_000.0, 28.0e3),
+        ("sas_minsas120_330kHz", 180.0, 330.0e3),
+        ("fls_l12_5d_5MHz", 35.0, 5.0e6),
+        ("stress_5MHz_at_16s", 12_000.0, 5.0e6),
+    ],
+)
+def test_ds_float_arrival_and_phase_precision_across_sonar_regimes(label, range_m, fc_hz):
+    c = 1497.25
+    tx0 = np.array([125.0, -340.0, 22.5], dtype=np.float64)
+    rx0 = np.array([126.4, -340.35, 22.7], dtype=np.float64)
+    vel = np.array([2.8, -0.35, 0.04], dtype=np.float64)
+    target = tx0 + np.array([0.8 * range_m, 0.6 * range_m, 18.0], dtype=np.float64)
+    target_vel = np.array([-3.9, 1.4, 0.0], dtype=np.float64)
+    u = 0.035
+
+    # IEEE-754 double reference 4-pass arrival_time
+    tx_u = tx0 + vel * u
+    ts_ref = u
+    for _ in range(4):
+        r_out = np.linalg.norm((target + target_vel * ts_ref) - tx_u)
+        ts_ref = u + r_out / c
+    p_pos = target + target_vel * ts_ref
+    t_ref = ts_ref
+    for _ in range(4):
+        r_back = np.linalg.norm(p_pos - (rx0 + vel * t_ref))
+        t_ref = ts_ref + r_back / c
+
+    # Binary32 ds_float 4-pass arrival_time
+    c_ds = _ds_from_f64(c)
+    u_ds = _ds_from_f64(u)
+    tx_ds = [_ds_add(_ds_from_f64(tx0[k]), _ds_mul(_ds_from_f64(vel[k]), u_ds)) for k in range(3)]
+    rx0_ds = [_ds_from_f64(rx0[k]) for k in range(3)]
+    vel_ds = [_ds_from_f64(vel[k]) for k in range(3)]
+    q_ds = [_ds_from_f64(target[k]) for k in range(3)]
+    qv_ds = [_ds_from_f64(target_vel[k]) for k in range(3)]
+
+    def ds_norm3(v):
+        d2 = _ds_add(_ds_add(_ds_mul(v[0], v[0]), _ds_mul(v[1], v[1])), _ds_mul(v[2], v[2]))
+        return _ds_sqrt(d2)
+
+    ts_ds = u_ds
+    for _ in range(4):
+        diff = [_ds_sub(_ds_add(q_ds[k], _ds_mul(qv_ds[k], ts_ds)), tx_ds[k]) for k in range(3)]
+        ts_ds = _ds_add(u_ds, _ds_div(ds_norm3(diff), c_ds))
+    p_ds = [_ds_add(q_ds[k], _ds_mul(qv_ds[k], ts_ds)) for k in range(3)]
+    t_ds = ts_ds
+    for _ in range(4):
+        rx_t = [_ds_add(rx0_ds[k], _ds_mul(vel_ds[k], t_ds)) for k in range(3)]
+        diff = [_ds_sub(p_ds[k], rx_t[k]) for k in range(3)]
+        t_ds = _ds_add(ts_ds, _ds_div(ds_norm3(diff), c_ds))
+
+    tau_err_s = abs(_ds_to_f64(t_ds) - t_ref)
+    assert tau_err_s < 0.5e-9, f"{label}: arrival error {tau_err_s:.3e} s >= 0.5 ns"
+
+    cyc_ref = (fc_hz * t_ref) % 1.0
+    cyc_got = _ds_frac_cycles(_ds_from_f64(fc_hz), t_ds)
+    phase_err = abs(((cyc_got - cyc_ref + 0.5) % 1.0) - 0.5)
+    assert phase_err < 1.0e-4, f"{label}: phase error {phase_err:.3e} cycles >= 1e-4"
+
+
+def test_metal_shaders_syntax_and_mm_entry_point_parity():
+    shader_pairs = [
+        ("libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm", True),
+        ("libs/sim/src/reverb_metal.metal", "libs/sim/src/reverb_metal.mm", True),
+        ("libs/dsp/src/pulse_compression_metal.metal", "libs/dsp/src/pulse_compression_metal.mm", False),
+        ("libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm", False),
+        ("libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm", False),
+        ("libs/live/src/live_metal.metal", "libs/live/src/live_metal.mm", False),
+    ]
+
+    ds_header = (REPO_ROOT / "libs/core/include/sonar/core/ds_float.hpp").read_text(encoding="utf-8")
+    assert "// BEGIN_SONAR_DS_HOST_ONLY" in ds_header
+    ds_msl_part = _strip_comments(ds_header.split("// BEGIN_SONAR_DS_HOST_ONLY", 1)[0])
+    assert re.search(r"\bdouble\b", ds_msl_part) is None
+
+    kernel_re = re.compile(r"(?:\[\[kernel\]\]|\bkernel)\s+void\s+([A-Za-z0-9_]+)\s*\(")
+    pso_re = re.compile(
+        r'(?:metal_get_pipeline\s*\([^,]+,[^,]+,[^,]+,\s*"([A-Za-z0-9_]+)")|(?:live_pso\s*\([^,]+,\s*"([A-Za-z0-9_]+)")'
+    )
+
+    for metal_rel, mm_rel, need_atomic in shader_pairs:
+        metal_path = REPO_ROOT / metal_rel
+        mm_path = REPO_ROOT / mm_rel
+        assert metal_path.is_file(), f"missing {metal_rel}"
+        assert mm_path.is_file(), f"missing {mm_rel}"
+
+        raw = metal_path.read_text(encoding="utf-8")
+        assert len(raw) > 200
+        assert '#include "sonar/core/ds_float.hpp"' in raw
+
+        code = _strip_comments(raw)
+        assert re.search(r"\bdouble\b", code) is None, f"raw double found in {metal_rel}"
+
+        # Balanced braces, parens, and brackets
+        for open_ch, close_ch in (("{", "}"), ("(", ")"), ("[", "]")):
+            depth = 0
+            for ch in code:
+                if ch == open_ch:
+                    depth += 1
+                elif ch == close_ch:
+                    depth -= 1
+                assert depth >= 0, f"unbalanced {close_ch!r} in {metal_rel}"
+            assert depth == 0, f"unclosed {open_ch!r} in {metal_rel}"
+
+        if need_atomic:
+            assert "atomic_float" in code, f"{metal_rel} missing Metal 3 atomic_float"
+            assert "atomic_fetch_add_explicit" in code, f"{metal_rel} missing atomic_fetch_add_explicit"
+
+        defined = set(kernel_re.findall(code))
+        assert defined, f"no kernel entry points in {metal_rel}"
+
+        mm_code = _strip_comments(mm_path.read_text(encoding="utf-8"))
+        requested = {m[0] or m[1] for m in pso_re.findall(mm_code)}
+        assert requested, f"no pipeline lookups in {mm_rel}"
+        assert requested <= defined, f"{mm_rel} requests undefined kernels {requested - defined}"
+
+
+def test_python_backend_selection_and_engine_labels(monkeypatch):
+    assert sim_engine.on_backend(core.Backend.Host) == "cpp_host"
+    assert sim_engine.on_backend(core.Backend.Cuda) == "cpp_cuda"
+    assert sim_engine.on_backend(core.Backend.Metal) == "cpp_metal"
+
+    assert doppler.batched({"batched": "auto"}, core.Backend.Metal) is True
+    assert doppler.batched({"batched": "auto"}, "metal") is True
+    assert doppler.batched({"batched": "off"}, core.Backend.Metal) is False
+    assert "metal" in motion.DELAY_BACKENDS
+
+    # Verify exact Cuda -> Metal -> Host auto priority order via monkeypatch.
+    monkeypatch.setattr(core, "cuda_available", lambda: True)
+    monkeypatch.setattr(core, "metal_available", lambda: True)
+    assert pipeline.resolve_backend("auto") == core.Backend.Cuda
+    assert motion._delay_backend(motion.MotionOptions(delay_backend="auto")) == core.Backend.Cuda
+
+    monkeypatch.setattr(core, "cuda_available", lambda: False)
+    monkeypatch.setattr(core, "metal_available", lambda: True)
+    assert pipeline.resolve_backend("auto") == core.Backend.Metal
+    assert pipeline.resolve_backend("metal") == core.Backend.Metal
+    assert motion._delay_backend(motion.MotionOptions(delay_backend="auto")) == core.Backend.Metal
+    assert motion._delay_backend(motion.MotionOptions(delay_backend="metal")) == core.Backend.Metal
+
+    monkeypatch.setattr(core, "cuda_available", lambda: False)
+    monkeypatch.setattr(core, "metal_available", lambda: False)
+    assert pipeline.resolve_backend("auto") == core.Backend.Host
+    assert motion._delay_backend(motion.MotionOptions(delay_backend="auto")) == core.Backend.Host
+
+
+def test_metal_backend_error_on_unavailable_or_end_to_end_on_macos():
+    rec = gs.PingRecord()
+    rec.environment.sound_speed = 1500.0
+    rec.transmit.waveform.type = gs.WaveformType.Lfm
+    rec.transmit.waveform.f_start = 20_000.0
+    rec.transmit.waveform.f_stop = 30_000.0
+    rec.transmit.waveform.duration = 0.002
+    rec.transmit.waveform.amplitude = 1.0
+    rx0 = core.Element()
+    rx0.lever_arm = (0.0, 0.0, 0.0)
+    rx1 = core.Element()
+    rx1.lever_arm = (0.0, 0.03, 0.0)
+    rec.geometry.rx = [rx0, rx1]
+    rec.samples.sample_rate = 100_000.0
+    rec.samples.start_time = 0.005
+    rec.samples.array = np.zeros((2, 512), dtype=np.float32)
+    rec.set_default_channel_tables()
+
+    if not core.metal_available():
+        with pytest.raises(RuntimeError, match="no Metal device is usable"):
+            pipeline.resolve_backend("metal")
+        with pytest.raises(RuntimeError, match="Metal"):
+            motion._delay_backend(motion.MotionOptions(delay_backend="metal"))
+
+        pwr = np.ones((4, 32), dtype=np.float32)
+        with pytest.raises(RuntimeError, match="SONAR_HAVE_METAL=OFF|Metal"):
+            core.cfar(pwr, pfa=1e-4, guard=2, train=8, backend=core.Backend.Metal)
+
+        with pytest.raises(RuntimeError, match="SONAR_HAVE_METAL=OFF|Metal"):
+            core.to_baseband(rec.copy(), backend=core.Backend.Metal)
+        bb = rec.copy()
+        core.to_baseband(bb, backend=core.Backend.Host)
+        with pytest.raises(RuntimeError, match="SONAR_HAVE_METAL=OFF|Metal"):
+            core.pulse_compress(bb.copy(), backend=core.Backend.Metal)
+        core.pulse_compress(bb, backend=core.Backend.Host)
+        pts = np.array([[10.0, 0.0, 0.0], [12.0, 1.0, 0.0]], dtype=np.float64)
+        with pytest.raises(RuntimeError, match="SONAR_HAVE_METAL=OFF|Metal"):
+            core.backproject([bb], pts, backend=core.Backend.Metal)
+        grid = pts.reshape(1, 2, 3)
+        with pytest.raises(RuntimeError, match="SONAR_HAVE_METAL=OFF|Metal"):
+            multigpu.backproject_tiles([bb], grid, backend="metal")
+        return
+
+    # On Apple Silicon macOS with an active Metal GPU, verify end-to-end parity against Host!
+    from gpusonar.sim import run_scenario
+    sim_rec = run_scenario("stripmap_points", backend=core.Backend.Host).records[0]
+    sim_metal = run_scenario("stripmap_points", backend=core.Backend.Metal).records[0]
+    assert '"cpp_metal"' in sim_metal.metadata.extra_json
+    np.testing.assert_allclose(sim_metal.samples.array, sim_rec.samples.array, rtol=1e-4, atol=1e-4)
+
+    bb_h, bb_m = sim_rec.copy(), sim_metal.copy()
+    core.to_baseband(bb_h, backend=core.Backend.Host)
+    core.to_baseband(bb_m, backend=core.Backend.Metal)
+    core.pulse_compress(bb_h, backend=core.Backend.Host)
+    core.pulse_compress(bb_m, backend=core.Backend.Metal)
+    np.testing.assert_allclose(bb_m.samples.array, bb_h.samples.array, rtol=1e-4, atol=1e-4)
+
+    pts = np.array([[40.0, 14.0, 0.0], [40.0, 15.0, 0.0], [41.0, 14.0, 0.0], [41.0, 15.0, 0.0]], dtype=np.float64)
+    img_h = multigpu.backproject_tiles([bb_h], pts.reshape(2, 2, 3), backend="host")
+    img_m = multigpu.backproject_tiles([bb_m], pts.reshape(2, 2, 3), backend="metal")
+    np.testing.assert_allclose(img_m, img_h, rtol=1e-4, atol=1e-4)

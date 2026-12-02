@@ -13,6 +13,11 @@ void baseband_cuda(const float* in, bool is_real, std::int64_t n_channels, std::
                    std::int64_t n_out, std::int64_t k0, std::int64_t half, float taper_bins,
                    float gain, std::complex<float> rot, float* out, int device);
 #endif
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+void baseband_metal(const float* in, bool is_real, std::int64_t n_channels, std::int64_t n,
+                    std::int64_t n_out, std::int64_t k0, std::int64_t half, float taper_bins,
+                    float gain, std::complex<float> rot, float* out, int device);
+#endif
 
 double baseband_band(const PingRecord& record, const BasebandOptions& opt) {
   const Waveform& w = record.transmit.waveform;
@@ -80,6 +85,13 @@ void to_baseband(PingRecord& record, const BasebandOptions& opt, Backend backend
                   static_cast<float>(taper_bins), gain, rot, out.data(), device);
 #else
     throw std::runtime_error("to_baseband: built without the CUDA backend");
+#endif
+  } else if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    baseband_metal(s.data.data(), is_real, s.n_channels, sn, static_cast<std::int64_t>(n_out), k0, half,
+                   static_cast<float>(taper_bins), gain, rot, out.data(), device);
+#else
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   } else {
   (void)device;

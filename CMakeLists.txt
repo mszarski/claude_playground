@@ -6,6 +6,8 @@ project(gpusonar VERSION 0.1.0 LANGUAGES CXX)
 # ---------------------------------------------------------------------------
 set(SONAR_ENABLE_CUDA "AUTO" CACHE STRING "Build the CUDA backend: AUTO, ON or OFF")
 set_property(CACHE SONAR_ENABLE_CUDA PROPERTY STRINGS AUTO ON OFF)
+set(SONAR_ENABLE_METAL "AUTO" CACHE STRING "Build the Apple Metal backend: AUTO, ON or OFF")
+set_property(CACHE SONAR_ENABLE_METAL PROPERTY STRINGS AUTO ON OFF)
 option(SONAR_BUILD_TESTS "Build the GoogleTest suites" ON)
 option(SONAR_BUILD_PYTHON "Build the pybind11 module" ON)
 option(SONAR_BUILD_HOLOSCAN "Build the Holoscan operators (needs the Holoscan SDK)" OFF)
@@ -41,6 +43,43 @@ if(NOT SONAR_ENABLE_CUDA STREQUAL "OFF")
 endif()
 message(STATUS "gpusonar: CUDA backend ${SONAR_HAVE_CUDA}")
 
+# ---------------------------------------------------------------------------
+# Apple Metal 3 + Accelerate backend (macOS / Apple Silicon unified memory).
+# ---------------------------------------------------------------------------
+set(SONAR_HAVE_METAL OFF)
+if(NOT SONAR_ENABLE_METAL STREQUAL "OFF")
+  if(APPLE)
+    enable_language(OBJCXX)
+    set(CMAKE_OBJCXX_STANDARD 20)
+    set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
+    set(CMAKE_OBJCXX_EXTENSIONS OFF)
+    find_library(SONAR_METAL_FRAMEWORK Metal)
+    find_library(SONAR_FOUNDATION_FRAMEWORK Foundation)
+    find_library(SONAR_ACCELERATE_FRAMEWORK Accelerate)
+    if(SONAR_METAL_FRAMEWORK AND SONAR_FOUNDATION_FRAMEWORK AND SONAR_ACCELERATE_FRAMEWORK)
+      set(SONAR_HAVE_METAL ON)
+    elseif(SONAR_ENABLE_METAL STREQUAL "ON")
+      message(FATAL_ERROR "SONAR_ENABLE_METAL=ON requires macOS / Apple Metal framework")
+    endif()
+  elseif(SONAR_ENABLE_METAL STREQUAL "ON")
+    message(FATAL_ERROR "SONAR_ENABLE_METAL=ON requires macOS / Apple Metal framework")
+  endif()
+endif()
+message(STATUS "gpusonar: Metal backend ${SONAR_HAVE_METAL}")
+
+# Embed ds_float.hpp + a standalone .metal shader into a generated C++ header for .mm translation units.
+function(sonar_embed_metal_shader const_name out_header shader_file)
+  set(_ds_path "${CMAKE_SOURCE_DIR}/libs/core/include/sonar/core/ds_float.hpp")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${shader_file}" "${_ds_path}")
+  file(READ "${_ds_path}" _ds_text)
+  string(REPLACE "#pragma once" "" _ds_text "${_ds_text}")
+  string(REGEX REPLACE "// BEGIN_SONAR_DS_HOST_ONLY.*// END_SONAR_DS_HOST_ONLY" "" _ds_text "${_ds_text}")
+  file(READ "${shader_file}" _msl_text)
+  string(REPLACE "#include \"sonar/core/ds_float.hpp\"" "${_ds_text}" _combined "${_msl_text}")
+  file(WRITE "${out_header}"
+    "// Auto-generated Metal 3 shader source\n#pragma once\nnamespace sonar::metal_shaders {\ninline constexpr const char ${const_name}[] = R\"SONAR_MSL(\n${_combined}\n)SONAR_MSL\";\n}  // namespace sonar::metal_shaders\n")
+endfunction()
+
 find_package(Threads REQUIRED)
 find_package(OpenMP COMPONENTS CXX)
 find_package(HDF5 REQUIRED COMPONENTS C)
@@ -48,7 +87,8 @@ find_package(Eigen3 3.3 REQUIRED NO_MODULE)
 
 add_library(sonar_warnings INTERFACE)
 target_compile_options(sonar_warnings INTERFACE
-  $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion>)
+  $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion>
+  $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion>)
 
 # ---------------------------------------------------------------------------
 # Libraries
