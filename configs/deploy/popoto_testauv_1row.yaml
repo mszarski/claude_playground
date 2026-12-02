@@ -4,7 +4,10 @@
 # Keys of `chain`: docs/CONFIGURATION.md. How to run, rehearse and bring up: docs/DEPLOYMENT.md, docs/REFERENCE_DESIGN.md.
 # `chain.elevation.water_depth: null` means: what navigation sends, else unknown.
 source: {type: flank_udp, sonar: popoto_testauv_1row_clocks, host: 0.0.0.0, port: 5700, timeout: 30.0}
-nav: {port: 5702}
+nav:
+  port: 5702
+  lever_arm_m: [0.0, 0.0, 0.0]
+  mount_rpy_deg: [0.0, 0.0, 0.0]
 chain:
   sync:
     reference: {f_start: 38000.0, f_stop: 48000.0, duration: 0.004, lead: 0.005, tail: 0.01}
@@ -16,4 +19,4 @@ output:
   report: /data/sonar/popoto_%Y%m%d_%H%M%S.jsonl
   report_udp: [127.0.0.1, 5701]
   taps: {dir: /data/sonar/taps, pings: 2}
-unconfirmed: [chain.sync]
+unconfirmed: [chain.sync, nav.lever_arm_m, nav.mount_rpy_deg]

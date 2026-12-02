@@ -66,8 +66,14 @@ projector:
   source_level_db_rms: 197.0         # RMS level, dB re 1 uPa at 1 m: the 12 km link budget (docs/DESIGN.md Sec. 5); not a part's figure
   band_hz: [4000.0, 6000.0]
   waveform: {type: hfm, duration_s: 2.0, window_alpha: 0.1}   # D-256 (the owner, 2026-11-28): a hyperbolic sweep of 2 s at 197 dB, plain filter; until then a 1 s linear sweep
-  blanking_after_s: null         # recovery of the inputs after the direct sound: NOT KNOWN (a bench measurement)
+  blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)
   position_m: [4.0, 0, 0]        # body frame [along, out, down] from the array's centre: a placeholder
+
+short_range:                     # Q73-Q75 preset (`docs/design/short_range_mode.md`): disabled on live GSFB stream until Q13 per-ping window id
+  enabled: false
+  pulse_s: 0.25
+  every: 1
+  range_m: [225.0, 3000.0]       # opens after 0.25 s pulse + 0.05 s recovery placeholder (225 m)
 
 navigation:
   unit: SPRINT-Nav               # the owner: "sprintnav IMU and dvl". Its figures are from its datasheet - to be supplied
@@ -77,10 +83,17 @@ navigation:
   attitude_rate_sigma_deg_s: 0.5
   confirmed: [unit]
 
-sound_speed:
+sound_speed:                     # D-281, owner approval Q71/Q72: pre-mission profile ladder anchored to live own-ship sound speed (`configs/builds/profiles/temperate_climatology.yaml`)
   nominal_m_s: 1500.0
-  rung: gradient_prior           # the owner: no long-range profile; the platform measures the local value (navigation datagram)
-  gradient_per_s: 0.017          # isothermal water: an assumption ("Won't always we need to handle it")
+  rung: pre_mission
+  profile:
+    depth: [0.0, 50.0, 200.0, 600.0, 1000.0]
+    speed: [1510.0, 1509.0, 1492.0, 1486.0, 1492.0]
+  sigma_profile_m_s: [2.0, 2.5, 1.5, 0.8, 0.5]
+  anchor_local: true
+  anchor_decay_m: 75.0
+  sample_sigma_m_s: 0.2
+  gradient_per_s: 0.017          # fallback prior when no profile applies (`submerged` no-profile check)
   gradient_sigma_per_s: 0.05
 
 water_depth:
@@ -122,3 +135,5 @@ trial:                           # the water the simulated trials are in: placeh
 # Every target strength, depth, speed, water and operating depth limit in these two files is an ASSUMED PLACEHOLDER.
 targets: reference_classes        # configs/builds/targets/reference_classes.yaml: ship, xl_auv, large_submerged
 environments: illustrative        # configs/builds/environments/illustrative.yaml
+unconfirmed:
+  - "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)"

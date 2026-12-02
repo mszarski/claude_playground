@@ -18,7 +18,7 @@ array:
       - {up: 0.75, out: 0.0}
 transmit:
   lever_arm: [4, 0, 0]
-  waveform: {type: lfm, duration: 4.0, source_level_db_rms: 200.0}
+  waveform: {duration: 4.0, source_level_db_rms: 203.0}
 receive:
   window:
     range: [3000.0, 12700.0]
@@ -35,8 +35,9 @@ hardware:
     position_m: [0.0, 0.0, 0.0]
     cable_slack_m: 0.5
   sync: {scheme: shared_reference, elevation_error_deg: 0.05, reference_level_v: 0.002}
+  projector: {blanking_after_s: 0.05}
   navigation: {unit: SPRINT-Nav, adapter: json_udp}
-  sound_speed: {rung: gradient_prior}
+  sound_speed: {rung: pre_mission}
   water_depth: {source: navigation}
   compute: {option: gpu}
   storage: {record: raw}

@@ -240,6 +240,9 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `navigation.timestamp_sigma_s` | s | no | accuracy of its time stamps against the boards' time | interface document | leave it out: it is listed as unknown |
 | `navigation.attitude_time` | — | no | use attitude as it was when each echo arrived (needs samples through the ping) or at the transmit (one of: arrival, transmit) | — | vehicle: arrival; typed-in pose: transmit |
 | `navigation.attitude_rate_sigma_deg_s` | deg/s | no | sigma added per second an echo lies beyond the attitude samples | — | 0.5 assumed |
+| `navigation.lever_arm_m` | m | no | surveyed offset from the navigation unit's reference point to the array's reference point, in the unit's body axes [forward, starboard, down] (D-167, sonar-vjq) | platform survey | [0.0, 0.0, 0.0], flagged unconfirmed |
+| `navigation.mount_rpy_deg` | deg | no | surveyed mounting angles [roll, pitch, yaw] of the array's axes against the navigation unit's (ASASIN Eq. 2 order: yaw, then pitch, then roll; D-167, sonar-vjq) | platform survey | [0.0, 0.0, 0.0], flagged unconfirmed |
+| `navigation.sound_speed_lever_arm_m` | m | no | offset from the navigation unit's reference point to the own-ship sound-speed sensor, in the unit's body axes [forward, starboard, down] (recorded in hardware.navigation for survey traceability; sonar-vjq) | platform survey | leave it out: it is listed as unknown |
 | `navigation.static_pose` | — | no | static only: {x, y, z, roll, pitch, yaw} north, east, down in m; radians | trial plan | level at depth_m, heading north |
 | `navigation.tilt_sensor` | — | no | static only: the frame sends navigation datagrams from a tilt and compass sensor | frame design | false: the typed-in pose |
 | `sound_speed.nominal_m_s` | m/s | no | value used when nothing better is known | — | 1500 |
@@ -272,7 +275,7 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `compute.backend` | — | no | kernels on the CPU or the GPU (one of: auto, host, cuda) | — | auto |
 | `operation.range_m` | m | yes | [first, last] range the receive window covers; first null: the blind range of the pulse | requirement | must be given |
 | `operation.bearings_deg` | deg | no | [first, last, step] from broadside | requirement | [-60, 60, 0.5] |
-| `operation.chain` | — | no | settings of the chain laid over the defaults (docs/CONFIGURATION.md) | — | the defaults |
+| `operation.chain` | — | no | settings of the chain laid over the defaults (docs/CONFIGURATION.md; long-range builds with receive window >= 5 km and multiscale detection default `cfar` to `{hull_span_m: 100.0, hull_highlights: 5}`, D-257 / Q67) | — | the defaults (`cfar: {hull_span_m: 100.0, hull_highlights: 5}` when window >= 5 km) |
 | `operation.site_kind` | — | no | the water the build is deployed in. enclosed: a fjord, a harbour, a basin, where sound keeps arriving for about a second after every strong arrival: the deployment file gets `chain.min_snr_db: 15` (buildspec.ENCLOSED_WATER_CHAIN; docs/DEPLOYMENT.md, a trial in a fjord or a harbour), laid under `operation.chain`. Stacked rows there also need a cast for their depth: `sound_speed.rung: profile` with the site's profile, which is site data and has no default (a warning says so) (one of: open, enclosed) | the trial plan | open: nothing changes |
 | `operation.coverage` | — | no | {environment: one of the build's `environments` by name or an environment mapping, reverberation_rows_gain: none, incoherent, or dB}: the deployment file gets `chain.coverage` (what the sonar can see from where it is) for that site. The site must state its water depth, bottom and wind: none has a default. Optional `operation.coverage.reverberation_rows_gain` (D-236, default `none`: 0 dB; `incoherent`: the detector's own rows gain against noise; or a non-negative number of dB) sets `chain.coverage.reverberation.rows_gain_against_reverberation_db` | the site the build is deployed at | leave it out: no coverage picture |
 | `operation.detection_probability` | — | no | the probability of detecting a steady point echo on one ping that the link budget's thresholds, margins and reaches are stated for (the threshold follows from the chain's detector for it: buildspec.detection) | requirement | 0.5 (buildspec.DESIGN_DETECTION_PROBABILITY) |
@@ -290,13 +293,12 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `trial.bottom` | — | no | {speed, density, attenuation} of the sea bed for the shallow scenarios | site survey | sand: 1650 m/s, 1.9, 0.8 dB/wavelength: textbook values, flagged |
 | `trial.seed` | — | no | seed of the scenarios' noise | — | 1 |
 
-**Not a spec field yet: the navigation unit's offset from the array (D-167).** The live chain takes the
-surveyed lever arm and mounting rotation from the deployment file, `nav.lever_arm_m` (m, in the unit's body
-axes: x forward, y starboard, z down) and `nav.mount_rpy_deg` (degrees), both zero until surveyed and
-`unconfirmed`. The build spec has no field for them and the generated deployment files do not carry the keys
-(issue `sonar-vjq`): add them by hand to the generated file's `nav` section after the survey, as
-`configs/deploy/popoto_vehicle.yaml` shows them commented out. Keys: `CONFIGURATION.md`; what is not
-corrected (the array's velocity): `DECISIONS.md` D-167.
+**Surveyed navigation offsets (`sonar-vjq`, D-167).** `navigation.lever_arm_m` (m, in the unit's body axes: x forward,
+y starboard, z down) and `navigation.mount_rpy_deg` (degrees, ASASIN Eq. 2 order: yaw, then pitch, then roll) set
+`nav.lever_arm_m` and `nav.mount_rpy_deg` in the generated deployment file, defaulting to `[0.0, 0.0, 0.0]` and flagged
+`unconfirmed` until surveyed (`confirmed: [lever_arm_m, mount_rpy_deg]`). Optional `navigation.sound_speed_lever_arm_m`
+records the own-ship sound-speed sensor's lever arm in `hardware.navigation` for survey traceability. Keys:
+`CONFIGURATION.md`; what is not corrected (the array's velocity): `DECISIONS.md` D-167.
 
 ## Where things are
 

@@ -883,7 +883,8 @@ def test_exported_command_carries_the_elevation_settings(tmp_path):
     cfg["source"]["sonar_overrides"] = {"receive": {"window": {"range": [900.0, 1000.0]}}}
     cmd = sonar_live.export_template(cfg, str(tmp_path / "t.h5"))
     for part in ("elevation=1", "elevation_first_deg=-30", "elevation_step_deg=0.25", "elevation_roll_sigma_deg=0.2", "elevation_attitude_arrival=1",
-                 "elevation_use_gradient=1", "elevation_gradient=0.017", "elevation_gradient_sigma=0.05", "elevation_water_depth_sigma=5", "sync=1"):
+                 "elevation_use_gradient=0", "elevation_profile=1", "elevation_profile_supplied_anchor_local=1",
+                 "elevation_ssp_depth=0,50,200,600,1000", "elevation_gradient_sigma=0.05", "elevation_water_depth_sigma=5", "sync=1"):
         assert part in cmd, part
     assert gs.RecordReader(str(tmp_path / "t.h5")).read(0).samples.n_channels == 96
     for name in ("popoto_testauv_1row", "popoto_static_2row", "popoto_static_3row", "popoto_face_2row", "popoto_vehicle_elevation", "popoto_elevation_rehearsal"):
@@ -893,4 +894,5 @@ def test_exported_command_carries_the_elevation_settings(tmp_path):
     face2 = load_yaml(ROOT / "configs" / "deploy" / "popoto_face_2row.yaml")
     face2["source"]["sonar_overrides"] = {"receive": {"window": {"range": [900.0, 1000.0]}}}
     two = sonar_live.export_template(face2, str(tmp_path / "u.h5"))
-    assert "elevation_sector_from_depth=1" in two and "elevation_sector_bounces=1" in two
+    for part in ("elevation_sector_from_depth=1", "elevation_sector_bounces=1", "elevation_use_gradient=1", "elevation_gradient=0.017"):
+        assert part in two, part

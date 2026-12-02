@@ -13,17 +13,17 @@ source:
 nav:                             # the vehicle's navigation: JSON datagrams (gpusonar/live.py, NavListener)
   port: 5702                     # {"time_ns", "x", "y", "z", "roll", "pitch", "yaw", "vx", "vy", "vz"}, NED metres, radians
   # static: {x: 0.0, y: 0.0, z: 10.0, yaw: 0.0}     # instead, for a bench or a moored array
-  # The navigation unit to the array (docs/CONFIGURATION.md, nav.lever_arm_m): UNCONFIRMED, not surveyed yet, so
-  # left at the default, zero: the array is taken to sit at the unit's reference point, in the unit's axes.
-  # Uncomment and fill in from the survey:
-  # lever_arm_m: [0.0, 0.0, 0.0]     # unconfirmed: the array's reference point from the unit's, in the unit's body axes
-  #                                  # (x forward, y starboard, z down), m
-  # mount_rpy_deg: [0.0, 0.0, 0.0]   # unconfirmed: roll, pitch, yaw of the array's axes against the unit's, degrees,
-  #                                  # yaw, then pitch, then roll (ASASIN Eq. 2 order, as the datagram's attitude)
+  # The navigation unit to the array (docs/CONFIGURATION.md, nav.lever_arm_m, sonar-vjq): UNCONFIRMED, not surveyed yet, so
+  # set at zero: the array is taken to sit at the unit's reference point, in the unit's axes. Fill in from the survey:
+  lever_arm_m: [0.0, 0.0, 0.0]   # unconfirmed: the array's reference point from the unit's, in the unit's body axes
+                                 # (x forward, y starboard, z down), m
+  mount_rpy_deg: [0.0, 0.0, 0.0] # unconfirmed: roll, pitch, yaw of the array's axes against the unit's, degrees,
+                                 # yaw, then pitch, then roll (ASASIN Eq. 2 order, as the datagram's attitude)
 
 chain:                           # gpusonar/live.py; anything left out keeps its default
   bearings_deg: [-60.0, 60.0, 0.5]
   look: starboard
+  cfar: {hull_span_m: 100.0, hull_highlights: 5}   # D-257 / Q67: 100 m resolved-hull energy integrator on long-range deployments
   # range cell, CFAR windows, SNR floor, tracker and classifier sizes: the chain derives or defaults them from the sonar
   # (libs/live derive.hpp; `LiveChain.resolved` and the report say what was used). Write one here only to change it.
   coverage:                      # what the sonar can see from where it is, on every report line (docs/DEPLOYMENT.md, "The coverage picture")
@@ -59,3 +59,13 @@ output:
   report: /data/sonar/popoto_%Y%m%d_%H%M%S.jsonl      # one line per ping: detections and tracks
   report_udp: [127.0.0.1, 5701]                       # the same line to the vehicle computer
   taps: {dir: /data/sonar/taps, pings: 2}             # every stage of the first two pings
+
+unconfirmed:
+  - nav.lever_arm_m
+  - nav.mount_rpy_deg
+  - chain.coverage.water_depth_m
+  - chain.coverage.bottom
+  - chain.coverage.surface
+  - chain.coverage.reverberation
+  - chain.coverage.classes
+  - chain.coverage.budget

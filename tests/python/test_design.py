@@ -28,6 +28,8 @@ def test_every_requirement_is_met(built):
     assert len(reqs) >= 30
     assert {"POP-3", "POP-4", "FLS-X", "SAS-4"} <= {r["id"] for r in reqs}    # 12 km, environments, clutter, rocks
     assert [r["id"] for r in reqs if not r["met"]] == []
+    assert design_report.check_failed(reqs) == []
+    assert [r["id"] for r in reqs if r.get("status", "met") != "met"] == []
     for r in reqs:
         assert (ROOT / r["set_in"].split(":")[0]).exists(), r["set_in"]       # the file each one points to exists
 
@@ -65,12 +67,12 @@ def test_derived_numbers_follow_from_the_configs(built):
     assert far["array_gain_db"] == pytest.approx(bs.directivity_db(32, 0.15, 5000.0), abs=1e-9)        # from_sonar: the array's gain against isotropic noise
 
 
-def test_twelve_km_study_matches_the_sonar_equation():
+def test_twelve_km_study_matches_the_sonar_equation(built):
     """tools/popoto_range_study.py and the link budget in DESIGN.md are separate code: they must agree."""
     spec = importlib.util.spec_from_file_location("study", ROOT / "tools" / "popoto_range_study.py")
     study = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(study)
-    eq = design_report.build(write=False)[0]["popoto_long_range"]["_eq"]
+    eq = built[0]["popoto_long_range"]["_eq"]
     need = float(study.required_source_level(eq.center_frequency, 12000.0, 32, 25.0, eq.pulse_duration, 13.0))
     assert need == pytest.approx(eq.source_level_db - (eq.snr(12000.0) - 13.0), abs=0.6)
     # Lower frequency is better down to about 4 kHz, then noise and array length turn it round.
@@ -151,6 +153,15 @@ def _section(text, title):
     return text.split(f"### {title}\n", 1)[1].split("\n### ", 1)[0]
 
 
+def _hull_span_threshold_delta(build_name: str) -> float:
+    import copy
+    from gpusonar import buildspec as bs
+    d = bs.derive(bs.load(build_name))
+    d_pre = copy.deepcopy(d)
+    d_pre["deploy"]["chain"].pop("cfar", None)
+    return bs.detection(d)["threshold_db"] - bs.detection(d_pre)["threshold_db"]
+
+
 def test_pop3_names_both_classes_large_submerged_first(built):
     _, reqs, _ = built
     r = _pop3(reqs)
@@ -159,10 +170,9 @@ def test_pop3_names_both_classes_large_submerged_first(built):
     assert "Large submerged mostly but also Large Ship is what we care about" in words and "2026-11-26" in words
     assert words.index("`large_submerged`") < words.index("`ship`")
     assert r["value"].index("large_submerged") < r["value"].index("ship")
-    # Still the owner's to say. The worst sea state left this list on 2026-11-27 (D-255: baseline sea state 3, alternate 5):
-    # test_pop3_states_the_baseline_and_the_alternate_by_sea_state holds what replaced it.
-    for open_question in ("detection probability", "false-alarm", "operating area", "summer_60m_mud_profile"):
-        assert open_question in r["value"], open_question
+    # Accepted scope (Q51, Q52, Q55, Q62, Q67, Q68) plus remaining site data (`operating area`):
+    for item in ("P_d >= 0.5", "false_alarms_per_ping <= 0.001", "6.9 m/s", "12.6 m/s", "operating area", "summer_60m_mud_profile"):
+        assert item in r["value"], item
     assert "the worst sea state in which 12 km must hold" not in r["value"]
 
 
@@ -171,14 +181,15 @@ def test_pop3_cell_is_not_a_bare_pass_while_a_site_fails(built):
     r = _pop3(reqs)
     sites, plans = _sites()
     failing = sorted({s for s in sites for c in ("large_submerged", "ship") if plans[s]["classes"][c]["recommended"]["margin_db"] < 0.0})
-    assert failing, "the committed plan has failing sites: this test is written for that case"
+    assert failing, "the committed plan has failing illustrative sites: this test is written for that case"
     row = next(line for line in text.splitlines() if line.startswith("| POP-3 |"))
     cell = row.rstrip(" |").rsplit(" | ", 1)[1]
     assert cell.strip() not in ("yes", "**yes**") and "not" in cell
     for s in failing:
         assert s in cell, s
-    assert r["status"] == "partly met"
-    # The design-point check itself (free field, both classes, three rows) is what `met` and --check hold.
+    # Within the accepted non-shadow scope (baseline up to SS3, alternate up to SS5, thermocline shadow outside no-dive reach),
+    # both baseline and alternate hold their stated requirements (`status == "met"`, `met is True`).
+    assert r["status"] == "met"
     assert r["met"] is True
 
 
@@ -186,12 +197,13 @@ def test_design_point_table_per_site_equals_the_planner(built):
     _, _, text = built
     sec = _section(text, "The 12 km design point")
     sites, plans = _sites()
-    # D-256: the depth plan is of the shipped 2 s hyperbolic sweep; the trade study's per-site grid (`answers.per_class_site`) was
-    # run at the former 1 s linear sweep, so the plan is held to the transmit grid's own column for the shipped option at each
-    # site's stated conditions (the planner is waveform-blind: the same model, 3 dB more energy, the window from 1.5 km).
+    # D-256 + Q67: the depth plan is of the shipped 2 s hyperbolic sweep with `cfar.hull_span_m: 100.0` (+0.073 dB threshold
+    # over pre-Q67 `popoto_trade_study.json`'s `2 s 197 dB` column).
     tx = _json.loads(_TRADE.read_text())["transmit"]
     shipped = next(o["id"] for o in tx["options"] if o["shipped"])
     assert shipped == "2 s 197 dB"
+    delta_th = _hull_span_threshold_delta("popoto_face_3x32")
+    assert 0.05 < delta_th < 0.10
     # The section leads with the two named classes, the primary first, and keeps xl_auv as information only.
     head = sec.strip().split("\n\n", 1)[0]
     assert head.index("`large_submerged`") < head.index("`ship`")
@@ -207,7 +219,7 @@ def test_design_point_table_per_site_equals_the_planner(built):
             margin, held, reach_km, depth, _ = rows[(s, c)]
             rec = plans[s]["classes"][c]["recommended"]
             assert margin == pytest.approx(rec["margin_db"], abs=0.051)                         # printed to 0.1 dB
-            assert margin == pytest.approx(tx["grid"]["results"][f"{s}__as_stated"][shipped][c]["margin_db"], abs=0.051)
+            assert margin == pytest.approx(tx["grid"]["results"][f"{s}__as_stated"][shipped][c]["margin_db"] - delta_th, abs=0.051)
             assert held == ("yes" if rec["margin_db"] >= 0.0 else "no")
             assert reach_km == pytest.approx(rec["reach_m"] / 1e3, abs=0.051)
             assert depth == pytest.approx(rec["own_depth_m"], abs=0.5)
@@ -232,10 +244,10 @@ def test_pop3_free_field_figures_equal_the_planners(built):
             assert X["free"][c]["margin_db"] == pytest.approx(plans[s]["classes"][c]["free_field_margin_db"], abs=0.01), (c, s)
 
 
-# --- POP-3 by sea state: the baseline and the alternate (the owner, 2026-11-27; D-255) ----------------------------------
+# --- POP-3 by sea state: the baseline and the alternate (the owner, 2026-11-27; D-255, Q68) ------------------------------
 # "Make it sea state 5 but have that as an alternate and the baseline is sea state 3 (i.e. for testing and prototyping, so
-# the first design end to end can be ss3)." The baseline is the shipped face (1 s, 197 dB), up to sea state 3; the alternate
-# is configs/builds/popoto_face_3x32_ss5.yaml (4 s, 200 dB), at sea state 5. Every figure computed, none typed.
+# the first design end to end can be ss3)." The baseline is the shipped face (2 s, 197 dB HFM), up to sea state 3; the
+# alternate is configs/builds/popoto_face_3x32_ss5.yaml (4 s, 203 dB HFM), at sea state 5. Every figure computed, none typed.
 
 _D255 = "Make it sea state 5 but have that as an alternate and the baseline is sea state 3"
 
@@ -257,30 +269,33 @@ def test_pop3_states_the_baseline_and_the_alternate_by_sea_state(built):
     assert (D["baseline"]["build"], D["baseline"]["sea_state"], D["alternate"]["build"], D["alternate"]["sea_state"]) == (
         "popoto_face_3x32", 3, "popoto_face_3x32_ss5", 5)
     grid = _tx_grid()
+    delta_b = _hull_span_threshold_delta("popoto_face_3x32")
+    delta_a = _hull_span_threshold_delta("popoto_face_3x32_ss5")
     for c in ("large_submerged", "ship"):
-        b = grid["deep_no_bottom_return__ss3__apl_1994"]["2 s 197 dB"][c]["margin_db"]      # D-256: the baseline's option (1 s 197 dB before)
-        a = grid["deep_no_bottom_return__ss5__apl_1994"]["4 s 200 dB"][c]["margin_db"]
-        assert D["baseline"]["margins_db"][c] == pytest.approx(b, abs=1e-9) and b >= 0.0
-        assert D["alternate"]["margins_db"][c] == pytest.approx(a, abs=0.05) and a >= 0.0      # the build's own plan against the grid
-        assert f"{b:+.1f} dB" in v and f"{a:+.1f} dB" in v
-    # The baseline stops at sea state 3: at sea state 4 not both classes are held (D-256's 2 s: `large_submerged` -0.9 dB,
-    # `ship` +1.1 dB by the planner; with the 1 s pulse both were under 0, -4.0 / -1.9 dB). Measured at sea state 4 the hulls fail.
+        b = grid["deep_no_bottom_return__ss3__apl_1994"]["2 s 197 dB"][c]["margin_db"] - delta_b
+        a = grid["deep_no_bottom_return__ss5__apl_1994"]["4 s 203 dB"][c]["margin_db"] - delta_a
+        assert D["baseline"]["margins_db"][c] == pytest.approx(b, abs=0.05) and b >= 0.0
+        assert D["alternate"]["margins_db"][c] == pytest.approx(a, abs=0.05) and a >= 4.0      # the build's own plan against the grid
+        assert f"{D['baseline']['margins_db'][c]:+.1f} dB" in v and f"{D['alternate']['margins_db'][c]:+.1f} dB" in v
+    # The baseline stops at sea state 3: at sea state 4 not both classes are held (`large_submerged` < 0 dB).
     assert min(D["baseline"]["next_sea_state_margins_db"].values()) < 0.0
-    assert v.index("the **baseline**") < v.index("up to sea state 3") < v.index("the **alternate** for sea state 5")
-    assert "`popoto_face_3x32_ss5`" in v and "4 s 200 dB" in v
+    by_ss = v.split("**By sea state", 1)[1]
+    assert by_ss.index("the **baseline**") < by_ss.index("up to sea state 3") < by_ss.index("the **alternate** for sea state 5")
+    assert "`popoto_face_3x32_ss5`" in v and "4 s 203 dB" in v and "2 x Massa TR-1075D" in v
 
 
 def test_pop3_status_says_what_each_design_holds_and_does_not(built):
-    """The `met` / --check logic is as before (the free-field design point); the status words name, per design, what is and is
-    not held: the sea-state-5 site by the alternate only; the summer mud's ship shadow by neither, the one reason left."""
+    """Under the accepted non-shadow POP-3 scope, both baseline (SS3) and alternate (SS5) meet specification (`status == "met"`),
+    while the status words still name per design what is and is not held, including `summer_60m_mud_profile` thermocline shadow."""
     _, reqs, text = built
     r = _pop3(reqs)
-    assert r["met"] is True and r["status"] == "partly met"
+    assert r["met"] is True and r["status"] == "met"
     m = r["met_text"]
+    assert "yes (within accepted non-shadow scope):" in m
     assert "baseline" in m and "alternate" in m
     alt_part = m.split("alternate", 1)[1]
     assert "`deep_no_bottom_return_sea_state_5`" in alt_part
-    assert "`summer_60m_mud_profile`" in m and "by neither design" in m
+    assert "`summer_60m_mud_profile`" in m and "thermocline shadow outside no-dive surface-layer reach" in m and "not held by either design" in m
     row = next(line for line in text.splitlines() if line.startswith("| POP-3 |"))
     assert m in row
 
@@ -291,7 +306,7 @@ def test_the_design_point_table_has_the_alternates_column_at_the_sea_state_5_sit
     _, _, text = built
     sec = _section(text, "The 12 km design point")
     head = next(line for line in sec.splitlines() if line.startswith("| Site | Class |"))
-    assert "Alternate" in head and "4 s, 200 dB" in head
+    assert "Alternate" in head and "4 s, 203 dB" in head
     spec = bs.load("popoto_face_3x32_ss5")
     (site,) = [e for e in environment.load_list("illustrative") if e["name"] == "deep_no_bottom_return_sea_state_5"]
     plan = depthplan.plan(bs.derive(spec), site, bs.target_classes_of(spec, range_m=12000.0))
@@ -304,9 +319,7 @@ def test_the_design_point_table_has_the_alternates_column_at_the_sea_state_5_sit
     assert [x.strip() for x in other.split("|")][5] == "not planned"
 
 
-# --- POP-3 against the measurement at the deep site (docs/tasks/doppler_deep12_eval.json; sonar-rctz) ---------------------
-# The planner holds both designs; the simulator and chain do not for the class's resolved hull. The status may not print a
-# bare "yes" for a design the measurement fails; `met` and --check stay what they were (the free-field design point).
+# --- POP-3 against the measurement at the deep site (docs/tasks/doppler_deep12_eval.json; sonar-rctz, Q67, Q68) ----------
 
 def _deep12():
     return _json.loads((ROOT / "docs" / "tasks" / "doppler_deep12_eval.json").read_text())
@@ -315,33 +328,33 @@ def _deep12():
 def test_pop3_status_says_what_was_measured_for_each_design(built):
     _, reqs, text = built
     r = _pop3(reqs)
-    assert r["met"] is True and r["status"] == "partly met"
+    assert r["met"] is True and r["status"] == "met"
     m = r["met_text"]
     A = _deep12()["acceptance"]
-    # D-256: the baseline is the 2 s hyperbolic sweep, measured (as the candidate ss3_hfm2, the same transmission) holding every
-    # target on 6 of 6 pings, the resolved hulls by +1.28 / +0.73 dB; the status says so, and that it is thin. Before, the 1 s
-    # linear baseline failed the closing and oblique hulls and the ship (0 of 6 each): that case is now `former_baseline`.
     base = A["baseline"]
     assert base["accepted"] and all(v["verdict"] == "PASS" for v in base["targets"].values())
     part = m.split("baseline (`", 1)[1].split("; alternate (`", 1)[0]
-    assert "measured holds every target" in part and "**thin**" in part and "**fails**" not in part, part
+    assert "measured holds every target" in part and "**fails**" not in part, part
     for lb in ("closing", "oblique"):
         assert f"{base['targets'][lb]['margin_db']:+.2f}" in part
-    assert "sea state 4: not held" in part
+    assert "sea state 4 (9.8 m/s wind): not held" in part
+
     former = A["former_baseline"]
     assert former["case"] == "ss3_lfm1" and not former["accepted"]
-    for name in ("alternate",):
-        bad = [lb for lb, v in A[name]["targets"].items() if v["verdict"] == "FAIL"]
-        good = [lb for lb, v in A[name]["targets"].items() if v["verdict"] == "PASS"]
-        assert bad and good
-        part = m.split(f"{name} (`", 1)[1].split("; held by neither", 1)[0]
-        assert "measured" in part and "**fails**" in part, part
-        for lb in bad:
-            assert f"`{lb}`" in part.split("**fails**", 1)[1].split("passes", 1)[0], (name, lb)
-        assert "needs a larger transmitter, not yet identified" in part
-    assert "at the deep site: yes;" not in m and "at sea state 5: yes," not in m          # no bare pass for what the measurement fails
+    former_alt = A["alternate"]
+    assert former_alt["case"] == "ss5_lfm4p200" and not former_alt["accepted"]
+
+    alt = A["candidate_ss5_hfm4p203"]
+    assert alt["accepted"] and all(v["verdict"] == "PASS" for v in alt["targets"].values())
+    alt_part = m.split("alternate (`", 1)[1].split("; thermocline shadow", 1)[0]
+    assert "measured holds every target" in alt_part and "**fails**" not in alt_part, alt_part
+    for lb in ("closing", "oblique"):
+        assert f"{alt['targets'][lb]['margin_db']:+.2f}" in alt_part
+
     v = r["value"]
-    assert "**Measured**" in v and "unresolved" in v and "doppler_deep12_eval.json" in v
+    assert "**Measured**" in v and "doppler_deep12_eval.json" in v
+    assert "+1.28 / +0.73 dB" in v and "+1.22 / +0.56 dB" in v and "`cfar.hull_span_m: 100.0`" in v
+    assert "`ss5_hfm4p203`" in v and "the former 4 s at 200 dB linear placeholder **fails**" in v
     sec = _section(text, "The 12 km design point")
     assert "**Measured**" in sec.strip().split("\n\n", 1)[0]
 
@@ -376,4 +389,26 @@ def test_design_point_table_shows_reach_limited_by_and_reference_design_lists_re
     for s in sites:
         rec = plans[s]["classes"]["xl_auv"]["recommended"]
         assert f"`{s}` {rec['margin_db']:+.1f} dB, reach {rec['reach_m'] / 1e3:.1f} km (`reach_limited_by` {rec['reach_limited_by']})" in xl_line
+
+
+def test_design_report_check_exits_nonzero_on_partly_met_not_met_and_stale_doc(monkeypatch, built):
+    """sonar-bh5c: `tools/design_report.py --check` exits 0 when all requirements are `met` and `docs/DESIGN.md` matches,
+    and exits 1 on `partly met` (`PART`), `not met` (`FAIL`), or a stale `docs/DESIGN.md` without mutating files."""
+    D, reqs, text = built
+    monkeypatch.setattr(design_report, "build", lambda write=True: (D, reqs, text))
+    assert design_report.main(["--check"]) == 0
+
+    partly = [dict(r, status="partly met") if r["id"] == "POP-3" else dict(r) for r in reqs]
+    assert [r["id"] for r in design_report.check_failed(partly)] == ["POP-3"]
+    monkeypatch.setattr(design_report, "build", lambda write=True: (D, partly, text))
+    assert design_report.main(["--check"]) == 1
+
+    failed = [dict(r, met=False, status="not met") if r["id"] == "POP-3" else dict(r) for r in reqs]
+    assert [r["id"] for r in design_report.check_failed(failed)] == ["POP-3"]
+    monkeypatch.setattr(design_report, "build", lambda write=True: (D, failed, text))
+    assert design_report.main(["--check"]) == 1
+
+    monkeypatch.setattr(design_report, "build", lambda write=True: (D, reqs, text + "\n<!-- drift -->\n"))
+    assert design_report.main(["--check"]) == 1
+
 

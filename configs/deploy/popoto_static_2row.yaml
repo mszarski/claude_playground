@@ -6,6 +6,8 @@
 source: {type: flank_udp, sonar: popoto_static_2row_clocks, host: 0.0.0.0, port: 5700, timeout: 30.0}
 nav:
   static: {x: 0.0, y: 0.0, z: 10.0, roll: 0.0, pitch: 0.0, yaw: 0.0}
+  lever_arm_m: [0.0, 0.0, 0.0]
+  mount_rpy_deg: [0.0, 0.0, 0.0]
 chain:
   sync:
     reference: {f_start: 38000.0, f_stop: 48000.0, duration: 0.004, lead: 0.005, tail: 0.01}
@@ -28,5 +30,5 @@ output:
   report: /data/sonar/popoto_%Y%m%d_%H%M%S.jsonl
   report_udp: [127.0.0.1, 5701]
   taps: {dir: /data/sonar/taps, pings: 2}
-unconfirmed: [chain.sync, nav.static, chain.elevation.roll_sigma_deg, chain.elevation.attitude_rate_sigma_deg_s, chain.elevation.water_depth_sigma_m, chain.elevation.gradient_per_s,
-  chain.elevation.gradient_sigma_per_s]
+unconfirmed: [chain.sync, nav.static, nav.lever_arm_m, nav.mount_rpy_deg, chain.elevation.roll_sigma_deg, chain.elevation.attitude_rate_sigma_deg_s, chain.elevation.water_depth_sigma_m,
+  chain.elevation.gradient_per_s, chain.elevation.gradient_sigma_per_s]

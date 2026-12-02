@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 EXAMPLE = ROOT / "docs" / "examples" / "reference_design" / "example_static_2x24.yaml"
 STAGES = ["popoto_testauv_1x32", "popoto_static_2x32", "popoto_static_3x32", "popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32",
-          "popoto_face_3x32_ss5"]      # the last: the alternate design for sea state 5 (D-255; the shipped face with 4 s at 200 dB)
+          "popoto_face_3x32_ss5"]      # the last: the alternate design for sea state 5 (D-255, Q68; the shipped face with 4 s HFM at 203 dB)
 
 
 def tool(name):
@@ -480,9 +480,10 @@ def test_enclosed_water_is_a_named_option_and_open_water_files_do_not_move():
         assert chain.pop("min_snr_db") == 15.0 == bs.ENCLOSED_WATER_CHAIN["min_snr_db"] and chain == base, name
         a, b = bs.files(fjord), bs.files(spec)
         assert sorted(a) == sorted(b) and [k for k in a if a[k] != b[k]] == [f"deploy/{bs.names(spec)['deploy']}.yaml"], name       # the sonar files do not move
-        # stacked rows in enclosed water need the site's profile for their depth: said, not supplied
+        # stacked rows in enclosed water need the site's profile for their depth unless a profile/pre_mission rung is already set
         told = [i for i in bs.validate(fjord) if i.where == "operation.site_kind"]
-        assert bool(told) == (spec["array"]["rows"] > 1) and all(i.level == "warning" and "cast" in i.message for i in told), name
+        needs_cast = spec["array"]["rows"] > 1 and spec["sound_speed"].get("rung") not in ("profile", "pre_mission")
+        assert bool(told) == needs_cast and all(i.level == "warning" and "cast" in i.message for i in told), name
         assert not [i for i in bs.validate(spec) if i.where == "operation.site_kind"], name
     spec = bs.load("popoto_static_3x32")
     spec["operation"]["site_kind"] = "enclosed"
@@ -530,12 +531,38 @@ def test_array_gain_against_isotropic_noise_closed_forms():
 
 
 def test_q72_pre_mission_anchored_profile_spec_validates_and_generates_for_both_engines():
-    """Q72: opt-in `sound_speed.rung: pre_mission` emits `chain.elevation.ssp` + `chain.elevation.profile` only when
-    opted in, validates inputs, marks unconfirmed fields, and instantiates both LiveChain engines."""
+    """Q71/Q72: `popoto_face_3x32` and `popoto_face_3x32_ss5` ship `sound_speed.rung: pre_mission` (`anchor_local: true`,
+    `anchor_decay_m: 75.0`, `sample_sigma_m_s: 0.2`) with an illustrative climatology placeholder flagged `unconfirmed`,
+    while builds on `gradient_prior` (`popoto_face_2x32`) omit `chain.elevation.profile`."""
     from gpusonar import live
     from gpusonar.live import LiveChain
-    spec = copy.deepcopy(bs.load("popoto_face_3x32"))
-    assert "profile" not in bs.chain_config(spec)["elevation"]
+
+    assert "profile" not in bs.chain_config(bs.load("popoto_face_2x32"))["elevation"]
+
+    ref_prof = load_yaml(ROOT / "configs" / "builds" / "profiles" / "temperate_climatology.yaml")
+    for build in ("popoto_face_3x32", "popoto_face_3x32_ss5"):
+        shipped = bs.load(build)
+        assert shipped["sound_speed"]["rung"] == "pre_mission"
+        assert shipped["sound_speed"]["profile"] == ref_prof["profile"]
+        assert shipped["sound_speed"]["sigma_profile_m_s"] == ref_prof["sigma_profile_m_s"]
+        dep = bs.deploy_config(shipped)
+        el_ship = dep["chain"]["elevation"]
+        assert el_ship["ssp"] == ref_prof["profile"] and el_ship["gradient_per_s"] is None
+        assert el_ship["profile"]["supplied"] == {
+            "sigma_profile_m_s": ref_prof["sigma_profile_m_s"],
+            "anchor_local": True,
+            "anchor_decay_m": 75.0,
+            "sample_sigma_m_s": 0.2,
+        }
+        assert "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)" in dep["unconfirmed"]
+        assert {"chain.elevation.ssp", "chain.elevation.profile.supplied.sigma_profile_m_s",
+                "chain.elevation.profile.supplied.anchor_local", "chain.elevation.profile.supplied.anchor_decay_m",
+                "chain.elevation.profile.supplied.sample_sigma_m_s"} <= set(dep["unconfirmed"])
+        for engine in ("python", "cpp"):
+            with LiveChain(dict(dep["chain"], sync=None, engine=engine, backend="host")):
+                pass
+
+    spec = copy.deepcopy(bs.load("popoto_face_2x32"))
     spec["sound_speed"] = {
         "nominal_m_s": 1500.0,
         "rung": "pre_mission",
@@ -622,32 +649,41 @@ def test_short_range_mode_spec_validates_warns_derives_and_loads_in_sonar_model(
     from gpusonar.sonar import ping_schedule, short_range_block, short_range_config
 
     base = bs.load("popoto_face_3x32")
+    assert base["projector"]["blanking_after_s"] == 0.05
+    assert base["short_range"] == {"enabled": False, "pulse_s": 0.25, "every": 1, "range_m": [225.0, 3000.0]}
     assert "short_range" not in bs.sonar_config(base)
     assert bs.derive(base)["short_range"] is None
 
-    # `enabled: false` leaves the generated sonar and deployment files identical to the base spec and emits no mode warnings.
+    # `enabled: false` leaves the generated sonar and deployment files identical to a spec without `short_range` and emits no mode warnings.
     off = copy.deepcopy(base)
-    off["short_range"] = {"enabled": False, "pulse_s": 0.25, "range_m": [None, 3000.0], "every": 1}
-    off_issues = bs.validate(off)
+    off.pop("short_range", None)
+    off_issues = bs.validate(base)
     assert not [i for i in off_issues if i.level == "error"]
     assert not [i for i in off_issues if i.where.startswith("short_range") or "Q74" in i.message]
-    assert bs.files(off) == bs.files(base)
-    assert bs.derive(off)["short_range"] is None
+    assert bs.files(base) == bs.files(off)
 
-    # Enabled 1:1 alternating short_range (`every: 1`) on the 2 s 12 km face.
+    # Enabled 1:1 alternating short_range (`every: 1`) on the 2 s 12 km face with acoustic-blind opening (`None` -> 187.5 m):
+    # `blanking_after_s: 0.05` clears Q74 and warns that 187.5 m opens inside pulse + blanking (225 m); `None` warns Q74;
+    # `[225.0, 3000.0]` clears both.
     spec = copy.deepcopy(base)
     spec["short_range"] = {"enabled": True, "pulse_s": 0.25, "range_m": [None, 3000.0], "every": 1, "cross_ping": True}
     issues = bs.validate(spec)
     assert not [i for i in issues if i.level == "error"], [str(i) for i in issues]
-    assert any(i.level == "warning" and i.where == "projector.blanking_after_s" and "Q74" in i.message for i in issues)
+    assert not any(i.where == "projector.blanking_after_s" and "Q74" in i.message for i in issues)
+    assert any(i.level == "warning" and i.where == "short_range.range_m" and "225" in i.message for i in issues)
     assert any(i.level == "warning" and i.where.startswith("short_range") and "Q73" in i.message for i in issues)
     assert any(i.level == "warning" and i.where.startswith("short_range") and "Q13" in i.message and "D-269" in i.message for i in issues)
 
-    # Setting `projector.blanking_after_s` clears the Q74 null-blanking warning.
-    with_blanking = copy.deepcopy(spec)
-    with_blanking["projector"]["blanking_after_s"] = 0.01
-    wb_issues = bs.validate(with_blanking)
-    assert not any(i.where == "projector.blanking_after_s" and "Q74" in i.message for i in wb_issues)
+    no_blanking = copy.deepcopy(spec)
+    no_blanking["projector"]["blanking_after_s"] = None
+    nb_issues = bs.validate(no_blanking)
+    assert any(i.level == "warning" and i.where == "projector.blanking_after_s" and "Q74" in i.message for i in nb_issues)
+
+    with_margin = copy.deepcopy(base)
+    with_margin["short_range"]["enabled"] = True
+    wm_issues = bs.validate(with_margin)
+    assert not any(i.where == "projector.blanking_after_s" and "Q74" in i.message for i in wm_issues)
+    assert not any(i.where == "short_range.range_m" and "inside pulse" in i.message for i in wm_issues)
 
     # Derived summary matches `sonar.ping_schedule` at `every: 1` (~0.82) and `every: 3` (~0.93).
     d1 = bs.derive(spec)
@@ -710,5 +746,75 @@ def test_short_range_mode_spec_validates_warns_derives_and_loads_in_sonar_model(
     assert (sr_lfm_model.waveform_config["type"], sr_lfm_model.waveform_config.get("source")) == ("lfm", None)
     assert (sr_lfm_model.waveform_config["f_start"], sr_lfm_model.waveform_config["f_stop"]) == (4200.0, 5800.0)
     assert sr_lfm_model.source_level_db_rms == pytest.approx(194.0)
+
+
+def test_q67_long_range_hull_span_cfar_default_and_short_range_unchanged():
+    """Q67: long-range builds (`window_range[1] >= 5000 m`) emit `chain.cfar: {hull_span_m: 100.0, hull_highlights: 5}`
+    by default, while short-range static/test-AUV builds omit `cfar` unless explicitly configured."""
+    long_builds = {"popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32", "popoto_face_3x32_ss5"}
+    for name in STAGES:
+        spec = bs.load(name)
+        chain = bs.chain_config(spec)
+        if name in long_builds:
+            assert bs.window_range(spec)[1] >= bs.LONG_RANGE_WINDOW_MIN_M
+            assert chain["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5}, name
+        else:
+            assert bs.window_range(spec)[1] < bs.LONG_RANGE_WINDOW_MIN_M
+            assert "cfar" not in chain, name
+    assert "cfar" not in bs.chain_config(bs.load(EXAMPLE))
+
+    # Explicit `operation.chain.cfar` overrides the long-range default cleanly.
+    override = copy.deepcopy(bs.load("popoto_face_3x32"))
+    override["operation"]["chain"] = {"cfar": {"hull_span_m": 0.0}}
+    assert bs.chain_config(override)["cfar"] == {"hull_span_m": 0.0, "hull_highlights": 5}
+
+
+def test_sonar_vjq_navigation_lever_arms_and_mount_rpy_validate_and_flow_to_deploy():
+    """sonar-vjq: `navigation.{lever_arm_m,mount_rpy_deg,sound_speed_lever_arm_m}` validate as 3-vectors, default to
+    `[0.0, 0.0, 0.0]` on generated deployments (flagged `unconfirmed`), and pass cleanly through `NavListener.from_config`
+    and `live.program_options`."""
+    from gpusonar import live
+    from gpusonar.live import NavListener
+
+    for name in STAGES:
+        spec = bs.load(name)
+        dep = bs.deploy_config(spec)
+        assert dep["nav"]["lever_arm_m"] == [0.0, 0.0, 0.0], name
+        assert dep["nav"]["mount_rpy_deg"] == [0.0, 0.0, 0.0], name
+        assert {"nav.lever_arm_m", "nav.mount_rpy_deg"} <= set(dep["unconfirmed"]), name
+        listener = NavListener.from_config(dict(dep["nav"], port=0) if "port" in dep["nav"] else dep["nav"])
+        listener.close()
+        opts = live.program_options(dep["chain"], None, dep)
+        assert opts["nav_lever_arm_m"] == "0,0,0" and opts["nav_mount_rpy_deg"] == "0,0,0"
+
+    surveyed = copy.deepcopy(bs.load("popoto_face_3x32"))
+    surveyed["navigation"].update(
+        lever_arm_m=[1.25, -0.4, 0.15],
+        mount_rpy_deg=[0.1, -0.2, 90.0],
+        sound_speed_lever_arm_m=[0.5, 0.0, -0.3],
+        confirmed=["lever_arm_m"],
+    )
+    assert not [i for i in bs.validate(surveyed) if i.level == "error"]
+    dep_s = bs.deploy_config(surveyed)
+    assert dep_s["nav"]["lever_arm_m"] == [1.25, -0.4, 0.15]
+    assert dep_s["nav"]["mount_rpy_deg"] == [0.1, -0.2, 90.0]
+    assert "sound_speed_lever_arm_m" not in dep_s["nav"]
+    listener_s = NavListener.from_config(dict(dep_s["nav"], port=0))
+    listener_s.close()
+    assert "nav.lever_arm_m" not in dep_s["unconfirmed"]
+    assert {"nav.mount_rpy_deg", "navigation.sound_speed_lever_arm_m"} <= set(dep_s["unconfirmed"])
+    sonar_s = bs.sonar_config(surveyed)
+    hw_nav = sonar_s["hardware"]["navigation"]
+    assert hw_nav["lever_arm_m"] == [1.25, -0.4, 0.15] and hw_nav["mount_rpy_deg"] == [0.1, -0.2, 90.0]
+    assert hw_nav["sound_speed_lever_arm_m"] == [0.5, 0.0, -0.3]
+    assert "hardware.navigation.lever_arm_m" not in sonar_s["unconfirmed"]
+    assert {"hardware.navigation.mount_rpy_deg", "hardware.navigation.sound_speed_lever_arm_m"} <= set(sonar_s["unconfirmed"])
+
+    for bad_key, bad_val in (("lever_arm_m", [1.0, 2.0]), ("mount_rpy_deg", [True, 0.0, 0.0]), ("sound_speed_lever_arm_m", "0,0,0")):
+        bad = copy.deepcopy(bs.load("popoto_face_1x32"))
+        bad["navigation"][bad_key] = bad_val
+        assert any(i.level == "error" and i.where == f"navigation.{bad_key}" for i in bs.validate(bad))
+
+
 
 

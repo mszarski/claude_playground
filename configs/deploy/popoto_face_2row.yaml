@@ -4,7 +4,10 @@
 # Keys of `chain`: docs/CONFIGURATION.md. How to run, rehearse and bring up: docs/DEPLOYMENT.md, docs/REFERENCE_DESIGN.md.
 # `chain.elevation.water_depth: null` means: what navigation sends, else unknown.
 source: {type: flank_udp, sonar: popoto_long_range_2row_clocks, host: 0.0.0.0, port: 5700, timeout: 57.0}
-nav: {port: 5702}
+nav:
+  port: 5702
+  lever_arm_m: [0.0, 0.0, 0.0]
+  mount_rpy_deg: [0.0, 0.0, 0.0]
 chain:
   sync:
     reference: {f_start: 38000.0, f_stop: 48000.0, duration: 0.004, lead: 0.005, tail: 0.01}
@@ -47,11 +50,12 @@ chain:
       rows_gain_db: 2.53
     own_depth_limits_m: [5.0, 500.0]
     bottom_clearance_m: 10.0
+  cfar: {hull_span_m: 100.0, hull_highlights: 5}
 output:
   recording: /data/sonar/popoto_%Y%m%d_%H%M%S.h5
   report: /data/sonar/popoto_%Y%m%d_%H%M%S.jsonl
   report_udp: [127.0.0.1, 5701]
   taps: {dir: /data/sonar/taps, pings: 2}
-unconfirmed: [chain.sync, chain.elevation.roll_sigma_deg, chain.elevation.attitude_rate_sigma_deg_s, chain.elevation.water_depth_sigma_m, chain.elevation.gradient_per_s,
-  chain.elevation.gradient_sigma_per_s, chain.coverage.water_depth_m, chain.coverage.bottom, chain.coverage.surface, chain.coverage.reverberation, chain.coverage.classes,
-  chain.coverage.budget]
+unconfirmed: [chain.sync, nav.lever_arm_m, nav.mount_rpy_deg, chain.elevation.roll_sigma_deg, chain.elevation.attitude_rate_sigma_deg_s, chain.elevation.water_depth_sigma_m,
+  chain.elevation.gradient_per_s, chain.elevation.gradient_sigma_per_s, chain.coverage.water_depth_m, chain.coverage.bottom, chain.coverage.surface, chain.coverage.reverberation,
+  chain.coverage.classes, chain.coverage.budget]

@@ -52,7 +52,7 @@ There are **32** YAML files under `configs/sonars/`: **25** base sonar configura
 | `popoto_long_range_2row` | `flank` | 64 | 2 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 10.2° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_static_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 3.17° x 10.2° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_long_range_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 10.2° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3row_ss5` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 4 s | 3.17° x 10.2° | ±41.8° | `[4, 0, 0]` | 200 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3row_ss5` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 4 s | 3.17° x 10.2° | ±41.8° | `[4, 0, 0]` | 203 dB | 102.4 kHz, 24b |
 
 ### 3.1 Rehearsal Variants with Simulated Free-Running Board Clocks (`*_clocks.yaml`)
 
@@ -102,7 +102,7 @@ All seven FLS configurations place a uniform linear array athwartships along bod
 | 4: full face, 1 x 32 | `popoto_face_1x32` | `popoto_face_1row` | `popoto_face_1row` | `1x32=32` @ 15 cm (0.00 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 1.68 m: 193 dB (`+22 dB` FS) | [hardware](design/build_face_1x32_hardware.png), [timing](design/build_face_1x32_timing.png) |
 | 5: full face, 2 x 32 | `popoto_face_2x32` | `popoto_long_range_2row` | `popoto_face_2row` | `2x32=64` @ 15 cm (-0.75, +0.75 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 1.84 m: 192 dB (`+21 dB` FS) | [hardware](design/build_face_2x32_hardware.png), [timing](design/build_face_2x32_timing.png) |
 | 6: full face, 3 x 32 | `popoto_face_3x32` | `popoto_long_range_3row` | `popoto_vehicle_elevation` | `3x32=96` @ 15 cm (-0.75, -0.20, +0.75 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 1.69 m: 192 dB (`+22 dB` FS) | [hardware](design/build_face_3x32_hardware.png), [timing](design/build_face_3x32_timing.png) |
-| 6b: full face, 3 x 32 (SS5 alternate) | `popoto_face_3x32_ss5` | `popoto_long_range_3row_ss5` | `popoto_vehicle_elevation_ss5` | `3x32=96` @ 15 cm (-0.75, -0.20, +0.75 m) | 9x2 m (7x2 m) | 4 s LFM, 200 dB | 3000–12700 m, 20.93 s | 1.69 m: 195 dB (`+25 dB` FS) | [hardware](design/build_face_3x32_ss5_hardware.png), [timing](design/build_face_3x32_ss5_timing.png) |
+| 6b: full face, 3 x 32 (SS5 alternate) | `popoto_face_3x32_ss5` | `popoto_long_range_3row_ss5` | `popoto_vehicle_elevation_ss5` | `3x32=96` @ 15 cm (-0.75, -0.20, +0.75 m) | 9x2 m (7x2 m) | 4 s HFM, 203 dB | 3000–12700 m, 20.93 s | 1.69 m: 198 dB (`+28 dB` FS) | [hardware](design/build_face_3x32_ss5_hardware.png), [timing](design/build_face_3x32_ss5_timing.png) |
 
 ### 6.2 Capture-Board Channel Wiring on the 3x32 Recommended Face (`row_by_row`)
 

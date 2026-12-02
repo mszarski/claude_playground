@@ -23,7 +23,7 @@ C = 1500.0                                   # the builds' nominal sound speed (
 HFM_2S = {"type": "hfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 2.0, "window_alpha": 0.1,
           "source_level_db_rms": 197.0}
 FACES = ("popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32")      # the stages of the 12 km face: the baseline
-LINEAR_BUILDS = {"popoto_static_2x32": 0.1, "popoto_static_3x32": 0.1, "popoto_testauv_1x32": 0.1, "popoto_face_3x32_ss5": 4.0}
+LINEAR_BUILDS = {"popoto_static_2x32": 0.1, "popoto_static_3x32": 0.1, "popoto_testauv_1x32": 0.1}
 # Scenes on a long-range sonar that keep the former 1 s linear sweep by explicit statement, and why (their files say so too).
 LINEAR_SCENES = {
     "popoto_12km_large_submerged": "the sweep bank's scene (D4, D-243, HFM.8): the bank takes a linear sweep only",
@@ -157,11 +157,15 @@ def test_no_long_range_scene_puts_a_target_inside_its_pulse():
     assert inside == []
 
 
-def test_the_alternate_is_a_placeholder_that_needs_a_larger_transmitter():
-    """D-256: sea state 5 needs a larger transmitter not yet identified; the alternate build is not claimed as met."""
+def test_the_alternate_transmits_four_second_hfm_at_203_db_with_unconfirmed_source_array():
+    """Q68 (D-260): the sea-state-5 alternate upgrades from the former 4 s 200 dB LFM placeholder to 4.0 s analytic HFM at
+    203.0 dB rms, backed by an `unconfirmed` `2 x Massa TR-1075D` source array (`projector.model` stays null)."""
+    spec = bs.load("popoto_face_3x32_ss5")
+    assert spec["projector"]["waveform"] == {"type": "hfm", "duration_s": 4.0, "window_alpha": 0.1}
+    assert spec["projector"]["source_level_db_rms"] == 203.0 and spec["projector"]["model"] is None
     text = (ROOT / "configs" / "builds" / "popoto_face_3x32_ss5.yaml").read_text()
-    assert "needs a larger transmitter, not yet identified" in text and "placeholder" in text
-    assert "needs a larger transmitter, not yet identified" in (ROOT / "docs" / "DESIGN.md").read_text()
+    assert "2 x Massa TR-1075D" in text and "unconfirmed" in text
+    assert "2 x Massa TR-1075D" in (ROOT / "docs" / "DESIGN.md").read_text()
 
 
 # --- the deep-site acceptance reads the baseline from its own config -------------------------------------------------

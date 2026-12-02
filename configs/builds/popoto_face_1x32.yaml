@@ -54,8 +54,14 @@ projector:
   source_level_db_rms: 197.0         # RMS level, dB re 1 uPa at 1 m: the 12 km link budget (docs/DESIGN.md Sec. 5); not a part's figure
   band_hz: [4000.0, 6000.0]
   waveform: {type: hfm, duration_s: 2.0, window_alpha: 0.1}   # D-256 (the owner, 2026-11-28): a hyperbolic sweep of 2 s at 197 dB, plain filter; until then a 1 s linear sweep
-  blanking_after_s: null         # recovery of the inputs after the direct sound: NOT KNOWN (a bench measurement)
+  blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)
   position_m: [4.0, 0, 0]        # body frame [along, out, down] from the array's centre: a placeholder
+
+short_range:                     # Q73-Q75 preset (`docs/design/short_range_mode.md`): disabled on live GSFB stream until Q13 per-ping window id
+  enabled: false
+  pulse_s: 0.25
+  every: 1
+  range_m: [225.0, 3000.0]       # opens after 0.25 s pulse + 0.05 s recovery placeholder (225 m)
 
 navigation:
   unit: SPRINT-Nav               # the owner: "sprintnav IMU and dvl". Its figures are from its datasheet - to be supplied

@@ -1,0 +1,17 @@
+# Illustrative temperate shelf/slope/deep climatology sound-speed profile for pre-mission ladder evaluation (D-281, Q71/Q72).
+# Knots match the repository's temperate thermocline/deep-channel profile (`popoto_env_deep_silt_1000m` in
+# `configs/builds/environments/illustrative.yaml`): surface mixed layer (0-50 m, 1510-1509 m/s), seasonal/permanent
+# thermocline (50-600 m, 1509-1486 m/s), and deep isothermal pressure rise (600-1000 m, 1486-1492 m/s).
+#
+# STATUS: `ours`, ILLUSTRATIVE PLACEHOLDER (`unconfirmed`). Replace `profile` and `sigma_profile_m_s` with the operational
+# ocean-model forecast (HYCOM / CMEMS) or pre-deployment CTD/XBT cast before a real trial. When own-ship sound speed is
+# measured in navigation, `anchor_local: true` shifts the upper water column (`anchor_decay_m: 75.0` m) to match it.
+profile:
+  depth: [0.0, 50.0, 200.0, 600.0, 1000.0]
+  speed: [1510.0, 1509.0, 1492.0, 1486.0, 1492.0]
+sigma_profile_m_s: [2.0, 2.5, 1.5, 0.8, 0.5]
+anchor_local: true
+anchor_decay_m: 75.0
+sample_sigma_m_s: 0.2
+unconfirmed:
+  - "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)"

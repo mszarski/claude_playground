@@ -278,18 +278,24 @@ def _held(by: dict, lead: str) -> str:
 # Whom the 12 km requirement (DESIGN.md POP-3) is for: the owner, 2026-11-26 (D-235). Primary class first.
 REQUIREMENT_CLASSES = ("large_submerged", "ship")
 REQUIREMENT_OWNER = ("2026-11-26", "Large submerged mostly but also Large Ship is what we care about")
-REQUIREMENT_OPEN = ("the detection probability and false-alarm rate, the operating area (its wind, noise and bottom backscatter), and whether 12 km "
-                    "must hold in the summer mud's shadow (`summer_60m_mud_profile`, where the ship is not held by any option of the trade study)")
+# Owner approvals Q51, Q52, Q55, Q62, Q67, Q68 (sonar-bh5c): single-ping Pd >= 0.5 at false_alarms_per_ping <= 2.5 in
+# non-shadow waters up to sea state 3 (6.9 m/s wind) on baseline popoto_face_3x32 (2 s, 197 dB HFM + cfar.hull_span_m: 100.0)
+# and up to sea state 5 (12.6 m/s wind) on alternate popoto_face_3x32_ss5 (4 s, 203 dB HFM); downward-refracting thermocline
+# shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive surface-layer reach.
+SHADOW_SITES = ("summer_60m_mud_profile",)
+REQUIREMENT_OPEN = ("the specific operating area's measured profile, noise and bottom backscatter (illustrative sites are "
+                    "tabulated below; `summer_60m_mud_profile`'s thermocline shadow on a near-surface ship is outside no-dive "
+                    "surface-layer reach, Q55)")
 REQUIREMENT_BUILD = "popoto_face_3x32"
 # The sea state of the requirement: the owner, 2026-11-27 (D-255). The baseline is the shipped face up to sea state 3; the alternate,
-# its own build, at sea state 5. The margins are read from the trade study's transmit grid and the alternate's own plan, not typed.
+# its own build, at sea state 5. The margins are computed from each build's own plan and compared against the trade study's transmit grid.
 REQUIREMENT_SEA_STATE_OWNER = ("2026-11-27", "Make it sea state 5 but have that as an alternate and the baseline is sea state 3 (i.e. for testing and "
                                "prototyping, so the first design end to end can be ss3)")
-# The baseline's transmit option is the shipped one: since D-256 (the owner, 2026-11-28) a hyperbolic sweep of 2 s at 197 dB
-# (configs/builds/popoto_face_3x32.yaml; until then 1 s at 197 dB, linear). The trade study's grid is waveform-blind, so its
-# `2 s 197 dB` cells are this baseline's at zero radial speed.
+# Baseline: 2 s at 197 dB HFM (D-256) + cfar.hull_span_m: 100.0 (Q67, D-257).
+# Alternate: upgraded from the former 4 s at 200 dB LFM placeholder to the measured working 4 s at 203 dB HFM (Q68, D-260
+# `candidate_ss5_hfm4p203`), backed by an unconfirmed `2 x Massa TR-1075D` phased source array.
 REQUIREMENT_DESIGNS = {"baseline": {"build": "popoto_face_3x32", "option": "2 s 197 dB", "sea_state": 3},
-                       "alternate": {"build": "popoto_face_3x32_ss5", "option": "4 s 200 dB", "sea_state": 5}}
+                       "alternate": {"build": "popoto_face_3x32_ss5", "option": "4 s 203 dB", "sea_state": 5}}
 SEA_STATE_SITE = "deep_no_bottom_return_sea_state_5"        # the illustrative site the alternate is for
 
 
@@ -297,6 +303,21 @@ def requirement_classes_text() -> str:
     """'`large_submerged` first and `ship` second (the owner, 2026-11-26: "...")'."""
     return (f"`{REQUIREMENT_CLASSES[0]}` first and `{REQUIREMENT_CLASSES[1]}` second (the owner, {REQUIREMENT_OWNER[0]}: "
             f"\"{REQUIREMENT_OWNER[1]}\")")
+
+
+def requirement_scope_text() -> str:
+    """Accepted POP-3 specification (Q51, Q52, Q55, Q62, Q67, Q68; wind speeds from acoustics.sea_state_wind_speed)."""
+    from gpusonar import acoustics as ac
+    det = bs.detection(bs.derive(bs.load(REQUIREMENT_BUILD)))
+    w3 = ac.sea_state_wind_speed(REQUIREMENT_DESIGNS["baseline"]["sea_state"])
+    w5 = ac.sea_state_wind_speed(REQUIREMENT_DESIGNS["alternate"]["sea_state"])
+    return (f"**Accepted requirement scope (Q51, Q52, Q55, Q62, Q67, Q68)**: single-ping `P_d >= {det['probability']:g}` at "
+            f"`false_alarms_per_ping <= {det['false_alarms_per_ping']:g}` for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
+            f"(+25 dB reference classes) at 12 km in **non-shadow waters up to sea state 3 ({w3:g} m/s wind)** on the baseline "
+            f"`popoto_face_3x32` (2 s, 197 dB HFM + `cfar.hull_span_m: 100.0`) and **up to sea state 5 ({w5:g} m/s wind)** on the "
+            f"alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, backed by an `unconfirmed` `2 x Massa TR-1075D` phased source array); "
+            "downward-refracting thermocline shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive "
+            "surface-layer reach and remain printed below.")
 
 
 def twelve_km_by_site():
@@ -336,29 +357,50 @@ def twelve_km_by_site():
     designs, alternate_rows = requirement_designs(T)
     # A site the baseline does not hold is "covered" when the alternate holds both classes there (its own plan).
     covered = [s for s in sites if all((alternate_rows.get((s, c)) or {}).get("held") for c in REQUIREMENT_CLASSES)]
+    shadow_sites = [s for s in sites if s in SHADOW_SITES]
     return {"build": REQUIREMENT_BUILD, "rows_on_face": perf["detection"]["rows"], "sites": sites, "rows": rows, "failing": failing, "free": free,
-            "probability": perf["detection"]["probability"], "grid_tree": T.get("git_head_when_run"), "designs": designs,
-            "alternate_rows": alternate_rows, "covered_by_alternate": covered}
+            "probability": perf["detection"]["probability"], "false_alarms_per_ping": perf["detection"]["false_alarms_per_ping"],
+            "grid_tree": T.get("git_head_when_run"), "designs": designs,
+            "alternate_rows": alternate_rows, "covered_by_alternate": covered, "shadow_sites": shadow_sites}
 
 
 def requirement_designs(T: dict) -> tuple:
     """(designs, alternate_rows): per design (REQUIREMENT_DESIGNS) its build, sea state and transmit option, and both classes'
-    margins at 12 km at the deep site at that sea state with the bubble law the sea-state-5 site states (the trade study's
-    transmit grid, docs/design/popoto_trade_study.json; the alternate's from its OWN build's plan at that site, which the grid's
-    cell equals: tests/python/test_alternate_design.py), with the baseline's at the next sea state; and the alternate's plan at
-    SEA_STATE_SITE as stated, per class (margin, held, own depth). Ours; sites illustrative, target strengths assumed."""
+    margins at 12 km at the deep site at that sea state with the bubble law the sea-state-5 site states (computed from each
+    build's own plan via `depthplan.plan` with its deployed `cfar.hull_span_m: 100.0` threshold, and paired with the trade
+    study's pre-Q67 `hull_span_m: 0` grid in `grid_margins_db`), with the baseline's at the next sea state; and the alternate's
+    plan at SEA_STATE_SITE as stated, per class (margin, held, own depth). Ours; sites illustrative, target strengths assumed."""
     from gpusonar import depthplan, environment
     grid = ((T.get("transmit") or {}).get("grid") or {}).get("results") or {}
-    law = next((e.get("bubble_model") for e in environment.load_list("illustrative") if e["name"] == SEA_STATE_SITE), None)
+    envs = environment.load_list("illustrative")
+    law = next((e.get("bubble_model") for e in envs if e["name"] == SEA_STATE_SITE), None)
+    deep_base = next(e for e in envs if e["name"] == "deep_no_bottom_return")
     designs = {}
     for name, dsg in REQUIREMENT_DESIGNS.items():
         n = dsg["sea_state"]
+        spec_d = bs.load(dsg["build"])
+        d_d = bs.derive(spec_d)
+        cls_d = bs.target_classes_of(spec_d, range_m=12000.0)
+        env_n = {**{k: v for k, v in copy.deepcopy(deep_base).items() if k not in ("wind_speed_m_s", "sea_state", "bubble_model")},
+                 "name": f"deep_no_bottom_return__ss{n}__{law}", "sea_state": int(n), "bubble_model": law}
+        pl_n = depthplan.plan(d_d, env_n, cls_d)
         cell = (grid.get(f"deep_no_bottom_return__ss{n}__{law}") or {}).get(dsg["option"]) or {}
-        nxt = (grid.get(f"deep_no_bottom_return__ss{n + 1}__{law}") or {}).get(dsg["option"]) or {}
-        designs[name] = {**dsg, "bubble_law": law, "margins_db": {c: (cell.get(c) or {}).get("margin_db") for c in REQUIREMENT_CLASSES},
-                         "next_sea_state_margins_db": {c: (nxt.get(c) or {}).get("margin_db") for c in REQUIREMENT_CLASSES}}
+        nxt_margins = {}
+        nxt_cell = (grid.get(f"deep_no_bottom_return__ss{n + 1}__{law}") or {}).get(dsg["option"]) or {}
+        if nxt_cell:
+            env_nxt = {**env_n, "name": f"deep_no_bottom_return__ss{n + 1}__{law}", "sea_state": int(n + 1)}
+            pl_nxt = depthplan.plan(d_d, env_nxt, cls_d)
+            nxt_margins = {c: pl_nxt["classes"][c]["recommended"]["margin_db"] for c in REQUIREMENT_CLASSES}
+        designs[name] = {
+            **dsg,
+            "bubble_law": law,
+            "threshold_db": pl_n["threshold_db"],
+            "margins_db": {c: pl_n["classes"][c]["recommended"]["margin_db"] for c in REQUIREMENT_CLASSES},
+            "next_sea_state_margins_db": nxt_margins,
+            "grid_margins_db": {c: (cell.get(c) or {}).get("margin_db") for c in REQUIREMENT_CLASSES},
+        }
     spec = bs.load(REQUIREMENT_DESIGNS["alternate"]["build"])
-    (site,) = [e for e in environment.load_list("illustrative") if e["name"] == SEA_STATE_SITE]
+    (site,) = [e for e in envs if e["name"] == SEA_STATE_SITE]
     plan = depthplan.plan(bs.derive(spec), site, bs.target_classes_of(spec, range_m=12000.0))
     alternate_rows = {}
     for c in REQUIREMENT_CLASSES:
@@ -367,12 +409,16 @@ def requirement_designs(T: dict) -> tuple:
     designs["alternate"]["margins_db"] = {c: alternate_rows[(SEA_STATE_SITE, c)]["margin_db"] for c in REQUIREMENT_CLASSES}
     M = _deep12()
     if M:
-        for name in REQUIREMENT_DESIGNS:
-            designs[name]["measured"] = M["acceptance"].get(name)
+        designs["baseline"]["measured"] = M["acceptance"].get("baseline")
+        # Q68, D-260: popoto_face_3x32_ss5 now transmits the working 4 s HFM at 203 dB (`candidate_ss5_hfm4p203`, the same transmission);
+        # the former 4 s 200 dB LFM placeholder (`alternate` in doppler_deep12_eval.json) is retained as `former_measured`.
+        if M["acceptance"].get("candidate_ss5_hfm4p203"):
+            designs["alternate"]["measured"] = dict(M["acceptance"]["candidate_ss5_hfm4p203"], measured_as=True)
+            designs["alternate"]["former_measured"] = M["acceptance"].get("alternate")
+        else:
+            designs["alternate"]["measured"] = M["acceptance"].get("alternate")
         designs["alternate"]["measured_other_filters"] = {k: M["acceptance"].get(k) for k in ("alternate_bank", "alternate_hfm") if M["acceptance"].get(k)}
         designs["candidates"] = {k: v for k, v in M["acceptance"].items() if k.startswith("candidate_")}
-    designs["alternate"]["grid_margins_db"] = {c: ((grid.get(f"deep_no_bottom_return__ss5__{law}") or {}).get(REQUIREMENT_DESIGNS["alternate"]["option"]) or {}).get(c, {}).get("margin_db")
-                                               for c in REQUIREMENT_CLASSES}
     return designs, alternate_rows
 
 
@@ -401,26 +447,32 @@ def measured_words(a: dict) -> str:
 
 def designs_text(X: dict) -> str:
     """The requirement by sea state, one sentence per design, the figures computed (`requirement_designs`)."""
+    from gpusonar import acoustics as ac
     D = X["designs"]
     b, a = D["baseline"], D["alternate"]
     c1, c2 = REQUIREMENT_CLASSES
+    wb = ac.sea_state_wind_speed(b["sea_state"])
+    wb_nxt = ac.sea_state_wind_speed(b["sea_state"] + 1)
+    wa = ac.sea_state_wind_speed(a["sea_state"])
 
     def m(d, k="margins_db"):
         return f"`{c1}` {d[k][c1]:+.1f} dB, `{c2}` {d[k][c2]:+.1f} dB"
     return (f"**By sea state (the owner, {REQUIREMENT_SEA_STATE_OWNER[0]}: \"{REQUIREMENT_SEA_STATE_OWNER[1]}\"; D-255)**: the **baseline** "
-            f"(`{b['build']}`, the shipped transmitter, {b['option']}, a hyperbolic sweep with the plain filter since D-256) holds both classes at 12 km at the deep site with the {b['bubble_law']} bubble law up to sea state {b['sea_state']} "
-            f"({m(b)} at sea state {b['sea_state']}; at sea state {b['sea_state'] + 1}: {m(b, 'next_sea_state_margins_db')}); the **alternate** for sea state {a['sea_state']} "
-            f"(`{a['build']}`, the same face with {a['option']}) holds both at sea state {a['sea_state']} ({m(a)}, its own plan at `{SEA_STATE_SITE}`), "
+            f"(`{b['build']}`, the shipped transmitter, {b['option']}, a hyperbolic sweep with the plain filter since D-256 and `cfar.hull_span_m: 100.0` since Q67) "
+            f"holds both classes at 12 km at the deep site with the {b['bubble_law']} bubble law up to sea state {b['sea_state']} ({wb:g} m/s wind: "
+            f"{m(b)}; at sea state {b['sea_state'] + 1}, {wb_nxt:g} m/s wind: {m(b, 'next_sea_state_margins_db')}); the **alternate** for sea state {a['sea_state']} ({wa:g} m/s wind, "
+            f"`{a['build']}`, the same face with {a['option']} hyperbolic sweep, Q68 / D-260, backed by an `unconfirmed` `2 x Massa TR-1075D` phased source array) "
+            f"holds both at sea state {a['sea_state']} ({m(a)}, its own plan at `{SEA_STATE_SITE}`), "
             "each for an echo with no radial speed (`docs/design/popoto_trade_study.md` sections 0 and 0a; ours, illustrative sites, assumed target strengths)."
             + (" **Measured** through the simulator and both chain engines at that site (`docs/tasks/doppler_deep12_eval.json`, `docs/tasks/DOPPLER.md` \"Deep site at 12 km\"; "
                "ours, one seed, 6 pings; held: detected on half the pings or more): the planner's margins hold for an unresolved, non-moving target (the +25 dB point), not for the "
-               f"class's hull whose five highlights resolve in range; the baseline at sea state {b['sea_state']} {measured_words(b['measured'])}; the alternate as configured (linear, plain filter) "
-               f"at sea state {a['sea_state']} {measured_words(a['measured'])}"
-               + "".join(f"; {o['what'].replace('the alternate' + chr(39) + 's energy, ', '')}: {measured_words(o)}" for o in a.get("measured_other_filters", {}).values())
-               + ". **Sea state 5 needs a larger transmitter, not yet identified** (the owner, 2026-11-28, D-256): the alternate build is a placeholder and sea state 5 is "
-               "not claimed as met; sea state 4 is not held by the baseline (the candidate at sea state 4, below)."
+               f"class's hull whose five highlights resolve in range; the baseline at sea state {b['sea_state']} ({wb:g} m/s wind) {measured_words(b['measured'])}; "
+               f"the alternate ({a['option']} hyperbolic, plain filter) at sea state {a['sea_state']} ({wa:g} m/s wind) {measured_words(a['measured'])} "
+               "(plus +2.1 to +2.8 dB on the resolved hulls with `cfar.hull_span_m: 100.0`, D-257)"
+               + (f"; the former 4 s at 200 dB linear placeholder {measured_words(a['former_measured'])}" if a.get("former_measured") else "")
+               + "; sea state 4 (9.8 m/s wind) is not held by the baseline (covered by the sea-state-5 alternate)."
                if b.get("measured") and a.get("measured") else "")
-            + (" **Candidates measured** (opt-in cases, `docs/tasks/DOPPLER.md` DM.5 and DM.6; the owner chose the hyperbolic 2 s at 197 dB as the baseline, D-256): "
+            + (" **Candidates measured** (opt-in cases, `docs/tasks/DOPPLER.md` DM.5 and DM.6; D-256 baseline `ss3_hfm2`, Q68 / D-260 alternate `ss5_hfm4_203`): "
                + "; ".join(f"{v['what']}: " + (("every target held, the resolved hulls by " + " / ".join(f"{v['targets'][lb]['margin_db']:+.1f}" for lb in ("closing", "oblique")) + " dB (closing / oblique; one seed)")
                           if v["accepted"] else measured_words(v)) for v in X["designs"]["candidates"].values()) + "."
                if X["designs"].get("candidates") else ""))
@@ -442,7 +494,7 @@ def _what_costs(r: dict) -> str:
 def twelve_km_sites_table(X: dict) -> list:
     """The per-site table of the 12 km requirement's two classes, worst first, and xl_auv as information."""
     L = [f"**At the illustrative sites** (`{X['build']}`, {X['rows_on_face']} rows; the depth plan, `docs/design/popoto_depth_planner.json` by `tools/popoto_depth_planner.py --shipped`, "
-         f"the same figures as `docs/design/popoto_trade_study.json` bound A; margin at 12 km of one row's SNR over what the build's detector needs for a detection probability of {X['probability']:g} "
+         f"the same model as `docs/design/popoto_trade_study.json` bound A with `cfar.hull_span_m: 100.0`; margin at 12 km of one row's SNR over what the build's detector needs for a detection probability of {X['probability']:g} "
          "on one ping, at the low end of the class's assumed target strength, worst over its depths, at the own depth the planner recommends; free field at the site's noise + propagation against "
          "spherical spreading − reverberation = margin; reach is the farthest range held at that depth; status **ours**, every site **illustrative**, every target strength **assumed**). "
          f"Worst first, by `{REQUIREMENT_CLASSES[0]}`:\n",
@@ -462,9 +514,11 @@ def twelve_km_sites_table(X: dict) -> list:
     for c in REQUIREMENT_CLASSES:
         bad = X["failing"][c]
         lines.append(f"`{c}` is held at {n - len(bad)} of {n} sites" + (": not at " + ", ".join(f"`{s}` ({X['rows'][(s, c)]['margin_db']:+.1f} dB, reach {X['rows'][(s, c)]['reach_m'] / 1e3:.1f} km)" for s in bad) if bad else ""))
-    L.append("\n" + "; ".join(lines) + ". The site values are illustrative, not the operating area's: which of these waters 12 km must hold in is the owner's to say."
-             + (f" The alternate (`{REQUIREMENT_DESIGNS['alternate']['build']}`, planned at `{SEA_STATE_SITE}` only) holds both classes at " + ", ".join(f"`{s}`" for s in X["covered_by_alternate"]) + "."
-                if X.get("covered_by_alternate") else "") + "\n")
+    L.append("\n" + "; ".join(lines)
+             + (f". The alternate (`{REQUIREMENT_DESIGNS['alternate']['build']}`, planned at `{SEA_STATE_SITE}` only) holds both classes at " + ", ".join(f"`{s}`" for s in X["covered_by_alternate"]) + "."
+                if X.get("covered_by_alternate") else ".")
+             + " At `summer_60m_mud_profile`, the summer thermocline bends rays downward onto lossy mud so a near-surface `ship` lies in a shadow zone "
+               f"({X['rows'][('summer_60m_mud_profile', 'ship')]['margin_db']:+.1f} dB): explicitly outside no-dive surface-layer reach under the accepted POP-3 scope (Q55).\n")
     xl = X["failing"]["xl_auv"]
     L.append(f"For information, not the requirement: `xl_auv` (+{X['free']['xl_auv']['ts_low_db']:g} dB at its low end, the small target of the tables below) at 12 km is held at {n - len(xl)} of {n} sites ("
              + "; ".join(f"`{s}` {X['rows'][(s, 'xl_auv')]['margin_db']:+.1f} dB, reach {X['rows'][(s, 'xl_auv')]['reach_m'] / 1e3:.1f} km (`reach_limited_by` {X['rows'][(s, 'xl_auv')]['reach_limited_by']})" for s in X["sites"]) + ").\n")
@@ -497,14 +551,15 @@ def twelve_km() -> list:
         c1, c2 = REQUIREMENT_CLASSES
         failing = [s for s in X["sites"] if s in set(X["failing"][c1]) | set(X["failing"][c2])]
         whom = (f"**Whom 12 km is for: {requirement_classes_text()}** (requirement POP-3; classes in `configs/builds/targets/reference_classes.yaml`, every target strength **assumed**). "
+                + requirement_scope_text() + " "
                 f"At the low end of their assumed strengths `{c1}` is {fr[c1]['ts_low_db']:+g} dB and `{c2}` {fr[c2]['ts_low_db']:+g} dB, so the free-field tables below, "
                 f"which use a **ship-sized target of {fr['ship']['ts_low_db']:+g} dB**, "
                 + ("give the figures of both" if fr[c1]["ts_low_db"] == fr[c2]["ts_low_db"] else f"give `ship`'s; `{c1}` is {fr[c1]['ts_low_db'] - fr['ship']['ts_low_db']:+g} dB on them")
                 + f"; their **small target of {fr['xl_auv']['ts_low_db']:+g} dB** is the low end of `xl_auv`, "
                 "kept as **information, not the requirement**. "
                 f"In free field both classes are held at 12 km by the {X['rows_on_face']} rows (`{c1}` {fr[c1]['margin_db']:+.1f} dB, `{c2}` {fr[c2]['margin_db']:+.1f} dB); "
-                f"at the illustrative sites they are not held at " + (", ".join(f"`{s}`" for s in failing) or "none") + " (table below). "
-                + designs_text(X) + f" Not yet said by the owner: {REQUIREMENT_OPEN}.")
+                f"at the illustrative sites they are not held by the baseline at " + (", ".join(f"`{s}`" for s in failing) or "none") + " (table below). "
+                + designs_text(X) + f" Site data still open: {REQUIREMENT_OPEN}.")
     else:
         whom = "The per-site figures are pending (`docs/design/popoto_depth_planner.json` or `popoto_trade_study.json` is missing)."
     L.append("The owner: \"What does it look like for popoto at 12km though. Need that design\". This section is self-contained: what the system that detects at 12 km is, and what it can and cannot tell you there.\n"
