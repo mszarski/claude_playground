@@ -46,12 +46,20 @@ class Bellhop3DError(RuntimeError):
 
 def find_bellhop3d() -> str | None:
     path = os.environ.get("GPUSONAR_BELLHOP3D")
-    if path and os.path.exists(path):
-        return path
-    beside = os.path.join(os.path.dirname(os.environ.get("GPUSONAR_BELLHOP", "") or "."), "bellhop3d.exe")
-    if os.environ.get("GPUSONAR_BELLHOP") and os.path.exists(beside):
-        return beside
-    return shutil.which("bellhop3d.exe")
+    if path:
+        if os.path.exists(path):
+            return path
+        found = shutil.which(path)
+        if found:
+            return found
+    bh = os.environ.get("GPUSONAR_BELLHOP", "")
+    if bh:
+        if os.path.exists(bh) and os.path.basename(bh).lower().startswith("bellhopcxx"):
+            return bh
+        beside = os.path.join(os.path.dirname(bh or "."), "bellhop3d.exe")
+        if os.path.exists(beside):
+            return beside
+    return shutil.which("bellhop3d.exe") or shutil.which("bellhop3d") or shutil.which("bellhopcxx")
 
 
 def _vector(values, scale=1.0, fmt="{:.6f}") -> str:
@@ -72,25 +80,64 @@ def write_bty3d(path: str, depth_fn, x, y) -> None:
                 + "".join(" ".join(f"{d:.4f}" for d in row) + "\n" for row in table))
 
 
+def _unpack_bottom3d(bottom, c_bottom: float) -> tuple[float, float, float, float, float]:
+    """Unpack a 3-/5-tuple, inline dict, or sediment name into `(speed, density, attenuation, shear_speed, shear_attenuation)`."""
+    if isinstance(bottom, str):
+        from . import bottom as bottom_mod
+        half = bottom_mod.halfspace(bottom, c_bottom)
+        return (float(half["speed"]), float(half["density"]), float(half["attenuation"]),
+                float(half.get("shear_speed", 0.0)), float(half.get("shear_attenuation", 0.0)))
+    if isinstance(bottom, dict):
+        b = dict(bottom)
+        use_elastic = bool(b.pop("elastic", True))
+        explicit_cs = b.get("shear_speed")
+        if "sediment" in b and b["sediment"] is not None:
+            from . import bottom as bottom_mod
+            sed = b.pop("sediment")
+            sed_file = b.pop("sediment_file", None)
+            half = (bottom_mod.halfspace(sed, c_bottom, sed_file) if use_elastic
+                    else bottom_mod.fluid_halfspace(sed, c_bottom, sed_file))
+            b = dict(half, **{k: v for k, v in b.items() if v is not None})
+        w_rho = float(b.get("water_density", 1.0))
+        if not (w_rho > 0.0 and np.isfinite(w_rho)):
+            raise ValueError("write_env3d: bottom.water_density must be > 0")
+        cs = float(b.get("shear_speed") or 0.0)
+        att_s = float(b.get("shear_attenuation") or 0.0)
+        if not use_elastic and explicit_cs is not None and float(explicit_cs) > 0.0:
+            import warnings
+            warnings.warn("write_env3d: elastic=False ignores bottom.shear_speed > 0; treating bottom as fluid",
+                          UserWarning, stacklevel=3)
+            cs, att_s = 0.0, 0.0
+        return (float(b["speed"]), float(b["density"]) / w_rho, float(b["attenuation"]),
+                cs if use_elastic else 0.0, att_s if use_elastic else 0.0)
+    speed, density, attenuation, *shear = bottom
+    cs = float(shear[0]) if shear and shear[0] else 0.0
+    att_s = float(shear[1]) if len(shear) > 1 and shear[1] else 0.0
+    return float(speed), float(density), float(attenuation), cs, att_s
+
+
 def write_env3d(path: str, *, frequency: float, profile, depth: float, bottom, source_depth: float, receiver_depths,
                 ranges, bearings_deg, run_type: str, mode: str, n_alpha: int, alpha_deg, n_beta: int, beta_deg,
-                box_km, beam: str = "B", title: str = "gpusonar 3-D") -> None:
+                box_km, beam: str = "B", title: str = "gpusonar 3-D", brc: bool = False) -> None:
     """The `.env` of a Bellhop3D run with a source at (0, 0, `source_depth`): `profile` = (z [m], c [m/s]) of the
-    water down to `depth`, `bottom` = (speed, density, attenuation dB/wavelength) of a fluid half-space under the
-    bed of the `.bty` beside it ('A~') (with (shear speed m/s, shear attenuation dB/wavelength) after them, an elastic
-    one, A8), receivers on the bearings x depths x ranges given (m, degrees),
+    water down to `depth`, `bottom` = (speed, density, attenuation dB/wavelength[, shear speed, shear attenuation]),
+    inline dict, or sediment name of a fluid or acousto-elastic half-space under the bed of the `.bty` beside it ('A~',
+    or 'F~' when `brc=True` for `<root>.brc`), receivers on the bearings x depths x ranges given (m, degrees),
     `run_type` 'I', 'C', 'A' or 'a', `mode` '2' or '3', `beam` Bellhop's beam letter."""
     z, c = (np.asarray(v, dtype=float) for v in profile)
     rz = np.atleast_1d(np.asarray(receiver_depths, dtype=float))
     rr = np.atleast_1d(np.asarray(ranges, dtype=float))
     th = np.atleast_1d(np.asarray(bearings_deg, dtype=float))
-    speed, density, attenuation, *shear = bottom
     lines = [f"'{title}'", f"{frequency:.6f}", "1", "'CVW'", f"{len(z)}  0.0  {depth:.4f}"]
     lines += [f"  {zi:.4f}  {ci:.4f}  /" for zi, ci in zip(z, c)]
-    half = (f" {depth:.4f}  {speed:.4f} 0.0 {density:.4f} {attenuation:.4f} /" if not shear or not shear[0] else
-            f" {depth:.4f}  {speed:.4f} {shear[0]:.4f} {density:.4f} {attenuation:.4f} {shear[1]:.4f} /")
-    lines += ["'A~' 0.0", half,
-              "1", "0.0 /", "1", "0.0 /", "1", f"{source_depth:.4f} /",
+    if brc:
+        lines += ["'F~' 0.0"]
+    else:
+        speed, density, attenuation, cs, att_s = _unpack_bottom3d(bottom, float(np.interp(depth, z, c)))
+        half = (f" {depth:.4f}  {speed:.4f} 0.0 {density:.4f} {attenuation:.4f} /" if not cs else
+                f" {depth:.4f}  {speed:.4f} {cs:.4f} {density:.4f} {attenuation:.4f} {att_s:.4f} /")
+        lines += ["'A~' 0.0", half]
+    lines += ["1", "0.0 /", "1", "0.0 /", "1", f"{source_depth:.4f} /",
               f"{len(rz)}", " ".join(f"{v:.4f}" for v in rz) + " /",
               f"{len(rr)}", _vector(rr, 1e-3),
               f"{len(th)}", _vector(th),
@@ -309,8 +356,16 @@ BYTES_PER_RECEIVER = 10_000
 
 
 def _run(exe: str, tmp: str, timeout: float) -> None:
+    """Invoke `bellhop3d.exe` or `bellhopcxx` (`-3` 3-D flag, ours CLI wrapper) as a separate GPL-3 process."""
     import subprocess
-    proc = subprocess.run([exe, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+    if os.path.basename(exe).lower().startswith("bellhopcxx"):
+        proc = subprocess.run([exe, "-3", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+        if proc.returncode != 0 and not (os.path.exists(os.path.join(tmp, "run.arr")) or os.path.exists(os.path.join(tmp, "run.shd"))):
+            alt = subprocess.run([exe, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+            if alt.returncode == 0:
+                proc = alt
+    else:
+        proc = subprocess.run([exe, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
     if proc.returncode != 0:
         prt = os.path.join(tmp, "run.prt")
         log = open(prt, errors="replace").read()[-800:] if os.path.exists(prt) else ""
@@ -352,7 +407,9 @@ class Bellhop3DProvider(EigenrayProvider):
 
     The bed: `bathymetry` (a sim/bathymetry.py description or a Bathymetry; None: level at `env.depth`), written as
     Bellhop3D's grid every `grid_step` m over the box the fan can reach (12.5 m: the seamount's summit shadow needs it,
-    sonar-6c8). The water: `env`'s profile (range-independent: `ssp_range` is refused), its bottom half-space.
+    sonar-6c8). The water: `env`'s profile (range-independent: `ssp_range` is refused), its bottom half-space
+    (fluid or acousto-elastic J&R (9.34)-(9.40) `confirmed`, or opt-in stratified fluid `.brc` via `env.layers` /
+    `env.brc`, sonar-3k1).
     Surface roughness: `wind_speed` as the 2-D provider applies it, per surface bounce."""
 
     tier = "eigenray3d"
@@ -449,14 +506,18 @@ class Bellhop3DProvider(EigenrayProvider):
         bottom = (self.env.bottom_speed, self.env.bottom_density, self.env.bottom_attenuation)
         if self.env.bottom_shear_speed:                                           # elastic (A8)
             bottom += (self.env.bottom_shear_speed, self.env.bottom_shear_attenuation or 0.0)
+        use_brc = bool(getattr(self.env, "brc", False) or getattr(self.env, "layers", None) is not None)
         out = {}
         for run_type in ("a", "I"):
             with tempfile.TemporaryDirectory(prefix="gpusonar_bellhop3d_") as tmp:
                 write_bty3d(os.path.join(tmp, "run.bty"), bed, gx, gy)
+                if use_brc:
+                    from .bellhop import write_brc
+                    write_brc(os.path.join(tmp, "run.brc"), self.env, self.frequency)
                 write_env3d(os.path.join(tmp, "run.env"), frequency=self.frequency, profile=(z, c), depth=deepest, bottom=bottom,
                             source_depth=sz, receiver_depths=self.depths[zs], ranges=self.ranges[rs], bearings_deg=bearings,
                             run_type=run_type, mode="3", n_alpha=self.n_alpha, alpha_deg=self.angles, n_beta=self.n_beta,
-                            beta_deg=beta, box_km=box, beam="G", title="gpusonar eigenray3d")
+                            beta_deg=beta, box_km=box, beam="G", title="gpusonar eigenray3d", brc=use_brc)
                 t0 = time.time()
                 _run(exe, tmp, self.timeout)
                 if run_type == "a":

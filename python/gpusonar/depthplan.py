@@ -93,12 +93,29 @@ def surface_of(env: dict) -> lloyd.Surface:
                                      float(env.get("sound_speed_m_s", acoustics.NOMINAL_SOUND_SPEED)))
 
 
+def _bottom_carries_shear(bottom, sound_speed: float) -> bool:
+    if isinstance(bottom, dict):
+        if float(bottom.get("shear_speed") or 0.0) > 0.0:
+            return True
+        if bottom.get("sediment") is not None and bottom.get("shear_speed") is None:
+            from .sim import bottom as bottom_mod
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                probe = bottom_mod.halfspace(bottom["sediment"], sound_speed, bottom.get("sediment_file"))
+            return float(probe.get("shear_speed") or 0.0) > 0.0
+    return False
+
+
 def layer_of(env: dict, absorption_db_per_m: float = 0.0) -> lloyd.Layer:
     bottom = env.get("bottom")
     if isinstance(bottom, str):
         bottom = {"sediment": bottom}
+    c_w = float(env.get("sound_speed_m_s", acoustics.NOMINAL_SOUND_SPEED))
     has = env.get("water_depth_m") is not None and bottom is not None
-    return lloyd.Layer(depth=float(env["water_depth_m"]) if has else None, bottom=bottom if has else None, sound_speed=float(env.get("sound_speed_m_s", acoustics.NOMINAL_SOUND_SPEED)),
+    if not has and bottom is not None and env.get("water_depth_m") is None and _bottom_carries_shear(bottom, c_w):
+        warnings.warn(f"environment {env.get('name')!r}: bottom specifies shear_speed > 0, which is ignored when "
+                      "water_depth_m is None (no bottom return)", UserWarning, stacklevel=2)
+    return lloyd.Layer(depth=float(env["water_depth_m"]) if has else None, bottom=bottom if has else None, sound_speed=c_w,
                        max_grazing_deg=30.0, absorption_db_per_m=absorption_db_per_m)
 
 
@@ -131,15 +148,24 @@ def factor(env: dict, f_lo: float, f_hi: float, own_depths, target_depths, range
         prof = env["profile"]
         bottom = env.get("bottom") or {"speed": float(prof["speed_m_s"][-1]), "density": 1.0, "attenuation": 0.0}       # no bottom given: one that returns nothing
         # A row with shear (rock) is an elastic solid here as in the simulator (A8): Bellhop's shear column. A typed
-        # bottom with shear_speed > 0 the same; a fluid one writes no shear, as before.
+        # bottom with shear_speed > 0 or {sediment: ...} mapping the same; a fluid one writes no shear, as before.
         if isinstance(bottom, str):
             kw = {"sediment": bottom}
             lloyd.Layer(depth=float(env["water_depth_m"]), bottom={"sediment": bottom}).halfspace()     # says once if the row's shear is unconfirmed
+        elif "sediment" in bottom:
+            lloyd.Layer(depth=float(env["water_depth_m"]),
+                        bottom={k: v for k, v in bottom.items() if k not in ("layers", "brc", "brc_angles")}).halfspace()
+            kw = {"bottom": dict(bottom)}
         else:
+            b_check = {k: v for k, v in bottom.items() if k not in ("layers", "brc", "brc_angles")}
             kw = {"bottom_speed": float(bottom["speed"]), "bottom_density": float(bottom["density"]), "bottom_attenuation": float(bottom.get("attenuation", 0.0))}
-            lloyd.check_halfspace(bottom, f"environment {env.get('name')!r}.bottom")
+            lloyd.check_halfspace(b_check, f"environment {env.get('name')!r}.bottom")
             if float(bottom.get("shear_speed", 0.0)) > 0.0:
                 kw.update(bottom_shear_speed=float(bottom["shear_speed"]), bottom_shear_attenuation=float(bottom.get("shear_attenuation", 0.0)))
+            if bottom.get("layers") is not None:
+                kw["layers"] = bottom["layers"]
+            if bottom.get("brc"):
+                kw["brc"] = bool(bottom["brc"])
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             ocean = OceanEnvironment(depth=float(env["water_depth_m"]), ssp_depth=np.asarray(prof["depth_m"], dtype=float), ssp_speed=np.asarray(prof["speed_m_s"], dtype=float), **kw)

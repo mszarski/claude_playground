@@ -106,4 +106,30 @@ RoughBins rough_point_rays(const SedimentConfig& config, const Vec3d& source, co
 void add_rough_scattering(const SedimentConfig& config, const Vec3d& source, const double* points,
                           std::int64_t n_points, EigenraySet& set);
 
+/// Compressional P-wave pressure/dilatation transmission coefficient W_pp(theta) = a_rho * V_wp(theta) across a flat
+/// water-elastic interface (Jackson & Richardson 2007, Eq. 9.41 `confirmed`, after Brekhovskikh & Godin 1990 `via
+/// secondary`; Brekhovskikh & Lysanov 2003, Sec. 4.2 `via secondary`; non-singular rationalised form `ours`):
+/// W_pp = -2 m sin(g) cos(2 theta_t) s / [m sin(g) (cos^2(2 theta_t) s + sin^2(2 theta_t) p) + p s].
+/// Reduces identically to fluid_transmission (1 + R_fluid, J&R 8.47/8.55 `confirmed`) when `shear_speed == 0` or at
+/// normal incidence, and drops below the fluid transmission when shear conversion steals energy. Conjugated into
+/// exp(+i omega t) by default (`legacy_exp_minus_iwt == false`, D-272).
+std::complex<double> elastic_p_transmission(double grazing, double c_water, double speed, double density_ratio,
+                                            double attenuation, double shear_speed, double shear_attenuation,
+                                            bool legacy_exp_minus_iwt = false);
+
+/// Vertically polarised SV shear-wave scaled potential transmission coefficient W_ps(theta) = a_rho * V_wt(theta)
+/// across a flat water-elastic interface (Jackson & Richardson 2007, Eq. 9.42 `confirmed`; Brekhovskikh & Lysanov
+/// 2003, Sec. 4.2 `via secondary`; rationalised form `ours`), satisfying lossless vertical energy-flux conservation
+/// |R(theta)|^2 + (Re(p) / (m sin g)) |W_pp(theta)|^2 + (Re(s) / (m sin g)) |W_ps(theta)|^2 = 1 (`ours`).
+std::complex<double> elastic_sv_transmission(double grazing, double c_water, double speed, double density_ratio,
+                                             double attenuation, double shear_speed, double shear_attenuation,
+                                             bool legacy_exp_minus_iwt = false);
+
+/// Non-singular ratio W_pp(theta) / V_wp^fluid(theta) = -cos(2 theta_t) s (m sin g + p) / denom (`ours`, derived from
+/// J&R 9.41 & 8.55 `confirmed`; `1` when `shear_speed == 0`), used to scale fluid sediment column-0 eigenrays onto
+/// elastic P-wave transmission.
+std::complex<double> elastic_p_transmission_ratio(double grazing, double c_water, double speed, double density_ratio,
+                                                  double attenuation, double shear_speed, double shear_attenuation,
+                                                  bool legacy_exp_minus_iwt = false);
+
 }  // namespace sonar::sim

@@ -421,4 +421,94 @@ void add_rough_scattering(const SedimentConfig& config, const Vec3d& source, con
   set = std::move(out);
 }
 
+namespace {
+
+void check_elastic_params(double c_water, double speed, double density_ratio, double attenuation, double shear_speed,
+                          double shear_attenuation) {
+  if (!(c_water > 0.0) || !std::isfinite(c_water) || !(speed > 0.0) || !std::isfinite(speed) ||
+      !(density_ratio > 0.0) || !std::isfinite(density_ratio) || !(attenuation >= 0.0) || !std::isfinite(attenuation) ||
+      !(shear_speed >= 0.0) || !std::isfinite(shear_speed) || !(shear_attenuation >= 0.0) ||
+      !std::isfinite(shear_attenuation)) {
+    throw std::invalid_argument(
+        "elastic_transmission: c_water, speed and density_ratio must be > 0, attenuations and shear_speed >= 0");
+  }
+}
+
+}  // namespace
+
+std::complex<double> elastic_p_transmission(double grazing, double c_water, double speed, double density_ratio,
+                                            double attenuation, double shear_speed, double shear_attenuation,
+                                            bool legacy_exp_minus_iwt) {
+  check_elastic_params(c_water, speed, density_ratio, attenuation, shear_speed, shear_attenuation);
+  const double db_fac = 40.0 * kPi * std::log10(std::exp(1.0));
+  const double cg = std::cos(grazing);
+  const double sg = std::sin(grazing);
+  const double delta = attenuation / db_fac;
+  const cd c_b = np_div(cd{speed, 0.0}, cd{1.0, delta});
+  const cd n = np_div(cd{c_water, 0.0}, c_b);
+  cd p = branch(std::sqrt(n * n - cg * cg + cd{0.0, 0.0}));
+  const double ms = density_ratio * sg;
+  if (shear_speed == 0.0) {
+    const cd r = np_div(cd{ms, 0.0} - p, cd{ms, 0.0} + p);
+    const cd w = cd{1.0, 0.0} + r;
+    return legacy_exp_minus_iwt ? w : std::conj(w);
+  }
+  const double delta_t = shear_attenuation / db_fac;
+  const cd n_t = (c_water * cd{1.0, delta_t}) / shear_speed;
+  cd s = branch(std::sqrt(n_t * n_t - cg * cg + cd{0.0, 0.0}));
+  const cd cos2t = np_div(cd{2.0 * cg * cg, 0.0}, n_t * n_t) - cd{1.0, 0.0};
+  const cd c2t_sq = cos2t * cos2t;
+  const cd denom = ms * (c2t_sq * s + (cd{1.0, 0.0} - c2t_sq) * p) + p * s;
+  const cd w = np_div((-2.0 * ms) * (cos2t * s), denom);
+  return legacy_exp_minus_iwt ? w : std::conj(w);
+}
+
+std::complex<double> elastic_sv_transmission(double grazing, double c_water, double speed, double density_ratio,
+                                             double attenuation, double shear_speed, double shear_attenuation,
+                                             bool legacy_exp_minus_iwt) {
+  check_elastic_params(c_water, speed, density_ratio, attenuation, shear_speed, shear_attenuation);
+  if (shear_speed == 0.0) return {0.0, 0.0};
+  const double db_fac = 40.0 * kPi * std::log10(std::exp(1.0));
+  const double cg = std::cos(grazing);
+  const double sg = std::sin(grazing);
+  const double delta = attenuation / db_fac;
+  const cd c_b = np_div(cd{speed, 0.0}, cd{1.0, delta});
+  const cd n = np_div(cd{c_water, 0.0}, c_b);
+  cd p = branch(std::sqrt(n * n - cg * cg + cd{0.0, 0.0}));
+  const double ms = density_ratio * sg;
+  const double delta_t = shear_attenuation / db_fac;
+  const cd n_t = (c_water * cd{1.0, delta_t}) / shear_speed;
+  cd s = branch(std::sqrt(n_t * n_t - cg * cg + cd{0.0, 0.0}));
+  const cd nt_sq = n_t * n_t;
+  const cd cos2t = np_div(cd{2.0 * cg * cg, 0.0}, nt_sq) - cd{1.0, 0.0};
+  const cd c2t_sq = cos2t * cos2t;
+  const cd denom = ms * (c2t_sq * s + (cd{1.0, 0.0} - c2t_sq) * p) + p * s;
+  const cd numer = np_div((-4.0 * ms * cg) * (p * s), nt_sq);
+  const cd w = np_div(numer, denom);
+  return legacy_exp_minus_iwt ? w : std::conj(w);
+}
+
+std::complex<double> elastic_p_transmission_ratio(double grazing, double c_water, double speed, double density_ratio,
+                                                  double attenuation, double shear_speed, double shear_attenuation,
+                                                  bool legacy_exp_minus_iwt) {
+  check_elastic_params(c_water, speed, density_ratio, attenuation, shear_speed, shear_attenuation);
+  if (shear_speed == 0.0) return {1.0, 0.0};
+  const double db_fac = 40.0 * kPi * std::log10(std::exp(1.0));
+  const double cg = std::cos(grazing);
+  const double sg = std::sin(grazing);
+  const double delta = attenuation / db_fac;
+  const cd c_b = np_div(cd{speed, 0.0}, cd{1.0, delta});
+  const cd n = np_div(cd{c_water, 0.0}, c_b);
+  cd p = branch(std::sqrt(n * n - cg * cg + cd{0.0, 0.0}));
+  const double ms = density_ratio * sg;
+  const double delta_t = shear_attenuation / db_fac;
+  const cd n_t = (c_water * cd{1.0, delta_t}) / shear_speed;
+  cd s = branch(std::sqrt(n_t * n_t - cg * cg + cd{0.0, 0.0}));
+  const cd cos2t = np_div(cd{2.0 * cg * cg, 0.0}, n_t * n_t) - cd{1.0, 0.0};
+  const cd c2t_sq = cos2t * cos2t;
+  const cd denom = ms * (c2t_sq * s + (cd{1.0, 0.0} - c2t_sq) * p) + p * s;
+  const cd ratio = np_div((-cos2t * s) * (cd{ms, 0.0} + p), denom);
+  return legacy_exp_minus_iwt ? ratio : std::conj(ratio);
+}
+
 }  // namespace sonar::sim

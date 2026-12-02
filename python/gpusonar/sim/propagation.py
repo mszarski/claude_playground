@@ -188,7 +188,7 @@ class ImageSourceProvider(EigenrayProvider):
                  walls: list[dict] | None = None, bottom: dict | None = None,
                  engine: str | None = None, arrival_floor_db: float | None = None, max_order_cap: int | None = None,
                  bottom_slope=None, wall_order: int | None = None,
-                 reflection_phase: str = "exp_plus_iwt"):
+                 reflection_phase: str = "exp_plus_iwt", frequency: float | None = None):
         self.sound_speed = float(sound_speed)
         self.engine = engine
         self.reflection_phase = _check_reflection_phase(reflection_phase, "image_source: reflection_phase")
@@ -216,6 +216,14 @@ class ImageSourceProvider(EigenrayProvider):
         # from the table (speed = its ratio x this provider's sound speed); keys given beside it win.
         # An elastic row (`rock`, A8) adds shear_speed and shear_attenuation: the bounce is then
         # elastic, J&R (9.34)-(9.40); {sediment: rock, shear_speed: 0} is the same row as a fluid.
+        # Opt-in `layers` ([{thickness_m, speed, density, attenuation}, ...]) adds N fluid sediment
+        # layers above the half-space (sonar-3k1; needs `frequency` > 0 Hz).
+        layers = None
+        bot_freq = None
+        if bottom is not None:
+            bottom = dict(bottom)
+            layers = bottom.pop("layers", None)
+            bot_freq = bottom.pop("frequency", None)
         if bottom is not None and "sediment" in bottom:
             from . import bottom as bottom_model
             rest = {k: v for k, v in bottom.items() if k not in ("sediment", "sediment_file")}
@@ -224,6 +232,19 @@ class ImageSourceProvider(EigenrayProvider):
                                           for k in ("shear_speed", "shear_attenuation")):
             raise ValueError("image_source: an elastic bottom needs shear_speed (m/s, 0 = a fluid) and shear_attenuation "
                              "(dB per wavelength) >= 0")
+        if bottom_z is None and bottom is not None and float(bottom.get("shear_speed", 0.0)) > 0.0:
+            import warnings
+            warnings.warn("image_source: bottom specifies shear_speed > 0, which is ignored when bottom_z is None",
+                          UserWarning, stacklevel=2)
+        self.layers = None
+        freq_val = frequency if frequency is not None else bot_freq
+        self.frequency = None if freq_val is None else float(freq_val)
+        if layers is not None:
+            from . import bottom as bottom_model
+            bottom_model._resolve_layers(layers, self.sound_speed)
+            if self.frequency is None or not (np.isfinite(self.frequency) and self.frequency > 0.0):
+                raise ValueError("image_source: layered bottom (`layers`) requires `frequency` (Hz) > 0")
+            self.layers = list(layers)
         self.bottom = bottom
         # Vertical walls: {"axis": 0 or 1, "position": metres, "coefficient": complex} (another axis is refused).
         # Walls are applied to first order only, on top of the vertical image series.
@@ -327,6 +348,26 @@ class ImageSourceProvider(EigenrayProvider):
             _engine.ran("eigenrays", "cpp")
             walls = [(int(w["axis"]), float(w["position"]), complex(w["coefficient"])) for w in self.walls]
             extra = {"legacy_phase": True} if self.reflection_phase == "legacy_d36" else {}
+            if self.layers is not None and self.bottom is not None:
+                es = EigenraySet(**_engine.call("sim_image_source_eigenrays",
+                    self.sound_speed, _source3(source), points,
+                    surface_z=None if self.surface_z is None else float(self.surface_z),
+                    bottom_z=None if self.bottom_z is None else float(self.bottom_z),
+                    surface_coefficient=self.surface_coefficient, bottom_coefficient=complex(1.0),
+                    max_order=order, walls=walls, bottom=None, **extra))
+                tuples = _cpp_layer_tuples(self.layers, self.sound_speed, float(self.bottom.get("water_density", 1.0)))
+                for j in range(es.n_rays):
+                    nb = int(es.n_bottom[0, j]) if len(points) else 0
+                    if nb > 0:
+                        grazing = np.arcsin(np.clip(np.abs(es.launch[:, j, 2]), 0.0, 1.0))
+                        r_l = _engine.call(
+                            "layered_reflection", grazing, self.frequency, self.sound_speed, tuples,
+                            float(self.bottom["speed"]), float(self.bottom["density"]),
+                            float(self.bottom.get("attenuation", 0.0)), float(self.bottom.get("water_density", 1.0)),
+                            float(self.bottom.get("shear_speed", 0.0)), float(self.bottom.get("shear_attenuation", 0.0)),
+                            self.reflection_phase == "legacy_d36")
+                        es.amplitude[:, j] = es.amplitude[:, j] * (r_l ** nb)
+                return es
             return EigenraySet(**_engine.call("sim_image_source_eigenrays",
                 self.sound_speed, _source3(source), points,
                 surface_z=None if self.surface_z is None else float(self.surface_z),
@@ -364,8 +405,11 @@ class ImageSourceProvider(EigenrayProvider):
                 # In an isovelocity layer every bounce of one image path has the same
                 # grazing angle: that of the straight line to the image.
                 grazing = np.arcsin(np.clip(np.abs(u[:, 2]), 0.0, 1.0))
-                coef = (self.surface_coefficient**ns
-                        * rayleigh_reflection(grazing, c, **self.bottom, convention=self.reflection_phase) ** nb) * wall_coef
+                r_bot = (layered_reflection(grazing, self.frequency, c, self.layers, **self.bottom,
+                                            convention=self.reflection_phase)
+                         if self.layers is not None
+                         else rayleigh_reflection(grazing, c, **self.bottom, convention=self.reflection_phase))
+                coef = (self.surface_coefficient**ns * r_bot ** nb) * wall_coef
             out.amplitude[:, j] = coef / r
             out.launch[:, j] = u
             # Direction of travel at the real point: the direction to the image mirrored in every plane met, the
@@ -523,6 +567,9 @@ class _PlaneImages:
         p = self.provider
         if plane.kind == "bottom":
             if p.bottom is not None:
+                if p.layers is not None:
+                    return layered_reflection(np.arcsin(sin_grazing), p.frequency, p.sound_speed, p.layers,
+                                              **p.bottom, convention=p.reflection_phase)
                 return rayleigh_reflection(np.arcsin(sin_grazing), p.sound_speed, **p.bottom, convention=p.reflection_phase)
             return np.full(len(sin_grazing), p.bottom_coefficient)
         return np.full(len(sin_grazing), plane.coefficient, dtype=complex)
@@ -559,6 +606,8 @@ class _PlaneImages:
         rays in the same order, to rounding. Each plane goes with the unit normal computed here, so that both
         engines mirror in the same plane."""
         p = self.provider
+        if p.layers is not None:
+            return self.eigenrays(source, points, order, wall_order)
         planes = [(pl.kind, _source3(pl.point), _source3(pl.normal),
                    None if pl.kind == "bottom" else complex(pl.coefficient),
                    [(int(axis), float(lo), float(hi)) for axis, lo, hi in pl.bounds or []]) for pl in self.planes]
@@ -656,8 +705,9 @@ def snell_crossing(source, points, c_water: float, c_sediment: float, interface_
 
 
 _SEDIMENT_KEYS = ("sediment_speed", "interface_z", "transmission", "engine", "penetration", "bottom", "frequency",
-                  "subcritical", "roughness", "reflection_phase")
-_FLUID_BOTTOM_KEYS = ("speed", "density", "attenuation", "water_density", "sediment", "sediment_file")
+                  "subcritical", "roughness", "reflection_phase", "elastic_shear")
+_FLUID_BOTTOM_KEYS = ("speed", "density", "attenuation", "water_density", "sediment", "sediment_file",
+                      "shear_speed", "shear_attenuation")
 PENETRATION_MODELS = ("constant", "fluid", "rough")
 SUBCRITICAL_POLICIES = ("evanescent", "ray", "refuse")
 
@@ -678,7 +728,10 @@ class SedimentProvider(EigenrayProvider):
       coefficient of `bottom` (`fluid_transmission`); a_rho the density ratio; L the length of
       the ray in the sediment; k_p'' = k_w delta / nu ((8.18), (8.26)) at `frequency` (the
       sonar's band centre in a scenario), delta from the bottom's dB per wavelength ((8.27)),
-      nu = sediment speed / water speed. The echo of a buried point multiplies a leg from the
+      nu = sediment speed / water speed. Opt-in `elastic_shear=True` (sonar-hpzg) replaces
+      V_wp(theta_w) with the acousto-elastic P-wave transmission coefficient W_pp(theta_w)
+      (Brekhovskikh & Lysanov 2003 Sec. 4.2; J&R Ch. 9) when `bottom` carries `shear_speed > 0`,
+      accounting for energy lost to transmitted SV shear waves. The echo of a buried point multiplies a leg from the
       transmitter and a leg from the receiver (`two_way_paths`), so it carries
       V_wp(theta_1) V_wp(theta_2) / a_rho exp(-k_p''(L_1 + L_2)): the reciprocity factor
       1 / a_rho of the return leg (8.68), split evenly between the legs so that the echo is the
@@ -725,10 +778,14 @@ class SedimentProvider(EigenrayProvider):
     def __init__(self, sound_speed: float, sediment_speed: float | None = None, interface_z: float | None = None,
                  transmission: complex | None = None, engine: str | None = None, penetration: str = "constant",
                  bottom: dict | None = None, frequency: float | None = None, subcritical: str | None = None,
-                 roughness: dict | None = None, reflection_phase: str = "exp_plus_iwt"):
+                 roughness: dict | None = None, reflection_phase: str = "exp_plus_iwt",
+                 elastic_shear: bool = False):
         self.sound_speed = float(sound_speed)
         self.engine = engine
         self.reflection_phase = _check_reflection_phase(reflection_phase, "sediment: reflection_phase")
+        self.elastic_shear = bool(elastic_shear)
+        self.shear_speed = 0.0
+        self.shear_attenuation = 0.0
         if penetration not in PENETRATION_MODELS:
             near = __import__("difflib").get_close_matches(str(penetration), PENETRATION_MODELS, n=1)
             raise ValueError(f"sediment: penetration {penetration!r} unknown: one of {', '.join(PENETRATION_MODELS)}"
@@ -745,7 +802,8 @@ class SedimentProvider(EigenrayProvider):
         if roughness is not None and penetration != "rough":
             raise ValueError("sediment: roughness is used only with penetration: rough")
         if penetration == "constant":
-            for key, value in (("bottom", bottom), ("frequency", frequency), ("subcritical", subcritical)):
+            for key, value in (("bottom", bottom), ("frequency", frequency), ("subcritical", subcritical),
+                               ("elastic_shear", True if elastic_shear else None)):
                 if value is not None:
                     raise ValueError(f"sediment: {key} is used only with penetration: fluid (the constant "
                                      "`transmission` of the default carries no sediment)")
@@ -762,15 +820,43 @@ class SedimentProvider(EigenrayProvider):
             raise ValueError("sediment: penetration: fluid needs the sediment as `bottom` ({speed, density, attenuation} "
                              "or {sediment: name in configs/sediments.yaml}, or the environment's `bottom`); none is assumed")
         _refuse_unknown(bottom, _FLUID_BOTTOM_KEYS, "sediment: bottom.")
+        explicit_shear = bottom.get("shear_speed")
         if "sediment" in bottom:
             from . import bottom as bottom_model
+            import warnings
             rest = {k: v for k, v in bottom.items() if k not in ("sediment", "sediment_file")}
-            bottom = dict(bottom_model.fluid_halfspace(bottom["sediment"], self.sound_speed, bottom.get("sediment_file")), **rest)
+            if self.elastic_shear:
+                bottom = dict(bottom_model.halfspace(bottom["sediment"], self.sound_speed, bottom.get("sediment_file")), **rest)
+            else:
+                if explicit_shear is None:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore")
+                        probe = bottom_model.halfspace(bottom["sediment"], self.sound_speed, bottom.get("sediment_file"))
+                    if float(probe.get("shear_speed", 0.0)) > 0.0:
+                        warnings.warn(
+                            f"sediment: bottom {bottom['sediment']!r} has shear_speed > 0, which penetration={penetration!r} "
+                            "ignores unless elastic_shear=True; using fluid P-wave transmission",
+                            UserWarning, stacklevel=2)
+                bottom = dict(bottom_model.fluid_halfspace(bottom["sediment"], self.sound_speed, bottom.get("sediment_file")), **rest)
         for key in ("speed", "density", "attenuation"):
             if bottom.get(key) is None:
                 raise ValueError(f"sediment: bottom.{key} is needed for penetration: fluid"
                                  + (" (dB per wavelength; no loss is assumed: give 0 for a lossless sediment)"
                                     if key == "attenuation" else "") + "; there is no default")
+        raw_cs = float(bottom.get("shear_speed", 0.0))
+        raw_as = float(bottom.get("shear_attenuation", 0.0))
+        if not (np.isfinite(raw_cs) and raw_cs >= 0.0 and np.isfinite(raw_as) and raw_as >= 0.0):
+            raise ValueError("sediment: bottom shear_speed (m/s) and shear_attenuation (dB per wavelength) must be finite and >= 0")
+        if not self.elastic_shear and raw_cs > 0.0:
+            import warnings
+            warnings.warn(
+                f"sediment: bottom specifies shear_speed={raw_cs:g} m/s, which penetration={penetration!r} ignores "
+                "unless elastic_shear=True; using fluid P-wave transmission",
+                UserWarning, stacklevel=2)
+            raw_cs = 0.0
+            raw_as = 0.0
+        self.shear_speed = raw_cs if self.elastic_shear else 0.0
+        self.shear_attenuation = raw_as if self.elastic_shear else 0.0
         self.bottom = {"speed": float(bottom["speed"]), "density": float(bottom["density"]),
                        "attenuation": float(bottom["attenuation"]), "water_density": float(bottom.get("water_density", 1.0))}
         b = self.bottom
@@ -806,7 +892,7 @@ class SedimentProvider(EigenrayProvider):
             delta = b["attenuation"] / (40.0 * np.pi * np.log10(np.e))
             self.rough = pen.RoughPatches(c_w=self.sound_speed, c_s=b["speed"], interface_z=self.interface_z,
                                           a_rho=b["density"] / b["water_density"], nu=b["speed"] / self.sound_speed,
-                                          delta=delta, frequency=self.frequency, **par)
+                                          delta=delta, frequency=self.frequency, shear_speed=self.shear_speed, **par)
 
     def _check_subcritical(self, source, points) -> None:
         """Count the points under the interface whose straight line from `source` meets it below the
@@ -846,12 +932,29 @@ class SedimentProvider(EigenrayProvider):
             _engine.ran("eigenrays", "cpp")
             if fluid:
                 extra = {"legacy_phase": True} if self.reflection_phase == "legacy_d36" else {}
-                return EigenraySet(**_engine.call(
+                es = EigenraySet(**_engine.call(
                     "sim_sediment_eigenrays",
                     self.sound_speed, self.sediment_speed, self.interface_z, self.transmission, _source3(source), points,
                     bottom=_fluid_bottom(**self.bottom), frequency=self.frequency,
                     evanescent=self.subcritical == "evanescent",
                     roughness=None if self.rough is None else self.rough.cpp_args(), **extra))
+                if self.elastic_shear and self.shear_speed > 0.0:
+                    below = points[:, 2] > self.interface_z
+                    if below.any():
+                        b = self.bottom
+                        g_used = np.arcsin(np.clip(np.abs(es.launch[:, 0, 2]), 0.0, 1.0))
+                        if self.subcritical == "evanescent" and b["speed"] > self.sound_speed and source[2] < self.interface_z:
+                            d = points - source
+                            sin_d = d[:, 2] / np.linalg.norm(d, axis=1)
+                            sub = below & (sin_d < np.sqrt(1.0 - (self.sound_speed / b["speed"]) ** 2))
+                            if sub.any():
+                                g_used = np.where(sub, np.arcsin(np.clip(sin_d, 0.0, 1.0)), g_used)
+                        ratio = _engine.call(
+                            "elastic_p_transmission_ratio", g_used[below], self.sound_speed, b["speed"], b["density"],
+                            b["attenuation"], b["water_density"], self.shear_speed, self.shear_attenuation,
+                            self.reflection_phase == "legacy_d36")
+                        es.amplitude[below, 0] = es.amplitude[below, 0] * ratio
+                return es
             return EigenraySet(**_engine.call("sim_sediment_eigenrays", self.sound_speed, self.sediment_speed,
                                               self.interface_z, self.transmission, _source3(source), points))
         _engine.ran("eigenrays", "numpy")
@@ -865,11 +968,19 @@ class SedimentProvider(EigenrayProvider):
         arrival = np.where(norm[:, None] > 0, arrival / np.maximum(norm, 1e-300)[:, None], launch)
         s = len(points)
         if fluid:
-            # Per leg: V_wp(theta_w) / sqrt(a_rho) exp(-k_p'' L) (class docstring). The C++ engine
-            # (libs/sim/src/paths.cpp sediment_eigenrays) does the same operations in the same order.
+            # Per leg: V_wp(theta_w) / sqrt(a_rho) exp(-k_p'' L) (class docstring; W_pp when elastic_shear=True).
+            # The C++ engine (libs/sim/src/paths.cpp sediment_eigenrays + penetration.cpp) does the same operations.
             b = self.bottom
             grazing = np.arcsin(np.clip(np.abs(launch[:, 2]), 0.0, 1.0))
-            coef = fluid_transmission(grazing, self.sound_speed, **b, convention=self.reflection_phase) / np.sqrt(b["density"] / b["water_density"])
+            if self.elastic_shear and self.shear_speed > 0.0:
+                from . import penetration as pen
+                trans_fn = lambda g_in: pen.elastic_p_transmission(
+                    g_in, self.sound_speed, b["speed"], b["density"], b["attenuation"], b["water_density"],
+                    self.shear_speed, self.shear_attenuation, convention=self.reflection_phase)
+            else:
+                trans_fn = lambda g_in: fluid_transmission(
+                    g_in, self.sound_speed, **b, convention=self.reflection_phase)
+            coef = trans_fn(grazing) / np.sqrt(b["density"] / b["water_density"])
             delta = b["attenuation"] / (40.0 * np.pi * np.log10(np.e))
             k_loss = 2.0 * np.pi * self.frequency / self.sound_speed * delta / (b["speed"] / self.sound_speed)
             factor = coef * np.exp(-k_loss * norm)
@@ -885,7 +996,7 @@ class SedimentProvider(EigenrayProvider):
                     root = np.sqrt(kappa**2 - np.cos(g_d) ** 2 + 0j)
                     root = np.where(root.imag < 0, -root, root)
                     k_w = 2.0 * np.pi * self.frequency / self.sound_speed
-                    evan = (fluid_transmission(g_d, self.sound_speed, **b, convention=self.reflection_phase) / np.sqrt(b["density"] / b["water_density"])
+                    evan = (trans_fn(g_d) / np.sqrt(b["density"] / b["water_density"])
                             * np.exp(-k_w * root.imag * (points[:, 2] - self.interface_z)))
                     factor = np.where(sub, evan, factor)
             amp = np.where(below, factor, 1.0) / (self.sound_speed * t)
@@ -966,6 +1077,109 @@ def rayleigh_reflection(grazing, c_water: float, speed: float, density: float,
     return r if convention == "legacy_d36" else np.conj(r)
 
 
+def _cpp_layer_tuples(layers, c_water: float, water_density: float = 1.0) -> list[tuple[float, float, float, float]]:
+    """Normalise fluid layers to `(thickness_m, speed, density_ratio, attenuation)` 4-tuples for C++ and NumPy."""
+    if layers is None:
+        return []
+    out = []
+    db_per_wl = 40.0 * np.pi * np.log10(np.e)
+    for idx, item in enumerate(layers):
+        if isinstance(item, dict):
+            if "sediment" in item or "rho" in item or "nu" in item or "delta" in item:
+                from . import bottom as bottom_model
+                res = bottom_model._resolve_layers([dict(water_density=water_density, **item)], c_water)[0]
+                out.append((res["thickness_m"], res["nu"] * float(c_water), res["rho"], res["delta"] * db_per_wl))
+            else:
+                if float(item.get("shear_speed", 0.0) or 0.0) != 0.0:
+                    raise ValueError(
+                        f"layered_reflection: layers[{idx}] must be fluid (shear_speed = 0); only the half-space may be elastic")
+                w_rho = float(item.get("water_density", water_density))
+                if not (w_rho > 0.0 and np.isfinite(w_rho)):
+                    raise ValueError("layered_reflection: water_density must be > 0")
+                d = float(item["thickness_m"])
+                spd = float(item["speed"])
+                rho_r = float(item["density_ratio"]) if "density_ratio" in item else float(item["density"]) / w_rho
+                att = float(item.get("attenuation", 0.0))
+                if not (d >= 0.0 and spd > 0.0 and rho_r > 0.0 and att >= 0.0
+                        and all(np.isfinite([d, spd, rho_r, att]))):
+                    raise ValueError(f"layered_reflection: layers[{idx}] needs thickness_m >= 0, speed > 0, density > 0, attenuation >= 0")
+                out.append((d, spd, rho_r, att))
+        else:
+            d, spd, rho_r, att = (float(v) for v in item)
+            if not (d >= 0.0 and spd > 0.0 and rho_r > 0.0 and att >= 0.0 and all(np.isfinite([d, spd, rho_r, att]))):
+                raise ValueError(f"layered_reflection: layers[{idx}] needs thickness_m >= 0, speed > 0, density_ratio > 0, attenuation >= 0")
+            out.append((d, spd, rho_r, att))
+    return out
+
+
+def layered_reflection(grazing, frequency: float, c_water: float, layers, speed: float, density: float,
+                       attenuation: float = 0.0, water_density: float = 1.0,
+                       shear_speed: float = 0.0, shear_attenuation: float = 0.0,
+                       convention: str = "exp_plus_iwt"):
+    """Plane-wave pressure reflection coefficient across N homogeneous fluid sediment layers (`layers[0]` at the
+    water-sediment interface, `layers[-1]` over the basement half-space `(speed, density, attenuation[, shear_speed,
+    shear_attenuation])`), conjugated into the suite's exp(+i omega t) convention by default (`convention="exp_plus_iwt"`,
+    TR 0702 Sec. 4.1 `confirmed`, D-272; `convention="legacy_d36"` returns J&R's exp(-i omega t) sign).
+
+    Exact recursive input-impedance / Airy formulation (Olson & Jackson 2020, arXiv:2009.12420 `confirmed`;
+    Brekhovskikh & Lysanov 2003, Sec. 2.4 `via secondary`; elastic half-space J&R 2007, 9.34-9.40 `confirmed`) in
+    non-singular homogeneous pair form Z_in = U / W (`ours`) with bounded exponentials E_j = exp(2 i k_w p_j d_j)
+    (|E_j| <= 1 since Im(p_j) >= 0). Twins: `core.layered_reflection`
+    (`libs/core/include/sonar/core/reflection.hpp`), `bottom.layered_reflection`."""
+    _check_reflection_phase(convention, "layered_reflection: convention")
+    freq = float(frequency)
+    cw = float(c_water)
+    w_rho = float(water_density)
+    if not (freq > 0.0 and np.isfinite(freq) and cw > 0.0 and np.isfinite(cw) and w_rho > 0.0 and np.isfinite(w_rho)):
+        raise ValueError("layered_reflection: frequency, c_water and water_density must be finite and > 0")
+    tuples = _cpp_layer_tuples(layers, cw, w_rho)
+    g = np.asarray(grazing, dtype=float)
+    cg, sg = np.cos(g), np.sin(g)
+    db_fac = 40.0 * np.pi * np.log10(np.e)
+    m_base = float(density) / w_rho
+    delta = float(attenuation) / db_fac
+    n = (cw / float(speed)) * (1.0 + 1j * delta)
+    p = np.sqrt(n * n - cg * cg + 0j)
+    p = np.where(p.imag < 0.0, -p, p)
+    if float(shear_speed) == 0.0:
+        U = np.full(g.shape, complex(m_base), dtype=np.complex128)
+        W = np.array(p, dtype=np.complex128, copy=True)
+    else:
+        delta_t = float(shear_attenuation) / db_fac
+        n_t = (cw / float(shear_speed)) * (1.0 + 1j * delta_t)
+        s = np.sqrt(n_t * n_t - cg * cg + 0j)
+        s = np.where(s.imag < 0.0, -s, s)
+        cos2t = 2.0 * (cg * cg) / (n_t * n_t) - 1.0
+        c2t_sq = cos2t * cos2t
+        U = m_base * (c2t_sq * s + (1.0 - c2t_sq) * p)
+        W = p * s
+    k_w = 2.0 * np.pi * freq / cw
+    for d, spd, m_j, att in reversed(tuples):
+        if d <= 0.0:
+            continue
+        delta_j = att / db_fac
+        n_j = (cw / spd) * (1.0 + 1j * delta_j)
+        p_j = np.sqrt(n_j * n_j - cg * cg + 0j)
+        p_j = np.where(p_j.imag < 0.0, -p_j, p_j)
+        phi = (k_w * d) * p_j
+        E = np.exp(2j * phi)
+        one_plus_E = 1.0 + E
+        one_minus_E = 1.0 - E
+        small = np.abs(phi) < 1e-6
+        p_safe = np.where(small, 1.0 + 0j, p_j)
+        q_over_p = np.where(small, (k_w * d) * (-2j * (1.0 + 1j * phi - (2.0 / 3.0) * (phi * phi))),
+                            one_minus_E / p_safe)
+        U_next = U * one_plus_E + (m_j * W) * q_over_p
+        W_next = W * one_plus_E + (p_j / m_j) * (U * one_minus_E)
+        scale = np.maximum(np.abs(U_next), np.abs(W_next))
+        scale = np.where(scale > 0.0, scale, 1.0)
+        U = U_next / scale
+        W = W_next / scale
+    us = U * sg
+    r = (us - W) / (us + W)
+    return r if convention == "legacy_d36" else np.conj(r)
+
+
 def fluid_transmission(grazing, c_water: float, speed: float, density: float,
                        attenuation: float = 0.0, water_density: float = 1.0,
                        convention: str = "exp_plus_iwt"):
@@ -982,6 +1196,36 @@ def _with_engine(provider: EigenrayProvider, engine: str | None) -> EigenrayProv
     if engine is not None:
         provider.engine = engine
     return provider
+
+
+def _options_specify_shear(options: dict, sound_speed: float) -> bool:
+    """True when hand-written propagation `options` carry a positive shear speed that a non-elastic path would drop."""
+    for key in ("shear_speed", "bottom_shear_speed"):
+        if float(options.get(key) or 0.0) > 0.0:
+            return True
+    for sub_key in ("bottom", "environment"):
+        sub = options.get(sub_key)
+        if isinstance(sub, dict):
+            if _options_specify_shear(sub, sound_speed):
+                return True
+            sed = sub.get("sediment")
+            if sed is not None and sub.get("shear_speed") is None and sub.get("elastic", True) is not False:
+                from . import bottom as bottom_model
+                import warnings
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    probe = bottom_model.halfspace(sed, sound_speed, sub.get("sediment_file"))
+                if float(probe.get("shear_speed") or 0.0) > 0.0:
+                    return True
+        elif isinstance(sub, str):
+            from . import bottom as bottom_model
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                probe = bottom_model.halfspace(sub, sound_speed)
+            if float(probe.get("shear_speed") or 0.0) > 0.0:
+                return True
+    return False
 
 
 def make_provider(tier: str, sound_speed: float, options: dict | None = None,
@@ -1008,6 +1252,10 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
     Any other tier raises ValueError."""
     options = options or {}
     if tier == "free_field":
+        if options and _options_specify_shear(options, sound_speed):
+            import warnings
+            warnings.warn("free_field: propagation options specify shear_speed > 0, which free_field ignores "
+                          "(direct path only)", UserWarning, stacklevel=2)
         return FreeFieldProvider(sound_speed, engine=engine)
     if tier == "image_source":
         return _with_engine(ImageSourceProvider(sound_speed, **options), engine)

@@ -39,12 +39,20 @@ class BellhopError(RuntimeError):
     pass
 
 
+_INLINE_BOTTOM_KEYS = ("speed", "density", "attenuation", "water_density", "shear_speed", "shear_attenuation",
+                       "sediment", "sediment_file", "layers", "brc", "brc_angles", "elastic")
+
+
 def find_bellhop() -> str | None:
-    """Path of the Bellhop executable, or None when it is not installed."""
+    """Path of the Bellhop executable (`bellhop.exe`, `bellhop`, or `bellhopcxx`), or None when not installed."""
     path = os.environ.get("GPUSONAR_BELLHOP")
-    if path and os.path.exists(path):
-        return path
-    return shutil.which("bellhop.exe") or shutil.which("bellhop")
+    if path:
+        if os.path.exists(path):
+            return path
+        found = shutil.which(path)
+        if found:
+            return found
+    return shutil.which("bellhop.exe") or shutil.which("bellhop") or shutil.which("bellhopcxx")
 
 
 @dataclass
@@ -64,14 +72,20 @@ class OceanEnvironment:
     bathymetry's last depth does. Like the bathymetry this is one section used on every bearing from every
     source: water that changes with distance from the sonar, not a front lying across a map.
 
-    The bottom has NO default (D-104, as for `image_source`): `sediment` (a name in configs/sediments.yaml) or all
-    three of `bottom_speed`, `bottom_density`, `bottom_attenuation`, else ValueError. Before, a missing bottom was
+    The bottom has NO default (D-104, as for `image_source`): `sediment` (a name in configs/sediments.yaml), `bottom`
+    (an inline dict {speed, density, attenuation[, shear_speed, shear_attenuation, layers, brc]} or sediment name), or
+    all three of `bottom_speed`, `bottom_density`, `bottom_attenuation`, else ValueError. Before, a missing bottom was
     silently 1600 m/s, 1.8 g/cm^3, 0.5 dB per wavelength.
 
-    An elastic bottom (A8): `bottom_shear_speed` (m/s) and `bottom_shear_attenuation` (dB per wavelength), or a
-    `sediment` row with shear (`rock`), go into Bellhop's shear column, and Bellhop reflects off an acousto-elastic
-    half-space (J&R (9.34)-(9.40); tests/python/test_elastic_bottom.py). `elastic=False` takes such a row as the
-    fluid it was before.
+    An elastic bottom (A8 / sonar-hpzg): `bottom_shear_speed` (m/s) and `bottom_shear_attenuation` (dB per wavelength),
+    an inline `bottom` dict with `shear_speed > 0`, or a `sediment` row with shear (`rock`), go into Bellhop's shear
+    column, and Bellhop reflects off an acousto-elastic half-space (J&R (9.34)-(9.40); tests/python/test_elastic_bottom.py).
+    `elastic=False` takes a named row as the fluid it was before (and emits a UserWarning if an explicit positive
+    `shear_speed` was supplied and dropped).
+
+    Opt-in stratified fluid sediments (`layers`, sonar-3k1): a list of `[{thickness_m, speed, density, attenuation}, ...]`
+    fluid layers above the half-space (or `brc=True`) writes `<root>.brc` (`layered_reflection` at the run's frequency)
+    and switches Bellhop's bottom option to `'F'` (`'F~'` with bathymetry).
     """
 
     depth: float                                   # water depth, m (the deepest point with bathymetry)
@@ -91,11 +105,76 @@ class OceanEnvironment:
     elastic: bool = True                           # False: a `sediment` row with shear (rock) as the fluid it was before A8
     ssp_range: list = None                         # [range_m, ...] from the source, the first 0: the water changes with range
     ssp_speed_by_range: list = None                # [n_range][n_depth] m/s on `ssp_depth`; row 0 is the local profile
+    bottom: dict | str = None                      # inline bottom dict or sediment name (sonar-hpzg / sonar-3k1)
+    layers: list = None                            # opt-in fluid sediment layers [{thickness_m, ...}, ...] (sonar-3k1)
+    brc: bool = False                              # opt-in: emit <root>.brc and Bottom Opt 'F'
+    brc_angles: int = 1801                         # number of grazing angles (0..90 deg) in <root>.brc
 
     def __post_init__(self):
         if self.ssp_range is not None or self.ssp_speed_by_range is not None:
             self._check_sections()
         typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and getattr(self, f.name) is not None]
+        if self.bottom is not None:
+            if self.sediment is not None or typed:
+                raise ValueError("OceanEnvironment: give `bottom`, `sediment`, or the `bottom_*` numbers, not more than one")
+            if isinstance(self.bottom, str):
+                self.sediment, self.bottom = self.bottom, None
+            elif isinstance(self.bottom, dict):
+                from .propagation import _refuse_unknown
+                from . import bottom as bottom_mod
+                b = dict(self.bottom)
+                _refuse_unknown(b, _INLINE_BOTTOM_KEYS, "OceanEnvironment: bottom.")
+                if "layers" in b and b["layers"] is not None:
+                    if self.layers is not None:
+                        raise ValueError("OceanEnvironment: give `layers` once (either on OceanEnvironment or in `bottom`)")
+                    self.layers = b.pop("layers")
+                else:
+                    b.pop("layers", None)
+                if "brc" in b:
+                    self.brc = bool(b.pop("brc"))
+                if "brc_angles" in b and b["brc_angles"] is not None:
+                    self.brc_angles = int(b.pop("brc_angles"))
+                else:
+                    b.pop("brc_angles", None)
+                use_elastic = bool(b.pop("elastic", self.elastic))
+                self.elastic = use_elastic
+                explicit_cs = b.get("shear_speed")
+                if "sediment" in b and b["sediment"] is not None:
+                    sed_name = b.pop("sediment")
+                    sed_file = b.pop("sediment_file", self.sediment_file)
+                    half = (bottom_mod.halfspace(sed_name, self.speed_at(self.depth), sed_file) if use_elastic
+                            else bottom_mod.fluid_halfspace(sed_name, self.speed_at(self.depth), sed_file))
+                    b = dict(half, **{k: v for k, v in b.items() if v is not None})
+                    self.sediment_name = sed_name
+                else:
+                    b.pop("sediment", None)
+                    b.pop("sediment_file", None)
+                missing_b = [k for k in ("speed", "density", "attenuation") if b.get(k) is None]
+                if missing_b:
+                    raise ValueError(f"OceanEnvironment: bottom missing {missing_b}; give `sediment` or (speed, density, attenuation)")
+                w_rho = float(b.get("water_density", 1.0))
+                if not (w_rho > 0.0 and np.isfinite(w_rho)):
+                    raise ValueError("OceanEnvironment: bottom.water_density must be > 0")
+                self.bottom_speed = float(b["speed"])
+                self.bottom_density = float(b["density"]) / w_rho
+                self.bottom_attenuation = float(b["attenuation"])
+                cs = float(b.get("shear_speed") or 0.0)
+                att_s = float(b.get("shear_attenuation") or 0.0)
+                if not (np.isfinite(cs) and cs >= 0.0 and np.isfinite(att_s) and att_s >= 0.0):
+                    raise ValueError("OceanEnvironment: bottom shear_speed (m/s) and shear_attenuation (dB per wavelength) must be >= 0")
+                if not use_elastic and explicit_cs is not None and float(explicit_cs) > 0.0:
+                    import warnings
+                    warnings.warn("OceanEnvironment: elastic=False ignores bottom.shear_speed > 0; treating bottom as fluid",
+                                  UserWarning, stacklevel=2)
+                    cs = 0.0
+                    att_s = 0.0
+                if cs > 0.0 and use_elastic:
+                    self.bottom_shear_speed = cs
+                    self.bottom_shear_attenuation = att_s
+                self.bottom = None
+            else:
+                raise ValueError(f"OceanEnvironment: `bottom` must be a dict or sediment name, not {type(self.bottom).__name__}")
+            typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and getattr(self, f.name) is not None]
         if self.sediment is None:
             # A bottom needs a description; none is assumed (D-104, as for image_source). Before: 1600 m/s,
             # 1.8 g/cm^3, 0.5 dB per wavelength, silently.
@@ -104,21 +183,33 @@ class OceanEnvironment:
                 raise ValueError(f"OceanEnvironment: a bottom with no description (missing {missing}). Give `sediment` (a name in "
                                  "configs/sediments.yaml; a scenario's environment `bottom` supplies it) or all three of bottom_speed, "
                                  "bottom_density, bottom_attenuation; no seabed is assumed")
-            return
-        # The table holds ratios: speed = ratio x the water sound speed at the bottom; Bellhop's
-        # water density is 1 g/cm^3, so the density ratio is the number it takes.
-        if typed:
-            raise ValueError("OceanEnvironment: give `sediment` or the bottom_* numbers, not both")
-        from . import bottom
-        if self.elastic:
-            half = bottom.halfspace(self.sediment, self.speed_at(self.depth), self.sediment_file)
+            if not self.elastic and (self.bottom_shear_speed or 0.0) > 0.0:
+                import warnings
+                warnings.warn("OceanEnvironment: elastic=False ignores bottom_shear_speed > 0; treating bottom as fluid",
+                              UserWarning, stacklevel=2)
+                self.bottom_shear_speed = None
+                self.bottom_shear_attenuation = None
         else:
-            half = bottom.fluid_halfspace(self.sediment, self.speed_at(self.depth), self.sediment_file)
-        self.bottom_speed, self.bottom_density, self.bottom_attenuation = half["speed"], half["density"], half["attenuation"]
-        if "shear_speed" in half:            # an elastic row (rock, A8): Bellhop's shear column
-            self.bottom_shear_speed, self.bottom_shear_attenuation = half["shear_speed"], half["shear_attenuation"]
-        # The numbers now stand for the name, so that dataclasses.replace (along_profile) keeps them.
-        self.sediment_name, self.sediment = self.sediment, None
+            # The table holds ratios: speed = ratio x the water sound speed at the bottom; Bellhop's
+            # water density is 1 g/cm^3, so the density ratio is the number it takes.
+            if typed:
+                raise ValueError("OceanEnvironment: give `sediment` or the bottom_* numbers, not both")
+            from . import bottom
+            if self.elastic:
+                half = bottom.halfspace(self.sediment, self.speed_at(self.depth), self.sediment_file)
+            else:
+                half = bottom.fluid_halfspace(self.sediment, self.speed_at(self.depth), self.sediment_file)
+            self.bottom_speed, self.bottom_density, self.bottom_attenuation = half["speed"], half["density"], half["attenuation"]
+            if "shear_speed" in half:            # an elastic row (rock, A8): Bellhop's shear column
+                self.bottom_shear_speed, self.bottom_shear_attenuation = half["shear_speed"], half["shear_attenuation"]
+            # The numbers now stand for the name, so that dataclasses.replace (along_profile) keeps them.
+            self.sediment_name, self.sediment = self.sediment, None
+        if self.layers is not None:
+            from . import bottom as bottom_mod
+            bottom_mod._resolve_layers(self.layers, self.speed_at(self.depth))
+            self.layers = [dict(lyr) if isinstance(lyr, dict) else lyr for lyr in self.layers]
+        if int(self.brc_angles) < 2:
+            raise ValueError("OceanEnvironment: brc_angles must be >= 2")
 
     def _check_sections(self) -> None:
         """The range-dependent water holds together (ValueError otherwise); `ssp_speed` becomes the local profile."""
@@ -199,6 +290,28 @@ def munk_profile(depth: float = 5000.0, n: int = 51, axis_depth: float = 1300.0,
     return z, axis_speed * (1.0 + epsilon * (zt - 1.0 + np.exp(-zt)))
 
 
+def write_brc(path: str, env: OceanEnvironment, frequency: float, n_angles: int | None = None) -> None:
+    """Write a Bellhop `.brc` bottom-reflection-coefficient file (`doc/ReflectionCoefficientFile.htm`: NTHETA, then
+    `theta_deg |R| phase_deg` over `0..90 deg`) for `env`'s bottom (and optional `layers`) at `frequency` (Hz).
+
+    Bellhop and BOUNCE store `phase_deg` in `exp(+i omega t)` (+180 deg at 0 deg grazing, positive sub-critical phase
+    advance +Phi) unwrapped across angle, matching `propagation.layered_reflection(..., convention="exp_plus_iwt")`."""
+    from .propagation import layered_reflection
+    n = int(env.brc_angles if n_angles is None else n_angles)
+    if n < 2:
+        raise BellhopError(f"write_brc: n_angles {n} must be >= 2")
+    deg = np.linspace(0.0, 90.0, n)
+    c_bot = env.speed_at(env.depth)
+    r = layered_reflection(
+        np.radians(deg), float(frequency), c_bot, env.layers or [],
+        float(env.bottom_speed), float(env.bottom_density), float(env.bottom_attenuation),
+        water_density=1.0, shear_speed=float(env.bottom_shear_speed or 0.0),
+        shear_attenuation=float(env.bottom_shear_attenuation or 0.0), convention="exp_plus_iwt")
+    phase_deg = np.degrees(np.unwrap(np.angle(r[::-1]))[::-1])
+    with open(path, "w", encoding="ascii") as f:
+        f.write(f"{n}\n" + "".join(f"{th:.6f} {abs(rv):.8e} {ph:.6f}\n" for th, rv, ph in zip(deg, r, phase_deg)))
+
+
 def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: float,
               receiver_depths, receiver_ranges, run_type: str = "A", n_beams: int = 0,
               angles=(-80.0, 80.0), title: str = "gpusonar") -> None:
@@ -230,7 +343,11 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
         rows = [(-1000.0, b[0, 1])] + [tuple(v) for v in b if v[0] > -1000.0] + [(r_end, b[-1, 1])]
         with open(os.path.splitext(path)[0] + ".bty", "w", encoding="ascii") as f:
             f.write("'L'\n" + f"{len(rows)}\n" + "".join(f"{r / 1000.0:.6f} {d:.4f}\n" for r, d in rows))
-    lines += ["'A~' 0.0" if env.bathymetry is not None else "'A' 0.0", _halfspace_line(env), "1", f"{source_depth:.6f} /"]
+    if env.brc or env.layers is not None:
+        write_brc(os.path.splitext(path)[0] + ".brc", env, frequency)
+        lines += ["'F~' 0.0" if env.bathymetry is not None else "'F' 0.0", "1", f"{source_depth:.6f} /"]
+    else:
+        lines += ["'A~' 0.0" if env.bathymetry is not None else "'A' 0.0", _halfspace_line(env), "1", f"{source_depth:.6f} /"]
     rd = np.atleast_1d(np.asarray(receiver_depths, dtype=float))
     rr = np.atleast_1d(np.asarray(receiver_ranges, dtype=float))
     lines += [f"{len(rd)}", " ".join(f"{v:.6f}" for v in rd) + " /",
@@ -332,6 +449,19 @@ def read_arrivals(path: str, reflection_phase: str = "exp_plus_iwt") -> Arrivals
     return arr
 
 
+def _invoke_bellhop_2d(exe: str, tmp: str, timeout: float) -> subprocess.CompletedProcess:
+    """Invoke `bellhop.exe` or `bellhopcxx` on `<tmp>/run.env` in 2-D mode."""
+    proc = subprocess.run([exe, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+    arr_path = os.path.join(tmp, "run.arr")
+    if (proc.returncode != 0 or not os.path.exists(arr_path) or os.path.getsize(arr_path) == 0) and (
+        os.path.basename(exe).lower().startswith("bellhopcxx")
+    ):
+        alt = subprocess.run([exe, "-2", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+        if alt.returncode == 0 and os.path.exists(arr_path) and os.path.getsize(arr_path) > 0:
+            return alt
+    return proc
+
+
 def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths,
                 receiver_ranges, n_beams: int = 0, angles=(-80.0, 80.0),
                 executable: str | None = None, timeout: float = 600.0,
@@ -343,7 +473,7 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
     with tempfile.TemporaryDirectory(prefix="gpusonar_bellhop_") as tmp:
         write_env(os.path.join(tmp, "run.env"), env, frequency, source_depth, receiver_depths,
                   receiver_ranges, "A", n_beams, angles)
-        proc = subprocess.run([exe, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+        proc = _invoke_bellhop_2d(exe, tmp, timeout)
         arr_path = os.path.join(tmp, "run.arr")
         if proc.returncode != 0 or not os.path.exists(arr_path) or os.path.getsize(arr_path) == 0:
             log = ""
