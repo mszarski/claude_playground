@@ -9,10 +9,10 @@ from its YAML file:
 | What | Where | Made by |
 | --- | --- | --- |
 | Geometry diagram: plan and side view (including one-way sources, mirror walls, short-range windows, range-dependent beds/SSPs and 3-D seabed contours); for Bellhop scenarios the sound-speed profile and transmission loss | `docs/scenarios/<name>.png` (**all 102 of 102** scenario files) and `docs/scenarios/transmission_loss.json` | `tools/scenario_diagrams.py` |
-| 3-D scene, multipath & volumetric beam diagram: 3-D perspective of the water column, boundaries/relief, depth drop-lines, 3-D specular surface/bottom bounce paths, target trajectories, steered 3-D volumetric receive beam lobe, 3-D array geometry, and 2-D Az × El `-3 dB` pattern | `docs/figures/scenes/<name>_3d.png` (**all 102 of 102** scenario files) | `tools/scenario_beams_3d.py` |
+| 3-D scene, multipath & formed-beam-sector diagram: 3-D perspective of the water column, boundaries/relief, depth drop-lines, 3-D specular surface/bottom bounce paths, target trajectories, sloped 3-D formed sector corridor + target-bearing `-3 dB` lobe (`D-297`, `sonar-08sh`), 3-D array geometry, and 2-D Az × El `-3 dB` pattern | `docs/figures/scenes/<name>_3d.png` (**all 102 of 102** scenario files) | `tools/scenario_beams_3d.py` |
 | Result figure: the image, detections, tracks | `docs/figures/<name>.png` | `tools/gallery.py` |
 | Animation | `docs/figures/<name>.gif` | `tools/gallery.py` |
-| Scene pages (D-248): rays and bounces per tier, beams, the boundary and water models in force with their sources, the parts of the signal, and an interactive 3-D WebGL page with a steerable 3-D volumetric beam lobe (and optional sound at each hydrophone) | **All 102 of 102** scenarios committed under `docs/figures/scenes/` (`<name>.png` 2-D ray/beam/signal page and `<name>.html` CDN 3-D WebGL page, rendered on CUDA with Bellhop and Bellhop3D including the four tone-and-sweep scenes and the six `eigenray3d` scenes; `index.html` and `index.json` list all 102, and `popoto_trial_100m.audio/` holds its sidecar hydrophone audio). Since D-253 the live chain drawn on the same page (`--chain`: detections, tracks, truth; `docs/tasks/VISUALIZATION.md` section 15), two such pages under `docs/figures/scenes/chain/`; the two pool scenes run with their deployment files since `sonar-tpex` (`configs/deploy/l12_5d.yaml`, `p4_2v.yaml`) | `tools/scenario_view.py` |
+| Scene pages (D-248): rays and bounces per tier, beams, the boundary and water models in force with their sources, the parts of the signal, and an interactive 3-D WebGL page with a steerable 3-D volumetric beam lobe (and optional sound at each hydrophone) | **All 102 of 102** scenarios committed under `docs/figures/scenes/` (`<name>.png` 2-D ray/beam/signal page and `<name>.html` CDN 3-D WebGL page, rendered on CUDA with Bellhop and Bellhop3D including the four tone-and-sweep scenes and the six `eigenray3d` scenes; `index.html` and `index.json` list all 102, and `popoto_trial_100m.audio/` holds its sidecar hydrophone audio). Since D-253 the live chain drawn on the same page (`--chain`: detections, tracks, truth; `docs/tasks/VISUALIZATION.md` section 15), two such pages under `docs/figures/scenes/chain/`; all seven FLS sonars run with their tuned deployment files since `D-292` (`sonar-tpex`, `sonar-w3fq` closed) | `tools/scenario_view.py` |
 
 - On a CPU: `tools/gallery.py --backend host` (full size) or `--quick` (thinned: fewer
   scatterers and pings, same geometry and processing). `--only a,b` picks scenarios.
@@ -20,9 +20,12 @@ from its YAML file:
   shows where it should.
 - On a GPU: `GPUSONAR_JOB=gallery GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 tools/gpu_job.sh`, or
   `tools/gallery.py --backend cuda`.
-- Numbers below are from the full-size CUDA run on an NVIDIA L4 on branch `claude/gpu-sonar-suite-u289p5`
-  (Hugging Face job `6b0d19b56c5d61fff190b8fd`, D-279) in `docs/figures/gallery.json`, with `FLANK_MULTIPATH = True` and
-  `RANGE_DOPPLER = "full"` on by default (`sonar-ittr`), the 2 s hyperbolic long-range baseline (D-262) and D-272's default
+- Numbers below are in `docs/figures/gallery.json`, regenerated on CUDA in `D-297` (`a10g-large`, Hugging Face job
+  `6b0fcd1c54072e8b7177212e`, `714.4 s` across all 26 scenes; `l4x1` unavailable in `SCHEDULING`), reproducing `D-279`'s
+  L4 run (`6b0d19b56c5d61fff190b8fd`, `627.6 s`) to every printed target, track, class and dB figure (`popoto_12km`
+  `centroid_error_m` `3.482 -> 3.485 m`), with `FLANK_MULTIPATH = True` and
+  `RANGE_DOPPLER = "full"` on by default (`sonar-ittr`), `classify.MAX_STEP_FRACTION = 0.65` (`D-292`, `sonar-ya9s`),
+  the 2 s hyperbolic long-range baseline (D-262) and D-272's default
   `exp(+i omega t)` sub-critical reflection and Bellhop `.arr` phase (`propagation.reflection_phase: exp_plus_iwt`;
   `--no-flank-multipath --range-doppler off` reproduces D-273's `bd3fa6f0`).
   **Worse against D-273's gallery (`bd3fa6f0`, job `6b0c0bef54072e8b71703d2d`), first:** `popoto_12km` the ship's track
@@ -361,22 +364,22 @@ between two wake clusters 11 m apart and reads 2.54 ± 0.33 m/s against the 2.31
 needs. Over 8 full-size seeds (CPU, reproducing the L4 gallery exactly at its own seed) such a false
 mover appears in 5 under the default reverberation law and in 3 under `doppler: centre` (two
 discordant seeds, sign test p = 0.5): a rate, not shown to be caused by D-251. The three boats are
-classed right on all 16 runs. No existing option removes it without a default change (best:
-`significance` 8 or `linear.width` 6 m, 2 of 8); a wake or hop rule would move a default (the
-owner's, issue `sonar-ya9s`). `tools/gallery.py --evidence` (opt-in) writes each track's classifier
+classed right on all 16 runs. `D-292` (`sonar-ya9s` closed) enabled `classify.max_step_fraction: 0.65` (`rule: "hop"`)
+by default, demoting single-step two-cluster wake hops across both engines, while on this gallery seed (`seed=42`)
+the wake track steps across intermediate clusters below `0.65 * net` and remains `1` false mover. `tools/gallery.py --evidence` (opt-in) writes each track's classifier
 evidence; a guard test holds the rate on the quick scene over three seeds.
 
 - Each boat is 0.0 m from its outline. The closing boat's detections are on its propeller,
-  5.3 m astern of amidships (D-169), hence 4.5 m from its centre.
+  5.3 m astern of amidships (D-169), hence 4.5 m from its centre (`5.8 m` with `RANGE_DOPPLER = "full"`).
 - The crossing boat was classified line at 15.4 m/s in the gallery at `ebdb22a`: the
   tracker joined it to its wake. The most-probable-pair association (D-141) was made for
   this boat (`DECISIONS.md`).
 
 ### Multipath off a quay and a cross-slope: `fls_120k_quay_multipath` (`sonar-0nsi`)
 
-Not in the gallery; no figure. Measured on the CPU (host backend) on 2026-11-26, as below; the chain is the
+Not in the gallery; geometry, 2-D, 3-D and WebGL scene pages in `docs/scenarios/` and `docs/figures/scenes/`. Measured on the CPU (host backend) on 2026-11-26, as below; the chain is the
 transit scenes' (`tools/gallery.py` `run_fls_transit`, settings unchanged, window 12 to 78 m), on the scene
-with half its densities and 4 pings. **What got worse with multipath: the chain tracks the ghosts as objects.**
+with half its densities and 4 pings. **What got worse with multipath under default settings: the chain tracks the ghosts as objects** (opt-in planar-wall and bed ghost classification added in `D-292`, `sonar-izys` closed: see below).
 
 The 120 kHz sonar 3 m deep, tilted 10 degrees down, runs at 1 m/s along a quay wall 20 m to starboard. The bed
 is 12 m deep under it and deepens towards the wall at 5 degrees, a slope across the look direction. The tier is
@@ -411,10 +414,11 @@ every path, the sphere's radius, so the table gives the offset from the direct e
   confirmed tracks as shipped, 92 to 109 and 94 in free field; the seabed's scatterers make most of both. Tracks
   within 3 m of a ghost: as shipped, one on the wall ghost behind the wall (41.6, 29.3), one on the
   out-via-the-wall copy on the sphere's bearing (52.5, 7.6), and three on the bed ghosts 1 to 3 m beyond the
-  sphere; in free field only the sphere's own two tracks. The classifier calls none of them `multipath` (that
-  class is 0 in every variant); the sphere is `static` in every variant. Movers not on a moving object: 2 as
+  sphere; in free field only the sphere's own two tracks. Under default classifier settings (no wall geometry
+  supplied) `multipath` is 0; with `D-292`'s opt-in `classify.multipath.walls` and `bed_static` (`sonar-izys`
+  closed, `tests/python/test_image_planes.py`), wall and bed ghosts reclassify as `multipath` (`{static: 15,
+  multipath: 0} -> {static: 8, multipath: 8}` across both Python and C++ engines). Movers not on a moving object: 2 as
   shipped, 0 with a level bed, 0 without the wall, 1 in free field (four pings; not attributed to multipath).
-  Reported, not fixed: the chain has no ghost rejection for wall or bed multipath.
 
 ### Ghosts in a pool lane: `pool_fls_p4_2v_walls` (`sonar-0nsi`)
 

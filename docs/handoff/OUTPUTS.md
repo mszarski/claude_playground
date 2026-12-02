@@ -1,6 +1,6 @@
 # What the system produces today
 
-Part of the handoff set ([README](README.md); open-work roadmap in [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md)). This page shows the outputs as they stand through decisions D-289 and D-290 (2026-12-01: L4 gallery regenerated in D-279 with `FLANK_MULTIPATH = True`, `RANGE_DOPPLER = "full"`, 2 s HFM baseline and `exp(+i omega t)` reflection phase; **all 102 of 102 scenarios** rendered across geometry, 2-D, 3-D and interactive WebGL views in [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md); hydrophone layouts and 3-D beam explorers in [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md); assumptions register in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md); and L4 measurements through `D-288`): the gallery pictures, the scene pages, 3-D beam layouts and chain views (section 1.11), the headline numbers with their sources, what a
+Part of the handoff set ([README](README.md); open-work roadmap in [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md)). This page shows the outputs as they stand through decisions D-291 to D-297 (2026-12-01: full 57-file CUDA gallery regenerated in `D-297` on `a10g-large` job `6b0fcd1c54072e8b7177212e`, reproducing every printed target/track/dB figure of `D-279`'s L4 gallery; **all 102 of 102 scenarios** rendered across geometry, 2-D, formed-beam-sector 3-D (`D-297`, `sonar-08sh`) and interactive WebGL views in [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md); hydrophone layouts, physical lobes and formed sector beam banks (`docs/layouts/formed_beams_3d.png`) in [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md); assumptions and Section 7 mathematical specifications in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md); and L4/A10G measurements through `D-297`): the gallery pictures, the scene pages, 3-D beam layouts and chain views (section 1.11), the headline numbers with their sources, what a
 live-chain report looks like, and how to make each of them again.
 
 **Everything on this page is simulated.** No picture, track or timing here comes from a
@@ -18,13 +18,17 @@ directly; the keys are named in each section so a reader can check them.
 scene has movers detect, track and classify) and writes one picture, one animation and one
 entry of `docs/figures/gallery.json` per scene.
 
-- The committed gallery (57 files in `docs/figures/`) is the full-size CUDA run on an NVIDIA L4 on branch
-  `claude/gpu-sonar-suite-u289p5` (Hugging Face job `6b0d19b56c5d61fff190b8fd`, D-279), with `FLANK_MULTIPATH = True`
-  and `RANGE_DOPPLER = "full"` on by default (`sonar-ittr`), the 2 s hyperbolic long-range baseline (D-262),
+- The committed gallery (57 files in `docs/figures/`) is the full-size CUDA run on branch
+  `claude/gpu-sonar-suite-u289p5` regenerated in `D-297` (`a10g-large`, Hugging Face job `6b0fcd1c54072e8b7177212e`,
+  `l4x1` unavailable in `SCHEDULING`), reproducing `D-279`'s L4 gallery (`6b0d19b56c5d61fff190b8fd`) to every printed
+  target, track, class and dB figure (`popoto_12km` `centroid_error_m` `3.482 -> 3.485 m` from FP32 reduction order; all
+  other metrics within `<= 1e-3`), with `FLANK_MULTIPATH = True`
+  and `RANGE_DOPPLER = "full"` on by default (`sonar-ittr`), `classify.MAX_STEP_FRACTION = 0.65` (`D-292`, `sonar-ya9s`),
+  the 2 s hyperbolic long-range baseline (D-262),
   per-frequency reverberation Doppler (D-251), and D-272's default `exp(+i omega t)` sub-critical reflection and Bellhop
   `.arr` phase (`propagation.reflection_phase: exp_plus_iwt`; `--no-flank-multipath --range-doppler off` reproduces
   D-273's `bd3fa6f0`, job `6b0c0bef54072e8b71703d2d`): every entry has `backend: "cuda"`, `quick: false`; the `seconds`
-  entries sum to 627.6 s (625.3 s in D-273's, 638.9 s in D-262's, 498 s in D-253's).
+  entries sum to 714.4 s on `a10g-large` (627.6 s on L4 in D-279's, 625.3 s in D-273's, 638.9 s in D-262's, 498 s in D-253's).
 - **Worse against D-273's gallery (`bd3fa6f0`, job `6b0c0bef54072e8b71703d2d`), first:** `popoto_12km` the ship's track
   0.3 -> 2.3 m from its hull (centre 2.6 -> 3.5 m, speed 6.30 ± 0.21 m/s unchanged, 11 tracks); FLS mooring buoys shift
   by up to +0.2 m (`fls_120k_transit` 0.7 -> 0.8 m, `fls_330k_transit` 0.4 -> 0.6 m) and `fls_170k_traffic`
@@ -169,10 +173,12 @@ Same objects at 330 kHz; the pinnacle is absent. Geometry: [`scenarios/fls_330k_
 - In the same scene the **kayak and the mooring buoy are not tracked**, and the boat's
   velocity is off (table).
 - **`fls_170k_traffic` reports one false mover since the gallery of D-253** (movers 3 -> 4; none
-  before). Which and why (D-259): a track on the crossing boat's still wake hopping between two wake
-  clusters 11 m apart (2.54 ± 0.33 m/s against 2.31 m/s needed); over 8 full-size seeds such a mover
-  appears in 5 (3 of 8 under `doppler: centre`). A wake or hop rule would move a default (`sonar-ya9s`).
-  `tools/gallery.py --evidence` (opt-in) writes each track's classifier evidence into `gallery.json`.
+  before). Which and why (D-259): a track on the crossing boat's still wake hopping between wake
+  clusters (2.54 ± 0.33 m/s against 2.31 m/s needed); over 8 full-size seeds such a mover
+  appears in 5 (3 of 8 under `doppler: centre`). `D-292` (`sonar-ya9s` closed) enabled
+  `classify.max_step_fraction: 0.65` (`rule: "hop"`) by default, demoting single-step two-cluster wake hops,
+  while on this gallery seed (`seed=42`) the wake track steps across intermediate clusters below `0.65 * net`
+  and remains `1` false mover. `tools/gallery.py --evidence` (opt-in) writes each track's classifier evidence into `gallery.json`.
 - `fls_120k_cluttered_seabed` makes 66 tracks for two boats; 10 are `uncertain` and 2 are
   `line`. Everything on the bed makes a track.
 - `fls_170k_traffic`: the closing boat's track is 5.8 m from the boat's centre (4.5 m without
@@ -485,25 +491,23 @@ Look at the peak at 1000 m on the target's bearing. Geometry: [`scenarios/popoto
 | --- | --- | --- | --- |
 | 1000.1 | 1000.0 | 0.0 | 29.6 |
 
-### 1.11 Scene pages, 3-D beam layouts and architecture diagrams (D-248, D-253, D-290)
+### 1.11 Scene pages, 3-D beam layouts and architecture diagrams (D-248, D-253, D-290, D-295, D-297)
 
-**What is missing or wrong first** (`docs/tasks/VISUALIZATION.md` sections 12 to 14; ours): four tone-and-sweep
+**What is missing or wrong first** (`docs/tasks/VISUALIZATION.md` sections 12 to 14; ours): all four tone-and-sweep
 scenes (`flank_patrol_doppler`, `flank_patrol_doppler_tone`, `flank_patrol_doppler_underway`, `popoto_12km_doppler`)
-have no rays and no sound on this CPU (over 11 minutes a ping), and six have no sound (those four,
-`flank_bank_3d`, `popoto_far_mover_doppler`): their pages say so and name the GPU-job command. **Nobody has
-listened to any of the sound**: it is checked by spectrum, envelope, peak time and level only. Heterodyned FLS and
+are now rendered in `docs/figures/scenes/` (`D-290`) and their full-rate `.trace.json` + `228` WAVs were verified on CUDA
+(`D-295`, job `6b0f647454072e8b71760e82`), while **human ear listening review remains open** (`sonar-6k79`): audio is
+checked by spectrum, envelope, peak time and level only, and raw `.trace.json` / extra `.audio/` folders stay uncommitted
+for disk discipline (`popoto_trial_100m.audio/` is committed). Heterodyned FLS and
 SAS records were a millisecond click (silent for the four `rail_*` scenes); since D-253 time stretch is the default
-for records under 0.5 s (the owner, 2026-11-27), but only the rail scenes' sound was remade with it (the committed
-`popoto_trial_100m.audio/` is a long record and stays heterodyned). Since D-253 single arrivals are ranked by the
+for records under 0.5 s (the owner, 2026-11-27; verified across short FLS/SAS scenes in `test_scene_audio.py`, `D-295`). Since D-253 single arrivals are ranked by the
 synthesis's own amplitude (72 were silent before). The `eigenray3d` rays are Bellhop3D's own re-shot in its ray mode and matched by bounce counts (0 to 13.7 m
 from the target); per-bounce losses are the same law evaluated again, not the provider's numbers. The scene pages
 are not the gallery: they show what the simulator puts into a record; since D-253 `--chain` adds what the live
 chain makes of it (below).
 
-**The chain view (D-253; `docs/tasks/VISUALIZATION.md` section 15; ours). Wrong or missing first:** all seven forward-looking sonars now have their own deployment files with `look: boresight` (`D-257`, `D-286`, `sonar-tpex` closed), and when no deployment file gives `look` and the default (`look: starboard`, a flank array's) faces away from the boresight, the viewer sets `look: port` and says so on the page; the two pool scenes have no chain view
-(both engines refuse a window under three range cells under `DEFAULTS`, `sonar-r8nr` closed); `popoto_env_summer_mud_60m` gives no detection on
-its 6 pings; most views are of the gallery's quick form (4 pings); FLS tracks are mostly seabed clutter under
-flank-tuned defaults (`sonar-w3fq`); the detector's profile on the page is approximate. `tools/scenario_view.py NAME --chain`
+**The chain view (D-253, D-292; `docs/tasks/VISUALIZATION.md` section 15; ours). Wrong or missing first:** all seven forward-looking sonars now have tuned deployment files with `look: boresight`, range-cell/CFAR sizing, and tracker gates (`D-257`, `D-286`, `D-292`, `sonar-tpex` and `sonar-w3fq` closed), and when no deployment file gives `look` and the default (`look: starboard`, a flank array's) faces away from the boresight, the viewer sets `look: port` and says so on the page; `popoto_env_summer_mud_60m` gives no detection on
+its 6 pings; most views are of the gallery's quick form (4 pings); the detector's profile on the page is approximate. `tools/scenario_view.py NAME --chain`
 (`--chain-engine python|cpp|both`, `--chain-full` for the scene as written) draws, from the report line and the
 opt-in chain taps (default off, read only, report lines bit-identical off and on): the cell map as a fan,
 detections, tracks with history and 2-sigma covariances, the truth and each track's distance from it, the
@@ -522,13 +526,13 @@ parts and single arrivals at each hydrophone while dots move along the rays.
 **All 102 of 102 scenarios are committed across every visual format** (indexed in [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md) and [`docs/figures/scenes/index.html`](../figures/scenes/index.html)):
 - `docs/scenarios/<name>.png`: **102 of 102** geometry, sound-speed profile and transmission-loss diagrams (`tools/scenario_diagrams.py`).
 - `docs/figures/scenes/<name>.png`: **102 of 102** 2-D eigenray, bounce, boundary-law and received-signal pages (`tools/scenario_view.py`).
-- `docs/figures/scenes/<name>_3d.png`: **102 of 102** static 3-D volumetric beam and 3-D scene perspective figures (`tools/scenario_beams_3d.py`).
+- `docs/figures/scenes/<name>_3d.png`: **102 of 102** static 3-D formed-beam-sector, target-bearing lobe and 3-D scene perspective figures (`tools/scenario_beams_3d.py`, `D-297`, `sonar-08sh`).
 - `docs/figures/scenes/<name>.html`: **102 of 102** interactive `three.js` 3-D WebGL scenario and 3-D volumetric beam pages (`tools/scenario_view.py --3d --three cdn`, loading `three.js` from the pinned CDN; `third_party/three/` holds the vendored offline copy), plus one committed sound folder `popoto_trial_100m.audio/` (0.24 MB; the full 6,117-WAV audio build of 348 MB and raw scene traces stay uncommitted). The prototype pages of `docs/tasks/viz_prototype/` (0.5 MB) predate the package.
 
-**Hydrophone layouts, 3-D beam explorers and architecture diagrams (D-290):**
-- [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md) (`tools/hydrophone_layout_diagrams.py`): `docs/layouts/overview_all_sonars.png`, `docs/layouts/popoto_and_flank_arrays.png`, `docs/layouts/beams_3d_gallery.png` (3-D spherical polar beam surfaces across Popoto `1x32`, `3x32` broadside & steered, `4x8`, FLS, SAS and sub-bottom), `docs/layouts/beams_3d_steered_and_vernier.png` (3-D comparison of uniform vs unequal `[-0.75, -0.20, +0.75] m` 3-row Vernier suppression and CW vs 4–6 kHz broadband HFM grating lobes), and the offline interactive WebGL explorer [`docs/layouts/beams_3d_viewer.html`](../layouts/beams_3d_viewer.html) for all 25 base sonars with live frequency, azimuth/elevation steering, window and RX/TX/two-way controls.
-- [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) (`tools/architecture_diagrams.py`): `docs/architecture/how_it_works.png`, `docs/architecture/simulation_chain.png`, `docs/architecture/real_chains.png`, alongside `backends.png`, `dataflow.png` and `live_chain.png`.
-- Sea-state-5 placeholder build diagrams (`tools/build_diagrams.py`): `docs/design/build_face_3x32_ss5_hardware.png` and `docs/design/build_face_3x32_ss5_timing.png`.
+**Hydrophone layouts, formed sector beam banks, 3-D beam explorers and architecture diagrams (D-290, D-297):**
+- [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md) (`tools/hydrophone_layout_diagrams.py`): `docs/layouts/overview_all_sonars.png`, `docs/layouts/popoto_and_flank_arrays.png`, `docs/layouts/beams_3d_gallery.png` (3-D spherical polar beam surfaces across Popoto `1x32`, `3x32` broadside & steered, `4x8`, FLS, SAS and sub-bottom), `docs/layouts/beams_3d_steered_and_vernier.png` (3-D comparison of uniform vs unequal `[-0.75, -0.20, +0.75] m` 3-row Vernier suppression and CW vs 4–6 kHz broadband HFM grating lobes), `docs/layouts/formed_beams_3d.png` (`D-297`, `sonar-08sh`: contrasting one physical `0 deg` lobe against the `241` simultaneous sector beams across `[-60, +60] deg` on `1x32` vs `3x32`, FLS `120k` `301` beams, and SAS synthetic sub-beams), and the offline interactive WebGL explorer [`docs/layouts/beams_3d_viewer.html`](../layouts/beams_3d_viewer.html) for all 25 base sonars with live frequency, azimuth/elevation steering, window and RX/TX/two-way controls.
+- [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md) (`tools/architecture_diagrams.py`): `docs/architecture/how_it_works.png`, `docs/architecture/simulation_chain.png`, `docs/architecture/real_chains.png`, alongside `backends.png` (`Host` / `CUDA` / `Metal`), `dataflow.png` and `live_chain.png`.
+- Sea-state-5 `4 s` `203 dB` HFM alternate build diagrams (`tools/build_diagrams.py`, `D-293`): `docs/design/build_face_3x32_ss5_hardware.png` and `docs/design/build_face_3x32_ss5_timing.png`.
 
 Regenerate (CPU, NumPy or C++ engine, Bellhop and Bellhop3D for their tiers): one scenario
 `PYTHONPATH=python python3 tools/scenario_view.py NAME --out DIR --3d`; all 102 2-D and interactive WebGL pages
