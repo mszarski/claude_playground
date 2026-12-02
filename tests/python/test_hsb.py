@@ -461,7 +461,8 @@ def test_tool_arguments(tmp_path, pings):
                     "--chain", '{"min_snr_db": 11.0}', "--engine", "cpp"])
     plan = tool.receive_plan(a)
     assert plan["sonar"] == "popoto_long_range" and plan["chain"]["min_snr_db"] == 11.0 and plan["chain"]["engine"] == "cpp"
-    assert plan["chain"]["bearings_deg"] == [-60.0, 60.0, 0.5] and plan["report"] == "r.jsonl" and plan["nav"] == {"port": 5702}
+    assert plan["chain"]["bearings_deg"] == [-60.0, 60.0, 0.5] and plan["report"] == "r.jsonl"
+    assert plan["nav"] == {"port": 5702, "lever_arm_m": [0.0, 0.0, 0.0], "mount_rpy_deg": [0.0, 0.0, 0.0]}
     assert tool.parse(["serve", "--scenario", "flank_patrol"]).hold == 0.0                  # off by default
     assert tool.parse(["serve", "--scenario", "flank_patrol", "--hold", "30"]).hold == 30.0
     assert tool.parse(["receive", "--sonar", "flank_32"]).chain_omp_threads is None      # off by default: OpenMP as it is

@@ -126,7 +126,7 @@ def rehearsal(gen, build, tmp_path, former=True):
         config.remove_config_dir(tmp_path / "configs")
     chain = bs.chain_config(spec, sync=bool(truth.get("sync")))
     chain["tracker"] = dict(chain.get("tracker") or {}, confirm_hits=2)
-    chain["elevation"] = dict(chain["elevation"], gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=truth["water_depth"])
+    chain["elevation"] = dict(chain["elevation"], ssp=None, profile=None, gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=truth["water_depth"])
     return records, chain, truth
 
 
@@ -200,8 +200,9 @@ def test_secondary_surface_pair_ghost_detection_widens_stacked_row_sigma_in_both
         rec = run_scenario(sc).records[0]
     chain = bs.chain_config(spec, sync=False)
     chain.pop("coverage", None)
+    chain.pop("cfar", None)
     chain["bearings_deg"] = [-10.0, 10.0, 0.5]
-    chain["elevation"] = dict(chain["elevation"], attitude_time="transmit", gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=None)
+    chain["elevation"] = dict(chain["elevation"], attitude_time="transmit", ssp=None, profile=None, gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=None)
     chain.pop("sector_from_depth", None)
     chain["elevation"].pop("sector_from_depth", None)
     out = {}

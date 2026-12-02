@@ -198,12 +198,14 @@ def scenario(spec: dict, *, range_m: float, target_z: float, own_z: float, water
 
 
 def chain_for(spec: dict, water: float | None, multipath: bool) -> dict:
-    """The build's deployed chain, told what the simulated water is (as its self-test does): isovelocity, the water depth."""
+    """The build's deployed chain, told what the simulated water is (as its self-test does): isovelocity, the water depth,
+    and a single point target (without the 100 m resolved-hull merge scale, so secondary multipath ghosts stay distinct)."""
     chain = bs.chain_config(spec, sync=False)
     chain.pop("engine", None)
     chain.pop("coverage", None)                       # the coverage picture changes no detection and costs a ping's time
+    chain.pop("cfar", None)                           # point-target sweep: keep 33.7 m surface-bounce ghosts unmerged
     chain["tracker"] = dict(chain.get("tracker") or {}, confirm_hits=2)
-    chain["elevation"] = dict(chain["elevation"], gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=water)
+    chain["elevation"] = dict(chain["elevation"], ssp=None, profile=None, gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=water)
     if water is None:
         chain["elevation"].pop("sector_from_depth", None)
     if multipath:

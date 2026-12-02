@@ -122,7 +122,7 @@ def test_lost_frames_cost_their_samples_and_exactly_the_pings_they_cut(run, case
     assert s == {"frames": len(run["frames"]) - len(skip), "frames_lost": len(skip), "frames_damaged": 0,
                  "frames_repeated": 0, "frames_late": 0, "frames_too_late": 0, "bad_frames": 0, "packets_dropped": 0, "first_frame_number": 0,
                  "trouble_frames": runs_of(skip), "damaged_frames": [], "pings": len(kept), "pings_discarded_at_stop": 0, "dropped_pings": len(dropped),
-                 "lost_samples": FRAME * len(skip)}
+                 "pings_inside_lead": 0, "lost_samples": FRAME * len(skip)}
 
 
 def test_a_ping_lost_whole_is_counted_as_dropped(run):
@@ -207,7 +207,7 @@ def test_damaged_frames_and_frames_not_of_this_stream_are_told_apart(run):
                  "frames_too_late": 0, "bad_frames": 3,
                  "packets_dropped": 4, "first_frame_number": 0, "trouble_frames": [quiet_damaged, window_damaged],
                  "damaged_frames": [quiet_damaged, window_damaged],
-                 "pings": 4, "pings_discarded_at_stop": 0, "dropped_pings": 2, "lost_samples": 5 * FRAME}
+                 "pings": 4, "pings_discarded_at_stop": 0, "dropped_pings": 2, "pings_inside_lead": 0, "lost_samples": 5 * FRAME}
 
 
 def test_a_stream_numbered_from_elsewhere_and_joined_late(run):
