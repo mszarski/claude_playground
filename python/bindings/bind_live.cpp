@@ -1648,6 +1648,10 @@ void bind_live(py::module_& m) {
           // core.Backend, or the word of the key=value option: auto | host | cuda (options.hpp parse_backend).
           o.backend = py::isinstance<py::str>(kw["backend"]) ? live::parse_backend(kw["backend"].cast<std::string>()) : kw["backend"].cast<Backend>();
         }
+        if (kw.contains("cuda_graph")) {
+          if (!py::isinstance<py::bool_>(kw["cuda_graph"])) throw py::value_error("cuda_graph: true or false");
+          o.cuda_graph = kw["cuda_graph"].cast<bool>();
+        }
         get("sound_speed", o.sound_speed);
         if (kw.contains("dead_channels")) o.dead_channels = kw["dead_channels"].cast<std::vector<std::int64_t>>();
         if (kw.contains("elevation")) {
@@ -1821,7 +1825,15 @@ void bind_live(py::module_& m) {
         py::array_t<float> power({static_cast<py::ssize_t>(c.bearings.size()), static_cast<py::ssize_t>(c.last_ranges.size())});
         std::copy(c.last_power.begin(), c.last_power.end(), power.mutable_data());
         return py::make_tuple(power, c.last_ranges, c.bearings);
-      });
+      })
+      .def_property_readonly(
+          "cuda_graph_launches", &live::LiveChain::cuda_graph_launches,
+          "Cumulative CUDA Graph launches executed by this chain instance (CUDA Runtime Stream Capture API, "
+          "confirmed; inspired by NVIDIA/cuRF v0.1.0 BackprojectionAccumulator, confirmed; ours).")
+      .def(
+          "fine_power_dlpack", &live::LiveChain::fine_power_dlpack,
+          "Zero-copy borrowed DLPack v1.0 DeviceTensorView (confirmed; inspired by NVIDIA/cuRF v0.1.0 "
+          "include/curf/tensor.h, confirmed; ours) of the latest ping's fine power map.");
 
   py::class_<live::PingAssembler>(m, "PingAssemblerCpp")
       .def(py::init([](const PingRecord& t, const py::object& decimate, const py::object& reference, int sample_bytes, int reorder_blocks,

@@ -13,9 +13,25 @@
 namespace py = pybind11;
 using namespace sonar;  // NOLINT(google-build-using-namespace)
 
+namespace sonar {
+std::shared_ptr<void> py_keepalive(py::object owner);
+}  // namespace sonar
+
 namespace {
 
 using ArrD = py::array_t<double, py::array::c_style | py::array::forcecast>;
+
+Backend parse_recon_backend(const py::object& obj) {
+  if (py::isinstance<py::str>(obj)) {
+    const auto s = obj.cast<std::string>();
+    if (s == "host") return Backend::Host;
+    if (s == "cuda") return Backend::Cuda;
+    if (s == "metal") return Backend::Metal;
+    if (s == "auto") return cuda_available() ? Backend::Cuda : (metal_available() ? Backend::Metal : Backend::Host);
+    throw std::invalid_argument("backend must be Backend or 'host', 'cuda', 'metal', 'auto'");
+  }
+  return obj.cast<Backend>();
+}
 
 std::vector<const PingRecord*> ping_list(const py::list& pings) {
   std::vector<const PingRecord*> out;
@@ -93,7 +109,7 @@ py::object session_backproject(recon::BpSession& session, const ArrD& points, co
                                int spreading, Backend backend, bool return_weight_sum, int cull_block,
                                const py::object& grid_shape, const py::object& stats_out,
                                const std::string& position_lookup, const py::object& refraction,
-                               int device) {
+                               int device, bool cuda_graph = false) {
   const auto pts = point_list(points);
   auto opt = make_options(interp, stop_and_hop, fov_factor, directivity_weight, spreading, cull_block,
                           grid_shape);
@@ -110,6 +126,7 @@ py::object session_backproject(recon::BpSession& session, const ArrD& points, co
     throw std::invalid_argument("this session was built without trajectory tables (trajectory_upsample = 0)");
   }
   opt.device = device;
+  opt.cuda_graph = cuda_graph;
   if (!refraction.is_none()) {
     // (interface_z, sediment_speed)
     const auto r = refraction.cast<std::pair<double, double>>();
@@ -301,12 +318,12 @@ void bind_recon(py::module_& m) {
          Backend backend, bool return_weight_sum, int cull_block, const py::object& grid_shape,
          const py::object& stats_out, const std::string& position_lookup,
          int trajectory_upsample, const py::object& refraction, int device,
-         const py::object& trajectory_allowance) -> py::object {
+         const py::object& trajectory_allowance, bool cuda_graph) -> py::object {
         const int upsample = position_lookup == "analytic" ? 0 : trajectory_upsample;
-        recon::BpSession session(session_inputs(pings, weights, upsample, trajectory_allowance));
+        recon::BpSession session(session_inputs(pings, weights, upsample, trajectory_allowance), cuda_graph);
         return session_backproject(session, points, interp, stop_and_hop, fov_factor, directivity_weight,
                                    spreading, backend, return_weight_sum, cull_block, grid_shape,
-                                   stats_out, position_lookup, refraction, device);
+                                   stats_out, position_lookup, refraction, device, cuda_graph);
       },
       py::arg("pings"), py::arg("points"), py::arg("interp") = "sinc",
       py::arg("stop_and_hop") = false, py::arg("fov_factor") = 0.0F,
@@ -316,19 +333,36 @@ void bind_recon(py::module_& m) {
       py::arg("grid_shape") = py::none(), py::arg("stats") = py::none(),
       py::arg("position_lookup") = "analytic", py::arg("trajectory_upsample") = 8,
       py::arg("refraction") = py::none(), py::arg("device") = 0,
-      py::arg("trajectory_allowance") = py::none(), bp_doc);
+      py::arg("trajectory_allowance") = py::none(), py::arg("cuda_graph") = false, bp_doc);
   m.attr("BP_TRAJECTORY_ALLOWANCE") = recon::kTrajectoryAllowance;
 
   py::class_<recon::BpSession>(m, "BackprojectSession",
       "A collection prepared once and imaged many times (tiles, depth layers, several\n"
       "devices). On the CUDA backend the samples stay on the device between calls.")
       .def(py::init([](const py::list& pings, const py::object& weights, int trajectory_upsample,
-                       const py::object& trajectory_allowance) {
-             return std::make_unique<recon::BpSession>(
-                 session_inputs(pings, weights, trajectory_upsample, trajectory_allowance));
+                       const py::object& trajectory_allowance, bool cuda_graph,
+                       const py::object& backend, int device) {
+             bool want_cuda_resident = false;
+             if (!backend.is_none()) {
+               const Backend b = parse_recon_backend(backend);
+               if (cuda_graph && b != Backend::Cuda) {
+                 throw std::invalid_argument("BackprojectSession: cuda_graph requires Backend::Cuda");
+               }
+               if (cuda_graph && !cuda_available()) {
+                 throw std::invalid_argument("BackprojectSession: cuda_graph requires Backend::Cuda with an available CUDA device");
+               }
+               want_cuda_resident = (b == Backend::Cuda);
+             }
+             auto session = std::make_unique<recon::BpSession>(
+                 session_inputs(pings, weights, trajectory_upsample, trajectory_allowance), cuda_graph);
+             if (want_cuda_resident) {
+               session->ensure_cuda_resident(device);
+             }
+             return session;
            }),
            py::arg("pings"), py::arg("weights") = py::none(), py::arg("trajectory_upsample") = 0,
-           py::arg("trajectory_allowance") = py::none())
+           py::arg("trajectory_allowance") = py::none(), py::arg("cuda_graph") = false,
+           py::arg("backend") = py::none(), py::arg("device") = 0)
       .def_property_readonly(
           "trajectory_residual_max",
           [](const recon::BpSession& s) {
@@ -339,6 +373,41 @@ void bind_recon(py::module_& m) {
           "Largest distance (m) of any ping's tabulated trajectory from its first-order pose; 0 without tables.")
       .def_property_readonly("resident_bytes", &recon::BpSession::resident_bytes,
                              "Bytes this session holds on CUDA devices.")
+      .def("set_cuda_graph", &recon::BpSession::set_cuda_graph, py::arg("enable"),
+           "Enable or disable steady-state CUDA Graph capture/replay on Backend::Cuda.")
+      .def_property("cuda_graph", &recon::BpSession::cuda_graph, &recon::BpSession::set_cuda_graph)
+      .def("cuda_graph_launches", &recon::BpSession::cuda_graph_launches,
+           "Cumulative CUDA Graph launches executed across all devices of this session.")
+      .def("cuda_graph_captures", &recon::BpSession::cuda_graph_captures,
+           "Number of CUDA Graph captures instantiated across all devices of this session.")
+      .def(
+          "update_pings",
+          [](recon::BpSession& session, const py::list& pings, const py::object& weights, int trajectory_upsample,
+             const py::object& trajectory_allowance) {
+            auto in = session_inputs(pings, weights, trajectory_upsample, trajectory_allowance);
+            py::gil_scoped_release release;
+            session.update_pings(std::move(in));
+          },
+          py::arg("pings"), py::arg("weights") = py::none(), py::arg("trajectory_upsample") = 0,
+          py::arg("trajectory_allowance") = py::none(),
+          "Update the session's pings in place, reusing resident CUDA slabs when sizes fit "
+          "(steady-state CUDA Graph replay inspired by NVIDIA/cuRF v0.1.0 BackprojectionAccumulator, confirmed; ours).")
+      .def(
+          "samples_dlpack",
+          [](py::object self, const py::object& device, const py::object& backend) {
+            auto& session = self.cast<recon::BpSession&>();
+            int dev = -1;
+            if (!backend.is_none()) {
+              const Backend b = parse_recon_backend(backend);
+              if (b == Backend::Cuda) dev = device.is_none() ? 0 : device.cast<int>();
+            } else if (!device.is_none()) {
+              dev = device.cast<int>();
+            }
+            return session.samples_dlpack(dev, py_keepalive(std::move(self)));
+          },
+          py::arg("device") = py::none(), py::arg("backend") = py::none(),
+          "Zero-copy borrowed DLPack v1.0 DeviceTensorView (confirmed; inspired by NVIDIA/cuRF v0.1.0 "
+          "include/curf/tensor.h, confirmed; ours) of the session's ping samples (kDLCUDA when resident on CUDA, else kDLCPU).")
       .def(
           "cull_mask",
           [](const recon::BpSession& session, const ArrD& points, const std::pair<std::int64_t, std::int64_t>& grid_shape,
@@ -370,11 +439,11 @@ void bind_recon(py::module_& m) {
              float fov_factor, bool directivity_weight, int spreading, Backend backend,
              bool return_weight_sum, int cull_block, const py::object& grid_shape,
              const py::object& stats_out, const std::string& position_lookup,
-             const py::object& refraction, int device) -> py::object {
+             const py::object& refraction, int device, bool cuda_graph) -> py::object {
             return session_backproject(session, points, interp, stop_and_hop, fov_factor,
                                        directivity_weight, spreading, backend, return_weight_sum,
                                        cull_block, grid_shape, stats_out, position_lookup, refraction,
-                                       device);
+                                       device, cuda_graph);
           },
           py::arg("points"), py::arg("interp") = "sinc", py::arg("stop_and_hop") = false,
           py::arg("fov_factor") = 0.0F, py::arg("directivity_weight") = false,
@@ -382,7 +451,7 @@ void bind_recon(py::module_& m) {
           py::arg("return_weight_sum") = false, py::arg("cull_block") = 0,
           py::arg("grid_shape") = py::none(), py::arg("stats") = py::none(),
           py::arg("position_lookup") = "analytic", py::arg("refraction") = py::none(),
-          py::arg("device") = 0, bp_doc);
+          py::arg("device") = 0, py::arg("cuda_graph") = false, bp_doc);
 
   m.def("refracted_time", &recon::refracted_time, py::arg("sensor"), py::arg("point"),
         py::arg("c_water"), py::arg("c_sediment"), py::arg("interface_z"),

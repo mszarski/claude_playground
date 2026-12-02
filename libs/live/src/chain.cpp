@@ -22,6 +22,18 @@
 #include "sonar/recon/backproject.hpp"
 
 namespace sonar::live {
+
+#if SONAR_HAVE_CUDA
+std::shared_ptr<PlainCudaGraphCache> plain_cuda_graph_cache_create();
+std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_graph(
+    PlainCudaGraphCache& cache, const std::vector<recon::BpInputs>& row_inputs,
+    const std::vector<MapGeometry>& geometries, const std::vector<double>& fine_ranges,
+    std::int64_t n_cells, std::int64_t cell_samples, std::int64_t skip_cells, bool cell_peak,
+    bool keep_device_maps, int device, std::vector<float>& host_cells,
+    std::uint64_t& graph_launches_out);
+DeviceTensorView device_maps_fine_dlpack(const std::shared_ptr<SweepBankDeviceMaps>& dm);
+#endif
+
 namespace {
 
 constexpr double kDeg = 3.14159265358979323846 / 180.0;
@@ -365,6 +377,14 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.beamformer != "backprojection" && opt_.beamformer != "farfield" && opt_.beamformer != "mvdr") {
     throw std::invalid_argument("LiveChain: beamformer '" + opt_.beamformer + "' (backprojection, farfield or mvdr)");
   }
+  if (opt_.cuda_graph) {
+    if (opt_.backend != Backend::Cuda) {
+      throw std::invalid_argument("LiveChain: cuda_graph requires backend cuda");
+    }
+    if (!cuda_available()) {
+      throw std::invalid_argument("LiveChain: cuda_graph requires a usable CUDA device");
+    }
+  }
   // Asking for CUDA means CUDA: never a silent run on the host (auto is the choice that falls back).
   if (opt_.backend == Backend::Cuda && !cuda_available()) {
     throw std::runtime_error("LiveChain: backend cuda, but no CUDA device is usable here (built without CUDA or no device); "
@@ -374,6 +394,25 @@ LiveChain::LiveChain(const ChainOptions& options)
     throw std::runtime_error("LiveChain: backend metal, but no Metal device is usable here (built without Metal or no device); "
                              "use backend auto to run on the host when there is none");
   }
+}
+
+// Zero-copy borrowed DLPack v1.0 (`confirmed`) view of the latest ping's fine power map
+// (inspired by NVIDIA/cuRF v0.1.0 `include/curf/tensor.h`, Apache-2.0, `confirmed`; `ours`
+// clean-room implementation over D-292 / D-287 resident CUDA maps or host storage).
+DeviceTensorView LiveChain::fine_power_dlpack() const {
+#if SONAR_HAVE_CUDA
+  if (last_device_maps_ != nullptr) {
+    return device_maps_fine_dlpack(last_device_maps_);
+  }
+#endif
+  if (!last_fine_host_ || last_fine_host_->empty() || last_fine_n_b_ <= 0 || last_fine_n_cols_ <= 0) {
+    throw std::runtime_error("LiveChain::fine_power_dlpack: no fine power map available");
+  }
+  float* base_ptr = last_fine_host_->data() + last_fine_offset_;
+  return DeviceTensorView(static_cast<void*>(base_ptr), DLDevice{kDLCPU, 0},
+                          DLDataType{static_cast<std::uint8_t>(kDLFloat), 32, 1},
+                          {last_fine_n_b_, last_fine_n_cols_}, {last_fine_stride_, 1},
+                          last_fine_host_);
 }
 
 Report LiveChain::process(PingRecord& record) {
@@ -390,6 +429,9 @@ Report LiveChain::process(PingRecord& record) {
   tracker_tapped_ = false;   // the opt-in taps hold this ping's or nothing
   detector_tapped_ = false;
   evidence_.clear();
+  last_device_maps_.reset();
+  last_fine_host_.reset();
+  last_fine_n_b_ = last_fine_n_cols_ = last_fine_stride_ = last_fine_offset_ = 0;
   rep.ping = pings_++;
   rep.sequence = record.metadata.sequence;
   rep.time_ns = record.transmit.time_ns;
@@ -518,7 +560,7 @@ Report LiveChain::process(PingRecord& record) {
   const double grid_start = record.samples.start_time;
   const auto map_of = [&](const PingRecord& prepared) {
     if (!stacked) {
-      line_map(opt_, bearings, prepared, last_power, last_ranges, n_cells, cell_samples_, multiscale ? &fine_ : nullptr, &fine_ranges_,
+      line_map(opt_, bearings, prepared, last_power, last_ranges, n_cells, cell_samples_, &fine_, &fine_ranges_,
                grid_start);
     } else {
       // Each row beamformed on its own, the rows' power added: a row's bearing response does not
@@ -527,12 +569,10 @@ Report LiveChain::process(PingRecord& record) {
       for (std::size_t k = 0; k < rows.size(); ++k) {
         const PingRecord sub = row_record(prepared, rows[k]);
         line_map(opt_, bearings, sub, k == 0 ? last_power : row_power, last_ranges, n_cells, cell_samples_,
-                 multiscale ? (k == 0 ? &fine_ : &row_fine) : nullptr, &fine_ranges_, grid_start);
+                 k == 0 ? &fine_ : &row_fine, &fine_ranges_, grid_start);
         if (k > 0) {
           for (std::size_t i = 0; i < last_power.size(); ++i) last_power[i] += row_power[i];
-          if (multiscale) {
-            for (std::size_t i = 0; i < fine_.size(); ++i) fine_[i] += row_fine[i];
-          }
+          for (std::size_t i = 0; i < fine_.size(); ++i) fine_[i] += row_fine[i];
         }
       }
     }
@@ -584,8 +624,18 @@ Report LiveChain::process(PingRecord& record) {
         }
       }
       fine_.clear();
-      device_maps = backprojection_power_cuda_resident(row_inputs, geometries, fine_ranges_, n_cells, cell_samples_, skip,
-                                                       opt_.cell_peak, multiscale, opt_.device, last_power);
+#if SONAR_HAVE_CUDA
+      if (opt_.cuda_graph) {
+        if (!plain_cuda_cache_) plain_cuda_cache_ = plain_cuda_graph_cache_create();
+        device_maps = backprojection_power_cuda_graph(*plain_cuda_cache_, row_inputs, geometries, fine_ranges_, n_cells,
+                                                      cell_samples_, skip, opt_.cell_peak, true, opt_.device,
+                                                      last_power, cuda_graph_launches_);
+      } else
+#endif
+      {
+        device_maps = backprojection_power_cuda_resident(row_inputs, geometries, fine_ranges_, n_cells, cell_samples_, skip,
+                                                         opt_.cell_peak, true, opt_.device, last_power);
+      }
     } else {
       map_of(record);
     }
@@ -595,7 +645,7 @@ Report LiveChain::process(PingRecord& record) {
     SweepBankStage bank = sweep_bank_stage(base, doppler_, bearings, opt_.hann, opt_.range_cell_m,
                                            bl.enabled ? 0.5 * c * blank_edge : kDerive, opt_.cfar_guard_m, opt_.cfar_train_m, opt_.cfar_pfa,
                                            opt_.backend, opt_.device, opt_.doppler.batch, rows,
-                                           multiscale && is_gpu);
+                                           (multiscale && is_gpu) || opt_.backend == Backend::Cuda);
     fine_ = std::move(bank.maps.fine);
     which_ = std::move(bank.maps.which);
     last_power = std::move(bank.maps.cells);
@@ -793,7 +843,6 @@ Report LiveChain::process(PingRecord& record) {
     }
     found = multiscale_group(fine_.empty() ? nullptr : fine_.data(), fine_stride, fine_offset, n_b, n_cells, fine_ranges_,
                              last_ranges, bearings, plan_, statistic, background_);
-    device_maps.reset();
     detector_tapped_ = true;   // the opt-in detector tap reads background_ (nothing else changes)
     if (bank_on) {
       // Each detection's coarse range rate: the hypothesis of the strongest sample of the maximum map along its nearest
@@ -819,6 +868,16 @@ Report LiveChain::process(PingRecord& record) {
     detect::cfar(opt_.backend, last_power.data(), n_b, n_cells, co, det.data(), ratio.data(), opt_.device);
     found = cluster(det.data(), last_power.data(), ratio.data(), n_b, n_cells, last_ranges, bearings);
   }
+  if (opt_.backend == Backend::Cuda && device_maps != nullptr) {
+    last_device_maps_ = std::move(device_maps);
+  } else if (!fine_.empty()) {
+    last_fine_host_ = std::make_shared<std::vector<float>>(std::move(fine_));
+    last_fine_n_b_ = n_b;
+    last_fine_n_cols_ = n_cells * cell_samples_;
+    last_fine_stride_ = fine_stride;
+    last_fine_offset_ = fine_offset;
+  }
+  device_maps.reset();
   for (const Detection& h : found) {
     // Both filters judge a detection by its centroid, whichever range it reports (D-158): their limits were set for it,
     // and with the leading edge a detection would pass the far limit up to the echo's spread later than before.
@@ -1447,6 +1506,8 @@ Report LiveChain::process(PingRecord& record) {
   if (opt_.coverage.enabled) rep.extra = coverage_.update(record, f.origin, water, rays_water);
   // --- end hook ---
   rep.ownship = f.origin;
+  rep.report_cuda_graph = opt_.cuda_graph;
+  rep.cuda_graph_launches = cuda_graph_launches_;
   rep.processing_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
   return rep;
 }
@@ -1551,6 +1612,7 @@ std::string Report::json_part(std::size_t det_first, std::size_t det_last, std::
     s << "}";
   }
   if (sbl_fallback) s << ", \"sbl_fallback\": true";
+  if (report_cuda_graph) s << ", \"cuda_graph_launches\": " << cuda_graph_launches;
   if (!extra.empty()) s << ", " << extra;
   s << ", \"processing_seconds\": " << processing_seconds;
   if (parts > 0) s << ", \"part\": [" << part << ", " << parts << "]";

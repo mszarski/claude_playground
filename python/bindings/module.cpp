@@ -55,6 +55,7 @@ void samples_from_array(Samples& s, const py::array& in) {
 
 }  // namespace
 
+void bind_core(py::module_& m);
 void bind_sim(py::module_& m);
 void bind_recon(py::module_& m);
 void bind_detect(py::module_& m);
@@ -340,6 +341,7 @@ PYBIND11_MODULE(_gpusonar, m) {
       .value("Host", Backend::Host)
       .value("Cuda", Backend::Cuda)
       .value("Metal", Backend::Metal);
+  bind_core(m);
   bind_sim(m);
   bind_recon(m);
   bind_detect(m);
