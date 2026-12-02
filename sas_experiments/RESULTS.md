@@ -42,6 +42,16 @@ We evaluated all three model families across **three complementary sonar & SAS b
 
 ![SASSED Complex Preprocessing & 8-Look k-Space Video](results/figures/visual_example_4_sassed_subaperture_kspace.png)
 
+### Expanded Real & Synthetic Sonar Galleries + YOLOv7 Shadow-Labeling Study
+
+![Expanded Real Field Sonar Gallery across 4 Sensors](results/figures/visual_example_5_real_sonar_gallery.png)
+
+![Expanded Synthetic SAS Physics Gallery across Grazing Angles & Seabeds](results/figures/visual_example_6_synthetic_sas_gallery.png)
+
+![YOLOv7 Shadow Labeling Anatomy across Synthetic & Real Sonar](results/figures/visual_example_7_yolo_shadow_labeling_anatomy.png)
+
+![YOLOv7 Shadow Labeling Ablation Metrics & Two-Stage Clipstral Rescue](results/figures/visual_example_8_yolo_shadow_ablation_metrics.png)
+
 ---
 
 ## 3. Hardware & Runtime Benchmark

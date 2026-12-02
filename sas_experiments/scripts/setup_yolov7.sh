@@ -87,6 +87,14 @@ for py in root.rglob("*.py"):
             "indices.append((b, a, gj.clamp_(0, gain[3].long() - 1), gi.clamp_(0, gain[2].long() - 1)))",
             "indices.append((b, a, gj.clamp_(0, int(gain[3]) - 1), gi.clamp_(0, int(gain[2]) - 1)))",
         )
+        txt = txt.replace("device='cuda:0'", "device=targets.device")
+
+    # 4. Fix case-sensitive Linux path bug in google_utils.attempt_download (.lower() misses mixed-case dirs)
+    if py.name == "google_utils.py":
+        txt = txt.replace(
+            "file = Path(str(file).strip().replace(\"'\", '').lower())",
+            "raw_f = Path(str(file).strip().replace(\"'\", ''))\n    file = raw_f if raw_f.exists() else Path(str(raw_f).lower())",
+        )
 
     if txt != orig:
         py.write_text(txt, encoding="utf-8")

@@ -254,14 +254,15 @@ def stream_download(url: str, dest: Path, headers: Optional[Dict[str, str]] = No
 
 def fetch_remote_zip_entries_via_range(zip_url: str, out_dir: Path, max_files: int = 5) -> List[Path]:
     """Extract individual `.h5` files from a giant remote ZIP (e.g., 86 GB AirSAS) via HTTP Range!"""
-    head = requests.head(zip_url, allow_redirects=True, timeout=30)
-    head.raise_for_status()
-    resolved_url = head.url
-    size = int(head.headers["Content-Length"])
+    r0 = requests.get(zip_url, headers={"Range": "bytes=0-0"}, allow_redirects=True, timeout=30)
+    r0.raise_for_status()
+    resolved_url = r0.url
+    cr = r0.headers.get("Content-Range", "")
+    size = int(cr.split("/")[-1]) if "/" in cr else int(r0.headers["Content-Length"])
 
     # Fetch last 65 KB for End of Central Directory (EOCD / ZIP64 EOCD)
     tail_len = min(size, 131072)
-    r = requests.get(resolved_url, headers={"Range": f"bytes={size - tail_len}-{size - 1}"}, timeout=60)
+    r = requests.get(zip_url, allow_redirects=True, headers={"Range": f"bytes={size - tail_len}-{size - 1}"}, timeout=60)
     r.raise_for_status()
     tail = r.content
 
@@ -275,7 +276,8 @@ def fetch_remote_zip_entries_via_range(zip_url: str, out_dir: Path, max_files: i
     if eocd_pos >= 20 and tail[eocd_pos - 20 : eocd_pos - 16] == b"PK\x06\x07":
         (_, z64_eocd_offset, _) = struct.unpack("<IQI", tail[eocd_pos - 16 : eocd_pos])
         r64 = requests.get(
-            resolved_url,
+            zip_url,
+        allow_redirects=True,
             headers={"Range": f"bytes={z64_eocd_offset}-{z64_eocd_offset + 55}"},
             timeout=60,
         )
@@ -289,7 +291,8 @@ def fetch_remote_zip_entries_via_range(zip_url: str, out_dir: Path, max_files: i
 
     print(f"[airsas-range] Reading Central Directory ({cd_size / 1024:.1f} KB) from 86 GB archive...")
     rcd = requests.get(
-        resolved_url,
+        zip_url,
+        allow_redirects=True,
         headers={"Range": f"bytes={cd_offset}-{cd_offset + cd_size - 1}"},
         timeout=60,
     )
@@ -343,7 +346,7 @@ def fetch_remote_zip_entries_via_range(zip_url: str, out_dir: Path, max_files: i
     out_dir.mkdir(parents=True, exist_ok=True)
     saved: List[Path] = []
     for fname, method, comp_size, uncomp_size, lhoff in entries[:max_files]:
-        rlh = requests.get(resolved_url, headers={"Range": f"bytes={lhoff}-{lhoff + 29}"}, timeout=30)
+        rlh = requests.get(zip_url, allow_redirects=True, headers={"Range": f"bytes={lhoff}-{lhoff + 29}"}, timeout=30)
         rlh.raise_for_status()
         _, _, _, _, _, _, _, _, _, l_fn_len, l_ex_len = struct.unpack("<4sHHHHHIIIHH", rlh.content)
         data_start = lhoff + 30 + l_fn_len + l_ex_len
@@ -353,7 +356,7 @@ def fetch_remote_zip_entries_via_range(zip_url: str, out_dir: Path, max_files: i
             saved.append(dest)
             continue
         print(f"[airsas-range] Pulling {fname} ({comp_size / 1048576:.1f} MB compressed)...")
-        rdata = requests.get(resolved_url, headers={"Range": f"bytes={data_start}-{data_end}"}, timeout=120)
+        rdata = requests.get(zip_url, allow_redirects=True, headers={"Range": f"bytes={data_start}-{data_end}"}, timeout=120)
         rdata.raise_for_status()
         raw = rdata.content
         if method == 0:
