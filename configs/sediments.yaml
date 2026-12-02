@@ -1011,3 +1011,81 @@ williams_jackson_1998_panama_city:
     Williams and Jackson (1998): K. L. Williams and D. R. Jackson, "Bistatic bottom scattering: Model, experiments, and model/data comparison",
     J. Acoust. Soc. Am. 103 (1), 169-181 (1998), Table I (p. 171); read on the page images
     (docs/references/bottom_bistatic_williams_jackson_1998.md). Ratios to the water above, as printed.
+
+
+# --- Crystalline basement rows from CRUST1.0 (Laske et al. 2013): elastic reflection-only half-spaces ---
+# Laske, Masters, Ma and Pasyanos, "Update on CRUST1.0 - A 1-degree Global Model of Earth's Crust",
+# Geophys. Res. Abstr. 15, EGU2013-2658 (2013) (https://igppweb.ucsd.edu/~gabi/crust1.html; confirmed).
+# CRUST1.0 specifies V_p, V_s and density rho across 8 crustal layers on a global 1x1 deg grid; Layer 6 is
+# the upper crystalline crust. CRUST1.0 itself tabulates elastic wave speeds and densities only and prints
+# no intrinsic kHz attenuation (delta, delta_t); the compressional (0.10 dB/wavelength -> delta = 0.0018323)
+# and shear (0.20 dB/wavelength -> delta_t = 0.0036647) loss parameters come via secondary from Hamilton
+# (1980, J. Acoust. Soc. Am. 68, 1313-1340) basalt/crystalline-basement values (matching Olson et al.
+# arXiv:1601.06078 Table II generic-rock compressional delta 0.0018), so pairing them with CRUST1.0 is ours
+# and [delta, delta_t] are listed in `unconfirmed_fields`. Existing `rock` is kept unchanged so no shipped
+# scenario or test moves.
+
+crust1_oceanic_basalt:
+  reflection:
+    density: 2550.0
+    sound_speed: 5000.0
+    delta: 0.0018323
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+    shear_speed: 2500.0
+    shear_delta: 0.0036647
+  reflection_only: true
+  unconfirmed_fields: [delta, delta_t]
+  provenance:
+    rho: "confirmed (Laske et al. 2013, CRUST1.0 global 1x1 deg crustal model, Layer 6 normal oceanic upper crystalline crust: 2.55 g/cm3 = 2550.0 kg/m3)"
+    nu: "confirmed (Laske et al. 2013, CRUST1.0 Layer 6 oceanic upper crystalline crust: V_p = 5.00 km/s = 5000.0 m/s)"
+    nu_t: "confirmed (Laske et al. 2013, CRUST1.0 Layer 6 oceanic upper crystalline crust: V_s = 2.50 km/s = 2500.0 m/s; V_s / V_p = 0.50, inside Jackson and Richardson 2007 Sect. 5.6 0.40-0.60)"
+    delta: "via secondary / ours (0.10 dB/wavelength from Hamilton 1980 basalt compressional attenuation, delta = 0.10 / (40 pi / ln 10) = 0.0018323; unconfirmed for CRUST1.0, which tabulates V_p, V_s, rho only)"
+    delta_t: "via secondary / ours (0.20 dB/wavelength from Hamilton 1980 basalt shear attenuation, delta_t = 0.20 / (40 pi / ln 10) = 0.0036647; unconfirmed for CRUST1.0)"
+  note: >-
+    Oceanic Layer 2/3 upper basaltic crust from CRUST1.0 (V_p = 5000.0 m/s, V_s = 2500.0 m/s, density = 2.55 g/cm3,
+    confirmed). Elastic half-space reflection-only row for sub-sediment oceanic basement (`sonar-hpzg` / `Q38`
+    open-reference grounding); no fluid-sediment roughness or volume scattering parameters apply to crystalline
+    basement. Compressional (0.10 dB/wavelength) and shear (0.20 dB/wavelength) attenuations are paired from
+    Hamilton (1980) (`via secondary`, pairing `ours`, flagged in `unconfirmed_fields`).
+  assumptions: >-
+    Reference water 1000.0 kg/m3 and 1500.0 m/s (the same convention as medium_sand and GeoHab Table 2-1) forms
+    rho = 2.55, nu = 5000.0 / 1500.0, and nu_t = 2500.0 / 1500.0 so `bottom.halfspace("crust1_oceanic_basalt", 1500.0)`
+    recovers 5000.0 m/s, 2500.0 m/s and specific gravity 2.55 directly.
+  status: confirmed
+  source: >-
+    Laske, Masters, Ma and Pasyanos, "Update on CRUST1.0 - A 1-degree Global Model of Earth's Crust",
+    Geophys. Res. Abstr. 15, EGU2013-2658 (2013) (CRUST1.0 global 1x1 deg crustal model, confirmed).
+
+crust1_continental_basement:
+  reflection:
+    density: 2720.0
+    sound_speed: 6000.0
+    delta: 0.0018323
+    water_density: 1000.0
+    water_sound_speed: 1500.0
+    shear_speed: 3500.0
+    shear_delta: 0.0036647
+  reflection_only: true
+  unconfirmed_fields: [delta, delta_t]
+  provenance:
+    rho: "confirmed (Laske et al. 2013, CRUST1.0 global 1x1 deg crustal model, Layer 6 continental upper crystalline basement: 2.72 g/cm3 = 2720.0 kg/m3)"
+    nu: "confirmed (Laske et al. 2013, CRUST1.0 Layer 6 continental upper crystalline basement: V_p = 6.00 km/s = 6000.0 m/s)"
+    nu_t: "confirmed (Laske et al. 2013, CRUST1.0 Layer 6 continental upper crystalline basement: V_s = 3.50 km/s = 3500.0 m/s; V_s / V_p = 0.583, inside Jackson and Richardson 2007 Sect. 5.6 0.40-0.60)"
+    delta: "via secondary / ours (0.10 dB/wavelength from Hamilton 1980 crystalline rock compressional attenuation, delta = 0.0018323; unconfirmed for CRUST1.0, which tabulates V_p, V_s, rho only)"
+    delta_t: "via secondary / ours (0.20 dB/wavelength from Hamilton 1980 crystalline rock shear attenuation, delta_t = 0.0036647; unconfirmed for CRUST1.0)"
+  note: >-
+    Continental upper crystalline basement from CRUST1.0 (V_p = 6000.0 m/s, V_s = 3500.0 m/s, density = 2.72 g/cm3,
+    confirmed). Elastic half-space reflection-only row for continental-terrace / shelf sub-sediment basement
+    (`sonar-hpzg` / `Q38` open-reference grounding); no fluid-sediment roughness or volume scattering parameters
+    apply to crystalline basement. Compressional (0.10 dB/wavelength) and shear (0.20 dB/wavelength) attenuations
+    are paired from Hamilton (1980) (`via secondary`, pairing `ours`, flagged in `unconfirmed_fields`).
+  assumptions: >-
+    Reference water 1000.0 kg/m3 and 1500.0 m/s forms rho = 2.72, nu = 6000.0 / 1500.0, and nu_t = 3500.0 / 1500.0
+    so `bottom.halfspace("crust1_continental_basement", 1500.0)` recovers 6000.0 m/s, 3500.0 m/s and specific
+    gravity 2.72 directly.
+  status: confirmed
+  source: >-
+    Laske, Masters, Ma and Pasyanos, "Update on CRUST1.0 - A 1-degree Global Model of Earth's Crust",
+    Geophys. Res. Abstr. 15, EGU2013-2658 (2013) (CRUST1.0 global 1x1 deg crustal model, confirmed).
+

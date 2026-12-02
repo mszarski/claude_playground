@@ -919,3 +919,53 @@ def expand_scenario(cfg: dict) -> dict:
     out = apply_to_scenario(cfg, env, sonar)
     out["environment"] = env
     return out
+
+
+# --- Clean-room ocean, CTD cast, live cast blending, bathymetry & CRUST1.0 feed hooks -----------------
+
+
+def from_feeds(
+    name: str,
+    *,
+    ssp_profile: dict,
+    water_depth_m: float | None = None,
+    seabed: dict | None = None,
+    bathymetry: dict | None = None,
+    wind_speed_m_s: float = DEFAULT_WIND_SPEED_M_S,
+    shipping: float = DEFAULT_SHIPPING,
+    reference_depth_m: float = DEFAULT_REFERENCE_DEPTH_M,
+) -> dict:
+    """Build a canonical `FIELDS`-compliant environment mapping from `environment_feeds` outputs."""
+    from .environment_feeds import build_environment_config
+
+    return build_environment_config(
+        name,
+        ssp_profile=ssp_profile,
+        water_depth_m=water_depth_m,
+        seabed=seabed,
+        bathymetry=bathymetry,
+        wind_speed_m_s=wind_speed_m_s,
+        shipping=shipping,
+        reference_depth_m=reference_depth_m,
+    )
+
+
+def __getattr__(attr: str):
+    """Lazy re-export of `gpusonar.environment_feeds` loaders so `import gpusonar.environment` stays fast."""
+    _feed_exports = {
+        "blend_live_cast_into_profile",
+        "build_environment_config",
+        "load_ctd_cast",
+        "load_gebco_bathymetry",
+        "load_woa23_profile",
+        "lookup_seabed_and_crust",
+        "parse_crust1_tile",
+        "resolve_ssp_ladder",
+        "seawater_sound_speed",
+    }
+    if attr in _feed_exports:
+        from . import environment_feeds
+
+        return getattr(environment_feeds, attr)
+    raise AttributeError(f"module {__name__!r} has no attribute {attr!r}")
+

@@ -239,7 +239,7 @@ def test_fluid_rows_are_unchanged():
                 par = bottom.sediment_reflection(name)
             except ValueError:
                 continue
-            if name == "rock":
+            if name in ("rock", "crust1_oceanic_basalt", "crust1_continental_basement"):
                 continue
             assert set(par) == set(bottom.REFLECTION_KEYS), name
             assert bottom.halfspace(name, 1528.0) == bottom.fluid_halfspace(name, 1528.0), name
