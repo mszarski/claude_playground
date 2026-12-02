@@ -132,17 +132,23 @@ Channels run aft-to-forward (`-2.325 m` to `+2.325 m` along `+x`) within each ro
 
 ![2-D beam patterns and grating lobes](layouts/beam_patterns_and_grating_lobes.png)
 
-### 7.2 3-D Spherical Polar Beam Gallery (`beams_3d_gallery.png`)
+### 7.2 How Formed Receive Beam Banks Cover Targets (`formed_beams_3d.png`)
 
-Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, (B_dB(az, el) + D) / D)` in common vehicle body coordinates (`+x` forward, `+y` starboard, `-z` up), computed directly from `SonarModel.positions` and `directivity.hpp`:
+Digital beamforming forms **all sector beams simultaneously** from the same multi-channel `PingRecord` on every ping (e.g., `241` beams across `[-60, +60] deg` in `0.5 deg` steps on Popoto and FLS — nothing scans mechanically, and adjacent `0.5 deg` beams overlap by `> 90 %` with zero blind gaps). On `3x32` stacked arrays, Stage 1 forms `241` wide-elevation (`180 deg`) azimuth fans per row and sums their powers incoherently (`0` vertical blind spots), and Stage 2 coherently steers `121` elevation beams (`[-30, +30] deg` in `0.5 deg` steps, `10.2 deg` / `+-1,070 m` at `12 km` FWHM) on each detection to measure target depth:
+
+![Simultaneous formed receive beam banks across Popoto 1x32, 3x32, FLS, and SAS](layouts/formed_beams_3d.png)
+
+### 7.3 3-D Spherical Polar Beam Gallery (`beams_3d_gallery.png`)
+
+Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, (B_dB(az, el) + D) / D)` of **one selected beam** in common vehicle body coordinates (`+x` forward, `+y` starboard, `-z` up), overlaid with translucent cyan ribs showing the full simultaneous multi-beam bank formed on every ping:
 
 ![3-D spherical polar beam gallery](layouts/beams_3d_gallery.png)
 
-### 7.3 3-D Uniform vs Unequal Vernier Spacing & Narrowband vs Broadband HFM Steering (`beams_3d_steered_and_vernier.png`)
+### 7.4 3-D Uniform vs Unequal Vernier Spacing & Narrowband vs Broadband HFM Steering (`beams_3d_steered_and_vernier.png`)
 
 ![3-D steered and Vernier elevation beam comparison](layouts/beams_3d_steered_and_vernier.png)
 
-### 7.4 Interactive Offline 3-D WebGL Beam Explorer (`beams_3d_viewer.html`)
+### 7.5 Interactive Offline 3-D WebGL Beam Explorer (`beams_3d_viewer.html`)
 
 - **Interactive Explorer:** [layouts/beams_3d_viewer.html](layouts/beams_3d_viewer.html) (self-contained offline HTML/WebGL1 application, `< 80 KB`, zero network dependencies; works directly via `file://` or any static HTTP server).
 - **Capabilities:** Live selection of all `25` base sonars in `configs/sonars/`, pattern mode (`RX array`, `Two-way TX x RX`, `TX projector`), continuous frequency slider (`f_start` to `f_stop`) plus `Band-averaged` wideband quadrature (`1/f^2`-weighted for HFM), azimuth steering (`-60..+60 deg`), elevation steering (`-45..+45 deg`), `Hann` / `Uniform` shading, dynamic range (`-20` to `-50 dB`), `-3 dB` 3-D contour overlay, board-coloured 3-D hydrophone & projector markers, and live `-3 dB` azimuth/elevation FWHM readout.

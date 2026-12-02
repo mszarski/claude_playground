@@ -34,6 +34,7 @@ EXPECTED_LAYOUT_PNGS = [
     "sas_and_subbottom_arrays.png",
     "popoto_and_flank_arrays.png",
     "beam_patterns_and_grating_lobes.png",
+    "formed_beams_3d.png",
     "beams_3d_gallery.png",
     "beams_3d_steered_and_vernier.png",
 ]

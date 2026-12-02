@@ -408,33 +408,109 @@ def render_scenario_3d(name: str, out_path: str) -> dict:
                 ax3.plot([ref[1] * k, iy * k, prim_pt[1] * k], [ref[0] * k, ix * k, prim_pt[0] * k],
                          [ref[2], zi, prim_pt[2]], color="#9c640c", ls="--", lw=1.1, alpha=0.7)
 
-    # Horizontal scan sector at array depth when steered bearings exist.
-    b_cfg = (beams.get("chain") or {}).get("bearings_deg")
-    r_reach = min(0.82 * h_span, max([np.hypot(t["position"][0] - ref[0], t["position"][1] - ref[1]) for t in targets] + [0.45 * h_span]))
-    if b_cfg and len(hyd) > 1:
-        angs = np.radians(np.linspace(float(b_cfg[0]), float(b_cfg[1]), 36))
-        arc_x = ref[0] + r_reach * (np.cos(angs) * broad[0] + np.sin(angs) * axis[0])
-        arc_y = ref[1] + r_reach * (np.cos(angs) * broad[1] + np.sin(angs) * axis[1])
-        arc_z = np.full_like(arc_x, ref[2])
-        ax3.plot(arc_y * k, arc_x * k, arc_z, color="#2a78d6", lw=0.9, ls="--", alpha=0.65)
-        for edge in (0, -1):
-            ax3.plot([ref[1] * k, arc_y[edge] * k], [ref[0] * k, arc_x[edge] * k], [ref[2], arc_z[edge]],
-                     color="#2a78d6", lw=0.8, ls=":", alpha=0.55)
+    # Helper to clip a horizontal ray `ref[:2] + r * d_xy` to the scene box `[x0..x1, y0..y1]`.
+    def _clip_ray_r(dx_u: float, dy_u: float, r_max: float) -> float:
+        r_lim = r_max
+        if abs(dx_u) > 1e-9:
+            tx_b = ((x1 if dx_u > 0 else x0) - ref[0]) / dx_u
+            if tx_b > 0:
+                r_lim = min(r_lim, tx_b * 0.985)
+        if abs(dy_u) > 1e-9:
+            ty_b = ((y1 if dy_u > 0 else y0) - ref[1]) / dy_u
+            if ty_b > 0:
+                r_lim = min(r_lim, ty_b * 0.985)
+        return max(r_lim, 0.05 * h_span)
 
-    # In-situ 3-D volumetric RX beam lobe (scaled cleanly to the 3-D scene box so vertical exaggeration is respected).
-    r_lobe_h = 0.34 * h_span
-    r_lobe_z = 0.38 * z_span
+    # Formed multi-beam horizontal scan bank + active steered -3 dB beam corridor reaching target range.
+    b_cfg = (beams.get("chain") or {}).get("bearings_deg")
+    n_formed = 0
+    r_tgts = [float(np.hypot(t["position"][0] - ref[0], t["position"][1] - ref[1])) for t in targets]
+    r_reach = max(r_tgts + [0.72 * h_span]) * 1.04
+    if b_cfg and len(hyd) > 1:
+        b0_d, b1_d = float(b_cfg[0]), float(b_cfg[1])
+        b_step = float(b_cfg[2]) if len(b_cfg) >= 3 and float(b_cfg[2]) > 0 else 1.0
+        n_formed = max(int(round((b1_d - b0_d) / b_step)) + 1, 2)
+        angs = np.radians(np.linspace(b0_d, b1_d, 49))
+        arc_pts = []
+        for a in angs:
+            dx_u = float(np.cos(a) * broad[0] + np.sin(a) * axis[0])
+            dy_u = float(np.cos(a) * broad[1] + np.sin(a) * axis[1])
+            rr = _clip_ray_r(dx_u, dy_u, r_reach)
+            arc_pts.append([ref[0] + rr * dx_u, ref[1] + rr * dy_u, ref[2]])
+        arc_arr = np.asarray(arc_pts, float)
+        # Translucent cyan wedge representing the simultaneous multi-beam scan bank
+        fan_verts = [[ref[1] * k, ref[0] * k, ref[2]]] + [[p[1] * k, p[0] * k, p[2]] for p in arc_arr]
+        ax3.add_collection3d(Poly3DCollection([fan_verts], facecolors="#0ea5e9", edgecolors="none", alpha=0.12))
+        ax3.plot(arc_arr[:, 1] * k, arc_arr[:, 0] * k, arc_arr[:, 2], color="#0284c7", lw=1.0, ls="--", alpha=0.72)
+        # Representative formed-beam spokes across the sector (~13 spokes)
+        n_spokes = min(n_formed, 13)
+        for a_sp in np.radians(np.linspace(b0_d, b1_d, n_spokes)):
+            dx_u = float(np.cos(a_sp) * broad[0] + np.sin(a_sp) * axis[0])
+            dy_u = float(np.cos(a_sp) * broad[1] * 1.0 + np.sin(a_sp) * axis[1])
+            rr = _clip_ray_r(dx_u, dy_u, r_reach)
+            is_edge = abs(np.degrees(a_sp) - b0_d) < 1e-3 or abs(np.degrees(a_sp) - b1_d) < 1e-3
+            ax3.plot([ref[1] * k, (ref[1] + rr * dy_u) * k],
+                     [ref[0] * k, (ref[0] + rr * dx_u) * k],
+                     [ref[2], ref[2]],
+                     color="#0284c7", lw=0.95 if is_edge else 0.55,
+                     ls="-" if is_edge else ":", alpha=0.65 if is_edge else 0.38)
+        # Highlighted 3-D -3 dB horizontal wedge + vertical elevation slice of the active beam steered at `steer_deg`
+        half_bw = 0.5 * (bw_az_3db if bw_az_3db is not None else 4.0)
+        # Slope along `steer_deg` toward `prim_pt`'s depth when `prim_pt` falls inside the vertical -3 dB beam
+        slope_z = 0.0
+        if prim_pt is not None:
+            r_prim = float(np.hypot(prim_pt[0] - ref[0], prim_pt[1] - ref[1]))
+            if r_prim > 1e-3:
+                el_prim_deg = float(np.degrees(np.arctan2(prim_pt[2] - ref[2], r_prim)))
+                if bw_el_3db is None or abs(el_prim_deg) <= max(0.6 * bw_el_3db, 15.0):
+                    slope_z = float((prim_pt[2] - ref[2]) / r_prim)
+        st_angs = np.radians(np.linspace(max(b0_d, steer_deg - half_bw), min(b1_d, steer_deg + half_bw), 11))
+        st_pts = []
+        for a_s in st_angs:
+            dx_u = float(np.cos(a_s) * broad[0] + np.sin(a_s) * axis[0])
+            dy_u = float(np.cos(a_s) * broad[1] + np.sin(a_s) * axis[1])
+            rr = _clip_ray_r(dx_u, dy_u, r_reach)
+            zz = float(np.clip(ref[2] + rr * slope_z, z_top, z_bot))
+            st_pts.append([ref[0] + rr * dx_u, ref[1] + rr * dy_u, zz])
+        if len(st_pts) >= 2:
+            st_verts = [[ref[1] * k, ref[0] * k, ref[2]]] + [[p[1] * k, p[0] * k, p[2]] for p in st_pts]
+            ax3.add_collection3d(Poly3DCollection([st_verts], facecolors="#f59e0b", edgecolors="#d97706",
+                                                  linewidths=0.65, alpha=0.28))
+        # Vertical -3 dB elevation curtain along `steer_deg` (full water column for 1-row omni-el; focused cone for 3-row/FLS/SAS)
+        a_c = np.radians(steer_deg)
+        dxc = float(np.cos(a_c) * broad[0] + np.sin(a_c) * axis[0])
+        dyc = float(np.cos(a_c) * broad[1] + np.sin(a_c) * axis[1])
+        rr_c = _clip_ray_r(dxc, dyc, r_reach)
+        if bw_el_3db is None:
+            z_hi_end, z_lo_end = z_top, z_bot
+        else:
+            half_el_r = np.radians(0.5 * bw_el_3db)
+            el_c_r = np.arctan(slope_z)
+            z_hi_end = float(np.clip(ref[2] + rr_c * np.tan(el_c_r - half_el_r), z_top, z_bot))
+            z_lo_end = float(np.clip(ref[2] + rr_c * np.tan(el_c_r + half_el_r), z_top, z_bot))
+        if abs(z_lo_end - z_hi_end) > 0.02 * z_span:
+            el_verts = [
+                [ref[1] * k, ref[0] * k, ref[2]],
+                [(ref[1] + rr_c * dyc) * k, (ref[0] + rr_c * dxc) * k, z_hi_end],
+                [(ref[1] + rr_c * dyc) * k, (ref[0] + rr_c * dxc) * k, z_lo_end],
+            ]
+            ax3.add_collection3d(Poly3DCollection([el_verts], facecolors="#f59e0b", edgecolors="#d97706",
+                                                  linewidths=0.5, ls="--", alpha=0.15))
+
+    # In-situ 3-D volumetric dB polar lobe of the selected beam (scaled to 0.30 * h_span around array).
+    r_lobe_h = 0.30 * h_span
+    r_lobe_z = 0.36 * z_span
     Xl = ref[0] + FRAC_sphere * r_lobe_h * U_sphere[..., 0]
     Yl = ref[1] + FRAC_sphere * r_lobe_h * U_sphere[..., 1]
     Zl = np.clip(ref[2] + FRAC_sphere * r_lobe_z * U_sphere[..., 2], z_top - 0.08 * z_span, z_bot + 0.08 * z_span)
     fcols = cm.turbo(0.12 + 0.82 * FRAC_sphere)
-    fcols[..., 3] = np.where(FRAC_sphere > 0.02, 0.76, 0.0)
+    fcols[..., 3] = np.where(FRAC_sphere > 0.02, 0.74, 0.0)
     ax3.plot_surface(Yl * k, Xl * k, Zl, facecolors=fcols, rstride=1, cstride=1, linewidth=0.12,
-                     edgecolor=(0.1, 0.25, 0.4, 0.16), antialiased=True, shade=False)
+                     edgecolor=(0.1, 0.25, 0.4, 0.15), antialiased=True, shade=False)
 
     if FRAC_proj is not None:
         Xp = proj[0] + FRAC_proj * (0.20 * h_span) * U_sphere[..., 0]
-        Yp = proj[1] + FRAC_proj * (0.20 * h_span) * U_sphere[..., 1]
+        Yp = proj[1] + FRAC_proj * (0.20 * h_span) * U_sphere[..., 0 * 0 + 1]
         Zp = np.clip(proj[2] + FRAC_proj * (0.24 * z_span) * U_sphere[..., 2], z_top - 0.05 * z_span, z_bot + 0.05 * z_span)
         pcols = cm.Oranges(0.3 + 0.65 * FRAC_proj)
         pcols[..., 3] = np.where(FRAC_proj > 0.05, 0.30, 0.0)
@@ -447,20 +523,23 @@ def render_scenario_3d(name: str, out_path: str) -> dict:
     ax3.scatter([ref[1] * k], [ref[0] * k], [ref[2]], color=INK, marker="^", s=44, zorder=10)
 
     tgt_tracks = motion.get("targets") if motion.get("moving") else None
+    seen_labels: set[str] = set()
     for ti, t in enumerate(targets):
         tp = np.asarray(t["position"], float)
         _plumb(tp, "#8f1d14")
         ax3.scatter([tp[1] * k], [tp[0] * k], [tp[2]], color="#c0392b", s=28, depthshade=False, zorder=9)
         ax3.plot([ref[1] * k, tp[1] * k], [ref[0] * k, tp[0] * k], [ref[2], tp[2]],
-                 color="#c0392b", lw=0.8, alpha=0.50, ls="-.")
+                 color="#c0392b", lw=0.85, alpha=0.55, ls="-.")
         if tgt_tracks and ti < len(tgt_tracks) and len(tgt_tracks[ti]) > 1:
             mtr = np.asarray(tgt_tracks[ti], float)
             if float(np.linalg.norm(mtr[-1] - mtr[0])) > 1e-3:
                 ax3.plot(mtr[:, 1] * k, mtr[:, 0] * k, mtr[:, 2], color="#e67e22", lw=1.7, alpha=0.92, zorder=9)
                 ax3.scatter([mtr[-1, 1] * k], [mtr[-1, 0] * k], [mtr[-1, 2]], color="#e67e22", marker=">",
                             s=24, depthshade=False, zorder=9)
-        if ti < 3:
-            ax3.text(tp[1] * k, tp[0] * k, tp[2], f" {t['label']}", fontsize=7.5, color="#8f1d14")
+        lbl = str(t.get("label") or "")
+        if lbl and lbl not in seen_labels and len(seen_labels) < 4:
+            seen_labels.add(lbl)
+            ax3.text(tp[1] * k, tp[0] * k, tp[2], f" {lbl}", fontsize=7.5, color="#8f1d14")
     for o in oneway:
         op = np.asarray(o["position"], float)
         _plumb(op, "#6a1b9a")
@@ -480,8 +559,14 @@ def render_scenario_3d(name: str, out_path: str) -> dict:
     ax3.set_zlabel("Depth z (m)", fontsize=8, labelpad=2)
     ax3.tick_params(labelsize=7, pad=1)
     vex_eff = h_span / max(z_span, 1e-3) * 0.56
-    vex_str = f", vertical x{vex_eff:.0f}" if vex_eff >= 2.0 else ""
-    ax3.set_title(f"3-D scene, multipath & RX beam (steered {steer_deg:+.1f} deg{vex_str})", fontsize=9, loc="left", pad=4)
+    vex_str = f", z x{vex_eff:.0f}" if vex_eff >= 2.0 else ""
+    if n_formed > 1:
+        ax3.set_title(
+            f"3-D scene, {n_formed} formed RX beams ({float(b_cfg[0]):+.0f}..{float(b_cfg[1]):+.0f}°) & beam@{steer_deg:+.1f}°{vex_str}",
+            fontsize=8.6, loc="left", pad=4,
+        )
+    else:
+        ax3.set_title(f"3-D scene, multipath & RX beam (steered {steer_deg:+.1f} deg{vex_str})", fontsize=9, loc="left", pad=4)
 
     # --- Panel 2 (Top-Right): True-Angle 3-D Array Elements & Volumetric Lobe ---
     dh = hyd - ref
