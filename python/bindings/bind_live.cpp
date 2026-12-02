@@ -652,6 +652,99 @@ void bind_live(py::module_& m) {
       },
       "C++ clustering of a CFAR map: [(range, bearing, snr_db, cells), ...].");
 
+  const auto parse_py_walls = [](py::handle obj) -> std::vector<live::WallPlane> {
+    if (!obj || obj.is_none()) return {};
+    if (py::isinstance<py::str>(obj)) return live::parse_walls_text(obj.cast<std::string>());
+    std::vector<live::WallPlane> out;
+    for (py::handle item : obj.cast<py::sequence>()) {
+      live::WallPlane w;
+      if (py::isinstance<py::dict>(item)) {
+        const auto d = item.cast<py::dict>();
+        for (const auto& kv : d) {
+          const std::string k = kv.first.cast<std::string>();
+          if (k != "point" && k != "normal" && k != "gate_m" && k != "bounds" && k != "coefficient") {
+            throw py::value_error("classify walls: unknown key '" + k + "'");
+          }
+        }
+        if (!d.contains("point") || !d.contains("normal")) throw py::value_error("classify walls: each wall dict needs 'point' and 'normal'");
+        const auto pt = d["point"].cast<std::vector<double>>();
+        const auto nm = d["normal"].cast<std::vector<double>>();
+        if ((pt.size() != 2 && pt.size() != 3) || (nm.size() != 2 && nm.size() != 3)) {
+          throw py::value_error("classify walls: 'point' and 'normal' must have 2 or 3 numbers");
+        }
+        for (double v : pt) {
+          if (!std::isfinite(v)) throw py::value_error("classify walls: non-finite point coordinate");
+        }
+        for (double v : nm) {
+          if (!std::isfinite(v)) throw py::value_error("classify walls: non-finite normal component");
+        }
+        const double nh2 = nm[0] * nm[0] + nm[1] * nm[1];
+        const double nh = std::hypot(nm[0], nm[1]);
+        if (!(nh > 0.0 && std::isfinite(nh))) throw py::value_error("classify walls: zero horizontal normal");
+        w.px = pt[0];
+        w.py = pt[1];
+        if (pt.size() == 3 && nm.size() == 3 && nm[2] != 0.0) {
+          w.px += (pt[2] * nm[2] / nh2) * nm[0];
+          w.py += (pt[2] * nm[2] / nh2) * nm[1];
+        }
+        w.nx = nm[0] / nh;
+        w.ny = nm[1] / nh;
+        if (d.contains("gate_m") && !d["gate_m"].is_none()) {
+          w.gate_m = d["gate_m"].cast<double>();
+          if (!(std::isfinite(w.gate_m) && w.gate_m >= 0.0)) throw py::value_error("classify walls: gate_m must be finite and >= 0");
+        }
+        if (d.contains("bounds") && !d["bounds"].is_none()) {
+          const auto b = d["bounds"].cast<py::dict>();
+          double lo = -std::numeric_limits<double>::infinity(), hi = std::numeric_limits<double>::infinity();
+          bool has_2d = false;
+          const double tx = -w.ny, ty = w.nx;
+          for (const auto& kv : b) {
+            const std::string axis = kv.first.cast<std::string>();
+            if (axis != "x" && axis != "y" && axis != "z") throw py::value_error("classify walls: bounds axis must be x, y or z");
+            const auto ab = kv.second.cast<std::vector<double>>();
+            if (ab.size() != 2 || !std::isfinite(ab[0]) || !std::isfinite(ab[1]) || ab[0] > ab[1]) {
+              throw py::value_error("classify walls: bounds[" + axis + "] must be [lo, hi] with lo <= hi");
+            }
+            if (axis == "x" && std::abs(tx) > 1e-9) {
+              const double s0 = (ab[0] - w.px) / tx, s1 = (ab[1] - w.px) / tx;
+              lo = std::max(lo, std::min(s0, s1));
+              hi = std::min(hi, std::max(s0, s1));
+              has_2d = true;
+            } else if (axis == "y" && std::abs(ty) > 1e-9) {
+              const double s0 = (ab[0] - w.py) / ty, s1 = (ab[1] - w.py) / ty;
+              lo = std::max(lo, std::min(s0, s1));
+              hi = std::min(hi, std::max(s0, s1));
+              has_2d = true;
+            }
+          }
+          if (has_2d) {
+            w.bounded = true;
+            w.t_lo = lo;
+            w.t_hi = std::max(lo, hi);
+          }
+        }
+      } else {
+        const auto seg = item.cast<std::vector<double>>();
+        if (seg.size() != 4) throw py::value_error("classify walls: a wall segment must be [x0, y0, x1, y1]");
+        for (double v : seg) {
+          if (!std::isfinite(v)) throw py::value_error("classify walls: non-finite segment coordinate");
+        }
+        const double dx = seg[2] - seg[0], dy = seg[3] - seg[1], len = std::hypot(dx, dy);
+        if (!(len > 0.0 && std::isfinite(len))) throw py::value_error("classify walls: zero-length wall segment");
+        w.px = seg[0];
+        w.py = seg[1];
+        w.nx = dy / len;
+        w.ny = -dx / len;
+        w.bounded = true;
+        w.t_lo = 0.0;
+        w.t_hi = len;
+        w.flip_to_origin = true;
+      }
+      out.push_back(w);
+    }
+    return out;
+  };
+
   py::class_<live::Tracker>(m, "LiveTracker")
       .def(py::init([](double process_noise, double range_sigma, double bearing_sigma, double gate, std::int64_t confirm_hits,
                        std::int64_t max_misses, double initial_speed_sigma, const std::string& association, const std::string& range_rate,
@@ -705,11 +798,12 @@ void bind_live(py::module_& m) {
            },
            "What the last update did (detect.py TRACKER_TAP), or None with the tap off.")
       .def("classify",
-           [](const live::Tracker& t, double min_speed, double static_speed, double significance, double min_seen,
+           [parse_py_walls](const live::Tracker& t, double min_speed, double static_speed, double significance, double min_seen,
               std::int64_t min_points, double max_fit_rms, bool linear, double linear_length, double linear_width, bool multipath,
               double max_excess_range, double multipath_bearing, double multipath_velocity, double origin_x, double origin_y,
               std::optional<double> min_mover_cells, std::optional<double> row_snr_db, std::optional<double> time, bool fit_measured,
-              double outlier_alpha, double max_fit_rms_bearing, bool range_rate) {
+              double outlier_alpha, double max_fit_rms_bearing, bool range_rate, std::optional<double> max_step_fraction,
+              bool multipath_static, py::object walls) {
              // None: the rule is off. Given: zero or more (as classify.py refuses a negative or NaN value).
              for (const auto& [name, val] : {std::pair{"min_mover_cells", min_mover_cells}, std::pair{"row_snr_db", row_snr_db}}) {
                if (val && !(*val >= 0.0)) throw py::value_error(std::string(name) + ": zero or more (None switches it off)");
@@ -717,6 +811,10 @@ void bind_live(py::module_& m) {
              if (!(outlier_alpha >= 0.0 && outlier_alpha < 1.0)) throw py::value_error("outlier_alpha: from 0 (off) to below 1");
              if (!(std::isfinite(max_fit_rms_bearing) && max_fit_rms_bearing >= 0.0)) {
                throw py::value_error("max_fit_rms_bearing: a finite angle, 0 (off) or more");
+             }
+             const double step_frac = max_step_fraction.value_or(0.0);
+             if (!(std::isfinite(step_frac) && step_frac >= 0.0 && step_frac <= 1.0)) {
+               throw py::value_error("max_step_fraction: from 0 (off) to 1");
              }
              std::vector<const live::Track*> confirmed;
              // fit_measured false: copies of the tracks without their measured positions, which classify_tracks fits
@@ -737,7 +835,8 @@ void bind_live(py::module_& m) {
                                            multipath_velocity, origin_x, origin_y,
                                            min_mover_cells.value_or(-1.0), row_snr_db.value_or(-1.0),
                                            time.value_or(std::numeric_limits<double>::quiet_NaN()), outlier_alpha,
-                                           max_fit_rms_bearing, range_rate};
+                                           max_fit_rms_bearing, range_rate, step_frac, multipath_static,
+                                           parse_py_walls(walls)};
              py::list out;
              for (const auto& c : live::classify_tracks(confirmed, o)) {
                py::dict d;
@@ -762,7 +861,8 @@ void bind_live(py::module_& m) {
            py::arg("multipath_bearing") = 0.05235987755982988, py::arg("multipath_velocity") = 2.5, py::arg("origin_x") = 0.0,
            py::arg("origin_y") = 0.0, py::arg("min_mover_cells") = py::none(), py::arg("row_snr_db") = py::none(),
            py::arg("time") = py::none(), py::arg("fit_measured") = true, py::arg("outlier_alpha") = 0.0, py::arg("max_fit_rms_bearing") = 0.0,
-           py::arg("range_rate") = false,
+           py::arg("range_rate") = false, py::arg("max_step_fraction") = 0.65, py::arg("multipath_static") = false,
+           py::arg("walls") = py::none(),
            "classify_tracks on the confirmed tracks. fit_measured false: through their filtered history instead of the "
            "measured positions (the rule before D-157), for the tests that hold the classifier to its golden. "
            "outlier_alpha, max_fit_rms_bearing (rad): classify.py's (sonar-ljh, sonar-4jm; 0: off).");
@@ -1447,7 +1547,7 @@ void bind_live(py::module_& m) {
                               "A key it does not read, at the top or in a section (elevation, elevation.profile, decimate,\n"
                               "blanking, sync, multipath_depth, coverage), is refused: ValueError naming it and the nearest\n"
                               "key it does read (sonar-6hf).")
-      .def(py::init([](const py::dict& given) {
+      .def(py::init([parse_py_walls](const py::dict& given) {
         const Keys kw(given);   // every key looked up is recorded; any other is refused below (sonar-6hf)
         live::ChainOptions o;
         auto get = [&](const char* k, double& v) {
@@ -1476,6 +1576,11 @@ void bind_live(py::module_& m) {
         get("classify_static_speed", o.classify.static_speed);
         get("classify_max_fit_rms", o.classify.max_fit_rms);
         get("classify_outlier_alpha", o.classify.outlier_alpha);
+        if (kw.contains("classify_max_step_fraction")) {
+          const double f = kw["classify_max_step_fraction"].is_none() ? 0.0 : kw["classify_max_step_fraction"].cast<double>();
+          if (!(std::isfinite(f) && f >= 0.0 && f <= 1.0)) throw py::value_error("classify_max_step_fraction: from 0 (off) to 1");
+          o.classify.max_step_fraction = f;
+        }
         if (kw.contains("classify_max_fit_rms_bearing")) {     // left out: derived; given, a finite angle, 0 (off) or more
           const double b = kw["classify_max_fit_rms_bearing"].cast<double>();
           if (!(std::isfinite(b) && b >= 0.0)) throw py::value_error("classify_max_fit_rms_bearing: a finite angle, 0 (off) or more (leave the key out to derive it)");
@@ -1487,6 +1592,7 @@ void bind_live(py::module_& m) {
           o.classify.min_mover_cells = m;
         }
         if (kw.contains("classify_row_snr_db")) throw py::value_error("classify_row_snr_db: the live chain never runs the row (corridor) test, so this rule would do nothing there; it applies only to classify_tracks with linear (the gallery)");
+        if (kw.contains("classify_walls")) o.classify.walls = parse_py_walls(kw["classify_walls"]);
         get("multipath_max_excess_range", o.classify.multipath_max_excess_range);
         get("multipath_bearing", o.classify.multipath_bearing);
         get("multipath_velocity", o.classify.multipath_velocity);
@@ -1515,6 +1621,7 @@ void bind_live(py::module_& m) {
         if (kw.contains("sbl_max_sources")) o.sbl.max_sources = kw["sbl_max_sources"].cast<std::int32_t>();
         if (kw.contains("gate_fft")) o.gate_fft = kw["gate_fft"].cast<std::int64_t>();
         if (kw.contains("multipath")) o.classify.multipath = kw["multipath"].cast<bool>();
+        if (kw.contains("multipath_static")) o.classify.multipath_static = kw["multipath_static"].cast<bool>();
         if (kw.contains("sbl_kernels")) o.sbl.kernels = kw["sbl_kernels"].cast<bool>();
         if (kw.contains("hann")) o.hann = kw["hann"].cast<bool>();
         if (kw.contains("starboard")) o.starboard = kw["starboard"].cast<bool>();

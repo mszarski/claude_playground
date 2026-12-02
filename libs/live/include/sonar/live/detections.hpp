@@ -232,6 +232,15 @@ struct TrackClass {
   double extent_cells = std::numeric_limits<double>::quiet_NaN();  ///< median flagged map cells of its detections; NaN: none
 };
 
+struct WallPlane {
+  double px = 0.0, py = 0.0;      ///< point on the wall in horizontal coordinates (m)
+  double nx = 0.0, ny = 0.0;      ///< horizontal unit normal into the water
+  double gate_m = 0.0;            ///< <= 0: derived from max_fit_rms (or 2.5 m when max_fit_rms < 0)
+  bool bounded = false;
+  double t_lo = 0.0, t_hi = 0.0;  ///< tangent offsets (P - Q) . (-ny, nx), m, when bounded
+  bool flip_to_origin = false;    ///< 2-D segment [x0, y0, x1, y1]: orient normal towards (origin_x, origin_y)
+};
+
 struct ClassifyOptions {
   double min_speed = 0.5, static_speed = 0.5, significance = 5.0, min_seen = 0.7;
   std::int64_t min_points = 4;
@@ -262,6 +271,16 @@ struct ClassifyOptions {
   /// velocity is distinguishable from standing still (v^T P^-1 v >= significance^2) at min_speed or more is a mover
   /// (rule mover_range_rate) where the fit does not make it one (classify.py `range_rate`).
   bool range_rate = false;
+  /// Q64 (sonar-ya9s, ours): when > 0, a line-fitted mover with >= 4 fitted points whose largest single inter-point
+  /// step >= max_step_fraction * start-to-end displacement while the sub-segments before and after the jump drift below
+  /// max(static_speed, 0.35 * speed) is demoted to uncertain (rule "hop": stationary wake/clutter cluster hop). 0: off.
+  double max_step_fraction = 0.65;
+  /// sonar-izys (opt-in, ours): causal short-delay bed-bounce ghost grouping for FLS when full channel `multipath` is off:
+  /// a late weaker echo (0 < dR <= min(multipath_max_excess_range, 6 m), >= 3 dB below the primary when SNRs are finite)
+  /// within multipath_bearing and multipath_velocity of an established mover/static/line track is multipath of it.
+  bool multipath_static = false;
+  /// sonar-izys (opt-in, ours): planar mirrors in the tracker's horizontal frame for single-bounce wall ghosts.
+  std::vector<WallPlane> walls{};
 };
 
 /// The classifier's opt-in tap, per track (classify.py CLASS_EVIDENCE, the same members and rule names): the numbers
@@ -296,6 +315,16 @@ void evidence_after_grouping(std::vector<ClassEvidence>& evidence, const std::ve
 /// member of a group like any other track (its parent the group's object), else multipath of nothing (parent -1). With
 /// none it is the grouping as before.
 void group_echoes(std::vector<TrackClass>& classes, const ClassifyOptions& options, const std::vector<std::int64_t>& bounces = {});
+
+/// Short-delay causal bed-bounce grouping (sonar-izys; classify.py group_bed_echoes), in place.
+void group_bed_echoes(std::vector<TrackClass>& classes, const ClassifyOptions& options, const std::vector<std::int64_t>& bounces = {});
+
+/// Single-bounce planar-wall mirror and mixed-path ghost classification (sonar-izys; classify.py group_wall_ghosts), in place.
+void group_wall_ghosts(std::vector<TrackClass>& classes, const ClassifyOptions& options, const std::vector<std::int64_t>& bounces = {});
+
+/// Parse and format semicolon-separated wall specs ("px:py:nx:ny:gate_m[:t_lo:t_hi][:auto]" or "x0:y0:x1:y1").
+std::vector<WallPlane> parse_walls_text(const std::string& text);
+std::string format_walls_text(const std::vector<WallPlane>& walls);
 
 /// The target's part of the LFM range-Doppler correction (sonar-fyj, ChainOptions::range_doppler Full), in place: each
 /// class's position moved along the line of sight from (origin_x, origin_y) (across, forward) by `factor`

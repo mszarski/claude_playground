@@ -1,7 +1,13 @@
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <iomanip>
 #include <limits>
+#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "sonar/live/detections.hpp"
@@ -169,11 +175,12 @@ std::int64_t outlier(const std::vector<HistoryPoint>& h, double alpha, double ox
 // Kalman state's velocity (classify.py fit_velocity). Through measured positions, the one point `outlier` finds at
 // `outlier_alpha` about the sonar at (ox, oy) is left out (sonar-ljh). `n_fit` receives the number of points fitted.
 Fit fit_velocity(const std::vector<HistoryPoint>& history, double at, double vx, double vy, double outlier_alpha, double ox, double oy,
-                 std::int64_t& n_fit) {
+                 std::int64_t& n_fit, std::vector<HistoryPoint>* fitted_pts = nullptr) {
   std::vector<HistoryPoint> h = fit_points(history);
   const bool from_measured = any_measured(history);
   const std::size_t n = h.size();
   n_fit = static_cast<std::int64_t>(n);
+  if (fitted_pts) fitted_pts->clear();
   Fit f{history.back().x, history.back().y, 0.0, 0.0, 0.0, std::numeric_limits<double>::infinity()};
   double t_min = std::numeric_limits<double>::infinity(), t_max = -std::numeric_limits<double>::infinity();
   for (const auto& p : h) {
@@ -194,6 +201,7 @@ Fit fit_velocity(const std::vector<HistoryPoint>& history, double at, double vx,
       n_fit = static_cast<std::int64_t>(h.size());
     }
   }
+  if (fitted_pts) *fitted_pts = h;
   const std::size_t m = h.size();
   double tm = 0.0, xm = 0.0, ym = 0.0;
   for (const auto& p : h) {
@@ -226,6 +234,34 @@ Fit fit_velocity(const std::vector<HistoryPoint>& history, double at, double vx,
   f.rms = std::sqrt(ss / static_cast<double>(std::max<std::int64_t>(2 * static_cast<std::int64_t>(m) - 4, 1)));
   f.sigma = f.rms / std::sqrt(stt);
   return f;
+}
+
+// Q64 (sonar-ya9s, ours; classify.py _is_cluster_hop): a track that sits near one stationary wake/clutter patch, jumps
+// in a single step to another patch and sits still again can fit an OLS line above min_speed and below max_fit_rms.
+// True when >= 4 points were fitted, one step accounts for >= max_step_fraction of the start-to-end displacement, and
+// the combined drift rate across the sub-segments before and after that step lies below max(static_speed, 0.35 * speed).
+bool is_cluster_hop(const std::vector<HistoryPoint>& h, double max_step_fraction, double static_speed, double speed) {
+  const std::size_t m = h.size();
+  if (!(max_step_fraction > 0.0) || m < 4) return false;
+  const double net = std::hypot(h[m - 1].x - h[0].x, h[m - 1].y - h[0].y);
+  if (!(net > 0.0) || !std::isfinite(net)) return false;
+  std::size_t k_max = 0;
+  double d_max = -1.0;
+  for (std::size_t k = 0; k + 1 < m; ++k) {
+    const double d = std::hypot(h[k + 1].x - h[k].x, h[k + 1].y - h[k].y);
+    if (d > d_max) {
+      d_max = d;
+      k_max = k;
+    }
+  }
+  if (!(d_max >= max_step_fraction * net)) return false;
+  const double span_l = k_max > 0 ? std::hypot(h[k_max].x - h[0].x, h[k_max].y - h[0].y) : 0.0;
+  const double dt_l = k_max > 0 ? (h[k_max].time - h[0].time) : 0.0;
+  const double span_r = (k_max + 2 < m) ? std::hypot(h[m - 1].x - h[k_max + 1].x, h[m - 1].y - h[k_max + 1].y) : 0.0;
+  const double dt_r = (k_max + 2 < m) ? (h[m - 1].time - h[k_max + 1].time) : 0.0;
+  const double dt_rest = dt_l + dt_r;
+  if (!(dt_rest > 0.0)) return false;
+  return (span_l + span_r) / dt_rest < std::max(static_speed, 0.35 * speed);
 }
 
 // Median of the detections' cell counts, as numpy.median (mean of the middle two); NaN when there are none.
@@ -320,6 +356,151 @@ void group_echoes(std::vector<TrackClass>& out, const ClassifyOptions& o, const 
   }
 }
 
+void group_bed_echoes(std::vector<TrackClass>& out, const ClassifyOptions& o, const std::vector<std::int64_t>& bounces) {
+  for (TrackClass& c : out) {
+    if (std::find(bounces.begin(), bounces.end(), c.id) != bounces.end() && c.kind != Kind::Multipath) {
+      c.kind = Kind::Multipath;
+      c.parent = -1;
+    }
+  }
+  const double max_excess = (!o.multipath && o.multipath_max_excess_range == 800.0) ? 6.0 : o.multipath_max_excess_range;
+  std::vector<double> range(out.size()), bearing(out.size());
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    const double dx = out[i].x - o.origin_x, dy = out[i].y - o.origin_y;
+    range[i] = std::hypot(dx, dy);
+    bearing[i] = std::atan2(dx, dy);
+  }
+  auto established = [&](std::size_t i) {
+    return out[i].kind == Kind::Mover || out[i].kind == Kind::Static || out[i].kind == Kind::Line;
+  };
+  std::vector<std::size_t> order(out.size());
+  for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+  std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+    const double ra = std::isfinite(range[a]) ? range[a] : std::numeric_limits<double>::infinity();
+    const double rb = std::isfinite(range[b]) ? range[b] : std::numeric_limits<double>::infinity();
+    return ra < rb || (ra == rb && out[a].id < out[b].id);
+  });
+  std::vector<double> best_dr(out.size(), std::numeric_limits<double>::infinity());
+  for (const std::size_t obj : order) {
+    if (!established(obj) || !std::isfinite(range[obj]) || !std::isfinite(bearing[obj]) ||
+        !std::isfinite(out[obj].vx) || !std::isfinite(out[obj].vy)) {
+      continue;
+    }
+    for (std::size_t c = 0; c < out.size(); ++c) {
+      if (c == obj) continue;
+      const double dr = range[c] - range[obj];
+      if (!(dr > 0.0 && dr <= max_excess && dr < best_dr[c])) continue;
+      const double db = std::abs(std::atan2(std::sin(bearing[c] - bearing[obj]), std::cos(bearing[c] - bearing[obj])));
+      const double dv = std::hypot(out[c].vx - out[obj].vx, out[c].vy - out[obj].vy);
+      if (!(db <= o.multipath_bearing && dv <= o.multipath_velocity)) continue;
+      if (std::isfinite(out[c].mean_snr_db) && std::isfinite(out[obj].mean_snr_db) &&
+          !(out[c].mean_snr_db <= out[obj].mean_snr_db - 3.0)) {
+        continue;
+      }
+      best_dr[c] = dr;
+      const std::int64_t old_id = out[c].id;
+      out[c].kind = Kind::Multipath;
+      out[c].parent = out[obj].id;
+      for (TrackClass& ch : out) {
+        if (ch.kind == Kind::Multipath && ch.parent == old_id) ch.parent = out[obj].id;
+      }
+    }
+  }
+}
+
+void group_wall_ghosts(std::vector<TrackClass>& out, const ClassifyOptions& o, const std::vector<std::int64_t>& bounces) {
+  for (TrackClass& c : out) {
+    if (std::find(bounces.begin(), bounces.end(), c.id) != bounces.end() && c.kind != Kind::Multipath) {
+      c.kind = Kind::Multipath;
+      c.parent = -1;
+    }
+  }
+  if (o.walls.empty() || out.empty()) return;
+  std::vector<double> range(out.size());
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    range[i] = std::hypot(out[i].x - o.origin_x, out[i].y - o.origin_y);
+  }
+  auto established = [&](std::size_t i) {
+    return out[i].kind == Kind::Mover || out[i].kind == Kind::Static || out[i].kind == Kind::Line;
+  };
+  std::vector<std::size_t> order(out.size());
+  for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+  std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+    const double ra = std::isfinite(range[a]) ? range[a] : std::numeric_limits<double>::infinity();
+    const double rb = std::isfinite(range[b]) ? range[b] : std::numeric_limits<double>::infinity();
+    return ra < rb || (ra == rb && out[a].id < out[b].id);
+  });
+  const double vel_gate = std::max(o.multipath_velocity, 2.0 * o.static_speed);
+  std::vector<double> best_dist(out.size(), std::numeric_limits<double>::infinity());
+  for (const std::size_t obj : order) {
+    if (!established(obj) || !(range[obj] > 0.0) || !std::isfinite(range[obj])) continue;
+    const double px = out[obj].x, py = out[obj].y;
+    const double vx = out[obj].vx, vy = out[obj].vy;
+    const double r_obj = range[obj];
+    const double uox = (px - o.origin_x) / r_obj, uoy = (py - o.origin_y) / r_obj;
+    for (const WallPlane& w : o.walls) {
+      double nx = w.nx, ny = w.ny, t_lo = w.t_lo, t_hi = w.t_hi;
+      if (w.flip_to_origin && ((o.origin_x - w.px) * nx + (o.origin_y - w.py) * ny) < 0.0) {
+        nx = -nx;
+        ny = -ny;
+        const double tmp = t_lo;
+        t_lo = -t_hi;
+        t_hi = -tmp;
+      }
+      const double d_own = (o.origin_x - w.px) * nx + (o.origin_y - w.py) * ny;
+      const double d_obj = (px - w.px) * nx + (py - w.py) * ny;
+      if (!(d_obj > 1e-6 && d_own >= -1e-6)) continue;
+      const double ix = px - 2.0 * d_obj * nx, iy = py - 2.0 * d_obj * ny;
+      const double r_img = std::hypot(ix - o.origin_x, iy - o.origin_y);
+      if (!(r_img > 0.0 && std::isfinite(r_img))) continue;
+      if (w.bounded) {
+        const double denom = d_own + d_obj;
+        const double tau = denom > 0.0 ? std::clamp(d_own / denom, 0.0, 1.0) : 0.5;
+        const double sx = o.origin_x + tau * (ix - o.origin_x), sy = o.origin_y + tau * (iy - o.origin_y);
+        const double s_rel = (sx - w.px) * (-ny) + (sy - w.py) * nx;
+        const double b_slack = w.gate_m > 0.0 ? w.gate_m : (o.max_fit_rms > 0.0 ? 1.5 * o.max_fit_rms : 2.5);
+        if (s_rel < t_lo - b_slack || s_rel > t_hi + b_slack) continue;
+      }
+      const double uix = (ix - o.origin_x) / r_img, uiy = (iy - o.origin_y) / r_img;
+      const double r_mix = 0.5 * (r_obj + r_img);
+      const double vn = vx * nx + vy * ny;
+      const double vix = vx - 2.0 * vn * nx, viy = vy - 2.0 * vn * ny;
+      const double vr_obj = vx * uox + vy * uoy, vr_img = vix * uix + viy * uiy;
+      const double vr_mix = 0.5 * (vr_obj + vr_img);
+      const double gx[3] = {ix, o.origin_x + r_mix * uix, o.origin_x + r_mix * uox};
+      const double gy[3] = {iy, o.origin_y + r_mix * uiy, o.origin_y + r_mix * uoy};
+      const double gvx[3] = {vix, vr_mix * uix + (r_mix / r_img) * (vix - vr_img * uix),
+                             vr_mix * uox + (r_mix / r_obj) * (vx - vr_obj * uox)};
+      const double gvy[3] = {viy, vr_mix * uiy + (r_mix / r_img) * (viy - vr_img * uiy),
+                             vr_mix * uoy + (r_mix / r_obj) * (vy - vr_obj * uoy)};
+      for (std::size_t c = 0; c < out.size(); ++c) {
+        if (c == obj || !(range[c] > r_obj + 1e-6)) continue;
+        const double default_gate = o.max_fit_rms > 0.0 ? 1.5 * std::max(o.max_fit_rms, o.max_fit_rms_bearing * range[c]) : 2.5;
+        const double wall_gate = w.gate_m > 0.0 ? w.gate_m : default_gate;
+        const double d_cand = std::abs((out[c].x - w.px) * nx + (out[c].y - w.py) * ny);
+        if (d_cand <= wall_gate && std::isfinite(out[c].mean_snr_db) && std::isfinite(out[obj].mean_snr_db) &&
+            out[c].mean_snr_db > out[obj].mean_snr_db + 6.0) {
+          continue;  // physical wall face echo stronger than the water-side object
+        }
+        for (int k = 0; k < 3; ++k) {
+          const double dist = std::hypot(out[c].x - gx[k], out[c].y - gy[k]);
+          if (!(dist <= wall_gate && dist < best_dist[c])) continue;
+          if (std::isfinite(out[c].vx) && std::isfinite(out[c].vy) && std::isfinite(gvx[k]) && std::isfinite(gvy[k])) {
+            if (!(std::hypot(out[c].vx - gvx[k], out[c].vy - gvy[k]) <= vel_gate)) continue;
+          }
+          best_dist[c] = dist;
+          const std::int64_t old_id = out[c].id;
+          out[c].kind = Kind::Multipath;
+          out[c].parent = out[obj].id;
+          for (TrackClass& ch : out) {
+            if (ch.kind == Kind::Multipath && ch.parent == old_id) ch.parent = out[obj].id;
+          }
+        }
+      }
+    }
+  }
+}
+
 namespace {
 // D5: the filter's velocity as a speed test (classify.py filter_speed): v^T P^-1 v (0 when P is not positive definite),
 // |v|, and sqrt(u^T P u) with u = v / |v| (at v = 0 the larger axis' sigma); v = state[2:4], P = cov[2:4, 2:4].
@@ -346,11 +527,15 @@ FilterSpeed filter_speed(const Track& t) {
 
 std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks, const ClassifyOptions& o,
                                         std::vector<ClassEvidence>* evidence) {
+  if (!(std::isfinite(o.max_step_fraction) && o.max_step_fraction >= 0.0 && o.max_step_fraction <= 1.0)) {
+    throw std::invalid_argument("classify max_step_fraction: from 0 (off) to 1");
+  }
   const std::size_t first_evidence = evidence ? evidence->size() : 0;
   std::vector<TrackClass> out;
+  std::vector<HistoryPoint> f_pts;
   for (const Track* tr : tracks) {
     std::int64_t n_fit = 0;
-    const Fit f = fit_velocity(tr->history, o.time, tr->state[2], tr->state[3], o.outlier_alpha, o.origin_x, o.origin_y, n_fit);
+    const Fit f = fit_velocity(tr->history, o.time, tr->state[2], tr->state[3], o.outlier_alpha, o.origin_x, o.origin_y, n_fit, &f_pts);
     TrackClass c;
     c.id = tr->id;
     c.x = f.x;
@@ -381,9 +566,10 @@ std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks,
     const FilterSpeed fs = rated ? filter_speed(*tr) : FilterSpeed{};
     const bool rate_mover = rated && fs.speed >= o.min_speed && fs.chi2 >= o.significance * o.significance && c.seen >= o.min_seen;
     const bool fit_mover = c.speed >= o.min_speed && c.speed >= need * f.sigma && c.seen >= o.min_seen;
+    const bool hop = steady && fit_mover && is_cluster_hop(f_pts, o.max_step_fraction, o.static_speed, c.speed);
     if (n_obs < o.min_points || (!steady && !rate_mover)) {
       c.kind = Kind::Uncertain;
-    } else if (steady && fit_mover) {
+    } else if (steady && fit_mover && !hop) {
       c.kind = Kind::Mover;
     } else if (rate_mover) {
       c.kind = Kind::Mover;   // mover_range_rate: the filter's velocity, speed and sigma
@@ -395,6 +581,8 @@ std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks,
       c.vy = fs.vy;
       c.speed = fs.speed;
       c.speed_sigma = fs.sigma;
+    } else if (hop) {
+      c.kind = Kind::Uncertain;
     } else if (c.speed < o.static_speed && c.seen >= o.min_seen) {
       c.kind = Kind::Static;
     } else if (c.speed < need * f.sigma && c.seen >= o.min_seen && c.speed < 3.0 * o.static_speed) {
@@ -420,7 +608,8 @@ std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks,
       e.kind = kind_name(c.kind);
       if (n_obs < o.min_points) e.rule = "few_points";
       else if (!steady && !rate_mover) e.rule = "scatter";
-      else if (c.kind == Kind::Mover) e.rule = (steady && fit_mover) ? "mover" : "mover_range_rate";
+      else if (c.kind == Kind::Mover) e.rule = (steady && fit_mover && !hop) ? "mover" : "mover_range_rate";
+      else if (hop) e.rule = "hop";
       else if (c.kind == Kind::Uncertain) e.rule = "uncertain_otherwise";
       else e.rule = (c.speed < o.static_speed && c.seen >= o.min_seen) ? "static_slow" : "static_insignificant";
       if (o.range_rate) {   // D5: written out only with the rate on
@@ -469,10 +658,12 @@ std::vector<TrackClass> classify_tracks(const std::vector<const Track*>& tracks,
       }
     }
   }
-  if (o.multipath) {
+  if (o.multipath || o.multipath_static || !o.walls.empty()) {
     std::vector<std::pair<Kind, std::int64_t>> before;
     for (const TrackClass& c : out) before.emplace_back(c.kind, c.parent);
-    group_echoes(out, o);
+    if (o.multipath) group_echoes(out, o);
+    if (o.multipath_static) group_bed_echoes(out, o);
+    if (!o.walls.empty()) group_wall_ghosts(out, o);
     if (evidence) {
       std::vector<ClassEvidence> mine(evidence->begin() + static_cast<std::ptrdiff_t>(first_evidence), evidence->end());
       evidence_after_grouping(mine, before, out);
@@ -504,6 +695,101 @@ void shift_for_target_doppler(std::vector<TrackClass>& classes, double factor, d
     c.x += shift * ux;
     c.y += shift * uy;
   }
+}
+
+namespace {
+std::string trim_ws(const std::string& s) {
+  const auto a = s.find_first_not_of(" \t\r\n");
+  if (a == std::string::npos) return "";
+  return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
+}
+
+double parse_wall_num(const std::string& tok) {
+  const std::string t = trim_ws(tok);
+  if (t.empty()) throw std::invalid_argument("classify_walls: expected a finite number, got '" + tok + "'");
+  char* end = nullptr;
+  errno = 0;
+  const double v = std::strtod(t.c_str(), &end);
+  if (end != t.c_str() + t.size() || errno == ERANGE || !std::isfinite(v)) {
+    throw std::invalid_argument("classify_walls: expected a finite number, got '" + tok + "'");
+  }
+  return v;
+}
+}  // namespace
+
+std::vector<WallPlane> parse_walls_text(const std::string& text) {
+  std::vector<WallPlane> out;
+  const std::string clean = trim_ws(text);
+  if (clean.empty()) return out;
+  std::size_t at = 0;
+  while (at <= clean.size()) {
+    const std::size_t semi = std::min(clean.find(';', at), clean.size());
+    const std::string entry = trim_ws(clean.substr(at, semi - at));
+    at = semi + 1;
+    if (entry.empty()) throw std::invalid_argument("classify_walls: empty wall entry in '" + text + "'");
+    std::vector<std::string> parts;
+    std::size_t pos = 0;
+    while (pos <= entry.size()) {
+      const std::size_t colon = std::min(entry.find(':', pos), entry.size());
+      parts.push_back(trim_ws(entry.substr(pos, colon - pos)));
+      pos = colon + 1;
+    }
+    WallPlane w;
+    if (parts.size() == 4) {
+      const double x0 = parse_wall_num(parts[0]), y0 = parse_wall_num(parts[1]);
+      const double x1 = parse_wall_num(parts[2]), y1 = parse_wall_num(parts[3]);
+      const double dx = x1 - x0, dy = y1 - y0, len = std::hypot(dx, dy);
+      if (!(len > 0.0 && std::isfinite(len))) throw std::invalid_argument("classify_walls: zero-length wall segment");
+      w.px = x0;
+      w.py = y0;
+      w.nx = dy / len;
+      w.ny = -dx / len;
+      w.gate_m = 0.0;
+      w.bounded = true;
+      w.t_lo = 0.0;
+      w.t_hi = len;
+      w.flip_to_origin = true;
+    } else if (parts.size() == 5 || parts.size() == 7 || parts.size() == 8) {
+      w.px = parse_wall_num(parts[0]);
+      w.py = parse_wall_num(parts[1]);
+      const double rnx = parse_wall_num(parts[2]), rny = parse_wall_num(parts[3]);
+      const double nh = std::hypot(rnx, rny);
+      if (!(nh > 0.0 && std::isfinite(nh))) throw std::invalid_argument("classify_walls: zero horizontal normal");
+      w.nx = rnx / nh;
+      w.ny = rny / nh;
+      w.gate_m = parse_wall_num(parts[4]);
+      if (!(w.gate_m >= 0.0)) throw std::invalid_argument("classify_walls: gate_m must be >= 0");
+      if (parts.size() >= 7) {
+        w.bounded = true;
+        w.t_lo = parse_wall_num(parts[5]);
+        w.t_hi = parse_wall_num(parts[6]);
+        if (w.t_lo > w.t_hi) std::swap(w.t_lo, w.t_hi);
+      }
+      if (parts.size() == 8) {
+        if (parts[7] != "auto") throw std::invalid_argument("classify_walls: expected 'auto', got '" + parts[7] + "'");
+        w.flip_to_origin = true;
+      }
+    } else {
+      throw std::invalid_argument("classify_walls: expected 4, 5, 7 or 8 colon-separated fields, got '" + entry + "'");
+    }
+    out.push_back(w);
+  }
+  return out;
+}
+
+std::string format_walls_text(const std::vector<WallPlane>& walls) {
+  std::ostringstream s;
+  s << std::setprecision(10);
+  for (std::size_t i = 0; i < walls.size(); ++i) {
+    if (i) s << ";";
+    const WallPlane& w = walls[i];
+    s << w.px << ":" << w.py << ":" << w.nx << ":" << w.ny << ":" << w.gate_m;
+    if (w.bounded) {
+      s << ":" << w.t_lo << ":" << w.t_hi;
+      if (w.flip_to_origin) s << ":auto";
+    }
+  }
+  return s.str();
 }
 
 }  // namespace sonar::live

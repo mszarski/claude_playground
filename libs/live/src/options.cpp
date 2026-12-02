@@ -456,6 +456,11 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
     if (!(a >= 0.0 && a < 1.0)) throw std::invalid_argument("classify_outlier_alpha: from 0 (off) to below 1, got '" + value + "'");
     c.classify.outlier_alpha = a;
   }
+  else if (is("classify_max_step_fraction")) {
+    const double f = v();
+    if (!(std::isfinite(f) && f >= 0.0 && f <= 1.0)) throw std::invalid_argument("classify_max_step_fraction: from 0 (off) to 1, got '" + value + "'");
+    c.classify.max_step_fraction = f;
+  }
   else if (is("classify_min_mover_cells")) {
     // Off unless given (the field's default is below 0); given, it must be a number of cells, zero or more.
     const double m = v();
@@ -464,6 +469,7 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   } else if (is("classify_row_snr_db")) {
     throw std::invalid_argument("classify_row_snr_db: the live chain never runs the row (corridor) test, so this rule would do nothing there; it applies only to classify_tracks with linear (the gallery)");
   }
+  else if (is("classify_walls")) c.classify.walls = parse_walls_text(value);
   else if (is("tracker_initial_speed_sigma")) c.tracker.initial_speed_sigma = v();
   else if (is("tracker_process_noise")) c.tracker.process_noise = v();
   else if (is("multipath_max_excess_range")) c.classify.multipath_max_excess_range = v();
@@ -471,6 +477,7 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("multipath_velocity")) c.classify.multipath_velocity = v();
   else if (is("window")) c.hann = option_choice(key, value, {"hann", "rect"}) == "hann";
   else if (is("multipath")) c.classify.multipath = on();
+  else if (is("multipath_static")) c.classify.multipath_static = on();
   else if (is("sync")) c.sync = on();
   else if (is("sync_f_start")) c.reference.f_start = v();
   else if (is("sync_f_stop")) c.reference.f_stop = v();
@@ -630,6 +637,9 @@ std::string options_json(const ChainOptions& c) {
       .num("classify_max_fit_rms_bearing_deg", k.max_fit_rms_bearing / kDeg)
       .flag("multipath", k.multipath).num("multipath_max_excess_range", k.multipath_max_excess_range)
       .num("multipath_bearing_deg", k.multipath_bearing / kDeg).num("multipath_velocity", k.multipath_velocity);
+  if (k.max_step_fraction != ClassifyOptions{}.max_step_fraction) j.num("classify_max_step_fraction", k.max_step_fraction);
+  if (k.multipath_static) j.flag("multipath_static", k.multipath_static);
+  if (!k.walls.empty()) j.text("classify_walls", format_walls_text(k.walls));
   j.flag("sync", c.sync);
   const Reference& r = c.reference;
   j.num("sync_f_start", r.f_start).num("sync_f_stop", r.f_stop).num("sync_duration", r.duration).num("sync_lead", r.lead).num("sync_tail", r.tail)

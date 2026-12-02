@@ -126,10 +126,16 @@ DEFAULTS = {
                  # outlier at this false-alarm probability per track is left out of the line (classify.py, sonar-ljh,
                  # D-159; 0.01 measured); 0, the default: off.
                  "outlier_alpha": 0.0,
+                 # Q64 (sonar-ya9s, owner approved): stationary cluster-hop guard on line-fitted movers; 0 (or None): off.
+                 "max_step_fraction": classify.MAX_STEP_FRACTION,
                  # degrees: a track's fit limit is at least this times its range (rad x m) from the sonar; None: derived,
                  # four times a sixteenth of the beamwidth over sqrt(2) (libs/live derive.hpp, sonar-4jm)
                  "max_fit_rms_bearing_deg": None,
                  "multipath": {"max_excess_range": 800.0, "bearing_deg": None, "velocity": 2.5},
+                 # sonar-izys (opt-in): short-delay causal bed-bounce grouping when channel `multipath` is off, and
+                 # planar-wall mirror/mixed-path ghost classification (`[{point, normal}, ...]` or `[[x0, y0, x1, y1]]`).
+                 "multipath_static": False,
+                 "walls": None,
                  # Opt-in rules from the detections themselves (classify.py, ours): None is off.
                  # {"min_mover_cells": cells}. row_snr_db is refused here: the chain never runs the row test.
                  "detections": None},
@@ -517,6 +523,7 @@ def check_choices(cfg: dict) -> None:
     if float(hull_span) > 0.0 and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
         raise ValueError(f"chain.cfar.hull_span_m: is a setting of cell_statistic multiscale, not "
                          f"{cfg.get('cell_statistic')!r} (libs/live LiveChain refuses it too)")
+    check_classify_fit(_merge(DEFAULTS["classify"], cfg.get("classify")))
 
 
 RANGE_RATE_FROM = ("tone", "any")        # chain.tracker.range_rate_from (D5); libs/live the same words
@@ -603,14 +610,21 @@ def check_ping_interval(s):
 
 
 def check_classify_fit(c: dict) -> None:
-    """chain.classify's fit settings, refused as libs/live refuses them: outlier_alpha from 0 (off) to below 1;
-    max_fit_rms_bearing_deg None (derived) or a finite angle, 0 (off) or more."""
+    """chain.classify's fit and multipath settings, refused as libs/live refuses them."""
     a = float(c["outlier_alpha"])
     if not 0.0 <= a < 1.0:
         raise ValueError(f"chain.classify.outlier_alpha = {c['outlier_alpha']}: from 0 (off) to below 1")
     b = c.get("max_fit_rms_bearing_deg")
     if b is not None and not (np.isfinite(float(b)) and float(b) >= 0.0):
         raise ValueError(f"chain.classify.max_fit_rms_bearing_deg = {b}: a finite angle, 0 (off) or more (None: derived)")
+    msf = c.get("max_step_fraction", classify.MAX_STEP_FRACTION)
+    if msf is not None:
+        if isinstance(msf, bool) or not (isinstance(msf, (int, float, np.number)) and np.isfinite(float(msf)) and 0.0 <= float(msf) <= 1.0):
+            raise ValueError(f"chain.classify.max_step_fraction = {msf!r}: from 0 (off) to 1 (None: off)")
+    ms = c.get("multipath_static", False)
+    if not isinstance(ms, (bool, np.bool_)):
+        raise ValueError(f"chain.classify.multipath_static = {ms!r}: expected true or false")
+    classify.check_walls(c.get("walls"))
 
 
 def live_detection_rules(detections: dict | None) -> dict:
@@ -662,7 +676,7 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
     # The sizes that follow from the sonar go to the C++ chain only when the configuration gives them: left out,
     # it derives them from the first ping (libs/live derive.hpp).
     given = _given(cfg)
-    if not c.get("multipath"):
+    if not c.get("multipath") and not c.get("multipath_static"):
         given.pop("multipath_bearing", None)
     o.update(given)
     if c.get("multipath"):
@@ -670,6 +684,13 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
         o.update(multipath_max_excess_range=m["max_excess_range"], multipath_velocity=m["velocity"])
     check_classify_fit(c)
     o["classify_outlier_alpha"] = float(c["outlier_alpha"])      # always said: the C++ default is not assumed
+    step_frac = 0.0 if c["max_step_fraction"] is None else float(c["max_step_fraction"])
+    if step_frac != classify.MAX_STEP_FRACTION:
+        o["classify_max_step_fraction"] = step_frac
+    if c.get("multipath_static"):
+        o["multipath_static"] = True
+    if c.get("walls"):
+        o["classify_walls"] = classify.format_walls_text(c["walls"])
     det = live_detection_rules(c.get("detections"))
     if det["min_mover_cells"] is not None:
         o["classify_min_mover_cells"] = det["min_mover_cells"]
@@ -2355,13 +2376,18 @@ class LiveChain:
         c = cfg["classify"]
         own = origin[:2] - self._origin[:2]
         mp = dict(c["multipath"], bearing=getattr(self, "_multipath_bearing", float("nan")), origin=(own[1], own[0])) if c.get("multipath") else None
+        walls_tr = [dict(w, px=w["py"] - float(self._origin[1]), py=w["px"] - float(self._origin[0]),
+                         nx=w["ny"], ny=w["nx"],
+                         t_lo=-w["t_hi"] if w["bounded"] else 0.0, t_hi=-w["t_lo"] if w["bounded"] else 0.0)
+                    for w in classify.check_walls(c.get("walls"))]
         # Positions at the report's time (the ping's transmit time), not at each track's last detection (D-156). Echo
         # grouping after the elevation step below, which finds the bounces (sonar-bal).
         classes = classify.classify_tracks(tracks, min_speed=c["min_speed"], static_speed=c["static_speed"],
                                            max_fit_rms=c["max_fit_rms"], multipath=None, detections=c.get("detections"), time=t,
                                            outlier_alpha=c["outlier_alpha"], max_fit_rms_bearing=getattr(self, "_fit_rms_bearing", 0.0),
                                            origin=(own[1], own[0]), evidence=evidence,
-                                           range_rate=cfg["tracker"]["range_rate"] != "off")
+                                           range_rate=cfg["tracker"]["range_rate"] != "off",
+                                           max_step_fraction=c["max_step_fraction"])
         if rd_mode == "full" and bank is None:
             # sonar-fyj, sonar-o6tv: the target's own part, from its fitted velocity, on the reported position (before anything reads it).
             classify.shift_for_target_doppler(classes, sweep_factor, (own[1], own[0]))
@@ -2400,8 +2426,23 @@ class LiveChain:
         # A bounce is multipath; before echo grouping, so that it is never a group's object (sonar-bal: made multipath
         # after grouping, an object left its members a parent that was itself multipath). classify.group_echoes.
         before_grouping = [(c_.kind, c_.parent) for c_ in classes] if evidence is not None else None
-        if mp:
-            classify.group_echoes(classes, mp, bounces)
+        group_bed = bool(c.get("multipath_static"))
+        if mp or group_bed or walls_tr:
+            if mp:
+                classify.group_echoes(classes, mp, bounces)
+            if group_bed:
+                mp_cfg = c.get("multipath") or {}
+                max_ex = float(mp_cfg["max_excess_range"]) if "max_excess_range" in mp_cfg else 6.0
+                classify.group_bed_echoes(classes, origin=(own[1], own[0]), max_excess_range=max_ex,
+                                          bearing=float(getattr(self, "_multipath_bearing", 0.05235987755982988)),
+                                          velocity=float(mp_cfg.get("velocity", 2.5)), bounces=bounces)
+            if walls_tr:
+                mp_cfg = c.get("multipath") or {}
+                classify.group_wall_ghosts(classes, walls_tr, origin=(own[1], own[0]),
+                                           max_fit_rms=c["max_fit_rms"],
+                                           max_fit_rms_bearing=float(getattr(self, "_fit_rms_bearing", 0.0)),
+                                           static_speed=float(c["static_speed"]),
+                                           velocity=float(mp_cfg.get("velocity", 2.5)), bounces=bounces)
         else:
             for c_ in classes:
                 if c_.id in bounces:

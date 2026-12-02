@@ -298,9 +298,9 @@ def test_sonar_live_with_the_fls_file_on_a_replay_equals_the_python_chain(transi
 @pytest.mark.parametrize("scene", ["pool_fls_l12_5d", "pool_fls_p4_2v"])
 def test_the_pool_scenes_run_with_their_files_and_the_defaults_refuse_them(scene):
     """With the chain's defaults both engines refuse the pool records with the same words (2 m cells: fewer than three in
-    a 2.2 m or 5 m window; sonar-w3fq). With the sonar's own file (cells of one range resolution) both engines run them:
-    detections ahead, within the window and the fan, the engines alike; no confirmed track (two pings, or one in --quick
-    for p4_2v, under the tracker's three)."""
+    a 2.2 m or 5 m window; sonar-w3fq). With the sonar's tuned deployment file (1 cm and 2.5 cm cells; Q65 / sonar-w3fq)
+    both engines run with zero derivation warnings, no speckle flood (< 40 detections vs 127 at 1 range resolution), and
+    every pool target detected ahead; no confirmed track (two pings, or one in --quick for p4_2v, under confirm_hits=3)."""
     g = gallery()
     cfg = load_scenario_config(scene)
     g.QUICK[scene](cfg)
@@ -313,11 +313,24 @@ def test_the_pool_scenes_run_with_their_files_and_the_defaults_refuse_them(scene
     deploy = load_yaml(DEPLOY / f"{cfg['sonar']}.yaml")
     lo, hi = SonarModel.load(cfg["sonar"]).config["receive"]["window"]["range"]
     b = deploy["chain"]["bearings_deg"]
-    runs = {e: _run(records, deploy["chain"], e) for e in ("python", "cpp")}
+    runs = {}
+    for engine in ("python", "cpp"):
+        with LiveChain(dict(copy.deepcopy(deploy["chain"]), engine=engine, backend="host")) as lc:
+            runs[engine] = [lc.process(r.copy()) for r in records]
+            assert lc.resolved["warnings"] == [], (scene, engine, lc.resolved["warnings"])
     _same(runs["python"], runs["cpp"])
     for r in runs["cpp"]:
-        assert r["detections"] and r["tracks"] == []
+        assert 3 <= len(r["detections"]) < 40 and r["tracks"] == []
         assert all(lo <= d["range_m"] <= hi and b[0] - 1e-9 <= d["bearing_deg"] <= b[1] + 1e-9 for d in r["detections"])
+    pts = [(d["range_m"] * np.cos(np.radians(d["bearing_deg"])),
+            d["range_m"] * np.sin(np.radians(d["bearing_deg"]))) for d in runs["cpp"][0]["detections"]]
+    targets = ({"wire_1m": (1.0, -0.10), "pipe": (1.3, 0.30), "cinder_block": (1.7, -0.25),
+                "wire_2m": (2.0, 0.10), "far_wall": (2.8, 0.0)}
+               if scene == "pool_fls_l12_5d"
+               else {"float_1": (7.5, -0.6), "float_2": (7.5, 0.0), "float_3": (7.5, 0.6)})
+    tol = 0.08 if scene == "pool_fls_l12_5d" else 0.20
+    for name, (tx, ty) in targets.items():
+        assert min(float(np.hypot(px - tx, py - ty)) for px, py in pts) < tol, (scene, name)
 
 
 def test_pool_fls_p4_2v_walls_is_also_refused_by_defaults_in_both_engines():

@@ -62,6 +62,7 @@ def _given(at) -> bool:
 
 
 OUTLIER_ALPHA = 0.0    # the outlier test off by default (owner, review of sonar-ljh); 0.01 is the probability measured on (D-159)
+MAX_STEP_FRACTION = 0.65   # Q64 (sonar-ya9s, owner approved): stationary cluster-hop guard on line-fitted movers; 0.0 (or None): off
 
 
 def t_two_sided(t: float, nu: int) -> float:
@@ -177,7 +178,7 @@ def _delays_only(t: np.ndarray, pings: np.ndarray | None) -> bool:
 
 
 def _fit(history, at, velocity, measured, outlier_alpha, origin=(0.0, 0.0), pings=None):
-    """fit_velocity's line, and the number of points it went through."""
+    """fit_velocity's line, the number of points it went through, and those points."""
     h = np.asarray(history, dtype=float)
     t, xy = h[:, 0], h[:, 1:3]
     last_t, last = t[-1], xy[-1]
@@ -200,7 +201,7 @@ def _fit(history, at, velocity, measured, outlier_alpha, origin=(0.0, 0.0), ping
         pos = last
         if _given(at) and velocity is not None and np.all(np.isfinite(velocity)):
             pos = pos + (float(at) - last_t) * np.asarray(velocity, dtype=float)
-        return pos, np.zeros(2), 0.0, np.inf, len(t)
+        return pos, np.zeros(2), 0.0, np.inf, len(t), None, None
     if from_measured:
         out = _outlier(t, xy, outlier_alpha, origin)
         if out is not None:
@@ -215,7 +216,31 @@ def _fit(history, at, velocity, measured, outlier_alpha, origin=(0.0, 0.0), ping
     # No time given: the last history row's (the track's last ping), also when the measured rows end earlier (a track
     # that missed its last pings), as the short-track rule above.
     pos = xy.mean(axis=0) + ((float(at) if _given(at) else last_t) - t.mean()) * v
-    return pos, v, rms, float(rms / np.sqrt((tc**2).sum())), len(t)
+    return pos, v, rms, float(rms / np.sqrt((tc**2).sum())), len(t), t, xy
+
+
+def _is_cluster_hop(t: np.ndarray | None, xy: np.ndarray | None, max_step_fraction: float, static_speed: float,
+                    speed: float) -> bool:
+    """Q64 (sonar-ya9s, ours; libs/live classify.cpp is_cluster_hop): True when >= 4 points were fitted, one inter-point
+    step accounts for >= `max_step_fraction` of the start-to-end displacement, and the combined drift rate across the
+    sub-segments before and after that step lies below max(static_speed, 0.35 * speed)."""
+    if t is None or xy is None or not (max_step_fraction > 0.0) or len(t) < 4:
+        return False
+    net = float(np.hypot(xy[-1, 0] - xy[0, 0], xy[-1, 1] - xy[0, 1]))
+    if not (net > 0.0 and np.isfinite(net)):
+        return False
+    steps = np.hypot(np.diff(xy[:, 0]), np.diff(xy[:, 1]))
+    k_max = int(np.argmax(steps))
+    if not (float(steps[k_max]) >= max_step_fraction * net):
+        return False
+    span_l = float(np.hypot(xy[k_max, 0] - xy[0, 0], xy[k_max, 1] - xy[0, 1])) if k_max > 0 else 0.0
+    dt_l = float(t[k_max] - t[0]) if k_max > 0 else 0.0
+    span_r = float(np.hypot(xy[-1, 0] - xy[k_max + 1, 0], xy[-1, 1] - xy[k_max + 1, 1])) if k_max + 2 < len(t) else 0.0
+    dt_r = float(t[-1] - t[k_max + 1]) if k_max + 2 < len(t) else 0.0
+    dt_rest = dt_l + dt_r
+    if not (dt_rest > 0.0):
+        return False
+    return (span_l + span_r) / dt_rest < max(static_speed, 0.35 * speed)
 
 
 def fit_velocity(history, at: float | None = None, velocity=None, measured=None,
@@ -270,12 +295,99 @@ def filter_speed(state, cov) -> tuple[float, float, float, tuple]:
     return float(chi2), sp, sig, (vx, vy)
 
 
+WALL_KEYS = ("point", "normal", "gate_m", "bounds", "coefficient")
+
+
+def check_walls(walls) -> list[dict]:
+    """Normalise `walls` (None, a list of `{point, normal[, gate_m, bounds, coefficient]}` dicts, or 2-D segments
+    `[x0, y0, x1, y1]`) to planar horizontal wall records matching `libs/live WallPlane`."""
+    if walls is None:
+        return []
+    if isinstance(walls, (dict, str, bytes)):
+        raise ValueError("classify walls: expected a sequence of wall dicts or [x0, y0, x1, y1] segments")
+    out = []
+    for idx, item in enumerate(walls):
+        if isinstance(item, dict):
+            unknown = set(item) - set(WALL_KEYS)
+            if unknown:
+                raise ValueError(f"classify walls[{idx}]: unknown key(s) {sorted(unknown)}; known: {list(WALL_KEYS)}")
+            if "point" not in item or "normal" not in item:
+                raise ValueError(f"classify walls[{idx}]: each wall dict needs 'point' and 'normal'")
+            pt = np.asarray(item["point"], dtype=float).ravel()
+            nm = np.asarray(item["normal"], dtype=float).ravel()
+            if len(pt) not in (2, 3) or len(nm) not in (2, 3) or not np.all(np.isfinite(pt)) or not np.all(np.isfinite(nm)):
+                raise ValueError(f"classify walls[{idx}]: 'point' and 'normal' must be 2 or 3 finite numbers")
+            nh2 = float(nm[0] * nm[0] + nm[1] * nm[1])
+            nh = float(np.hypot(nm[0], nm[1]))
+            if not (nh > 0.0 and np.isfinite(nh)):
+                raise ValueError(f"classify walls[{idx}]: zero horizontal normal")
+            px, py = float(pt[0]), float(pt[1])
+            if len(pt) == 3 and len(nm) == 3 and nm[2] != 0.0:
+                px += float((pt[2] * nm[2] / nh2) * nm[0])
+                py += float((pt[2] * nm[2] / nh2) * nm[1])
+            nx, ny = float(nm[0] / nh), float(nm[1] / nh)
+            gate_m = 0.0 if item.get("gate_m") is None else float(item["gate_m"])
+            if not (np.isfinite(gate_m) and gate_m >= 0.0):
+                raise ValueError(f"classify walls[{idx}].gate_m = {gate_m}: must be finite and >= 0")
+            bounded, t_lo, t_hi = False, 0.0, 0.0
+            if item.get("bounds") is not None:
+                b = dict(item["bounds"])
+                bad_ax = set(b) - {"x", "y", "z"}
+                if bad_ax:
+                    raise ValueError(f"classify walls[{idx}].bounds: unknown axis {sorted(bad_ax)}")
+                lo, hi, has_2d = -np.inf, np.inf, False
+                tx, ty = -ny, nx
+                for axis, ab in b.items():
+                    arr = np.asarray(ab, dtype=float).ravel()
+                    if len(arr) != 2 or not np.all(np.isfinite(arr)) or arr[0] > arr[1]:
+                        raise ValueError(f"classify walls[{idx}].bounds[{axis!r}] must be [lo, hi] with lo <= hi")
+                    if axis == "x" and abs(tx) > 1e-9:
+                        s0, s1 = (float(arr[0]) - px) / tx, (float(arr[1]) - px) / tx
+                        lo, hi, has_2d = max(lo, min(s0, s1)), min(hi, max(s0, s1)), True
+                    elif axis == "y" and abs(ty) > 1e-9:
+                        s0, s1 = (float(arr[0]) - py) / ty, (float(arr[1]) - py) / ty
+                        lo, hi, has_2d = max(lo, min(s0, s1)), min(hi, max(s0, s1)), True
+                if has_2d:
+                    bounded, t_lo, t_hi = True, float(lo), float(max(lo, hi))
+            out.append({"px": px, "py": py, "nx": nx, "ny": ny, "gate_m": gate_m,
+                        "bounded": bounded, "t_lo": t_lo, "t_hi": t_hi, "flip_to_origin": False})
+        else:
+            seg = np.asarray(item, dtype=float).ravel()
+            if len(seg) != 4 or not np.all(np.isfinite(seg)):
+                raise ValueError(f"classify walls[{idx}]: a wall segment must be 4 finite numbers [x0, y0, x1, y1]")
+            dx, dy = float(seg[2] - seg[0]), float(seg[3] - seg[1])
+            length = float(np.hypot(dx, dy))
+            if not (length > 0.0 and np.isfinite(length)):
+                raise ValueError(f"classify walls[{idx}]: zero-length wall segment")
+            out.append({"px": float(seg[0]), "py": float(seg[1]), "nx": dy / length, "ny": -dx / length,
+                        "gate_m": 0.0, "bounded": True, "t_lo": 0.0, "t_hi": length, "flip_to_origin": True})
+    return out
+
+
+def format_walls_text(walls) -> str:
+    """Format checked walls identically to `libs/live format_walls_text` (`px:py:nx:ny:gate_m[:t_lo:t_hi][:auto]`)."""
+    def _num(v: float) -> str:
+        v = 0.0 if v == 0.0 else float(v)
+        return f"{v:.10g}"
+    parts = []
+    for w in check_walls(walls):
+        entry = f"{_num(w['px'])}:{_num(w['py'])}:{_num(w['nx'])}:{_num(w['ny'])}:{_num(w['gate_m'])}"
+        if w["bounded"]:
+            entry += f":{_num(w['t_lo'])}:{_num(w['t_hi'])}"
+            if w["flip_to_origin"]:
+                entry += ":auto"
+        parts.append(entry)
+    return ";".join(parts)
+
+
 def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed: float = 0.5,
                     significance: float = 5.0, min_points: int = 4, min_seen: float = 0.7,
                     max_fit_rms: float | None = None, multipath: dict | None = None,
                     linear: dict | None = None, detections: dict | None = None, time: float | None = None,
                     outlier_alpha: float = OUTLIER_ALPHA, max_fit_rms_bearing: float = 0.0,
-                    origin=None, evidence: list | None = None, range_rate: bool = False) -> list[TrackClass]:
+                    origin=None, evidence: list | None = None, range_rate: bool = False,
+                    max_step_fraction: float | None = MAX_STEP_FRACTION,
+                    multipath_static: bool = False, walls=None) -> list[TrackClass]:
     """Classify confirmed tracks.
 
     `min_speed` (m/s) and `significance` (fitted speed over its sigma, raised for short tracks
@@ -283,48 +395,17 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
     `static_speed` and `min_seen` make a static object; `max_fit_rms` (m) rejects tracks
     whose positions scatter more than the sensor's accuracy allows. `multipath` switches on
     echo grouping: {"max_excess_range": m, "bearing": rad, "velocity": m/s, "origin": (x, y)}.
-    `linear` switches on the test for movement along a row of tracks:
-    {"length": m, "width": m}: another track ahead and another astern, within `width` of the line
-    through this track along its velocity and no further than `length` along it.
-    `detections` switches on the rules from the detections themselves (module docstring):
-    {"min_mover_cells": cells or None, "row_snr_db": dB or None}; None or {} changes nothing.
-    `time` (s, the tracker's clock): every position is the fitted line's at that time, the report's (D-156: a track's
-    last point is its last detection's time, transmit + range / c, not the ping's); None: at each track's last history
-    point (its last ping, also when it missed it), which is the ping's time wherever detections carry no time of their own; NaN as None (the C++ engine's NaN). The
-    rules that compare positions (row, echo grouping) then compare them at one time. A track too short for a fit (fewer
-    than three points) is moved from its last point to `time` by its Kalman state's velocity (`state[2:4]`), when it
-    carries one. So is a track whose points' transmit times (`Track.pings`) span no more than their echo delays
-    (sonar-054, `fit_velocity`): pings without timestamps (all at one time) give it no fitted velocity (speed 0), and it
-    is never a mover.
-
-    The fitted line, and so every position, velocity, fit_rms and speed_sigma here, goes through the positions the
-    track MEASURED (`Track.measured`: the detections it took, at their times), not its filtered history (D-157); a
-    track with fewer than three measured rows is a short track as above, from its last filtered point. A track that
-    records no measurements (built by hand, a capture saved before D-157) is fitted through its history as before.
-    `outlier_alpha` (sonar-ljh): at most one measured point that the deleted-residual test finds an outlier at this
-    false-alarm probability per track is left out of the line (`fit_velocity`); 0, the default (opt-in, D-159): every
-    point in. The test takes the
-    residuals in range and cross-range about `origin` (below), each axis with its own variance. With no origin given and
-    no multipath origin it is the frame's origin (0, 0), as libs/live ClassifyOptions::origin_x, origin_y default: the
-    sonar's place in a frame that starts at the sonar. Chosen over the residuals' own principal axes, which are fitted to
-    the noise and so make the test too ready to drop a point, and over one pooled variance, which drops about 10 % of
-    clean tracks when the cross-range error is ten times the range error (review of sonar-ljh). A caller whose sonar is
-    elsewhere passes `origin`.
-    `max_fit_rms_bearing` (rad, sonar-4jm): where `max_fit_rms` is given, a track's limit is at least this times its
-    fitted position's range from `origin` ((x, y); None: the multipath origin, else (0, 0)): the measured positions
-    scatter across the line of sight by the range times the bearing error. 0: off (libs/live derives it from the beam).
-    `range_rate` (D5, opt-in; the live chain sets it with tracker.range_rate on): a track that took a range-rate
-    measurement (`Track.rate_updates` > 0) whose filter velocity v = state[2:4], covariance P = cov[2:4, 2:4], is
-    distinguishable from standing still, v^T P^-1 v >= significance^2, at a speed |v| >= min_speed and seen on min_seen of
-    its pings (with min_points and the fit limit as for any track) is a mover (rule mover_range_rate) when the line fit
-    does not already make it one; its velocity, speed and speed sigma (sqrt(u^T P u), u = v / |v|) are then the filter's.
-    Why a rule and not the fit: the fit's speed and sigma come from the measured positions alone, so a better velocity
-    in the filter cannot reach them (DOPPLER.md, D5). Ours. False: as before.
-    `evidence` (the opt-in classifier tap, docs/tasks/VISUALIZATION.md section 15): a list, which receives one dict per
-    track (`CLASS_EVIDENCE`): the numbers the rules compared and the rule that gave the kind; read only (the classes are
-    the same with or without it). libs/live classify_tracks' `evidence` the same.
+    `multipath_static` (opt-in, sonar-izys) classifies causal short-delay weaker bed bounces behind established
+    objects when full channel `multipath` is off. `walls` (opt-in, sonar-izys) classifies single-bounce planar-wall
+    mirror and mixed-path ghosts of water-side established tracks.
+    `max_step_fraction` (Q64, sonar-ya9s; default 0.65, 0 or None switches it off) demotes a line-fitted mover whose
+    start-to-end displacement is dominated by a single jump between stationary clusters to `uncertain` (rule `hop`).
     """
     det = check_detection_rules(detections)
+    checked_walls = check_walls(walls)
+    step_frac = 0.0 if max_step_fraction is None else float(max_step_fraction)
+    if not (np.isfinite(step_frac) and 0.0 <= step_frac <= 1.0):
+        raise ValueError(f"classify max_step_fraction = {max_step_fraction}: from 0 (off) to 1")
     if not (0.0 <= outlier_alpha < 1.0):
         raise ValueError(f"classify outlier_alpha = {outlier_alpha}: from 0 (off) to below 1")
     if not (np.isfinite(max_fit_rms_bearing) and max_fit_rms_bearing >= 0.0):
@@ -334,8 +415,9 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
     from scipy import stats
     for tr in tracks:
         state = getattr(tr, "state", None)
-        pos, v, rms, sigma, n_fit = _fit(tr.history, time, None if state is None or len(state) < 4 else state[2:4],
-                                         getattr(tr, "measured", None), outlier_alpha, here, getattr(tr, "pings", None))
+        pos, v, rms, sigma, n_fit, f_t, f_xy = _fit(
+            tr.history, time, None if state is None or len(state) < 4 else state[2:4],
+            getattr(tr, "measured", None), outlier_alpha, here, getattr(tr, "pings", None))
         speed = float(np.hypot(*v))
         n = len(tr.history)
         unobs = int(getattr(tr, "unobserved", 0))
@@ -359,15 +441,18 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
             fchi2, fspeed, fsigma, fv = filter_speed(tr.state, tr.cov)
             rate_mover = fspeed >= min_speed and fchi2 >= significance**2 and seen >= min_seen
         fit_mover = speed >= min_speed and speed >= need * sigma and seen >= min_seen
+        hop = steady and fit_mover and _is_cluster_hop(f_t, f_xy, step_frac, static_speed, speed)
         if n_obs < min_points or (not steady and not rate_mover):
             kind = "uncertain"
-        elif steady and fit_mover:
+        elif steady and fit_mover and not hop:
             kind = "mover"                       # a real object is there on most pings; a glint that comes and goes is not
         elif rate_mover:
             kind = "mover"                       # D5: the filter's velocity, which the range rate informs (mover_range_rate)
             if not steady and state is not None and len(state) >= 2:
                 pos = (float(state[0]), float(state[1]))
             v, speed, sigma = fv, fspeed, fsigma
+        elif hop:
+            kind = "uncertain"
         elif speed < static_speed and seen >= min_seen:
             kind = "static"
         elif speed < need * sigma and seen >= min_seen and speed < 3.0 * static_speed:
@@ -380,7 +465,8 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
                               sigma, rms, float(seen), snr, extent_cells=extent))
         if evidence is not None:                 # the tap: reads only
             rule = ("few_points" if n_obs < min_points else "scatter" if (not steady and not rate_mover) else
-                    ("mover" if (steady and fit_mover) or not rate_mover else "mover_range_rate") if kind == "mover" else
+                    ("mover" if (steady and fit_mover and not hop) or not rate_mover else "mover_range_rate") if kind == "mover" else
+                    "hop" if hop else
                     {"uncertain": "uncertain_otherwise"}.get(kind) or
                     ("static_slow" if speed < static_speed and seen >= min_seen else "static_insignificant"))
             evidence.append({"id": tr.id, "rows": int(n), "fitted": int(n_fit), "speed": speed, "speed_sigma": float(sigma),
@@ -420,9 +506,21 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
                 c.kind = "uncertain"             # a glint or clutter joined into a line; NaN (no cells) leaves it
                 if evidence is not None:
                     evidence[i]["later"].append("small_extent")
-    if multipath:
+    if multipath or multipath_static or checked_walls:
         before = [(c.kind, c.parent) for c in out]
-        group_echoes(out, multipath)
+        if multipath:
+            group_echoes(out, multipath)
+        if multipath_static:
+            mp_cfg = multipath or {}
+            max_ex = float(mp_cfg["max_excess_range"]) if "max_excess_range" in mp_cfg else 6.0
+            group_bed_echoes(out, origin=here, max_excess_range=max_ex,
+                             bearing=float(mp_cfg.get("bearing", 0.05235987755982988)),
+                             velocity=float(mp_cfg.get("velocity", 2.5)))
+        if checked_walls:
+            mp_cfg = multipath or {}
+            group_wall_ghosts(out, checked_walls, origin=here, max_fit_rms=max_fit_rms,
+                              max_fit_rms_bearing=max_fit_rms_bearing, static_speed=static_speed,
+                              velocity=float(mp_cfg.get("velocity", 2.5)))
         if evidence is not None:
             evidence_after_grouping(evidence, before, out)
     return out
@@ -433,10 +531,10 @@ def classify_tracks(tracks: list[Track], *, min_speed: float = 0.5, static_speed
 #   must reach in sigmas, Student's t at the fit's degrees of freedom); seen (hits / rows); fit_rms and limit (m; limit
 #   null: none); steady (fit_rms within the limit); extent_cells (median flagged cells; null: none); rule, the first rule
 #   that gave the kind: few_points (rows < min_points), scatter (fit_rms > limit), mover (speed >= min_speed and >= need x
-#   speed_sigma, seen >= min_seen), static_slow (speed < static_speed, seen >= min_seen), static_insignificant (speed <
-#   need x speed_sigma, seen >= min_seen, speed < 3 static_speed), uncertain_otherwise; kind (that rule's kind); later:
-#   what changed it afterwards, in order: line (the corridor test), small_extent (the detections' extent rule), bounce
-#   (the live chain's elevation step), multipath:<parent id or none> (echo grouping).
+#   speed_sigma, seen >= min_seen), hop (cluster-hop guard), static_slow (speed < static_speed, seen >= min_seen),
+#   static_insignificant (speed < need x speed_sigma, seen >= min_seen, speed < 3 static_speed), uncertain_otherwise; kind
+#   (that rule's kind); later: what changed it afterwards, in order: line (the corridor test), small_extent (the
+#   detections' extent rule), bounce (the live chain's elevation step), multipath:<parent id or none> (echo grouping).
 CLASS_EVIDENCE = ("id", "rows", "fitted", "speed", "speed_sigma", "need", "seen", "fit_rms", "limit", "steady",
                   "extent_cells", "rule", "kind", "later")
 
@@ -489,22 +587,6 @@ def group_echoes(classes: list[TrackClass], multipath: dict, bounces=()) -> list
     for c in out:
         if c.id in bounces:
             c.kind, c.parent = "multipath", None
-    # Echo grouping (ours, D-155). An arrival by a longer path has the object's bearing and velocity and lies a
-    # little farther out in range. In a shallow channel the strongest arrival need not be the direct one (popoto_12km,
-    # the ten seed captures of tools/classify_rules_eval.py: the strongest track near the ship is 34 to 93 m beyond its
-    # true range on every seed), so the group is gathered around a strong anchor on both sides in range and its object
-    # is the EARLIEST established arrival, the one nearest the true range. The group grows transitively: a track joins
-    # when it is within the gates of ANY member, until none joins (gates measured to the anchor alone left tracks that
-    # match a member but not the anchor as second movers: popoto_12km seeds 3 and 9). A track still uncertain is not
-    # made the object (a four-point track's fit is poor), but it can be a member. The cost: two objects at one bearing
-    # and velocity within max_excess_range in either direction are one object (before: only one farther out than a
-    # stronger one).
-    # A group extends no farther than max_excess_range from its object in range (sonar-a5x): grown transitively, a
-    # chain of arrivals linked two objects farther apart than one gate (two copies of the popoto_12km ship's arrivals
-    # at one bearing and velocity were one object up to 900 m apart, the gate 800). A member farther than that from
-    # the object is left out of the group and free for a group of its own; when it is the anchor, the anchor groups
-    # again from what is left. Every measured echo group lies well inside (at most 193 m beyond its object over the
-    # 60 Popoto captures of tools/classify_rules_eval.py), so the growth through the bearing and velocity gates stays.
     origin = np.asarray(multipath.get("origin", (0.0, 0.0)), dtype=float)
     polar = {}
     for c in out:
@@ -540,6 +622,132 @@ def group_echoes(classes: list[TrackClass], multipath: dict, bounces=()) -> list
                 taken.add(c.id)
                 if c is not obj:
                     c.kind, c.parent = "multipath", obj.id
+    return out
+
+
+def group_bed_echoes(classes: list[TrackClass], *, origin=(0.0, 0.0), max_excess_range: float = 6.0,
+                     bearing: float = 0.05235987755982988, velocity: float = 2.5, bounces=()) -> list[TrackClass]:
+    """Short-delay causal bed-bounce grouping (sonar-izys; libs/live group_bed_echoes), in place."""
+    out = classes
+    bounces = set(bounces)
+    for c in out:
+        if c.id in bounces and c.kind != "multipath":
+            c.kind, c.parent = "multipath", None
+    orig = np.asarray(origin, dtype=float)
+    ranges = [float(np.hypot(c.position[0] - orig[0], c.position[1] - orig[1])) for c in out]
+    bearings = [float(np.arctan2(c.position[0] - orig[0], c.position[1] - orig[1])) for c in out]
+    established = ("mover", "static", "line")
+    order = sorted(range(len(out)), key=lambda i: (ranges[i] if np.isfinite(ranges[i]) else np.inf, out[i].id))
+    best_dr = [np.inf] * len(out)
+    for obj_i in order:
+        obj = out[obj_i]
+        if obj.kind not in established or not (np.isfinite(ranges[obj_i]) and np.isfinite(bearings[obj_i])
+                                               and np.all(np.isfinite(obj.velocity))):
+            continue
+        for c_i, c in enumerate(out):
+            if c_i == obj_i:
+                continue
+            dr = ranges[c_i] - ranges[obj_i]
+            if not (0.0 < dr <= max_excess_range and dr < best_dr[c_i]):
+                continue
+            db = abs(float(np.arctan2(np.sin(bearings[c_i] - bearings[obj_i]), np.cos(bearings[c_i] - bearings[obj_i]))))
+            dv = float(np.hypot(c.velocity[0] - obj.velocity[0], c.velocity[1] - obj.velocity[1]))
+            if not (db <= bearing and dv <= velocity):
+                continue
+            if np.isfinite(c.mean_snr_db) and np.isfinite(obj.mean_snr_db) and not (c.mean_snr_db <= obj.mean_snr_db - 3.0):
+                continue
+            best_dr[c_i] = dr
+            old_id = c.id
+            c.kind, c.parent = "multipath", obj.id
+            for ch in out:
+                if ch.kind == "multipath" and ch.parent == old_id:
+                    ch.parent = obj.id
+    return out
+
+
+def group_wall_ghosts(classes: list[TrackClass], walls, *, origin=(0.0, 0.0), max_fit_rms: float | None = None,
+                      max_fit_rms_bearing: float = 0.0, static_speed: float = 0.5, velocity: float = 2.5,
+                      bounces=()) -> list[TrackClass]:
+    """Single-bounce planar-wall mirror and mixed-path ghost classification (sonar-izys; libs/live group_wall_ghosts)."""
+    out = classes
+    bounces = set(bounces)
+    for c in out:
+        if c.id in bounces and c.kind != "multipath":
+            c.kind, c.parent = "multipath", None
+    checked = walls if (isinstance(walls, list) and all(isinstance(w, dict) and "px" in w for w in walls)) else check_walls(walls)
+    if not checked or not out:
+        return out
+    orig = np.asarray(origin, dtype=float)
+    ox, oy = float(orig[0]), float(orig[1])
+    ranges = [float(np.hypot(c.position[0] - ox, c.position[1] - oy)) for c in out]
+    established = ("mover", "static", "line")
+    order = sorted(range(len(out)), key=lambda i: (ranges[i] if np.isfinite(ranges[i]) else np.inf, out[i].id))
+    vel_gate = max(velocity, 2.0 * static_speed)
+    fit_lim = -1.0 if max_fit_rms is None else float(max_fit_rms)
+    best_dist = [np.inf] * len(out)
+    for obj_i in order:
+        obj = out[obj_i]
+        r_obj = ranges[obj_i]
+        if obj.kind not in established or not (r_obj > 0.0 and np.isfinite(r_obj)):
+            continue
+        px, py = float(obj.position[0]), float(obj.position[1])
+        vx, vy = float(obj.velocity[0]), float(obj.velocity[1])
+        uox, uoy = (px - ox) / r_obj, (py - oy) / r_obj
+        for w in checked:
+            nx, ny, t_lo, t_hi = w["nx"], w["ny"], w["t_lo"], w["t_hi"]
+            if w["flip_to_origin"] and ((ox - w["px"]) * nx + (oy - w["py"]) * ny) < 0.0:
+                nx, ny = -nx, -ny
+                t_lo, t_hi = -t_hi, -t_lo
+            d_own = (ox - w["px"]) * nx + (oy - w["py"]) * ny
+            d_obj = (px - w["px"]) * nx + (py - w["py"]) * ny
+            if not (d_obj > 1e-6 and d_own >= -1e-6):
+                continue
+            ix, iy = px - 2.0 * d_obj * nx, py - 2.0 * d_obj * ny
+            r_img = float(np.hypot(ix - ox, iy - oy))
+            if not (r_img > 0.0 and np.isfinite(r_img)):
+                continue
+            if w["bounded"]:
+                denom = d_own + d_obj
+                tau = float(np.clip(d_own / denom, 0.0, 1.0)) if denom > 0.0 else 0.5
+                sx, sy = ox + tau * (ix - ox), oy + tau * (iy - oy)
+                s_rel = (sx - w["px"]) * (-ny) + (sy - w["py"]) * nx
+                b_slack = w["gate_m"] if w["gate_m"] > 0.0 else (1.5 * fit_lim if fit_lim > 0.0 else 2.5)
+                if s_rel < t_lo - b_slack or s_rel > t_hi + b_slack:
+                    continue
+            uix, uiy = (ix - ox) / r_img, (iy - oy) / r_img
+            r_mix = 0.5 * (r_obj + r_img)
+            vn = vx * nx + vy * ny
+            vix, viy = vx - 2.0 * vn * nx, vy - 2.0 * vn * ny
+            vr_obj = vx * uox + vy * uoy
+            vr_img = vix * uix + viy * uiy
+            vr_mix = 0.5 * (vr_obj + vr_img)
+            gx = (ix, ox + r_mix * uix, ox + r_mix * uox)
+            gy = (iy, oy + r_mix * uiy, oy + r_mix * uoy)
+            gvx = (vix, vr_mix * uix + (r_mix / r_img) * (vix - vr_img * uix),
+                   vr_mix * uox + (r_mix / r_obj) * (vx - vr_obj * uox))
+            gvy = (viy, vr_mix * uiy + (r_mix / r_img) * (viy - vr_img * uiy),
+                   vr_mix * uoy + (r_mix / r_obj) * (vy - vr_obj * uoy))
+            for c_i, c in enumerate(out):
+                if c_i == obj_i or not (ranges[c_i] > r_obj + 1e-6):
+                    continue
+                default_gate = 1.5 * max(fit_lim, max_fit_rms_bearing * ranges[c_i]) if fit_lim > 0.0 else 2.5
+                wall_gate = w["gate_m"] if w["gate_m"] > 0.0 else default_gate
+                d_cand = abs((c.position[0] - w["px"]) * nx + (c.position[1] - w["py"]) * ny)
+                if d_cand <= wall_gate and np.isfinite(c.mean_snr_db) and np.isfinite(obj.mean_snr_db) and c.mean_snr_db > obj.mean_snr_db + 6.0:
+                    continue
+                for k in range(3):
+                    dist = float(np.hypot(c.position[0] - gx[k], c.position[1] - gy[k]))
+                    if not (dist <= wall_gate and dist < best_dist[c_i]):
+                        continue
+                    if np.all(np.isfinite(c.velocity)) and np.isfinite(gvx[k]) and np.isfinite(gvy[k]):
+                        if not (float(np.hypot(c.velocity[0] - gvx[k], c.velocity[1] - gvy[k])) <= vel_gate):
+                            continue
+                    best_dist[c_i] = dist
+                    old_id = c.id
+                    c.kind, c.parent = "multipath", obj.id
+                    for ch in out:
+                        if ch.kind == "multipath" and ch.parent == old_id:
+                            ch.parent = obj.id
     return out
 
 

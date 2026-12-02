@@ -580,3 +580,111 @@ def test_a_grown_fit_limit_still_refuses_positions_that_jump_about():
     # The range is from `origin`: the sonar 19 km nearer the ship, the limit is 60 m again.
     assert [c.kind for c in classify.classify_tracks([near], max_fit_rms=60.0, max_fit_rms_bearing=POPOTO_FIT_RMS_BEARING,
                                                       origin=(19000.0, 0.0))] == ["uncertain"]
+
+
+# --- Q64 (sonar-ya9s): stationary wake/clutter cluster-hop guard (`max_step_fraction`) ------------------------------
+
+def test_cluster_hop_guard_demotes_wake_jump_on_captured_traffic_scene():
+    """Q64 (sonar-ya9s, D-259): an 8-ping FLS wake track (`dt = 0.75 s`) sitting on one bubble cluster for four pings
+    then jumping ~11 m in a single step to a second stationary bubble cluster fits a straight line at ~2.54 m/s
+    (`> 2.31 m/s` needed, `fit_rms < 2.5 m`). With `max_step_fraction=0.0` (off) it is a false `mover`; with the default
+    `max_step_fraction=0.65` it becomes `uncertain` (rule `hop`), while `crossing_boat_wake.json`'s hull track stays `mover`."""
+    import json
+    from pathlib import Path
+    from gpusonar import detect
+
+    # (a) D-259's 8-ping (0.75 s) 11 m cluster hop between two stationary wake patches (-145 -> -134 m across).
+    times = [0.75 * i for i in range(8)]
+    ys = [-145.0, -144.7, -144.4, -144.2, -133.5, -133.3, -133.0, -132.8]
+    hop_tr = Track(99, np.array([ys[-1], 298.0, 2.5, 0.0]), np.eye(4), hits=8, confirmed=True)
+    hop_tr.history = [(t, y, 298.0) for t, y in zip(times, ys)]
+    hop_tr.measured = [(y, 298.0) for y in ys]
+    hop_tr.snr = [16.0] * 8
+
+    (before,) = classify.classify_tracks([hop_tr], min_speed=0.5, static_speed=0.5, max_fit_rms=2.5, max_step_fraction=0.0)
+    assert before.kind == "mover" and 2.4 < before.speed < 3.2 and before.fit_rms < 2.5
+    ev = []
+    (after,) = classify.classify_tracks([hop_tr], min_speed=0.5, static_speed=0.5, max_fit_rms=2.5, evidence=ev)
+    assert after.kind == "uncertain" and ev[0]["rule"] == "hop"
+
+    # (b) Captured `crossing_boat_wake.json` detections: `boat_crossing` stays `mover` and its wake row stays `line`.
+    raw = json.loads((Path(__file__).parent / "data" / "crossing_boat_wake.json").read_text())
+    tracker = detect.Tracker(range_sigma=1.5, bearing_sigma=np.radians(0.4), confirm_hits=3, max_misses=2,
+                             initial_speed_sigma=6.0, process_noise=0.3)
+    for t, hits in zip(raw["times"], raw["detections"]):
+        confirmed = tracker.update(t, [detect.Detection(float(np.hypot(x, y)), float(np.arctan2(y, x)), s, 1) for x, y, s in hits])
+    cls = {c.id: c for c in classify.classify_tracks(confirmed, min_speed=0.5, static_speed=0.5, max_fit_rms=2.5,
+                                                     linear={"length": 40.0, "width": 2.0}, detections={"row_snr_db": 6.0})}
+    end = np.asarray(raw["boat_position_at_t0"]) + np.asarray(raw["boat_velocity"]) * raw["times"][-1]
+    hull = min(confirmed, key=lambda q: np.hypot(q.state[1] - end[0], q.state[0] - end[1]))
+    assert cls[hull.id].kind == "mover" and cls[hull.id].speed == pytest.approx(4.3, abs=0.4)
+    assert sum(c.kind == "mover" for c in cls.values()) == 1
+
+
+def test_cluster_hop_guard_keeps_steady_mover_across_missed_pings_and_checks_bounds():
+    """A real steady mover (3 m/s) that missed three middle pings has `d_max / net = 6 / 9 = 0.67 >= 0.65`, but its
+    off-hop segments also move at 3 m/s, so `max_step_fraction=0.65` keeps it `mover`."""
+    times = [0.0, 0.5, 2.5, 3.0]
+    pts = [(t, 20.0, 10.0 + 3.0 * t) for t in times]
+    tr = Track(1, np.array([20.0, 19.0, 0.0, 3.0]), np.eye(4), hits=4, confirmed=True)
+    tr.history = [(0.0, 20.0, 10.0), (0.5, 20.0, 11.5), (1.0, 20.0, 13.0), (1.5, 20.0, 14.5),
+                  (2.0, 20.0, 16.0), (2.5, 20.0, 17.5), (3.0, 20.0, 19.0)]
+    nan2 = (float("nan"), float("nan"))
+    tr.measured = [(20.0, 10.0), (20.0, 11.5), nan2, nan2, nan2, (20.0, 17.5), (20.0, 19.0)]
+    tr.snr = [25.0] * 4
+    (c,) = classify.classify_tracks([tr], min_seen=0.5, max_fit_rms=2.5)
+    assert c.kind == "mover" and c.speed == pytest.approx(3.0, abs=1e-6)
+    (c_none,) = classify.classify_tracks([tr], min_seen=0.5, max_step_fraction=None)
+    assert c_none.kind == "mover"
+    for bad in (-0.01, 1.01, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="max_step_fraction"):
+            classify.classify_tracks([tr], max_step_fraction=bad)
+
+
+# --- sonar-izys: planar-wall mirror/mixed ghosts and short-delay bed bounces ----------------------------------------
+
+def _mk_track(tid: int, x: float, y: float, vx: float = 0.0, vy: float = 0.0, snr_db: float = 30.0) -> Track:
+    t = np.arange(6) * 0.5
+    pts = [(float(ti), x + vx * (ti - 2.5), y + vy * (ti - 2.5)) for ti in t]
+    tr = Track(tid, np.array([x, y, vx, vy]), np.eye(4) * 0.01, hits=6, confirmed=True)
+    tr.history = pts
+    tr.measured = [(p[1], p[2]) for p in pts]
+    tr.snr = [snr_db] * 6
+    return tr
+
+
+def test_wall_planes_and_bed_bounces_classify_ghosts_and_protect_physical_walls():
+    """sonar-izys: single-bounce planar-wall ghosts (`both`, `mixed_return`, `mixed_out`) and causal weaker bed bounces
+    classify as `multipath` with `parent` pointing to the water-side object, while a strong physical wall echo on the
+    plane or a strong object behind weak seabed clutter stays `static`."""
+    # Tracker frame: across x, forward y; sonar at (0, 0); starboard wall at x = 20 with inward normal (-1, 0).
+    sphere = _mk_track(1, 8.0, 45.0, snr_db=43.0)
+    r_obj = float(np.hypot(8.0, 45.0))
+    r_img = float(np.hypot(32.0, 45.0))
+    r_mix = 0.5 * (r_obj + r_img)
+    g_both = _mk_track(2, 32.0, 45.0, snr_db=31.0)
+    g_ret = _mk_track(3, r_mix * 32.0 / r_img, r_mix * 45.0 / r_img, snr_db=34.0)
+    g_out = _mk_track(4, r_mix * 8.0 / r_obj, r_mix * 45.0 / r_obj, snr_db=34.0)
+    bed_ghost = _mk_track(5, (r_obj + 1.4) * np.sin(np.arctan2(8.0, 45.0) - np.radians(2.0)),
+                          (r_obj + 1.4) * np.cos(np.arctan2(8.0, 45.0) - np.radians(2.0)), snr_db=28.0)
+    weak_clutter_ahead = _mk_track(6, (r_obj - 2.0) * 8.0 / r_obj, (r_obj - 2.0) * 45.0 / r_obj, snr_db=16.0)
+    # Normal-incidence far wall at y = 60: float at (0, 50) has r_mix = 60 right on the bright wall face (58 dB).
+    float_t = _mk_track(7, 0.0, 50.0, snr_db=35.0)
+    far_wall_echo = _mk_track(8, 0.0, 60.0, snr_db=58.0)
+    far_both = _mk_track(9, 0.0, 70.0, snr_db=26.0)
+
+    walls = [{"point": [20.0, 0.0, 0.0], "normal": [-1.0, 0.0, 0.0], "coefficient": 0.7},
+             [ -10.0, 60.0, 10.0, 60.0 ]]   # 2-D segment form for far wall
+    ev = []
+    out = {c.id: c for c in classify.classify_tracks(
+        [sphere, g_both, g_ret, g_out, bed_ghost, weak_clutter_ahead, float_t, far_wall_echo, far_both],
+        max_fit_rms=1.5, multipath_static=True, walls=walls, origin=(0.0, 0.0), evidence=ev)}
+    assert out[1].kind == "static" and out[1].parent is None
+    assert out[6].kind == "static"                               # weak clutter ahead did not swallow sphere!
+    for gid in (2, 3, 4, 5):
+        assert out[gid].kind == "multipath" and out[gid].parent == 1, (gid, out[gid])
+    assert out[7].kind == "static" and out[8].kind == "static"   # bright far_wall protected!
+    assert out[9].kind == "multipath" and out[9].parent == 7
+    ev_by_id = {e["id"]: e for e in ev}
+    assert ev_by_id[2]["later"] == ["multipath:1"] and ev_by_id[9]["later"] == ["multipath:7"]
+
