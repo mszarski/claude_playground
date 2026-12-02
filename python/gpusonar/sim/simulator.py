@@ -414,12 +414,18 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
             fitted_noise, samples.shape[1], record.samples.sample_rate, rng or np.random.default_rng(),
             n_channels=samples.shape[0], center_frequency=fc_noise).astype(samples.dtype)
     taps.sim_tap(record, "noise", samples)
+    analog_cfg = receiver.analog_filter_config(sonar)
+    if analog_cfg is not None:
+        samples = receiver.apply_analog_filter(record, samples, analog_cfg)
     if overload_cfg is not None:
         # The front end with limits (the record's gain ramp is applied inside it).
         samples = receiver.apply_front_end(record, samples, overload_cfg, pre=pre_window, truth=truth,
                                            arrays=bool(truth is not None and truth.get("arrays")))
     else:
         samples = receiver.apply_hardware_tvg(record, samples)
+    impair_cfg = receiver.impairments_config(sonar)
+    if impair_cfg is not None:
+        samples = receiver.apply_impairments(record, samples, impair_cfg, rng=rng)
     taps.sim_tap(record, "hardware_gain", samples)
     if adc:
         samples = receiver.apply_adc(record, samples)

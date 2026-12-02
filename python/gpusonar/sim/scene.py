@@ -52,6 +52,7 @@ class Scene:
     # (first index, count, obj), obj.evaluate(targets.PingContext) -> (positions [n, 3],
     # amplitudes [n], velocities [n, 3]) for that slice. See `evaluate`.
     modifiers: list = field(default_factory=list)
+    _last_eval_points: np.ndarray | None = field(default=None, init=False, repr=False, compare=False)
 
     def __len__(self) -> int:
         return self.positions.shape[0]
@@ -132,6 +133,14 @@ class Scene:
                 t = np.where(u < 0.0, np.clip(-cc / aa, 0.0, t_end), np.where(u > 1.0, np.clip((bb - cc) / aa, 0.0, t_end), t))
                 u = np.clip(u, 0.0, 1.0)
                 ok &= np.linalg.norm(w + t[:, None] * d - u[:, None] * e, axis=1) >= r
+            elif kind == "mesh":
+                # Exact LBVH + Moller-Trumbore (1997, `via secondary`; `ours` in sim/mesh_targets.py)
+                # triangle-mesh shadow test; self-shadowing of the mesh's own facets/SBR bounces was
+                # already evaluated per ray leg inside `MeshShape.evaluate`.
+                hit = a.occluded(s, pts, t_min=1e-5, t_max=t_end)
+                if b is not None and (positions is None or positions is self._last_eval_points):
+                    hit[b] = False
+                ok &= ~hit
             else:
                 raise ValueError(f"unknown occluder {kind!r}")
         return ok
@@ -165,6 +174,7 @@ class Scene:
         """
         points, amplitudes, velocities = self.at_time(t), self.amplitudes_at(t), self.velocities
         if not self.modifiers:
+            self._last_eval_points = points
             return points, amplitudes, velocities
         if tx_position is None or rx_position is None:
             raise ValueError("this scene has per-ping modifiers: evaluate() needs the projector and receiver positions")
@@ -175,19 +185,26 @@ class Scene:
             ctx = PingContext(float(t), np.asarray(tx_position, dtype=float), np.asarray(rx_position, dtype=float),
                               frequency, float(sound_speed), points[sl], amplitudes[sl], velocities[sl], normals[sl])
             points[sl], amplitudes[sl], velocities[sl] = obj.evaluate(ctx)
+        self._last_eval_points = points
         return points, amplitudes, velocities
 
     def add_target(self, target, label: str = "target", occlude: bool = False) -> "Scene":
         """Add a `targets.HighlightTarget`: its highlights and glints become scatterers whose
-        positions and amplitudes are worked out at each ping. With `occlude` its spheres and
-        cylinders also cast shadows (targets that do not move only)."""
+        positions and amplitudes are worked out at each ping. With `occlude` its spheres,
+        cylinders and meshes also cast shadows (targets that do not move only)."""
+        start_idx = len(self)
         positions, amplitudes = target.nominal()
-        self.modifiers.append((len(self), len(positions), target))
+        self.modifiers.append((start_idx, len(positions), target))
         self.add_points(positions, amplitudes, target.pose(0.0)[2], label)
         if occlude:
             if not target.is_static():
                 raise ValueError("target: occlude is for targets that do not move")
-            self.occluders.extend(target.occluders())
+            own_slice = slice(start_idx, start_idx + len(positions))
+            for occ in target.occluders():
+                if occ[0] == "mesh" and occ[2] is None:
+                    self.occluders.append(("mesh", occ[1], own_slice))
+                else:
+                    self.occluders.append(occ)
         return self
 
     def normals_at(self, t: float) -> np.ndarray:
@@ -447,6 +464,10 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
             from .targets import HighlightTarget
             scene.add_target(HighlightTarget.from_config(item, rng), item.get("label", "target"),
                              bool(item.get("occlude", False)))
+        elif kind == "mesh":
+            from .targets import MeshTarget
+            cast_sh = bool(item.get("cast_shadow", item.get("occlude", False)))
+            scene.add_target(MeshTarget.from_config(item, rng), item.get("label", "mesh"), cast_sh)
         elif kind == "seafloor":
             mu = item.get("lambert_mu_db")
             sediment = None

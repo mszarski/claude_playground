@@ -300,6 +300,12 @@ class SonarModel:
             from .sim.receiver import REFERENCE_MODES
             if rx["reference"].get("mode") not in REFERENCE_MODES:
                 raise ValueError(f"receive.reference.mode {rx['reference'].get('mode')!r}: the simulated modes are {sorted(REFERENCE_MODES)}")
+        if rx.get("analog_filter") is not None:
+            from .sim.receiver import analog_filter_config
+            analog_filter_config(rx["analog_filter"])
+        if rx.get("impairments") is not None:
+            from .sim.receiver import impairments_config
+            impairments_config(rx["impairments"])
         mux = rx.get("mux")
         if mux:
             groups = []

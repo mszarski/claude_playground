@@ -1,0 +1,1328 @@
+"""Triangle-mesh targets in the Kirchhoff (physical optics) approximation, with a vectorized
+linear bounding volume hierarchy (LBVH) for self-shadowing, multi-bounce shooting-and-bouncing
+rays (SBR) on concave corners, and geometric seabed shadow casting.
+
+Sources, equations and status words (`docs/ASSUMPTIONS_AND_REFERENCES.md`):
+  * E. Lavia, J. D. Gonzalez and S. Blanc, "Modelling high-frequency backscattering from a mesh
+    of curved surfaces using Kirchhoff approximation" (2018), arXiv:1805.06945v2, Eq. (1)
+    (`confirmed`, opened for `sim/targets.py`):
+        f = (i k / 2 pi) Int_lit exp(2 i k khat.x) khat.n dS,   TS = 20 log10 |f|,
+    conjugated here to `gpusonar`'s `exp(+i omega t)` signal convention (`FLAT_PHASE = +1j`),
+    with the symmetric reciprocal bistatic obliquity `(n . (s + r)) / (2 lambda)` (`ours`,
+    matching `sim/targets.py` `_flat_amplitude`).
+  * W. B. Gordon, "Far-field approximations to the Kirchhoff-Helmholtz representations of
+    scattered fields", IEEE Trans. Antennas Propag. AP-23(5):690-694, 1975 (`via secondary`,
+    closed-form reduction of planar-polygon Fourier/Kirchhoff surface integrals; the
+    permutation-symmetric barycentric `sinc` + 4th-order Taylor derivation in
+    `triangle_phase_integral` is `ours`, verified against `targets.PlateGlint` and numerical
+    quadrature of Lavia Eq. 1).
+  * H. Ling, R.-C. Chou and S.-W. Lee, "Shooting and bouncing rays: calculating the RCS of an
+    arbitrarily shaped cavity", IEEE Trans. Antennas Propag. 37(2):194-205, 1989 (`via
+    secondary`); scalar acoustic collimated ray-tube projection, exit-facet Kirchhoff integral
+    and virtual mirror-image path placement (`sbr_bounces >= 2`, opt-in) are `ours`, verified
+    against the analytical 90-deg dihedral (`A_eff(phi) = 2 a b sin(pi/4 - |phi|)`, Knott,
+    Shaeffer and Tuley, Radar Cross Section, Eq. 6.26, `via secondary`) and triangular
+    trihedral (`sigma_max = 4 pi a^4 / (3 lambda^2)`, Eq. 6.32, `via secondary`) formulas.
+  * T. Moller and B. Trumbore, "Fast, minimum storage ray-triangle intersection", J. Graphics
+    Tools 2(1):21-28, 1997 (`via secondary`), and 30-bit Morton-code linear BVH ordering
+    (Lauterbach et al., Eurographics 2009, `via secondary`; the complete binary heap AABB build
+    and wavefront traversal in `MeshBVH` are `ours`).
+  * Architectural inspiration: `NVIDIA/cuRF` v0.1.0 (`Apache-2.0`, `complex_scene` mesh
+    PO/SBR/shadow architecture), implemented 100% clean-room in NumPy for underwater
+    `exp(+i omega t)` acoustics (`ours`).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Sequence
+
+import numpy as np
+
+from .targets import FLAT_PHASE, Shape, _directions, _far_field_message, _unit
+
+
+# --- closed-form planar-triangle Kirchhoff integral -------------------------------------------
+
+def triangle_phase_integral(v0: np.ndarray, v1: np.ndarray, v2: np.ndarray,
+                            areas: np.ndarray, q: np.ndarray) -> np.ndarray:
+    """Exact surface integral I_Delta(q) = integral_Delta exp(+i q . (x - x_c)) dS over F
+    planar triangles (v0, v1, v2) of area `areas` [F] and centroid `x_c = (v0 + v1 + v2) / 3`
+    (Gordon 1975 IEEE Trans. AP-23(5):690-694 `via secondary`; symmetric barycentric `sinc`
+    and 4th-order Taylor derivation `ours`, feeding Lavia et al. 2018 arXiv:1805.06945 Eq. 1
+    `confirmed`).
+
+    `q` may be shape [3] or [F, 3] (rad/m). Uses a permutation-symmetric `sinc` reduction
+    ordered by the closest vertex-phase pair so edge-aligned wavevectors (`phi_b == phi_c` at
+    large `|q| L`) have zero cancellation, with a smooth 4th-order Taylor polynomial when all
+    three vertex phases lie within 1e-2 rad (`I_Delta(0) = A`).
+    """
+    v0 = np.asarray(v0, dtype=float)
+    v1 = np.asarray(v1, dtype=float)
+    v2 = np.asarray(v2, dtype=float)
+    areas = np.asarray(areas, dtype=float)
+    q = np.asarray(q, dtype=float)
+    if len(areas) == 0:
+        return np.zeros(0, dtype=np.complex128)
+    xc = (v0 + v1 + v2) / 3.0
+    dv = np.stack([v0 - xc, v1 - xc, v2 - xc], axis=1)                # [F, 3, 3]
+    if q.ndim == 1:
+        phi = dv @ q                                                  # [F, 3]
+    else:
+        phi = np.einsum("fvc,fc->fv", dv, q)                          # [F, 3]
+
+    # Symmetric in the three vertex phases: sort per triangle so (phi_b, phi_c) is the closest
+    # pair and phi_a is the opposite extreme. Then |w1|, |w2| >= (2/3) |dphi|.
+    ps = np.sort(phi, axis=1)
+    upper_closer = (ps[:, 2] - ps[:, 1]) <= (ps[:, 1] - ps[:, 0])
+    phi_a = np.where(upper_closer, ps[:, 0], ps[:, 2])
+    phi_b = np.where(upper_closer, ps[:, 1], ps[:, 0])
+    phi_c = np.where(upper_closer, ps[:, 2], ps[:, 1])
+
+    mu = 0.5 * (phi_b + phi_c)
+    delta = phi_c - phi_b
+    dphi = mu - phi_a
+    w1 = phi_b - phi_a
+    w2 = phi_c - phi_a
+
+    big = np.abs(dphi) > 1e-2
+    denom = np.where(big, w1 * w2, 1.0)
+    dphi_s = np.where(big, dphi, 0.0)
+    delta_s = np.where(big, delta, 0.0)
+    phi_a_s = np.where(big, phi_a, 0.0)
+    exact = (2.0 * areas * np.exp(1j * phi_a_s)
+             * (np.exp(1j * dphi_s) * (np.cos(0.5 * delta_s) - 1j * dphi_s * np.sinc(0.5 * delta_s / np.pi)) - 1.0)
+             / denom)
+
+    s2 = phi[:, 0] ** 2 + phi[:, 1] ** 2 + phi[:, 2] ** 2
+    p3 = phi[:, 0] * phi[:, 1] * phi[:, 2]
+    taylor = areas * (1.0 - s2 / 24.0 - 1j * (p3 / 60.0) + (s2 ** 2) / 1440.0)
+    return np.where(big, exact, taylor)
+
+
+# --- triangle mesh representation & procedural / OBJ builders ---------------------------------
+
+def _deduplicate_vertices(vertices: np.ndarray, faces: np.ndarray, tol: float = 1e-9) -> tuple[np.ndarray, np.ndarray]:
+    if len(vertices) == 0:
+        return vertices.reshape(0, 3), faces.reshape(0, 3)
+    quant = np.rint(vertices / tol).astype(np.int64)
+    _, unique_idx, inv = np.unique(quant, axis=0, return_index=True, return_inverse=True)
+    order = np.argsort(unique_idx)
+    remap = np.empty_like(order)
+    remap[order] = np.arange(len(unique_idx))
+    new_verts = vertices[unique_idx[order]]
+    new_faces = remap[inv[faces]]
+    return new_verts, new_faces
+
+
+def _rotation_align(from_vec, to_vec) -> np.ndarray:
+    """3x3 Rodrigues rotation matrix mapping unit vector `from_vec` onto `to_vec` (`ours`)."""
+    a = _unit(from_vec).reshape(3)
+    b = _unit(to_vec).reshape(3)
+    c = float(np.dot(a, b))
+    if c > 1.0 - 1e-12:
+        return np.eye(3)
+    if c < -1.0 + 1e-12:
+        ortho = np.array([1.0, 0.0, 0.0]) if abs(a[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+        axis = _unit(np.cross(a, ortho))
+        return 2.0 * np.outer(axis, axis) - np.eye(3)
+    v = np.cross(a, b)
+    s = float(np.linalg.norm(v))
+    vx = np.array([[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]])
+    return np.eye(3) + vx + (vx @ vx) * ((1.0 - c) / (s * s))
+
+
+class TriangleMesh:
+    """An indexed 3-D triangle mesh with right-hand outward facet normals (`ours`; procedural
+    shapes and Wavefront `.obj` loader for `MeshShape` Kirchhoff/PO + SBR scattering)."""
+
+    def __init__(self, vertices, faces, *, reflection: complex | np.ndarray = 1.0, two_sided: bool = False):
+        verts = np.asarray(vertices, dtype=float)
+        if verts.ndim != 2 or verts.shape[1] != 3:
+            raise ValueError("TriangleMesh: vertices must have shape [V, 3]")
+        tri = np.asarray(faces, dtype=np.int64)
+        if tri.ndim != 2 or tri.shape[1] != 3:
+            raise ValueError("TriangleMesh: faces must have shape [F, 3]")
+        if len(tri) and (tri.min() < 0 or tri.max() >= len(verts)):
+            raise ValueError("TriangleMesh: face vertex index out of range")
+        self.vertices = verts.copy()
+        self.faces = tri.copy()
+        self.two_sided = bool(two_sided)
+        ref = np.asarray(reflection, dtype=np.complex128)
+        if ref.ndim == 0:
+            self.reflection = np.full(len(self.faces), complex(ref), dtype=np.complex128)
+        else:
+            if len(ref) != len(self.faces):
+                raise ValueError(f"TriangleMesh: reflection length {len(ref)} != n_faces {len(self.faces)}")
+            self.reflection = ref.copy()
+
+        self.v0 = self.vertices[self.faces[:, 0]] if len(self.faces) else np.zeros((0, 3))
+        self.v1 = self.vertices[self.faces[:, 1]] if len(self.faces) else np.zeros((0, 3))
+        self.v2 = self.vertices[self.faces[:, 2]] if len(self.faces) else np.zeros((0, 3))
+        e1 = self.v1 - self.v0
+        e2 = self.v2 - self.v0
+        e3 = self.v2 - self.v1
+        cross = np.cross(e1, e2)
+        twice_area = np.linalg.norm(cross, axis=1)
+        self.areas = 0.5 * twice_area
+        self.normals = cross / np.maximum(twice_area[:, None], 1e-30)
+        self.centroids = (self.v0 + self.v1 + self.v2) / 3.0
+        self.max_edge = (np.maximum(np.linalg.norm(e1, axis=1),
+                         np.maximum(np.linalg.norm(e2, axis=1), np.linalg.norm(e3, axis=1)))
+                         if len(self.faces) else np.zeros(0))
+        self.bbox_min = np.minimum(self.v0, np.minimum(self.v1, self.v2))
+        self.bbox_max = np.maximum(self.v0, np.maximum(self.v1, self.v2))
+        self._bvh: MeshBVH | None = None
+
+    @property
+    def n_vertices(self) -> int:
+        return int(len(self.vertices))
+
+    @property
+    def n_faces(self) -> int:
+        return int(len(self.faces))
+
+    @property
+    def total_area(self) -> float:
+        return float(self.areas.sum())
+
+    @property
+    def bounds(self) -> tuple[np.ndarray, np.ndarray]:
+        if len(self.vertices) == 0:
+            return np.zeros(3), np.zeros(3)
+        return self.vertices.min(axis=0), self.vertices.max(axis=0)
+
+    @property
+    def bvh(self) -> "MeshBVH":
+        if self._bvh is None:
+            self._bvh = MeshBVH(self)
+        return self._bvh
+
+    def transformed(self, origin=(0.0, 0.0, 0.0), rotation: np.ndarray | None = None,
+                    scale: float | Sequence[float] = 1.0) -> "TriangleMesh":
+        verts = self.vertices * np.asarray(scale, dtype=float)
+        faces = self.faces
+        if rotation is not None:
+            rot = np.asarray(rotation, dtype=float)
+            verts = verts @ rot.T
+            if np.linalg.det(rot) < 0.0:
+                faces = faces[:, [0, 2, 1]]
+        if np.any(np.asarray(origin, dtype=float) != 0.0):
+            verts = verts + np.asarray(origin, dtype=float)
+        return TriangleMesh(verts, faces, reflection=self.reflection, two_sided=self.two_sided)
+
+    @classmethod
+    def merge(cls, meshes: Sequence["TriangleMesh"], *, deduplicate: bool = True) -> "TriangleMesh":
+        if not meshes:
+            return cls(np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64))
+        v_list, f_list, r_list = [], [], []
+        offset = 0
+        two_sided = any(m.two_sided for m in meshes)
+        for m in meshes:
+            if m.n_faces == 0:
+                continue
+            v_list.append(m.vertices)
+            f_list.append(m.faces + offset)
+            r_list.append(m.reflection)
+            offset += m.n_vertices
+        if not f_list:
+            return cls(np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), two_sided=two_sided)
+        verts = np.vstack(v_list)
+        faces = np.vstack(f_list)
+        refl = np.concatenate(r_list)
+        if deduplicate:
+            verts, faces = _deduplicate_vertices(verts, faces)
+        return cls(verts, faces, reflection=refl, two_sided=two_sided)
+
+    def subdivide_uniform(self, levels: int = 1) -> "TriangleMesh":
+        """Uniform 4-way midpoint subdivision repeated `levels` times."""
+        verts, faces, refl = self.vertices, self.faces, self.reflection
+        for _ in range(int(levels)):
+            if len(faces) == 0:
+                break
+            va, vb, vc = verts[faces[:, 0]], verts[faces[:, 1]], verts[faces[:, 2]]
+            m01 = 0.5 * (va + vb)
+            m12 = 0.5 * (vb + vc)
+            m20 = 0.5 * (vc + va)
+            n_f = len(faces)
+            base = len(verts)
+            verts = np.vstack([verts, m01, m12, m20])
+            i01 = base + np.arange(n_f)
+            i12 = base + n_f + np.arange(n_f)
+            i20 = base + 2 * n_f + np.arange(n_f)
+            f0 = np.column_stack([faces[:, 0], i01, i20])
+            f1 = np.column_stack([i01, faces[:, 1], i12])
+            f2 = np.column_stack([i20, i12, faces[:, 2]])
+            f3 = np.column_stack([i01, i12, i20])
+            faces = np.vstack([f0, f1, f2, f3])
+            refl = np.tile(refl, 4)
+            verts, faces = _deduplicate_vertices(verts, faces)
+        return TriangleMesh(verts, faces, reflection=refl, two_sided=self.two_sided)
+
+    def subdivide(self, max_edge_m: float) -> "TriangleMesh":
+        """Recursively split any triangle whose longest edge exceeds `max_edge_m` (m),
+        preserving right-hand outward normals, reflection coefficients, and total area."""
+        limit = float(max_edge_m)
+        if limit <= 0.0:
+            raise ValueError("subdivide: max_edge_m must be positive")
+        if self.n_faces == 0 or float(self.max_edge.max()) <= limit * (1.0 + 1e-12):
+            return self
+        v0, v1, v2 = self.v0.copy(), self.v1.copy(), self.v2.copy()
+        refl = self.reflection.copy()
+        for _ in range(32):
+            l01 = np.linalg.norm(v1 - v0, axis=1)
+            l12 = np.linalg.norm(v2 - v1, axis=1)
+            l20 = np.linalg.norm(v0 - v2, axis=1)
+            longest = np.maximum(l01, np.maximum(l12, l20))
+            need = longest > limit * (1.0 + 1e-12)
+            if not np.any(need):
+                break
+            keep = ~need
+            parts_v0 = [v0[keep]]
+            parts_v1 = [v1[keep]]
+            parts_v2 = [v2[keep]]
+            parts_r = [refl[keep]]
+
+            # Triangles where all 3 edges exceed `limit`: 4-way split preserves aspect ratio.
+            four = need & (l01 > limit) & (l12 > limit) & (l20 > limit)
+            if np.any(four):
+                a, b, c, rf = v0[four], v1[four], v2[four], refl[four]
+                m01, m12, m20 = 0.5 * (a + b), 0.5 * (b + c), 0.5 * (c + a)
+                parts_v0.extend([a, m01, m20, m01])
+                parts_v1.extend([m01, b, m12, m12])
+                parts_v2.extend([m20, m12, c, m20])
+                parts_r.extend([rf, rf, rf, rf])
+
+            # Remaining oversized triangles: bisect longest edge cleanly (preserving orientation).
+            two = need & ~four
+            if np.any(two):
+                a, b, c, rf = v0[two], v1[two], v2[two], refl[two]
+                e01, e12, e20 = l01[two], l12[two], l20[two]
+                which = np.argmax(np.column_stack([e01, e12, e20]), axis=1)
+                # Cyclically rotate (a, b, c) so the longest edge is (pa, pb), preserving winding.
+                pa = np.where(which[:, None] == 0, a, np.where(which[:, None] == 1, b, c))
+                pb = np.where(which[:, None] == 0, b, np.where(which[:, None] == 1, c, a))
+                pc = np.where(which[:, None] == 0, c, np.where(which[:, None] == 1, a, b))
+                mid = 0.5 * (pa + pb)
+                parts_v0.extend([pa, mid])
+                parts_v1.extend([mid, pb])
+                parts_v2.extend([pc, pc])
+                parts_r.extend([rf, rf])
+
+            v0 = np.vstack(parts_v0)
+            v1 = np.vstack(parts_v1)
+            v2 = np.vstack(parts_v2)
+            refl = np.concatenate(parts_r)
+
+        raw_verts = np.empty((3 * len(v0), 3), dtype=float)
+        raw_verts[0::3] = v0
+        raw_verts[1::3] = v1
+        raw_verts[2::3] = v2
+        raw_faces = np.arange(3 * len(v0), dtype=np.int64).reshape(-1, 3)
+        tol = min(1e-9, 1e-5 * limit)
+        verts, faces = _deduplicate_vertices(raw_verts, raw_faces, tol=tol)
+        return TriangleMesh(verts, faces, reflection=refl, two_sided=self.two_sided)
+
+    # -- Wavefront .obj I/O --
+
+    @classmethod
+    def from_obj(cls, path_or_text: str | Path, *, reflection: complex = 1.0,
+                 two_sided: bool = False, scale: float = 1.0) -> "TriangleMesh":
+        """Load a Wavefront `.obj` mesh from a file path or multiline text string,
+        fan-triangulating quads and polygons."""
+        if isinstance(path_or_text, Path):
+            text = path_or_text.read_text(encoding="utf-8")
+        elif isinstance(path_or_text, str):
+            stripped = path_or_text.strip()
+            if "\n" not in stripped and (stripped.lower().endswith(".obj") or Path(stripped).exists()):
+                text = Path(stripped).read_text(encoding="utf-8")
+            else:
+                text = path_or_text
+        else:
+            raise TypeError("from_obj expects a Path or str")
+
+        verts: list[list[float]] = []
+        faces: list[list[int]] = []
+        for raw_line in text.splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            parts = line.split()
+            tag = parts[0]
+            if tag == "v" and len(parts) >= 4:
+                verts.append([float(parts[1]), float(parts[2]), float(parts[3])])
+            elif tag == "f" and len(parts) >= 4:
+                idx = []
+                n_v = len(verts)
+                for tok in parts[1:]:
+                    vi = int(tok.split("/")[0])
+                    idx.append(vi - 1 if vi > 0 else n_v + vi)
+                for k in range(1, len(idx) - 1):
+                    faces.append([idx[0], idx[k], idx[k + 1]])
+        if not verts or not faces:
+            raise ValueError("from_obj: no vertices/faces found in OBJ input")
+        v_arr = np.asarray(verts, dtype=float) * float(scale)
+        f_arr = np.asarray(faces, dtype=np.int64)
+        return cls(v_arr, f_arr, reflection=reflection, two_sided=two_sided)
+
+    def to_obj(self) -> str:
+        """Serialize the mesh to Wavefront `.obj` format."""
+        lines = ["# gpusonar TriangleMesh"]
+        for x, y, z in self.vertices:
+            lines.append(f"v {x:.9g} {y:.9g} {z:.9g}")
+        for i, j, k in self.faces + 1:
+            lines.append(f"f {int(i)} {int(j)} {int(k)}")
+        return "\n".join(lines) + "\n"
+
+    # -- Procedural constructors --
+
+    @classmethod
+    def plate(cls, lx: float, ly: float, *, normal=(0.0, 0.0, 1.0), centre=(0.0, 0.0, 0.0),
+              reflection: complex = 1.0, two_sided: bool = False) -> "TriangleMesh":
+        """Flat rectangular plate of dimensions `lx` x `ly` (m). Default normal is `+z`,
+        matching `PlateGlint([-lx/2, -ly/2, 0], [lx, 0, 0], [0, ly, 0])`."""
+        hx, hy = 0.5 * float(lx), 0.5 * float(ly)
+        verts = np.array([[-hx, -hy, 0.0], [hx, -hy, 0.0], [hx, hy, 0.0], [-hx, hy, 0.0]], dtype=float)
+        faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int64)
+        mesh = cls(verts, faces, reflection=reflection, two_sided=two_sided)
+        rot = _rotation_align([0.0, 0.0, 1.0], normal)
+        if not np.allclose(rot, np.eye(3)) or np.any(np.asarray(centre, dtype=float) != 0.0):
+            mesh = mesh.transformed(origin=centre, rotation=rot)
+        return mesh
+
+    @classmethod
+    def box(cls, lx: float, ly: float, lz: float, *, centre=(0.0, 0.0, 0.0),
+            reflection: complex = 1.0) -> "TriangleMesh":
+        """Closed axis-aligned rectangular box `lx` x `ly` x `lz` (m) with 12 outward triangles."""
+        hx, hy, hz = 0.5 * float(lx), 0.5 * float(ly), 0.5 * float(lz)
+        c = np.asarray(centre, dtype=float)
+        verts = c + np.array([
+            [-hx, -hy, -hz], [hx, -hy, -hz], [hx, hy, -hz], [-hx, hy, -hz],
+            [-hx, -hy,  hz], [hx, -hy,  hz], [hx, hy,  hz], [-hx, hy,  hz],
+        ], dtype=float)
+        faces = np.array([
+            [0, 3, 2], [0, 2, 1],   # -z (top in NED)
+            [4, 5, 6], [4, 6, 7],   # +z (bottom in NED)
+            [0, 1, 5], [0, 5, 4],   # -y (port)
+            [3, 7, 6], [3, 6, 2],   # +y (starboard)
+            [0, 4, 7], [0, 7, 3],   # -x (aft)
+            [1, 2, 6], [1, 6, 5],   # +x (fore)
+        ], dtype=np.int64)
+        return cls(verts, faces, reflection=reflection)
+
+    @classmethod
+    def dihedral(cls, leg_m: float, height_m: float, angle_deg: float = 90.0, *,
+                 centre=(0.0, 0.0, 0.0), reflection: complex = 1.0,
+                 two_sided: bool = False) -> "TriangleMesh":
+        """Dihedral corner reflector: two rectangular plates (`leg_m` x `height_m`) meeting along
+        the z-axis hinge `(0, 0, z)` and opening symmetrically towards `+x` with interior angle
+        `angle_deg` (default 90 deg; faces have inward-opening normals towards `+x`)."""
+        leg, hz = float(leg_m), 0.5 * float(height_m)
+        half = 0.5 * np.radians(float(angle_deg))
+        ca, sa = float(np.cos(half)), float(np.sin(half))
+        c = np.asarray(centre, dtype=float)
+        # Hinge: v0 (z=-hz), v1 (z=+hz); port tip (-y): v2, v3; starboard tip (+y): v4, v5.
+        verts = c + np.array([
+            [0.0, 0.0, -hz],
+            [0.0, 0.0,  hz],
+            [leg * ca, -leg * sa, -hz],
+            [leg * ca, -leg * sa,  hz],
+            [leg * ca,  leg * sa, -hz],
+            [leg * ca,  leg * sa,  hz],
+        ], dtype=float)
+        # Normals point into the opening (+x): port face normal (+sin, +cos, 0), starboard (+sin, -cos, 0).
+        faces = np.array([
+            [0, 1, 3], [0, 3, 2],   # port plate: (0,0,2hz) x (leg*ca, -leg*sa, 2hz) -> (+2hz*leg*sa, +2hz*leg*ca, 0)
+            [0, 4, 5], [0, 5, 1],   # stbd plate: (leg*ca, leg*sa, 0) x (0, 0, 2hz) -> (+2hz*leg*sa, -2hz*leg*ca, 0)
+        ], dtype=np.int64)
+        return cls(verts, faces, reflection=reflection, two_sided=two_sided)
+
+    @classmethod
+    def trihedral(cls, edge_m: float, *, boresight=(1.0, 0.0, 0.0), apex=(0.0, 0.0, 0.0),
+                  reflection: complex = 1.0, two_sided: bool = False) -> "TriangleMesh":
+        """Triangular trihedral corner reflector: three mutually orthogonal right-triangle faces
+        of leg `edge_m` meeting at `apex`, rotated so the symmetry axis `(1, 1, 1)/sqrt(3)`
+        points along `boresight` (default `+x`)."""
+        e = float(edge_m)
+        verts = np.array([[0.0, 0.0, 0.0], [e, 0.0, 0.0], [0.0, e, 0.0], [0.0, 0.0, e]], dtype=float)
+        faces = np.array([
+            [0, 1, 2],   # normal +z (0, 0, +1)
+            [0, 2, 3],   # normal +x (+1, 0, 0)
+            [0, 3, 1],   # normal +y (0, +1, 0)
+        ], dtype=np.int64)
+        mesh = cls(verts, faces, reflection=reflection, two_sided=two_sided)
+        rot = _rotation_align([1.0, 1.0, 1.0], boresight)
+        return mesh.transformed(origin=apex, rotation=rot)
+
+    @classmethod
+    def cylinder_hull(cls, length_m: float, radius_m: float, n_azimuth: int = 24, *,
+                      caps: bool = True, axis=(1.0, 0.0, 0.0), centre=(0.0, 0.0, 0.0),
+                      reflection: complex = 1.0) -> "TriangleMesh":
+        """Faceted cylindrical hull of length `length_m` and radius `radius_m` with outward normals."""
+        n_az = max(int(n_azimuth), 6)
+        hl, rad = 0.5 * float(length_m), float(radius_m)
+        phi = np.arange(n_az) * (2.0 * np.pi / n_az)
+        cy, cz = rad * np.cos(phi), rad * np.sin(phi)
+        ring_aft = np.column_stack([np.full(n_az, -hl), cy, cz])
+        ring_fore = np.column_stack([np.full(n_az, hl), cy, cz])
+        verts_list = [ring_aft, ring_fore]
+        faces_list = []
+        for i in range(n_az):
+            j = (i + 1) % n_az
+            # Outward radial normal: along (-hl->+hl) x (+phi) = (+x) x (-sin, cos) -> (0, cos, sin)?
+            # Check: e1 = (2hl, 0, 0), e2 = (0, -rad*dphi*sin, rad*dphi*cos) -> e1 x e2 = (0, -2hl*rad*cos, -2hl*rad*sin) -> inward!
+            # So wind (aft_i, aft_j, fore_j) -> e1 x e2 = e_phi x e_x = (0, +cos, +sin) outward!
+            faces_list.append([i, j, n_az + j])
+            faces_list.append([i, n_az + j, n_az + i])
+        if caps:
+            iaft = 2 * n_az
+            ifore = 2 * n_az + 1
+            verts_list.append(np.array([[-hl, 0.0, 0.0], [hl, 0.0, 0.0]]))
+            for i in range(n_az):
+                j = (i + 1) % n_az
+                faces_list.append([iaft, j, i])                  # normal -x
+                faces_list.append([ifore, n_az + i, n_az + j])   # normal +x
+        mesh = cls(np.vstack(verts_list), np.asarray(faces_list, dtype=np.int64), reflection=reflection)
+        rot = _rotation_align([1.0, 0.0, 0.0], axis)
+        if not np.allclose(rot, np.eye(3)) or np.any(np.asarray(centre, dtype=float) != 0.0):
+            mesh = mesh.transformed(origin=centre, rotation=rot)
+        return mesh
+
+    @classmethod
+    def manta_mine(cls, radius_bottom_m: float = 0.49, radius_top_m: float = 0.22,
+                   height_m: float = 0.47, n_azimuth: int = 24, *,
+                   reflection: complex = 1.0) -> "TriangleMesh":
+        """Proud truncated-cone bottom mine in NED body coordinates: flat circular base of
+        `radius_bottom_m` at `z = 0` (resting on the seabed), sloped conical casing rising to
+        `z = -height_m` (`radius_top_m`), and a flat topfuze plate (normals strictly outward)."""
+        n_az = max(int(n_azimuth), 8)
+        rb, rt, h = float(radius_bottom_m), float(radius_top_m), float(height_m)
+        rm = 0.5 * (rb + rt)
+        phi = np.arange(n_az) * (2.0 * np.pi / n_az)
+        cp, sp = np.cos(phi), np.sin(phi)
+        bot = np.column_stack([rb * cp, rb * sp, np.zeros(n_az)])
+        mid = np.column_stack([rm * cp, rm * sp, np.full(n_az, -0.5 * h)])
+        top = np.column_stack([rt * cp, rt * sp, np.full(n_az, -h)])
+        centres = np.array([[0.0, 0.0, 0.0], [0.0, 0.0, -h]], dtype=float)
+        verts = np.vstack([bot, mid, top, centres])
+        ibot_c, itop_c = 3 * n_az, 3 * n_az + 1
+        faces = []
+        for i in range(n_az):
+            j = (i + 1) % n_az
+            # Lower frustum band (bot -> mid): e_up = mid_i - bot_i = ((rm-rb)cp, (rm-rb)sp, -h/2);
+            # e_phi = (-rb sp, rb cp, 0); e_up x e_phi = (+h/2 rb cp, +h/2 rb sp, (rm-rb)rb < 0) -> outward & upward (-z)!
+            faces.append([i, n_az + i, n_az + j])
+            faces.append([i, n_az + j, j])
+            # Upper frustum band (mid -> top)
+            faces.append([n_az + i, 2 * n_az + i, 2 * n_az + j])
+            faces.append([n_az + i, 2 * n_az + j, n_az + j])
+            # Bottom base cap at z = 0 (outward normal +z: (cp_i, sp_i, 0) x (cp_j, sp_j, 0) = +z)
+            faces.append([ibot_c, i, j])
+            # Top cap at z = -h (outward normal -z)
+            faces.append([itop_c, 2 * n_az + j, 2 * n_az + i])
+        return cls(verts, np.asarray(faces, dtype=np.int64), reflection=reflection)
+
+    @classmethod
+    def ship_hull(cls, length_m: float = 18.0, beam_m: float = 4.5, depth_m: float = 3.0,
+                  deckhouse: bool = True, cargo_hold: bool = True, mast: bool = True,
+                  n_stations: int = 20, n_waterlines: int = 8, *,
+                  reference: str = "keel", reflection: complex = 1.0) -> "TriangleMesh":
+        """Multi-part procedural shipwreck / vessel mesh in NED body coordinates (`+x` bow,
+        `+y` starboard, `+z` down).
+
+        With `reference="keel"` (default, upright on the seabed at `z = 0`), the keel sits at
+        `z = 0`, the flat main deck is at `z = -depth_m`, and the cargo-hold coaming, two-tier
+        bridge/wheelhouse superstructure, and mast rise further into `-z`, forming exact 90-deg
+        dihedral corners with the main deck for 2-bounce SBR. With `reference="deck"`, the main
+        deck is at `z = 0` and the keel at `z = +depth_m`.
+        """
+        if reference not in ("keel", "deck"):
+            raise ValueError("ship_hull: reference must be 'keel' or 'deck'")
+        L, B, D = float(length_m), float(beam_m), float(depth_m)
+        ns = max(int(n_stations), 8)
+        nw = max(int(n_waterlines), 4)
+        half_b = 0.5 * B
+        z_keel, z_deck = 0.0, -D
+
+        # 1. Outer hull shell: flared bow, curved bilge strakes, flat transom at x = -L/2.
+        u = np.linspace(0.0, 1.0, ns + 1)            # 0 = stern (-L/2), 1 = bow (+L/2)
+        w = np.linspace(0.0, 1.0, nw + 1)            # 0 = keel (z=0), 1 = deck sheer (z=-D)
+        x_st = (u - 0.5) * L
+
+        def planform_half_beam(u_val, w_val):
+            # Full midbody with transom stern (~0.56 half-beam at deck) and fine raked/flared bow.
+            stern_taper = 0.56 + 0.44 * np.sin(0.5 * np.pi * np.clip(u_val / 0.28, 0.0, 1.0))
+            bow_arg = np.clip((1.0 - u_val) / 0.36, 0.0, 1.0)
+            bow_taper = np.power(bow_arg, 0.68)
+            env = np.where(u_val < 0.28, stern_taper, np.where(u_val > 0.64, bow_taper, 1.0))
+            # Bilge rounding from keel (w=0) to topside (w=1), plus bow flare near upper waterlines.
+            keel_flat = 0.06 * np.sin(np.pi * np.clip(u_val, 0.0, 1.0))
+            bilge = keel_flat + (1.0 - keel_flat) * np.power(w_val, 0.42)
+            flare = 1.0 + 0.16 * np.clip((u_val - 0.62) / 0.38, 0.0, 1.0) * (w_val ** 1.5)
+            val = half_b * env * bilge * flare
+            return np.where(u_val >= 1.0 - 1e-12, 0.0, val)
+
+        UU, WW = np.meshgrid(u, w, indexing="ij")    # [ns+1, nw+1]
+        YY = planform_half_beam(UU, WW)
+        ZZ = z_keel + WW * (z_deck - z_keel)
+        XX = np.broadcast_to(x_st[:, None], YY.shape)
+        # Rake the bow stem slightly forward from keel to deck for realistic bow profile.
+        XX = XX + np.clip((UU - 0.80) / 0.20, 0.0, 1.0) * (WW - 0.3) * (0.045 * L)
+
+        stbd_verts = np.column_stack([XX.ravel(), YY.ravel(), ZZ.ravel()])
+        port_verts = np.column_stack([XX.ravel(), -YY.ravel(), ZZ.ravel()])
+        n_grid = len(stbd_verts)
+        hull_verts = np.vstack([stbd_verts, port_verts])
+        hull_faces = []
+
+        def gid(side_offset: int, i: int, k: int) -> int:
+            return side_offset + i * (nw + 1) + k
+
+        for i in range(ns):
+            for k in range(nw):
+                # Starboard (+y outward): e_x = (+dx, .., 0), e_up = (0, .., -dz); e_x x e_up = (.., +dx*dz, ..) -> +y!
+                s00, s10 = gid(0, i, k), gid(0, i + 1, k)
+                s01, s11 = gid(0, i, k + 1), gid(0, i + 1, k + 1)
+                if not (i == ns - 1 and k == 0 and YY[ns, 0] == 0.0 and YY[ns, 1] == 0.0):
+                    hull_faces.append([s00, s10, s11])
+                hull_faces.append([s00, s11, s01])
+                # Port (-y outward): opposite winding
+                p00, p10 = gid(n_grid, i, k), gid(n_grid, i + 1, k)
+                p01, p11 = gid(n_grid, i, k + 1), gid(n_grid, i + 1, k + 1)
+                if not (i == ns - 1 and k == 0 and YY[ns, 0] == 0.0 and YY[ns, 1] == 0.0):
+                    hull_faces.append([p00, p11, p10])
+                hull_faces.append([p00, p01, p11])
+            # Flat keel bottom strip between port k=0 and stbd k=0 (outward normal +z)
+            if YY[i, 0] > 1e-6 or YY[i + 1, 0] > 1e-6:
+                s0, s1 = gid(0, i, 0), gid(0, i + 1, 0)
+                p0, p1 = gid(n_grid, i, 0), gid(n_grid, i + 1, 0)
+                hull_faces.append([p0, p1, s1])
+                hull_faces.append([p0, s1, s0])
+
+        # Transom stern plate at i = 0 (outward normal -x)
+        for k in range(nw):
+            s0, s1 = gid(0, 0, k), gid(0, 0, k + 1)
+            p0, p1 = gid(n_grid, 0, k), gid(n_grid, 0, k + 1)
+            hull_faces.append([p0, s0, s1])
+            hull_faces.append([p0, s1, p1])
+
+        parts: list[TriangleMesh] = [cls(hull_verts, np.asarray(hull_faces, dtype=np.int64), reflection=reflection)]
+
+        # Aft centerline skeg / rudder-post fin under the stern counter
+        skeg_h = 0.28 * D
+        skeg = cls.box(0.14 * L, 0.05 * B, skeg_h,
+                       centre=(-0.40 * L, 0.0, -0.5 * skeg_h), reflection=reflection)
+        parts.append(skeg)
+
+        # 2. Main deck at z = z_deck (outward normal -z), with optional recessed cargo hold & coaming.
+        hold_x0, hold_x1 = -0.02 * L, 0.28 * L
+        hold_hw = 0.27 * B
+        for i in range(ns):
+            xa, xb = float(XX[i, nw]), float(XX[i + 1, nw])
+            ya, yb = float(YY[i, nw]), float(YY[i + 1, nw])
+            xm = 0.5 * (xa + xb)
+            in_hold = cargo_hold and (xm > hold_x0) and (xm < hold_x1) and (min(ya, yb) > hold_hw + 0.05)
+            if in_hold:
+                # Port and starboard side-deck walkways flanking the open cargo hold
+                dv = np.array([
+                    [xa, -ya, z_deck], [xb, -yb, z_deck], [xb, -hold_hw, z_deck], [xa, -hold_hw, z_deck],
+                    [xa, hold_hw, z_deck], [xb, hold_hw, z_deck], [xb, yb, z_deck], [xa, yb, z_deck],
+                ], dtype=float)
+                df = np.array([[0, 2, 1], [0, 3, 2], [4, 6, 5], [4, 7, 6]], dtype=np.int64)
+                parts.append(cls(dv, df, reflection=reflection))
+            else:
+                # Full-width deck strip (split at centerline y=0 into 4 triangles for fine facet sizing)
+                dv = np.array([
+                    [xa, -ya, z_deck], [xb, -yb, z_deck],
+                    [xa, 0.0, z_deck], [xb, 0.0, z_deck],
+                    [xa, ya, z_deck], [xb, yb, z_deck],
+                ], dtype=float)
+                # Outward normal -z: e_x = (+dx, 0, 0), e_y = (0, +dy, 0) -> e_x x e_y = +z, so wind (0, 2, 3), (0, 3, 1) -> e_y x e_x = -z!
+                df = []
+                if ya > 1e-6 or yb > 1e-6:
+                    df.extend([[0, 2, 3], [0, 3, 1], [2, 4, 5], [2, 5, 3]])
+                if df:
+                    parts.append(cls(dv, np.asarray(df, dtype=np.int64), reflection=reflection))
+
+        def open_box_walls(x0, x1, y0, y1, z_lo, z_hi, *, inward: bool = False, cap_z: float | None = None,
+                           nx: int = 3, ny: int = 2, nz: int = 2) -> TriangleMesh:
+            """Subdivided vertical 4-wall collar between z_lo and z_hi (with optional horizontal cap)."""
+            xs = np.linspace(x0, x1, nx + 1)
+            ys = np.linspace(y0, y1, ny + 1)
+            zs = np.linspace(z_lo, z_hi, nz + 1)          # z_lo > z_hi when rising into -z
+            sub: list[TriangleMesh] = []
+
+            def grid_patch(u_vals, v_vals, eval_fn, flip: bool):
+                uu, vv = np.meshgrid(u_vals, v_vals, indexing="ij")
+                pts = eval_fn(uu, vv).reshape(-1, 3)
+                nu_, nv_ = len(u_vals), len(v_vals)
+                tri_l = []
+                for iu in range(nu_ - 1):
+                    for iv in range(nv_ - 1):
+                        a0 = iu * nv_ + iv
+                        a1 = (iu + 1) * nv_ + iv
+                        a2 = (iu + 1) * nv_ + (iv + 1)
+                        a3 = iu * nv_ + (iv + 1)
+                        if flip:
+                            tri_l.extend([[a0, a2, a1], [a0, a3, a2]])
+                        else:
+                            tri_l.extend([[a0, a1, a2], [a0, a2, a3]])
+                m = cls(pts, np.asarray(tri_l, dtype=np.int64), reflection=reflection)
+                return m
+
+            # Check normal directions analytically using centroid offset from box centre!
+            cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+            walls = [
+                (xs, zs, lambda u_, v_: np.stack([u_, np.full_like(u_, y0), v_], axis=-1), np.array([0.0, -1.0, 0.0])),
+                (xs, zs, lambda u_, v_: np.stack([u_, np.full_like(u_, y1), v_], axis=-1), np.array([0.0, 1.0, 0.0])),
+                (ys, zs, lambda u_, v_: np.stack([np.full_like(u_, x0), u_, v_], axis=-1), np.array([-1.0, 0.0, 0.0])),
+                (ys, zs, lambda u_, v_: np.stack([np.full_like(u_, x1), u_, v_], axis=-1), np.array([1.0, 0.0, 0.0])),
+            ]
+            for u_v, v_v, fn, want_out in walls:
+                want = -want_out if inward else want_out
+                m = grid_patch(u_v, v_v, fn, flip=False)
+                if float(np.dot(m.normals[0], want)) < 0.0:
+                    m = grid_patch(u_v, v_v, fn, flip=True)
+                sub.append(m)
+            if cap_z is not None:
+                want_z = np.array([0.0, 0.0, -1.0])       # upward (-z) into water column
+                m = grid_patch(xs, ys, lambda u_, v_: np.stack([u_, v_, np.full_like(u_, cap_z)], axis=-1), flip=False)
+                if float(np.dot(m.normals[0], want_z)) < 0.0:
+                    m = grid_patch(xs, ys, lambda u_, v_: np.stack([u_, v_, np.full_like(u_, cap_z)], axis=-1), flip=True)
+                sub.append(m)
+            _ = cx, cy
+            return cls.merge(sub)
+
+        if cargo_hold:
+            coam_h = 0.16 * D
+            hold_drop = 0.42 * D
+            wall_t = 0.035 * B
+            # Outer hatch coaming (outward normals -> 90-deg dihedral with main deck!)
+            parts.append(open_box_walls(hold_x0 - wall_t, hold_x1 + wall_t, -hold_hw - wall_t, hold_hw + wall_t,
+                                        z_deck, z_deck - coam_h, inward=False, nx=5, ny=3, nz=1))
+            # Inner recessed hold bulkheads + hold floor (inward normals + upward floor -> interior dihedrals!)
+            parts.append(open_box_walls(hold_x0, hold_x1, -hold_hw, hold_hw,
+                                        z_deck + hold_drop, z_deck - coam_h, inward=True,
+                                        cap_z=z_deck + hold_drop, nx=5, ny=3, nz=2))
+
+        if deckhouse:
+            # Lower deckhouse & upper wheelhouse: vertical walls perpendicular to main deck (90-deg SBR corner!)
+            dh_h1 = 0.46 * D
+            dh_h2 = 0.34 * D
+            parts.append(open_box_walls(-0.34 * L, -0.08 * L, -0.32 * B, 0.32 * B,
+                                        z_deck, z_deck - dh_h1, inward=False, cap_z=z_deck - dh_h1,
+                                        nx=5, ny=4, nz=2))
+            parts.append(open_box_walls(-0.24 * L, -0.10 * L, -0.24 * B, 0.24 * B,
+                                        z_deck - dh_h1, z_deck - dh_h1 - dh_h2, inward=False,
+                                        cap_z=z_deck - dh_h1 - dh_h2, nx=3, ny=3, nz=2))
+            mast_base_z = z_deck - dh_h1 - dh_h2
+            mast_x = -0.16 * L
+        else:
+            mast_base_z = z_deck
+            mast_x = -0.16 * L
+
+        if mast:
+            mast_h = 0.65 * D
+            pole = cls.cylinder_hull(mast_h, max(0.022 * B, 0.08), n_azimuth=10, caps=True,
+                                     axis=(0.0, 0.0, -1.0),
+                                     centre=(mast_x, 0.0, mast_base_z - 0.5 * mast_h),
+                                     reflection=reflection)
+            yard = cls.cylinder_hull(0.32 * B, max(0.012 * B, 0.05), n_azimuth=8, caps=True,
+                                     axis=(0.0, 1.0, 0.0),
+                                     centre=(mast_x, 0.0, mast_base_z - 0.78 * mast_h),
+                                     reflection=reflection)
+            parts.extend([pole, yard])
+
+        merged = cls.merge(parts)
+        # Filter any accidental zero-area sliver triangles.
+        keep = merged.areas > 1e-10
+        if not np.all(keep):
+            merged = cls(merged.vertices, merged.faces[keep],
+                         reflection=merged.reflection[keep], two_sided=merged.two_sided)
+        if reference == "deck":
+            merged = merged.transformed(origin=(0.0, 0.0, D))
+        return merged
+
+
+# --- vectorized Morton-sorted linear bounding volume hierarchy (LBVH) ------------------------
+
+def _expand_bits_10(v: np.ndarray) -> np.ndarray:
+    x = v.astype(np.uint32) & np.uint32(0x3FF)
+    x = (x | (x << np.uint32(16))) & np.uint32(0x030000FF)
+    x = (x | (x << np.uint32(8))) & np.uint32(0x0300F00F)
+    x = (x | (x << np.uint32(4))) & np.uint32(0x030C30C3)
+    x = (x | (x << np.uint32(2))) & np.uint32(0x09249249)
+    return x
+
+
+def _morton_codes_30(points: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
+    span = np.maximum(hi - lo, 1e-12)
+    normed = np.clip((points - lo) / span, 0.0, 1.0)
+    q = np.clip(np.floor(normed * 1024.0), 0.0, 1023.0).astype(np.uint32)
+    return (_expand_bits_10(q[:, 0]) << np.uint32(2)) | (_expand_bits_10(q[:, 1]) << np.uint32(1)) | _expand_bits_10(q[:, 2])
+
+
+def _moller_trumbore_pairs(origins: np.ndarray, dirs: np.ndarray,
+                           v0: np.ndarray, e1: np.ndarray, e2: np.ndarray,
+                           t_min: np.ndarray | float, t_max: np.ndarray | float,
+                           bary_eps: float = 1e-9) -> tuple[np.ndarray, np.ndarray]:
+    """Batched Moller-Trumbore intersection (Moller and Trumbore 1997, J. Graphics Tools 2(1):21-28,
+    `via secondary`; vectorized NumPy pair kernel `ours`) on paired rays (`origins [K, 3]`,
+    `dirs [K, 3]`) and triangles (`v0 [K, 3]`, `e1 [K, 3]`, `e2 [K, 3]`). Returns `(hit [K], t [K])`."""
+    h = np.cross(dirs, e2)
+    det = np.einsum("kc,kc->k", e1, h)
+    scale = (np.linalg.norm(dirs, axis=1)
+             * np.linalg.norm(e1, axis=1)
+             * np.linalg.norm(e2, axis=1))
+    valid = np.abs(det) > 1e-12 * np.maximum(scale, 1e-30)
+    inv_det = np.where(valid, 1.0 / np.where(valid, det, 1.0), 0.0)
+    s = origins - v0
+    u = inv_det * np.einsum("kc,kc->k", s, h)
+    valid &= (u >= -bary_eps) & (u <= 1.0 + bary_eps)
+    q = np.cross(s, e1)
+    v = inv_det * np.einsum("kc,kc->k", dirs, q)
+    valid &= (v >= -bary_eps) & (u + v <= 1.0 + bary_eps)
+    t = inv_det * np.einsum("kc,kc->k", e2, q)
+    valid &= (t > t_min) & (t < t_max)
+    return valid, t
+
+
+class MeshBVH:
+    """30-bit Morton-sorted complete binary AABB hierarchy in vectorized NumPy (Lauterbach et al.
+    2009 LBVH ordering `via secondary`; heap layout and wavefront level-compaction traversal `ours`)."""
+
+    AABB_PAD = 1e-9
+    RAY_CHUNK = 32768
+
+    def __init__(self, mesh: TriangleMesh):
+        self.mesh = mesh
+        n_f = mesh.n_faces
+        self.n_faces = n_f
+        if n_f == 0:
+            self.depth = 0
+            self.leaf_base = 1
+            self.order = np.zeros(0, dtype=np.int64)
+            self.bmin = np.full((2, 3), np.inf)
+            self.bmax = np.full((2, 3), -np.inf)
+            self.v0 = np.zeros((0, 3))
+            self.e1 = np.zeros((0, 3))
+            self.e2 = np.zeros((0, 3))
+            return
+
+        lo, hi = mesh.bounds
+        codes = _morton_codes_30(mesh.centroids, lo, hi)
+        self.order = np.argsort(codes, kind="stable")
+        self.v0 = mesh.v0[self.order]
+        self.e1 = (mesh.v1 - mesh.v0)[self.order]
+        self.e2 = (mesh.v2 - mesh.v0)[self.order]
+
+        depth = int(np.ceil(np.log2(max(n_f, 1))))
+        leaf_base = 1 << depth
+        self.depth = depth
+        self.leaf_base = leaf_base
+        self.bmin = np.full((2 * leaf_base, 3), np.inf, dtype=float)
+        self.bmax = np.full((2 * leaf_base, 3), -np.inf, dtype=float)
+        self.bmin[leaf_base:leaf_base + n_f] = mesh.bbox_min[self.order] - self.AABB_PAD
+        self.bmax[leaf_base:leaf_base + n_f] = mesh.bbox_max[self.order] + self.AABB_PAD
+
+        level = leaf_base >> 1
+        while level >= 1:
+            self.bmin[level:2 * level] = np.minimum(self.bmin[2 * level:4 * level:2],
+                                                    self.bmin[2 * level + 1:4 * level:2])
+            self.bmax[level:2 * level] = np.maximum(self.bmax[2 * level:4 * level:2],
+                                                    self.bmax[2 * level + 1:4 * level:2])
+            level >>= 1
+
+    @staticmethod
+    def _slab_test(orig: np.ndarray, inv_d: np.ndarray, nz: np.ndarray,
+                   bmin: np.ndarray, bmax: np.ndarray,
+                   t_min: float, t_max: np.ndarray | float) -> np.ndarray:
+        with np.errstate(invalid="ignore"):
+            t0 = (bmin - orig) * inv_d
+            t1 = (bmax - orig) * inv_d
+        inside = (orig >= bmin) & (orig <= bmax)
+        near = np.where(nz, np.minimum(t0, t1), np.where(inside, -np.inf, np.inf))
+        far = np.where(nz, np.maximum(t0, t1), np.where(inside, np.inf, -np.inf))
+        enter = np.maximum(near[:, 0], np.maximum(near[:, 1], near[:, 2]))
+        leave = np.minimum(far[:, 0], np.minimum(far[:, 1], far[:, 2]))
+        return (enter <= leave) & (leave >= t_min) & (enter <= t_max)
+
+    def _candidate_leaves(self, origins: np.ndarray, dirs: np.ndarray,
+                          t_min: float, t_max: float) -> tuple[np.ndarray, np.ndarray]:
+        """Return `(ray_idx, sorted_leaf_idx)` pairs whose leaf AABBs intersect the rays."""
+        n_r = len(origins)
+        if n_r == 0 or self.n_faces == 0:
+            empty = np.zeros(0, dtype=np.int64)
+            return empty, empty
+
+        nz = np.abs(dirs) > 1e-30
+        inv_d = np.where(nz, 1.0 / np.where(nz, dirs, 1.0), 0.0)
+
+        root_hit = self._slab_test(origins, inv_d, nz,
+                                   self.bmin[1][None, :], self.bmax[1][None, :], t_min, t_max)
+        ray_ids = np.nonzero(root_hit)[0]
+        if len(ray_ids) == 0:
+            empty = np.zeros(0, dtype=np.int64)
+            return empty, empty
+        node_ids = np.ones(len(ray_ids), dtype=np.int64)
+
+        for _ in range(self.depth):
+            left = 2 * node_ids
+            right = left + 1
+            cand_rays = np.concatenate([ray_ids, ray_ids])
+            cand_nodes = np.concatenate([left, right])
+            hit = self._slab_test(origins[cand_rays], inv_d[cand_rays], nz[cand_rays],
+                                  self.bmin[cand_nodes], self.bmax[cand_nodes], t_min, t_max)
+            ray_ids = cand_rays[hit]
+            node_ids = cand_nodes[hit]
+            if len(ray_ids) == 0:
+                break
+
+        leaf_idx = node_ids - self.leaf_base
+        valid_leaf = (leaf_idx >= 0) & (leaf_idx < self.n_faces)
+        return ray_ids[valid_leaf], leaf_idx[valid_leaf]
+
+    def occluded(self, origins, targets, *, t_min: float = 1e-5, t_max: float = 1.0 - 1e-4,
+                 ignore_face: np.ndarray | None = None) -> np.ndarray:
+        """`[N]` bool: True where the open segment `origins + t (targets - origins)`,
+        `t in (t_min, t_max)`, hits at least one mesh triangle."""
+        org_raw = np.atleast_2d(np.asarray(origins, dtype=float))
+        tgt_raw = np.atleast_2d(np.asarray(targets, dtype=float))
+        n_r = max(len(org_raw), len(tgt_raw)) if (len(org_raw) and len(tgt_raw)) else 0
+        out = np.zeros(n_r, dtype=bool)
+        if n_r == 0 or self.n_faces == 0:
+            return out
+        org = np.broadcast_to(org_raw, (n_r, 3))
+        tgt = np.broadcast_to(tgt_raw, (n_r, 3))
+        ign = None if ignore_face is None else np.broadcast_to(np.asarray(ignore_face, dtype=np.int64), (n_r,))
+        for s0 in range(0, n_r, self.RAY_CHUNK):
+            s1 = min(s0 + self.RAY_CHUNK, n_r)
+            o_c = org[s0:s1]
+            d_c = tgt[s0:s1] - o_c
+            r_id, l_id = self._candidate_leaves(o_c, d_c, t_min, t_max)
+            if len(r_id) == 0:
+                continue
+            if ign is not None:
+                orig_face = self.order[l_id]
+                keep = orig_face != ign[s0:s1][r_id]
+                r_id, l_id = r_id[keep], l_id[keep]
+                if len(r_id) == 0:
+                    continue
+            hit, _ = _moller_trumbore_pairs(o_c[r_id], d_c[r_id],
+                                            self.v0[l_id], self.e1[l_id], self.e2[l_id],
+                                            t_min, t_max)
+            if np.any(hit):
+                out[s0 + r_id[hit]] = True
+        return out
+
+    def first_hit(self, origins, directions, *, t_min: float = 1e-5, t_max: float = np.inf,
+                  ignore_face: np.ndarray | None = None):
+        """Closest intersection along `origins + t * directions` (`t in (t_min, t_max)`).
+
+        Returns `(hit [N] bool, t [N] float, face [N] int64, point [N, 3] float)`.
+        """
+        org_raw = np.atleast_2d(np.asarray(origins, dtype=float))
+        dir_raw = np.atleast_2d(np.asarray(directions, dtype=float))
+        n_r = max(len(org_raw), len(dir_raw)) if (len(org_raw) and len(dir_raw)) else 0
+        best_t = np.full(n_r, np.inf, dtype=float)
+        best_face = np.full(n_r, -1, dtype=np.int64)
+        if n_r == 0 or self.n_faces == 0:
+            return np.zeros(n_r, dtype=bool), best_t, best_face, np.zeros((n_r, 3))
+        org = np.broadcast_to(org_raw, (n_r, 3))
+        dirs = np.broadcast_to(dir_raw, (n_r, 3))
+        ign = None if ignore_face is None else np.broadcast_to(np.asarray(ignore_face, dtype=np.int64), (n_r,))
+        for s0 in range(0, n_r, self.RAY_CHUNK):
+            s1 = min(s0 + self.RAY_CHUNK, n_r)
+            o_c, d_c = org[s0:s1], dirs[s0:s1]
+            r_id, l_id = self._candidate_leaves(o_c, d_c, t_min, t_max)
+            if len(r_id) == 0:
+                continue
+            orig_face = self.order[l_id]
+            if ign is not None:
+                keep = orig_face != ign[s0:s1][r_id]
+                r_id, l_id, orig_face = r_id[keep], l_id[keep], orig_face[keep]
+                if len(r_id) == 0:
+                    continue
+            hit, t_val = _moller_trumbore_pairs(o_c[r_id], d_c[r_id],
+                                                self.v0[l_id], self.e1[l_id], self.e2[l_id],
+                                                t_min, t_max)
+            if not np.any(hit):
+                continue
+            hr, ht, hf = r_id[hit], t_val[hit], orig_face[hit]
+            # Sort by descending t so the last write per ray in slice assignment is the smallest t!
+            desc = np.argsort(ht)[::-1]
+            sub_t = best_t[s0:s1]
+            sub_f = best_face[s0:s1]
+            sub_t[hr[desc]] = ht[desc]
+            sub_f[hr[desc]] = hf[desc]
+        hit_mask = np.isfinite(best_t)
+        pts = np.where(hit_mask[:, None], org + np.where(hit_mask, best_t, 0.0)[:, None] * dirs, org)
+        return hit_mask, best_t, best_face, pts
+
+    def brute_force_occluded(self, origins, targets, *, t_min: float = 1e-5,
+                             t_max: float = 1.0 - 1e-4) -> np.ndarray:
+        """All-pairs Moller-Trumbore reference check (for verifying `MeshBVH.occluded`)."""
+        org_raw = np.atleast_2d(np.asarray(origins, dtype=float))
+        tgt_raw = np.atleast_2d(np.asarray(targets, dtype=float))
+        n_r = max(len(org_raw), len(tgt_raw)) if (len(org_raw) and len(tgt_raw)) else 0
+        out = np.zeros(n_r, dtype=bool)
+        if n_r == 0 or self.n_faces == 0:
+            return out
+        org = np.broadcast_to(org_raw, (n_r, 3))
+        tgt = np.broadcast_to(tgt_raw, (n_r, 3))
+        dirs = tgt - org
+        e1 = self.mesh.v1 - self.mesh.v0
+        e2 = self.mesh.v2 - self.mesh.v0
+        for i in range(n_r):
+            o_rep = np.broadcast_to(org[i], (self.n_faces, 3))
+            d_rep = np.broadcast_to(dirs[i], (self.n_faces, 3))
+            hit, _ = _moller_trumbore_pairs(o_rep, d_rep, self.mesh.v0, e1, e2, t_min, t_max)
+            out[i] = bool(np.any(hit))
+        return out
+
+
+# --- Kirchhoff / PO + multi-bounce SBR target shape ------------------------------------------
+
+def _virtual_bounce_points(p_start: np.ndarray, p_end: np.ndarray, total_path: np.ndarray,
+                           d_tx_img: np.ndarray, d_rx: np.ndarray,
+                           tx: np.ndarray, rx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Place each multi-bounce return at the virtual image point along its bisector so that
+    `||tx - p_virt|| + ||rx - p_virt|| == total_path`, and return `(p_virt, spreading_scale)`."""
+    moved = 0.5 * (p_start + p_end)
+    for _ in range(4):
+        s, r = _directions(moved, tx, rx)
+        b = s + r
+        now = np.linalg.norm(tx - moved, axis=1) + np.linalg.norm(rx - moved, axis=1)
+        b_norm = np.maximum(np.linalg.norm(b, axis=1), 1e-6)
+        moved = moved - (b / b_norm[:, None]) * ((total_path - now) / b_norm)[:, None]
+    r_tx_v = np.linalg.norm(tx - moved, axis=1)
+    r_rx_v = np.linalg.norm(rx - moved, axis=1)
+    scale = (r_tx_v * r_rx_v) / np.maximum(d_tx_img * d_rx, 1e-30)
+    return moved, scale
+
+
+def _default_sbr_mesh(mesh: TriangleMesh, sbr_max_edge_m: float | None,
+                      sbr_subdivisions: int | None, target_tubes: int = 1200) -> TriangleMesh:
+    if sbr_max_edge_m is not None:
+        return mesh.subdivide(float(sbr_max_edge_m))
+    if sbr_subdivisions is not None:
+        return mesh.subdivide_uniform(int(sbr_subdivisions))
+    if mesh.n_faces == 0:
+        return mesh
+    edge = max(float(np.sqrt(2.0 * max(mesh.total_area, 1e-12) / float(target_tubes))), 1e-4)
+    if float(mesh.max_edge.max()) > edge:
+        return mesh.subdivide(edge)
+    return mesh
+
+
+@dataclass
+class MeshShape(Shape):
+    """A triangle mesh scattering by 1-bounce Helmholtz-Kirchhoff / physical optics (Lavia et al.
+    2018 arXiv:1805.06945 Eq. 1 `confirmed`, conjugated to `exp(+i omega t)` with `FLAT_PHASE = +1j`;
+    Gordon 1975 IEEE Trans. AP-23(5):690-694 planar-polygon integral `via secondary` / `ours`) on lit
+    unoccluded facets, plus opt-in multi-bounce shooting-and-bouncing rays (`sbr_bounces >= 2`;
+    Ling, Chou and Lee 1989 IEEE Trans. AP-37(2):194-205 `via secondary`; scalar acoustic ray-tube
+    formulation `ours`, clean-room inspired by `NVIDIA/cuRF` v0.1.0 Apache-2.0 `complex_scene`)."""
+
+    mesh: TriangleMesh
+    self_shadow: bool = True
+    sbr_bounces: int = 1
+    sbr_max_edge_m: float | None = None
+    sbr_subdivisions: int | None = None
+    cast_shadow: bool = True
+
+    def __post_init__(self):
+        if int(self.sbr_bounces) < 1:
+            raise ValueError("MeshShape: sbr_bounces must be >= 1")
+        self.sbr_bounces = int(self.sbr_bounces)
+        self.sbr_mesh = (_default_sbr_mesh(self.mesh, self.sbr_max_edge_m, self.sbr_subdivisions)
+                         if self.sbr_bounces >= 2 else None)
+        self.n_po = self.mesh.n_faces
+        self.n_sbr = 0 if self.sbr_mesh is None else self.sbr_mesh.n_faces
+        self.n = self.n_po + self.n_sbr
+
+    def _po_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float) -> tuple[np.ndarray, np.ndarray]:
+        m = self.mesh
+        if m.n_faces == 0:
+            return np.zeros((0, 3)), np.zeros(0, dtype=np.complex128)
+        pts = m.centroids
+        s, r = _directions(pts, tx, rx)
+        cs = np.einsum("fc,fc->f", s, m.normals)
+        cr = np.einsum("fc,fc->f", r, m.normals)
+        lit_front = (cs > 0.0) & (cr > 0.0)
+        lit_back = (cs < 0.0) & (cr < 0.0) if m.two_sided else np.zeros(m.n_faces, dtype=bool)
+        lit = lit_front | lit_back
+        amp = np.zeros(m.n_faces, dtype=np.complex128)
+        if not np.any(lit):
+            return pts.copy(), amp
+
+        idx = np.nonzero(lit)[0]
+        if self.self_shadow:
+            occ_tx = m.bvh.occluded(tx, pts[idx], ignore_face=idx)
+            occ_rx = (occ_tx if np.allclose(tx, rx)
+                      else m.bvh.occluded(rx, pts[idx], ignore_face=idx))
+            idx = idx[~(occ_tx | occ_rx)]
+            if len(idx) == 0:
+                return pts.copy(), amp
+
+        sign = np.where(lit_front[idx], 1.0, -1.0)
+        obliquity = 0.5 * sign * (cs[idx] + cr[idx])
+        q = k * (s[idx] + r[idx])
+        integral = triangle_phase_integral(m.v0[idx], m.v1[idx], m.v2[idx], m.areas[idx], q)
+        amp[idx] = FLAT_PHASE * m.reflection[idx] * (k / (2.0 * np.pi)) * obliquity * integral
+        return pts.copy(), amp
+
+    def _sbr_evaluate(self, tx: np.ndarray, rx: np.ndarray, k: float) -> tuple[np.ndarray, np.ndarray]:
+        sm = self.sbr_mesh
+        assert sm is not None
+        n_m = sm.n_faces
+        out_pts = sm.centroids.copy()
+        out_amp = np.zeros(n_m, dtype=np.complex128)
+        if n_m == 0:
+            return out_pts, out_amp
+
+        bvh = self.mesh.bvh
+        # Tiny irrational barycentric perturbation (~1e-6) prevents rays on symmetric sub-triangles
+        # from hitting a 2-face hinge edge at tau == 0 and skipping one of the two corner reflections.
+        p1 = (1.0 / 3.0 + 1.3e-6) * sm.v0 + (1.0 / 3.0 - 0.7e-6) * sm.v1 + (1.0 / 3.0 - 0.6e-6) * sm.v2
+        s1, _ = _directions(p1, tx, rx)
+        cs1 = np.einsum("fc,fc->f", s1, sm.normals)
+        lit1 = (cs1 > 1e-6) | ((cs1 < -1e-6) if sm.two_sided else False)
+        active = np.nonzero(lit1)[0]
+        if len(active) == 0:
+            return out_pts, out_amp
+
+        n1_sign = np.where(cs1[active] > 0.0, 1.0, -1.0)
+        n1 = sm.normals[active] * n1_sign[:, None]
+        lift = max(1e-5, 1e-5 * float(self.mesh.max_edge.max()))
+        if self.self_shadow:
+            occ1 = bvh.occluded(tx, p1[active] + lift * n1, t_min=1e-6, t_max=1.0 - 1e-6)
+            active = active[~occ1]
+            n1 = n1[~occ1]
+            if len(active) == 0:
+                return out_pts, out_amp
+
+        # Initial ray-tube state at bounce 1
+        tube_slot = active.copy()
+        pos = p1[active]
+        p_first = pos.copy()
+        d1_vec = pos - tx[None, :]
+        d1 = np.linalg.norm(d1_vec, axis=1)
+        k_in = d1_vec / np.maximum(d1[:, None], 1e-30)
+        k_dir = k_in - 2.0 * np.einsum("rc,rc->r", k_in, n1)[:, None] * n1
+        rho = sm.reflection[active].copy()
+        internal_len = np.zeros(len(active), dtype=float)
+        cur_face = np.full(len(active), -1, dtype=np.int64)
+
+        # Corner offsets of each sub-triangle around its centroid on facet 1
+        c1 = sm.centroids[active]
+        w0 = sm.v0[active] - c1
+        w1 = sm.v1[active] - c1
+        w2 = sm.v2[active] - c1
+
+        for bounce in range(2, self.sbr_bounces + 1):
+            ray_origin = pos + lift * n1 if bounce == 2 else pos
+            ign = None if bounce == 2 else cur_face
+            hit_tmin = 1e-6 if bounce == 2 else 1e-9
+            hit, tau, face_b, p_b = bvh.first_hit(ray_origin, k_dir, t_min=hit_tmin, ignore_face=ign)
+            if not np.any(hit):
+                break
+            if bounce == 2:
+                # Correct tau for the tiny normal lift: true segment from `pos` to `p_b`.
+                tau = np.linalg.norm(p_b - pos, axis=1)
+
+            nb_raw = self.mesh.normals[face_b[hit]]
+            cos_b = -np.einsum("rc,rc->r", k_dir[hit], nb_raw)
+            front = cos_b > 1e-6
+            back = (cos_b < -1e-6) if self.mesh.two_sided else np.zeros_like(front)
+            valid_b = front | back
+            if not np.any(valid_b):
+                break
+
+            sub = np.nonzero(hit)[0][valid_b]
+            nb_sign = np.where(front[valid_b], 1.0, -1.0)
+            nb = nb_raw[valid_b] * nb_sign[:, None]
+            kb_in = k_dir[sub]
+            kb_dot_n = np.einsum("rc,rc->r", kb_in, nb)            # negative (< -1e-6)
+
+            # Project ray-tube corner offsets along kb_in onto facet b's plane
+            w0 = w0[sub] - (np.einsum("rc,rc->r", w0[sub], nb) / kb_dot_n)[:, None] * kb_in
+            w1 = w1[sub] - (np.einsum("rc,rc->r", w1[sub], nb) / kb_dot_n)[:, None] * kb_in
+            w2 = w2[sub] - (np.einsum("rc,rc->r", w2[sub], nb) / kb_dot_n)[:, None] * kb_in
+
+            pos = p_b[sub]
+            cur_face = face_b[sub]
+            internal_len = internal_len[sub] + tau[sub]
+            d1 = d1[sub]
+            p_first = p_first[sub]
+            tube_slot = tube_slot[sub]
+            rho = rho[sub] * self.mesh.reflection[cur_face]
+            k_out = kb_in - 2.0 * kb_dot_n[:, None] * nb
+            k_dir = k_out
+
+            # Determine which rays exit at this bounce vs continue to bounce + 1
+            if bounce < self.sbr_bounces:
+                next_hit, _, _, _ = bvh.first_hit(pos, k_out, t_min=1e-9, ignore_face=cur_face)
+                exits = ~next_hit
+            else:
+                exits = np.ones(len(pos), dtype=bool)
+
+            if np.any(exits):
+                ex = np.nonzero(exits)[0]
+                p_ex = pos[ex]
+                n_ex = nb[ex]
+                r_vec = rx[None, :] - p_ex
+                d_rx = np.linalg.norm(r_vec, axis=1)
+                r_hat = r_vec / np.maximum(d_rx[:, None], 1e-30)
+                cr_ex = np.einsum("rc,rc->r", r_hat, n_ex)
+                vis_rx = cr_ex > 1e-6
+                if self.self_shadow and np.any(vis_rx):
+                    occ_rx = bvh.occluded(p_ex[vis_rx], rx, t_min=1e-6, t_max=1.0 - 1e-5,
+                                          ignore_face=cur_face[ex][vis_rx])
+                    vis_idx = np.nonzero(vis_rx)[0]
+                    vis_rx[vis_idx[occ_rx]] = False
+                if np.any(vis_rx):
+                    ok = ex[vis_rx]
+                    p_ok = pos[ok]
+                    n_ok = nb[ok]
+                    r_ok = r_hat[vis_rx]
+                    kin_ok = kb_in[ok]
+                    kout_ok = k_out[ok]
+                    ew0, ew1, ew2 = w0[ok], w1[ok], w2[ok]
+                    area_b = 0.5 * np.linalg.norm(np.cross(ew1 - ew0, ew2 - ew0), axis=1)
+                    q_sbr = k * (r_ok - kout_ok)
+                    integ = triangle_phase_integral(ew0, ew1, ew2, area_b, q_sbr)
+                    obliq = 0.5 * np.einsum("rc,rc->r", -kin_ok + r_ok, n_ok)
+                    tot_path = d1[ok] + internal_len[ok] + d_rx[vis_rx]
+                    p_virt, sp_scale = _virtual_bounce_points(
+                        p_first[ok], p_ok, tot_path, d1[ok] + internal_len[ok], d_rx[vis_rx], tx, rx)
+                    slots = tube_slot[ok]
+                    out_pts[slots] = p_virt
+                    out_amp[slots] = FLAT_PHASE * rho[ok] * (k / (2.0 * np.pi)) * obliq * integ * sp_scale
+
+            if bounce < self.sbr_bounces:
+                cont = np.nonzero(~exits)[0]
+                if len(cont) == 0:
+                    break
+                pos = pos[cont]
+                cur_face = cur_face[cont]
+                internal_len = internal_len[cont]
+                d1 = d1[cont]
+                p_first = p_first[cont]
+                tube_slot = tube_slot[cont]
+                rho = rho[cont]
+                k_dir = k_dir[cont]
+                w0, w1, w2 = w0[cont], w1[cont], w2[cont]
+
+        return out_pts, out_amp
+
+    def evaluate(self, tx, rx, k):
+        tx_a = np.asarray(tx, dtype=float)
+        rx_a = np.asarray(rx, dtype=float)
+        po_pts, po_amp = self._po_evaluate(tx_a, rx_a, float(k))
+        if self.sbr_bounces < 2:
+            return po_pts, po_amp
+        sbr_pts, sbr_amp = self._sbr_evaluate(tx_a, rx_a, float(k))
+        return np.vstack([po_pts, sbr_pts]), np.concatenate([po_amp, sbr_amp])
+
+    def nominal(self):
+        if self.sbr_mesh is None:
+            return self.mesh.centroids.copy()
+        return np.vstack([self.mesh.centroids, self.sbr_mesh.centroids])
+
+    def checks(self, tx, rx, k):
+        if self.mesh.n_faces == 0:
+            return []
+        lo, hi = self.mesh.bounds
+        centre = 0.5 * (lo + hi)
+        max_e = float(self.mesh.max_edge.max())
+        return _far_field_message("mesh facet", max_e, np.asarray(tx, dtype=float),
+                                  np.asarray(rx, dtype=float), centre, float(k))
+
+    def occluder(self):
+        if not self.cast_shadow:
+            return None
+        return ("mesh", self.mesh, None)
+
+
+def mesh_from_config(item: dict) -> TriangleMesh:
+    """Build a `TriangleMesh` from a scene item or target shape mapping."""
+    refl = complex(item.get("reflection", 1.0))
+    two_sided = bool(item.get("two_sided", False))
+    scale = float(item.get("scale", 1.0))
+
+    if item.get("mesh_object") is not None and isinstance(item["mesh_object"], TriangleMesh):
+        mesh = item["mesh_object"]
+    elif item.get("obj") is not None or item.get("file") is not None or item.get("obj_text") is not None:
+        src = item.get("obj") if item.get("obj") is not None else (
+            item.get("file") if item.get("file") is not None else item["obj_text"])
+        mesh = TriangleMesh.from_obj(src, reflection=refl, two_sided=two_sided, scale=scale)
+    elif item.get("vertices") is not None and item.get("faces") is not None:
+        mesh = TriangleMesh(np.asarray(item["vertices"], dtype=float) * scale,
+                            item["faces"], reflection=refl, two_sided=two_sided)
+    else:
+        kind = str(item.get("primitive") or item.get("shape") or item.get("geometry") or "").lower()
+        if kind == "mesh":
+            kind = str(item.get("mesh_kind") or item.get("primitive") or "").lower()
+        if kind == "plate":
+            lx = float(item.get("lx", item.get("length", 1.0)))
+            ly = float(item.get("ly", item.get("width", lx)))
+            mesh = TriangleMesh.plate(lx, ly, normal=item.get("normal", (0.0, 0.0, 1.0)),
+                                      centre=item.get("centre", (0.0, 0.0, 0.0)),
+                                      reflection=refl, two_sided=two_sided)
+        elif kind == "box":
+            if "size" in item:
+                lx, ly, lz = (float(v) for v in item["size"])
+            else:
+                lx = float(item["lx"])
+                ly = float(item["ly"])
+                lz = float(item["lz"])
+            mesh = TriangleMesh.box(lx, ly, lz, centre=item.get("centre", (0.0, 0.0, 0.0)), reflection=refl)
+        elif kind == "dihedral":
+            leg = float(item.get("leg_m", item.get("leg", 0.5)))
+            height = float(item.get("height_m", item.get("height", leg)))
+            angle = float(item.get("angle_deg", 90.0))
+            mesh = TriangleMesh.dihedral(leg, height, angle_deg=angle,
+                                         centre=item.get("centre", (0.0, 0.0, 0.0)),
+                                         reflection=refl, two_sided=two_sided)
+        elif kind == "trihedral":
+            edge = float(item.get("edge_m", item.get("edge", 0.5)))
+            mesh = TriangleMesh.trihedral(edge, boresight=item.get("boresight", (1.0, 0.0, 0.0)),
+                                          apex=item.get("apex", item.get("centre", (0.0, 0.0, 0.0))),
+                                          reflection=refl, two_sided=two_sided)
+        elif kind == "cylinder_hull":
+            length = float(item.get("length_m", item.get("length", 2.0)))
+            radius = float(item.get("radius_m", item.get("radius", 0.25)))
+            mesh = TriangleMesh.cylinder_hull(length, radius, n_azimuth=int(item.get("n_azimuth", 24)),
+                                              caps=bool(item.get("caps", True)),
+                                              axis=item.get("axis", (1.0, 0.0, 0.0)),
+                                              centre=item.get("centre", (0.0, 0.0, 0.0)),
+                                              reflection=refl)
+        elif kind == "manta_mine":
+            mesh = TriangleMesh.manta_mine(
+                radius_bottom_m=float(item.get("radius_bottom_m", 0.49)),
+                radius_top_m=float(item.get("radius_top_m", 0.22)),
+                height_m=float(item.get("height_m", 0.47)),
+                n_azimuth=int(item.get("n_azimuth", 24)),
+                reflection=refl,
+            )
+        elif kind == "ship_hull":
+            mesh = TriangleMesh.ship_hull(
+                length_m=float(item.get("length_m", item.get("length", 18.0))),
+                beam_m=float(item.get("beam_m", item.get("beam", 4.5))),
+                depth_m=float(item.get("depth_m", item.get("depth", 3.0))),
+                deckhouse=bool(item.get("deckhouse", True)),
+                cargo_hold=bool(item.get("cargo_hold", True)),
+                mast=bool(item.get("mast", True)),
+                n_stations=int(item.get("n_stations", 20)),
+                n_waterlines=int(item.get("n_waterlines", 8)),
+                reference=str(item.get("reference", "keel")),
+                reflection=refl,
+            )
+        else:
+            raise ValueError(f"mesh_from_config: unknown or missing mesh specification in {sorted(item)}")
+
+    if item.get("max_edge_m") is not None:
+        mesh = mesh.subdivide(float(item["max_edge_m"]))
+    return mesh

@@ -434,6 +434,16 @@ def shapes_from_config(item: dict) -> list[Shape]:
                            **sampled)]
     if kind == "disc":
         return [DiscGlint(item["centre"], item["normal"], float(item["radius"]), **sampled)]
+    if kind == "mesh":
+        from .mesh_targets import MeshShape, mesh_from_config
+        return [MeshShape(
+            mesh_from_config(item),
+            self_shadow=bool(item.get("self_shadow", True)),
+            sbr_bounces=int(item.get("sbr_bounces", 1)),
+            sbr_max_edge_m=item.get("sbr_max_edge_m"),
+            sbr_subdivisions=item.get("sbr_subdivisions"),
+            cast_shadow=bool(item.get("cast_shadow", True)),
+        )]
     raise ValueError(f"unknown target shape {kind!r}")
 
 
@@ -607,6 +617,8 @@ class HighlightTarget:
             kind, a, b = occ
             if kind == "sphere":
                 out.append((kind, list(origin + rot @ a), float(b)))
+            elif kind == "mesh":
+                out.append((kind, a.transformed(origin=origin, rotation=rot).bvh, b))
             else:
                 out.append((kind, (list(origin + rot @ a[0]), list(origin + rot @ a[1])), float(b)))
         return out
@@ -667,6 +679,47 @@ class HighlightTarget:
         local = np.vstack(local) if local else np.zeros((0, 3))
         arm = local @ rot.T
         return origin + arm, np.concatenate(amps) if amps else np.zeros(0, dtype=complex), v0 + np.cross(omega, arm)
+
+
+class MeshTarget(HighlightTarget):
+    """A rigid 3-D triangle-mesh target (`sim/mesh_targets.py`) on a trajectory, evaluated
+    per ping by 1-bounce Helmholtz-Kirchhoff / PO (Lavia et al. 2018 arXiv:1805.06945 Eq. 1
+    `confirmed`; Gordon 1975 `via secondary` / `ours`) and opt-in multi-bounce SBR (`sbr_bounces >= 2`;
+    Ling, Chou and Lee 1989 `via secondary` / `ours`, clean-room inspired by `NVIDIA/cuRF`
+    Apache-2.0 `complex_scene`)."""
+
+    def __init__(self, mesh, *, origin=(0.0, 0.0, 0.0), velocity=(0.0, 0.0, 0.0),
+                 heading_deg: float = 0.0, pitch_deg: float = 0.0, roll_deg: float = 0.0,
+                 turn_rate_deg: float = 0.0, trajectory=None, self_shadow: bool = True,
+                 sbr_bounces: int = 1, sbr_max_edge_m: float | None = None,
+                 sbr_subdivisions: int | None = None, cast_shadow: bool = True):
+        from .mesh_targets import MeshShape
+        shape = MeshShape(mesh, self_shadow=self_shadow, sbr_bounces=sbr_bounces,
+                          sbr_max_edge_m=sbr_max_edge_m, sbr_subdivisions=sbr_subdivisions,
+                          cast_shadow=cast_shadow)
+        super().__init__(origin=origin, velocity=velocity, heading_deg=heading_deg,
+                         pitch_deg=pitch_deg, roll_deg=roll_deg, turn_rate_deg=turn_rate_deg,
+                         trajectory=trajectory, shapes=[shape])
+        self.mesh_shape = shape
+
+    @classmethod
+    def from_config(cls, item: dict, rng: np.random.Generator | None = None) -> "MeshTarget":
+        from .mesh_targets import mesh_from_config
+        _ = rng
+        return cls(
+            mesh_from_config(item),
+            origin=item.get("origin", (0.0, 0.0, 0.0)),
+            velocity=item.get("velocity", (0.0, 0.0, 0.0)),
+            heading_deg=float(item.get("heading_deg", 0.0)),
+            pitch_deg=float(item.get("pitch_deg", 0.0)),
+            roll_deg=float(item.get("roll_deg", 0.0)),
+            turn_rate_deg=float(item.get("turn_rate_deg", 0.0)),
+            self_shadow=bool(item.get("self_shadow", True)),
+            sbr_bounces=int(item.get("sbr_bounces", 1)),
+            sbr_max_edge_m=item.get("sbr_max_edge_m"),
+            sbr_subdivisions=item.get("sbr_subdivisions"),
+            cast_shadow=bool(item.get("cast_shadow", item.get("occlude", True))),
+        )
 
 
 def _delayed(points, amplitudes, extra_path, tx, rx):
