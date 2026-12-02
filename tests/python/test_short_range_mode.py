@@ -518,3 +518,224 @@ def test_short_range_study_carryover_quantifies_inter_ping_reverberation():
     assert 0.0 < shelf["short_into_next_long_max_rise_db"] < 0.25
     assert 0.0 < shelf["long_into_next_short_max_rise_db"] < 0.10
 
+
+# --- mixed-window UDP & HSB streaming for short_range mode (sonar-ybfw / Q13) ------------------------------------------
+
+@pytest.fixture(scope="module")
+def real_mixed_stream():
+    """Four interleaved real-passband pings (long 2.0 s, short 0.25 s, long 2.0 s, short 0.25 s) on flank_32 at 24 kHz:
+    a near static target at 500 m (inside the 2.0 s pulse's 1.5 km blind zone) and a far mover at 1850 m."""
+    sc = {
+        "name": "short_range_stream_real",
+        "sonar": "flank_32",
+        "fidelity": "free_field",
+        "sonar_overrides": {
+            "transmit": {"waveform": {"type": "hfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 2.0,
+                                      "source_level_db_rms": 197.0, "window_alpha": 0.1}},
+            "receive": {"kind": "real", "sample_rate": 24000.0, "window": {"range": [1500.0, 2200.0]}},
+            "short_range": {
+                "waveform": {"duration": 0.25},
+                "window": {"range": [190.0, 900.0]},
+                "every": 1,
+                "interval_s": 2.0,
+            },
+        },
+        "environment": {"sound_speed": 1500.0, "absorption": "none"},
+        "platform": {"position": [0.0, 0.0, 0.0], "rpy": [0.0, 0.0, 0.0], "velocity": [0.0, 0.0, 0.0]},
+        "pings": {"count": 4, "interval": 5.5},
+        "scene": [
+            {"type": "points", "label": "near", "positions": [[-60.0, 500.0, 0.0]], "target_strength_db": 14.0},
+            {"type": "points", "label": "far", "positions": [[40.0, 1850.0, 0.0]], "target_strength_db": 18.0,
+             "velocity": [-5.0, 0.0, 0.0]},
+        ],
+        "receiver": {"adc": True, "noise_rms": 1e-5},
+        "seed": 41,
+    }
+    res = run_scenario(sc)
+    sonar = SonarModel.load(sc["sonar"], sc["sonar_overrides"])
+    short_sonar = SonarModel.from_config(short_range_config(sonar.config))
+    return sc, sonar, short_sonar, res
+
+
+def _assert_mixed_records_match(got, want, kinds, check_samples=True):
+    assert len(got) == len(want) == len(kinds)
+    lsb = want[0].metadata.adc_full_scale / 2**23
+    for kind, g, w in zip(kinds, got, want):
+        assert g.transmit.time_ns == w.transmit.time_ns
+        assert g.metadata.sequence == w.metadata.sequence
+        assert g.transmit.waveform.type == w.transmit.waveform.type == core.WaveformType.Hfm
+        assert g.transmit.waveform.duration == pytest.approx(2.0 if kind == "long" else 0.25)
+        assert g.samples.start_time == pytest.approx(w.samples.start_time, abs=1.0 / w.samples.sample_rate)
+        if check_samples:
+            assert g.samples.sample_rate == w.samples.sample_rate
+            assert g.samples.n_samples == w.samples.n_samples
+            assert float(np.abs(g.samples.array - w.samples.array).max()) <= 0.55 * lsb
+
+
+def test_mixed_short_range_blocks_and_hsb_frames_assemble_in_python_and_cpp(real_mixed_stream):
+    """sonar-ybfw (Q13): FlankBoardEmulator, BoardStreamEmulator + BoardMerger/BoardMergerCpp, and hsb.FrameStream +
+    hsb.FrameReceiver stream interleaved 2.0 s long and 0.25 s short_range pings using GSFB template_id (1=long,
+    2=short), assembling each PingRecord with its true start_time, sample_rate, n_samples and Waveform in Python & C++
+    (both raw passband and streaming baseband decimation)."""
+    from gpusonar.sources import PingAssembler
+    from gpusonar.sources import board_merge as bm
+    from gpusonar.sources import flank_stream as fs
+    from gpusonar.sources import hsb
+
+    sc, sonar, short_sonar, res = real_mixed_stream
+    records = res.records
+    assert res.kinds == ["long", "short", "long", "short"]
+    c = float(records[0].environment.sound_speed)
+    t0_ns = int(records[0].transmit.time_ns)
+    start_ns = t0_ns if t0_ns > 0 else 1_700_000_000_000_000_000
+    timed = []
+    for r in records:
+        rc = r.copy()
+        if t0_ns == 0:
+            t = rc.transmit
+            t.time_ns += start_ns
+            rc.transmit = t
+        timed.append(rc)
+
+    # 1. Whole-array GSFB stream -> Python & C++ PingAssembler (raw and streaming decimate).
+    emu = fs.FlankBoardEmulator(timed)
+    blocks = list(emu.blocks())
+    seen_tids = {fs.decode_header(b)["template_id"] for b in blocks if fs.decode_header(b)["tx_sample"] >= 0}
+    assert seen_tids == {1, 2}
+
+    long_tpl = sonar.make_record(core.Pose(), environment={"sound_speed": c})
+    short_tpl = short_sonar.make_record(core.Pose(), environment={"sound_speed": c})
+    pa_py = PingAssembler(sonar, sound_speed=c)
+    pa_cc = core.PingAssemblerCpp(long_tpl, secondary_template=short_tpl)
+    got_py = [r for b in blocks for r in pa_py.feed(b)] + pa_py.finish()
+    got_cc = [r for b in blocks for r in pa_cc.feed(b)] + list(pa_cc.finish())
+    _assert_mixed_records_match(got_py, timed, res.kinds)
+    _assert_mixed_records_match(got_cc, timed, res.kinds)
+
+    pa_dec_py = PingAssembler(sonar, sound_speed=c, decimate={"output_rate": 8000.0})
+    pa_dec_cc = core.PingAssemblerCpp(long_tpl, decimate={"output_rate": 8000.0}, secondary_template=short_tpl)
+    dec_py = [r for b in blocks for r in pa_dec_py.feed(b)] + pa_dec_py.finish()
+    dec_cc = [r for b in blocks for r in pa_dec_cc.feed(b)] + list(pa_dec_cc.finish())
+    _assert_mixed_records_match(dec_py, timed, res.kinds, check_samples=False)
+    _assert_mixed_records_match(dec_cc, timed, res.kinds, check_samples=False)
+    for g_py, g_cc in zip(dec_py, dec_cc):
+        assert g_py.samples.sample_rate == g_cc.samples.sample_rate == 8000.0
+        assert g_py.samples.n_samples == g_cc.samples.n_samples
+        np.testing.assert_allclose(g_py.samples.array, g_cc.samples.array, rtol=1e-5, atol=1e-6)
+
+    # 2. Per-board streams -> BoardMerger & BoardMergerCpp preserve template_id byte-for-byte.
+    boards = [{"id": 0, "first": 0, "count": 16}, {"id": 1, "first": 16, "count": 16}]
+    b_emu = bm.BoardStreamEmulator(timed, None, boards, start_offsets=[0, -513], start_ns=start_ns)
+    b_blocks = b_emu.blocks()
+    m_py = bm.BoardMerger.from_options({"channels": boards}, sonar)
+    m_cc = core.BoardMergerCpp({"channels": boards}, sonar.n_elements, sonar.sample_rate)
+    merged_py = [m for _, b in b_blocks for m in m_py.feed(b)] + m_py.finish()
+    merged_cc = [m for _, b in b_blocks for m in m_cc.feed(b)] + list(m_cc.finish())
+    assert merged_py == merged_cc
+    pa_m = PingAssembler(sonar, sound_speed=c)
+    got_merged = [r for b in merged_py for r in pa_m.feed(b)] + pa_m.finish()
+    _assert_mixed_records_match(got_merged, timed, res.kinds)
+
+    # 3. Sensor Bridge FrameStream & FrameReceiver (whole-array and per-board).
+    frame = 400
+    hsb_stream = hsb.FrameStream(timed, frame, lead_seconds=0.5)
+    hsb_frames = list(hsb_stream)
+    assert {len(f) for f in hsb_frames} == {hsb.frame_bytes(32, frame)}
+    rx_whole = hsb.FrameReceiver(sonar, sound_speed=c, frame_samples=frame)
+    got_hsb = [r for k, f in enumerate(hsb_frames) for r in rx_whole.take(f, {"frame_number": k, "frame_bytes_received": len(f)})] + rx_whole.finish()
+    _assert_mixed_records_match(got_hsb, timed, res.kinds)
+
+    hsb_pb = list(hsb.FrameStream(timed, frame, lead_seconds=0.5, boards=boards, start_offsets=[0, -400]))
+    rx_pb = hsb.FrameReceiver(sonar, sound_speed=c, frame_samples=frame, boards={"channels": boards})
+    got_hsb_pb = [r for k, f in enumerate(hsb_pb) for r in rx_pb.take(f, {"frame_number": k, "frame_bytes_received": len(f)})] + rx_pb.finish()
+    _assert_mixed_records_match(got_hsb_pb, timed, res.kinds)
+
+
+def test_mixed_short_range_udp_emulation_and_program_detect_near_and_far_targets(tmp_path, real_mixed_stream):
+    """sonar-ybfw (Q13): end-to-end UDP streaming over FlankUdpSource and build/bin/sonar_live (--export-template writes
+    long + short_range templates) detects both the 500 m near object on short pings and the 1850 m mover on long pings,
+    matching direct LiveChain execution in both Python and C++."""
+    import pathlib
+    import shlex
+    import socket
+    import subprocess
+    import sys
+    import time
+
+    from gpusonar.sources import FlankBoardEmulator, make_source
+
+    sc, sonar, _, res = real_mixed_stream
+    records = res.records
+    c = float(records[0].environment.sound_speed)
+    chain_cfg = {"bearings_deg": [-30.0, 30.0, 1.0], "min_snr_db": 10.0, "backend": "host",
+                 "tracker": {"confirm_hits": 2}}
+    direct_py = chain_run(records, "python", chain_cfg)
+    direct_cc = chain_run(records, "cpp", chain_cfg)
+
+    # 1. End-to-end Python FlankUdpSource over loopback UDP socket -> both LiveChain engines.
+    src = make_source({"type": "flank_udp", "sonar": sc["sonar"], "sonar_overrides": sc["sonar_overrides"],
+                       "port": 0, "sound_speed": c, "max_pings": 4, "timeout": 10.0})
+    try:
+        FlankBoardEmulator(records, start_ns=1_700_000_000_000_000_000).send(src.port, pace=0.05).join(timeout=60.0)
+        udp_records = list(src)
+    finally:
+        src.close()
+    if src.assembler.lost_samples or len(udp_records) < 4:
+        pytest.skip(f"UDP loopback dropped data: {len(udp_records)} of 4 pings")
+
+    for engine, direct in (("python", direct_py), ("cpp", direct_cc)):
+        reps = chain_run(udp_records, engine, chain_cfg)
+        assert len(reps) == 4
+        for kind, rep, want in zip(res.kinds, reps, direct):
+            target_r = 500.0 if kind == "short" else 1850.0
+            assert at_range(rep["detections"], target_r, 35.0), (engine, kind, rep["detections"])
+            assert len(rep["detections"]) == len(want["detections"])
+        tracks = reps[-1]["tracks"]
+        assert any(abs(t["range_m"] - 504.0) < 35.0 for t in tracks)
+        assert any(abs(t["range_m"] - 1850.0) < 45.0 for t in tracks)
+
+    # 2. --export-template writes 2 templates (long + short_range) and build/bin/sonar_live --udp processes the stream.
+    root = pathlib.Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root / "tools"))
+    try:
+        import sonar_live
+    finally:
+        sys.path.pop(0)
+
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    probe.bind(("127.0.0.1", 0))
+    port = probe.getsockname()[1]
+    probe.close()
+
+    tpl_path = tmp_path / "mixed_template.h5"
+    rep_path = tmp_path / "mixed_report.jsonl"
+    deploy = {
+        "source": {"sonar": sc["sonar"], "sonar_overrides": sc["sonar_overrides"], "port": port,
+                   "host": "127.0.0.1", "sound_speed": c, "timeout": 10.0},
+        "chain": chain_cfg,
+        "output": {"report": str(rep_path)},
+    }
+    exe = root / "build" / "bin" / "sonar_live"
+    cmd = shlex.split(sonar_live.export_template(deploy, str(tpl_path), str(exe)))
+    reader = core.RecordReader(str(tpl_path))
+    assert len(reader) == 2
+    assert reader.read(0).transmit.waveform.duration == pytest.approx(2.0)
+    assert reader.read(1).transmit.waveform.duration == pytest.approx(0.25)
+
+    if exe.exists():
+        proc = subprocess.Popen([*cmd, "--pings", "4"], stderr=subprocess.PIPE, text=True)
+        try:
+            time.sleep(0.8)
+            FlankBoardEmulator(records, start_ns=1_700_000_000_000_000_000).send(port, pace=0.05).join(timeout=60.0)
+            _, err = proc.communicate(timeout=120.0)
+        finally:
+            proc.kill()
+        assert proc.returncode == 0, err[-600:]
+        cli_reps = [json.loads(ln) for ln in rep_path.read_text().splitlines() if ln.strip()]
+        if "0 dropped, 0 samples lost" in err and len(cli_reps) == 4:
+            assert at_range(cli_reps[0]["detections"], 1850.0, 35.0)
+            assert at_range(cli_reps[1]["detections"], 504.0, 35.0)
+            assert any(abs(t["range_m"] - 504.0) < 35.0 for t in cli_reps[-1]["tracks"])
+            assert any(abs(t["range_m"] - 1850.0) < 45.0 for t in cli_reps[-1]["tracks"])
+
+

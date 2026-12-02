@@ -100,6 +100,7 @@ struct NavOptions {
   /// default) leaves every fix untouched, bit for bit. Velocity is not moved (no attitude rates in a fix).
   Vec3d lever_arm{};
   Vec3d mount_rpy{};
+  bool estimate_rates = false;    ///< estimate body angular rates from adjacent fixes' attitudes when wx/wy/wz are not sent (sonar-0ca)
 };
 
 // --- the sound-speed ladder ----------------------------------------------------------------------

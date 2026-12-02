@@ -41,16 +41,42 @@ PingAssembler::PingAssembler(const PingRecord& template_record, const DecimateOp
   if (s.is_complex()) throw std::invalid_argument("PingAssembler: the template must describe real ADC samples");
   window_start_ = static_cast<std::int64_t>(std::llround(s.start_time * s.sample_rate));
   window_length_ = s.n_samples;
+  max_window_end_ = window_start_ + window_length_;
   n_channels_ = s.n_channels;
   const double full_scale = template_.metadata.adc_full_scale;
   volts_per_count_ = (std::isfinite(full_scale) ? full_scale : 1.0) / block_full_scale(sample_bytes_);
   template_.samples.data.clear();
-  if (decimate != nullptr && decimate->enabled) decimator_ = std::make_shared<PingDecimator>(template_, *decimate, reference);
+  if (reference != nullptr) {
+    have_reference_ = true;
+    reference_opts_ = *reference;
+  }
+  if (decimate != nullptr && decimate->enabled) {
+    have_decimate_ = true;
+    decimate_opts_ = *decimate;
+    decimator_ = std::make_shared<PingDecimator>(template_, decimate_opts_, have_reference_ ? &reference_opts_ : nullptr);
+  }
+}
+
+void PingAssembler::set_secondary_template(const PingRecord& secondary_record) {
+  const Samples& ss = secondary_record.samples;
+  if (ss.is_complex()) throw std::invalid_argument("PingAssembler: the secondary template must describe real ADC samples");
+  if (ss.n_channels != n_channels_ || std::abs(ss.sample_rate - template_.samples.sample_rate) > 1e-6) {
+    throw std::invalid_argument("PingAssembler: secondary template must match primary channel count and sample_rate");
+  }
+  short_template_ = secondary_record;
+  short_template_.samples.data.clear();
+  short_window_start_ = static_cast<std::int64_t>(std::llround(ss.start_time * ss.sample_rate));
+  short_window_length_ = ss.n_samples;
+  max_window_end_ = std::max(window_start_ + window_length_, short_window_start_ + short_window_length_);
+  have_short_template_ = true;
+  if (have_decimate_) {
+    short_decimator_ = std::make_shared<PingDecimator>(short_template_, decimate_opts_, have_reference_ ? &reference_opts_ : nullptr);
+  }
 }
 
 void PingAssembler::reset() {
-  started_ = have_first_tx_ = have_max_ = false;
-  frontier_ = origin_ = stream_ns_ = first_tx_ = 0;
+  started_ = have_first_heard_ = have_first_tx_ = have_max_ = false;
+  frontier_ = origin_ = first_heard_ = stream_ns_ = first_tx_ = 0;
   holes_.clear();
   expired_.clear();
   lost_.clear();
@@ -89,7 +115,7 @@ void PingAssembler::give_up(std::int64_t limit) {
   std::vector<Hole> keep;
   for (const Hole& h : holes_) {
     bool held = false;
-    for (const Ping& p : pings_) held = held || (p.state == State::kOpen && h.a < p.w0 + window_length_ && h.b > p.w0);
+    for (const Ping& p : pings_) held = held || (p.state == State::kOpen && h.a < p.w0 + p.wl && h.b > p.w0);
     if (h.b <= limit && !held) lose(h.a, h.b);
     else keep.push_back(h);
   }
@@ -136,6 +162,11 @@ bool PingAssembler::known(std::int64_t tx, std::int64_t index) const {
 
 bool PingAssembler::fits(const Header& h) const {
   if (h.start_ns != stream_ns_) return false;
+  if (h.tx >= 0 && h.tid != 0) {
+    for (const Ping& p : pings_) {
+      if (p.tx == h.tx && p.index == h.index && p.tid != 0 && p.tid != h.tid) return false;
+    }
+  }
   if (h.first >= frontier_) {                            // ahead: names the latest transmit, or a later one
     if (h.tx < 0) return !have_max_;
     return !have_max_ || h.tx > max_named_.first || std::make_pair(h.tx, h.index) == max_named_;
@@ -190,14 +221,21 @@ void PingAssembler::name(const Header& h) {
     max_named_ = {h.tx, h.index};
     have_max_ = true;
   }
+  if (min_lead_s > 0.0 && have_first_heard_ &&
+      static_cast<double>(h.tx - first_heard_) < min_lead_s * template_.samples.sample_rate) {
+    ++pings_inside_lead;
+  }
   Ping p;
   p.tx = h.tx;
   p.index = h.index;
   p.start_ns = h.start_ns;
-  p.w0 = h.tx + window_start_;
+  p.tid = h.tid;
+  p.w0_off = h.tid == 2 ? short_window_start_ : window_start_;
+  p.wl = h.tid == 2 ? short_window_length_ : window_length_;
+  p.w0 = h.tx + p.w0_off;
   p.state = h.first <= p.w0 || in_holes(p.w0, h.first) ? State::kOpen : State::kDropped;   // else joined too late
-  if (p.state == State::kOpen && !decimator_) p.buffer.assign(static_cast<std::size_t>(window_length_ * n_channels_), 0);
-  p.record = template_;
+  if (p.state == State::kOpen && !decimator_) p.buffer.assign(static_cast<std::size_t>(p.wl * n_channels_), 0);
+  p.record = h.tid == 2 ? short_template_ : template_;
   auto at = pings_.end();
   while (at != pings_.begin() && std::prev(at)->tx > h.tx) --at;
   const auto it = pings_.insert(at, std::move(p));
@@ -205,12 +243,12 @@ void PingAssembler::name(const Header& h) {
   // one, if the next was transmitted inside its window.
   if (it != pings_.begin()) {
     Ping& before = *std::prev(it);
-    if (before.state == State::kOpen && h.tx < before.w0 + window_length_) drop(before);
+    if (before.state == State::kOpen && h.tx < before.w0 + before.wl) drop(before);
   }
-  if (std::next(it) != pings_.end() && it->state == State::kOpen && std::next(it)->tx < it->w0 + window_length_) drop(*it);
+  if (std::next(it) != pings_.end() && it->state == State::kOpen && std::next(it)->tx < it->w0 + it->wl) drop(*it);
   std::vector<Ping*> opened;
   for (Ping& q : pings_) {
-    if (q.state == State::kOpen && q.covered < window_length_) opened.push_back(&q);
+    if (q.state == State::kOpen && q.covered < q.wl) opened.push_back(&q);
   }
   for (std::size_t k = 0; k + kMaxOpenPings < opened.size(); ++k) drop(*opened[k]);   // more open than the grace allows
 }
@@ -226,9 +264,10 @@ void PingAssembler::drop(Ping& p) {
 
 void PingAssembler::drain(Ping& p) {
   if (owner_ != &p) return;
+  PingDecimator* dec = decimator_for(p);
   for (auto it = p.pending.find(p.fed); it != p.pending.end(); it = p.pending.find(p.fed)) {
     const auto rows = static_cast<std::int64_t>(it->second.size()) / n_channels_;
-    decimator_->feed(it->second.data(), rows);
+    dec->feed(it->second.data(), rows);
     p.held -= static_cast<std::int64_t>(it->second.size() * sizeof(float));
     p.fed += rows;
     p.pending.erase(it);
@@ -237,7 +276,7 @@ void PingAssembler::drain(Ping& p) {
 
 void PingAssembler::place(Ping& p, const Header& h, std::int64_t a, std::int64_t b) {
   a = std::max(a, p.w0);
-  b = std::min(b, p.w0 + window_length_);
+  b = std::min(b, p.w0 + p.wl);
   if (b <= a) return;
   const unsigned char* payload = h.bytes.data() + kHeader;
   const std::int64_t ch = n_channels_;
@@ -264,20 +303,26 @@ PingRecord PingAssembler::make_record(Ping& p) {
   rec.transmit.time_ns = clock_ppm == 0.0
                              ? p.start_ns + static_cast<std::int64_t>(std::llround(static_cast<double>(p.tx) / rec.samples.sample_rate * 1e9))
                              : p.start_ns + stamp_offset_ns(p.tx, rec.samples.sample_rate, clock_ppm);
-  if (decimator_) {
-    decimator_->finish(rec);
-    return rec;
-  }
-  rec.samples.resize(n_channels_, window_length_, SampleKind::RealPassband);
-  rec.samples.start_time = static_cast<double>(window_start_) / rec.samples.sample_rate;
-  for (std::int64_t c = 0; c < n_channels_; ++c) {
-    float* dst = rec.samples.channel(c);
-    for (std::int64_t i = 0; i < window_length_; ++i) {
-      dst[i] = static_cast<float>(static_cast<double>(p.buffer[static_cast<std::size_t>(i * n_channels_ + c)]) * volts_per_count_);
+  if (PingDecimator* dec = decimator_for(p); dec != nullptr) {
+    dec->finish(rec);
+  } else {
+    rec.samples.resize(n_channels_, p.wl, SampleKind::RealPassband);
+    rec.samples.start_time = static_cast<double>(p.w0_off) / rec.samples.sample_rate;
+    for (std::int64_t c = 0; c < n_channels_; ++c) {
+      float* dst = rec.samples.channel(c);
+      for (std::int64_t i = 0; i < p.wl; ++i) {
+        dst[i] = static_cast<float>(static_cast<double>(p.buffer[static_cast<std::size_t>(i * n_channels_ + c)]) * volts_per_count_);
+      }
     }
+    p.buffer.clear();
+    p.buffer.shrink_to_fit();
   }
-  p.buffer.clear();
-  p.buffer.shrink_to_fit();
+  if (clock_scale_range && clock_ppm != 0.0) {
+    const double scale = 1.0 + 1e-6 * clock_ppm;
+    rec.samples.sample_rate *= scale;
+    rec.samples.start_time /= scale;
+    if (decimator_) rec.samples.center_frequency *= scale;
+  }
   return rec;
 }
 
@@ -294,7 +339,7 @@ void PingAssembler::settle_pings() {
   for (Ping& p : pings_) {
     if (p.state != State::kOpen) continue;
     if (!decimator_) {
-      if (p.covered == window_length_) {
+      if (p.covered == p.wl) {
         p.record = make_record(p);
         p.state = State::kComplete;
       }
@@ -303,10 +348,10 @@ void PingAssembler::settle_pings() {
     if (owner_ != &p) {
       if (owner_ != nullptr || gap_open(p)) break;     // an earlier ping has the decimator, or may still be named
       owner_ = &p;
-      decimator_->open();
+      decimator_for(p)->open();
       drain(p);
     }
-    if (p.covered < window_length_) break;
+    if (p.covered < p.wl) break;
     p.record = make_record(p);
     p.state = State::kComplete;
     owner_ = nullptr;
@@ -362,9 +407,9 @@ void PingAssembler::release(std::vector<PingRecord>& out, bool wait) {
 
 void PingAssembler::close(std::vector<PingRecord>& out, bool drop_open) {
   for (Ping& p : pings_) {
-    if (p.state != State::kOpen || p.covered >= window_length_) continue;
+    if (p.state != State::kOpen || p.covered >= p.wl) continue;
     bool cut = drop_open;
-    for (const Hole& h : holes_) cut = cut || (h.a < p.w0 + window_length_ && h.b > p.w0);
+    for (const Hole& h : holes_) cut = cut || (h.a < p.w0 + p.wl && h.b > p.w0);
     if (cut) drop(p);
   }
   for (const Hole& h : holes_) lose(h.a, h.b);
@@ -388,8 +433,8 @@ void PingAssembler::finish(std::vector<PingRecord>& out) {
 PingAssembler::Block PingAssembler::take(const Header& h, std::vector<PingRecord>& out) {
   const std::int64_t first = h.first, n = h.n, end = h.first + h.n;
   if (!started_) {
-    started_ = true;
-    frontier_ = origin_ = first;
+    started_ = have_first_heard_ = true;
+    frontier_ = origin_ = first_heard_ = first;
     stream_ns_ = h.start_ns;
   }
   if (first < origin_) {                                 // just before the first block heard: a late block
@@ -445,9 +490,9 @@ PingAssembler::Block PingAssembler::take(const Header& h, std::vector<PingRecord
   settle_pings();
   const std::int64_t horizon = reorder_blocks * n;
   for (Ping& p : pings_) {
-    if (p.state == State::kOpen && frontier_ >= p.w0 + window_length_ + horizon) {
+    if (p.state == State::kOpen && frontier_ >= p.w0 + p.wl + horizon) {
       drop(p);                                           // given up: its holes with it
-      give_up_to(p.w0 + window_length_, n);
+      give_up_to(p.w0 + p.wl, n);
     }
   }
   settle_pings();
@@ -460,7 +505,7 @@ PingAssembler::Block PingAssembler::take(const Header& h, std::vector<PingRecord
     }
     if (held <= max_held_bytes || first_open == nullptr) break;
     drop(*first_open);
-    give_up_to(first_open->w0 + window_length_, n);
+    give_up_to(first_open->w0 + first_open->wl, n);
     settle_pings();
   }
   give_up(frontier_ - horizon);
@@ -487,13 +532,24 @@ bool PingAssembler::feed(const unsigned char* data, std::size_t size, std::vecto
     ++bad_blocks;
     return false;
   }
+  const std::uint16_t flags = get<std::uint16_t>(data + 34);
+  const int tid = (flags & kFlagTemplate) ? static_cast<int>(get<std::uint16_t>(data + 46)) : 0;
+  if (tid != 0 && tid != 1 && tid != 2) {
+    ++bad_blocks;
+    return false;
+  }
+  if (tid == 2 && !have_short_template_) {
+    ++bad_blocks;
+    return false;
+  }
   if (reorder_blocks < 0) throw std::invalid_argument("PingAssembler: reorder_blocks must be 0 or more");
   Header h;
   h.first = static_cast<std::int64_t>(first);
   h.n = n;
   h.tx = tx;
   h.index = static_cast<std::int64_t>(get<std::uint32_t>(data + 28));
-  h.flags = get<std::uint16_t>(data + 34);
+  h.flags = flags;
+  h.tid = tid;
   h.start_ns = static_cast<std::int64_t>(get<std::uint64_t>(data + 36));
   h.bytes.assign(data, data + size);
   if (!started_ || fits(h)) {
@@ -754,7 +810,19 @@ bool UdpSocket::send_to(const std::string& host, int port, const std::string& te
   return true;
 }
 
-void nav_to_array(const NavOptions& options, double* v) {
+namespace {
+
+constexpr double kNavDeg = 3.14159265358979323846 / 180.0;
+
+Vec3d lever_velocity_ned(const Mat3d& r, const Vec3d& l, const Vec3d& w) {
+  const Vec3d d = r * l;
+  const Vec3d o = r * w;
+  return {o.y * d.z - o.z * d.y, o.z * d.x - o.x * d.z, o.x * d.y - o.y * d.x};
+}
+
+}  // namespace
+
+void nav_to_array(const NavOptions& options, double* v, const Vec3d* omega_body) {
   const Vec3d& l = options.lever_arm;
   const Vec3d& a = options.mount_rpy;
   const bool lever = l.x != 0.0 || l.y != 0.0 || l.z != 0.0;
@@ -766,6 +834,12 @@ void nav_to_array(const NavOptions& options, double* v) {
     v[0] += d.x;
     v[1] += d.y;
     v[2] += d.z;
+    if (omega_body != nullptr && (omega_body->x != 0.0 || omega_body->y != 0.0 || omega_body->z != 0.0)) {
+      const Vec3d dv = lever_velocity_ned(r, l, *omega_body);
+      v[6] += dv.x;
+      v[7] += dv.y;
+      v[8] += dv.z;
+    }
   }
   if (mount) {
     // Array axes -> unit axes -> NED; its Eq. 2 angles (live.py and navadapter.py euler_zyx read them the same way).
@@ -774,6 +848,40 @@ void nav_to_array(const NavOptions& options, double* v) {
     v[4] = -std::asin(std::clamp(m.m[2][0], -1.0, 1.0));
     v[5] = std::atan2(m.m[1][0], m.m[0][0]);
   }
+}
+
+void Navigation::effective_velocity(std::size_t j, double out_vel[3]) const {
+  const Fix& fx = fixes_[j];
+  out_vel[0] = fx.v[6];
+  out_vel[1] = fx.v[7];
+  out_vel[2] = fx.v[8];
+  const Vec3d& l = opt_.lever_arm;
+  const bool lever = l.x != 0.0 || l.y != 0.0 || l.z != 0.0;
+  if (!opt_.estimate_rates || !lever || fx.rates_given || fixes_.size() < 2) return;
+  const std::size_t n = fixes_.size();
+  const std::size_t ja = j > 0 ? j - 1 : 0;
+  const std::size_t jb = j + 1 < n ? j + 1 : n - 1;
+  const std::int64_t dt_ns = fixes_[jb].time_ns - fixes_[ja].time_ns;
+  if (dt_ns <= 0) return;
+  const double dt = static_cast<double>(dt_ns) * 1e-9;
+  const Mat3d ra = rotation_ned(fixes_[ja].unit_rpy[0], fixes_[ja].unit_rpy[1], fixes_[ja].unit_rpy[2]);
+  const Mat3d rb = rotation_ned(fixes_[jb].unit_rpy[0], fixes_[jb].unit_rpy[1], fixes_[jb].unit_rpy[2]);
+  double dr[3][3] = {};
+  for (int p = 0; p < 3; ++p) {
+    for (int q = 0; q < 3; ++q) {
+      dr[p][q] = ra.m[0][p] * rb.m[0][q] + ra.m[1][p] * rb.m[1][q] + ra.m[2][p] * rb.m[2][q];
+    }
+  }
+  const double cos_a = std::clamp(0.5 * (dr[0][0] + dr[1][1] + dr[2][2] - 1.0), -1.0, 1.0);
+  const double angle = std::acos(cos_a);
+  const double scale = (angle < 1e-7 ? 0.5 : 0.5 * angle / std::sin(angle)) / dt;
+  const Vec3d omega{scale * (dr[2][1] - dr[1][2]), scale * (dr[0][2] - dr[2][0]), scale * (dr[1][0] - dr[0][1])};
+  if (omega.x == 0.0 && omega.y == 0.0 && omega.z == 0.0) return;
+  const Mat3d rj = rotation_ned(fx.unit_rpy[0], fx.unit_rpy[1], fx.unit_rpy[2]);
+  const Vec3d dv = lever_velocity_ned(rj, l, omega);
+  out_vel[0] += dv.x;
+  out_vel[1] += dv.y;
+  out_vel[2] += dv.z;
 }
 
 bool Navigation::push(const std::string& json) {
@@ -808,6 +916,24 @@ bool Navigation::push(const std::string& json) {
       fix.velocity = false;
     }
   }
+  const std::pair<const char*, const char*> rate_keys[3] = {
+      {"wx", "roll_rate_deg_s"}, {"wy", "pitch_rate_deg_s"}, {"wz", "yaw_rate_deg_s"}};
+  double w_arr[3] = {0.0, 0.0, 0.0};
+  bool rates_given = false;
+  for (int axis = 0; axis < 3; ++axis) {
+    double val = 0.0;
+    if (find(rate_keys[axis].first, val) && std::isfinite(val)) {
+      w_arr[axis] = val;
+      rates_given = true;
+    } else if (find(rate_keys[axis].second, val) && std::isfinite(val)) {
+      w_arr[axis] = val * kNavDeg;
+      rates_given = true;
+    }
+  }
+  fix.unit_rpy[0] = fix.v[3];
+  fix.unit_rpy[1] = fix.v[4];
+  fix.unit_rpy[2] = fix.v[5];
+  fix.rates_given = rates_given;
   if (json.find("\"bottom_lock\": true") != std::string::npos || json.find("\"bottom_lock\":true") != std::string::npos) fix.v[kLock] = 1.0;
   if (json.find("\"bottom_lock\": false") != std::string::npos || json.find("\"bottom_lock\":false") != std::string::npos) fix.v[kLock] = 0.0;
   const bool lock = std::isnan(fix.v[kLock]) ? true : fix.v[kLock] != 0.0;
@@ -819,7 +945,8 @@ bool Navigation::push(const std::string& json) {
     samples_.push_back({fix.time_ns, fix.v[0], fix.v[1], fix.v[2], fix.v[kSoundSpeed]});
     if (samples_.size() > 2000) samples_.pop_front();
   }
-  nav_to_array(opt_, fix.v);                    // the pose kept is the array's (sonar-3rv)
+  const Vec3d omega{w_arr[0], w_arr[1], w_arr[2]};
+  nav_to_array(opt_, fix.v, rates_given ? &omega : nullptr);   // the pose kept is the array's (sonar-3rv, sonar-0ca)
   fixes_.push_back(fix);
   const auto keep_ns = static_cast<std::int64_t>(opt_.keep_s * 1e9);
   while (fixes_.size() > 1 && (fixes_.front().time_ns < fix.time_ns - keep_ns || fixes_.size() > 200000)) fixes_.pop_front();
@@ -842,15 +969,20 @@ bool Navigation::apply(PingRecord& record) {
   std::size_t i = 0;
   while (i < fixes_.size() && fixes_[i].time_ns < t) ++i;
   if (i == 0 || i == fixes_.size()) {
-    // The pose is the first nine of a fix's values (kFields in all): only those are copied.
-    std::copy_n(std::begin(fixes_[std::min(i, fixes_.size() - 1)].v), 9, v);
-    velocity_given_ = fixes_[std::min(i, fixes_.size() - 1)].velocity;
+    const std::size_t idx = std::min(i, fixes_.size() - 1);
+    std::copy_n(std::begin(fixes_[idx].v), 6, v);
+    effective_velocity(idx, v + 6);
+    velocity_given_ = fixes_[idx].velocity;
   } else {
     const Fix& a = fixes_[i - 1];
     const Fix& b = fixes_[i];
+    double va[3] = {}, vb[3] = {};
+    effective_velocity(i - 1, va);
+    effective_velocity(i, vb);
     velocity_given_ = a.velocity && b.velocity;
     const double w = static_cast<double>(t - a.time_ns) / static_cast<double>(std::max<std::int64_t>(b.time_ns - a.time_ns, 1));
-    for (int k = 0; k < 9; ++k) v[k] = (1.0 - w) * a.v[k] + w * b.v[k];
+    for (int k = 0; k < 6; ++k) v[k] = (1.0 - w) * a.v[k] + w * b.v[k];
+    for (int k = 0; k < 3; ++k) v[6 + k] = (1.0 - w) * va[k] + w * vb[k];
     for (int k = 3; k < 6; ++k) v[k] = a.v[k] + w * std::atan2(std::sin(b.v[k] - a.v[k]), std::cos(b.v[k] - a.v[k]));   // the short way round
   }
   for (Pose* pose : {&record.geometry.tx_pose, &record.geometry.rx_pose}) {
@@ -892,14 +1024,17 @@ bool Navigation::apply(PingRecord& record) {
   std::vector<InsSample> history;
   std::vector<DvlSample> dvl;
   std::vector<DepthSample> depth;
-  for (const Fix& fx : fixes_) {
+  for (std::size_t j = 0; j < fixes_.size(); ++j) {
+    const Fix& fx = fixes_[j];
     const auto margin_ns = static_cast<std::int64_t>(opt_.history_margin_s * 1e9);
     if (fx.time_ns < t - margin_ns || fx.time_ns > t + window_ns + margin_ns) continue;
+    double vel[3] = {};
+    effective_velocity(j, vel);
     InsSample a{};
     a.t = static_cast<double>(fx.time_ns - t) * 1e-9;
     a.position = {fx.v[0], fx.v[1], fx.v[2]};
     a.rpy = {fx.v[3], fx.v[4], fx.v[5]};
-    a.velocity = {fx.v[6], fx.v[7], fx.v[8]};
+    a.velocity = {vel[0], vel[1], vel[2]};
     history.push_back(a);
     depth.push_back({a.t, fx.v[2] - opt_.surface_z});
     if (std::isfinite(fx.v[kAltitude]) || !std::isnan(fx.v[kLock])) {

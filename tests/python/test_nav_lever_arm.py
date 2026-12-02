@@ -298,3 +298,184 @@ def test_a_target_seen_through_the_corrected_pose_is_where_the_array_saw_it(engi
         # against 48.0 m; the corrected run 47.6 m).
         wrong = max(runs["uncorrected"][k]["detections"], key=lambda d: d["snr_db"])
         assert abs(wrong["depth_m"] - target[2]) > 10.0
+
+
+# --- lever-arm rotational velocity: v_array = v_nav + (R * omega_body) x (R * L) (sonar-0ca) ----------
+
+def by_hand_vel(fix, lever, omega_body):
+    r = body_to_ned(fix["roll"], fix["pitch"], fix["yaw"])
+    v_nav = np.array([fix["vx"], fix["vy"], fix["vz"]], dtype=float)
+    omega_ned = r @ np.asarray(omega_body, dtype=float)
+    lever_ned = r @ np.asarray(lever, dtype=float)
+    return v_nav + np.cross(omega_ned, lever_ned)
+
+
+@pytest.mark.parametrize("t", [0.0, 0.5, 1.0])
+def test_lever_arm_rotational_velocity_matches_hand_formula_in_both_receivers(t):
+    """sonar-0ca: explicit body angular rates (wx/wy/wz in rad/s and *_rate_deg_s in deg/s) add
+    (R_ned_body * omega_body) x (R_ned_body * lever_arm_m) to (vx, vy, vz) and propagate into navigation.ins and
+    navigation.dvl (rotated into the mounted array's body frame) identically in Python and C++."""
+    # Paper check: level heading north, yawing starboard at 0.2 rad/s, array 2 m forward -> +0.4 m/s east.
+    py0, cpp0 = receivers(lever=[2.0, 0.0, 0.0])
+    f0 = {"time_ns": T0, "x": 0.0, "y": 0.0, "z": 10.0, "roll": 0.0, "pitch": 0.0, "yaw": 0.0,
+          "vx": 1.5, "vy": 0.0, "vz": 0.0, "wz": 0.2}
+    py0.push(f0)
+    assert cpp0.push(json.dumps(f0))
+    (_, _, vel0), rec0 = pose_of(py0, cpp0, 0.0)
+    assert np.allclose(vel0, [1.5, 0.4, 0.0], atol=1e-14)
+    assert np.allclose(rec0.geometry.rx_pose.velocity, [1.5, 0.4, 0.0], atol=1e-14)
+    assert np.allclose(rec0.geometry.tx_pose.velocity, [1.5, 0.4, 0.0], atol=1e-14)
+
+    # Full 3-D attitude + mount rotation + rad/s vs deg/s parity across pose and history.
+    lever, mount = [1.5, -0.5, 2.0], [2.0, -1.5, 3.0]
+    w0 = [0.05, -0.03, 0.18]
+    w1 = [-0.02, 0.04, 0.12]
+    fixes_rad = [
+        {"time_ns": T0, "x": 10.0, "y": -5.0, "z": 25.0, "roll": 11 * DEG, "pitch": -6 * DEG, "yaw": 130 * DEG,
+         "vx": 1.2, "vy": -0.4, "vz": 0.1, "altitude": 50.0, "wx": w0[0], "wy": w0[1], "wz": w0[2]},
+        {"time_ns": T0 + 1_000_000_000, "x": 11.2, "y": -5.4, "z": 25.1, "roll": 9 * DEG, "pitch": -4 * DEG, "yaw": 140 * DEG,
+         "vx": 1.1, "vy": -0.6, "vz": 0.05, "altitude": 50.0, "wx": w1[0], "wy": w1[1], "wz": w1[2]},
+    ]
+    fixes_deg = [
+        {**{k: v for k, v in f.items() if k not in ("wx", "wy", "wz")},
+         "roll_rate_deg_s": w[0] / DEG, "pitch_rate_deg_s": w[1] / DEG, "yaw_rate_deg_s": w[2] / DEG}
+        for f, w in zip(fixes_rad, (w0, w1))
+    ]
+    py_r, cpp_r = receivers(lever, mount)
+    py_d, cpp_d = receivers(lever, mount)
+    for fr, fd in zip(fixes_rad, fixes_deg):
+        py_r.push(fr)
+        assert cpp_r.push(json.dumps(fr))
+        py_d.push(fd)
+        assert cpp_d.push(json.dumps(fd))
+
+    want_v0 = by_hand_vel(fixes_rad[0], lever, w0)
+    want_v1 = by_hand_vel(fixes_rad[1], lever, w1)
+    want_vel = (1.0 - t) * want_v0 + t * want_v1
+
+    a_rec, b_rec = blank_record(t), blank_record(t)
+    when = a_rec.transmit.time_ns
+    pos_r, rpy_r, vel_r = py_r.at(when)
+    pos_d, rpy_d, vel_d = py_d.at(when)
+    live.apply_pose(a_rec, pos_r, rpy_r, vel_r)
+    s = a_rec.samples
+    live.apply_history(a_rec, py_r.history(when, when + int((s.start_time + s.n_samples / s.sample_rate) * 1e9)))
+    assert cpp_r.apply(b_rec)
+    (_, _, vel_cpp_d_py), d_rec = pose_of(py_d, cpp_d, t)
+
+    assert np.allclose(vel_r, want_vel, atol=1e-13)
+    assert np.allclose(b_rec.geometry.rx_pose.velocity, want_vel, atol=1e-13)
+    assert np.allclose(vel_d, want_vel, atol=1e-13)
+    assert np.allclose(d_rec.geometry.rx_pose.velocity, want_vel, atol=1e-13)
+    assert np.allclose(vel_r, b_rec.geometry.rx_pose.velocity, atol=1e-14, rtol=0)
+    assert np.allclose([q.velocity for q in a_rec.navigation.ins], [q.velocity for q in b_rec.navigation.ins], atol=1e-13)
+    assert np.allclose([q.velocity_body for q in a_rec.navigation.dvl], [q.velocity_body for q in b_rec.navigation.dvl], atol=1e-13)
+    # DVL body velocity is R_array^T @ v_array.
+    _, r_arr0 = by_hand(fixes_rad[0], lever, mount)
+    assert np.allclose(a_rec.navigation.dvl[0].velocity_body, r_arr0.T @ want_v0, atol=1e-12)
+
+
+def test_estimate_rates_recovers_so3_angular_velocity_across_yaw_wrap_in_both_receivers():
+    """sonar-0ca: when wx/wy/wz are absent and estimate_rates=True, SO(3) finite differences of adjacent fixes' unit
+    attitudes recover omega_body across +-pi yaw wrap and match explicit rates in both Python and C++."""
+    from scipy.linalg import expm
+
+    lever, mount = [1.8, -0.6, 1.2], [1.5, -2.0, 4.0]
+    omega_true = np.array([0.04, -0.025, 0.16])
+    skew = np.array([[0.0, -omega_true[2], omega_true[1]],
+                     [omega_true[2], 0.0, -omega_true[0]],
+                     [-omega_true[1], omega_true[0], 0.0]])
+    r0 = body_to_ned(8 * DEG, -5 * DEG, 176 * DEG)      # starts 4 deg below +pi and wraps past -pi within 0.5 s
+
+    fixes_no_rates, fixes_with_rates = [], []
+    for k in range(31):
+        t = k * 0.05
+        rk = r0 @ expm(skew * t)
+        roll = float(np.arctan2(rk[2, 1], rk[2, 2]))
+        pitch = float(-np.arcsin(np.clip(rk[2, 0], -1.0, 1.0)))
+        yaw = float(np.arctan2(rk[1, 0], rk[0, 0]))
+        base = {"time_ns": T0 + int(round(t * 1e9)), "x": 1.5 * t, "y": -0.3 * t, "z": 20.0,
+                "roll": roll, "pitch": pitch, "yaw": yaw, "vx": 1.5, "vy": -0.3, "vz": 0.0, "altitude": 50.0}
+        fixes_no_rates.append(base)
+        fixes_with_rates.append(dict(base, wx=float(omega_true[0]), wy=float(omega_true[1]), wz=float(omega_true[2])))
+
+    # Verify yaw actually wrapped across +-pi in the fixture.
+    yaws = [f["yaw"] for f in fixes_no_rates]
+    assert max(yaws) > 3.0 and min(yaws) < -3.0
+
+    py_off, cpp_off = receivers(lever, mount, estimate_rates=False)
+    py_est, cpp_est = receivers(lever, mount, estimate_rates=True)
+    py_exp, cpp_exp = receivers(lever, mount, estimate_rates=False)
+    for fn, fe in zip(fixes_no_rates, fixes_with_rates):
+        py_off.push(fn)
+        assert cpp_off.push(json.dumps(fn))
+        py_est.push(fn)
+        assert cpp_est.push(json.dumps(fn))
+        py_exp.push(fe)
+        assert cpp_exp.push(json.dumps(fe))
+
+    for t in (0.0, 0.35, 0.725, 1.5):
+        (_, _, v_off), r_off = pose_of(py_off, cpp_off, t)
+        (_, _, v_est), r_est = pose_of(py_est, cpp_est, t)
+        (_, _, v_exp), r_exp = pose_of(py_exp, cpp_exp, t)
+        assert np.allclose(v_off, [1.5, -0.3, 0.0], atol=1e-14)
+        assert np.allclose(v_est, v_exp, atol=1e-12), t
+        assert np.allclose(v_est, r_est.geometry.rx_pose.velocity, atol=1e-13, rtol=0), t
+        assert np.linalg.norm(np.asarray(v_est) - np.asarray(v_off)) > 0.24
+
+    # Compare full ins/dvl history parity under estimate_rates=True.
+    a_est, b_est = blank_record(0.4), blank_record(0.4)
+    when = a_est.transmit.time_ns
+    live.apply_pose(a_est, *py_est.at(when))
+    s = a_est.samples
+    live.apply_history(a_est, py_est.history(when, when + int((s.start_time + s.n_samples / s.sample_rate) * 1e9)))
+    assert cpp_est.apply(b_est)
+    assert np.allclose([q.velocity for q in a_est.navigation.ins], [q.velocity for q in b_est.navigation.ins], atol=1e-13)
+    assert np.allclose([q.velocity_body for q in a_est.navigation.dvl], [q.velocity_body for q in b_est.navigation.dvl], atol=1e-13)
+
+
+def test_zero_lever_arm_or_zero_rates_are_bit_for_bit_unchanged_and_option_keys_validate():
+    """sonar-0ca: zero lever_arm_m (even with large wx/wy/wz or estimate_rates=True) and zero rates leave every pose and
+    history sample bit-for-bit identical; nav.estimate_rates / nav_estimate_rates round-trips and validates."""
+    py_base, cpp_base = receivers()
+    py_zero_l, cpp_zero_l = receivers([0.0, 0.0, 0.0], estimate_rates=True)
+    for k in range(10):
+        t = k * 0.1
+        f_plain = {"time_ns": T0 + int(round(t * 1e9)), "x": t, "y": 2.0 * t, "z": 15.0,
+                   "roll": 0.1 * k, "pitch": -0.05 * k, "yaw": 0.2 * k, "vx": 1.0, "vy": 2.0, "vz": 0.0}
+        f_rates = dict(f_plain, wx=0.5, wy=-0.4, wz=0.9)
+        py_base.push(f_plain)
+        assert cpp_base.push(json.dumps(f_plain))
+        py_zero_l.push(f_rates)
+        assert cpp_zero_l.push(json.dumps(f_rates))
+    for t in (0.0, 0.25, 0.9):
+        (p0, r0, v0), rec0 = pose_of(py_base, cpp_base, t)
+        (p1, r1, v1), rec1 = pose_of(py_zero_l, cpp_zero_l, t)
+        assert (tuple(p0), tuple(r0), tuple(v0)) == (tuple(p1), tuple(r1), tuple(v1))
+        assert rec0.geometry.rx_pose.velocity == rec1.geometry.rx_pose.velocity
+        assert [q.velocity for q in rec0.navigation.ins] == [q.velocity for q in rec1.navigation.ins]
+
+    # Non-zero lever arm with explicit zero rates == omitting rates.
+    py_no_w, cpp_no_w = receivers([1.2, -0.3, 0.7], [1.0, 2.0, 3.0])
+    py_z_w, cpp_z_w = receivers([1.2, -0.3, 0.7], [1.0, 2.0, 3.0])
+    f = {"time_ns": T0, "x": 1.0, "y": 2.0, "z": 3.0, "roll": 0.2, "pitch": -0.1, "yaw": 0.8, "vx": 1.5, "vy": -0.5, "vz": 0.1}
+    py_no_w.push(f)
+    assert cpp_no_w.push(json.dumps(f))
+    py_z_w.push(dict(f, wx=0.0, wy=0.0, wz=0.0))
+    assert cpp_z_w.push(json.dumps(dict(f, wx=0.0, wy=0.0, wz=0.0)))
+    (_, _, va), reca = pose_of(py_no_w, cpp_no_w, 0.0)
+    (_, _, vb), recb = pose_of(py_z_w, cpp_z_w, 0.0)
+    assert tuple(va) == tuple(vb) and reca.geometry.rx_pose.velocity == recb.geometry.rx_pose.velocity
+
+    # Option serialization & validation.
+    flat = live.program_options({"backend": "host"}, None, {"nav": {"lever_arm_m": [1.0, 0.0, 0.0], "estimate_rates": True}})
+    assert str(flat["nav_estimate_rates"]) == "1"
+    parsed = json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in flat.items())))
+    assert parsed["nav_estimate_rates"] is True
+    assert json.loads(core.live_options_from_text(""))["nav_estimate_rates"] is False
+    assert NavListener.from_config({"lever_arm_m": [1.0, 0.0, 0.0], "estimate_rates": True}).estimate_rates is True
+    with pytest.raises(ValueError, match="estimate_rates"):
+        NavListener(estimate_rates="yes")
+    with pytest.raises(ValueError, match="estimate_rates"):
+        live.program_options({}, None, {"nav": {"estimate_rates": 2}})
+

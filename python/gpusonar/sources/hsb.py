@@ -37,9 +37,11 @@ from typing import Iterable, Iterator
 
 import numpy as np
 
+from .. import core
 from ..sonar import SonarModel
 from .flank_stream import (BOARD_OFFSET, FLAG_BOARD, FULL_SCALE_COUNTS, HEADER_BYTES, MAGIC, MAX_SAMPLE_INDEX, REORDER_BLOCKS,
-                           VERSION, _HEADER, BlockError, PingAssembler, clock_rate, encode_block, window_sound_speed)
+                           VERSION, _HEADER, BlockError, PingAssembler, clock_rate, clock_scale_range_option, encode_block,
+                           lead_seconds_option, window_sound_speed)
 
 FRAME_SAMPLES = 400            # 6.25 ms of the 64 kSPS stream: 38,528 bytes with 32 channels, 160 frames a second.
 # A frame leaves the sender as one burst of 29 datagrams (1408-byte payloads) into the receiver's
@@ -53,6 +55,16 @@ FRAME_SAMPLES = 400            # 6.25 ms of the 64 kSPS stream: 38,528 bytes wit
 # behind then sent the frames it owed back to back. Hence catch_up="spread" (below) by default.
 # On loopback 1600-sample frames (110 datagrams) lost 5 frames in 502 and 800-sample frames (55) 1 in 1003.
 FRAME_ALIGN = 128              # the Sensor Bridge data plane moves frames in 128-byte pages
+HSB_MAX_PAGES = 4096           # LinuxReceiverOp::configure_roce (Sensor Bridge 2.7.0) refuses pages > 4096
+
+
+def receiver_pages_for(queue_frames: int) -> int:
+    """Pages and queue_size handed to Sensor Bridge's `LinuxReceiverOp`: clamped at `HSB_MAX_PAGES` (4096) because
+    `LinuxReceiverOp` refuses `pages > 4096` and `queue_size > pages` (sonar-sjvq)."""
+    q = int(queue_frames)
+    if q < 1:
+        raise ValueError("queue_frames must be at least 1")
+    return min(q, HSB_MAX_PAGES)
 
 
 def frame_bytes(n_channels: int, frame_samples: int = FRAME_SAMPLES) -> int:
@@ -109,19 +121,41 @@ class FrameStream:
         if len(set(self.ping_index)) != len(self.ping_index):
             self.ping_index = list(range(len(self.records)))
         self.start_ns = int(start_ns) if start_ns is not None else max(t0 - int(round(lead / self.sample_rate * 1e9)), 0)
+        keys = []
+        self._window_starts = []
+        self._window_lengths = []
         for i, r in enumerate(self.records):
             s = r.samples
-            if (s.n_channels, s.n_samples, int(round(s.start_time * s.sample_rate))) != (self.n_channels, self.window_length, self.window_start):
+            if s.kind != core.SampleKind.RealPassband or np.iscomplexobj(s.array):
+                raise ValueError(f"ping {i} carries complex baseband samples, not real passband ADC counts "
+                                 "(short_range and HSB streams require receive.kind: real)")
+            if s.n_channels != self.n_channels or abs(s.sample_rate - self.sample_rate) > 1e-6:
                 raise ValueError(f"ping {i} has a different receive window or channel count from the first")
-            if i and self.tx[i] < self.tx[i - 1] + self.window_start + self.window_length:
+            rwf = r.transmit.waveform
+            w0_i = int(round(s.start_time * self.sample_rate))
+            wl_i = int(s.n_samples)
+            keys.append((w0_i, wl_i, int(rwf.type), int(round(rwf.duration * 1e9))))
+            self._window_starts.append(w0_i)
+            self._window_lengths.append(wl_i)
+        unique_keys = sorted(set(keys), key=lambda k: (k[1], k[3]), reverse=True)
+        if len(unique_keys) > 2:
+            raise ValueError("at most 2 different receive windows / pulses (long + short_range) are supported")
+        self._mixed = len(unique_keys) == 2
+        if self._mixed:
+            id_map = {unique_keys[0]: 1, unique_keys[1]: 2}
+            self._template_ids = [id_map[k] for k in keys]
+        else:
+            self._template_ids = [None] * len(self.records)
+        for i in range(len(self.records)):
+            if i and self.tx[i] < self.tx[i - 1] + self._window_starts[i - 1] + self._window_lengths[i - 1]:
                 raise ValueError(f"ping {i} is transmitted before the receive window of ping {i - 1} has closed "
                                  "(give ping_interval if the records carry no transmit times)")
             # A frame's header names the transmit at or before its first sample, and the assembler
             # must hear of a transmit before that ping's window opens.
-            if -self.tx[i] % self.frame_samples > self.window_start:
-                raise ValueError(f"a frame of {self.frame_samples} samples is longer than the {self.window_start} samples "
+            if -self.tx[i] % self.frame_samples > self._window_starts[i]:
+                raise ValueError(f"a frame of {self.frame_samples} samples is longer than the {self._window_starts[i]} samples "
                                  "between a transmit and its receive window: use shorter frames")
-        end = self.tx[-1] + self.window_start + self.window_length
+        end = self.tx[-1] + self._window_starts[-1] + self._window_lengths[-1]
         self.n_frames = -(-end // self.frame_samples)
         self.frame_seconds = self.frame_samples / self.sample_rate
         self.boards = None
@@ -149,13 +183,14 @@ class FrameStream:
     def _encode(self, chunk: np.ndarray, first: int, last_tx: int) -> bytes:
         if last_tx < 0:
             return encode_block(chunk, first, -1, 0, self.gain_code, 0, self.start_ns)
-        return encode_block(chunk, first, self.tx[last_tx], self.ping_index[last_tx], self.gain_code, 0, self.start_ns)
+        return encode_block(chunk, first, self.tx[last_tx], self.ping_index[last_tx], self.gain_code, 0, self.start_ns,
+                            template_id=self._template_ids[last_tx])
 
     def __iter__(self) -> Iterator[bytes]:
         if self.boards is not None:
             yield from self._interleaved()
             return
-        n, w0, wl = self.frame_samples, self.window_start, self.window_length
+        n = self.frame_samples
         last_tx, cached = -1, (None, None)                  # one ping's samples as counts at a time
         for k in range(self.n_frames):
             first = k * n
@@ -165,11 +200,12 @@ class FrameStream:
             for i in (last_tx, last_tx + 1):                # windows of the last transmit and of one inside this frame
                 if not 0 <= i < len(self.tx):
                     continue
-                a, b = max(first, self.tx[i] + w0), min(first + n, self.tx[i] + w0 + wl)
+                w0_i, wl_i = self._window_starts[i], self._window_lengths[i]
+                a, b = max(first, self.tx[i] + w0_i), min(first + n, self.tx[i] + w0_i + wl_i)
                 if b > a:
                     if cached[0] != i:
                         cached = (i, self._counts(i))
-                    chunk[a - first:b - first] = cached[1][a - self.tx[i] - w0:b - self.tx[i] - w0]
+                    chunk[a - first:b - first] = cached[1][a - self.tx[i] - w0_i:b - self.tx[i] - w0_i]
             yield self._encode(chunk, first, last_tx)
 
     def _ping_counts(self, i: int) -> np.ndarray:
@@ -184,7 +220,7 @@ class FrameStream:
         """(whole-array sample after the frame, board order, frame bytes) of board q's frames; `idle`: the frames of
         zeros after its last one, without end."""
         bid, ch0, count = self.boards[q]
-        o, n, w0, wl = self.offsets[q], self.frame_samples, self.window_start, self.window_length
+        o, n = self.offsets[q], self.frame_samples
         j = self._board_frames_n[q] if idle else 0
         last_tx = len(self.tx) - 1 if idle else -1
         while idle or j < self._board_frames_n[q]:
@@ -195,12 +231,14 @@ class FrameStream:
             for i in (() if idle else (last_tx, last_tx + 1)):
                 if not 0 <= i < len(self.tx):
                     continue
-                a, b = max(first, self.tx[i] + w0), min(first + n, self.tx[i] + w0 + wl)
+                w0_i, wl_i = self._window_starts[i], self._window_lengths[i]
+                a, b = max(first, self.tx[i] + w0_i), min(first + n, self.tx[i] + w0_i + wl_i)
                 if b > a:
-                    chunk[a - first:b - first] = self._ping_counts(i)[a - self.tx[i] - w0:b - self.tx[i] - w0, ch0:ch0 + count]
+                    chunk[a - first:b - first] = self._ping_counts(i)[a - self.tx[i] - w0_i:b - self.tx[i] - w0_i, ch0:ch0 + count]
             own = self.tx[last_tx] - o if last_tx >= 0 else -1
-            tx, index = (own, self.ping_index[last_tx]) if own >= 0 else (-1, 0)
-            yield first + n, q, encode_block(chunk, j * n, tx, index, self.gain_code, 0, self._board_ns[q], board=bid)
+            tx, index, tid = (own, self.ping_index[last_tx], self._template_ids[last_tx]) if own >= 0 else (-1, 0, None)
+            yield first + n, q, encode_block(chunk, j * n, tx, index, self.gain_code, 0, self._board_ns[q],
+                                             board=bid, template_id=tid)
             j += 1
 
     def _interleaved(self, idle: bool = False) -> Iterator[bytes]:
@@ -291,11 +329,14 @@ class FrameReceiver:
     def check_options(cls, sonar: str | SonarModel = "flank_32", sonar_overrides: dict | None = None,
                       sound_speed: float | None = None, frame_samples: int | None = None,
                       boards: dict | None = None, clock_ppm: float | None = None,
-                      clock: dict | None = None) -> tuple:
-        """Validate `sonar`, `sound_speed`, `frame_samples`, `boards`, `clock_ppm` and `clock` without allocating a
-        receive-window buffer; returns `(model, sound_speed, merger, rate, clocks, stamp_clock, size)`."""
+                      clock: dict | None = None, clock_scale_range: bool | None = None,
+                      min_lead_s: float | None = None) -> tuple:
+        """Validate `sonar`, `sound_speed`, `frame_samples`, `boards`, `clock_ppm`, `clock`, `clock_scale_range` and
+        `min_lead_s` without allocating a receive-window buffer."""
         model = sonar if isinstance(sonar, SonarModel) else SonarModel.load(sonar, sonar_overrides)
         sound_speed = window_sound_speed(sound_speed)
+        scale_range = clock_scale_range_option(clock_scale_range, clock, "source.")
+        lead_s = lead_seconds_option(min_lead_s, "source.min_lead_s")
         merger = None
         if boards is not None:
             # One stream per capture board (sonar-bwu, D-184): every frame is one board's block, merged into the
@@ -324,15 +365,18 @@ class FrameReceiver:
             stamp_clock = merger.reference if merger is not None else -1
         channels = merger.boards[0].count if merger is not None else model.n_elements
         size = frame_bytes(channels, frame_samples) if frame_samples else None
-        return model, sound_speed, merger, rate, clocks, stamp_clock, size
+        return model, sound_speed, merger, rate, clocks, stamp_clock, size, scale_range, lead_s
 
     def __init__(self, sonar: str | SonarModel = "flank_32", sonar_overrides: dict | None = None, pose=None,
                  sound_speed: float | None = None, frame_samples: int | None = None, reorder_blocks: int = REORDER_BLOCKS,
-                 boards: dict | None = None, clock_ppm: float | None = None, clock: dict | None = None):
-        model, sound_speed, self.merger, self.clock_ppm, self.clocks, self._stamp_clock, self.frame_bytes = \
-            self.check_options(sonar, sonar_overrides, sound_speed=sound_speed, frame_samples=frame_samples,
-                               boards=boards, clock_ppm=clock_ppm, clock=clock)
-        self.assembler = PingAssembler(model, pose, sound_speed, reorder_blocks=reorder_blocks, clock_ppm=self.clock_ppm)
+                 boards: dict | None = None, clock_ppm: float | None = None, clock: dict | None = None,
+                 clock_scale_range: bool | None = None, min_lead_s: float | None = None):
+        (model, sound_speed, self.merger, self.clock_ppm, self.clocks, self._stamp_clock, self.frame_bytes,
+         self.clock_scale_range, self.min_lead_s) = self.check_options(
+            sonar, sonar_overrides, sound_speed=sound_speed, frame_samples=frame_samples,
+            boards=boards, clock_ppm=clock_ppm, clock=clock, clock_scale_range=clock_scale_range, min_lead_s=min_lead_s)
+        self.assembler = PingAssembler(model, pose, sound_speed, reorder_blocks=reorder_blocks, clock_ppm=self.clock_ppm,
+                                       clock_scale_range=self.clock_scale_range, min_lead_s=self.min_lead_s)
         self.frame_samples = frame_samples
         # Frames a frame period of the stream holds: one per board when each board sends its own.
         self.frames_per_period = len(self.merger.boards) if self.merger is not None else 1
@@ -562,6 +606,7 @@ class FrameReceiver:
                 "bad_frames": self.bad_frames, "packets_dropped": self.packets_dropped, "first_frame_number": self.first_frame_number,
                 "trouble_frames": list(self.trouble_frames), "damaged_frames": list(self.damaged_frames), "pings": self.pings,
                 "pings_discarded_at_stop": self.pings_discarded_at_stop, "dropped_pings": a.dropped_pings,
+                "pings_inside_lead": a.pings_inside_lead,
                 "lost_samples": a.lost_samples, **({"boards": self.merger.stats()} if self.merger is not None else {}),
                 **({"clock": self.clock_stats()} if self.clocks is not None else {})}
 
@@ -935,6 +980,8 @@ class CudaDriver:
         self.context = int(ctx.value)                       # what LinuxReceiverOp takes as frame_context
         lib.cuMemcpyDtoH_v2.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_size_t]
         lib.cuCtxSetCurrent.argtypes = [ctypes.c_void_p]
+        self._check(lib.cuCtxSetCurrent(self.context), "cuCtxSetCurrent")
+        self._check(lib.cuCtxSynchronize(), "cuCtxSynchronize")
 
     @staticmethod
     def _check(code: int, what: str) -> None:
@@ -1156,14 +1203,28 @@ def stopped_short(stats: dict, n_pings: int | None) -> str | None:
             f"samples lost {stats.get('lost_samples')}, frames heard {stats.get('frames')}")
 
 
-try:
-    from holoscan.core import Application, Operator
-except Exception:  # noqa: BLE001  (the SDK needs a CUDA runtime even to import)
-    Application = Operator = None
+def warm_chain(chain, receiver: FrameReceiver, omp_threads: int | None = None) -> float:
+    """Run one throwaway template ping through a sibling `LiveChain` (without `sync`, `coverage`, outputs or side
+    effects on `chain`) before connecting to the board, so CUDA contexts, cuFFT plans, kernels and OpenMP pools are
+    already warm when frame 0 starts the paced loopback (sonar-6rs)."""
+    if chain is None or not hasattr(chain, "cfg"):
+        return 0.0
+    from ..live import LiveChain
+    t0 = time.perf_counter()
+    if omp_threads is not None:
+        set_chain_omp_threads(omp_threads)
+    warm_cfg = dict(chain.cfg, sync=None, coverage=None)
+    template = receiver.assembler.sonar.make_record(core.Pose(), environment={"sound_speed": receiver.assembler.sound_speed})
+    with LiveChain(warm_cfg) as warm:
+        warm.process(template)
+    return time.perf_counter() - t0
 
-if Operator is not None:
 
-    class HsbFramesToPingsOp(Operator):
+def _make_hsb_classes(app_base, op_base):
+    """Build `(HsbFramesToPingsOp, LiveChainOp, HsbStopOp, HsbLiveApp)` over Holoscan's `(Application, Operator)` (or
+    stand-ins in unit tests where Holoscan SDK is not installed)."""
+
+    class HsbFramesToPingsOp(op_base):
         """Receiver frames in ("input"), ping records out ("ping", `{"record": record}` as PingSourceOp)."""
 
         def __init__(self, fragment, *args, receiver: FrameReceiver, cuda: CudaDriver | None = None,
@@ -1205,7 +1266,7 @@ if Operator is not None:
             if self._ready:                                   # at most one ping completes per frame
                 op_output.emit({"record": self._ready.pop(0), "t_source": time.perf_counter()}, "ping")
 
-    class LiveChainOp(Operator):
+    class LiveChainOp(op_base):
         """Runs `gpusonar.live.LiveChain` on each record: recording, the chain (Python or C++
         engine), report file and report datagrams are the chain's. Keeps the reports, calls
         `on_report(report)` and `on_done()` after `n_pings`."""
@@ -1240,7 +1301,7 @@ if Operator is not None:
             if self._n is not None and len(self.reports) >= self._n and self._on_done:
                 self._on_done()
 
-    class HsbStopOp(Operator):
+    class HsbStopOp(op_base):
         """Applies `ReceiveStop` on the scheduler's thread, ticked by a periodic condition (sonar-dkb), and
         switches the receiver's boolean condition and its own off when it says stop."""
 
@@ -1263,12 +1324,13 @@ if Operator is not None:
                 for c in self._conditions:
                     c.disable_tick()
 
-    class HsbLiveApp(Application):
+    class HsbLiveApp(app_base):
         """LinuxReceiverOp -> HsbFramesToPingsOp -> LiveChainOp.
 
-        The receiver keeps up to `queue_frames` frames (default: QUEUE_SECONDS of stream) while the chain works on a ping (it
-        drops the oldest beyond that, which `FrameReceiver` counts as lost frames). Ends
-        after `n_pings` pings are accounted for (reported, or dropped by the receiver), or when
+        `queue_frames` tracks the stream's configured holding budget (default: QUEUE_SECONDS of stream, e.g. 8192 or
+        12288 frames on 8- and 12-board Popoto per-board streams), while `LinuxReceiverOp` receives
+        `pages = queue_size = min(queue_frames, HSB_MAX_PAGES)` (`<= 4096`, Sensor Bridge 2.7.0's hard limit;
+        sonar-sjvq). Ends after `n_pings` pings are accounted for (reported, or dropped by the receiver), or when
         no frame has arrived for `idle_timeout` seconds (`ReceiveStop`; `stop_reason` says which).
         """
 
@@ -1285,6 +1347,7 @@ if Operator is not None:
                 raise ValueError("queue_frames must be at least 1")
             self._n, self._queue, self._idle = n_pings, int(queue_frames), idle_timeout
             self.queue_frames = self._queue
+            self.receiver_pages = receiver_pages_for(self._queue)
             self._on_report, self._affinity = on_report, receiver_affinity
             self.socket_watch = DataSocketWatch(socket_buffer)
             from collections import deque
@@ -1323,7 +1386,7 @@ if Operator is not None:
             # returns, so the scheduler sees the switch within a second.
             rx = hololink.operators.LinuxReceiverOp(
                 self, self._running, name="receiver", frame_size=self._frame_size, frame_context=self._cuda.context,
-                hololink_channel=self._channel, device=Board(), pages=self._queue, queue_size=self._queue,
+                hololink_channel=self._channel, device=Board(), pages=self.receiver_pages, queue_size=self.receiver_pages,
                 use_frame_ready_condition=False, **options)
             self.frames_op = HsbFramesToPingsOp(self, receiver=self.receiver, cuda=self._cuda, socket_watch=self.socket_watch,
                                                 arrivals=self.arrivals, name="frames_to_pings")
@@ -1339,6 +1402,19 @@ if Operator is not None:
                                         conditions=(self._running, self._stop_running), on_stop=self.socket_watch.sample,
                                         name="stop"))
 
+    return HsbFramesToPingsOp, LiveChainOp, HsbStopOp, HsbLiveApp
+
+
+try:
+    from holoscan.core import Application, Operator
+except Exception:  # noqa: BLE001  (the SDK needs a CUDA runtime even to import)
+    Application = Operator = None
+
+if Operator is not None:
+    HsbFramesToPingsOp, LiveChainOp, HsbStopOp, HsbLiveApp = _make_hsb_classes(Application, Operator)
+else:
+    HsbFramesToPingsOp = LiveChainOp = HsbStopOp = HsbLiveApp = None
+
 
 _KEEP = []       # applications whose stop failed (run_receiver), kept to the end of the process
 
@@ -1346,7 +1422,8 @@ _KEEP = []       # applications whose stop failed (run_receiver), kept to the en
 def run_receiver(chain, sonar: str = "flank_32", sonar_overrides: dict | None = None, hololink_ip: str = "127.0.0.1",
                  frame_samples: int = FRAME_SAMPLES, n_pings: int | None = None, sound_speed: float | None = None,
                  find_timeout: float = 30.0, on_report=None, boards: dict | None = None,
-                 clock_ppm: float | None = None, clock: dict | None = None, **app_options) -> tuple[list, dict]:
+                 clock_ppm: float | None = None, clock: dict | None = None, clock_scale_range: bool | None = None,
+                 min_lead_s: float | None = None, **app_options) -> tuple[list, dict]:
     """Find the board at `hololink_ip`, receive its frames with Sensor Bridge's Linux receiver
     and run `chain` (a `gpusonar.live.LiveChain`) on the pings. Returns (reports, statistics).
     `boards`: one stream per capture board, merged (`FrameReceiver`). `clock_ppm`, `clock`: the stream's configured
@@ -1356,11 +1433,12 @@ def run_receiver(chain, sonar: str = "flank_32", sonar_overrides: dict | None = 
         raise RuntimeError("the Holoscan SDK is not usable here")
     import hololink
     receiver = FrameReceiver(sonar, sonar_overrides, sound_speed=sound_speed, frame_samples=frame_samples, boards=boards,
-                             clock_ppm=clock_ppm, clock=clock)
+                             clock_ppm=clock_ppm, clock=clock, clock_scale_range=clock_scale_range, min_lead_s=min_lead_s)
     cuda = CudaDriver()
-    udp0, cpu0 = udp_counters(), cpu_throttling()
     shutdown_error = None
     try:
+        warm_s = warm_chain(chain, receiver, omp_threads=app_options.get("chain_omp_threads"))
+        udp0, cpu0 = udp_counters(), cpu_throttling()
         metadata = hololink.Enumerator.find_channel(channel_ip=hololink_ip, timeout=hololink.Timeout(float(find_timeout)))
         channel = hololink.DataChannel(metadata)
         app = HsbLiveApp(chain, receiver, channel, cuda, receiver.frame_bytes, n_pings=n_pings, on_report=on_report, **app_options)
@@ -1385,7 +1463,9 @@ def run_receiver(chain, sonar: str = "flank_32", sonar_overrides: dict | None = 
     receiver.finish(keep=False)  # the end of the stream: what is still awaited is counted, waiting pings in pings_discarded_at_stop
     stats = receiver.stats()
     stats["reports"] = len(app.chain_op.reports)
-    stats["queue_frames"] = getattr(app, "queue_frames", None)   # frames the receiver operator held (default: QUEUE_SECONDS)
+    stats["queue_frames"] = getattr(app, "queue_frames", None)   # frames the receiver holding budget asked for
+    stats["receiver_pages"] = getattr(app, "receiver_pages", None)
+    stats["warmup_seconds"] = round(warm_s, 4)
     stats["stopped"] = app.stop_reason or "ended"        # pings, idle, or the application ended by itself
     if shutdown_error:
         stats["shutdown_error"] = shutdown_error

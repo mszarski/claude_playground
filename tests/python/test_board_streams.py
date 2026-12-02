@@ -755,3 +755,101 @@ def test_receive_takes_source_boards_and_checks_them_before_looking_for_the_boar
             assert not seen
     path.write_text(yaml.safe_dump({"source": {"sonar": "popoto_testauv_1row"}, "chain": chain}))
     assert tool.main(["receive", str(path), "--quiet"]) == 0 and seen["boards"] is None     # without it: as before
+
+
+# --- transmit-mark alignment when capture_start_ns differs across boards (sonar-9a2) -----------------------------------
+
+@pytest.mark.parametrize("cpp", [False, True])
+def test_align_by_tx_mark_recovers_whole_array_pings_when_capture_starts_are_skewed(trial, cpp):
+    """sonar-9a2: four boards whose wire capture_start_ns stamps are skewed by +65 ms, -240 ms and +710 ms (far beyond
+    sync's 2 ms search window and the 0.8 ms budget). Without align_by_tx_mark the merge aligns by those skewed starts
+    and loses/corrupts the boards' channels; with align_by_tx_mark=True (or align='tx_mark') each board aligns on its
+    first shared transmit mark (including after a board restart and with per-board clock_ppm), recovering the exact
+    whole-array pings in both Python and C++."""
+    import gpusonar.sync  # noqa: F401
+    sc, sonar, records = trial
+    want = _whole(sc, records, sonar, cpp)
+    skew_ns = [0, 65_000_000, -240_000_000, 710_000_000]
+    pre_tx_offsets = [0, -1234, -517, -40960]           # every board capturing before ping 0's transmit mark
+    blocks = _emulator(sc, records, sonar, start_offsets=pre_tx_offsets, stamp_offsets_ns=skew_ns).blocks()
+
+    # Default (capture_start alignment): skewed stamps misplace boards 1..3 by 65..710 ms, breaking reference sync.
+    unaligned, _ = _merged(blocks, _merger(sonar, {"missing": "zero"}, cpp=cpp), _assembler(sonar, records, cpp))
+    assert len(unaligned) == 4
+    assert not np.array_equal(unaligned[0].samples.array, want[0].samples.array)
+    with pytest.raises(gs.sync.SyncError):
+        gs.sync.estimate_clocks_reference(unaligned[0], sonar.config["receive"]["reference"])
+
+    # Opt-in transmit-mark alignment (both spellings): sample-for-sample recovery of all 4 pings.
+    for opt in ({"align_by_tx_mark": True}, {"align": "tx_mark"}):
+        merger = _merger(sonar, opt, cpp=cpp)
+        got, _ = _merged(blocks, merger, _assembler(sonar, records, cpp))
+        _same_records(got, want)
+        gs.sync.estimate_clocks_reference(got[0], sonar.config["receive"]["reference"])
+
+    # If board 2 starts capturing after ping 0's transmit (+517 samples), it has no tx_mark on ping 0 (ping 0 drops),
+    # then aligns on ping 1's tx_mark and recovers pings 1..3 sample-for-sample.
+    late_blocks = _emulator(sc, records, sonar, start_offsets=OFFSETS, stamp_offsets_ns=skew_ns).blocks()
+    got_late, _ = _merged(late_blocks, _merger(sonar, {"align_by_tx_mark": True}, cpp=cpp), _assembler(sonar, records, cpp))
+    _same_records(got_late, want[1:])
+
+    # Board 1 restarts between pings 1 and 2 with the same skewed host clock: its new capture re-aligns on ping 2's tx_mark.
+    period = int(round(float(sc["pings"]["interval"]) * sonar.sample_rate))
+    restart_at = 2 * period - int(0.4 * sonar.sample_rate)
+    r_blocks = _emulator(sc, records, sonar, start_offsets=pre_tx_offsets, stamp_offsets_ns=skew_ns, restarts={1: restart_at}).blocks()
+    r_merger = _merger(sonar, {"align_by_tx_mark": True}, cpp=cpp)
+    got_r, _ = _merged(r_blocks, r_merger, _assembler(sonar, records, cpp))
+    _same_records(got_r, want)
+    r_stats = json.loads(r_merger.stats_json()) if cpp else r_merger.stats()
+    assert r_stats["boards"]["1"]["restarts"] == 1
+
+
+def test_both_engines_align_by_tx_mark_to_identical_bytes_stats_and_clock_rates(trial):
+    """sonar-9a2: Python BoardMerger and C++ BoardMergerCpp produce byte-for-byte identical merged blocks and identical
+    statistics under align_by_tx_mark=True with skewed capture_start_ns, per-board clock_ppm over 20 minutes, and
+    shuffled block arrivals; FrameReceiver and program_options wire the option cleanly and refuse conflicts."""
+    from gpusonar import live
+    from gpusonar.sources import hsb
+    sc, sonar, records = trial
+    skew_ns = [0, 80_000_000, -310_000_000, 520_000_000]
+    pre_tx_offsets = [0, -1234, -517, -40960]
+    rates = {0: 25.0, 1: -20.0, 2: 10.0, 3: -5.0}
+    timed = bm.BoardStreamEmulator(
+        records[:3], float(sc["pings"]["interval"]), _boards(sonar),
+        start_offsets=pre_tx_offsets, start_ns=1_700_000_000_000_000_000, block_samples=HSB_FRAME,
+        clock_ppm=[rates[i] for i in range(4)], ping_times=[0.0, 600.0, 1200.0], stamp_offsets_ns=skew_ns,
+    ).blocks()
+    opts = {"channels": _boards(sonar), "clock_ppm": rates, "align_by_tx_mark": True}
+    py = bm.BoardMerger.from_options(opts, sonar)
+    cc = core.BoardMergerCpp(opts, sonar.n_elements, sonar.sample_rate)
+    out_py = [m for _, b in timed for m in py.feed(b)] + py.finish()
+    out_cc = [m for _, b in timed for m in cc.feed(b)] + list(cc.finish())
+    assert len(out_py) == len(out_cc) and all(x == y for x, y in zip(out_py, out_cc))
+    assert py.stats() == json.loads(cc.stats_json())
+
+    # FrameReceiver merges the skewed per-board HSB frames into all 3 pings cleanly.
+    rx = hsb.FrameReceiver(sonar, sound_speed=float(records[0].environment.sound_speed), frame_samples=HSB_FRAME,
+                           boards={"clock_ppm": rates, "align": "tx_mark"})
+    recs = [r for k, (_, f) in enumerate(timed) for r in rx.take(f, {"frame_number": k, "frame_bytes_received": len(f)})] + rx.finish()
+    assert len(recs) == 3
+    lsb = records[0].metadata.adc_full_scale / 2**23
+    for g, w in zip(recs, records[:3]):
+        assert float(np.abs(g.samples.array - w.samples.array).max()) <= 0.51 * lsb + 1e-12
+
+    # Program options & conflict validation in both engines.
+    flat = live.program_options({}, None, {"source": {"boards": {"align": "tx_mark"}}})
+    assert flat["stream_boards"] == "1" or flat["stream_boards"] == 1
+    assert str(flat["stream_board_align_by_tx_mark"]) == "1"
+    parsed = json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in flat.items())))
+    assert parsed["stream_board_align_by_tx_mark"] is True
+    for bad in (
+        {"align": "ntp"},
+        {"align_by_tx_mark": "yes"},
+        {"align_by_tx_mark": True, "align": "capture_start"},
+        {"align_by_tx_mark": False, "align": "tx_mark"},
+    ):
+        with pytest.raises(ValueError, match="align"):
+            bm.BoardMerger.from_options(bad, sonar)
+        with pytest.raises(ValueError, match="align"):
+            core.BoardMergerCpp(bad, sonar.n_elements, sonar.sample_rate)
+

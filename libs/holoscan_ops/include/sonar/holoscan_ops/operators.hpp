@@ -101,6 +101,7 @@ class UdpSourceOp : public holoscan::Operator {
   std::atomic<bool> stop_{false};
   std::thread receiver_, nav_thread_;
   std::int64_t emitted_ = 0;
+  bool lead_warned_ = false;
   live::NavCounts nav_counts_;   ///< pings without a fix, and without a velocity from navigation (stop() reports both)
   void join_threads();           ///< set the stop flag and join both threads; safe to call again
 };

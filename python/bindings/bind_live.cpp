@@ -373,6 +373,10 @@ live::NavOptions nav_options(const Keys& d, const std::string& where) {
   number(d, "surface_z", o.surface_z);
   number(d, "profile_step_m", o.profile_step_m);
   number(d, "history_margin_s", o.history_margin_s);
+  if (d.contains("estimate_rates") && !d["estimate_rates"].is_none()) {
+    if (!py::isinstance<py::bool_>(d["estimate_rates"])) throw std::invalid_argument("nav.estimate_rates: true or false");
+    o.estimate_rates = d["estimate_rates"].cast<bool>();
+  }
   // The array from the navigation unit (sonar-3rv): lever_arm_m (m, the unit's body axes), mount_rpy_deg (degrees).
   for (const char* key : {"lever_arm_m", "mount_rpy_deg"}) {
     if (!d.contains(key) || d[key].is_none()) continue;
@@ -1714,8 +1718,10 @@ void bind_live(py::module_& m) {
 
   py::class_<live::PingAssembler>(m, "PingAssemblerCpp")
       .def(py::init([](const PingRecord& t, const py::object& decimate, const py::object& reference, int sample_bytes, int reorder_blocks,
-                            std::int64_t max_held_bytes, double clock_ppm) {
+                            std::int64_t max_held_bytes, double clock_ppm, bool clock_scale_range, double min_lead_s,
+                            const py::object& secondary_template) {
              if (reorder_blocks < 0) throw py::value_error("reorder_blocks must be 0 or more");
+             if (!std::isfinite(min_lead_s) || min_lead_s < 0.0) throw py::value_error("min_lead_s must be 0 or more");
              auto make = [&]() {
                if (decimate.is_none()) return live::PingAssembler(t, nullptr, nullptr, sample_bytes);
                const live::DecimateOptions o = decimate_dict(decimate, "PingAssemblerCpp: ");
@@ -1727,16 +1733,30 @@ void bind_live(py::module_& m) {
              a.reorder_blocks = reorder_blocks;
              a.max_held_bytes = max_held_bytes;
              a.clock_ppm = live::clock_rate(clock_ppm, "clock_ppm");
+             a.clock_scale_range = clock_scale_range;
+             a.min_lead_s = min_lead_s;
+             if (!secondary_template.is_none()) a.set_secondary_template(secondary_template.cast<const PingRecord&>());
              return a;
            }),
            py::arg("template_record"), py::arg("decimate") = py::none(), py::arg("reference") = py::none(), py::arg("sample_bytes") = 3,
-           py::arg("reorder_blocks") = live::kReorderBlocks, py::arg("max_held_bytes") = live::kMaxHeldBytes, py::arg("clock_ppm") = 0.0)
+           py::arg("reorder_blocks") = live::kReorderBlocks, py::arg("max_held_bytes") = live::kMaxHeldBytes, py::arg("clock_ppm") = 0.0,
+           py::arg("clock_scale_range") = false, py::arg("min_lead_s") = 0.0, py::arg("secondary_template") = py::none())
       .def_readwrite("clock_ppm", &live::PingAssembler::clock_ppm)
+      .def_readwrite("clock_scale_range", &live::PingAssembler::clock_scale_range)
+      .def_readwrite("min_lead_s", &live::PingAssembler::min_lead_s)
+      .def("set_secondary_template", &live::PingAssembler::set_secondary_template)
       .def("feed",
            [](live::PingAssembler& a, const py::bytes& block) {
              const std::string data = block;
              std::vector<PingRecord> out;
+             const auto before_lead = a.pings_inside_lead;
              a.feed(reinterpret_cast<const unsigned char*>(data.data()), data.size(), out);
+             if (before_lead == 0 && a.pings_inside_lead > 0) {
+               if (PyErr_WarnEx(PyExc_RuntimeWarning,
+                                "flank_stream: transmit occurred below min_lead_s; counted in pings_inside_lead", 2) < 0) {
+                 throw py::error_already_set();
+               }
+             }
              return out;
            })
       .def("finish",
@@ -1751,6 +1771,7 @@ void bind_live(py::module_& m) {
       .def_readonly("open_peak", &live::PingAssembler::open_peak)
       .def_readonly("max_held_bytes", &live::PingAssembler::max_held_bytes)
       .def_readonly("dropped_pings", &live::PingAssembler::dropped_pings)
+      .def_readonly("pings_inside_lead", &live::PingAssembler::pings_inside_lead)
       .def_readonly("lost_samples", &live::PingAssembler::lost_samples)
       .def_readonly("overflow_blocks", &live::PingAssembler::overflow_blocks)
       .def_readonly("late_blocks", &live::PingAssembler::late_blocks)
@@ -1817,6 +1838,23 @@ void bind_live(py::module_& m) {
                  o.clock_ppm.emplace_back(kv.first.cast<int>(), kv.second.cast<double>());
                }
              }
+             bool have_bool = false, by_bool = false, have_mode = false, by_mode = false;
+             if (d.contains("align_by_tx_mark") && !d["align_by_tx_mark"].is_none()) {
+               if (!py::isinstance<py::bool_>(d["align_by_tx_mark"])) throw py::value_error("boards.align_by_tx_mark: true or false");
+               have_bool = true;
+               by_bool = d["align_by_tx_mark"].cast<bool>();
+             }
+             if (d.contains("align") && !d["align"].is_none()) {
+               if (!py::isinstance<py::str>(d["align"])) throw py::value_error("boards.align: 'capture_start' or 'tx_mark'");
+               const std::string mode = d["align"].cast<std::string>();
+               if (mode != "capture_start" && mode != "tx_mark") {
+                 throw py::value_error("boards.align: '" + mode + "': 'capture_start' or 'tx_mark'");
+               }
+               have_mode = true;
+               by_mode = mode == "tx_mark";
+             }
+             if (have_bool && have_mode && by_bool != by_mode) throw py::value_error("boards.align_by_tx_mark and boards.align disagree");
+             o.align_by_tx_mark = have_bool ? by_bool : by_mode;
              d.refuse_unread("boards.");
              return live::BoardMerger(o, n_channels, sample_rate);
            }),
@@ -1842,6 +1880,7 @@ void bind_live(py::module_& m) {
       .def_readonly("last_error", &live::BoardMerger::last_error)
       .def_property_readonly("wait", &live::BoardMerger::wait)
       .def_property_readonly("reference", &live::BoardMerger::reference)
+      .def_property_readonly("align_by_tx_mark", &live::BoardMerger::align_by_tx_mark)
       .def("clock_ppm", &live::BoardMerger::clock_ppm);
 
   // A board clock's rate from its blocks' arrival times (sonar-ubg; board_merge.py ClockEstimator is the twin).

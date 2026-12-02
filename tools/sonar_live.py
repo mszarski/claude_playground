@@ -33,12 +33,13 @@ from gpusonar.sources import make_source  # noqa: E402
 
 def export_template(cfg: dict, path: str, program: str = "build/bin/sonar_live") -> str:
     """Write one empty ping record of the configured sonar (array, waveform, receive window, ADC
-    scale) and return the command that runs the same deployment file through build/bin/sonar_live."""
+    scale) — plus a second record for `short_range` when `short_range.enabled: true` — and return
+    the command that runs the same deployment file through build/bin/sonar_live."""
     import shlex
 
     from gpusonar import core
     from gpusonar.live import program_options
-    from gpusonar.sonar import SonarModel
+    from gpusonar.sonar import SonarModel, short_range_block, short_range_config
     src = cfg["source"]
     sonar = SonarModel.load(src["sonar"], src.get("sonar_overrides"))
     from gpusonar.sources.flank_stream import window_sound_speed
@@ -47,6 +48,9 @@ def export_template(cfg: dict, path: str, program: str = "build/bin/sonar_live")
     writer = core.RecordWriter(path)
     template = sonar.make_record(core.Pose(), environment=env)
     writer.write(template)
+    if short_range_block(sonar.config) is not None:
+        short_sonar = SonarModel.from_config(short_range_config(sonar.config))
+        writer.write(short_sonar.make_record(core.Pose(), environment=env))
     writer.close()
     # The one mapping of a deployment file to the program's key=value settings (also chain.options of a build).
     o = program_options(cfg.get("chain") or {}, template, cfg)
@@ -85,9 +89,13 @@ def emulated_source(src_cfg: dict, scenario, per_board: bool = False) -> tuple:
     speeds (sonar-8zj)."""
     from gpusonar.config import load_scenario_config
     from gpusonar.sim import run_scenario
+    from gpusonar.sonar import SonarModel, short_range_block
     from gpusonar.sources import FlankBoardEmulator
     sc = load_scenario_config(scenario)
     records = run_scenario(sc).records
+    sonar_model = SonarModel.load(sc["sonar"], sc.get("sonar_overrides"))
+    mixed_sr = short_range_block(sonar_model.config) is not None and len(records) >= 2
+    interval = None if mixed_sr else float(sc["pings"]["interval"])
     src_cfg = dict(src_cfg, sonar=sc["sonar"], sonar_overrides=sc.get("sonar_overrides"), host="127.0.0.1",
                    sound_speed=float(records[0].environment.sound_speed), max_pings=len(records), timeout=10.0)
     if per_board and src_cfg.get("boards") is None:
@@ -99,11 +107,12 @@ def emulated_source(src_cfg: dict, scenario, per_board: bool = False) -> tuple:
         boards = [{"id": b.id, "first": b.first, "count": b.count} for b in source.merger.boards]
         offsets = [0 if b["id"] == source.merger.reference else -PER_BOARD_START_STEP * (k + 1) for k, b in enumerate(boards)]
         # Capture starts stamped on the simulator's clock (the first transmit at the scenario's time).
-        sender = BoardStreamEmulator(records, float(sc["pings"]["interval"]), boards, start_offsets=offsets,
+        sender = BoardStreamEmulator(records, interval, boards, start_offsets=offsets,
                                      start_ns=int(records[0].transmit.time_ns),
                                      sample_bytes=int(src_cfg.get("sample_bytes", 3))).send(source.port, pace=0.25)
         return source, sender
-    sender = FlankBoardEmulator(records, float(sc["pings"]["interval"]),
+    sender = FlankBoardEmulator(records, interval,
+                                start_ns=int(records[0].transmit.time_ns) if mixed_sr else 0,
                                 sample_bytes=int(src_cfg.get("sample_bytes", 3))).send(source.port, pace=0.25)
     return source, sender
 

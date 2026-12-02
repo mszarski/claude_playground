@@ -263,7 +263,8 @@ int main(int argc, char** argv) {
       }
     } else if (udp_port >= 0) {
       if (template_path.empty()) throw std::invalid_argument("--udp needs --template");
-      const PingRecord template_record = io::RecordReader(template_path).read(0);
+      io::RecordReader template_reader(template_path);
+      const PingRecord template_record = template_reader.read(0);
       // decimate=1 decimate_streaming=1: every ping is decimated as its blocks arrive, and synchronised at
       // its end from the reference stretches kept aside; the recording then holds the decimated pings.
       const bool streaming = chain_options.decimate.enabled && chain_options.decimate_streaming;
@@ -275,12 +276,16 @@ int main(int argc, char** argv) {
       }
       live::PingAssembler assembler(template_record, streaming ? &stream_decimate : nullptr,
                                     chain_options.sync ? &chain_options.reference : nullptr, stream_options.sample_bytes);
+      if (template_reader.size() >= 2) assembler.set_secondary_template(template_reader.read(1));
       // stream_boards=1: each capture board sends its own stream; they are merged into the whole-array stream first,
       // for pings and for --listen alike (sonar-bwu).
       const std::unique_ptr<live::BoardMerger> merger = live::make_board_merger(stream_options, template_record);
       // The clock's rate: configured, and estimated from arrival times per board (-1: the whole-array stream).
       const double configured_ppm = merger ? merger->clock_ppm(merger->reference()) : live::clock_rate(stream_options.clock_ppm, "stream_clock_ppm");
       assembler.clock_ppm = configured_ppm;
+      assembler.clock_scale_range = stream_options.clock_scale_range;
+      assembler.min_lead_s = stream_options.min_lead_s;
+      bool lead_warned = false;
       std::map<int, live::ClockEstimator> clocks;
       const int stamp_clock = merger ? merger->reference() : -1;
       if (stream_options.clock_estimate) {
@@ -438,6 +443,11 @@ int main(int argc, char** argv) {
           }
         }
         live::feed_stream(merger.get(), block.data(), block.size(), assembler, ready, merged);   // a refused block: the merge's bad_blocks
+        if (!lead_warned && assembler.pings_inside_lead > 0) {
+          lead_warned = true;
+          std::fprintf(stderr, "sonar_live: WARNING transmit occurred within stream_min_lead_s=%.3g s of the first received sample; "
+                               "counted in pings_inside_lead\n", stream_options.min_lead_s);
+        }
         for (PingRecord& rec : ready) {
           if (nav_socket) {
             bool first_without_velocity = false;
@@ -483,6 +493,9 @@ int main(int argc, char** argv) {
                    static_cast<long long>(discarded),
                    static_cast<long long>(nav_counts.without_nav), static_cast<long long>(nav_counts.without_velocity), static_cast<long long>(queue_dropped), static_cast<long long>(split_reports),
                    static_cast<long long>(out_socket ? out_socket->refused : 0));
+      if (assembler.pings_inside_lead > 0) {
+        std::fprintf(stderr, "sonar_live: %lld pings inside min_lead_s\n", static_cast<long long>(assembler.pings_inside_lead));
+      }
       if (merger) std::fprintf(stderr, "sonar_live: boards %s\n", merger->stats_json().c_str());
       if (!clocks.empty()) {
         std::string text;

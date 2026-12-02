@@ -81,10 +81,13 @@ struct StreamOptions {
   int board_reference = -1;           ///< the board whose counter the merged stream has; -1: the first in the map
   bool board_zero = false;            ///< a board's missing part: false drops the span, true fills it with zeros
   double board_wait_s = 0.05;         ///< how long a board may lag the others (board_merge.hpp kBoardWaitSeconds)
+  bool board_align_by_tx_mark = false;  ///< align boards on each board's first shared transmit mark (sonar-9a2)
   /// The board clock's rate error (sonar-ubg; board_merge.hpp): ppm of the whole-array stream; with boards, each board's
   /// as "id:ppm,..." (the merged stream is stamped at the reference board's). 0 / empty: as before.
   double clock_ppm = 0.0;
   std::string board_ppm;
+  bool clock_scale_range = false;     ///< scale sample_rate by (1 + 1e-6 ppm) and start_time by 1 / (1 + 1e-6 ppm) (sonar-9a2)
+  double min_lead_s = 0.0;            ///< warn & count pings transmitted within min_lead_s of the first received sample (sonar-6rs)
   /// The rate estimated from the blocks' arrival times (board_merge.hpp ClockEstimator), reported at the end; with
   /// clock_discipline the stamps use it once it spans clock_min_span_s with a sigma at most clock_max_sigma_ppm.
   bool clock_estimate = false, clock_discipline = false;

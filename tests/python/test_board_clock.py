@@ -347,3 +347,132 @@ def test_the_program_stamps_a_fast_clock_by_stream_clock_ppm(tmp_path):
     assert (times["default"][0] - true_ns) * 1e-6 == pytest.approx(90.0, abs=0.01)
     assert abs(times["ppm"][0] - true_ns) <= 0.5e9 / sonar.sample_rate + 1
     assert "sonar_live: clock {" in times["ppm"][1] and "sonar_live: clock" not in times["default"][1]
+
+
+# --- opt-in sample-rate & window-start scaling removes ppm * R range bias (sonar-9a2) --------------------------
+
+@pytest.mark.parametrize("ppm,want_bias_m", [(25.0, 0.30), (100.0, 1.20)])
+def test_clock_scale_range_removes_12km_range_bias_in_both_engines(ppm, want_bias_m):
+    """sonar-9a2: a board clock fast by `ppm` counts fs*(1 + 1e-6*ppm) samples per true second, placing a target at
+    R = 12 km outward by ppm * R (+0.30 m at 25 ppm, +1.20 m at 100 ppm) when assembled at nominal sample_rate and
+    window start (default clock_scale_range=False). With clock_scale_range=True (or clock={'scale_range': True}),
+    PingAssembler, PingAssemblerCpp (raw and streaming decimate), FlankUdpSource and FrameReceiver scale sample_rate
+    by (1 + 1e-6*ppm) and divide start_time by (1 + 1e-6*ppm), removing the range bias identically in Python and C++."""
+    from gpusonar.live import LiveChain
+    from gpusonar.sim import Scene, make_pose, simulate_ping
+    from gpusonar.sources import hsb
+
+    c = 1500.0
+    target_r = 12000.0
+    nom_over = {
+        "transmit": {"waveform": {"type": "lfm", "f_start": 4000.0, "f_stop": 6000.0, "duration": 0.25}},
+        "receive": {"kind": "real", "window": {"range": [11920.0, 12080.0]}},
+    }
+    sonar_nom = SonarModel.load("flank_32", nom_over)
+    pa_probe = PingAssembler(sonar_nom, sound_speed=c)
+    fs_nom = sonar_nom.sample_rate
+    w0, wl = pa_probe.window_start, pa_probe.window_length
+    scale = 1.0 + 1e-6 * ppm
+    fs_true = fs_nom * scale
+
+    # Simulate the physical echo sampled by a board whose ADC clock runs at fs_true = fs_nom * (1 + 1e-6*ppm):
+    # board sample (w0 + k) is taken at true time (w0 + k) / fs_true.
+    import copy
+    true_cfg = copy.deepcopy(sonar_nom.config)
+    true_cfg["receive"]["sample_rate"] = fs_true
+    true_cfg["receive"]["window"] = {"start": w0 / fs_true, "samples": wl}
+    sonar_true = SonarModel.from_config(true_cfg)
+    scene = Scene().add_points([[0.0, target_r, 0.0]], target_strength_db=25.0)
+    pose = make_pose(position=(0.0, 0.0, 0.0))
+    rec_truth = simulate_ping(sonar_nom, pose, scene, environment={"sound_speed": c, "absorption": "none"},
+                              noise_rms=0.0, adc=True)
+    rec_board = simulate_ping(sonar_true, pose, scene, environment={"sound_speed": c, "absorption": "none"},
+                              noise_rms=0.0, adc=True)
+    assert rec_board.samples.n_samples == wl
+
+    # Encode the board's counts into 400-sample GSFB frames starting before sample 0, with board window at [w0, w0 + wl).
+    frame = 400
+    full_counts = int(fs.full_scale_counts(fs.SAMPLE_BYTES))
+    cpv = full_counts / rec_board.metadata.adc_full_scale
+    total = -(-(w0 + wl + 2 * frame) // frame) * frame
+    stream = np.zeros((total, sonar_nom.n_elements), dtype=np.int32)
+    stream[w0:w0 + wl] = np.clip(np.rint(rec_board.samples.array.T * cpv), -full_counts, full_counts - 1).astype(np.int32)
+    blocks = [fs.encode_block(stream[s:s + frame], s, 0, 0, 0, 0, START_NS) for s in range(0, total, frame)]
+
+    template = sonar_nom.make_record(core.Pose(), environment={"sound_speed": c})
+    pa_off_py = PingAssembler(sonar_nom, sound_speed=c, clock_ppm=ppm, clock_scale_range=False)
+    pa_off_cc = core.PingAssemblerCpp(template, clock_ppm=ppm, clock_scale_range=False)
+    pa_on_py = PingAssembler(sonar_nom, sound_speed=c, clock_ppm=ppm, clock_scale_range=True)
+    pa_on_cc = core.PingAssemblerCpp(template, clock_ppm=ppm, clock_scale_range=True)
+    rx_on = hsb.FrameReceiver(sonar_nom, sound_speed=c, frame_samples=frame, clock_ppm=ppm, clock_scale_range=True)
+    dec_cfg = {"output_rate": 8000.0}
+    pa_dec_py = PingAssembler(sonar_nom, sound_speed=c, decimate=dec_cfg, clock_ppm=ppm, clock_scale_range=True)
+    pa_dec_cc = core.PingAssemblerCpp(template, decimate=dec_cfg, clock_ppm=ppm, clock_scale_range=True)
+
+    r_off_py = ([r for b in blocks for r in pa_off_py.feed(b)] + pa_off_py.finish())[0]
+    r_off_cc = ([r for b in blocks for r in pa_off_cc.feed(b)] + list(pa_off_cc.finish()))[0]
+    r_on_py = ([r for b in blocks for r in pa_on_py.feed(b)] + pa_on_py.finish())[0]
+    r_on_cc = ([r for b in blocks for r in pa_on_cc.feed(b)] + list(pa_on_cc.finish()))[0]
+    r_rx_on = ([r for b in blocks for r in rx_on.take(b)] + rx_on.finish())[0]
+    r_dec_py = ([r for b in blocks for r in pa_dec_py.feed(b)] + pa_dec_py.finish())[0]
+    r_dec_cc = ([r for b in blocks for r in pa_dec_cc.feed(b)] + list(pa_dec_cc.finish()))[0]
+
+    # Exact parity on sample_rate and start_time across Python, C++ and FrameReceiver (raw & streaming decimate).
+    assert r_off_py.samples.sample_rate == r_off_cc.samples.sample_rate == fs_nom
+    assert r_off_py.samples.start_time == r_off_cc.samples.start_time == pytest.approx(w0 / fs_nom, rel=0, abs=1e-15)
+    assert r_on_py.samples.sample_rate == r_on_cc.samples.sample_rate == r_rx_on.samples.sample_rate == pytest.approx(fs_true, rel=0, abs=1e-9)
+    assert r_on_py.samples.start_time == r_on_cc.samples.start_time == r_rx_on.samples.start_time == pytest.approx((w0 / fs_nom) / scale, rel=0, abs=1e-14)
+    assert r_dec_py.samples.sample_rate == r_dec_cc.samples.sample_rate == pytest.approx(8000.0 * scale, rel=0, abs=1e-9)
+    assert r_dec_py.samples.start_time == r_dec_cc.samples.start_time == pytest.approx(template.samples.start_time / scale, rel=0, abs=1e-14)
+
+    # Unscaled stream suffers both timebase stretch (e * R: 0.30 m / 1.20 m) and LFM carrier stretch e * (f0/B) * (c*T/2)
+    # (+0.012 m / +0.047 m); clock_scale_range=True removes both (< 0.02 m residual).
+    exact_unscaled_bias_m = 1e-6 * ppm * (target_r + (5000.0 / 2000.0) * (0.5 * c * 0.25))
+    chain_cfg = {"bearings_deg": [-2.0, 2.0, 0.5], "min_snr_db": 10.0, "backend": "host"}
+    for engine, r_off, r_on, r_dec in (
+        ("python", r_off_py, r_on_py, r_dec_py),
+        ("cpp", r_off_cc, r_on_cc, r_dec_cc),
+    ):
+        with LiveChain(dict(chain_cfg, engine=engine)) as ch:
+            d_ref = max(ch.process(rec_truth.copy())["detections"], key=lambda d: d["snr_db"])["range_m"]
+        with LiveChain(dict(chain_cfg, engine=engine)) as ch:
+            d_off = max(ch.process(r_off.copy())["detections"], key=lambda d: d["snr_db"])["range_m"]
+        with LiveChain(dict(chain_cfg, engine=engine)) as ch:
+            d_on = max(ch.process(r_on.copy())["detections"], key=lambda d: d["snr_db"])["range_m"]
+        with LiveChain(dict(chain_cfg, engine=engine)) as ch:
+            d_dec = max(ch.process(r_dec.copy())["detections"], key=lambda d: d["snr_db"])["range_m"]
+        assert d_off - d_ref > want_bias_m - 0.02
+        assert (d_off - d_ref) == pytest.approx(exact_unscaled_bias_m, abs=0.02), engine
+        assert abs(d_on - d_ref) < 0.02, engine
+        assert abs(d_dec - d_ref) < 0.03, engine
+
+
+def test_clock_scale_range_options_and_conflict_checks():
+    """sonar-9a2: both source.clock_scale_range and source.clock.scale_range are accepted, default to False, reach
+    program_options / live_options_from_text, and refuse non-booleans or conflicting settings."""
+    from gpusonar import live
+    from gpusonar.sources import hsb
+
+    src = {"type": "flank_udp", "sonar": "flank_32", "sonar_overrides": OVERRIDES, "port": 0, "timeout": 0.2}
+    for extra, want in (({}, False), ({"clock_scale_range": True}, True), ({"clock": {"scale_range": True}}, True)):
+        s = make_source(dict(src, **extra))
+        try:
+            assert s.assembler.clock_scale_range is want
+        finally:
+            s.close()
+
+    flat = live.program_options({}, None, {"source": {"clock_ppm": 25.0, "clock": {"discipline": True, "scale_range": True}}})
+    got = json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in flat.items())))
+    assert got["stream_clock_scale_range"] is True and got["stream_clock_discipline"] is True
+    assert json.loads(core.live_options_from_text(""))["stream_clock_scale_range"] is False
+
+    for bad_src in (
+        {"clock_scale_range": "yes"},
+        {"clock": {"scale_range": 1}},
+        {"clock_scale_range": True, "clock": {"scale_range": False}},
+    ):
+        with pytest.raises(ValueError, match="scale_range"):
+            make_source(dict(src, **bad_src))
+        with pytest.raises(ValueError, match="scale_range"):
+            hsb.FrameReceiver("flank_32", OVERRIDES, **bad_src)
+

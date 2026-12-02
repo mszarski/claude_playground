@@ -323,8 +323,15 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("stream_board_reference")) c.stream.board_reference = static_cast<int>(i());
   else if (is("stream_board_missing")) c.stream.board_zero = option_choice(key, value, {"drop", "zero"}) == "zero";
   else if (is("stream_board_wait_s")) c.stream.board_wait_s = v();
+  else if (is("stream_board_align_by_tx_mark")) c.stream.board_align_by_tx_mark = on();
   else if (is("stream_clock_ppm")) c.stream.clock_ppm = v();
   else if (is("stream_board_ppm")) c.stream.board_ppm = value;
+  else if (is("stream_clock_scale_range")) c.stream.clock_scale_range = on();
+  else if (is("stream_min_lead_s")) {
+    const double s = v();
+    if (s < 0.0) refuse(key, value, "0 or more");
+    c.stream.min_lead_s = s;
+  }
   else if (is("stream_clock_estimate")) c.stream.clock_estimate = on();
   else if (is("stream_clock_discipline")) c.stream.clock_discipline = on();
   else if (is("stream_clock_bin_s")) c.stream.clock_bin_s = v();
@@ -353,6 +360,7 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("nav_max_altitude_m")) c.nav.water_depth.max_altitude_m = v();
   else if (is("nav_keep_s")) c.nav.keep_s = v();
   else if (is("nav_profile_step_m")) c.nav.profile_step_m = v();
+  else if (is("nav_estimate_rates")) c.nav.estimate_rates = on();
   else if (is("elevation_profile")) c.elevation.profile.enabled = on();
   else if (is("elevation_profile_bin_m")) c.elevation.profile.bin_m = v();
   else if (is("elevation_profile_sample_sigma")) c.elevation.profile.sample_sigma = v();
@@ -678,13 +686,16 @@ std::string options_json(const ChainOptions& c) {
       .num("nav_hold_sigma_m_per_m", n.water_depth.hold_sigma_m_per_m).num("nav_max_altitude_m", n.water_depth.max_altitude_m)
       .num("nav_keep_s", n.keep_s).num("nav_surface_z", n.surface_z).num("nav_profile_step_m", n.profile_step_m).num("nav_history_margin_s", n.history_margin_s)
       .list("nav_lever_arm_m", std::vector<double>{n.lever_arm.x, n.lever_arm.y, n.lever_arm.z})
-      .list("nav_mount_rpy_deg", std::vector<double>{n.mount_rpy.x / kDeg, n.mount_rpy.y / kDeg, n.mount_rpy.z / kDeg});
+      .list("nav_mount_rpy_deg", std::vector<double>{n.mount_rpy.x / kDeg, n.mount_rpy.y / kDeg, n.mount_rpy.z / kDeg})
+      .flag("nav_estimate_rates", n.estimate_rates);
   const StreamOptions& st = c.stream;
   j.integer("stream_sample_bytes", st.sample_bytes).integer("stream_buffer_bytes", st.buffer_bytes).num("stream_queue_mb", st.queue_mb)
       .num("idle_seconds", st.idle_seconds).text("bind", st.bind).integer("report_udp_max_bytes", st.report_max_bytes)
       .flag("stream_boards", st.boards).text("stream_board_channels", st.board_channels).integer("stream_board_reference", st.board_reference)
       .text("stream_board_missing", st.board_zero ? "zero" : "drop").num("stream_board_wait_s", st.board_wait_s)
-      .num("stream_clock_ppm", st.clock_ppm).text("stream_board_ppm", st.board_ppm).flag("stream_clock_estimate", st.clock_estimate)
+      .flag("stream_board_align_by_tx_mark", st.board_align_by_tx_mark)
+      .num("stream_clock_ppm", st.clock_ppm).text("stream_board_ppm", st.board_ppm).flag("stream_clock_scale_range", st.clock_scale_range)
+      .num("stream_min_lead_s", st.min_lead_s).flag("stream_clock_estimate", st.clock_estimate)
       .flag("stream_clock_discipline", st.clock_discipline).num("stream_clock_bin_s", st.clock_bin_s).num("stream_clock_window_s", st.clock_window_s)
       .num("stream_clock_min_span_s", st.clock_min_span_s).num("stream_clock_max_sigma_ppm", st.clock_max_sigma_ppm);
   const MultipathOptions& q = c.multipath_depth;

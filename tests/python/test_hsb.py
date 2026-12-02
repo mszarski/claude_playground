@@ -971,6 +971,7 @@ def run_loopback(tmp_path, pings, pace, serve_args=(), receive_args=(), serve_pr
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / "python"), os.environ.get("PYTHONPATH", "")]))
     if stream is None:
         stream = ("--sonar", "flank_32", "--sonar-overrides", json.dumps(OVERRIDES), "--chain", json.dumps(CHAIN))
+    nr_throttled0 = cgroup_nr_throttled()
     serve = subprocess.Popen([*serve_prefix, sys.executable, str(TOOL), "serve", *source,
                               "--frame-samples", str(frame), "--lead", str(LEAD), "--pace", str(pace), "--linger", "20", "--hold", "30",
                               "--send-log", str(tmp_path / f"{tag}_send.json"), *serve_args],
@@ -983,6 +984,7 @@ def run_loopback(tmp_path, pings, pace, serve_args=(), receive_args=(), serve_pr
         sent, _ = serve.communicate(timeout=120)
     finally:
         serve.kill()
+    nr_throttled1 = cgroup_nr_throttled()
     print(sent[-1500:])
     print(receive.stdout[-3000:])
     if check:
@@ -992,7 +994,30 @@ def run_loopback(tmp_path, pings, pace, serve_args=(), receive_args=(), serve_pr
     got = [ln for ln in receive.stdout.splitlines() if ln.startswith("hsb: ")]
     board = json.loads(said[-1][5:]) if said else {}
     stats = json.loads(got[-1][5:]) if got else {}
+    if isinstance(stats, dict):
+        stats["nr_throttled_delta"] = (
+            None if nr_throttled0 is None or nr_throttled1 is None else nr_throttled1 - nr_throttled0
+        )
     return board, stats, receive, tmp_path / f"{tag}.jsonl"
+
+
+def cgroup_nr_throttled(stat_path="/sys/fs/cgroup/cpu.stat") -> int | None:
+    """Read `nr_throttled` from cgroup v2 `cpu.stat` (None when absent or unreadable; sonar-4zx)."""
+    try:
+        for line in pathlib.Path(stat_path).read_text(encoding="ascii").splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0] == "nr_throttled":
+                return int(parts[1])
+    except (OSError, ValueError):
+        return None
+    return None
+
+
+def delay_bound_message(worst_ms: float, median_ms: float, floor_ms: float, nr_throttled_delta: int | None,
+                        bound_ms: float = 5.0) -> str:
+    """Diagnostic message when the receive-delay bound is exceeded (sonar-4zx)."""
+    return (f"worst receive delay {worst_ms:.2f} ms >= {bound_ms:.1f} ms "
+            f"(median {median_ms:.2f} ms, least {floor_ms:.2f} ms, nr_throttled_delta={nr_throttled_delta})")
 
 
 def receive_delays(tmp_path, tag):
@@ -1069,10 +1094,11 @@ def loopback_against_direct(tmp_path, pings, engine, scenario=None, tag="hsb"):
     assert stats["bad_frames"] == 0 and stats["lost_samples"] == 0
     # Headroom, so that a receiver stall the buffer still absorbed fails too: the worst receive delay.
     worst, floor, median, n = receive_delays(tmp_path, tag)
+    throttled_delta = stats.get("nr_throttled_delta")
     print(f"receive delay over {n} frames: worst {worst:.2f} ms, median {median:.2f} ms, least {floor:.2f} ms "
-          f"(chain OpenMP threads {omp}, engine {engine})")
+          f"(chain OpenMP threads {omp}, engine {engine}, nr_throttled_delta {throttled_delta})")
     assert -1.0 < floor and median < 2.0          # the two clocks agree (see receive_delays)
-    assert worst < 5.0
+    assert worst < 5.0, delay_bound_message(worst, median, floor, throttled_delta)
     # The same pings straight through the chain: framed and assembled here, no transport.
     direct_records = hsb.records_from_frames(hsb.frames_from_records(copies(pings), FRAME, lead_seconds=LEAD), "flank_32", OVERRIDES)
     sent_samples = direct_records[0].samples.array.copy()            # the chain conditions records in place
@@ -1389,6 +1415,7 @@ def popoto_loopback(tmp_path, rows, engine, tag, frame=FRAME, socket_buffer=None
     m["socket"] = stats.get("socket")
     m["udp"] = stats.get("udp_counters")
     m["cpu_throttled_during"] = (stats.get("cpu") or {}).get("nr_throttled_during")
+    m["nr_throttled_delta"] = stats.get("nr_throttled_delta")
     if receive.returncode != 0:
         m["stderr"] = receive.stderr[-600:]
     return board, stats, receive, report, m
@@ -1509,7 +1536,8 @@ def test_loopback_at_a_popoto_builds_channel_count_and_rate_gives_the_direct_cha
     damaged = stats["damaged_frames"]
     print("POPOTO_START", json.dumps({"rows": rows, "engine": engine, "frames_lost": stats["frames_lost"], "missing": missing[:32],
                                       "frames_damaged": stats["frames_damaged"], "damaged": damaged,
-                                      "worst_ms_after_start": worst_after, "worst_ms": m["worst_ms"]}))
+                                      "worst_ms_after_start": worst_after, "worst_ms": m["worst_ms"],
+                                      "nr_throttled_delta": m["nr_throttled_delta"]}))
     only_at_start = popoto_start_only(missing, damaged, stats["frames_damaged"], m["frames_per_s"]) \
         and len(missing) == stats["frames_lost"] and stats["reports"] == n
     if only_at_start and worst_after < 5.0:
@@ -1518,7 +1546,7 @@ def test_loopback_at_a_popoto_builds_channel_count_and_rate_gives_the_direct_cha
         pytest.xfail(f"measured limit (D-186): {rows * 32} channels at 102.4 kHz lost {stats['frames_lost']} frames "
                      f"({stats['frames_damaged']} damaged: frames {damaged}, {stats['socket']['drops']} datagrams refused by a "
                      f"{stats['socket']['rcvbuf']}-byte socket buffer), {stats['dropped_pings']} of {n} pings; worst receive "
-                     f"delay {m['worst_ms']:.1f} ms (flank_32's bound 5 ms)")
+                     f"delay {m['worst_ms']:.1f} ms (flank_32's bound 5 ms, nr_throttled_delta={m['nr_throttled_delta']})")
 
 
 def frame_timing_tool():
@@ -1796,3 +1824,170 @@ def test_loopback_loss_study(pings, tmp_path):
               f"socket drops {r['socket']['drops']} rcvbuf {r['socket']['rcvbuf']} RcvbufErrors {r['udp'].get('RcvbufErrors')} "
               f"sender late>period {t.get('frames_late_by_a_period')} back-to-back {t.get('back_to_back_frames')} "
               f"max late {t.get('max_late_ms', 0):.1f} ms max gc {t.get('max_gc_ms', 0):.1f} ms")
+
+
+def test_hsb_live_app_clamps_linux_receiver_pages_at_4096_while_keeping_queue_budget(monkeypatch):
+    """sonar-sjvq: 8- and 12-board Popoto per-board streams ask for 8192 and 12288 frames of holding budget
+    (4 s at 2048 and 3072 frames/s), while Sensor Bridge 2.7.0's LinuxReceiverOp refuses pages > 4096 or
+    queue_size > pages. HsbLiveApp keeps queue_frames at 8192 / 12288 and clamps LinuxReceiverOp's pages and
+    queue_size at HSB_MAX_PAGES (4096)."""
+    import types
+
+    assert hsb.HSB_MAX_PAGES == 4096
+    assert hsb.receiver_pages_for(640) == 640
+    assert hsb.receiver_pages_for(4096) == 4096
+    assert hsb.receiver_pages_for(8192) == 4096
+    assert hsb.receiver_pages_for(12288) == 12288 if False else hsb.receiver_pages_for(12288) == 4096
+    with pytest.raises(ValueError, match="queue_frames"):
+        hsb.receiver_pages_for(0)
+
+    seen_calls = []
+
+    def strict_linux_receiver_op(fragment, *conditions, pages, queue_size, **kwargs):
+        if pages > 4096:
+            raise RuntimeError(f"pages={pages} can be at most 4096")
+        if queue_size > pages:
+            raise RuntimeError(f"queue_size={queue_size} cannot exceed pages={pages}")
+        seen_calls.append({"pages": pages, "queue_size": queue_size, "frame_size": kwargs["frame_size"]})
+        return ("rx", pages, queue_size)
+
+    class StandInAppBase:
+        def __init__(self):
+            self.flows = []
+            self.ops = []
+
+        def add_flow(self, a, b, ports):
+            self.flows.append((a, b, ports))
+
+        def add_operator(self, op):
+            self.ops.append(op)
+
+    class StandInOpBase:
+        def __init__(self, fragment, *args, name="", **kwargs):
+            self.fragment = fragment
+            self.name = name
+
+    hololink_mod = types.ModuleType("hololink")
+    hololink_mod.operators = types.SimpleNamespace(LinuxReceiverOp=strict_linux_receiver_op)
+    cond_mod = types.ModuleType("holoscan.conditions")
+    cond_mod.BooleanCondition = lambda frag, name="", enable_tick=True: types.SimpleNamespace(
+        name=name, enable_tick=enable_tick, disable_tick=lambda: None
+    )
+    cond_mod.PeriodicCondition = lambda frag, recess_period=None, name="": types.SimpleNamespace(
+        name=name, recess_period=recess_period
+    )
+    holoscan_mod = types.ModuleType("holoscan")
+    holoscan_mod.conditions = cond_mod
+    monkeypatch.setitem(sys.modules, "hololink", hololink_mod)
+    monkeypatch.setitem(sys.modules, "holoscan", holoscan_mod)
+    monkeypatch.setitem(sys.modules, "holoscan.conditions", cond_mod)
+
+    _, _, _, AppCls = hsb._make_hsb_classes(StandInAppBase, StandInOpBase)
+    cuda = types.SimpleNamespace(context=0)
+
+    for sonar_name, n_boards, want_queue in (
+        ("popoto_testauv_1row", 4, 4096),
+        ("popoto_static_2row", 8, 8192),
+        ("popoto_static_3row", 12, 12288),
+    ):
+        seen_calls.clear()
+        rx = hsb.FrameReceiver(sonar_name, frame_samples=FRAME, boards={})
+        assert rx.frames_per_period == n_boards and rx.frame_bytes == 9728
+        app = AppCls(None, rx, "ch", cuda, rx.frame_bytes, n_pings=4)
+        assert app.queue_frames == want_queue and app._queue == want_queue
+        assert app.receiver_pages == 4096
+        app.compose()
+        assert seen_calls == [{"pages": 4096, "queue_size": 4096, "frame_size": 9728}]
+
+
+def test_cgroup_nr_throttled_delta_is_reported_in_delay_bound_failure(tmp_path):
+    """sonar-4zx: cgroup_nr_throttled reads nr_throttled from cgroup v2 cpu.stat (or returns None when absent),
+    and delay_bound_message reports nr_throttled_delta alongside the unchanged 5.0 ms bound."""
+    missing = tmp_path / "missing.stat"
+    assert cgroup_nr_throttled(missing) is None
+    stat = tmp_path / "cpu.stat"
+    stat.write_text("usage_usec 120000\nnr_periods 80\nnr_throttled 14\nthrottled_usec 45000\n", encoding="ascii")
+    before = cgroup_nr_throttled(stat)
+    stat.write_text("usage_usec 240000\nnr_periods 160\nnr_throttled 19\nthrottled_usec 92000\n", encoding="ascii")
+    after = cgroup_nr_throttled(stat)
+    assert (before, after, after - before) == (14, 19, 5)
+    msg = delay_bound_message(6.35, 0.24, 0.21, after - before)
+    assert "6.35 ms >= 5.0 ms" in msg and "nr_throttled_delta=5" in msg
+    assert "nr_throttled_delta=None" in delay_bound_message(5.10, 0.22, 0.20, None)
+
+
+def test_warm_chain_has_no_side_effects_and_min_lead_s_counts_early_transmits(tmp_path, pings, monkeypatch):
+    """sonar-6rs: warm_chain warms a throwaway sibling chain without advancing chain.pings, sync state, report files
+    or recordings; min_lead_s (default 0.0) counts transmits within min_lead_s of the first received sample in
+    pings_inside_lead and emits one RuntimeWarning across PingAssembler, PingAssemblerCpp, FlankUdpSource,
+    FrameReceiver and sonar_live_hsb.py receive."""
+    from gpusonar.sonar import SonarModel
+    from gpusonar.sources import PingAssembler, make_source
+
+    rx = hsb.FrameReceiver("flank_32", OVERRIDES, frame_samples=FRAME)
+    rep_path = tmp_path / "warm_rep.jsonl"
+    rec_path = tmp_path / "warm_rec.h5"
+    for engine in ("python", "cpp"):
+        with LiveChain(dict(CHAIN, engine=engine, sync={"sonar": "popoto_4x8"}), report_path=str(rep_path), recording=str(rec_path)) as chain:
+            elapsed = hsb.warm_chain(chain, rx)
+            assert elapsed > 0.0
+            assert chain.pings == 0
+        assert not rep_path.exists() or rep_path.read_text() == ""
+        assert list(gs.sources.make_source({"type": "container", "path": str(rec_path)})) == []
+        rep_path.unlink(missing_ok=True)
+        rec_path.unlink(missing_ok=True)
+
+    # Early transmit (lead 0.05 s < min_lead_s 0.25 s) vs sufficient lead (0.50 s >= 0.25 s).
+    sonar = SonarModel.load("flank_32", OVERRIDES)
+    short_lead_frames = list(hsb.frames_from_records(copies(pings[:2]), FRAME, lead_seconds=0.05))
+    good_lead_frames = list(hsb.frames_from_records(copies(pings[:2]), FRAME, lead_seconds=0.50))
+
+    # Default min_lead_s=0.0: silent, pings_inside_lead == 0.
+    rx_def = hsb.FrameReceiver(sonar, frame_samples=FRAME)
+    got_def = [r for f in short_lead_frames for r in rx_def.take(f)] + rx_def.finish()
+    assert len(got_def) == 2 and rx_def.stats()["pings_inside_lead"] == 0
+
+    # Configured min_lead_s=0.25 on short_lead_frames: pings_inside_lead == 1 and exactly one RuntimeWarning.
+    pa_py = PingAssembler(sonar, min_lead_s=0.25)
+    pa_cc = gs.core.PingAssemblerCpp(sonar.make_record(gs.core.Pose()), min_lead_s=0.25)
+    rx_lead = hsb.FrameReceiver(sonar, frame_samples=FRAME, min_lead_s=0.25)
+    with pytest.warns(RuntimeWarning, match="min_lead_s") as rec_py:
+        out_py = [r for f in short_lead_frames for r in pa_py.feed(f)] + pa_py.finish()
+    with pytest.warns(RuntimeWarning, match="min_lead_s") as rec_cc:
+        out_cc = [r for f in short_lead_frames for r in pa_cc.feed(f)] + list(pa_cc.finish())
+    with pytest.warns(RuntimeWarning, match="min_lead_s") as rec_rx:
+        out_rx = [r for f in short_lead_frames for r in rx_lead.take(f)] + rx_lead.finish()
+    assert len(rec_py) == len(rec_cc) == len(rec_rx) == 1
+    assert len(out_py) == len(out_cc) == len(out_rx) == 2
+    assert pa_py.pings_inside_lead == pa_cc.pings_inside_lead == rx_lead.stats()["pings_inside_lead"] == 1
+
+    # Sufficient lead (0.50 s >= 0.25 s): zero warnings, pings_inside_lead == 0.
+    pa_ok = PingAssembler(sonar, min_lead_s=0.25)
+    cc_ok = gs.core.PingAssemblerCpp(sonar.make_record(gs.core.Pose()), min_lead_s=0.25)
+    assert len([r for f in good_lead_frames for r in pa_ok.feed(f)] + pa_ok.finish()) == 2
+    assert len([r for f in good_lead_frames for r in cc_ok.feed(f)] + list(cc_ok.finish())) == 2
+    assert pa_ok.pings_inside_lead == cc_ok.pings_inside_lead == 0
+
+    # FlankUdpSource and sonar_live_hsb.py receive option validation and forwarding.
+    udp_src = make_source({"type": "flank_udp", "sonar": "flank_32", "sonar_overrides": OVERRIDES,
+                           "port": 0, "timeout": 0.2, "min_lead_s": 0.25})
+    try:
+        assert udp_src.min_lead_s == 0.25 and udp_src.pings_inside_lead == 0
+    finally:
+        udp_src.close()
+    for bad in (-0.1, "0.25", True, float("nan")):
+        with pytest.raises(ValueError, match="min_lead_s"):
+            hsb.FrameReceiver(sonar, frame_samples=FRAME, min_lead_s=bad)
+
+    sys.path.insert(0, str(ROOT / "tools"))
+    try:
+        import sonar_live_hsb as tool
+    finally:
+        sys.path.pop(0)
+    seen = {}
+    monkeypatch.setattr(hsb, "run_receiver", lambda chain, s, o, **kw: (seen.update(kw), ([], {"reports": 0, "stopped": "idle"}))[1])
+    deploy = tmp_path / "lead_deploy.yaml"
+    deploy.write_text(json.dumps({"source": {"sonar": "flank_32", "sonar_overrides": OVERRIDES, "min_lead_s": 0.25}, "chain": CHAIN}))
+    assert tool.main(["receive", str(deploy), "--quiet"]) == 0
+    assert seen["min_lead_s"] == 0.25
+

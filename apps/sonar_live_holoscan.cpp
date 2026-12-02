@@ -123,7 +123,8 @@ int main(int argc, char** argv) {
     // by the UDP source operator as build/bin/sonar_live handles them (sonar-bwu, sonar-pnyv); check them here before
     // the pipeline starts so no setting is ignored in silence (D-166).
     if (!s.replay.empty()) {
-      if (chain.stream.boards || !chain.stream.board_ppm.empty() || chain.stream.clock_ppm != 0.0 ||
+      if (chain.stream.boards || chain.stream.board_align_by_tx_mark || !chain.stream.board_ppm.empty() ||
+          chain.stream.clock_ppm != 0.0 || chain.stream.clock_scale_range || chain.stream.min_lead_s != 0.0 ||
           chain.stream.clock_estimate || chain.stream.clock_discipline) {
         throw std::invalid_argument("stream_*: --replay reads records from a file, not a board stream");
       }

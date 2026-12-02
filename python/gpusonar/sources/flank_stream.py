@@ -67,7 +67,9 @@ HEADER_BYTES = 128
 _HEADER = struct.Struct("<4sHHIQqIHHQ")
 FLAG_OVERFLOW = 1
 FLAG_BOARD = 2                         # a per-board block: the board id is the u16 at BOARD_OFFSET (sonar-6f9)
+FLAG_TEMPLATE = 4                      # a per-ping template selector: u16 template_id at TEMPLATE_OFFSET (1=long, 2=short; sonar-ybfw)
 BOARD_OFFSET = 44
+TEMPLATE_OFFSET = 46
 SAMPLE_BYTES = 3                       # the default word: 24 bits
 FULL_SCALE_COUNTS = float(1 << 23)     # of the default word (full_scale_counts for another)
 # Payload bytes of one block of the plain-UDP stream: what 128 samples of 32 channels of 24 bits take. Well inside
@@ -127,6 +129,36 @@ def clock_rate(value, where: str = "clock_ppm") -> float:
     return v
 
 
+def lead_seconds_option(value, where: str = "min_lead_s") -> float:
+    """A configured minimum pre-transmit stream lead in seconds (sonar-6rs): finite, 0 or more; None is 0."""
+    if value is None:
+        return 0.0
+    if isinstance(value, (bool, str)) or not isinstance(value, (int, float, np.integer, np.floating)):
+        raise ValueError(f"{where}: a number of seconds, 0 or more, not {value!r}")
+    v = float(value)
+    if not np.isfinite(v) or v < 0.0:
+        raise ValueError(f"{where}: a finite number of seconds, 0 or more, not {value!r}")
+    return v
+
+
+def clock_scale_range_option(clock_scale_range=None, clock: dict | None = None, where: str = "source.") -> bool:
+    """Resolve opt-in sample-rate / range scaling for `clock_ppm` (`clock_scale_range` or `clock.scale_range`, sonar-9a2)."""
+    top = None
+    if clock_scale_range is not None:
+        if not isinstance(clock_scale_range, (bool, np.bool_)):
+            raise ValueError(f"{where}clock_scale_range: {clock_scale_range!r}: true or false")
+        top = bool(clock_scale_range)
+    nested = None
+    if isinstance(clock, dict) and "scale_range" in clock and clock["scale_range"] is not None:
+        val = clock["scale_range"]
+        if not isinstance(val, (bool, np.bool_)):
+            raise ValueError(f"{where}clock.scale_range: {val!r}: true or false")
+        nested = bool(val)
+    if top is not None and nested is not None and top != nested:
+        raise ValueError(f"{where}clock_scale_range and {where}clock.scale_range disagree")
+    return top if top is not None else (nested if nested is not None else False)
+
+
 def stamp_offset_ns(sample: int, sample_rate: float, ppm: float) -> int:
     """True ns from capture start to `sample` of a counter that runs at sample_rate (1 + ppm 1e-6) (sonar-ubg; ours):
     floor(sample / (fs (1 + ppm 1e-6)) 1e9 + 0.5). libs/live board_merge.cpp stamp_offset_ns is the same."""
@@ -139,25 +171,34 @@ class BlockError(ValueError):
 
 def encode_block(counts: np.ndarray, sample_index: int, tx_sample: int = -1, ping_index: int = 0,
                  gain_code: int = 0, flags: int = 0, start_ns: int = 0, sample_bytes: int = SAMPLE_BYTES,
-                 board: int | None = None) -> bytes:
+                 board: int | None = None, template_id: int | None = None) -> bytes:
     """`counts` [n_samples, n_channels] signed integers within the word (24 bits by default) -> block bytes.
-    `board`: a per-board block of that board (flag bit 1 and the id at offset 44); None: a whole-array block."""
+    `board`: a per-board block of that board (flag bit 1 and the id at offset 44); None: a whole-array block.
+    `template_id`: per-ping template selector (1=long, 2=short; flag bit 2 and u16 at offset 46); None or 0: single template."""
     counts = np.asarray(counts)
+    flags = int(flags)
     if board is not None:
         if not 0 <= int(board) < (1 << 16):
             raise BlockError(f"board id {board} does not fit the header (0 to 65535)")
-        flags = int(flags) | FLAG_BOARD
+        flags |= FLAG_BOARD
+    tid = 0 if template_id is None else int(template_id)
+    if tid:
+        if not 1 <= tid < (1 << 16):
+            raise BlockError(f"template id {template_id} does not fit the header (1 to 65535)")
+        flags |= FLAG_TEMPLATE
     if counts.ndim != 2:
         raise BlockError("counts must be [n_samples, n_channels]")
     full = int(full_scale_counts(sample_bytes))
     if counts.size and (counts.max() >= full or counts.min() < -full):
         raise BlockError(f"sample outside the {8 * sample_bytes}-bit range")
     n, ch = counts.shape
-    header = _HEADER.pack(MAGIC, VERSION, ch, n, sample_index, tx_sample, ping_index, gain_code, flags, start_ns)
+    header = bytearray(_HEADER.pack(MAGIC, VERSION, ch, n, sample_index, tx_sample, ping_index, gain_code, flags, start_ns).ljust(HEADER_BYTES, b"\0"))
     if board is not None:
-        header += struct.pack("<H", int(board))
+        struct.pack_into("<H", header, BOARD_OFFSET, int(board))
+    if tid:
+        struct.pack_into("<H", header, TEMPLATE_OFFSET, tid)
     u = np.ascontiguousarray(counts, dtype="<i4").view(np.uint8).reshape(n, ch, 4)[:, :, :sample_bytes]
-    return header.ljust(HEADER_BYTES, b"\0") + u.tobytes()
+    return bytes(header) + u.tobytes()
 
 
 def decode_rows(data, n_channels: int, a: int, b: int, sample_bytes: int = SAMPLE_BYTES) -> np.ndarray:
@@ -191,9 +232,14 @@ def decode_header(data, sample_bytes: int = SAMPLE_BYTES) -> dict:
     if sample_bytes != 3:
         full_scale_counts(sample_bytes)        # 2 or 4, or an error
     board = struct.unpack_from("<H", data, BOARD_OFFSET)[0] if flags & FLAG_BOARD else None
+    template_id = 0
+    if flags & FLAG_TEMPLATE:
+        template_id = struct.unpack_from("<H", data, TEMPLATE_OFFSET)[0]
+        if template_id == 0:
+            raise BlockError("template flag set with template id 0")
     return {"n_channels": ch, "n_samples": n, "sample_index": sample_index, "tx_sample": tx_sample,
             "ping_index": ping_index, "gain_code": gain_code, "flags": flags, "start_ns": start_ns,
-            "board": board}
+            "board": board, "template_id": template_id}
 
 
 def decode_block(data: bytes, sample_bytes: int = SAMPLE_BYTES) -> dict:
@@ -284,11 +330,17 @@ class PingAssembler:
 
     def __init__(self, sonar: SonarModel, pose=None, sound_speed: float | None = None, decimate: dict | None = None,
                  reference: dict | None = None, sample_bytes: int = SAMPLE_BYTES, reorder_blocks: int = REORDER_BLOCKS,
-                 max_held_bytes: int = MAX_HELD_BYTES, clock_ppm: float = 0.0):
+                 max_held_bytes: int = MAX_HELD_BYTES, clock_ppm: float = 0.0, clock_scale_range: bool = False,
+                 min_lead_s: float = 0.0, short_sonar: SonarModel | None = None):
+        from ..sonar import short_range_block, short_range_config
         self.sonar = sonar
         # The board clock's rate error (ppm, positive fast; sonar-ubg): 0 stamps capture start + tx / fs as always;
         # otherwise capture start + tx / (fs (1 + ppm 1e-6)). It may be changed between blocks (clock.discipline).
         self.clock_ppm = clock_rate(clock_ppm)
+        if not isinstance(clock_scale_range, (bool, np.bool_)):
+            raise ValueError(f"clock_scale_range: {clock_scale_range!r}: true or false")
+        self.clock_scale_range = bool(clock_scale_range)
+        self.min_lead_s = lead_seconds_option(min_lead_s, "min_lead_s")
         self.sample_bytes = int(sample_bytes)
         if int(reorder_blocks) < 0:
             raise ValueError("reorder_blocks must be 0 or more")
@@ -302,6 +354,21 @@ class PingAssembler:
         self.n_channels = s.n_channels
         self.window_start = int(round(s.start_time * s.sample_rate))     # samples after the transmit
         self.window_length = s.n_samples
+        self._short_sonar = short_sonar
+        if self._short_sonar is None and short_range_block(sonar.config) is not None:
+            self._short_sonar = SonarModel.from_config(short_range_config(sonar.config))
+        self._short_window_start = self._short_window_length = None
+        short_template = None
+        if self._short_sonar is not None:
+            short_template = self._short_sonar.make_record(self.pose, environment={"sound_speed": self.sound_speed})
+            ss = short_template.samples
+            if ss.n_channels != self.n_channels or abs(ss.sample_rate - self.sample_rate) > 1e-6:
+                raise ValueError("short_range template must have the same channel count and sample_rate as the primary sonar")
+            self._short_window_start = int(round(ss.start_time * ss.sample_rate))
+            self._short_window_length = int(ss.n_samples)
+        self._max_window_end = self.window_start + self.window_length
+        if self._short_window_start is not None:
+            self._max_window_end = max(self._max_window_end, self._short_window_start + self._short_window_length)
         full_scale = template.metadata.adc_full_scale
         self.volts_per_count = (full_scale if np.isfinite(full_scale) else 1.0) / full_scale_counts(self.sample_bytes)
         self.dropped_pings = 0
@@ -312,15 +379,21 @@ class PingAssembler:
         self.repeated_blocks = 0          # samples already received (or stale): ignored
         self.restarts = 0
         self.used_blocks = 0
+        self.pings_inside_lead = 0        # transmits within min_lead_s of the first received sample (sonar-6rs)
+        self._lead_warned = False
         self.held_peak_bytes = 0          # most raw bytes held behind holes at once (decimating path)
         self.open_peak = 0                # most pings open at once
         self.last_block = None
         self.last_first = self.last_samples = None
         self._decimator = None
+        self._short_decimator = None
         if decimate is not None:
             from ..live import decimate_options
-            self._decimator = core.PingDecimator(template, decimate_options(decimate) or {}, reference)
+            dec_opts = decimate_options(decimate) or {}
+            self._decimator = core.PingDecimator(template, dec_opts, reference)
             self.decimation = self._decimator.plan()
+            if short_template is not None:
+                self._short_decimator = core.PingDecimator(short_template, dec_opts, reference)
         self._suspects = []               # (fitting blocks seen when held, block): maybe a restart
         self._fitting = 0                 # blocks that fitted the stream
         self._held_run = 0                # blocks held one after the other, none fitting in between
@@ -329,7 +402,7 @@ class PingAssembler:
 
     def _reset(self) -> None:
         self._started = False
-        self._frontier = self._origin = self._stream_ns = None
+        self._frontier = self._origin = self._first_heard = self._stream_ns = None
         self._holes = []                  # [a, b): samples not received, not yet given up (sorted, disjoint)
         self._expired = []                # [a, b): given up, the recent ones
         self._lost = []                   # [a, b): given up, ending after the last ping released (an index jump needs one, sonar-2ht)
@@ -376,7 +449,7 @@ class PingAssembler:
         """Give up the holes ending at or before `limit` that reach into no open ping's window."""
         keep = []
         for h0, h1 in self._holes:
-            held = any(p["state"] == "open" and h0 < p["w0"] + self.window_length and h1 > p["w0"] for p in self._pings)
+            held = any(p["state"] == "open" and h0 < p["w0"] + p["wl"] and h1 > p["w0"] for p in self._pings)
             if h1 <= limit and not held:
                 self._lose(h0, h1)
             else:
@@ -417,8 +490,13 @@ class PingAssembler:
     def _fits(self, block: dict) -> bool:
         """Whether a block belongs to this stream where it says it does."""
         first, n, tx, index = block["sample_index"], block["n_samples"], block["tx_sample"], block["ping_index"]
+        tid = block.get("template_id", 0)
         if block["start_ns"] != self._stream_ns:
             return False
+        if tx >= 0 and tid:
+            for p in self._pings:
+                if p["tx"] == tx and p["index"] == index and p["template_id"] and p["template_id"] != tid:
+                    return False
         if first >= self._frontier:                       # ahead: names the latest transmit, or a later one
             if tx < 0:
                 return self._max_named is None
@@ -443,11 +521,16 @@ class PingAssembler:
 
     def _span(self, n: int) -> int:
         """How far behind the furthest block a block may arrive and still belong to the stream."""
-        return self.window_start + self.window_length + (self.reorder_blocks + 1) * n
+        return self._max_window_end + (self.reorder_blocks + 1) * n
+
+    def _decimator_for(self, p: dict):
+        return self._short_decimator if p["template_id"] == 2 else self._decimator
 
     def _name(self, block: dict) -> None:
         """A block names a transmit not heard before; open its ping, in transmit order."""
+        import warnings
         tx, index, first = block["tx_sample"], block["ping_index"], block["sample_index"]
+        tid = int(block.get("template_id", 0))
         if self._released and tx <= self._released[-1][0]:
             return                                        # too late: a later ping was already emitted or dropped
         if self._owner is not None and self._owner["tx"] > tx:
@@ -456,11 +539,23 @@ class PingAssembler:
             self._first_tx = tx
         if self._max_named is None or tx > self._max_named[0]:
             self._max_named = (tx, index)
-        w0 = tx + self.window_start
+        if self.min_lead_s > 0.0 and self._first_heard is not None and (tx - self._first_heard) < self.min_lead_s * self.sample_rate:
+            self.pings_inside_lead += 1
+            if not self._lead_warned:
+                self._lead_warned = True
+                warnings.warn(
+                    f"flank_stream: ping {index} transmitted {(tx - self._first_heard) / self.sample_rate:.3f} s after the "
+                    f"first received sample (below min_lead_s={self.min_lead_s:g} s); counted in pings_inside_lead",
+                    RuntimeWarning, stacklevel=3,
+                )
+        w0_off = self._short_window_start if tid == 2 else self.window_start
+        wl = self._short_window_length if tid == 2 else self.window_length
+        w0 = tx + w0_off
         state = "open" if first <= w0 or self._in_holes(w0, first) else "dropped"     # else joined too late
         p = {"tx": tx, "index": index, "gain": block["gain_code"], "start_ns": block["start_ns"], "overflow": False,
-             "w0": w0, "covered": 0, "fed": 0, "pending": {}, "held": 0, "record": None, "state": state,
-             "buffer": np.zeros((self.window_length, self.n_channels), dtype=np.int32)
+             "w0": w0, "w0_off": w0_off, "wl": wl, "template_id": tid,
+             "covered": 0, "fed": 0, "pending": {}, "held": 0, "record": None, "state": state,
+             "buffer": np.zeros((wl, self.n_channels), dtype=np.int32)
              if state == "open" and not self._decimator else None}
         at = len(self._pings)
         while at and self._pings[at - 1]["tx"] > tx:
@@ -469,11 +564,11 @@ class PingAssembler:
         # Transmitted before the previous window closed: the previous ping is given up, as it always was (until
         # 2026-11 every ping open when a later one was named was). Likewise this one, if the next was transmitted
         # inside its window.
-        if at and self._pings[at - 1]["state"] == "open" and tx < self._pings[at - 1]["w0"] + self.window_length:
+        if at and self._pings[at - 1]["state"] == "open" and tx < self._pings[at - 1]["w0"] + self._pings[at - 1]["wl"]:
             self._drop(self._pings[at - 1])
-        if at + 1 < len(self._pings) and p["state"] == "open" and self._pings[at + 1]["tx"] < w0 + self.window_length:
+        if at + 1 < len(self._pings) and p["state"] == "open" and self._pings[at + 1]["tx"] < w0 + wl:
             self._drop(p)
-        opened = [q for q in self._pings if q["state"] == "open" and q["covered"] < self.window_length]
+        opened = [q for q in self._pings if q["state"] == "open" and q["covered"] < q["wl"]]
         for q in opened[:max(len(opened) - MAX_OPEN_PINGS, 0)]:
             self._drop(q)                                 # more open than the reorder grace allows: the oldest goes
 
@@ -483,8 +578,8 @@ class PingAssembler:
             self._owner = None
 
     def _place(self, p: dict, block: dict, a: int, b: int) -> None:
-        w0 = p["w0"]
-        a, b = max(a, w0), min(b, w0 + self.window_length)
+        w0, wl = p["w0"], p["wl"]
+        a, b = max(a, w0), min(b, w0 + wl)
         if b <= a:
             return
         rows = self._rows(block, a - block["sample_index"], b - block["sample_index"])
@@ -508,10 +603,11 @@ class PingAssembler:
     def _drain(self, p: dict) -> None:
         if p is not self._owner:
             return
+        dec = self._decimator_for(p)
         while p["fed"] in p["pending"]:
             piece = p["pending"].pop(p["fed"])
             p["held"] -= piece.nbytes
-            self._decimator.feed(piece)
+            dec.feed(piece)
             p["fed"] += len(piece)
 
     def _settle_pings(self) -> None:
@@ -520,16 +616,16 @@ class PingAssembler:
             if p["state"] == "dropped" or p["state"] == "complete":
                 continue
             if not self._decimator:
-                if p["covered"] == self.window_length:
+                if p["covered"] == p["wl"]:
                     p["record"], p["buffer"], p["state"] = self._record(p), None, "complete"
                 continue
             if self._owner is not p:
                 if self._owner is not None or self._gap_open(p):
                     break                          # an earlier ping has the decimator, or may still be named
                 self._owner = p
-                self._decimator.open()
+                self._decimator_for(p).open()
                 self._drain(p)
-            if p["covered"] < self.window_length:
+            if p["covered"] < p["wl"]:
                 break
             p["record"], p["state"], self._owner = self._record(p), "complete", None
         self.held_peak_bytes = max(self.held_peak_bytes, sum(p["held"] for p in self._pings))
@@ -576,8 +672,8 @@ class PingAssembler:
     def _close(self, out: list, drop_open: bool) -> None:
         """End of a stream (a restart, or finish()): count what is open, return what is complete."""
         for p in self._pings:
-            if p["state"] == "open" and p["covered"] < self.window_length and (
-                    drop_open or any(h0 < p["w0"] + self.window_length and h1 > p["w0"] for h0, h1 in self._holes)):
+            if p["state"] == "open" and p["covered"] < p["wl"] and (
+                    drop_open or any(h0 < p["w0"] + p["wl"] and h1 > p["w0"] for h0, h1 in self._holes)):
                 self._drop(p)
         for h0, h1 in self._holes:
             self._lose(h0, h1)
@@ -614,6 +710,11 @@ class PingAssembler:
             raise BlockError("sample index or transmit sample out of range (at most 2^62)")
         if block["tx_sample"] >= block["sample_index"] + block["n_samples"]:
             raise BlockError("transmit sample beyond the block's own end")
+        tid = block["template_id"]
+        if tid not in (0, 1, 2):
+            raise BlockError(f"unsupported template id {tid} (expected 1 or 2)")
+        if tid == 2 and self._short_sonar is None:
+            raise BlockError("block names short_range template 2, but the sonar has no short_range configuration")
         self.last_first, self.last_samples = block["sample_index"], block["n_samples"]
         out = []
         if not self._started or self._fits(block):
@@ -697,7 +798,7 @@ class PingAssembler:
         end = first + n
         if not self._started:
             self._started = True
-            self._frontier = self._origin = first
+            self._frontier = self._origin = self._first_heard = first
             self._stream_ns = block["start_ns"]
         if first < self._origin:                          # just before the first block heard: a late block
             self._holes.insert(0, [first, self._origin])
@@ -736,14 +837,14 @@ class PingAssembler:
         self._settle_pings()
         horizon = self.reorder_blocks * n
         for p in self._pings:
-            if p["state"] == "open" and self._frontier >= p["w0"] + self.window_length + horizon:
+            if p["state"] == "open" and self._frontier >= p["w0"] + p["wl"] + horizon:
                 self._drop(p)                             # given up: its holes with it
-                self._give_up_to(p["w0"] + self.window_length, n)
+                self._give_up_to(p["w0"] + p["wl"], n)
         self._settle_pings()
         while sum(p["held"] for p in self._pings) > self.max_held_bytes:
             first_open = next(p for p in self._pings if p["state"] == "open")
             self._drop(first_open)                        # rows held behind holes, all pings together, past the bound
-            self._give_up_to(first_open["w0"] + self.window_length, n)
+            self._give_up_to(first_open["w0"] + first_open["wl"], n)
             self._settle_pings()
         self._give_up(self._frontier - horizon)
         self._release(out)
@@ -772,10 +873,12 @@ class PingAssembler:
             t_tx_ns = p["start_ns"] + int(round(p["tx"] / self.sample_rate * 1e9))
         else:
             t_tx_ns = p["start_ns"] + stamp_offset_ns(p["tx"], self.sample_rate, self.clock_ppm)
-        record = self.sonar.make_record(self.pose, sequence=int(p["index"]), time_ns=t_tx_ns,
-                                        environment={"sound_speed": self.sound_speed})
-        if self._decimator:
-            self._decimator.finish(record)         # complex baseband in place, boards synchronised
+        sonar_model = self._short_sonar if p["template_id"] == 2 else self.sonar
+        record = sonar_model.make_record(self.pose, sequence=int(p["index"]), time_ns=t_tx_ns,
+                                         environment={"sound_speed": self.sound_speed})
+        dec = self._decimator_for(p)
+        if dec is not None:
+            dec.finish(record)                     # complex baseband in place, boards synchronised
         else:
             s = record.samples
             kind = s.kind
@@ -788,14 +891,24 @@ class PingAssembler:
                 volts[:, r:r + 4096] = (buffer[r:r + 4096] * self.volts_per_count).T
             s.array = volts
             s.kind = kind
-            s.start_time = self.window_start / self.sample_rate
+            s.start_time = p["w0_off"] / self.sample_rate
             s.storage = core.StorageType.Int32
             s.storage_scale = self.volts_per_count
             record.samples = s
+        if self.clock_scale_range and self.clock_ppm != 0.0:
+            scale = 1.0 + 1e-6 * self.clock_ppm
+            s = record.samples
+            s.sample_rate = s.sample_rate * scale
+            s.start_time = s.start_time / scale
+            if dec is not None:
+                s.center_frequency = s.center_frequency * scale
+            record.samples = s
         m = record.metadata
         extra = json.loads(m.extra_json or "{}")
-        extra["flank_stream"] = {"gain_code": int(p["gain"]), "adc_overflow": bool(p["overflow"]),
-                                 "tx_sample": int(p["tx"])}
+        fs_meta = {"gain_code": int(p["gain"]), "adc_overflow": bool(p["overflow"]), "tx_sample": int(p["tx"])}
+        if p["template_id"]:
+            fs_meta["template_id"] = int(p["template_id"])
+        extra["flank_stream"] = fs_meta
         m.extra_json = json.dumps(extra)
         record.metadata = m
         return record
@@ -851,12 +964,14 @@ class FlankUdpSource(Source):
                  queue_pings: int = 8, decimate: dict | None = None, reference: dict | None = None,
                  sample_bytes: int = SAMPLE_BYTES, buffer_bytes: int | None = None, queue_mb: float = 1024.0,
                  sound_speed: float | None = None, boards: dict | None = None, clock_ppm: float | None = None,
-                 clock: dict | None = None):
+                 clock: dict | None = None, clock_scale_range: bool | None = None, min_lead_s: float | None = None):
         import queue
         import sys
         import warnings
         model = SonarModel.load(sonar, sonar_overrides)
         sound_speed = window_sound_speed(sound_speed)
+        scale_range = clock_scale_range_option(clock_scale_range, clock, "source.")
+        lead_s = lead_seconds_option(min_lead_s, "source.min_lead_s")
         if decimate is not None and reference is None and len(model.boards) > 1:
             reference = (decimate.get("reference") if isinstance(decimate, dict) else None) or model.config["receive"].get("reference")
         # One stream per capture board, merged into the whole-array stream before the assembler (sonar-6f9).
@@ -872,6 +987,8 @@ class FlankUdpSource(Source):
                 raise ValueError("source.clock_ppm: with source.boards give each board's rate in source.boards.clock_ppm")
             clock_ppm = self.merger.clock_ppm(self.merger.reference)
         self.clock_ppm = clock_ppm
+        self.clock_scale_range = scale_range
+        self.min_lead_s = lead_s
         self.clocks = None                 # ClockEstimator by board id (-1: the whole-array stream), with source.clock
         if clock is not None:
             from .board_merge import ClockEstimator
@@ -879,7 +996,7 @@ class FlankUdpSource(Source):
             self.clocks = {i: ClockEstimator.from_options(clock, model.sample_rate, where="source.clock.") for i in ids}
             self._stamp_clock = self.merger.reference if self.merger is not None else -1
         self.assembler = PingAssembler(model, sound_speed=sound_speed, decimate=decimate, reference=reference, sample_bytes=sample_bytes,
-                                       clock_ppm=clock_ppm)
+                                       clock_ppm=clock_ppm, clock_scale_range=scale_range, min_lead_s=lead_s)
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.stream_bytes_per_second = self.assembler.n_channels * self.assembler.sample_rate * int(sample_bytes)
         self.buffer_asked = stream_buffer_bytes(self.assembler.n_channels, self.assembler.sample_rate, int(sample_bytes), buffer_bytes)
@@ -908,6 +1025,10 @@ class FlankUdpSource(Source):
                          threading.Thread(target=self._assemble, daemon=True)]
         for thread in self._threads:
             thread.start()
+
+    @property
+    def pings_inside_lead(self) -> int:
+        return self.assembler.pings_inside_lead
 
     def _receive(self) -> None:
         """Drain the socket and nothing else: assembling a finished ping takes tens of
@@ -1009,58 +1130,115 @@ class FlankUdpSource(Source):
 
 class FlankBoardEmulator:
     """Plays simulated ping records as the capture board would send them: one continuous
-    24-bit stream, zeros outside the receive windows, cut into blocks."""
+    24-bit stream, zeros outside the receive windows, cut into blocks.
 
-    def __init__(self, records, ping_interval: float, block_samples: int | None = None, start_ns: int = 0,
+    Single-template runs omit `FLAG_TEMPLATE` (bytes identical to the original stream).
+    Mixed `short_range` runs carry two real-passband templates (`template_id` 1 for the
+    primary long-range window/pulse and 2 for `short_range`), with `ping_interval` optional
+    when transmit times (`record.transmit.time_ns`) define a variable ping schedule."""
+
+    def __init__(self, records, ping_interval: float | None = None, block_samples: int | None = None, start_ns: int = 0,
                  gain_code: int = 0, sample_bytes: int = SAMPLE_BYTES):
         self.records = list(records)
+        if not self.records:
+            raise ValueError("FlankBoardEmulator: no records")
         first = self.records[0].samples
-        first_wf = self.records[0].transmit.waveform
         self.sample_rate = first.sample_rate
         self.sample_bytes = int(sample_bytes)
         # Blocks sized from the channel count, so that any array's block fits a datagram (128 samples for 32 channels).
         self.block_samples = int(block_samples) if block_samples else block_samples_for(first.n_channels, self.sample_bytes)
         self.n_channels = first.n_channels
-        self.period = int(round(ping_interval * self.sample_rate))
         self.window_start = int(round(first.start_time * self.sample_rate))
-        for k, rec in enumerate(self.records[1:], start=1):
+        for k, rec in enumerate(self.records):
+            rs = rec.samples
+            if rs.kind != core.SampleKind.RealPassband or np.iscomplexobj(rs.array):
+                raise ValueError(f"FlankBoardEmulator: record {k} carries complex baseband samples, not real passband ADC counts "
+                                 "(short_range and GSFB board streams require receive.kind: real)")
+            if rs.n_channels != self.n_channels or abs(rs.sample_rate - self.sample_rate) > 1e-6:
+                raise ValueError(f"FlankBoardEmulator: record {k} has a different channel count or sample_rate from record 0")
+        keys = []
+        self._window_starts = []
+        self._window_lengths = []
+        for rec in self.records:
             rs, rwf = rec.samples, rec.transmit.waveform
-            if (rs.n_channels != first.n_channels or rs.n_samples != first.n_samples or rs.sample_rate != first.sample_rate
-                    or int(round(rs.start_time * rs.sample_rate)) != self.window_start):
-                raise ValueError(f"FlankBoardEmulator: record {k} has a different receive window or sample layout from record 0 "
-                                 "(GSFB board streams carry one template window; short_range mixed-window streams are not supported)")
-            if rwf.type != first_wf.type or abs(rwf.duration - first_wf.duration) > 1e-9:
-                raise ValueError(f"FlankBoardEmulator: record {k} has a different transmit pulse from record 0 "
-                                 "(GSFB board headers do not carry a pulse selector; short_range mixed-pulse streams are not supported)")
+            w0_k = int(round(rs.start_time * self.sample_rate))
+            wl_k = int(rs.n_samples)
+            key = (w0_k, wl_k, int(rwf.type), int(round(rwf.duration * 1e9)))
+            keys.append(key)
+            self._window_starts.append(w0_k)
+            self._window_lengths.append(wl_k)
+        unique_keys = sorted(set(keys), key=lambda k: (k[1], k[3]), reverse=True)
+        if len(unique_keys) > 2:
+            raise ValueError("FlankBoardEmulator: at most 2 receive/pulse templates (long + short_range) are supported")
+        self._mixed = len(unique_keys) == 2
+        if self._mixed:
+            id_map = {unique_keys[0]: 1, unique_keys[1]: 2}
+            self._template_ids = [id_map[k] for k in keys]
+        else:
+            self._template_ids = [None] * len(self.records)
         full_scale = self.records[0].metadata.adc_full_scale
         self.full_counts = int(full_scale_counts(self.sample_bytes))
         self.counts_per_volt = self.full_counts / (full_scale if np.isfinite(full_scale) else 1.0)
-        self.start_ns = int(start_ns)
         self.gain_code = int(gain_code)
-        if self.window_start + first.n_samples > self.period:
-            raise ValueError("the receive window is longer than the ping interval")
+        if ping_interval is not None:
+            self.start_ns = int(start_ns)
+            self.period = int(round(float(ping_interval) * self.sample_rate))
+            self.tx_samples = [i * self.period for i in range(len(self.records))]
+            for i in range(len(self.records)):
+                if self._window_starts[i] + self._window_lengths[i] > self.period:
+                    raise ValueError("the receive window is longer than the ping interval")
+            self._total_samples = self.period * len(self.records)
+        else:
+            base_ns = int(self.records[0].transmit.time_ns) if start_ns == 0 and self.records[0].transmit.time_ns > 0 else int(start_ns)
+            self.start_ns = base_ns
+            self.tx_samples = [int(round((int(r.transmit.time_ns) - base_ns) * 1e-9 * self.sample_rate)) for r in self.records]
+            if self.tx_samples[0] < 0:
+                raise ValueError("FlankBoardEmulator: first transmit precedes start_ns")
+            for i in range(len(self.records) - 1):
+                if self.tx_samples[i + 1] <= self.tx_samples[i]:
+                    raise ValueError("FlankBoardEmulator: transmit timestamps must strictly increase when ping_interval is omitted")
+                if self.tx_samples[i] + self._window_starts[i] + self._window_lengths[i] > self.tx_samples[i + 1]:
+                    raise ValueError("the receive window is longer than the ping interval")
+            end = self.tx_samples[-1] + self._window_starts[-1] + self._window_lengths[-1] + 2 * self.block_samples
+            self._total_samples = -(-end // self.block_samples) * self.block_samples
+            self.period = (self.tx_samples[1] - self.tx_samples[0]) if len(self.tx_samples) >= 2 else self._total_samples
 
     def stream(self) -> np.ndarray:
-        """The whole run as one array of counts [samples, channels]: transmit i at sample i * period, zeros outside
+        """The whole run as one array of counts [samples, channels]: transmit i at sample `tx_samples[i]`, zeros outside
         the receive windows."""
-        n_ch = self.records[0].samples.n_channels
-        total = self.period * len(self.records)
-        stream = np.zeros((total, n_ch), dtype=np.int32)
+        n_ch = self.n_channels
+        stream = np.zeros((self._total_samples, n_ch), dtype=np.int32)
         for i, r in enumerate(self.records):
             x = np.rint(r.samples.array.T * self.counts_per_volt)
-            a = i * self.period + self.window_start
+            a = self.tx_samples[i] + self._window_starts[i]
             stream[a:a + len(x)] = np.clip(x, -self.full_counts, self.full_counts - 1).astype(np.int32)
         return stream
+
+    def ping_at(self, sample_end: int) -> tuple[int, int, int | None]:
+        """(tx_sample, ping_index, template_id) for a block ending at `sample_end` (exclusive)."""
+        import bisect
+        idx = bisect.bisect_right(self.tx_samples, sample_end - 1) - 1
+        if idx < 0:
+            return -1, 0, None
+        return self.tx_samples[idx], idx, self._template_ids[idx]
 
     def blocks(self) -> Iterator[bytes]:
         """Every block of the run, in order."""
         stream = self.stream()
         total = len(stream)
+        uniform_single = (not self._mixed) and len(self.tx_samples) == len(self.records) and all(
+            self.tx_samples[i] == i * self.period for i in range(len(self.records))
+        ) and total == self.period * len(self.records)
         for first in range(0, total, self.block_samples):
-            ping = first // self.period                     # the transmit at or before this block
-            last_tx = ping * self.period
             chunk = stream[first:first + self.block_samples]
-            yield encode_block(chunk, first, last_tx, ping, self.gain_code, 0, self.start_ns, self.sample_bytes)
+            if uniform_single:
+                ping = first // self.period                     # the transmit at or before this block
+                last_tx = ping * self.period
+                yield encode_block(chunk, first, last_tx, ping, self.gain_code, 0, self.start_ns, self.sample_bytes)
+            else:
+                last_tx, ping, tid = self.ping_at(first + len(chunk))
+                yield encode_block(chunk, first, last_tx, ping, self.gain_code, 0, self.start_ns, self.sample_bytes,
+                                   template_id=tid)
 
     def send(self, port: int, host: str = "127.0.0.1", drop=(), pace: float = 0.0) -> threading.Thread:
         """Send every block to a UDP port from a background thread. `drop` lists block

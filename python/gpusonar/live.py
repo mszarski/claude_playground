@@ -931,9 +931,10 @@ def program_options(chain: dict | None, record=None, deploy: dict | None = None)
             out[option] = src[key]
     # Per-board streams (sonar-6f9): merged before the assembler, with the same keys (sources/board_merge.py).
     if src.get("boards") is not None:
-        from .sources.board_merge import CHANNEL_KEYS, OPTION_KEYS
+        from .sources.board_merge import CHANNEL_KEYS, OPTION_KEYS, align_by_tx_mark_option
         boards = dict(src["boards"] or {})
         _refuse_unknown(boards, OPTION_KEYS, "source.boards.")
+        align_tx = align_by_tx_mark_option(boards.get("align_by_tx_mark"), boards.get("align"), "source.boards.")
         out["stream_boards"] = 1
         if boards.get("channels") is not None:
             for k, c in enumerate(boards["channels"]):
@@ -944,13 +945,22 @@ def program_options(chain: dict | None, record=None, deploy: dict | None = None)
                 out[f"stream_board_{key}"] = boards[key]
         if boards.get("clock_ppm"):
             out["stream_board_ppm"] = ",".join(f"{int(k)}:{float(v)!r}" for k, v in boards["clock_ppm"].items())
+        if boards.get("align_by_tx_mark") is not None or boards.get("align") is not None:
+            out["stream_board_align_by_tx_mark"] = int(align_tx)
     # The boards' clocks (sonar-ubg): a configured rate error, and the estimate from arrival times (source.clock).
+    from .sources.flank_stream import clock_scale_range_option, lead_seconds_option
+    scale_range = clock_scale_range_option(src.get("clock_scale_range"), src.get("clock"), "source.")
+    if src.get("clock_scale_range") is not None or (isinstance(src.get("clock"), dict) and "scale_range" in src["clock"]):
+        out["stream_clock_scale_range"] = int(scale_range)
+    if src.get("min_lead_s") is not None:
+        out["stream_min_lead_s"] = lead_seconds_option(src["min_lead_s"], "source.min_lead_s")
     if src.get("clock_ppm") is not None:
         out["stream_clock_ppm"] = float(src["clock_ppm"])
     if src.get("clock") is not None:
         from .sources.board_merge import CLOCK_KEYS
         clock = dict(src["clock"] or {})
         _refuse_unknown(clock, CLOCK_KEYS, "source.clock.")
+        clock.pop("scale_range", None)
         out["stream_clock_estimate"] = 1
         out.update({f"stream_clock_{k}": v for k, v in clock.items()})
     if (deploy.get("output") or {}).get("report_udp_max_bytes") is not None:
@@ -964,6 +974,10 @@ def program_options(chain: dict | None, record=None, deploy: dict | None = None)
     for key in ("keep_s", "surface_z", "profile_step_m", "history_margin_s", "lever_arm_m", "mount_rpy_deg"):
         if nav.get(key) is not None:
             out[f"nav_{key}"] = nav[key]
+    if nav.get("estimate_rates") is not None:
+        if not isinstance(nav["estimate_rates"], (bool, np.bool_)):
+            raise ValueError(f"nav.estimate_rates: {nav['estimate_rates']!r}: true or false")
+        out["nav_estimate_rates"] = int(bool(nav["estimate_rates"]))
     return {k: _option_text(k, v) for k, v in out.items()}
 
 
@@ -971,8 +985,11 @@ NAV_FIELDS = ("x", "y", "z", "roll", "pitch", "yaw", "vx", "vy", "vz", "sound_sp
               "roll_sigma", "pitch_sigma", "yaw_sigma", "position_sigma", "velocity_sigma", "depth_sigma", "altitude_sigma",
               "water_depth_sigma", "sound_speed_sigma")
 _F = {k: i for i, k in enumerate(NAV_FIELDS)}
-_WATER = slice(len(NAV_FIELDS), len(NAV_FIELDS) + 4)   # a fix's row: NAV_FIELDS, the water depth from altitude (4),
-_VELOCITY = len(NAV_FIELDS) + 4                         # and 1.0 when vx, vy and vz were all sent as finite numbers
+_WATER = slice(len(NAV_FIELDS), len(NAV_FIELDS) + 4)       # a fix's row: NAV_FIELDS, the water depth from altitude (4),
+_VELOCITY = len(NAV_FIELDS) + 4                             # 1.0 when vx, vy and vz were all sent as finite numbers,
+_UNIT_RPY = slice(len(NAV_FIELDS) + 5, len(NAV_FIELDS) + 8) # unit (roll, pitch, yaw) before mount_rpy,
+_RATES_GIVEN = len(NAV_FIELDS) + 8                          # and 1.0 when body angular rates were explicitly sent
+_NAV_DEG = 3.14159265358979323846 / 180.0
 WATER_DEPTH_DEFAULTS = {            # nav.water_depth in a deployment file
     "source": "datagram",           # "altitude": vehicle depth + the Doppler log's altitude above the bottom
     "dvl_offset_m": 0.0,            # the log's transducer below the navigation reference point, m
@@ -985,12 +1002,47 @@ WATER_DEPTH_DEFAULTS = {            # nav.water_depth in a deployment file
 }
 
 
-def nav_to_array(row, lever_arm=(0.0, 0.0, 0.0), mount=None) -> None:
-    """The navigation unit's pose -> the array's, in place (sonar-3rv; libs/live udp_source.hpp nav_to_array is the same):
-        position <- position + R(rpy) lever_arm,   rpy <- the Eq. 2 angles of R(rpy) R_mount,
-    R the body-to-NED rotation of ASASIN Eq. 2 (core.rotation_ned). `row`: north, east, down (m), roll, pitch, yaw (rad),
-    velocity (left as it is), ...; `lever_arm`: the array's reference point from the unit's, in the unit's body axes (m);
-    `mount`: R_mount (3 x 3, the array's axes into the unit's) or None. Zero lever arm and no mount: nothing is touched."""
+def _lever_velocity_ned(r, lever_arm, omega_body) -> tuple[float, float, float]:
+    """(R_ned_body * omega_body) x (R_ned_body * lever_arm), summed in the C++ order (sonar-0ca)."""
+    dx = r[0, 0] * lever_arm[0] + r[0, 1] * lever_arm[1] + r[0, 2] * lever_arm[2]
+    dy = r[1, 0] * lever_arm[0] + r[1, 1] * lever_arm[1] + r[1, 2] * lever_arm[2]
+    dz = r[2, 0] * lever_arm[0] + r[2, 1] * lever_arm[1] + r[2, 2] * lever_arm[2]
+    ox = r[0, 0] * omega_body[0] + r[0, 1] * omega_body[1] + r[0, 2] * omega_body[2]
+    oy = r[1, 0] * omega_body[0] + r[1, 1] * omega_body[1] + r[1, 2] * omega_body[2]
+    oz = r[2, 0] * omega_body[0] + r[2, 1] * omega_body[1] + r[2, 2] * omega_body[2]
+    return (oy * dz - oz * dy, oz * dx - ox * dz, ox * dy - oy * dx)
+
+
+def _estimated_omega_body(fixes, j: int) -> tuple[float, float, float]:
+    """SO(3) finite-difference body angular rate (wx, wy, wz) at fix `j` from adjacent fixes' unit attitudes."""
+    n = len(fixes)
+    if n < 2:
+        return (0.0, 0.0, 0.0)
+    ja = j - 1 if j > 0 else 0
+    jb = j + 1 if j + 1 < n else n - 1
+    dt_ns = int(fixes[jb][0]) - int(fixes[ja][0])
+    if dt_ns <= 0:
+        return (0.0, 0.0, 0.0)
+    dt = float(dt_ns) * 1e-9
+    ra = np.asarray(core.rotation_ned(float(fixes[ja][1][_UNIT_RPY.start]),
+                                      float(fixes[ja][1][_UNIT_RPY.start + 1]),
+                                      float(fixes[ja][1][_UNIT_RPY.start + 2])))
+    rb = np.asarray(core.rotation_ned(float(fixes[jb][1][_UNIT_RPY.start]),
+                                      float(fixes[jb][1][_UNIT_RPY.start + 1]),
+                                      float(fixes[jb][1][_UNIT_RPY.start + 2])))
+    dr = [[ra[0, p] * rb[0, q] + ra[1, p] * rb[1, q] + ra[2, p] * rb[2, q] for q in range(3)] for p in range(3)]
+    cos_a = min(max(0.5 * (dr[0][0] + dr[1][1] + dr[2][2] - 1.0), -1.0), 1.0)
+    angle = float(np.arccos(cos_a))
+    scale = (0.5 if angle < 1e-7 else 0.5 * angle / float(np.sin(angle))) / dt
+    return (scale * (dr[2][1] - dr[1][2]), scale * (dr[0][2] - dr[2][0]), scale * (dr[1][0] - dr[0][1]))
+
+
+def nav_to_array(row, lever_arm=(0.0, 0.0, 0.0), mount=None, omega_body=None) -> None:
+    """The navigation unit's pose -> the array's, in place (sonar-3rv, sonar-0ca; libs/live udp_source.hpp nav_to_array is the same):
+        position <- position + R(rpy) lever_arm,
+        velocity <- velocity + (R(rpy) omega_body) x (R(rpy) lever_arm)   (when lever_arm != 0 and omega_body != 0),
+        rpy      <- the Eq. 2 angles of R(rpy) R_mount,
+    R the body-to-NED rotation of ASASIN Eq. 2 (core.rotation_ned). Zero lever arm and no mount: nothing is touched."""
     lever = any(float(q) != 0.0 for q in lever_arm)
     if not lever and mount is None:
         return
@@ -998,6 +1050,11 @@ def nav_to_array(row, lever_arm=(0.0, 0.0, 0.0), mount=None) -> None:
     if lever:
         for i in range(3):                     # summed in the C++ order (Mat3 * Vec3)
             row[i] += r[i, 0] * lever_arm[0] + r[i, 1] * lever_arm[1] + r[i, 2] * lever_arm[2]
+        if omega_body is not None and any(float(w) != 0.0 for w in omega_body):
+            dv = _lever_velocity_ned(r, lever_arm, omega_body)
+            row[6] += dv[0]
+            row[7] += dv[1]
+            row[8] += dv[2]
     if mount is not None:
         m = [[r[i, 0] * mount[0][j] + r[i, 1] * mount[1][j] + r[i, 2] * mount[2][j] for j in range(3)] for i in range(3)]
         row[3] = np.arctan2(m[2][1], m[2][2])
@@ -1016,13 +1073,15 @@ def _three(key: str, v) -> tuple:
 
 
 NAV_KEYS = ("port", "host", "static", "water_depth", "keep_s", "surface_z", "profile_step_m", "history_margin_s", "lever_arm_m",
-            "mount_rpy_deg")
+            "mount_rpy_deg", "estimate_rates")
 
 
 def check_nav_keys(nav: dict) -> None:
     """The `nav` section of a deployment file: a key NavListener does not take is refused by name, with the nearest
     (as NavigationCpp refuses one, sonar-1rf); before, it was passed over."""
     _refuse_unknown(nav, NAV_KEYS, "nav.")
+    if nav.get("estimate_rates") is not None and not isinstance(nav["estimate_rates"], (bool, np.bool_)):
+        raise ValueError(f"nav.estimate_rates: {nav['estimate_rates']!r}: true or false")
     if isinstance(nav.get("water_depth"), dict):
         _refuse_unknown(nav["water_depth"], WATER_DEPTH_DEFAULTS, "nav.water_depth.")
 
@@ -1032,6 +1091,7 @@ class NavListener:
         {"time_ns": ..., "x": north m, "y": east m, "z": down m, "roll": rad, "pitch": rad, "yaw": rad,
          "vx": ..., "vy": ..., "vz": ...}                                   (velocity over ground, m/s)
     and, where the vehicle has them (an inertial unit with a Doppler log does; all optional):
+        body angular rates "wx", "wy", "wz" (rad/s; or "roll_rate_deg_s", "pitch_rate_deg_s", "yaw_rate_deg_s"),
         "sound_speed" (m/s at the vehicle), "altitude" (m above the bottom), "bottom_lock" (0 | 1; absent:
         locked when the altitude is a positive number), "water_depth" (m, when the vehicle works it out itself),
         and one-sigma uncertainties "roll_sigma", "pitch_sigma", "yaw_sigma" (rad), "position_sigma" (m),
@@ -1049,16 +1109,16 @@ class NavListener:
     `lever_arm_m` (m, the unit's body axes: forward, starboard, down) and `mount_rpy_deg` (roll, pitch, yaw in
     degrees, ASASIN Eq. 2 order, of the array's axes against the unit's): the surveyed offset from the navigation
     unit to the array's reference point (the sonar file's body origin). Each fix, `static` included, is moved to the
-    array as it arrives (`nav_to_array`), so the pose, the attitude history and the depth samples a record gets are
-    the array's; the water depth from altitude and the (depth, sound speed) samples are worked from the unit's own
-    position, as before. The velocity is not moved: a fix carries no attitude rates (sonar-3rv). Zero, the
-    default, leaves every fix as it came."""
+    array as it arrives (`nav_to_array`), including `v_array = v_nav + (R * omega_body) x (R * lever_arm_m)` when body
+    angular rates are sent (or estimated from adjacent fixes' attitudes when `estimate_rates=True`; sonar-0ca)."""
 
     def __init__(self, port: int | None = None, host: str = "0.0.0.0", static: dict | None = None, keep: int | None = None,
                  water_depth: dict | None = None, keep_s: float = 120.0, surface_z: float = 0.0, profile_step_m: float = 0.5,
-                 history_margin_s: float = 2.0, lever_arm_m=None, mount_rpy_deg=None):
+                 history_margin_s: float = 2.0, lever_arm_m=None, mount_rpy_deg=None, estimate_rates: bool = False):
         import collections
         import threading
+        if not isinstance(estimate_rates, (bool, np.bool_)):
+            raise ValueError(f"nav.estimate_rates: {estimate_rates!r}: true or false")
         self._fixes = collections.deque(maxlen=keep or 200000)
         self._samples = collections.deque(maxlen=2000)       # (time_ns, x, y, z, sound speed) for the profile, since the last ping
         self._lock = threading.Lock()
@@ -1069,10 +1129,11 @@ class NavListener:
         self.profile_step_m = float(profile_step_m)
         self.history_margin_ns = int(history_margin_s * 1e9)   # a ping's attitude history reaches this far either side of its window
         self.lever_arm = _three("lever_arm_m", lever_arm_m) if lever_arm_m is not None else (0.0, 0.0, 0.0)
+        self._has_lever_arm = any(q != 0.0 for q in self.lever_arm)
+        self.estimate_rates = bool(estimate_rates)
         mount = _three("mount_rpy_deg", mount_rpy_deg) if mount_rpy_deg is not None else (0.0, 0.0, 0.0)
         # The mount as C++ builds it (degrees to radians by the same factor, then rotation_ned); None when it is zero.
-        deg = 3.14159265358979323846 / 180.0
-        self.mount = (np.asarray(core.rotation_ned(mount[0] * deg, mount[1] * deg, mount[2] * deg))
+        self.mount = (np.asarray(core.rotation_ned(mount[0] * _NAV_DEG, mount[1] * _NAV_DEG, mount[2] * _NAV_DEG))
                       if any(q != 0.0 for q in mount) else None)
         self._water = None
         if water_depth:
@@ -1112,18 +1173,32 @@ class NavListener:
         def number(key, default):
             v = fix.get(key)
             return default if v is None else float(v)
-        row = np.array([number(k, 0.0 if i < 9 else float("nan")) for i, k in enumerate(NAV_FIELDS)] + [float("nan")] * 4 + [1.0])
+        row = np.array([number(k, 0.0 if i < 9 else float("nan")) for i, k in enumerate(NAV_FIELDS)]
+                       + [float("nan")] * 4 + [1.0, 0.0, 0.0, 0.0, 0.0])
         # A velocity component not sent, or not a finite number, is 0 as before; the fix is marked (velocity_given, sonar-8is).
         for i in (6, 7, 8):
             if fix.get(NAV_FIELDS[i]) is None or not np.isfinite(row[i]):
                 row[i], row[_VELOCITY] = 0.0, 0.0
+        omega = [0.0, 0.0, 0.0]
+        rates_given = False
+        for axis, (rad_key, deg_key) in enumerate((("wx", "roll_rate_deg_s"), ("wy", "pitch_rate_deg_s"), ("wz", "yaw_rate_deg_s"))):
+            vr = fix.get(rad_key)
+            vd = fix.get(deg_key)
+            if vr is not None and not isinstance(vr, bool) and np.isfinite(float(vr)):
+                omega[axis] = float(vr)
+                rates_given = True
+            elif vd is not None and not isinstance(vd, bool) and np.isfinite(float(vd)):
+                omega[axis] = float(vd) * _NAV_DEG
+                rates_given = True
+        row[_UNIT_RPY] = row[3:6]
+        row[_RATES_GIVEN] = 1.0 if rates_given else 0.0
         time_ns = int(fix["time_ns"])
         if self._water is not None:
             lock = True if np.isnan(row[_F["bottom_lock"]]) else bool(row[_F["bottom_lock"]])
             row[_WATER] = self._water.update(time_ns, row[0], row[1], row[2] - self.surface_z, row[_F["altitude"]], lock,
                                                        row[_F["altitude_sigma"]], row[_F["depth_sigma"]])
         unit = (float(row[0]), float(row[1]), float(row[2]))   # the unit's own position: the (depth, sound speed) samples
-        nav_to_array(row, self.lever_arm, self.mount)            # the pose kept is the array's (sonar-3rv)
+        nav_to_array(row, self.lever_arm, self.mount, omega if rates_given else None)   # the pose kept is the array's (sonar-3rv, sonar-0ca)
         with self._lock:
             self._fixes.append((time_ns, row))
             while len(self._fixes) > 1 and self._fixes[0][0] < time_ns - self.keep_ns:
@@ -1131,6 +1206,21 @@ class NavListener:
             c = row[_F["sound_speed"]]
             if np.isfinite(c) and c > 0.0 and (not self._samples or abs(unit[2] - self._samples[-1][3]) >= self.profile_step_m):
                 self._samples.append((time_ns, *unit, c))
+
+    def _row_with_estimated_rate(self, fixes, j: int):
+        row = fixes[j][1]
+        if not self.estimate_rates or not self._has_lever_arm or row[_RATES_GIVEN] or len(fixes) < 2:
+            return row
+        omega = _estimated_omega_body(fixes, j)
+        if not any(w != 0.0 for w in omega):
+            return row
+        out = row.copy()
+        rj = np.asarray(core.rotation_ned(float(out[_UNIT_RPY.start]), float(out[_UNIT_RPY.start + 1]), float(out[_UNIT_RPY.start + 2])))
+        dv = _lever_velocity_ned(rj, self.lever_arm, omega)
+        out[6] += dv[0]
+        out[7] += dv[1]
+        out[8] += dv[2]
+        return out
 
     def _around(self, time_ns: int):
         """(the fixes, the index of the first at or after `time_ns`), or None before any fix has arrived."""
@@ -1147,16 +1237,17 @@ class NavListener:
             return bool(fixes[min(i, len(fixes) - 1)][1][_VELOCITY])
         return bool(fixes[i - 1][1][_VELOCITY] and fixes[i][1][_VELOCITY])
 
-    @staticmethod
-    def _pose(fixes, i, time_ns: int):
+    def _pose(self, fixes, i, time_ns: int):
         if i == 0 or i == len(fixes) or len(fixes) == 1:
-            row = fixes[min(i, len(fixes) - 1)][1]
+            row = self._row_with_estimated_rate(fixes, min(i, len(fixes) - 1))
         else:
+            r0 = self._row_with_estimated_rate(fixes, i - 1)
+            r1 = self._row_with_estimated_rate(fixes, i)
             t0, t1 = np.int64(fixes[i - 1][0]), np.int64(fixes[i][0])
             w = (time_ns - t0) / max(t1 - t0, 1)
-            row = (1.0 - w) * fixes[i - 1][1] + w * fixes[i][1]
+            row = (1.0 - w) * r0 + w * r1
             # Angles go the short way round.
-            row[3:6] = fixes[i - 1][1][3:6] + w * np.angle(np.exp(1j * (fixes[i][1][3:6] - fixes[i - 1][1][3:6])))
+            row[3:6] = r0[3:6] + w * np.angle(np.exp(1j * (r1[3:6] - r0[3:6])))
         return row[0:3], row[3:6], row[6:9]
 
     def velocity_given(self, time_ns: int) -> bool:
@@ -1228,7 +1319,9 @@ class NavListener:
         """The fixes from `margin_ns` (default: `history_margin_s`) before `first_ns` to as long after `last_ns`: [(time_ns, row)]."""
         margin_ns = self.history_margin_ns if margin_ns is None else margin_ns
         with self._lock:
-            return [f for f in self._fixes if first_ns - margin_ns <= f[0] <= last_ns + margin_ns]
+            fixes = list(self._fixes)
+        return [(fixes[j][0], self._row_with_estimated_rate(fixes, j))
+                for j in range(len(fixes)) if first_ns - margin_ns <= fixes[j][0] <= last_ns + margin_ns]
 
     def close(self) -> None:
         self._stop.set()

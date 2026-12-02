@@ -59,6 +59,8 @@ class PingAssembler {
   /// full scale is 2^(8 bytes - 1) counts). The block header does not carry it; the sender is configured alike.
   explicit PingAssembler(const PingRecord& template_record, const DecimateOptions* decimate = nullptr, const Reference* reference = nullptr,
                          int sample_bytes = 3);
+  /// Register the secondary `short_range` template record (`template_id == 2` in GSFB headers; sonar-ybfw).
+  void set_secondary_template(const PingRecord& secondary_record);
   /// Take one block; append the ping records it releases (usually none or one).
   /// Returns false, and counts it, if the block is malformed.
   bool feed(const unsigned char* data, std::size_t size, std::vector<PingRecord>& out);
@@ -68,12 +70,17 @@ class PingAssembler {
   bool holds(std::int64_t a, std::int64_t b) const;
   std::int64_t dropped_pings = 0, lost_samples = 0, overflow_blocks = 0, bad_blocks = 0;
   std::int64_t late_blocks = 0, too_late_blocks = 0, repeated_blocks = 0, restarts = 0, used_blocks = 0, held_peak_bytes = 0, open_peak = 0;
+  std::int64_t pings_inside_lead = 0;  ///< transmits within min_lead_s of the first received sample (sonar-6rs)
   /// Set before the first block (0 or more).
   int reorder_blocks = kReorderBlocks;
   std::int64_t max_held_bytes = kMaxHeldBytes;
   /// The board clock's rate error in ppm (positive: it counts fast; sonar-ubg). 0: transmit.time_ns = capture start +
   /// tx / fs, as always; else capture start + tx / (fs (1 + ppm 1e-6)) (stamp_offset_ns). May change between blocks.
   double clock_ppm = 0.0;
+  /// Scale output sample_rate by (1 + 1e-6 * clock_ppm) and start_time by 1 / (1 + 1e-6 * clock_ppm) (sonar-9a2).
+  bool clock_scale_range = false;
+  /// Pre-transmit lead guard in seconds (0: off; sonar-6rs).
+  double min_lead_s = 0.0;
   enum class Block { kNone, kInOrder, kGap, kLate, kTooLate, kRepeated, kHeld, kRestart };
   Block last_block = Block::kNone;   ///< what the last well-formed block was
 
@@ -84,19 +91,22 @@ class PingAssembler {
   struct Header {
     std::int64_t first = 0, n = 0, tx = -1, index = 0, start_ns = 0;
     std::uint16_t flags = 0;
+    int tid = 0;
     std::vector<unsigned char> bytes;   ///< the whole block
   };
   enum class State { kOpen, kComplete, kDropped };
   struct Ping {
-    std::int64_t tx = 0, index = 0, w0 = 0, covered = 0, fed = 0, held = 0, start_ns = 0;
+    std::int64_t tx = 0, index = 0, w0 = 0, w0_off = 0, wl = 0, covered = 0, fed = 0, held = 0, start_ns = 0;
+    int tid = 0;
     State state = State::kOpen;
-    std::vector<std::int32_t> buffer;                      ///< [window_length][n_channels]
+    std::vector<std::int32_t> buffer;                      ///< [wl][n_channels]
     std::map<std::int64_t, std::vector<float>> pending;    ///< decimated path: rows waiting, by offset in the window
     PingRecord record;
   };
   void reset();
   bool fits(const Header& h) const;
   bool known(std::int64_t tx, std::int64_t index) const;
+  PingDecimator* decimator_for(const Ping& p) const { return p.tid == 2 ? short_decimator_.get() : decimator_.get(); }
   Block take(const Header& h, std::vector<PingRecord>& out);
   void name(const Header& h);
   void place(Ping& p, const Header& h, std::int64_t a, std::int64_t b);
@@ -113,13 +123,17 @@ class PingAssembler {
   bool in_holes(std::int64_t a, std::int64_t b) const;
   bool take_expired(std::int64_t a, std::int64_t b);
   PingRecord make_record(Ping& p);
-  std::int64_t span(std::int64_t n) const { return window_start_ + window_length_ + (reorder_blocks + 1) * n; }
+  std::int64_t span(std::int64_t n) const { return max_window_end_ + (reorder_blocks + 1) * n; }
 
-  PingRecord template_;
-  std::int64_t window_start_ = 0, window_length_ = 0, n_channels_ = 0, sample_bytes_ = 3;
+  PingRecord template_, short_template_;
+  bool have_short_template_ = false, have_decimate_ = false, have_reference_ = false;
+  DecimateOptions decimate_opts_{};
+  Reference reference_opts_{};
+  std::int64_t window_start_ = 0, window_length_ = 0, short_window_start_ = 0, short_window_length_ = 0, max_window_end_ = 0;
+  std::int64_t n_channels_ = 0, sample_bytes_ = 3;
   double volts_per_count_ = 1.0;
-  bool started_ = false, have_first_tx_ = false, have_max_ = false;
-  std::int64_t frontier_ = 0, origin_ = 0, stream_ns_ = 0, first_tx_ = 0, fitting_ = 0, held_run_ = 0;
+  bool started_ = false, have_first_heard_ = false, have_first_tx_ = false, have_max_ = false;
+  std::int64_t frontier_ = 0, origin_ = 0, first_heard_ = 0, stream_ns_ = 0, first_tx_ = 0, fitting_ = 0, held_run_ = 0;
   std::vector<std::int64_t> left_;                            ///< capture starts left by a restart: never returned to
   std::pair<std::int64_t, std::int64_t> max_named_{0, 0};
   std::vector<Hole> holes_, expired_;
@@ -129,7 +143,7 @@ class PingAssembler {
   std::vector<std::pair<std::int64_t, std::int64_t>> released_;   ///< (tx, index) emitted or dropped, the latest 8
   std::vector<std::int64_t> deltas_;                          ///< transmit gaps between consecutive indices, the latest 5
   std::deque<std::pair<std::int64_t, Header>> suspects_;      ///< held blocks that do not fit: maybe a restart
-  std::shared_ptr<PingDecimator> decimator_;
+  std::shared_ptr<PingDecimator> decimator_, short_decimator_;
   std::vector<float> rows_;
 };
 
@@ -210,16 +224,15 @@ class UdpSocket {
 /// Navigation as JSON datagrams, one fix each:
 ///   {"time_ns", "x", "y", "z", "roll", "pitch", "yaw", "vx", "vy", "vz"}      north, east, down (m); rad; m/s over ground
 /// and, where the vehicle has them (an inertial unit with a Doppler log does):
+///   body angular rates "wx", "wy", "wz" (rad/s; or "roll_rate_deg_s", "pitch_rate_deg_s", "yaw_rate_deg_s"),
 ///   "sound_speed" (m/s at the vehicle), "altitude" (m above the bottom), "bottom_lock" (0 | 1; absent:
 ///   locked when the altitude is a positive number), "water_depth" (m, when the vehicle works it out itself),
 ///   and one-sigma uncertainties "roll_sigma", "pitch_sigma", "yaw_sigma" (rad), "position_sigma" (m),
 ///   "velocity_sigma" (m/s), "depth_sigma", "altitude_sigma", "water_depth_sigma" (m), "sound_speed_sigma" (m/s).
 /// apply() gives a record the pose at its transmit time, interpolated between the fixes around it,
 /// and everything else the chain reads from a record (so that a recording replays the same).
-/// With NavOptions::lever_arm or mount_rpy set, push() moves each fix's position and attitude from the
-/// navigation unit to the array (nav_to_array) before it is kept: the pose, the attitude history and the
-/// depth samples are then the array's. The water depth from altitude and the (depth, sound speed) samples
-/// are worked from the unit's own position, as before (nav_dvl_offset_m is measured from the unit).
+/// With NavOptions::lever_arm or mount_rpy set, push() moves each fix's position, attitude and (when angular rates
+/// are present, or estimated via NavOptions::estimate_rates) velocity from the navigation unit to the array.
 class Navigation {
  public:
   Navigation() = default;
@@ -247,14 +260,17 @@ class Navigation {
  private:
   struct Fix {
     std::int64_t time_ns;
-    double v[kFields];  ///< position, rpy, velocity, then the optional fields (NaN: not sent)
-    WaterDepth water;   ///< from altitude + depth, when configured
-    bool velocity;      ///< vx, vy and vz were all sent as finite numbers (else the missing ones are 0)
+    double v[kFields];      ///< position, rpy, velocity, then the optional fields (NaN: not sent)
+    double unit_rpy[3];     ///< unit roll, pitch, yaw (rad) before mount_rpy, for SO(3) rate estimation
+    WaterDepth water;       ///< from altitude + depth, when configured
+    bool velocity;          ///< vx, vy and vz were all sent as finite numbers (else the missing ones are 0)
+    bool rates_given;       ///< wx/wy/wz (or *_rate_deg_s) was explicitly sent
   };
   struct Sample {
     std::int64_t time_ns;
     double x, y, z, speed;
   };
+  void effective_velocity(std::size_t j, double out_vel[3]) const;
   NavOptions opt_;
   WaterDepthTracker water_;
   std::deque<Fix> fixes_;
@@ -262,11 +278,13 @@ class Navigation {
   bool velocity_given_ = false;  ///< velocity_given()
 };
 
-/// The navigation unit's pose -> the array's, in place (sonar-3rv; live.py nav_to_array is the same):
-///   position <- position + R(rpy) lever_arm,   rpy <- the Eq. 2 angles of R(rpy) R(mount_rpy),
-/// R the body-to-NED rotation of ASASIN Eq. 2 (rotation_ned). v: north, east, down (m), roll, pitch, yaw (rad),
-/// then velocity (m/s), which is left as it is. Zero lever arm and mount: nothing is touched.
-void nav_to_array(const NavOptions& options, double* v);
+/// The navigation unit's pose -> the array's, in place (sonar-3rv, sonar-0ca; live.py nav_to_array is the same):
+///   position <- position + R(rpy) lever_arm,
+///   velocity <- velocity + (R(rpy) omega_body) x (R(rpy) lever_arm)   (when lever_arm != 0 and omega_body != nullptr),
+///   rpy      <- the Eq. 2 angles of R(rpy) R(mount_rpy).
+/// Zero lever arm and mount: nothing is touched.
+void nav_to_array(const NavOptions& options, double* v, const Vec3d* omega_body);
+inline void nav_to_array(const NavOptions& options, double* v) { nav_to_array(options, v, nullptr); }
 
 /// What a program that applies navigation to its pings counts (apps/sonar_live, holoscan_ops UdpSourceOp; the Python
 /// LiveChain counts the same): pings with no fix (Report::pings_without_nav) and pings whose fix had no velocity over

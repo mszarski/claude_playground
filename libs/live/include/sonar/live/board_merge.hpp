@@ -23,6 +23,7 @@ namespace sonar::live {
 
 constexpr std::uint16_t kFlagOverflow = 1;   ///< block flag bit 0: ADC overflow in this block
 constexpr std::uint16_t kFlagBoard = 2;      ///< block flag bit 1: a per-board block; its board id is the u16 at offset 44
+constexpr std::uint16_t kFlagTemplate = 4;   ///< block flag bit 2: carries template selector u16 at offset 46 (1=long, 2=short_range)
 constexpr double kBoardWaitSeconds = 0.05;   ///< board_merge.py WAIT_S (ours)
 
 /// Payload of one block of the plain-UDP stream: 128 samples of 32 channels of 3 bytes (flank_stream.py
@@ -31,10 +32,10 @@ constexpr std::int64_t kStreamPayloadBytes = 128 * 32 * 3;
 std::int64_t block_samples_for(std::int64_t n_channels, std::int64_t sample_bytes);
 
 /// One block's bytes (flank_stream.py encode_block): counts [n][n_channels] row-major, each within the word.
-/// board < 0: a whole-array block.
+/// board < 0: a whole-array block; template_id == 0: single-template stream (kFlagTemplate unset).
 std::vector<unsigned char> encode_block(const std::int32_t* counts, std::int64_t n, std::int64_t n_channels, std::int64_t first,
                                         std::int64_t tx, std::int64_t index, std::uint16_t gain, std::uint16_t flags,
-                                        std::int64_t start_ns, std::int64_t sample_bytes, int board = -1);
+                                        std::int64_t start_ns, std::int64_t sample_bytes, int board = -1, int template_id = 0);
 
 /// floor(x + 0.5): the rounding board_merge.py's half_up and this file use.
 std::int64_t half_up(double x);
@@ -93,6 +94,7 @@ struct BoardMergeOptions {
   int sample_bytes = 3;
   std::int64_t block_samples = 0;  ///< samples of an output block; 0: block_samples_for(n_channels, sample_bytes)
   std::vector<std::pair<int, double>> clock_ppm;   ///< (board id, rate error in ppm); boards not named: 0
+  bool align_by_tx_mark = false;   ///< align boards on each board's first shared transmit mark (sonar-9a2)
 };
 
 /// "id:ppm,id:ppm,...": the boards' rates as the key stream_board_ppm writes them.
@@ -120,6 +122,7 @@ class BoardMerger {
   std::int64_t wait() const { return wait_; }
   int reference() const;
   double clock_ppm(int id) const;   ///< a board's configured rate error
+  bool align_by_tx_mark() const { return align_by_tx_mark_; }
 
  private:
   struct Block {
@@ -134,6 +137,7 @@ class BoardMerger {
     std::int64_t start_ns = 0;
     std::vector<std::int64_t> left;
     std::map<std::pair<std::int64_t, std::int64_t>, Block> blocks;   ///< (capture start, own first) -> block
+    std::map<std::int64_t, std::vector<std::pair<std::int64_t, std::int64_t>>> tx_marks;  ///< capture start -> [(ping_index, tx)]
     bool have_frontier = false;
     std::int64_t frontier = 0;
     std::int64_t n_blocks = 0, used_blocks = 0, late_blocks = 0, repeated_blocks = 0, restarts = 0, missing_samples = 0, bad = 0;
@@ -141,6 +145,7 @@ class BoardMerger {
   struct Pending {
     std::int64_t first = 0, n = 0, tx = -1, index = 0, start_ns = 0, anchor = 0;
     std::uint16_t gain = 0, flags = 0;
+    int tid = 0;
     std::vector<std::int32_t> counts;   ///< [n][reference count]
   };
   struct Span {
@@ -148,6 +153,10 @@ class BoardMerger {
     std::pair<std::int64_t, std::int64_t> key;
   };
   bool refuse(const std::string& message, Board* board = nullptr);
+  bool tx_pair(const Board& b, std::int64_t start_ns, std::int64_t& tx_ref, std::int64_t& tx_b,
+               std::int64_t anchor = 0, bool use_anchor = false) const;
+  void record_ref_tx(std::int64_t index, std::int64_t tx);
+  void record_board_tx(Board& b, std::int64_t start_ns, std::int64_t index, std::int64_t tx);
   std::int64_t offset(const Board& b, std::int64_t start_ns, std::int64_t anchor) const;
   std::vector<Span> spans(const Board& b, std::int64_t anchor) const;
   bool frontier(const Board& b, std::int64_t anchor, std::int64_t& out) const;
@@ -162,10 +171,12 @@ class BoardMerger {
   std::size_t ref_ = 0;
   std::int64_t n_channels_ = 0, sample_bytes_ = 3, wait_ = 0, block_samples_ = 0;
   double sample_rate_ = 0.0;
-  bool zero_ = false;
+  bool zero_ = false, align_by_tx_mark_ = false;
   std::vector<Pending> pending_;
   std::vector<std::int64_t> done_;
-  std::vector<std::pair<std::int64_t, std::int64_t>> named_;
+  std::vector<std::tuple<std::int64_t, std::int64_t, int>> named_;
+  std::map<std::int64_t, std::int64_t> ref_tx_;
+  std::vector<std::int64_t> ref_tx_order_;
   bool have_ref_frontier_ = false, have_decided_ = false;
   std::int64_t ref_frontier_ = 0, decided_to_ = 0, anchor_ = 0;
 };

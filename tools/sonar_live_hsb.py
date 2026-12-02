@@ -135,7 +135,8 @@ def board_map(record) -> list:
 
 DEPLOY_KEYS = ("source", "nav", "chain", "output", "unconfirmed")
 SOURCE_KEYS = ("type", "sonar", "sonar_overrides", "host", "port", "timeout", "sound_speed", "boards", "clock_ppm", "clock",
-               "sample_bytes", "buffer_bytes", "queue_mb", "queue_pings", "max_pings", "decimate", "reference")
+               "clock_scale_range", "min_lead_s", "sample_bytes", "buffer_bytes", "queue_mb", "queue_pings", "max_pings",
+               "decimate", "reference")
 OUTPUT_KEYS = ("recording", "report", "report_udp", "report_udp_max_bytes", "taps")
 
 
@@ -165,15 +166,18 @@ def receive_plan(args) -> dict:
         check_nav_keys(cfg["nav"])    # a key NavListener does not take is refused before the board is looked for (D-177)
     overrides = json.loads(args.sonar_overrides) if args.sonar_overrides else source.get("sonar_overrides")
     sound_speed = window_sound_speed(source.get("sound_speed"))
-    # Every stream key (frame size, source.sound_speed, source.boards, source.clock_ppm, source.clock) is checked
-    # against the sonar before the board is looked for (D-166, sonar-bwu, sonar-pnyv).
+    # Every stream key (frame size, source.sound_speed, source.boards, source.clock_ppm, source.clock,
+    # source.clock_scale_range, source.min_lead_s) is checked against the sonar before the board is looked for.
     hsb.FrameReceiver.check_options(sonar, overrides, sound_speed=sound_speed, frame_samples=args.frame_samples,
-                                    boards=source.get("boards"), clock_ppm=source.get("clock_ppm"), clock=source.get("clock"))
+                                    boards=source.get("boards"), clock_ppm=source.get("clock_ppm"), clock=source.get("clock"),
+                                    clock_scale_range=source.get("clock_scale_range"), min_lead_s=source.get("min_lead_s"))
     out = cfg.get("output") or {}
     _refuse_unknown(out, OUTPUT_KEYS, "output.")
     stamp = time.strftime
     return {"sonar": sonar, "chain": chain, "nav": cfg.get("nav"), "sound_speed": sound_speed, "boards": source.get("boards"),
-            "clock_ppm": source.get("clock_ppm"), "clock": source.get("clock"), "sonar_overrides": overrides,
+            "clock_ppm": source.get("clock_ppm"), "clock": source.get("clock"),
+            "clock_scale_range": source.get("clock_scale_range"), "min_lead_s": source.get("min_lead_s"),
+            "sonar_overrides": overrides,
             "report": args.report or (stamp(out["report"]) if out.get("report") else None),
             "recording": args.recording or (stamp(out["recording"]) if out.get("recording") else None),
             "report_udp": out.get("report_udp"), "report_udp_max_bytes": out.get("report_udp_max_bytes"),
@@ -209,6 +213,7 @@ def main(argv=None):
                                     frame_samples=args.frame_samples, n_pings=args.pings, sound_speed=plan["sound_speed"],
                                     find_timeout=args.find_timeout, idle_timeout=args.idle, queue_frames=args.queue,
                                     boards=plan["boards"], clock_ppm=plan["clock_ppm"], clock=plan["clock"],
+                                    clock_scale_range=plan["clock_scale_range"], min_lead_s=plan["min_lead_s"],
                                     receiver_affinity=args.receiver_core,
                                     socket_buffer=args.socket_buffer, log_arrivals=bool(args.arrival_log),
                                     chain_omp_threads=args.chain_omp_threads,

@@ -17,7 +17,7 @@ namespace sonar::live {
 namespace {
 
 constexpr std::size_t kHeader = 128;
-constexpr std::size_t kMaxLeft = 8, kMaxDone = 64, kMaxNamed = 8;
+constexpr std::size_t kMaxLeft = 8, kMaxDone = 64, kMaxNamed = 8, kMaxTxMarks = 64;
 
 template <typename T>
 T get(const unsigned char* p) {
@@ -152,7 +152,7 @@ double ClockEstimator::stamp_ppm(double configured) const {
 
 std::vector<unsigned char> encode_block(const std::int32_t* counts, std::int64_t n, std::int64_t n_channels, std::int64_t first,
                                         std::int64_t tx, std::int64_t index, std::uint16_t gain, std::uint16_t flags,
-                                        std::int64_t start_ns, std::int64_t sample_bytes, int board) {
+                                        std::int64_t start_ns, std::int64_t sample_bytes, int board, int template_id) {
   std::vector<unsigned char> b(kHeader + static_cast<std::size_t>(n * n_channels * sample_bytes), 0);
   std::memcpy(b.data(), "GSFB", 4);
   put<std::uint16_t>(b, 4, 1);
@@ -162,9 +162,13 @@ std::vector<unsigned char> encode_block(const std::int32_t* counts, std::int64_t
   put<std::int64_t>(b, 20, tx);
   put<std::uint32_t>(b, 28, static_cast<std::uint32_t>(index));
   put<std::uint16_t>(b, 32, gain);
-  put<std::uint16_t>(b, 34, static_cast<std::uint16_t>(board >= 0 ? (flags | kFlagBoard) : flags));
+  std::uint16_t out_flags = flags;
+  if (board >= 0) out_flags = static_cast<std::uint16_t>(out_flags | kFlagBoard);
+  if (tx >= 0 && template_id > 0) out_flags = static_cast<std::uint16_t>(out_flags | kFlagTemplate);
+  put<std::uint16_t>(b, 34, out_flags);
   put<std::uint64_t>(b, 36, static_cast<std::uint64_t>(start_ns));
   if (board >= 0) put<std::uint16_t>(b, 44, static_cast<std::uint16_t>(board));
+  if (tx >= 0 && template_id > 0) put<std::uint16_t>(b, 46, static_cast<std::uint16_t>(template_id));
   unsigned char* q = b.data() + kHeader;
   for (std::int64_t k = 0; k < n * n_channels; ++k) {
     const auto v = static_cast<std::uint32_t>(counts[k]);
@@ -213,7 +217,7 @@ std::vector<BoardSpec> boards_from_template(const PingRecord& record) {
 }
 
 BoardMerger::BoardMerger(const BoardMergeOptions& o, std::int64_t n_channels, double sample_rate)
-    : n_channels_(n_channels), sample_bytes_(o.sample_bytes), sample_rate_(sample_rate), zero_(o.zero) {
+    : n_channels_(n_channels), sample_bytes_(o.sample_bytes), sample_rate_(sample_rate), zero_(o.zero), align_by_tx_mark_(o.align_by_tx_mark) {
   const std::string where = "boards.";
   block_full_scale(sample_bytes_);   // 2, 3 or 4, or an error
   if (o.boards.empty()) throw std::invalid_argument(where + "channels: no board");
@@ -274,8 +278,58 @@ bool BoardMerger::refuse(const std::string& message, Board* board) {
   return false;
 }
 
+bool BoardMerger::tx_pair(const Board& b, std::int64_t start_ns, std::int64_t& tx_ref, std::int64_t& tx_b,
+                          std::int64_t anchor, bool use_anchor) const {
+  if (!align_by_tx_mark_ || ref_tx_.empty()) return false;
+  const auto it = b.tx_marks.find(start_ns);
+  if (it == b.tx_marks.end()) return false;
+  if (use_anchor) {
+    for (auto rit = it->second.rbegin(); rit != it->second.rend(); ++rit) {
+      const auto r = ref_tx_.find(rit->first);
+      if (r != ref_tx_.end() && r->second <= anchor) {
+        tx_ref = r->second;
+        tx_b = rit->second;
+        return true;
+      }
+    }
+  }
+  for (const auto& mk : it->second) {
+    const auto r = ref_tx_.find(mk.first);
+    if (r != ref_tx_.end()) {
+      tx_ref = r->second;
+      tx_b = mk.second;
+      return true;
+    }
+  }
+  return false;
+}
+
+void BoardMerger::record_ref_tx(std::int64_t index, std::int64_t tx) {
+  if (ref_tx_.count(index) != 0) return;
+  ref_tx_[index] = tx;
+  ref_tx_order_.push_back(index);
+  if (ref_tx_order_.size() > kMaxTxMarks) {
+    ref_tx_.erase(ref_tx_order_.front());
+    ref_tx_order_.erase(ref_tx_order_.begin());
+  }
+}
+
+void BoardMerger::record_board_tx(Board& b, std::int64_t start_ns, std::int64_t index, std::int64_t tx) {
+  auto& marks = b.tx_marks[start_ns];
+  for (const auto& mk : marks) {
+    if (mk.first == index) return;
+  }
+  marks.emplace_back(index, tx);
+  if (marks.size() > kMaxTxMarks) marks.erase(marks.begin());
+}
+
 std::int64_t BoardMerger::offset(const Board& b, std::int64_t start_ns, std::int64_t anchor) const {
   const double eb = b.spec.ppm * 1e-6, er = boards_[ref_].spec.ppm * 1e-6;
+  std::int64_t tx_ref = 0, tx_b = 0;
+  if (tx_pair(b, start_ns, tx_ref, tx_b, anchor, true)) {
+    const double d = static_cast<double>(tx_b - tx_ref) + static_cast<double>(anchor - tx_ref) * (eb - er) / (1.0 + er);
+    return -half_up(d);
+  }
   const double x = static_cast<double>(boards_[ref_].start_ns - start_ns) * 1e-9 * sample_rate_;
   const double d = x * (1.0 + eb) + static_cast<double>(anchor) * (eb - er) / (1.0 + er);
   return -half_up(d);
@@ -330,8 +384,13 @@ bool BoardMerger::feed(const unsigned char* data, std::size_t size, std::vector<
       tx >= static_cast<std::int64_t>(ufirst) + n) {
     return refuse("board " + std::to_string(bid) + ": a block without samples, or its sample index or transmit out of range", board);
   }
+  const int tid = (flags & kFlagTemplate) ? static_cast<int>(get<std::uint16_t>(data + 46)) : 0;
+  if (tid != 0 && tid != 1 && tid != 2) {
+    return refuse("board " + std::to_string(bid) + ": unsupported template id " + std::to_string(tid) + " (expected 1 or 2)", board);
+  }
   const auto first = static_cast<std::int64_t>(ufirst);
   const auto ns = static_cast<std::int64_t>(get<std::uint64_t>(data + 36));
+  const auto index = static_cast<std::int64_t>(get<std::uint32_t>(data + 28));
   Board& ref = boards_[ref_];
   if (!board->started) {
     board->started = true;
@@ -342,6 +401,7 @@ bool BoardMerger::feed(const unsigned char* data, std::size_t size, std::vector<
       return true;
     }
     ++board->restarts;
+    if (board->left.size() >= kMaxLeft) board->tx_marks.erase(board->left.front());
     board->left.push_back(board->start_ns);
     if (board->left.size() > kMaxLeft) board->left.erase(board->left.begin());
     if (board == &ref) {
@@ -349,6 +409,8 @@ bool BoardMerger::feed(const unsigned char* data, std::size_t size, std::vector<
       pending_.clear();
       done_.clear();
       named_.clear();
+      ref_tx_.clear();
+      ref_tx_order_.clear();
       have_ref_frontier_ = have_decided_ = false;
     }
     board->start_ns = ns;
@@ -365,13 +427,15 @@ bool BoardMerger::feed(const unsigned char* data, std::size_t size, std::vector<
       ++board->repeated_blocks;
       return true;
     }
+    if (tx >= 0) record_ref_tx(index, tx);
     Pending p;
     p.first = first;
     p.n = n;
     p.tx = tx;
-    p.index = static_cast<std::int64_t>(get<std::uint32_t>(data + 28));
+    p.index = index;
     p.gain = get<std::uint16_t>(data + 32);
     p.flags = flags & kFlagOverflow;
+    p.tid = tid;
     p.start_ns = ns;
     p.counts = std::move(counts);
     p.anchor = tx >= 0 ? tx : first;
@@ -379,9 +443,10 @@ bool BoardMerger::feed(const unsigned char* data, std::size_t size, std::vector<
     while (at > 0 && pending_[at - 1].first > first) --at;
     anchor_ = p.anchor;
     if (tx >= 0) {
-      const std::pair<std::int64_t, std::int64_t> t{tx, p.index};
-      if (std::find(named_.begin(), named_.end(), t) == named_.end()) {
-        named_.push_back(t);
+      const bool seen = std::any_of(named_.begin(), named_.end(),
+                                    [&](const auto& t) { return std::get<0>(t) == tx && std::get<1>(t) == index; });
+      if (!seen) {
+        named_.emplace_back(tx, index, tid);
         std::sort(named_.begin(), named_.end());
         if (named_.size() > kMaxNamed) named_.erase(named_.begin());
       }
@@ -395,6 +460,7 @@ bool BoardMerger::feed(const unsigned char* data, std::size_t size, std::vector<
       ++board->repeated_blocks;
       return true;
     }
+    if (tx >= 0) record_board_tx(*board, ns, index, tx);
     if (!wanted(*board, ns, first, n)) {
       ++board->late_blocks;
       return true;
@@ -419,6 +485,10 @@ void BoardMerger::finish(std::vector<std::vector<unsigned char>>& out) {
 
 bool BoardMerger::wanted(const Board& b, std::int64_t ns, std::int64_t first, std::int64_t n) const {
   if (!boards_[ref_].started) return true;
+  std::int64_t tx_r = 0, tx_b = 0;
+  if (align_by_tx_mark_ && !tx_pair(b, ns, tx_r, tx_b)) {
+    return !b.have_frontier || first + n > b.frontier - wait_;
+  }
   const std::int64_t f = first + offset(b, ns, anchor_), e = f + n;
   for (const Pending& p : pending_) {
     if (std::min(e, p.first + p.n) > std::max(f, p.first)) return true;
@@ -453,6 +523,14 @@ std::pair<std::int64_t, std::uint16_t> BoardMerger::cover(Board& b, std::int64_t
 
 int BoardMerger::status(const Pending& p, Board& b, bool force) {   // 0 have, 1 wait, 2 missing
   const std::int64_t end = p.first + p.n;
+  std::int64_t tx_r = 0, tx_b = 0;
+  if (align_by_tx_mark_ && (!b.started || !tx_pair(b, b.start_ns, tx_r, tx_b))) {
+    if (force || ref_frontier_ >= end + wait_) {
+      if (b.started && cover(b, p.first, end, p.anchor, nullptr).first == p.n) return 0;
+      return 2;
+    }
+    return 1;
+  }
   if (b.started && cover(b, p.first, end, p.anchor, nullptr).first == p.n) return 0;
   std::int64_t front = 0;
   const bool have_front = b.started && frontier(b, p.anchor, front);
@@ -516,17 +594,20 @@ void BoardMerger::emit(const Pending& p, std::vector<std::vector<unsigned char>>
       }
     }
     std::int64_t tx = -1, index = p.index;
+    int tid = 0;
     if (p.tx >= 0 && p.tx < p1) {
       tx = p.tx;
+      tid = p.tid;
     } else {
       for (const auto& t : named_) {
-        if (t.first < p1) {
-          tx = t.first;
-          index = t.second;
+        if (std::get<0>(t) < p1) {
+          tx = std::get<0>(t);
+          index = std::get<1>(t);
+          tid = std::get<2>(t);
         }
       }
     }
-    out.push_back(encode_block(counts.data(), m, n_channels_, p0, tx, index, p.gain, flags, p.start_ns, sample_bytes_));
+    out.push_back(encode_block(counts.data(), m, n_channels_, p0, tx, index, p.gain, flags, p.start_ns, sample_bytes_, -1, tid));
   }
 }
 
@@ -536,6 +617,16 @@ void BoardMerger::prune() {
     if (i == ref_) continue;
     Board& b = boards_[i];
     if (b.blocks.empty()) continue;
+    std::int64_t tx_r = 0, tx_b = 0;
+    if (align_by_tx_mark_ && b.started && !tx_pair(b, b.start_ns, tx_r, tx_b)) {
+      if (!b.have_frontier) continue;
+      const std::int64_t own_limit = b.frontier - wait_;
+      for (auto it = b.blocks.begin(); it != b.blocks.end();) {
+        if (it->first.first == b.start_ns && it->first.second + it->second.n <= own_limit) it = b.blocks.erase(it);
+        else ++it;
+      }
+      continue;
+    }
     std::int64_t front = 0;
     const bool have_front = frontier(b, anchor_, front);
     for (const Span& s : spans(b, anchor_)) {
@@ -569,6 +660,9 @@ std::unique_ptr<BoardMerger> make_board_merger(const StreamOptions& stream, cons
     if (!stream.board_ppm.empty()) {
       throw std::invalid_argument("stream_board_ppm: per-board rates need stream_boards=1 (one whole-array stream: stream_clock_ppm)");
     }
+    if (stream.board_align_by_tx_mark) {
+      throw std::invalid_argument("stream_board_align_by_tx_mark: needs stream_boards=1");
+    }
     return nullptr;
   }
   if (stream.clock_ppm != 0.0) throw std::invalid_argument("stream_clock_ppm: with stream_boards give each board's rate in stream_board_ppm");
@@ -579,6 +673,7 @@ std::unique_ptr<BoardMerger> make_board_merger(const StreamOptions& stream, cons
   o.wait_s = stream.board_wait_s;
   o.sample_bytes = stream.sample_bytes;
   o.clock_ppm = parse_board_ppm(stream.board_ppm);
+  o.align_by_tx_mark = stream.board_align_by_tx_mark;
   return std::make_unique<BoardMerger>(o, template_record.samples.n_channels, template_record.samples.sample_rate);
 }
 

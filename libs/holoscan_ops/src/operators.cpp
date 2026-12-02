@@ -22,8 +22,11 @@ void check_udp_options(const live::ChainOptions& chain, bool listen, const PingR
   const auto merger = live::make_board_merger(chain.stream, template_record);
   const live::StreamOptions& so = chain.stream;
   if (!merger) (void)live::clock_rate(so.clock_ppm, "stream_clock_ppm");
+  if (!std::isfinite(so.min_lead_s) || so.min_lead_s < 0.0) throw std::invalid_argument("stream_min_lead_s: 0 or more");
   if (listen) {
     if (so.clock_ppm != 0.0) throw std::invalid_argument("stream_clock_ppm: --listen does not stamp transmits");
+    if (so.clock_scale_range) throw std::invalid_argument("stream_clock_scale_range: --listen does not assemble pings");
+    if (so.min_lead_s != 0.0) throw std::invalid_argument("stream_min_lead_s: not used with --listen");
     if (so.clock_estimate) throw std::invalid_argument("stream_clock_estimate: not used with --listen");
   }
   if (!so.clock_estimate &&
@@ -96,7 +99,8 @@ void UdpSourceOp::start() {
   apply_options(options_.get(), chain, passive);
   const live::StreamOptions& so = chain.stream;
   nav_ = live::Navigation(chain.nav);
-  const PingRecord template_record = io::RecordReader(template_path_.get()).read(0);
+  io::RecordReader template_reader(template_path_.get());
+  const PingRecord template_record = template_reader.read(0);
   check_udp_options(chain, listen_.get(), template_record);
   stream_.reset();
   pings_.reset();
@@ -107,6 +111,7 @@ void UdpSourceOp::start() {
   queued_bytes_ = 0;
   queue_dropped_ = 0;
   emitted_ = 0;
+  lead_warned_ = false;
   nav_counts_ = {};
   // stream_boards=1: per-board streams merged into the whole-array stream before the assembler, as build/bin/sonar_live
   // does (sonar-bwu); the merged stream is stamped at the reference board's configured rate, and a whole-array stream at
@@ -134,7 +139,10 @@ void UdpSourceOp::start() {
     }
     pings_ = std::make_unique<live::PingAssembler>(
         template_record, streaming ? &stream_decimate : nullptr, chain.sync ? &chain.reference : nullptr, so.sample_bytes);
+    if (template_reader.size() >= 2) pings_->set_secondary_template(template_reader.read(1));
     pings_->clock_ppm = configured_ppm_;
+    pings_->clock_scale_range = so.clock_scale_range;
+    pings_->min_lead_s = so.min_lead_s;
     if (so.clock_estimate) {
       live::ClockOptions co;
       co.enabled = true;
@@ -219,6 +227,9 @@ void UdpSourceOp::stop() {
             << (pings_ ? pings_->late_blocks : 0) << " blocks late, " << (pings_ ? pings_->repeated_blocks : 0) << " blocks repeated, " << discarded << " pings discarded at stop, "
             << nav_counts_.without_nav
             << " without navigation, " << nav_counts_.without_velocity << " without velocity, " << queue_dropped_ << " blocks dropped at the full queue\n";
+  if (pings_ && pings_->pings_inside_lead > 0) {
+    std::cerr << "UdpSourceOp: " << pings_->pings_inside_lead << " pings inside min_lead_s\n";
+  }
   if (merger_) std::cerr << "UdpSourceOp: boards " << merger_->stats_json() << "\n";
   if (!clocks_.empty() && pings_) {
     std::ostringstream clock_line;
@@ -274,6 +285,10 @@ void UdpSourceOp::compute(holoscan::InputContext&, holoscan::OutputContext& out,
         }
       }
       live::feed_stream(merger_.get(), block.data(), block.size(), *pings_, ready, merged_);
+      if (!lead_warned_ && pings_->pings_inside_lead > 0) {
+        lead_warned_ = true;
+        std::cerr << "UdpSourceOp: WARNING transmit occurred within stream_min_lead_s; counted in pings_inside_lead\n";
+      }
     }
     for (PingRecord& rec : ready) {
       if (nav_socket_ && !stream_) {
