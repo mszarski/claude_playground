@@ -137,6 +137,55 @@ def test_the_rail_scenes_default_sound_is_not_silent(name, tmp_path):
     assert np.all(np.max(np.abs(y), axis=1) > 0.0)                       # every hydrophone heard
 
 
+def test_every_non_rail_short_ultrasonic_scenario_defaults_to_d253_time_stretch():
+    """Every shipped non-rail scenario shorter than 0.5 s above 16 kHz defaults to D-253's time-stretch law (FLS, SAS,
+    and sub-bottom), while committed popoto_trial_100m.audio (0.941 s >= 0.5 s) stays heterodyne."""
+    scen_dir = os.path.join(ROOT, "configs", "scenarios")
+    non_rail_stretched = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for fn in sorted(os.listdir(scen_dir)):
+            if not fn.endswith(".yaml"):
+                continue
+            name = fn[:-5]
+            s = tr.static_trace(name)["sonar"]
+            band = sorted(float(v) for v in s["band_hz"])
+            dur = float(s["n_samples"]) / float(s["sample_rate"])
+            if dur >= audio.STRETCH_BELOW_S or name.startswith("rail_"):
+                continue
+            plan = audio.listen_plan(band, s["sample_kind"], float(s["sample_rate"]), float(s["center_frequency"]), dur)
+            if band[1] <= audio.AUDIBLE_TOP_HZ:
+                assert plan["method"] == "as_recorded", (name, plan)
+                continue
+            non_rail_stretched.append(name)
+            k = plan["factor"]
+            assert plan["method"] == "time_stretch" and plan["chosen_by"].startswith("auto"), (name, plan)
+            assert plan["tag"] == f"x{k:g}" and plan["warning"] is None
+            assert band[1] / k <= audio.STRETCH_TOP_HZ
+            assert dur * k >= audio.STRETCH_MIN_SOUND_S - 1e-9 or 0.5 * (band[0] + band[1]) / (k + 1) < audio.STRETCH_MIN_CENTRE_HZ
+            assert 0.5 * (band[0] + band[1]) / k >= audio.STRETCH_MIN_CENTRE_HZ or k == math.ceil(band[1] / audio.STRETCH_TOP_HZ)
+    assert len(non_rail_stretched) >= 25
+    committed = json.load(open(os.path.join(ROOT, "docs", "figures", "scenes", "popoto_trial_100m.audio", "manifest.json")))
+    assert committed["record_duration_s"] >= audio.STRETCH_BELOW_S
+    assert committed["plan"]["method"] == audio.default_method(committed["plan"]["sonar_band_hz"], committed["record_duration_s"]) == "heterodyne"
+
+
+@pytest.mark.parametrize("name", ["buried_cylinder", "fls_glints_on_sediment", "stripmap_points", "sst_sediment_reverb"])
+def test_non_rail_short_scenes_write_time_stretched_non_silent_audio(name, tmp_path):
+    from gpusonar.config import load_scenario_config
+    from gpusonar.viz import catalogue
+    plan = catalogue.view_plan(load_scenario_config(name, None, expand=False), quick=True)
+    result = _run(name, "numpy", **plan["overrides"])
+    rec = result.records[0]
+    trace = tr.build_trace(result, engine="numpy", view=plan)
+    m = audio.write_ping_audio(str(tmp_path), name, rec, trace, whole_channels=[0], parts_channels=[0], stereo=None)
+    assert m["plan"]["method"] == "time_stretch" and m["plan"]["tag"].startswith("x")
+    adir = tmp_path / f"{name}.audio"
+    for f in m["files"]:
+        samples = audio.read_pcm16(str(adir / f["file"]))["samples"]
+        assert f["clipped"] == 0 and float(np.sqrt(np.mean(samples ** 2))) > 0.0
+
+
 def _band(rec):
     w = rec.transmit.waveform
     return sorted([float(w.f_start), float(w.f_stop)])

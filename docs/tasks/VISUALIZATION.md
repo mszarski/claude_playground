@@ -745,3 +745,43 @@ the default faces away from the boresight, now by setting `look: boresight` rath
 configuration line says so. The pool scenes run through the chain with their files (section 15's "no chain view" no
 longer holds for them; their views have not been regenerated).
 
+## 16. Full-rate CUDA traces and audio for the four slow Doppler scenes, and non-rail `< 0.5 s` time-stretch verification (2026-12-02, `sonar-6k79`)
+
+Every number below is **ours**: Hugging Face Job `6b0f647454072e8b71760e82` (`a10g-large`, NVIDIA A10G 23,028 MiB, driver `620.73.04`, Acoustics Toolbox `8b4682b` built via `tools/build_oracles.sh`, base tree `0ec56ef` on `feat/audio-and-bucket3-docs`), running:
+
+```bash
+PYTHONPATH=python python3 tools/scenario_view.py \
+  flank_patrol_doppler flank_patrol_doppler_underway flank_patrol_doppler_tone popoto_12km_doppler \
+  --3d --backend cuda --engine cpp --audio side --three embed --out /tmp/doppler_audio_out
+```
+
+What remains unverified or outside git first:
+
+- **No human listening check has been run.** All `228` WAV files across the four Doppler scenes (`57` per scene: `32` whole-record hydrophone WAVs `h000..h031`, `2 x 4` part WAVs on `h000, h031` for `echoes`, `reverberation_0_bottom`, `reverberation_1_surface`, and `noise`, `2 x 8` synthesis-ranked single-arrival WAVs `arrival_0..arrival_7` on `h000, h031`, plus `stereo_h000_h031.whole.rec.wav`) were verified quantitatively by proxy only (sample rate, duration, clipping count, peak dBFS, per-kind RMS dBFS, and pre-ADC tap sum residual).
+- **Large trace and WAV directories are not committed (`docs/handoff/OUTPUTS.md`).** Each Doppler scene produces `6.3–32.5 MB` of `.trace.json` and `10.8–14.5 MB` of `.audio/` WAVs (`54.4 MB` of audio across the four scenes); only `docs/figures/scenes/popoto_trial_100m.audio/` remains committed in git.
+- **`popoto_12km_doppler` hits `max_arrivals_cap = 64`:** Bellhop's `13.2 km` waveguide returns more than `64` arrivals within `20 dB` of the strongest (`1.4 %` of a point's arrival energy omitted, `RuntimeWarning` emitted as designed by `D-105`).
+
+### 16.1 Verified full-rate CUDA timings, ray counts, and audio diagnostics (`job 6b0f647454072e8b71760e82`)
+
+All four tone-and-sweep scenes that previously timed out on CPU (`> 11–15 min` for one ping in Sections 12–14) exited `0` (`DOPPLER_AUDIO_JOB_EXIT 0`) in **`33.1–38.3 s` of full-rate CUDA simulation** per ping (no `--quick` thinning), with `100 %` of traced eigenrays matched to Bellhop ray polylines, `0` silent WAVs, `0` clipped samples, `.png < 200 kB`, and embedded-`three.js` `.html < 827 kB`:
+
+| Scenario | `simulate_s` (CUDA) | `trace_s` | `page_s` | `audio_s` | `html_s` | Eigenrays drawn (`pairs`) | WAVs (`method`, `rate_hz`, `dur_s`) | Sizes (`trace` / `png` / `html` / `audio`) | Peak dBFS (`min..max`) | `h000` RMS dBFS (`whole` / `echoes` / `bot` / `surf` / `noise` / `arr_0`) | Parts residual |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `flank_patrol_doppler` | `38.32 s` | `5.82 s` | `12.91 s` | `27.19 s` | `0.16 s` | `379 / 379` (`5,984`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `5.2068 s`) | `6.72 MB` / `193.8 kB` / `826.4 kB` / `14.53 MB` | `-5.72 .. -1.00` | `-26.61` / `-18.81` / `-23.39` / `-23.57` / `-14.91` / `-12.39` | `-529.65 dB` |
+| `flank_patrol_doppler_underway` | `37.46 s` | `5.84 s` | `12.37 s` | `26.82 s` | `0.16 s` | `379 / 379` (`5,984`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `5.2068 s`) | `6.72 MB` / `197.4 kB` / `826.4 kB` / `14.53 MB` | `-4.59 .. -1.00` | `-25.18` / `-18.89` / `-25.36` / `-21.22` / `-13.97` / `-12.40` | `-529.66 dB` |
+| `flank_patrol_doppler_tone` | `36.98 s` | `5.75 s` | `12.73 s` | `26.97 s` | `0.17 s` | `364 / 364` (`5,524`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `5.2068 s`) | `6.33 MB` / `191.1 kB` / `826.4 kB` / `14.53 MB` | `-3.70 .. -1.00` | `-23.92` / `-19.56` / `-24.19` / `-22.31` / `-14.68` / `-10.96` | `-529.59 dB` |
+| `popoto_12km_doppler` | `33.09 s` | `37.57 s` | `26.58 s` | `40.83 s` | `0.38 s` | `640 / 640` (`20,480`) | `57` (`56` mono + stereo, `as_recorded`, `24 kHz`, `3.8708 s`) | `32.46 MB` / `166.7 kB` / `821.2 kB` / `10.81 MB` | `-3.51 .. -1.00` | `-15.61` / `-18.12` / `-17.46` / `-16.71` / `-14.07` / `-11.10` | `-531.19 dB` |
+
+Per-kind normalisation gains (`gains_db`, dB from record unit to full scale, loudest channel at `-1.00 dBFS`):
+- `flank_patrol_doppler`: `whole +44.05`, `reverberation_0_bottom +48.25`, `reverberation_1_surface +53.54`, `echoes +72.43`, `noise +79.30`, `arrival_0..7 +109.79 dB` (all mono WAV RMS in `-26.93 .. -12.38 dBFS`).
+- `flank_patrol_doppler_underway`: `whole +45.25`, `reverberation_0_bottom +46.34`, `reverberation_1_surface +55.77`, `echoes +71.79`, `noise +80.24`, `arrival_0..7 +109.77 dB` (all mono WAV RMS in `-25.36 .. -12.40 dBFS`).
+- `flank_patrol_doppler_tone`: `whole +45.69`, `reverberation_0_bottom +46.98`, `reverberation_1_surface +54.12`, `echoes +71.92`, `noise +79.54`, `arrival_0..7 +112.34 dB` (all mono WAV RMS in `-25.06 .. -10.95 dBFS`).
+- `popoto_12km_doppler`: `whole +56.16`, `noise +57.80`, `reverberation_0_bottom +72.62`, `echoes +76.35`, `reverberation_1_surface +81.98`, `arrival_0..7 +116.08 dB` (all mono WAV RMS in `-18.12 .. -11.10 dBFS`, confirming `popoto_12km_doppler` is ambient-noise-dominated rather than reverberation-dominated).
+
+### 16.2 Non-rail `< 0.5 s` `D-253` time-stretch default verification
+
+`python/gpusonar/viz/audio.py` (`default_method`, `stretch_factor`, `listen_plan`) already implements `D-253`'s rule with no code change needed:
+- Every shipped scenario shorter than `0.5 s` whose band top exceeds `16 kHz` (**29 non-rail scenarios** across FLS `110 kHz–6.25 MHz`, SAS `180 kHz–3.73 MHz`, sub-bottom `buried_cylinder` / `buried_objects` `10–30 kHz` at `x40` -> `0.119 s` capped by `STRETCH_MIN_CENTRE_HZ = 500 Hz`, and `sst_sediment_reverb` `20 kHz` at `x3` -> `0.506 s`, in addition to the 4 `rail_*` scenes at `x1833` -> `0.500 s`) selects `method == "time_stretch"` under `auto` with zero warnings and non-silent PCM16 WAVs (`tests/python/test_scene_audio.py::test_every_non_rail_short_ultrasonic_scenario_defaults_to_d253_time_stretch` and `test_non_rail_short_scenes_write_time_stretched_non_silent_audio`).
+- Audible `< 0.5 s` scenarios (`sst_asiaex` `47.7 ms` and `asiaex_dahl_2004` `53.5 ms`, `8 kHz <= 16 kHz`) stay `as_recorded`, and the single committed audio directory `docs/figures/scenes/popoto_trial_100m.audio/` (`20–35 kHz`, `record_duration_s = 0.9409 s >= 0.5 s`) stays `heterodyne` (`het2000`).
+
+
