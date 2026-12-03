@@ -60,7 +60,7 @@ def test_every_sonar_yaml_is_covered_and_matches_sonar_model():
     all_stems = sorted(p.stem for p in (ROOT / "configs" / "sonars").glob("*.yaml"))
     base_names, clock_names = hld.discover_sonars()
     assert sorted(base_names + clock_names) == all_stems
-    assert len(base_names) >= 25 and len(clock_names) >= 7
+    assert len(base_names) == 27 and len(clock_names) >= 7
     assert all(not s.endswith("_clocks") for s in base_names)
     assert all(s.endswith("_clocks") for s in clock_names)
 

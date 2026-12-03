@@ -587,8 +587,8 @@ def test_a_fast_close_pass_warns_and_auto_refines():
 
 def test_design_values_of_the_shipped_sonars_are_flagged():
     flags = {n: SonarModel.load(n).config.get("unconfirmed", []) for n in
-             ("flank_32", "fls_120k", "fls_170k", "fls_330k", "fls_300k", "fls_750k", "sas_auv", "sas_minsas120",
-              "sas_rail", "subbottom")}
+             ("flank_32", "fls_120k", "fls_170k", "fls_330k", "fls_300k", "fls_400k", "fls_750k", "sas_auv", "sas_minsas120",
+              "sas_uhf_600k", "sas_rail", "subbottom")}
     assert {"array", "transmit", "receive"} <= set(flags["flank_32"])               # audit G-10
     for name, keys in flags.items():
         covered = lambda key: any(key == k or key.startswith(k + ".") for k in keys)       # noqa: E731

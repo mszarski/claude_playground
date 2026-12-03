@@ -7,8 +7,8 @@ is read programmatically from `configs/sonars/*.yaml` (`SonarModel.load`) and `c
 
 Outputs under `docs/layouts/` (or `--out DIR`):
   overview_all_sonars.png             dimensional & acoustic comparison of every base sonar in configs/sonars/
-  fls_arrays.png                      physical body-NED layouts of all 7 FLS arrays + `look: boresight` geometry
-  sas_and_subbottom_arrays.png        physical body-NED layouts of SAS (`sas_rail`, `sas_auv`, `sas_minsas120`) & `subbottom`
+  fls_arrays.png                      physical body-NED layouts of all 8 FLS arrays + `look: boresight` geometry
+  sas_and_subbottom_arrays.png        physical body-NED layouts of SAS (`sas_rail`, `sas_auv`, `sas_minsas120`, `sas_uhf_600k`) & `subbottom`
   popoto_and_flank_arrays.png         physical body-NED layouts of all Flank/Popoto arrays + annotated 3x32 vehicle face
   beam_patterns_and_grating_lobes.png 1-D azimuth/elevation array factors & grating-lobe physics from YAML coordinates
   beams_3d_gallery.png                8-panel 3-D spherical polar beam surfaces across FLS, SAS, Sub-bottom, and Popoto
@@ -346,8 +346,8 @@ def fwhm_deg_1d(angles_deg: np.ndarray, db_vals: np.ndarray, center_deg: float =
 # --- Figure 1: Overview of all base sonars -----------------------------------------------------------
 
 def ordered_base_sonars(summaries: dict[str, dict]) -> list[tuple[str, list[dict]]]:
-    fls_order = ["l12_5d", "p4_2v", "fls_750k", "fls_330k", "fls_300k", "fls_170k", "fls_120k"]
-    sas_order = ["sas_rail", "sas_minsas120", "sas_auv", "subbottom"]
+    fls_order = ["l12_5d", "p4_2v", "fls_750k", "fls_400k", "fls_330k", "fls_300k", "fls_170k", "fls_120k"]
+    sas_order = ["sas_rail", "sas_uhf_600k", "sas_minsas120", "sas_auv", "subbottom"]
     flank_pref = [
         "popoto_8", "popoto_array", "popoto_8_low", "popoto_4x7", "popoto_4x8", "flank_32",
         "popoto_testauv_1row", "popoto_long_range", "popoto_face_1row",
@@ -493,15 +493,15 @@ def draw_overview(summaries: dict[str, dict], out_path: Path) -> Path:
 # --- Figure 2: Forward-Looking Sonar (FLS) arrays ----------------------------------------------------
 
 def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
-    fls_names = ["l12_5d", "p4_2v", "fls_750k", "fls_330k", "fls_300k", "fls_170k", "fls_120k"]
+    fls_names = ["l12_5d", "p4_2v", "fls_750k", "fls_400k", "fls_330k", "fls_300k", "fls_170k", "fls_120k"]
     items = [summaries[k] for k in fls_names if k in summaries]
 
     with plt.rc_context(RC):
-        fig = plt.figure(figsize=(16.8, 12.2))
-        gs = fig.add_gridspec(4, 2, left=0.06, right=0.98, top=0.90, bottom=0.055, hspace=0.46, wspace=0.18)
+        fig = plt.figure(figsize=(18.2, 12.0))
+        gs = fig.add_gridspec(3, 3, left=0.052, right=0.985, top=0.895, bottom=0.06, hspace=0.46, wspace=0.20)
 
         for idx, meta in enumerate(items):
-            r, c_idx = divmod(idx, 2)
+            r, c_idx = divmod(idx, 3)
             ax = fig.add_subplot(gs[r, c_idx])
             m = meta["model"]
             pos_mm = meta["positions"] * 1e3  # [x, y, z] in mm
@@ -529,7 +529,7 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
                 ax.add_patch(Rectangle((yy - el_w_mm / 2, zz - el_h_mm / 2), el_w_mm, el_h_mm, fc=ec_col, ec="none", alpha=0.88))
 
             tx_mm = meta["tx_lever_arm_m"] * 1e3
-            ax.plot(tx_mm[1], -tx_mm[2], marker="D", ms=6.5, color=ORANGE, mec=INK, mew=0.8, zorder=5)
+            ax.plot(tx_mm[1], -tx_mm[2], marker="D", ms=6.0, color=ORANGE, mec=INK, mew=0.8, zorder=5)
 
             span_y = max(float(y_mm.max() - y_mm.min()), 1.0)
             lim_y = max(span_y * 0.58, abs(tx_mm[1]) + 2.0)
@@ -545,14 +545,14 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
             tx_lbl = f"TX [{tx_mm[0]:g}, {tx_mm[1]:g}, {tx_mm[2]:g}] mm"
             ax.annotate(
                 tx_lbl, (tx_mm[1], -tx_mm[2]),
-                xytext=(8, 4 if -tx_mm[2] >= 0 else -10), textcoords="offset points",
-                fontsize=7.3, color=ORANGE, fontweight="bold",
+                xytext=(7, 4 if -tx_mm[2] >= 0 else -10), textcoords="offset points",
+                fontsize=7.0, color=ORANGE, fontweight="bold",
                 bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.84),
             )
 
             if len(mux) > 1:
-                ax.text(y_mm[:64].mean(), el_h_mm * 0.62, "mux 0: ch 0–63 (ping A)", ha="center", va="bottom", fontsize=7.3, color=BLUE)
-                ax.text(y_mm[64:].mean(), el_h_mm * 0.62, "mux 1: ch 64–127 (ping B)", ha="center", va="bottom", fontsize=7.3, color=AQUA)
+                ax.text(y_mm[:64].mean(), el_h_mm * 0.62, "mux 0: ch 0–63", ha="center", va="bottom", fontsize=7.0, color=BLUE)
+                ax.text(y_mm[64:].mean(), el_h_mm * 0.62, "mux 1: ch 64–127", ha="center", va="bottom", fontsize=7.0, color=AQUA)
 
             tilt_deg = float(np.degrees(np.arcsin(np.clip(-meta["boresight"][2], -1.0, 1.0))))
             fc_str = f"{meta['fc_hz']/1e6:.2f} MHz" if meta["fc_hz"] >= 1e6 else f"{meta['fc_hz']/1e3:.0f} kHz"
@@ -560,16 +560,16 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
             fov_az = np.degrees(meta["rx_bw_az_rad"]) if math.isfinite(meta["rx_bw_az_rad"]) else 180.0
             fov_el = np.degrees(meta["rx_bw_el_rad"]) if math.isfinite(meta["rx_bw_el_rad"]) else 180.0
             ax.set_title(
-                f"{meta['name']} ({fc_str}): {meta['n_hydrophones']} el, span {span_y:.1f} mm, pitch d={pitch_mm:.2f} mm "
+                f"{meta['name']} ({fc_str}): {meta['n_hydrophones']} el, span {span_y:.1f} mm, d={pitch_mm:.2f} mm "
                 f"(λ_min/2={half_lam_mm:.2f} mm, d/λ_top={meta['d_over_lam_top']:.2f})\n"
-                f"element {el_w_mm:.2f}x{el_h_mm:.1f} mm, FOV {fov_az:.0f}°x{fov_el:.1f}°, tilt +{tilt_deg:.1f}° up, beam {meta['bw_array_az_deg']:.2f}°",
-                fontsize=8.2, loc="left", pad=4,
+                f"el {el_w_mm:.2f}x{el_h_mm:.1f} mm, FOV {fov_az:.0f}°x{fov_el:.1f}°, tilt {tilt_deg:+.1f}°, beam {meta['bw_array_az_deg']:.2f}°",
+                fontsize=7.6, loc="left", pad=4,
             )
-            ax.set_xlabel("athwartships y (mm, +starboard right; boresight +x out of page)")
-            ax.set_ylabel("up -z (mm)")
+            ax.set_xlabel("athwartships y (mm, +starboard right; +x ahead)", fontsize=7.8)
+            ax.set_ylabel("up -z (mm)", fontsize=7.8)
 
-        # Panel 8 (bottom-right): Why cross-bow FLS requires `look: boresight` (D-257)
-        ax = fig.add_subplot(gs[3, 1])
+        # Panel 9 (bottom-right): Why cross-bow FLS requires `look: boresight` (D-257)
+        ax = fig.add_subplot(gs[2, 2])
         ax.set_xlim(-1.7, 2.0)
         ax.set_ylim(-1.18, 1.48)
         ax.set_aspect("equal", adjustable="box")
@@ -578,27 +578,27 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
         hull = Polygon([(-0.48, -0.95), (-0.48, 0.22), (0.0, 0.78), (0.48, 0.22), (0.48, -0.95)], closed=True, fc="#eef0ee", ec=MUTED, lw=1.1)
         ax.add_patch(hull)
         ax.plot([-0.36, 0.36], [0.28, 0.28], color=BLUE, lw=5.0, solid_capstyle="butt")
-        ax.text(0.0, 0.13, "cross-bow FLS\naxis span = +y (ch 0 -> N-1)", ha="center", va="top", fontsize=7.3, color=BLUE)
+        ax.text(0.0, 0.13, "cross-bow FLS\naxis span = +y (ch 0 -> N-1)", ha="center", va="top", fontsize=7.1, color=BLUE)
 
         ax.add_patch(Wedge((0.0, 0.28), 0.68, 30, 150, fc=AQUA, alpha=0.22, ec=AQUA, lw=1.0))
         ax.add_patch(FancyArrowPatch((0.0, 0.30), (0.0, 0.96), arrowstyle="-|>", mutation_scale=12, lw=1.8, color=AQUA))
-        ax.text(0.0, 1.00, "+x ahead: element boresight\nlook: boresight -> CORRECT", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color=AQUA)
+        ax.text(0.0, 1.00, "+x ahead: element boresight\nlook: boresight -> CORRECT", ha="center", va="bottom", fontsize=7.3, fontweight="bold", color=AQUA)
 
         ax.add_patch(FancyArrowPatch((0.0, 0.24), (0.0, -0.60), arrowstyle="-|>", mutation_scale=11, lw=1.5, ls="--", color=RED))
-        ax.text(0.0, -0.64, "default look: starboard\n(-span_y, span_x) = (-1, 0) -> ASTERN!", ha="center", va="top", fontsize=7.2, color=RED)
+        ax.text(0.0, -0.64, "default look: starboard\n(-span_y, span_x) = (-1, 0) -> ASTERN!", ha="center", va="top", fontsize=7.0, color=RED)
 
         ax.add_patch(FancyArrowPatch((1.05, -0.25), (1.05, 0.35), arrowstyle="-|>", mutation_scale=10, lw=1.3, color=INK))
         ax.add_patch(FancyArrowPatch((1.05, -0.25), (1.65, -0.25), arrowstyle="-|>", mutation_scale=10, lw=1.3, color=INK))
         ax.plot(1.05, -0.25, "o", ms=5, color=INK)
-        ax.text(1.05, 0.40, "+x bow", ha="center", fontsize=7.5)
-        ax.text(1.67, -0.25, "+y stbd", va="center", fontsize=7.5)
-        ax.text(1.12, -0.40, "+z down (into page)", fontsize=7.1, color=MUTED)
-        ax.set_title("Why cross-bow FLS configs require `chain.look: boresight` (D-257)", fontsize=8.4, loc="left", pad=4)
+        ax.text(1.05, 0.40, "+x bow", ha="center", fontsize=7.3)
+        ax.text(1.67, -0.25, "+y stbd", va="center", fontsize=7.3)
+        ax.text(1.12, -0.40, "+z down (into page)", fontsize=6.9, color=MUTED)
+        ax.set_title("Why cross-bow FLS configs require `chain.look: boresight` (D-257)", fontsize=7.9, loc="left", pad=4)
 
-        fig.suptitle("Forward-Looking Sonar (FLS) Physical Array Geometries in Body-NED Coordinates", fontsize=11.5, fontweight="bold", x=0.06, y=0.968, ha="left")
+        fig.suptitle("Forward-Looking Sonar (FLS) Physical Array Geometries in Body-NED Coordinates", fontsize=11.5, fontweight="bold", x=0.052, y=0.968, ha="left")
         fig.text(
-            0.06, 0.935,
-            "All 7 FLS arrays lie athwartships along +y (`axis: [0, 1, 0]`) looking forward (`boresight: [+x, 0, -sin(tilt)]`). Orange diamond = TX projector lever arm.",
+            0.052, 0.935,
+            "All 8 FLS arrays lie athwartships along +y (`axis: [0, 1, 0]`) looking forward (`boresight: [+x, 0, -sin(tilt)]`). Orange diamond = TX projector lever arm.",
             fontsize=8.8, color=MUTED,
         )
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -611,52 +611,55 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
 
 def draw_sas_and_subbottom(summaries: dict[str, dict], out_path: Path) -> Path:
     with plt.rc_context(RC):
-        fig = plt.figure(figsize=(16.5, 10.2))
-        gs = fig.add_gridspec(2, 2, left=0.065, right=0.98, top=0.885, bottom=0.075, hspace=0.38, wspace=0.20)
+        fig = plt.figure(figsize=(16.8, 12.2))
+        gs = fig.add_gridspec(3, 2, left=0.065, right=0.98, top=0.90, bottom=0.065, hspace=0.44, wspace=0.20)
 
-        # Panel A: sas_minsas120 along-track stave + synthetic aperture phase-center advance
-        ax = fig.add_subplot(gs[0, 0])
-        meta = summaries["sas_minsas120"]
-        sc = load_scenario_config("sas_minsas_survey")
-        v_plat = float(sc["platform"]["speed"])
-        t_ping = float(sc["pings"]["interval"])
-        advance_m = v_plat * t_ping
-        pos_x = meta["positions"][:, 0]
-        arr_cfg = resolved_array_cfg(meta["model"].config)
-        el_w = float(arr_cfg["element_width"])
-        tx_w = float(meta["model"].config["transmit"]["aperture_width"])
+        def _draw_stave_pca(ax, sname: str, sc_name: str):
+            meta = summaries[sname]
+            sc = load_scenario_config(sc_name)
+            v_plat = float(sc["platform"]["speed"])
+            t_ping = float(sc["pings"]["interval"])
+            advance_m = v_plat * t_ping
+            pos_x = meta["positions"][:, 0]
+            arr_cfg = resolved_array_cfg(meta["model"].config)
+            el_w = float(arr_cfg["element_width"])
+            tx_w = float(meta["model"].config["transmit"]["aperture_width"])
 
-        # Ping k (blue) and Ping k+1 shifted by +v*T (aqua) + PCA midpoints
-        for xx in pos_x:
-            ax.add_patch(Rectangle((xx - el_w / 2, 0.52), el_w, 0.18, fc=BLUE, ec="none", alpha=0.9))
-            ax.add_patch(Rectangle((xx + advance_m - el_w / 2, -0.18), el_w, 0.18, fc=AQUA, ec="none", alpha=0.85))
-        ax.add_patch(Rectangle((-tx_w / 2, 0.74), tx_w, 0.10, fc=ORANGE, ec=INK, lw=0.7))
-        ax.add_patch(Rectangle((advance_m - tx_w / 2, 0.04), tx_w, 0.10, fc=ORANGE, ec=INK, lw=0.7))
-        # Phase centers: midpoint (x_tx + x_rx)/2 -> span L/2, shifted by v*T/2!
-        pca0 = 0.5 * pos_x
-        pca1 = advance_m + 0.5 * pos_x
-        ax.plot(pca0, np.full_like(pca0, 0.34), ".", ms=4.5, color=BLUE)
-        ax.plot(pca1, np.full_like(pca1, -0.36), ".", ms=4.5, color=AQUA)
+            for xx in pos_x:
+                ax.add_patch(Rectangle((xx - el_w / 2, 0.52), el_w, 0.18, fc=BLUE, ec="none", alpha=0.9))
+                ax.add_patch(Rectangle((xx + advance_m - el_w / 2, -0.18), el_w, 0.18, fc=AQUA, ec="none", alpha=0.85))
+            ax.add_patch(Rectangle((-tx_w / 2, 0.74), tx_w, 0.10, fc=ORANGE, ec=INK, lw=0.7))
+            ax.add_patch(Rectangle((advance_m - tx_w / 2, 0.04), tx_w, 0.10, fc=ORANGE, ec=INK, lw=0.7))
+            pca0 = 0.5 * pos_x
+            pca1 = advance_m + 0.5 * pos_x
+            ms_pt = 3.2 if len(pos_x) > 64 else 4.5
+            ax.plot(pca0, np.full_like(pca0, 0.34), ".", ms=ms_pt, color=BLUE)
+            ax.plot(pca1, np.full_like(pca1, -0.36), ".", ms=ms_pt, color=AQUA)
 
-        L_eff = meta["n_hydrophones"] * meta["pitch_m"]
-        ax.annotate("", xy=(advance_m, 0.90), xytext=(0.0, 0.90), arrowprops=dict(arrowstyle="<->", color=INK, lw=1.0))
-        ax.text(0.5 * advance_m, 0.93, f"advance v·T = {advance_m:.2f} m (limit L/2 = {0.5*L_eff:.3f} m)", ha="center", va="bottom", fontsize=7.8)
-        ax.text(-0.54, 0.61, "Ping k RX stave (48 el)", fontsize=7.6, color=BLUE, va="center", ha="right")
-        ax.text(-0.54, 0.34, "Ping k phase centres (d/2)", fontsize=7.4, color=BLUE, va="center", ha="right")
-        ax.text(advance_m - 0.54, -0.09, "Ping k+1 RX stave", fontsize=7.6, color=AQUA, va="center", ha="right")
-        ax.text(advance_m - 0.54, -0.36, "Ping k+1 phase centres", fontsize=7.4, color=AQUA, va="center", ha="right")
-        ax.set_xlim(-0.98, 0.58 + advance_m)
-        ax.set_ylim(-0.56, 1.12)
-        ax.set_yticks([])
-        ax.set_xlabel("along-track body +x (m), boresight starboard 15° down")
-        ax.set_title(
-            f"sas_minsas120 ({meta['fc_hz']/1e3:.0f} kHz, BW {meta['bandwidth_hz']/1e3:.0f} kHz): 48 RX x {meta['pitch_m']*1e3:.2f} mm = {L_eff:.2f} m + {tx_w*100:.1f} cm TX\n"
-            f"d = {meta['d_over_lam_top']:.2f} λ_min (grating lobes suppressed by {np.degrees(meta['rx_bw_az_rad']):.1f}° element x {np.degrees(0.886*meta['lam_c_m']/tx_w):.1f}° TX beam)",
-            fontsize=8.3, loc="left",
-        )
+            L_eff = meta["n_hydrophones"] * meta["pitch_m"]
+            ax.annotate("", xy=(advance_m, 0.90), xytext=(0.0, 0.90), arrowprops=dict(arrowstyle="<->", color=INK, lw=1.0))
+            ax.text(0.5 * advance_m, 0.93, f"advance v·T = {advance_m:.3f} m (L/2 = {0.5*L_eff:.3f} m)", ha="center", va="bottom", fontsize=7.6)
+            ax.text(-0.55, 0.61, f"Ping k ({meta['n_hydrophones']} el)", fontsize=7.4, color=BLUE, va="center", ha="right")
+            ax.text(-0.55, 0.34, "Phase centres (d/2)", fontsize=7.2, color=BLUE, va="center", ha="right")
+            ax.text(advance_m - 0.55, -0.09, "Ping k+1 stave", fontsize=7.4, color=AQUA, va="center", ha="right")
+            ax.text(advance_m - 0.55, -0.36, "Ping k+1 PCA", fontsize=7.2, color=AQUA, va="center", ha="right")
+            ax.set_xlim(-1.02, 0.58 + advance_m)
+            ax.set_ylim(-0.56, 1.14)
+            ax.set_yticks([])
+            ax.set_xlabel("along-track body +x (m), boresight starboard 15° down")
+            dr_cm = meta["sound_speed"] / (2.0 * meta["bandwidth_hz"]) * 100.0
+            ax.set_title(
+                f"{sname} ({meta['fc_hz']/1e3:.0f} kHz, BW {meta['bandwidth_hz']/1e3:.0f} kHz): {meta['n_hydrophones']} RX x {meta['pitch_m']*1e3:.2f} mm = {L_eff:.2f} m + {tx_w*100:.1f} cm TX\n"
+                f"res ~ {tx_w*50:.1f} x {dr_cm:.2f} cm; d = {meta['d_over_lam_top']:.2f} λ_min (gated by {np.degrees(meta['rx_bw_az_rad']):.1f}° el x {np.degrees(0.886*meta['lam_c_m']/tx_w):.1f}° TX)",
+                fontsize=8.0, loc="left",
+            )
 
-        # Panel B: sas_auv (16 RX elements + TX) + slant depression geometry
-        ax = fig.add_subplot(gs[0, 1])
+        # Panel A (0,0): sas_minsas120 (330 kHz, 48 el) & Panel B (0,1): sas_uhf_600k (600 kHz, 96 el)
+        _draw_stave_pca(fig.add_subplot(gs[0, 0]), "sas_minsas120", "sas_minsas_survey")
+        _draw_stave_pca(fig.add_subplot(gs[0, 1]), "sas_uhf_600k", "sas_uhf_mesh_shipwreck")
+
+        # Panel C (1,0): sas_auv (16 RX elements + TX) + slant depression geometry
+        ax = fig.add_subplot(gs[1, 0])
         meta_auv = summaries["sas_auv"]
         arr_auv = resolved_array_cfg(meta_auv["model"].config)
         ew_auv = float(arr_auv["element_width"]) * 100.0
@@ -675,11 +678,11 @@ def draw_sas_and_subbottom(summaries: dict[str, dict], out_path: Path) -> Path:
         ax.set_title(
             f"sas_auv ({meta_auv['fc_hz']/1e3:.0f} kHz, BW {meta_auv['bandwidth_hz']/1e3:.0f} kHz): 16 RX x {meta_auv['pitch_m']*100:.1f} cm = {meta_auv['n_hydrophones']*meta_auv['pitch_m']*100:.0f} cm\n"
             f"boresight starboard +{depr_auv:.0f}° down (`[0, {meta_auv['boresight'][1]:.3f}, {meta_auv['boresight'][2]:.3f}]`), along-track res ~ {tx_auv_w/2:.1f} cm",
-            fontsize=8.3, loc="left",
+            fontsize=8.1, loc="left",
         )
 
-        # Panel C: sas_rail (motorised rail with P4-2v 64-el probe)
-        ax = fig.add_subplot(gs[1, 0])
+        # Panel D (1,1): sas_rail (motorised rail with P4-2v 64-el probe)
+        ax = fig.add_subplot(gs[1, 1])
         meta_rail = summaries["sas_rail"]
         step_mm = float(meta_rail["model"].config["rail"]["step"]) * 1e3
         x_mm = meta_rail["positions"][:, 0] * 1e3
@@ -699,11 +702,11 @@ def draw_sas_and_subbottom(summaries: dict[str, dict], out_path: Path) -> Path:
         ax.set_title(
             f"sas_rail ({meta_rail['fc_hz']/1e6:.2f} MHz P4-2v probe on linear rail): {meta_rail['n_hydrophones']} el x {meta_rail['pitch_m']*1e3:.2f} mm = {meta_rail['span_along_m']*1e3:.1f} mm\n"
             f"boresight starboard +{depr_rail:.0f}° down, window {meta_rail['window_range_m'][0]:g}–{meta_rail['window_range_m'][1]:g} m",
-            fontsize=8.3, loc="left",
+            fontsize=8.1, loc="left",
         )
 
-        # Panel D: subbottom downward-looking 2D raster SAS array
-        ax = fig.add_subplot(gs[1, 1])
+        # Panel E (2, :): subbottom downward-looking 2D raster SAS array
+        ax = fig.add_subplot(gs[2, :])
         meta_sb = summaries["subbottom"]
         y_cm = meta_sb["positions"][:, 1] * 100.0
         for i_el, yy in enumerate(y_cm):
@@ -711,25 +714,24 @@ def draw_sas_and_subbottom(summaries: dict[str, dict], out_path: Path) -> Path:
             ax.text(yy, 0.24, f"ch {i_el}\ny={yy:+.1f} cm", ha="center", va="bottom", fontsize=7.6, color=INK)
         ax.plot(0.0, 0.0, "D", ms=8.0, color=ORANGE, mec=INK, mew=0.9, zorder=5)
         ax.annotate("TX [0, 0, 0]", (0.0, 0.0), xytext=(0, -18), textcoords="offset points", ha="center", fontsize=7.8, color=ORANGE, fontweight="bold")
-        # Downward +z boresight fan towards seabed
         ax.add_patch(FancyArrowPatch((0.0, -0.15), (0.0, -1.35), arrowstyle="-|>", mutation_scale=13, lw=1.8, color=AQUA))
-        ax.text(0.4, -0.85, "boresight [0, 0, +1]\nstraight down (+z) to seabed\n(omnidirectional elements;\n2-D raster scan forms 3-D volume)", fontsize=7.6, color=INK, va="center")
-        ax.fill_between([-12, 12], -1.65, -1.42, color="#dcd6c8", edgecolor=MUTED, lw=0.8)
-        ax.text(-11.2, -1.56, "seabed / buried target volume (1–3 m below array)", fontsize=7.5, color=MUTED)
-        ax.set_xlim(-12.0, 12.0)
+        ax.text(0.6, -0.85, "boresight [0, 0, +1] straight down (+z) to seabed (omnidirectional elements; 2-D raster scan forms 3-D volume)", fontsize=8.0, color=INK, va="center")
+        ax.fill_between([-14, 14], -1.65, -1.42, color="#dcd6c8", edgecolor=MUTED, lw=0.8)
+        ax.text(-13.2, -1.56, "seabed / buried target volume (1–3 m below array)", fontsize=7.6, color=MUTED)
+        ax.set_xlim(-14.0, 14.0)
         ax.set_ylim(-1.72, 0.78)
         ax.set_xlabel("athwartships body +y (cm; raster-scanned along +x/+y)")
         ax.set_ylabel("up -z (m, schematic depth below array)")
         ax.set_title(
-            f"subbottom ({meta_sb['fc_hz']/1e3:.0f} kHz Gaussian, BW {meta_sb['bandwidth_hz']/1e3:.0f} kHz): {meta_sb['n_hydrophones']} el x {meta_sb['pitch_m']*100:.1f} cm = {meta_sb['span_along_m']*100:.0f} cm\n"
-            f"d = {meta_sb['d_over_lam_c']:.2f} λ_c ({meta_sb['d_over_lam_top']:.2f} λ_top), complex baseband 100 kHz",
-            fontsize=8.3, loc="left",
+            f"subbottom ({meta_sb['fc_hz']/1e3:.0f} kHz Gaussian, BW {meta_sb['bandwidth_hz']/1e3:.0f} kHz): {meta_sb['n_hydrophones']} el x {meta_sb['pitch_m']*100:.1f} cm = {meta_sb['span_along_m']*100:.0f} cm "
+            f"(d = {meta_sb['d_over_lam_c']:.2f} λ_c, {meta_sb['d_over_lam_top']:.2f} λ_top, complex baseband 100 kHz)",
+            fontsize=8.2, loc="left",
         )
 
-        fig.suptitle("Synthetic Aperture Sonar (SAS) and Sub-bottom Physical Layouts in Body-NED", fontsize=11.5, fontweight="bold", x=0.065, y=0.962, ha="left")
+        fig.suptitle("Synthetic Aperture Sonar (SAS) and Sub-bottom Physical Layouts in Body-NED", fontsize=11.5, fontweight="bold", x=0.065, y=0.968, ha="left")
         fig.text(
-            0.065, 0.925,
-            "SAS staves lie along-track (`axis: [1, 0, 0]`, looking starboard-down) and synthesise a long aperture across pings; `subbottom` lies athwartships (`axis: [0, 1, 0]`) looking straight down (`+z`).",
+            0.065, 0.935,
+            "SAS staves (`sas_minsas120`, `sas_uhf_600k`, `sas_auv`, `sas_rail`) lie along-track (`axis: [1, 0, 0]`, looking starboard-down); `subbottom` lies athwartships (`axis: [0, 1, 0]`) looking down (`+z`).",
             fontsize=8.8, color=MUTED,
         )
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2188,13 +2190,14 @@ def markdown_reference() -> str:
 
     L.append("## 4. Forward-Looking Sonar (FLS) Layouts (`fls_arrays.png`)\n")
     L.append(
-        "All seven FLS configurations place a uniform linear array athwartships along body `+y` (`axis: [0, 1, 0]`) looking "
+        "All eight FLS configurations place a uniform linear array athwartships along body `+y` (`axis: [0, 1, 0]`) looking "
         "forward along `+x` (`fls_170k` tilts `+2.0 deg` up and `fls_330k` tilts `+3.5 deg` up via `fov.tilt_up_deg`).\n"
         "- **Pool ultrasound reference probes (`l12_5d`, `p4_2v`):** `50 MSPS`, `12-bit`, `64` receive channels per transmit "
         "(`confirmed` in the ultrasound reference source; `docs/HOLOSCAN_NOTES.md`). Because `l12_5d` has `128` elements (`0.30 mm` "
         "pitch, `38.1 mm` span), `receive.mux.groups` captures `0–63` and `64–127` on alternating transmits.\n"
-        "- **AUV design FLS (`fls_120k`, `fls_170k`, `fls_330k`) and plan steps (`fls_300k`, `fls_750k`):** Half-wavelength pitch at "
-        "the top of the band (`d / lambda_top = 0.50` to `0.57`) keeps the `+-60 deg` (`120 deg` horizontal) sector free of grating lobes. "
+        "- **AUV design FLS (`fls_120k`, `fls_170k`, `fls_330k`, `fls_400k`) and plan steps (`fls_300k`, `fls_750k`):** Half-wavelength pitch at "
+        "the top of the band (`d / lambda_top = 0.50` to `0.57`) keeps the `+-60 deg` (`120 deg` horizontal) sector free of grating lobes "
+        "(`fls_400k` packs `256` elements at `1.75 mm` pitch = `0.45 m` for a `0.43 deg` azimuth beam and `1.25 cm` range resolution across `370–430 kHz`). "
         "Every FLS array, projector, and converter parameter on the sonar-frequency files is a design value (`ours`, `unconfirmed`).\n"
     )
     L.append("![Forward-looking sonar physical layouts](layouts/fls_arrays.png)\n")
@@ -2206,6 +2209,9 @@ def markdown_reference() -> str:
         "real-stave grating lobes every `~11.5 deg`, they sit near the nulls of the `22 mm` RX element (`10.5 deg` FWHM) × `42 mm` TX "
         "aperture (`5.5 deg` FWHM) envelope (`<-35 dB` single-ping, `-47` to `-54 dB` in synthetic aperture images) provided platform "
         "advance per ping satisfies `v * T_ping <= L / 2 = 0.544 m` (`0.54 m` in `sas_minsas_survey`).\n"
+        "- **`sas_uhf_600k` (`600 kHz`, `100 kHz` LFM):** `96` receive elements along `+x` at `d = 11.33 mm` (`1.09 m` effective length, "
+        "paired 1-to-1 with `sas_minsas120` at half the pitch for the same `0.544 m`/ping half-array advance; `ours`, `unconfirmed`), "
+        "with a `20 mm` TX aperture yielding `1.0 cm` along-track × `0.75 cm` slant-range resolution (`~-50 dB` grating suppression).\n"
         "- **`sas_auv` (`200 kHz`, `16` el at `40 mm` = `0.64 m`) and `sas_rail` (`2.72 MHz` `p4_2v` probe stepped `0.50 mm`/ping along `+x`):** "
         "Look starboard depressed `20 deg` below horizontal (`boresight: [0, 0.940, 0.342]`).\n"
         "- **`subbottom` (`20 kHz` Gaussian, `4` el at `50 mm` along `+y`):** Looks straight down (`boresight: [0, 0, +1]`) with omnidirectional "
@@ -2311,7 +2317,7 @@ def markdown_reference() -> str:
     L.append(
         "- **Interactive Explorer:** [layouts/beams_3d_viewer.html](layouts/beams_3d_viewer.html) (self-contained offline HTML/WebGL1 application, "
         "`< 80 KB`, zero network dependencies; works directly via `file://` or any static HTTP server).\n"
-        "- **Capabilities:** Live selection of all `25` base sonars in `configs/sonars/`, pattern mode (`RX array`, `Two-way TX x RX`, `TX projector`), "
+        f"- **Capabilities:** Live selection of all `{len(base_names)}` base sonars in `configs/sonars/`, pattern mode (`RX array`, `Two-way TX x RX`, `TX projector`), "
         "continuous frequency slider (`f_start` to `f_stop`) plus `Band-averaged` wideband quadrature (`1/f^2`-weighted for HFM), azimuth steering "
         "(`-60..+60 deg`), elevation steering (`-45..+45 deg`), `Hann` / `Uniform` shading, dynamic range (`-20` to `-50 dB`), `-3 dB` 3-D contour "
         "overlay, board-coloured 3-D hydrophone & projector markers, and live `-3 dB` azimuth/elevation FWHM readout.\n"

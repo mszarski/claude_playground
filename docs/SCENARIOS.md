@@ -1,18 +1,18 @@
 # Realistic scenarios, mode by mode
 
 Every mode of the suite has scenarios with extended scenes, run end to end: simulate,
-condition, (estimate motion,) image, (detect and track). Every one of the **102** scenario
+condition, (estimate motion,) image, (detect and track). Every one of the **108** scenario
 files in `configs/scenarios` is catalogued visually in [`SCENARIO_ATLAS.md`](SCENARIO_ATLAS.md)
 with four per-scenario artefacts (plus the gallery's result figures and animations), all made
 from its YAML file:
 
 | What | Where | Made by |
 | --- | --- | --- |
-| Geometry diagram: plan and side view (including one-way sources, mirror walls, short-range windows, range-dependent beds/SSPs and 3-D seabed contours); for Bellhop scenarios the sound-speed profile and transmission loss | `docs/scenarios/<name>.png` (**all 102 of 102** scenario files) and `docs/scenarios/transmission_loss.json` | `tools/scenario_diagrams.py` |
-| 3-D scene, multipath & formed-beam-sector diagram: 3-D perspective of the water column, boundaries/relief, depth drop-lines, 3-D specular surface/bottom bounce paths, target trajectories, sloped 3-D formed sector corridor + target-bearing `-3 dB` lobe (`D-297`, `sonar-08sh`), 3-D array geometry, and 2-D Az × El `-3 dB` pattern | `docs/figures/scenes/<name>_3d.png` (**all 102 of 102** scenario files) | `tools/scenario_beams_3d.py` |
+| Geometry diagram: plan and side view (including one-way sources, mirror walls, short-range windows, range-dependent beds/SSPs and 3-D seabed contours); for Bellhop scenarios the sound-speed profile and transmission loss | `docs/scenarios/<name>.png` (**all 108 of 108** scenario files) and `docs/scenarios/transmission_loss.json` | `tools/scenario_diagrams.py` |
+| 3-D scene, multipath & formed-beam-sector diagram: 3-D perspective of the water column, boundaries/relief, depth drop-lines, 3-D specular surface/bottom bounce paths, target trajectories, sloped 3-D formed sector corridor + target-bearing `-3 dB` lobe (`D-297`, `sonar-08sh`), 3-D array geometry, and 2-D Az × El `-3 dB` pattern | `docs/figures/scenes/<name>_3d.png` (**all 108 of 108** scenario files) | `tools/scenario_beams_3d.py` |
 | Result figure: the image, detections, tracks | `docs/figures/<name>.png` | `tools/gallery.py` |
 | Animation | `docs/figures/<name>.gif` | `tools/gallery.py` |
-| Scene pages (D-248): rays and bounces per tier, beams, the boundary and water models in force with their sources, the parts of the signal, and an interactive 3-D WebGL page with a steerable 3-D volumetric beam lobe (and optional sound at each hydrophone) | **All 102 of 102** scenarios committed under `docs/figures/scenes/` (`<name>.png` 2-D ray/beam/signal page and `<name>.html` CDN 3-D WebGL page, rendered on CUDA with Bellhop and Bellhop3D including the four tone-and-sweep scenes and the six `eigenray3d` scenes; `index.html` and `index.json` list all 102, and `popoto_trial_100m.audio/` holds its sidecar hydrophone audio). Since D-253 the live chain drawn on the same page (`--chain`: detections, tracks, truth; `docs/tasks/VISUALIZATION.md` section 15), two such pages under `docs/figures/scenes/chain/`; all seven FLS sonars run with their tuned deployment files since `D-292` (`sonar-tpex`, `sonar-w3fq` closed) | `tools/scenario_view.py` |
+| Scene pages (D-248): rays and bounces per tier, beams, the boundary and water models in force with their sources, the parts of the signal, and an interactive 3-D WebGL page with a steerable 3-D volumetric beam lobe (and optional sound at each hydrophone) | **All 108 of 108** scenarios committed under `docs/figures/scenes/` (`<name>.png` 2-D ray/beam/signal page and `<name>.html` CDN 3-D WebGL page, rendered on CUDA with Bellhop and Bellhop3D including the four tone-and-sweep scenes and the six `eigenray3d` scenes; `index.html` and `index.json` list all 108, and `popoto_trial_100m.audio/` holds its sidecar hydrophone audio). Since D-253 the live chain drawn on the same page (`--chain`: detections, tracks, truth; `docs/tasks/VISUALIZATION.md` section 15), two such pages under `docs/figures/scenes/chain/`; all eight FLS sonars run with their tuned deployment files (`D-292`, `sonar-tpex`, `sonar-w3fq`, `sonar-rwst`) | `tools/scenario_view.py` |
 
 - On a CPU: `tools/gallery.py --backend host` (full size) or `--quick` (thinned: fewer
   scatterers and pings, same geometry and processing). `--only a,b` picks scenarios.
@@ -439,6 +439,19 @@ The peaks are 0.05 m short of the centres, the floats' radius. In the full scene
 ghosts stand 58 to 64 dB over the image median and the median itself rises: the floats stand 67.4 dB over it
 with walls and 83.2 dB in free field (the walls' own echoes come back through the other walls).
 
+### Multi-band Kirchhoff/SBR triangle-mesh shipwrecks: `fls_120k`, `fls_330k`, `fls_400k` and `fls_750k` (`sonar-rwst`)
+
+![fls_multiband_mesh_comparison](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
+
+Rendered via `tools/mesh_scenarios_showcase.py --backend cuda` on NVIDIA A10G (`a10g-large`, Hugging Face job `6b10aaf52568543f63de1ad7`; individual mid-approach + close-in frames: [`fls_120k_mesh_shipwreck.png`](figures/mesh_showcase/fls_120k_mesh_shipwreck.png), [`fls_330k_mesh_shipwreck.png`](figures/mesh_showcase/fls_330k_mesh_shipwreck.png), [`fls_400k_mesh_shipwreck.png`](figures/mesh_showcase/fls_400k_mesh_shipwreck.png), [`fls_750k_mesh_harbour_hull.png`](figures/mesh_showcase/fls_750k_mesh_harbour_hull.png)). Each 12-ping approach runs both Hann-tapered sinc polar fan backprojection (`recon.fan_image`) and its sonar's tuned `configs/deploy/<sonar>.yaml` `LiveChain` (`look: boresight`, `0` derivation warnings across all four; `ours`):
+
+| Scenario | Sonar & Band | Range × Azimuth Res | Approach Range | Scatterers | Close-In Peak | Confirmed Tracks | Warnings |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `fls_120k_mesh_shipwreck` | `fls_120k` (128 ch, 110–130 kHz) | 3.75 cm × 0.83° | 95 → 56 m | 240,558 | +71.2 dB | 13 | 0 |
+| `fls_330k_mesh_shipwreck` | `fls_330k` (128 ch, 315–345 kHz) | 2.50 cm × 0.92° | 65 → 38 m | 250,006 | +76.8 dB | 10 | 0 |
+| `fls_400k_mesh_shipwreck` | `fls_400k` (256 ch, 370–430 kHz) | 1.25 cm × 0.43° | 50 → 28 m | 294,078 | +83.3 dB | 92 | 0 |
+| `fls_750k_mesh_harbour_hull` | `fls_750k` (64 ch, 650–850 kHz) | 0.38 cm × 1.60° | 28 → 16 m | 288,070 | +57.4 dB (+74.8 mid) | 39 | 0 |
+
 ## Synthetic aperture sonar
 
 **Every SAS scene in this section except `sas_auv_multipath` is free field: no surface or bed
@@ -629,6 +642,18 @@ All at the target's own along-track position. "None": the free-field value is th
 - The surface copies are 12 to 24 dB below the direct echo: the path arrives far above the elevation beam.
 - Seabed scatterers carry the bed's normal (`slope: [0, 0]`), so their coincident bed image adds nothing; the
   sphere on the bed is a Lambert surface for the same reason.
+
+### Kirchhoff/SBR triangle-mesh shipwrecks: `sas_minsas_mesh_shipwreck` and `sas_uhf_mesh_shipwreck` (`sonar-rwst`)
+
+![sas_shipwreck_comparison](figures/mesh_showcase/sas_shipwreck_comparison.png)
+
+Rendered via `tools/mesh_scenarios_showcase.py --backend cuda` on NVIDIA A10G (`a10g-large`, Hugging Face job `6b10aaf52568543f63de1ad7`; individual full-swath + 3-ROI frames: [`sas_minsas_mesh_shipwreck.png`](figures/mesh_showcase/sas_minsas_mesh_shipwreck.png), [`sas_uhf_mesh_shipwreck.png`](figures/mesh_showcase/sas_uhf_mesh_shipwreck.png)). Both 64-ping stripmap passes fly at 16 m altitude (`0.544 m` per ping, half the 1.088 m array) past the identical 18 m × 4.5 m × 3.0 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`), two proud truncated-cone `manta_mine`s (`sbr_bounces: 2`), and a 16 cm 3-bounce `trihedral` calibration corner (`sbr_bounces: 3`; `ours`):
+
+| Scenario | Sonar & Band | Theoretical Res | Image Pixel | Scatterers | Wreck Peak (re sunlit bed) | Shadow Median | CUDA Backprojection |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `sas_minsas_survey` (leg 0 reference) | `sas_minsas120` (310–350 kHz) | 2.1 × 1.9 cm | 2.00 cm | 21,367 | +66.3 dB | −14.4 dB | 1.22 s |
+| `sas_minsas_mesh_shipwreck` | `sas_minsas120` (310–350 kHz, 48 ch) | 2.1 × 1.9 cm | 1.50 cm | 390,149 | +83.7 dB | −17.2 dB | 0.66 s |
+| `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` (550–650 kHz, 96 ch) | 1.0 × 0.75 cm | 0.75 cm | 527,591 | +100.9 dB | −5.8 dB | 3.91 s (14.8M px) |
 
 ### Rail SAS: `rail_objects`
 
@@ -1057,12 +1082,12 @@ Made by: `PYTHONPATH=python python3 tools/sst_validation.py --out docs/figures/s
 
 ## Every scenario file
 
-All 102 files in `configs/scenarios`, one line each (with side-by-side geometry, 3-D beam &
-scene, 2-D ray/signal and interactive 3-D WebGL links for all 102 in
+All 108 files in `configs/scenarios`, one line each (with side-by-side geometry, 3-D beam &
+scene, 2-D ray/signal and interactive 3-D WebGL links for all 108 in
 [`SCENARIO_ATLAS.md`](SCENARIO_ATLAS.md)). "Gallery" means `tools/gallery.py` runs
 it and the sections above show its figure and numbers. A scenario marked "needs Bellhop"
 runs at the `eigenray` tier and is skipped, with its tests, when `GPUSONAR_BELLHOP` is not
-set. **All 102 of 102** scenario files now have: (1) a 2-D geometry diagram in
+set. **All 108 of 108** scenario files now have: (1) a 2-D geometry diagram in
 `docs/scenarios/<name>.png` (`tools/scenario_diagrams.py`, resolving site environments and
 sea states, one-way sources, mirror walls, short-range dual windows, pulse trains,
 range-dependent Bellhop sections and 3-D seabed contours), (2) a static 3-D scene, multipath
@@ -1131,6 +1156,10 @@ decides); the other shallow scenarios still state one far below what that rule w
 | `fls_highlight_target_aspect` | A five-highlight target crossing ahead while turning, strength against aspect from an illustrative table. | [Geometry](scenarios/fls_highlight_target_aspect.png) · [3-D](figures/scenes/fls_highlight_target_aspect_3d.png) · [Page](figures/scenes/fls_highlight_target_aspect.png) · [WebGL](figures/scenes/fls_highlight_target_aspect.html) |
 | `fls_120k_quay_multipath` | The 120 kHz design along a quay wall over a bed sloping 5 degrees across the look direction (image sources off the wall and the tilted bed, `sonar-0nsi`): a moored sphere and its ghosts, a block on the bed; truth entries for the ghosts. | [Geometry](scenarios/fls_120k_quay_multipath.png) · [3-D](figures/scenes/fls_120k_quay_multipath_3d.png) · [Page](figures/scenes/fls_120k_quay_multipath.png) · [WebGL](figures/scenes/fls_120k_quay_multipath.html) |
 | `pool_fls_p4_2v_walls` | The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`): ghost floats in the side walls; truth entries for them. | [Geometry](scenarios/pool_fls_p4_2v_walls.png) · [3-D](figures/scenes/pool_fls_p4_2v_walls_3d.png) · [Page](figures/scenes/pool_fls_p4_2v_walls.png) · [WebGL](figures/scenes/pool_fls_p4_2v_walls.html) |
+| `fls_120k_mesh_shipwreck` | 3-D triangle-mesh showcase (`sonar-rwst`; `ours`). `fls_120k` (128 ch, 110–130 kHz, 3.75 cm range res, 0.83° beam) approaching an 18 m × 4.5 m × 3.0 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) and two proud `manta_mine`s from ~95 m down to ~56 m over 12 pings at 14 m altitude. CUDA (`a10g-large`, job `6b10aaf52568543f63de1ad7`): close-in peak +71.2 dB re sunlit seabed, 13 confirmed `LiveChain` tracks (`deploy/fls_120k.yaml`), 0 warnings. | [Geometry](scenarios/fls_120k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_120k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_120k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_120k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_120k_mesh_shipwreck.png) |
+| `fls_330k_mesh_shipwreck` | 3-D triangle-mesh showcase (`sonar-rwst`; `ours`). `fls_330k` (128 ch, 315–345 kHz, 2.50 cm range res, 0.92° beam) approaching the 18 m faceted `ship_hull`, two proud `manta_mine`s, and a 90° `dihedral` corner reflector from ~65 m down to ~38 m over 12 pings at 10 m altitude. CUDA: close-in peak +76.8 dB, 10 confirmed `LiveChain` tracks (`deploy/fls_330k.yaml`), 0 warnings. | [Geometry](scenarios/fls_330k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_330k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_330k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_330k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_330k_mesh_shipwreck.png) |
+| `fls_400k_mesh_shipwreck` | 3-D triangle-mesh showcase (`sonar-rwst`; `ours`). `fls_400k` (256 ch, 370–430 kHz, 1.25 cm range res, 0.43° beam; unconfirmed design values) approaching the 18 m faceted `ship_hull`, two proud `manta_mine`s, and a 3-bounce `trihedral` marker from ~50 m down to ~28 m over 12 pings at 8 m altitude. CUDA: close-in peak +83.3 dB, 92 confirmed `LiveChain` tracks (`deploy/fls_400k.yaml`), 0 warnings. | [Geometry](scenarios/fls_400k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_400k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_400k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_400k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_400k_mesh_shipwreck.png) |
+| `fls_750k_mesh_harbour_hull` | 3-D triangle-mesh showcase (`sonar-rwst`; `ours`). `fls_750k` (64 ch, 650–850 kHz, 0.375 cm range res, 1.60° beam) approaching (~28 m down to ~16 m over 12 pings at 4 m altitude) a 14 m × 3.6 m × 2.2 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) beside a 90° `dihedral` harbour quay corner (`sbr_bounces: 2`) and two harbour pilings on harbour mud. CUDA: mid-approach peak +74.8 dB, close-in +57.4 dB, 39 confirmed `LiveChain` tracks (`deploy/fls_750k.yaml`), 0 warnings. | [Geometry](scenarios/fls_750k_mesh_harbour_hull.png) · [3-D](figures/scenes/fls_750k_mesh_harbour_hull_3d.png) · [Page](figures/scenes/fls_750k_mesh_harbour_hull.png) · [WebGL](figures/scenes/fls_750k_mesh_harbour_hull.html) · [Showcase](figures/mesh_showcase/fls_750k_mesh_harbour_hull.png) |
 
 ### Synthetic aperture sonar and buried objects
 
@@ -1148,6 +1177,8 @@ decides); the other shallow scenarios still state one far below what that rule w
 | `buried_objects` | Gallery. A buried cylinder and sphere under a rough interface with sediment clutter. | [Geometry](scenarios/buried_objects.png) · [3-D](figures/scenes/buried_objects_3d.png) · [Page](figures/scenes/buried_objects.png) · [WebGL](figures/scenes/buried_objects.html) · [Gallery](figures/buried_objects.png) |
 | `sas_auv_multipath` | Stripmap SAS 15 m above a flat bed of medium sand under a flat surface (image sources, energy rule; `sonar-0nsi`): point targets 1, 3 and 8 m above the bed, a sphere on it, a Lambert seabed; truth entries for the multipath copies. | [Geometry](scenarios/sas_auv_multipath.png) · [3-D](figures/scenes/sas_auv_multipath_3d.png) · [Page](figures/scenes/sas_auv_multipath.png) · [WebGL](figures/scenes/sas_auv_multipath.html) |
 | `sas_auv_multipath_free` | The same in free field (`base: sas_auv_multipath`), for the difference. | [Geometry](scenarios/sas_auv_multipath_free.png) · [3-D](figures/scenes/sas_auv_multipath_free_3d.png) · [Page](figures/scenes/sas_auv_multipath_free.png) · [WebGL](figures/scenes/sas_auv_multipath_free.html) |
+| `sas_minsas_mesh_shipwreck` | 3-D triangle-mesh showcase (`sonar-rwst`; `ours`). Stripmap SAS pass (`sas_minsas120`, 330 kHz, 40 kHz BW, ~2.1 × 1.9 cm resolution, 64 pings) past an 18 m × 4.5 m × 3.0 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`), two proud `manta_mine`s (`sbr_bounces: 2`), and a 16 cm 3-bounce `trihedral` corner (`sbr_bounces: 3`) on a 300 pt/m² seabed. CUDA (`a10g-large`, job `6b10aaf52568543f63de1ad7`, 1.50 cm px): wreck peak +83.7 dB, shadow median −17.2 dB re sunlit seabed (0.66 s CUDA backprojection). | [Geometry](scenarios/sas_minsas_mesh_shipwreck.png) · [3-D](figures/scenes/sas_minsas_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_minsas_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_minsas_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_minsas_mesh_shipwreck.png) |
+| `sas_uhf_mesh_shipwreck` | 3-D triangle-mesh showcase (`sonar-rwst`; `ours`). Sub-centimetre stripmap SAS pass (`sas_uhf_600k`, 600 kHz, 100 kHz BW, 1.0 × 0.75 cm resolution, 64 pings; unconfirmed design values) over the identical shipwreck, proud `manta_mine`s, and 3-bounce `trihedral` corner on a 420 pt/m² seabed for 1-to-1 comparison with `sas_minsas_mesh_shipwreck`. CUDA (0.75 cm px, 14.8M pixels): wreck peak +100.9 dB, shadow median −5.8 dB re sunlit seabed (3.91 s CUDA backprojection). | [Geometry](scenarios/sas_uhf_mesh_shipwreck.png) · [3-D](figures/scenes/sas_uhf_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_uhf_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_uhf_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_uhf_mesh_shipwreck.png) |
 
 ### Flank array (32 hydrophones, 6 to 10 kHz)
 

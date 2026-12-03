@@ -1,0 +1,46 @@
+# The 400 kHz multibeam inspection forward-looking sonar (configs/sonars/fls_400k.yaml, 1.5-120 m) through the live chain:
+#   tools/sonar_live.py configs/deploy/fls_400k.yaml --replay RECORDING.h5      (or --scenario fls_400k_mesh_shipwreck)
+# The owner (D-255): each forward-looking sonar gets its own deployment settings (`look: boresight`, target-sized cells
+# and CFAR/tracker/classifier windows scaled to the sonar's range window). Everything left out keeps the chain's default
+# (gpusonar/live.py DEFAULTS: cell_statistic multiscale, false_alarms_per_ping 1.0e-3, min_snr_db 9.0).
+# All choices below are ours (unmeasured on hardware): 0.25 m target-sized cells (20 range resolutions of c / 2B =
+# 12.5 mm over 60 kHz) and 0.20-degree bearing steps (0.42 of lambda / D = 0.48 degrees over 256 x 1.75 mm), scaled for
+# the 120 m inspection window without derivation warnings on either full or close-in windows.
+
+source:
+  type: container                # no front end is chosen for this sonar (its receive block is unconfirmed): recordings
+  path: /data/sonar/fls_400k.h5  # are replayed. A stream source is a follow-up once the front end is known.
+  sonar: fls_400k
+
+chain:
+  # Cross-bow array (`array.axis` athwartships, `array.boresight` forward): `boresight` selects ahead, bearings positive
+  # to starboard (`D-253`, `D-255`).
+  look: boresight
+  # 120-degree horizontal sector (`fov.horizontal_deg: 120.0`) in 0.20-degree steps (601 beams; 0.42 of lambda / D =
+  # 0.48 degrees at 400 kHz over 256 x 1.75 mm; ours).
+  bearings_deg: [-60.0, 60.0, 0.2]
+  # Cells of 0.25 m (20 range resolutions of c / 2B = 12.5 mm; ours): resolves mines, corner reflectors and hull features
+  # while averaging seabed scatterers instead of flagging individual 1.25 cm resolution cells.
+  range_cell_m: 0.25
+  # 10 guard cells and 40 training cells per side (ours): 2 x (2.5 + 10.0) = 25 m fits inside both the 120 m window and
+  # 50 m close-in inspection windows.
+  cfar: {guard_m: 2.5, train_m: 10.0}
+  tracker:
+    range_sigma: 1.0             # m: four cells, scaled for the 120 m inspection window (ours)
+    bearing_sigma_deg: 0.2       # 0.42 of the 0.48-degree beam (ours)
+    confirm_hits: 3
+    max_misses: 2
+    initial_speed_sigma: 4.0     # m/s: harbour and inspection speeds (ours)
+    process_noise: 0.3
+  classify:
+    min_speed: 0.5               # m/s
+    static_speed: 0.5
+    max_fit_rms: 1.5             # m; scaled for the 120 m window (ours)
+    max_step_fraction: 0.65      # Q64 (sonar-ya9s): demote stationary wake/clutter cluster hops to uncertain
+    detections: {min_mover_cells: 4}   # Q65 (sonar-w3fq): reject <= 3-cell clutter false movers
+    multipath: null              # no echo grouping: its 800 m excess range exceeds the 120 m window
+
+output:
+  report: /data/sonar/fls_400k_%Y%m%d_%H%M%S.jsonl
+
+unconfirmed: [source]

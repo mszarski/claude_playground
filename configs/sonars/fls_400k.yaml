@@ -1,0 +1,47 @@
+# High-resolution multibeam inspection forward-looking sonar, 400 kHz, 120 m: a 256-element
+# cross-bow horizontal line array covering a 120 degree horizontal sector with 60 kHz LFM
+# bandwidth (c / 2B = 1.25 cm range resolution) and 0.43 degree azimuth beamwidth (`ours`,
+# unmeasured design configuration bridging the 300 m 330 kHz transit FLS and 50 m 750 kHz
+# harbour FLS for close-to-medium-range wreck, mine and hull inspection).
+name: fls_400k
+mode: fls
+nominal_sound_speed: 1500.0
+
+fov:
+  horizontal_deg: 120.0
+  vertical_deg: 20.0
+  tilt_up_deg: 0.0
+
+array:
+  layout: uniform_line
+  count: 256
+  pitch: 0.00175                 # m (ours); half-wavelength at 429 kHz (d / lambda_top = 0.502 at 430 kHz),
+                                 # alias-free across the +-60 deg sector; 256 x 1.75 mm = 0.448 m (0.43 deg FWHM)
+  axis: [0, 1, 0]                # athwartships
+  boresight: [1, 0, 0]           # forward (the fov block applies any tilt)
+
+transmit:
+  kind: point                    # one wide-sector projector insonifying the 120 deg horizontal fan (ours)
+  lever_arm: [0, 0, 0.06]
+  waveform:
+    type: lfm
+    f_start: 370.0e+3
+    f_stop: 430.0e+3             # 60 kHz bandwidth (ours): c / 2B = 1.25 cm range resolution
+    duration: 2.0e-3             # s (ours)
+    window_alpha: 0.1
+    source_level_db_rms: 210.0   # dB re 1 uPa at 1 m, RMS; design value (ours)
+
+receive:
+  kind: real
+  sample_rate: 2.0e+6            # Hz (ours); > 2 x 430 kHz before baseband conversion
+  adc_bits: 16
+  adc_full_scale: 1.0            # V (ours)
+  sensitivity_db: -190.0         # dB re 1 V/uPa (ours)
+  gain_db: 22.0
+  window: {range: [1.5, 120.0]}
+
+unconfirmed:
+  - array                        # 256-element count, 1.75 mm pitch and element directivity are design values (ours)
+  - transmit                     # projector position, band, pulse and source level are design values (ours)
+  - fov                          # sector widths and mounting tilt are design values (ours)
+  - receive                      # front end not chosen (ours)
