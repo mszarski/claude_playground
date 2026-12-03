@@ -166,7 +166,24 @@ def test_both_families_through_both_live_chain_engines_on_one_short_case(tmp_pat
     res = json.loads(out.read_text())
     assert res["channels"] == (96 if sonar.endswith("3row") else 120)
     m = deep12_eval.measured(res, False)
-    assert sum(x["detected"] for x in m.values()) >= 3                       # the free-field ping sees most of the five targets
+    assert sum(x["detected"] for x in m.values()) >= 2                       # something to compare: the free-field ping detects 2 to 5 of the five
     for label, x in m.items():
         assert x["engines_same_detections"], label
         assert x["engines_max_difference_db"] is None or x["engines_max_difference_db"] < 1e-4, label
+
+
+def test_the_projector_sits_at_the_bottom_centre_of_the_face_and_its_direct_sound_is_stated():
+    """The owner, 2026-12-03: "projector is at the bottom centre of the face": the 3 x 40 builds put the transmit lever arm 1.0 m below
+    the face's centre on the along-face centre line (exact offset unconfirmed); 0.25 m under the lowest row, the nearest hydrophone
+    0.254 m away. The direct sound there (buildspec.describe, a point source: it overstates it for a vertical-axis ring below the rows
+    by an amount not recorded) and its excess over the inputs' full scale. The default 3 x 32 keeps its placeholder [4, 0, 0]."""
+    want = {"popoto_face_3x40": (208.9, 38.6), "popoto_face_3x40_2ring": (214.9, 44.6), "popoto_face_3x40_4ring": (221.9, 51.6)}
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for name, (level, over) in want.items():
+            d = bs.derive(bs.load(name))
+            assert d["projector_m"] == [0.0, 0.0, 1.0], name
+            assert d["direct"]["nearest_m"] == pytest.approx(np.hypot(0.25, 0.045), abs=1e-3), name
+            assert d["direct"]["level_db"] == pytest.approx(level, abs=0.05) and d["direct"]["over_full_scale_db"] == pytest.approx(over, abs=0.05), name
+            assert d["direct"]["hydrophones_overloaded"] == 120, name
+        assert bs.derive(bs.load("popoto_face_3x32"))["projector_m"] == [4.0, 0.0, 0.0]

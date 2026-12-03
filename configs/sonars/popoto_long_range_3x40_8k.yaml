@@ -19,7 +19,7 @@ array:
       - {up: -0.2, out: 0.0}
       - {up: 0.75, out: 0.0}
 transmit:
-  lever_arm: [4, 0, 0]
+  lever_arm: [0, 0, 1]
   waveform: {f_start: 7000.0, f_stop: 9000.0}
 receive:
   window:

@@ -19,7 +19,7 @@ array:
       - {up: -0.2, out: 0.0}
       - {up: 0.75, out: 0.0}
 transmit:
-  lever_arm: [4, 0, 0]
+  lever_arm: [0, 0, 1]
   waveform: {source_level_db_rms: 203.0}
 receive:
   window:

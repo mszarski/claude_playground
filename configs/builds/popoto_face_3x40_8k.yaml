@@ -7,6 +7,10 @@
 # grating lobe enters beyond about 58 deg of steering (ours; the chain's sector is +-40 deg).
 # Everything else is popoto_face_3x40's (rows 3 x 40 at 0.09 m at the baseline's heights, boards, chain). NOT the default build
 # (popoto_face_3x32 stays it); a candidate for the owner (docs/tasks/FACE_3X40_STUDY.md).
+# THE SHEET (Neptune T170 as read 2026-11-18, via secondary; tools/projector_candidates.py, docs/design/projector_selection.md Sec. 7):
+# transmit sensitivity 135 / 139 / 140 dB re 1 uPa/V at 4 / 5 / 6 kHz (read off the plot, +-1 dB), so one ring at 750 V rms gives
+# 192.5 / 196.5 / 197.5 dB; no level at 6.5-8 kHz is on record. The level below is the owner's, flat across the sweep: the sheet does
+# not back it at the low end of 4-6 kHz nor above 6 kHz. Stacks: SOURCE_ARRAYS and stack_array_factor_db there (not duplicated here).
 build: popoto_face_3x40_8k
 title: "Candidate face, three rows of 40 at 0.09 m, 7-9 kHz mode, one T170 ring"
 stage: "6f: candidate face, 3 x 40, 8 kHz mode (opt-in)"
@@ -73,7 +77,10 @@ projector:
   band_hz: [7000.0, 9000.0]      # the 8 kHz mode (opt-in): 7-9 kHz; the T170's band by its sheet is 4-8 kHz (via secondary): 8-9 kHz is outside it
   waveform: {type: hfm, duration_s: 2.0, window_alpha: 0.1}   # D-256 (the owner, 2026-11-28): a hyperbolic sweep of 2 s at 197 dB, plain filter; until then a 1 s linear sweep
   blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)
-  position_m: [4.0, 0, 0]        # body frame [along, out, down] from the array's centre: a placeholder
+  position_m: [0.0, 0.0, 1.0]    # body frame [along, out, down] from the face's centre: the bottom of the 2 m face on the along-face centre line
+                                 # (the owner, 2026-12-03: "projector is at the bottom centre of the face"); the exact offset is unconfirmed.
+                                 # The deep12 runs of job 6b1141d3ee94d665b6fe3fa1 used [4.0, 0, 0] (the 3 x 32 placeholder); at 12 km the
+                                 # receive window opens at 11.3 km, so the place moves the echoes' geometry by metres and no direct sound is in it.
 
 short_range:                     # Q73-Q75 preset (`docs/design/short_range_mode.md`): disabled on live GSFB stream until Q13 per-ping window id
   enabled: false
