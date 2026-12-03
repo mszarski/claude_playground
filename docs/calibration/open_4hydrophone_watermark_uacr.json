@@ -4009,5 +4009,10 @@
         ]
       }
     }
+  },
+  "notes_2026_12_03": {
+    "what": "added by the audit fix of 2026-12-03: interpretation only; no measured number in this file was changed",
+    "part2_what_the_data_are": "Watermark BCH1, KAU1 and UACR SPACE'08 are one-way channel soundings (transmitter to hydrophones), not sonar echoes; the pings are gpusonar chirps convolved with the measured impulse responses; the fit calibrates the reverberation model's decay to the channel's multipath delay spread; `range_span_m` and the figure's 'Range (m)' axis are a delay mapped to range",
+    "ek80_sphere_in_the_fit": "the 23.82 -> 5.89 dB fit leaves out the calibration sphere: observed -89.5 dB at 8.59 m against -118.9 dB fitted there (plot_curves.ek80_cal_target); the fit is of the bottom and the noise floor"
   }
 }

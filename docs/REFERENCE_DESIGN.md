@@ -277,7 +277,7 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `compute.backend` | — | no | kernels on the CPU or the GPU (one of: auto, host, cuda) | — | auto |
 | `operation.range_m` | m | yes | [first, last] range the receive window covers; first null: the blind range of the pulse | requirement | must be given |
 | `operation.bearings_deg` | deg | no | [first, last, step] from broadside | requirement | [-60, 60, 0.5] |
-| `operation.chain` | — | no | settings of the chain laid over the defaults (docs/CONFIGURATION.md; long-range builds with receive window >= 5 km and multiscale detection default `cfar` to `{hull_span_m: 100.0, hull_highlights: 5}`, D-257 / Q67) | — | the defaults (`cfar: {hull_span_m: 100.0, hull_highlights: 5}` when window >= 5 km) |
+| `operation.chain` | — | no | settings of the chain laid over the defaults (docs/CONFIGURATION.md; long-range builds with receive window >= 5 km and multiscale detection default `cfar` to `{hull_span_m: 100.0, hull_highlights: 5}`, detector D-288, default D-293 / Q67; evidence on false alarms: 0 in 4 target-free pings) | — | the defaults (`cfar: {hull_span_m: 100.0, hull_highlights: 5}` when window >= 5 km) |
 | `operation.site_kind` | — | no | the water the build is deployed in. enclosed: a fjord, a harbour, a basin, where sound keeps arriving for about a second after every strong arrival: the deployment file gets `chain.min_snr_db: 15` (buildspec.ENCLOSED_WATER_CHAIN; docs/DEPLOYMENT.md, a trial in a fjord or a harbour), laid under `operation.chain`. Stacked rows there also need a cast for their depth: `sound_speed.rung: profile` with the site's profile, which is site data and has no default (a warning says so) (one of: open, enclosed) | the trial plan | open: nothing changes |
 | `operation.coverage` | — | no | {environment: one of the build's `environments` by name or an environment mapping, reverberation_rows_gain: none, incoherent, or dB}: the deployment file gets `chain.coverage` (what the sonar can see from where it is) for that site. The site must state its water depth, bottom and wind: none has a default. Optional `operation.coverage.reverberation_rows_gain` (D-236, default `none`: 0 dB; `incoherent`: the detector's own rows gain against noise; or a non-negative number of dB) sets `chain.coverage.reverberation.rows_gain_against_reverberation_db` | the site the build is deployed at | leave it out: no coverage picture |
 | `operation.detection_probability` | — | no | the probability of detecting a steady point echo on one ping that the link budget's thresholds, margins and reaches are stated for (the threshold follows from the chain's detector for it: buildspec.detection) | requirement | 0.5 (buildspec.DESIGN_DETECTION_PROBABILITY) |
@@ -301,6 +301,21 @@ y starboard, z down) and `navigation.mount_rpy_deg` (degrees, ASASIN Eq. 2 order
 `unconfirmed` until surveyed (`confirmed: [lever_arm_m, mount_rpy_deg]`). Optional `navigation.sound_speed_lever_arm_m`
 records the own-ship sound-speed sensor's lever arm in `hardware.navigation` for survey traceability. Keys:
 `CONFIGURATION.md`; what is not corrected (the array's velocity): `DECISIONS.md` D-167.
+
+## Two limits of the face builds, stated beside their claims (2026-12-03)
+
+- **The sea-state-5 transmitter (`popoto_face_3x32_ss5`).** The `unconfirmed` candidate is two Massa TR-1075D in phase
+  (`tools/projector_candidates.py` `SOURCE_ARRAYS`), now 0.19 m apart centre to centre: the sheet's 184 mm square flange
+  allows no closer, so the former 0.15 m was impossible; the mounting axis (along the face) and the spacing are `unconfirmed`.
+  The simulated sea-state-5 result assumed 203 dB in every direction from a point. An in-phase pair 0.19 m apart is down,
+  along its axis, by 20 log10|cos(π d f sin θ / c)|: −3.1 / −5.3 / −8.7 dB at ±30° and −14.4 / −16.4 / −6.4 dB at ±60° at
+  4 / 5 / 6 kHz (c = 1500 m/s; at 0.15 m it was −1.8 / −3.0 / −4.6 and −6.7 / −13.6 / −24.2 dB), before each piston's own
+  beam. No simulation or processing code reads the spacing.
+- **The pre-mission sound-speed profile (`popoto_face_3x32`, `_ss5`).** The 12 km figure `148.8 -> 16.4 m` assumed a true
+  ocean close to the climatology, the true ray's launch angle, and a profile uncertainty other than the shipped one; in the
+  builds' own 100 m uniform-water coverage site the profile's gradient is wrong (109 m at 1.7 km by straight arithmetic, 7 to
+  29 m through the anchored profile by the chain's own ray arcs). `docs/tasks/DEPTH_RANGE.md` "What the 12 km pre-mission
+  profile figure assumed".
 
 ## Where things are
 

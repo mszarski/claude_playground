@@ -270,7 +270,7 @@ scattering strengths (`offset_db`) and stationary noise (`level_db`). They **can
 
 ## 5. `16–64+` Channel Flank Arrays (`flank`) & Repeatable Open-Data Reference Scripts (`D-313`)
 
-When a horizontal flank or bottom array has enough elements (`16–64+` channels, such as `popoto_long_range` `1×32` / `3×32` or `SWellEx-96` `27`-ch `HLA North` / `55`-ch dual `HLA`) to form narrow horizontal beams, calibrate in **`[range, bearing]` beam space** in addition to element space:
+When a horizontal flank or bottom array has enough elements (`16–64+` channels, such as `popoto_long_range` `1×32` / `3×32` or `SWellEx-96` `27`-ch `HLA North` / `55`-ch dual `HLA`) to form narrow horizontal beams, calibrate in **`[range, bearing]` beam space** in addition to element space. (What the `SWellEx-96` run did and did not show, 2026-12-03: the 1 kHz noise level agrees because the simulation's wind and shipping were chosen to match it, the slope and band-centre level do not; every array was inside its near field and `HLA South`'s bearings disagree with the GPS by `44` to `66°`; the active beam-space check is synthetic. `docs/OPEN_DATASETS_FOR_CALIBRATION.md` Sec. 5.)
 
 ```bash
 # Active 16..64+ ch beam-space reverberation + noise + azimuthal clutter anisotropy fit:
