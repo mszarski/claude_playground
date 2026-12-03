@@ -6943,3 +6943,39 @@ tests changed for the projector's position.
   `docs/DEPLOYMENT.md`; `docs/HYDROPHONE_LAYOUTS.md` regenerated; `docs/handoff/hardware_builds.json` gains the five 3 x 40 builds
   (the existing seven unchanged); comment-only corrections (RANDI form, FLS -3 dB width 1.64 deg, D-319's hull figures).
 - **Held by:** `tests/python/test_both_options_docs.py` (38 cases).
+
+### D-324 A sound-speed profile carries its provenance; the face builds' depth sigmas widen (`sonar-gjtk`)
+
+2026-12-03. Ours; the owner accepted the moved default the same day ("Wider depth sigmas is fine."). Figures: `docs/tasks/DEPTH_RANGE.md`
+DR.10 (the deployed chain in three waters, `tools/depth_range_sweep.py --deployed`). The spread, the floor, the decorrelation
+length and the two thresholds are ours and unconfirmed.
+
+- **Worse first:**
+  - The face builds' depth sigma is wider: the median row sigma over DR.10's cases is 97.4 m (was 51.6 m).
+  - Four right "submerged" calls are lost. The chain called 8 targets submerged, 3 of them wrongly (a ship 4 m deep read
+    88.3 +- 40.7, 124.7 +- 54.5 and 258.8 +- 38.4 m); it now calls 1, rightly.
+  - A climatology with no own-ship reading to anchor it gives no timing depth (`profile_unanchored`): timing estimates
+    honest / dishonest / withheld go from 2 / 3 / 3 to 2 / 0 / 6 (climatology) and 4 / 0 / 4 (measured profile, no climatology).
+  - Metal: not run. The profile, the ray arcs and the sigma are host code on every backend; CUDA was run (L4 job
+    `6b115f4fee94d665b6feb0dd`, and the suite below).
+  - Found by the suite, not fixed (`sonar-winu`): the sigma's term for echoes sharing the range cell is not continuous in the
+    slant range. On DR.10's first case it is 96.855 m on the host and 90.103 m with the range 17 mm shorter; the L4 lands on the
+    other side (depth sigma 103.54 m against 109.45 m, the depth itself equal). `test_depth_range_sweep` now compares that term
+    to 10 % and the rest of the sigma as before: weaker than the 0.01 m it held. Also not explained: on the CUDA build the C++
+    engine asked for the host backend gave the L4's figure, the Python engine the host's.
+- **What changed:** `elevation.profile.supplied` gains `source: measured | climatology`, `climatology_sigma_m_s` (shipped 6 / 7 / 7 /
+  7 / 4 m/s by depth; was 2.0 / 2.5 / 1.5 / 0.8 / 0.5), `min_climatology_sigma_m_s` 3.0, `cast_position_m`, `cast_time_s`,
+  `decorrelation_m` 10 km, `svs_check`, `svs_flag_sigmas` 3 and `svs_fallback_sigmas` 6. Both engines. Row depths honest /
+  dishonest: 13 / 3 -> 16 / 0.
+- **Why:** the shipped builds used a climatological profile with a cast's sigma. The vehicle carries SVS and CT sensors, but a
+  cast is taken where the vehicle is, not 12 km away (the owner, 2026-12-03): the profile's error has to grow with distance
+  from the cast, and a climatology has to say that it is one.
+- **Tests changed for the GPU suite of `ab04ce5` (7 + 4 failures on the L4, none a fault of the chain), said plainly:**
+  `test_hsb_host_check` and `test_sim` list the 120-channel build and the ten `popoto_long_range_3x40*` files (D-322);
+  `test_lloyd` takes the projector 1.0 m below the array, as the planner does (D-321); `test_popoto_trade_study` (2) and
+  `test_rows_reverberation_gain` (3) compare with committed files run at the old projector position and compute there.
+- **Not run again at the bottom-centre position:** `docs/design/popoto_trade_study.json`, `popoto_depth_planner.json` and the
+  others D-323 lists. One figure they would move, seen in the suite and held by no test: the `xl_auv` (+5 dB) shelf plan goes
+  from own depth 5 m, reach 4.90 km to own depth 33 m, reach 1.78 km.
+- **Held by:** `tests/python/test_depth_range_sweep.py` (the three waters, host and CUDA), `tests/python/test_profile_ladder.py`,
+  `Ladder.ProvenanceFloorCastDistanceAndOwnShipCheck`, `tests/python/test_live_cpp.py`.
