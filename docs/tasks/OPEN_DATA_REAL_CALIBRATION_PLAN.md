@@ -40,7 +40,7 @@ This workstream closes that software gap AND runs **actual downloaded public ope
 - **NEVER commit downloaded raw dataset files** (`.sio`, `.mat`, `.oculus`, `.hdf5`, `.tiff`, `.zip`) to git. Download exclusively into `/tmp/open_data_cal/<pkg>` (or `--cache-dir`), extract derived JSON/YAML/PNG summaries, and delete `/tmp/open_data_cal/<pkg>` (`--cleanup`) before finishing.
 - **Offline CI tests (`tests/python/test_open_*_cal.py`) MUST pass without network access**: tests validate both (a) the committed real-data derived JSON/YAML/PNG results and (b) the parser/calibration code on tiny synthetic byte-accurate fixtures in `tmp_path` (`--help` must exit `0` with zero side effects for `test_tools_help.py`).
 - **YAML floats**: always format scientific notation with explicit sign (`1.0e+3`, `1.0e-5`, never `1e3`) so `test_yaml_numbers.py` passes.
-- **CPU/RAM limits**: copy `/home/antigravity/mszarski/claude_playground/python/gpusonar/_gpusonar*.so` into `<worktree>/python/gpusonar/` for local testing (`OMP_NUM_THREADS=1`, one `pytest` at a time), and `rm -f python/gpusonar/_gpusonar*.so` before `git -c core.hooksPath=/dev/null commit`.
+- **CPU/RAM limits**: copy the main checkout's built module (`<main checkout>/python/gpusonar/_gpusonar*.so`) into `<worktree>/python/gpusonar/` for local testing (`OMP_NUM_THREADS=1`, one `pytest` at a time), and `rm -f python/gpusonar/_gpusonar*.so` before `git -c core.hooksPath=/dev/null commit`.
 - **How to resume if interrupted**:
   1. Run `bd list --status in_progress --json` and `git worktree list` + `git branch -a`.
   2. Check which of `docs/calibration/open_*.json` already exist on `feat/w5-*` branches.

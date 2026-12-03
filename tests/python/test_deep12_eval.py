@@ -135,7 +135,11 @@ def test_the_predictions_were_written_before_the_run_and_are_the_tools():
     assert [c["case"] for c in got["cases"]] == list(deep12_eval.ROUND3)
     for c in got["cases"]:
         now = deep12_eval.prediction(c["case"])
-        # D-293 (Q67) enabled the 3rd hull CFAR scale on popoto_face_3x32, shifting surface-reverberation trace at 12 km by <= 2.2e-5 dB vs pre-run D-260 JSON
+        # D-293 (Q67) enabled the 3rd hull CFAR scale on popoto_face_3x32, shifting the surface-reverberation trace at 12 km against the
+        # pre-run D-260 JSON: 4.4e-5 dB at most (D-319, measured at f3fa3bd; 2.2e-5 was stated here before). Since D-321 moved the face
+        # projector to [0, 0, 1.0] (the planner takes its depth for the surface-image term) the predictions move by 0.053 to 0.090 dB and
+        # this assertion fails until docs/tasks/deep12_round3_predictions.json is regenerated (with [4, 0, 0] it is again 4.4e-5 dB;
+        # 2026-12-03, sonar-p7e8). Not changed here: regenerating moves a committed result.
         assert c["point_predicted_margin_db"] == pytest.approx(now["point_predicted_margin_db"], abs=1e-4)
         assert c["bracket_verdict_resolved_hulls"] == now["bracket_verdict_resolved_hulls"]
         k = deep12_eval.parse_case(c["case"])

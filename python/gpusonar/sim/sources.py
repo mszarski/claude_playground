@@ -452,8 +452,10 @@ def ross_cavitation_offset_db(speed_kts: float = 12.0, length_m: float = 120.0, 
                               level_offset_db: float = 0.0) -> float:
     """Speed and vessel-length cavitation offset (dB) relative to `(speed_ref_kts, length_ref_m)`.
 
-    Ross, D. (1976) Mechanics of Underwater Noise / Urick, R. J. (1983) Principles of
-    Underwater Sound 3rd ed. Ch. 10 (`via secondary`):
+    The form is the RANDI ambient-noise model's (Breeding et al., NRL 1996; `via secondary`, the report
+    itself not opened, its reference speed and length `unconfirmed`); it was credited to Ross (1976) and
+    Urick (1983) here before 2026-12-03, which is `unconfirmed` (docs/PHYSICS_NOTES.md Sec. 43, D-315).
+    The function keeps its name. `length_ref_m = 100` is ours:
         delta_SL(V, L) = 60 log10(V / V_ref) + 20 log10(L / L_ref) + level_offset_db.
     """
     if not (speed_kts > 0.0 and length_m > 0.0 and speed_ref_kts > 0.0 and length_ref_m > 0.0):

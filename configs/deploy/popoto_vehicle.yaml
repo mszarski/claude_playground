@@ -29,7 +29,9 @@ chain:                           # gpusonar/live.py; anything left out keeps its
   # on the order of 3000 target-free pings (none seen: the 95 % bound is about 3 / N a ping). Not run on the sea state 3 and 5
   # acceptance cases (ss3_baseline, ss5_hfm4p203 in docs/tasks/doppler_deep12_eval.json used the plain 2-scale detector).
   # Costs: two contacts on one beam within 100 m merge into one; the tracker's radial sigma widens from 15 to 52.2 m
-  # (hypot(15, 0.5 * 100)); point-echo thresholds rise +0.073..+0.082 dB (D-293).
+  # (hypot(15, 0.5 * 100)); point-echo thresholds rise +0.073..+0.082 dB (D-293). What it gains: D-288's +3.43 / +3.41 dB
+  # (closing / oblique) over one highlight is mostly the five highlights' extra echo energy; on the same echo the hull scale
+  # gains +2.68 / +2.37 dB and costs a point target 0.09 dB (D-319).
   # range cell, CFAR windows, SNR floor, tracker and classifier sizes: the chain derives or defaults them from the sonar
   # (libs/live derive.hpp; `LiveChain.resolved` and the report say what was used). Write one here only to change it.
   coverage:                      # what the sonar can see from where it is, on every report line (docs/DEPLOYMENT.md, "The coverage picture")
