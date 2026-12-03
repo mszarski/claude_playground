@@ -1,0 +1,481 @@
+{
+  "dataset": "SWellEx-96 Event S5 (MPL / Scripps, public academic release)",
+  "recording_utc": "1996-J131 23:40:00",
+  "sensor_calibration_db": 78.67,
+  "ctd_profile": {
+    "cast": "ctds/i9605.prn",
+    "z_max_measured_m": 164.0,
+    "surface_temp_c": 20.79888,
+    "surface_salinity_psu": 33.45318,
+    "bottom_sound_speed_m_s": 1488.901,
+    "mean_sound_speed_m_s": 1493.2081580547112,
+    "depth_m": [
+      0.0,
+      5.0,
+      10.0,
+      15.0,
+      20.0,
+      30.0,
+      45.0,
+      60.0,
+      80.0,
+      100.0,
+      130.0,
+      164.0,
+      213.0
+    ],
+    "speed_m_s": [
+      1521.95,
+      1521.377,
+      1518.709,
+      1505.65,
+      1499.783,
+      1495.274,
+      1492.108,
+      1490.892,
+      1489.613,
+      1488.384,
+      1488.631,
+      1488.901,
+      1488.901
+    ]
+  },
+  "gps_sproul": {
+    "midpoint_t_s": 44.99999932944775,
+    "midpoint_from_hla_north": {
+      "north_m": -2946.2,
+      "east_m": 57.8,
+      "range_m": 2946.8,
+      "bearing_deg": 178.88
+    },
+    "midpoint_from_hla_south": {
+      "range_m": 427.4,
+      "bearing_deg": -93.47
+    },
+    "midpoint_from_55_centroid": {
+      "range_m": 1559.2,
+      "bearing_deg": -173.6
+    }
+  },
+  "arrays": {
+    "hla_north_27ch": {
+      "n_channels": 27,
+      "n_pairs": 351,
+      "fs_hz": 3276.8,
+      "duration_s": 90.0,
+      "das_bearing_deg": 174.0,
+      "mvdr_bearing_deg": 174.0,
+      "dominant_broadband_bearing_deg": 0.0,
+      "dominant_tonal_bearing_deg": 174.0,
+      "port_starboard_margin_db": 5.03,
+      "spectral_level_db_1khz": 70.9,
+      "spectral_slope_db_per_decade": -19.52,
+      "level_at_center_freq_db": 87.43,
+      "rms_residual_db": 1.38,
+      "coherence_model": "isotropic",
+      "pairwise_coherence_rms_raw": 0.1693,
+      "pairwise_coherence_rms_projected": 0.1571,
+      "detected_tones": [
+        {
+          "frequency_hz": 112.0,
+          "snr_db": 9.94,
+          "bearing_deg": 176.0
+        },
+        {
+          "frequency_hz": 145.6,
+          "snr_db": 6.94,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 163.2,
+          "snr_db": 9.23,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 198.4,
+          "snr_db": 11.18,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 232.0,
+          "snr_db": 12.13,
+          "bearing_deg": 175.0
+        },
+        {
+          "frequency_hz": 235.2,
+          "snr_db": 10.24,
+          "bearing_deg": 177.0
+        },
+        {
+          "frequency_hz": 280.8,
+          "snr_db": 14.65,
+          "bearing_deg": 173.0
+        },
+        {
+          "frequency_hz": 335.2,
+          "snr_db": 16.9,
+          "bearing_deg": 173.0
+        },
+        {
+          "frequency_hz": 338.4,
+          "snr_db": 16.59,
+          "bearing_deg": 175.0
+        },
+        {
+          "frequency_hz": 385.6,
+          "snr_db": 17.83,
+          "bearing_deg": 173.0
+        }
+      ]
+    },
+    "hla_south_28ch_planewave": {
+      "n_channels": 28,
+      "n_pairs": 378,
+      "fs_hz": 3276.8,
+      "duration_s": 90.0,
+      "das_bearing_deg": -131.0,
+      "mvdr_bearing_deg": -27.0,
+      "dominant_broadband_bearing_deg": -27.0,
+      "dominant_tonal_bearing_deg": -137.0,
+      "port_starboard_margin_db": 0.05,
+      "spectral_level_db_1khz": 87.22,
+      "spectral_slope_db_per_decade": -5.94,
+      "level_at_center_freq_db": 92.25,
+      "rms_residual_db": 2.13,
+      "coherence_model": "surface",
+      "pairwise_coherence_rms_raw": 0.1152,
+      "pairwise_coherence_rms_projected": 0.1127,
+      "detected_tones": [
+        {
+          "frequency_hz": 79.2,
+          "snr_db": 12.72,
+          "bearing_deg": -137.0
+        },
+        {
+          "frequency_hz": 94.4,
+          "snr_db": 11.81,
+          "bearing_deg": -138.0
+        },
+        {
+          "frequency_hz": 108.8,
+          "snr_db": 12.73,
+          "bearing_deg": -129.0
+        },
+        {
+          "frequency_hz": 127.2,
+          "snr_db": 16.56,
+          "bearing_deg": -130.0
+        },
+        {
+          "frequency_hz": 144.8,
+          "snr_db": 14.62,
+          "bearing_deg": -131.0
+        },
+        {
+          "frequency_hz": 163.2,
+          "snr_db": 15.48,
+          "bearing_deg": -129.0
+        },
+        {
+          "frequency_hz": 198.4,
+          "snr_db": 11.87,
+          "bearing_deg": -131.0
+        },
+        {
+          "frequency_hz": 235.2,
+          "snr_db": 14.04,
+          "bearing_deg": -133.0
+        },
+        {
+          "frequency_hz": 280.0,
+          "snr_db": 15.61,
+          "bearing_deg": -132.0
+        },
+        {
+          "frequency_hz": 335.2,
+          "snr_db": 15.39,
+          "bearing_deg": -127.0
+        }
+      ]
+    },
+    "hla_south_28ch_focused_500m": {
+      "n_channels": 28,
+      "n_pairs": 378,
+      "fs_hz": 3276.8,
+      "duration_s": 90.0,
+      "das_bearing_deg": -136.0,
+      "mvdr_bearing_deg": -137.0,
+      "dominant_broadband_bearing_deg": -135.0,
+      "dominant_tonal_bearing_deg": -137.0,
+      "port_starboard_margin_db": 4.01,
+      "spectral_level_db_1khz": 87.2,
+      "spectral_slope_db_per_decade": -6.15,
+      "level_at_center_freq_db": 92.4,
+      "rms_residual_db": 2.17,
+      "coherence_model": "surface",
+      "pairwise_coherence_rms_raw": 0.1152,
+      "pairwise_coherence_rms_projected": 0.1146,
+      "detected_tones": [
+        {
+          "frequency_hz": 79.2,
+          "snr_db": 12.72,
+          "bearing_deg": -135.0
+        },
+        {
+          "frequency_hz": 94.4,
+          "snr_db": 11.81,
+          "bearing_deg": -140.0
+        },
+        {
+          "frequency_hz": 108.8,
+          "snr_db": 12.73,
+          "bearing_deg": -133.0
+        },
+        {
+          "frequency_hz": 127.2,
+          "snr_db": 16.56,
+          "bearing_deg": -136.0
+        },
+        {
+          "frequency_hz": 144.8,
+          "snr_db": 14.62,
+          "bearing_deg": -134.0
+        },
+        {
+          "frequency_hz": 163.2,
+          "snr_db": 15.48,
+          "bearing_deg": -137.0
+        },
+        {
+          "frequency_hz": 198.4,
+          "snr_db": 11.87,
+          "bearing_deg": -137.0
+        },
+        {
+          "frequency_hz": 235.2,
+          "snr_db": 14.04,
+          "bearing_deg": -140.0
+        },
+        {
+          "frequency_hz": 280.0,
+          "snr_db": 15.61,
+          "bearing_deg": -126.0
+        },
+        {
+          "frequency_hz": 335.2,
+          "snr_db": 15.39,
+          "bearing_deg": -133.0
+        }
+      ]
+    },
+    "slice_32ch": {
+      "n_channels": 32,
+      "n_pairs": 496,
+      "fs_hz": 3276.8,
+      "duration_s": 90.0,
+      "das_bearing_deg": 175.0,
+      "mvdr_bearing_deg": 175.0,
+      "dominant_broadband_bearing_deg": -1.0,
+      "dominant_tonal_bearing_deg": 175.0,
+      "port_starboard_margin_db": 2.92,
+      "spectral_level_db_1khz": 79.53,
+      "spectral_slope_db_per_decade": -11.67,
+      "level_at_center_freq_db": 89.41,
+      "rms_residual_db": 1.98,
+      "coherence_model": "isotropic",
+      "pairwise_coherence_rms_raw": 0.1418,
+      "pairwise_coherence_rms_projected": 0.2062,
+      "detected_tones": [
+        {
+          "frequency_hz": 127.2,
+          "snr_db": 12.25,
+          "bearing_deg": 175.0
+        },
+        {
+          "frequency_hz": 144.8,
+          "snr_db": 11.52,
+          "bearing_deg": 175.0
+        },
+        {
+          "frequency_hz": 163.2,
+          "snr_db": 12.17,
+          "bearing_deg": 175.0
+        },
+        {
+          "frequency_hz": 198.4,
+          "snr_db": 10.68,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 235.2,
+          "snr_db": 11.85,
+          "bearing_deg": 178.0
+        },
+        {
+          "frequency_hz": 280.0,
+          "snr_db": 14.73,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 335.2,
+          "snr_db": 17.91,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 338.4,
+          "snr_db": 15.56,
+          "bearing_deg": 172.0
+        },
+        {
+          "frequency_hz": 385.6,
+          "snr_db": 11.97,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 811.2,
+          "snr_db": 12.97,
+          "bearing_deg": 174.0
+        }
+      ]
+    },
+    "combined_55ch": {
+      "n_channels": 55,
+      "n_pairs": 1485,
+      "fs_hz": 3276.8,
+      "duration_s": 90.0,
+      "das_bearing_deg": -179.0,
+      "mvdr_bearing_deg": -179.0,
+      "dominant_broadband_bearing_deg": -179.0,
+      "dominant_tonal_bearing_deg": 175.0,
+      "port_starboard_margin_db": 0.35,
+      "spectral_level_db_1khz": 84.34,
+      "spectral_slope_db_per_decade": -7.93,
+      "level_at_center_freq_db": 91.05,
+      "rms_residual_db": 2.14,
+      "coherence_model": "isotropic",
+      "pairwise_coherence_rms_raw": 0.1086,
+      "pairwise_coherence_rms_projected": 0.1661,
+      "detected_tones": [
+        {
+          "frequency_hz": 108.8,
+          "snr_db": 11.56,
+          "bearing_deg": 176.0
+        },
+        {
+          "frequency_hz": 127.2,
+          "snr_db": 15.14,
+          "bearing_deg": 177.0
+        },
+        {
+          "frequency_hz": 144.8,
+          "snr_db": 13.49,
+          "bearing_deg": 176.0
+        },
+        {
+          "frequency_hz": 163.2,
+          "snr_db": 14.31,
+          "bearing_deg": 175.0
+        },
+        {
+          "frequency_hz": 198.4,
+          "snr_db": 11.51,
+          "bearing_deg": 175.0
+        },
+        {
+          "frequency_hz": 235.2,
+          "snr_db": 13.08,
+          "bearing_deg": -180.0
+        },
+        {
+          "frequency_hz": 280.0,
+          "snr_db": 15.11,
+          "bearing_deg": 175.0
+        },
+        {
+          "frequency_hz": 335.2,
+          "snr_db": 15.6,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 385.6,
+          "snr_db": 11.71,
+          "bearing_deg": 174.0
+        },
+        {
+          "frequency_hz": 396.8,
+          "snr_db": 10.96,
+          "bearing_deg": 175.0
+        }
+      ]
+    }
+  },
+  "gpusonar_32ch_calibrated_sim": {
+    "n_channels": 32,
+    "n_pairs": 496,
+    "fs_hz": 3276.8,
+    "duration_s": 44.3,
+    "das_bearing_deg": 178.0,
+    "mvdr_bearing_deg": 178.0,
+    "dominant_broadband_bearing_deg": 178.0,
+    "dominant_tonal_bearing_deg": 178.0,
+    "port_starboard_margin_db": 9.34,
+    "spectral_level_db_1khz": 69.88,
+    "spectral_slope_db_per_decade": -6.28,
+    "level_at_center_freq_db": 75.19,
+    "rms_residual_db": 0.66,
+    "coherence_model": "isotropic",
+    "pairwise_coherence_rms_raw": 0.1133,
+    "pairwise_coherence_rms_projected": 0.0913,
+    "detected_tones": [
+      {
+        "frequency_hz": 112.0,
+        "snr_db": 11.86,
+        "bearing_deg": 179.0
+      },
+      {
+        "frequency_hz": 145.6,
+        "snr_db": 10.15,
+        "bearing_deg": 178.0
+      },
+      {
+        "frequency_hz": 163.2,
+        "snr_db": 11.24,
+        "bearing_deg": 178.0
+      },
+      {
+        "frequency_hz": 198.4,
+        "snr_db": 15.04,
+        "bearing_deg": 179.0
+      },
+      {
+        "frequency_hz": 235.2,
+        "snr_db": 16.55,
+        "bearing_deg": 69.0
+      },
+      {
+        "frequency_hz": 281.6,
+        "snr_db": 15.87,
+        "bearing_deg": 178.0
+      },
+      {
+        "frequency_hz": 336.0,
+        "snr_db": 11.9,
+        "bearing_deg": 178.0
+      }
+    ]
+  },
+  "active_32ch_flank_beamspace_check": {
+    "n_channels": 32,
+    "n_beams": 31,
+    "fov_deg": 120.0,
+    "injected_bottom_offset_db": 4.0,
+    "fitted_bottom_offset_db": 3.837,
+    "injected_noise_level_db": 61.0,
+    "fitted_noise_level_db": 58.993,
+    "rms_residual_db": 0.91,
+    "beamspace_rms_residual_db": 2.933,
+    "beam_spread_db": 1.447,
+    "sim_beam_spread_db": 1.638,
+    "bearing_rms_residual_db": 0.74
+  }
+}

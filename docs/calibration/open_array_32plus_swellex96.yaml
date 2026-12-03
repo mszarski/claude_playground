@@ -1,0 +1,221 @@
+name: open_array_32plus_swellex96_calibrated
+sonar: popoto_long_range
+fidelity: image_source
+sonar_overrides:
+  array:
+    layout: explicit
+    positions:
+    - - -94.3579
+      - -74.5705
+      - 0.0
+    - - -88.7225
+      - -69.1015
+      - 0.0
+    - - -83.0795
+      - -63.6437
+      - 0.0
+    - - -77.4212
+      - -58.208
+      - 0.0
+    - - -71.7403
+      - -52.8052
+      - 0.0
+    - - -66.0297
+      - -47.4457
+      - 0.0
+    - - -60.2823
+      - -42.1396
+      - 0.0
+    - - -54.4918
+      - -36.8963
+      - 0.0
+    - - -48.6521
+      - -31.7247
+      - 0.0
+    - - -42.7576
+      - -26.6327
+      - 0.0
+    - - -36.8034
+      - -21.6276
+      - 0.0
+    - - -30.785
+      - -16.7158
+      - 0.0
+    - - -24.6989
+      - -11.9028
+      - 0.0
+    - - -18.5418
+      - -7.1928
+      - 0.0
+    - - -12.3116
+      - -2.5892
+      - 0.0
+    - - -6.0068
+      - 1.9056
+      - 0.0
+    - - 0.3736
+      - 6.2907
+      - 0.0
+    - - 6.8294
+      - 10.566
+      - 0.0
+    - - 13.3598
+      - 14.7326
+      - 0.0
+    - - 19.9635
+      - 18.7928
+      - 0.0
+    - - 26.6379
+      - 22.7499
+      - 0.0
+    - - 33.3803
+      - 26.6083
+      - 0.0
+    - - 40.1867
+      - 30.3734
+      - 0.0
+    - - 47.0529
+      - 34.0516
+      - 0.0
+    - - 53.9738
+      - 37.65
+      - 0.0
+    - - 60.944
+      - 41.1769
+      - 0.0
+    - - 67.9573
+      - 44.641
+      - 0.0
+    - - 75.0073
+      - 48.0517
+      - 0.0
+    - - 82.0871
+      - 51.4191
+      - 0.0
+    - - 89.1895
+      - 54.7535
+      - 0.0
+    - - 96.3071
+      - 58.0658
+      - 0.0
+    - - 103.4324
+      - 61.367
+      - 0.0
+  receive:
+    kind: real
+    sample_rate: 3276.8
+    sensitivity_db: -78.67
+    gain_db: 0.0
+    adc: false
+    window:
+      range:
+      - 0.0
+      - 15000.0
+environment:
+  water_depth_m: 213.0
+  reference_depth_m: 213.0
+  bottom: fine_sand
+  absorption: none
+  profile:
+    depth_m:
+    - 0.0
+    - 5.0
+    - 10.0
+    - 15.0
+    - 20.0
+    - 30.0
+    - 45.0
+    - 60.0
+    - 80.0
+    - 100.0
+    - 130.0
+    - 164.0
+    - 213.0
+    speed_m_s:
+    - 1521.95
+    - 1521.377
+    - 1518.709
+    - 1505.65
+    - 1499.783
+    - 1495.274
+    - 1492.108
+    - 1490.892
+    - 1489.613
+    - 1488.384
+    - 1488.631
+    - 1488.901
+    - 1488.901
+propagation:
+  surface_z: 0.0
+  max_order: 1
+platform:
+  position:
+  - 0.0
+  - 0.0
+  - 213.0
+  rpy:
+  - 0.0
+  - 0.0
+  - 0.0
+  velocity:
+  - 0.0
+  - 0.0
+  - 0.0
+pings:
+  count: 2
+  interval: 20.0
+  transmit: false
+scene: []
+sources:
+- label: rv_sproul_towed_j15_j13
+  origin:
+  - -2946.2
+  - 57.8
+  - 54.0
+  velocity:
+  - 2.5
+  - 0.0
+  - 0.0
+  signal:
+  - type: ship_signature
+    speed_kts: 5.0
+    length_m: 55.0
+    level_offset_db: 0.0
+    cavitation_band:
+    - 40.0
+    - 1200.0
+  - type: tonals
+    lines:
+    - frequency: 112.0
+      level_db: 158.0
+    - frequency: 145.6
+      level_db: 158.0
+    - frequency: 163.2
+      level_db: 158.0
+    - frequency: 198.4
+      level_db: 158.0
+    - frequency: 232.0
+      level_db: 158.0
+    - frequency: 235.2
+      level_db: 158.0
+    - frequency: 280.8
+      level_db: 158.0
+    - frequency: 335.2
+      level_db: 158.0
+receiver:
+  adc: false
+  ambient_noise:
+    model: wenz
+    wind_speed: 12.0
+    shipping: 0.9
+    coherence: isotropic
+seed: 42
+calibration_metrics:
+  hla_north_27ch_mvdr_bearing_deg: 174.0
+  gps_sproul_bearing_deg: 178.88
+  hla_north_port_starboard_margin_db: 5.03
+  real_27ch_noise_1khz_db: 70.9
+  real_27ch_noise_slope_db_per_dec: -19.52
+  real_55ch_coherence_rms: 0.1661
+  sim_32ch_noise_1khz_db: 69.88
+  sim_32ch_coherence_rms: 0.0913
