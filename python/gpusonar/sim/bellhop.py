@@ -3,7 +3,9 @@
 Bellhop (Acoustics Toolbox, M. Porter; GPL-3) is run as a separate process: an
 environment file is written, `bellhop.exe` is executed, and its arrivals file is read
 back. Nothing of Bellhop is linked or copied into this package. The executable is found
-through the GPUSONAR_BELLHOP environment variable or as `bellhop.exe` on PATH.
+through the GPUSONAR_BELLHOP environment variable or as `bellhop.exe` on PATH; `bellhopcxx` (GPL-3, also a separate
+process) or a substitute for a missing GPUSONAR_BELLHOP is a fallback that warns once, is recorded on the provider
+(`program`), and is refused under GPUSONAR_BELLHOP_NO_FALLBACK=1 (`find_bellhop`).
 
 A call per scatterer would be far too slow, so arrivals are computed once per source
 depth on a range-depth grid and looked up; within a grid cell the delay is corrected to
@@ -43,16 +45,69 @@ _INLINE_BOTTOM_KEYS = ("speed", "density", "attenuation", "water_density", "shea
                        "sediment", "sediment_file", "layers", "brc", "brc_angles", "elastic")
 
 
+# Which program runs (sonar-6wai). `bellhopcxx` (GPL-3, run as a separate process exactly as Bellhop; never linked;
+# optional, docs/OPEN_SOURCE.md) and any program found on PATH in place of a configured one that is missing are
+# fallbacks: they still run (owner-approved), but one warning names the program used, the provider records it
+# (`BellhopProvider.program`, `Bellhop3DProvider.program` and `runs[i]["program"]`), and
+# GPUSONAR_BELLHOP_NO_FALLBACK=1 forbids them. A configured program that exists is used as before, silently.
+_FALLBACK_WARNED: set = set()
+
+
+def no_fallback() -> bool:
+    """True when GPUSONAR_BELLHOP_NO_FALLBACK forbids a substitute program (any value but empty, 0, false, no, off)."""
+    return os.environ.get("GPUSONAR_BELLHOP_NO_FALLBACK", "").strip().lower() not in ("", "0", "false", "no", "off")
+
+
+def is_bellhopcxx(path: str) -> bool:
+    return os.path.basename(path).lower().startswith("bellhopcxx")
+
+
+def warn_fallback(kind: str, used: str, why: str) -> None:
+    """One warning per process for each (kind, program): `used` runs in place of the program the user configured."""
+    key = (kind, used)
+    if key in _FALLBACK_WARNED:
+        return
+    _FALLBACK_WARNED.add(key)
+    import warnings
+    warnings.warn(f"{kind}: running {used} ({why}); set the program explicitly, or GPUSONAR_BELLHOP_NO_FALLBACK=1 to "
+                  f"refuse a substitute", UserWarning, stacklevel=3)
+
+
+def find_configured(var: str) -> tuple[str | None, bool]:
+    """(path, configured): the program named by environment variable `var` when it exists (as a path or on PATH)."""
+    path = os.environ.get(var)
+    if not path:
+        return None, False
+    if os.path.exists(path):
+        return path, True
+    return shutil.which(path), True
+
+
 def find_bellhop() -> str | None:
-    """Path of the Bellhop executable (`bellhop.exe`, `bellhop`, or `bellhopcxx`), or None when not installed."""
-    path = os.environ.get("GPUSONAR_BELLHOP")
-    if path:
-        if os.path.exists(path):
-            return path
-        found = shutil.which(path)
-        if found:
-            return found
-    return shutil.which("bellhop.exe") or shutil.which("bellhop") or shutil.which("bellhopcxx")
+    """Path of the Bellhop executable, or None when not installed.
+
+    GPUSONAR_BELLHOP when it exists (silently, whatever program it names); else `bellhop.exe` or `bellhop` on PATH;
+    else `bellhopcxx` on PATH. A program found on PATH in place of a missing GPUSONAR_BELLHOP, or `bellhopcxx` not
+    named by the user, is a fallback: warned once, and refused under GPUSONAR_BELLHOP_NO_FALLBACK=1.
+    """
+    found, configured = find_configured("GPUSONAR_BELLHOP")
+    if found:
+        return found
+    if configured and no_fallback():
+        return None
+    native = shutil.which("bellhop.exe") or shutil.which("bellhop")
+    if native:
+        if configured:
+            warn_fallback("Bellhop", native, f"GPUSONAR_BELLHOP={os.environ['GPUSONAR_BELLHOP']} was not found")
+        return native
+    if no_fallback():
+        return None
+    cxx = shutil.which("bellhopcxx")
+    if cxx:
+        why = (f"GPUSONAR_BELLHOP={os.environ['GPUSONAR_BELLHOP']} was not found" if configured
+               else "no bellhop.exe or bellhop on PATH")
+        warn_fallback("Bellhop", cxx, why + "; bellhopcxx is a separate GPL-3 program")
+    return cxx
 
 
 @dataclass
@@ -521,6 +576,7 @@ class BellhopProvider(EigenrayProvider):
         self.arrivals_used = None
         self.dropped_energy = 0.0
         self.truncation = None
+        self.program = None                          # path of the Bellhop program last run (sonar-6wai)
         self.env = env
         # Wind speed (m/s) for the rough-surface reflection loss, applied per surface bounce
         # to Bellhop's flat-surface arrivals (acoustics.surface_coherent_reflection). 0: flat.
@@ -664,8 +720,10 @@ class BellhopProvider(EigenrayProvider):
     def arrivals_for(self, source_depth: float) -> Arrivals:
         key = round(float(source_depth), 2)
         if key not in self._cache:
+            exe = find_bellhop()
+            self.program = exe                       # the program that ran (sonar-6wai): bellhop.exe, or a fallback
             self._cache[key] = run_bellhop(self.env, self.frequency, key, self.depths, self.ranges,
-                                           self.n_beams, self.angles, reflection_phase=self.reflection_phase)
+                                           self.n_beams, self.angles, executable=exe, reflection_phase=self.reflection_phase)
         return self._cache[key]
 
     def eigenrays(self, source, points) -> EigenraySet:
