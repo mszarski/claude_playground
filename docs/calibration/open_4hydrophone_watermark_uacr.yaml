@@ -1,0 +1,58 @@
+metadata:
+  package: W5-2 (sonar-t6rm)
+  peak_rss_mb: 330.03
+ek80_cal_target_overrides:
+  reverberation:
+  - mu_db: -27.0
+    boundary_z: 20.5
+    offset_db: -49.74980860248172
+  receiver:
+    ambient_noise:
+      level_db: 45.0
+watermark_bch1_4ch_overrides:
+  reverberation:
+  - boundary_z: 20.0
+    model: lambert
+    mu_db: -27.0
+    offset_db: -40.316840980759764
+  receiver:
+    ambient_noise:
+      level_db: 44.99999999999999
+watermark_kau1_4ch_overrides:
+  reverberation:
+  - mu_db: -27.0
+    boundary_z: 100.0
+    offset_db: -50.807998414673406
+  receiver:
+    ambient_noise:
+      level_db: 55.0
+watermark_kau1_16ch_overrides:
+  reverberation:
+  - mu_db: -27.0
+    boundary_z: 100.0
+    offset_db: -41.308070850332356
+  receiver:
+    ambient_noise:
+      level_db: 55.0
+uacr_space08_purple5_4ch_overrides:
+  reverberation:
+  - boundary_z: 15.0
+    model: lambert
+    mu_db: -27.0
+    offset_db: -50.988992360922815
+  receiver:
+    ambient_noise:
+      level_db: 45.0
+passive_noise_4ch_summary:
+  purple_noise_1:
+    spectral_level_db_1khz: -73.19505512261881
+    spectral_slope_db_per_decade: 29.814078802283493
+    rms_residual_db: 1.2066036282571821
+    coherence_model: independent
+    pairwise_coherence_rms: 0.3600963744268016
+  blue_noise:
+    spectral_level_db_1khz: -22.64440789333776
+    spectral_slope_db_per_decade: -13.699385228199812
+    rms_residual_db: 0.2774951194999551
+    coherence_model: isotropic
+    pairwise_coherence_rms: 0.1373331590484085

@@ -1,0 +1,4013 @@
+{
+  "schema_version": "1.0",
+  "package": "W5-2 (sonar-t6rm)",
+  "part1_ek80_monostatic_split_beam": {
+    "ek80_cal_target": {
+      "name": "Simrad EK80 ES200-7CDK-Split calibration target (Zenodo 14617117, CC0)",
+      "n_channels": 3,
+      "levels": "relative",
+      "anchor": "noise",
+      "range_span_m": [
+        4.7168171875,
+        18.0436048125
+      ],
+      "n_bins": 32,
+      "uncalibrated_rms_db": 23.820964148363014,
+      "calibrated_rms_db": 5.885192449764865,
+      "rms_improvement_db": 17.93577169859815,
+      "boundaries": [
+        {
+          "boundary_z_m": 20.5,
+          "model": "lambert",
+          "offset_db": -49.74980860248172,
+          "share": 0.9616927880127886,
+          "constrained": true
+        }
+      ],
+      "noise_constrained": true,
+      "fitted_noise_level_db": 45.0,
+      "geometry_warning": null,
+      "pairwise_coherence": {
+        "n_channels": 3,
+        "n_pairs": 3,
+        "n_welch_blocks": 162,
+        "isotropic_rms_residual": 0.4713420074555892,
+        "dominant_echo_bearing_deg": 1.612659634817166,
+        "candidate_echo_bearing_deg": 1.612659634817166,
+        "directional_echo_detected": true,
+        "tdoa_consistency_rms_s": 1.3913727058645158e-06,
+        "gcc_phat_mean_snr": 46.20384159399282,
+        "spacing_warning": null,
+        "pairs": [
+          {
+            "pair": [
+              0,
+              1
+            ],
+            "spacing_m": 0.03117691453623979,
+            "mean_coherence_real": 0.31152142533946775,
+            "mean_isotropic_expected": -0.003619385409620044,
+            "isotropic_rms_residual": 0.3503700759061956
+          },
+          {
+            "pair": [
+              0,
+              2
+            ],
+            "spacing_m": 0.031176914536239796,
+            "mean_coherence_real": 0.4392414341570113,
+            "mean_isotropic_expected": -0.0036193854096200394,
+            "isotropic_rms_residual": 0.4945568268596721
+          },
+          {
+            "pair": [
+              1,
+              2
+            ],
+            "spacing_m": 0.031176914536239785,
+            "mean_coherence_real": 0.5070757805551124,
+            "mean_isotropic_expected": -0.003619385409620035,
+            "isotropic_rms_residual": 0.5469407818884718
+          }
+        ]
+      },
+      "multipath_geometry": {
+        "estimated_surface_range_m": null,
+        "expected_surface_range_m": null,
+        "estimated_bottom_range_m": 12.472104,
+        "expected_bottom_range_m": 14.0,
+        "estimated_water_depth_m": 18.972104,
+        "scenario_water_depth_m": 20.5,
+        "scenario_sonar_depth_m": 6.5,
+        "detected_onsets_m": [
+          {
+            "range_m": 7.427207999999999,
+            "step_db": 6.891233138659544
+          },
+          {
+            "range_m": 12.472104,
+            "step_db": 24.69649547383682
+          }
+        ],
+        "observable_range_window_m": [
+          3.5033999999999996,
+          17.995798
+        ],
+        "autocorr_dominant_lag_m": 0.023356,
+        "geometry_ok": true,
+        "geometry_warning": null
+      },
+      "n_pings": 18,
+      "band_hz": [
+        185000.0,
+        255000.0
+      ],
+      "sphere_range_m": 8.472389,
+      "sphere_snr_db": 55.93257141113281,
+      "sphere_sector_coherence": [
+        0.9873051079467302,
+        0.9947857199223821,
+        0.9912255168670154
+      ]
+    },
+    "ek80_polarfront": {
+      "name": "Simrad EK80 ES200-7CDK-Split Polar Front (Zenodo 7463348, CC0)",
+      "n_channels": 3,
+      "levels": "relative",
+      "anchor": "noise",
+      "range_span_m": [
+        3.7225909332733336,
+        54.27541039680666
+      ],
+      "n_bins": 36,
+      "uncalibrated_rms_db": 8.256992838137668,
+      "calibrated_rms_db": 4.168909230589441,
+      "rms_improvement_db": 4.088083607548227,
+      "boundaries": [
+        {
+          "boundary_z_m": 0.0,
+          "model": "lambert",
+          "offset_db": -45.13202201507525,
+          "share": 0.9995577724921716,
+          "constrained": true
+        }
+      ],
+      "noise_constrained": true,
+      "fitted_noise_level_db": 45.0,
+      "geometry_warning": "First bottom-bounce arrival at 66.5 m (implying water_depth ~ 69.5 m at sonar_depth 3.0 m) disagrees with scenario expected bottom bounce 157.0 m (water_depth 160.0 m) by -90.5 m.",
+      "pairwise_coherence": {
+        "n_channels": 3,
+        "n_pairs": 3,
+        "n_welch_blocks": 1404,
+        "isotropic_rms_residual": 0.35589696200496357,
+        "dominant_echo_bearing_deg": -1.31146561720958,
+        "candidate_echo_bearing_deg": -1.31146561720958,
+        "directional_echo_detected": true,
+        "tdoa_consistency_rms_s": 3.5132386124143177e-06,
+        "gcc_phat_mean_snr": 16.445229593600853,
+        "spacing_warning": null,
+        "pairs": [
+          {
+            "pair": [
+              0,
+              1
+            ],
+            "spacing_m": 0.03117691453623979,
+            "mean_coherence_real": 0.3347637797262911,
+            "mean_isotropic_expected": -0.0029357631066914127,
+            "isotropic_rms_residual": 0.3565568737773825
+          },
+          {
+            "pair": [
+              0,
+              2
+            ],
+            "spacing_m": 0.031176914536239796,
+            "mean_coherence_real": 0.33152876085151123,
+            "mean_isotropic_expected": -0.002935763106691451,
+            "isotropic_rms_residual": 0.3564407217362977
+          },
+          {
+            "pair": [
+              1,
+              2
+            ],
+            "spacing_m": 0.031176914536239785,
+            "mean_coherence_real": 0.33306951599888635,
+            "mean_isotropic_expected": -0.002935763106691426,
+            "isotropic_rms_residual": 0.35469021743388174
+          }
+        ]
+      },
+      "multipath_geometry": {
+        "estimated_surface_range_m": 52.8332677488,
+        "expected_surface_range_m": 3.0,
+        "estimated_bottom_range_m": 66.45962569343999,
+        "expected_bottom_range_m": 157.0,
+        "estimated_water_depth_m": 69.45962569343999,
+        "scenario_water_depth_m": 160.0,
+        "scenario_sonar_depth_m": 3.0,
+        "detected_onsets_m": [
+          {
+            "range_m": 52.8332677488,
+            "step_db": 9.369493702823206
+          },
+          {
+            "range_m": 66.45962569343999,
+            "step_db": 4.349417855671064
+          }
+        ],
+        "observable_range_window_m": [
+          3.4984992112,
+          147.99837595312
+        ],
+        "autocorr_dominant_lag_m": 0.023718638719999997,
+        "geometry_ok": false,
+        "geometry_warning": "First bottom-bounce arrival at 66.5 m (implying water_depth ~ 69.5 m at sonar_depth 3.0 m) disagrees with scenario expected bottom bounce 157.0 m (water_depth 160.0 m) by -90.5 m."
+      },
+      "n_pings": 18,
+      "band_hz": [
+        185000.0,
+        255000.0
+      ]
+    }
+  },
+  "part2_active_hydrophone_soundings": {
+    "watermark_bch1_4ch": {
+      "name": "FFI Watermark BCH1 (4 hydrophones, 33-37 kHz LFM, 20 m Brest harbour + UACR noise)",
+      "n_channels": 4,
+      "levels": "relative",
+      "anchor": "noise",
+      "range_span_m": [
+        13.285458984375,
+        71.207314453125
+      ],
+      "n_bins": 40,
+      "uncalibrated_rms_db": 6.589199325758448,
+      "calibrated_rms_db": 2.5278951599584465,
+      "rms_improvement_db": 4.061304165800001,
+      "boundaries": [
+        {
+          "boundary_z_m": 20.0,
+          "model": "lambert",
+          "offset_db": -40.316840980759764,
+          "share": 0.9721855539438775,
+          "constrained": true
+        }
+      ],
+      "noise_constrained": true,
+      "fitted_noise_level_db": 44.99999999999999,
+      "geometry_warning": "No bottom-bounce onset step (>=4.0 dB) detected inside [4.4, 85.8] m where scenario expects bottom bounce at 16.8 m (water_depth 20.0 m).",
+      "pairwise_coherence": {
+        "n_channels": 4,
+        "n_pairs": 6,
+        "n_welch_blocks": 175,
+        "isotropic_rms_residual": 0.2561023879139956,
+        "dominant_echo_bearing_deg": null,
+        "candidate_echo_bearing_deg": -0.902535973668179,
+        "directional_echo_detected": false,
+        "tdoa_consistency_rms_s": 1.9156249035683288e-05,
+        "gcc_phat_mean_snr": 3.411397672804336,
+        "spacing_warning": null,
+        "pairs": [
+          {
+            "pair": [
+              0,
+              1
+            ],
+            "spacing_m": 1.0,
+            "mean_coherence_real": 0.352895951181826,
+            "mean_isotropic_expected": 0.00021458250931932722,
+            "isotropic_rms_residual": 0.38284757888165993
+          },
+          {
+            "pair": [
+              0,
+              2
+            ],
+            "spacing_m": 2.0,
+            "mean_coherence_real": 0.1165183293608482,
+            "mean_isotropic_expected": -0.00018896823802675168,
+            "isotropic_rms_residual": 0.1659191603890496
+          },
+          {
+            "pair": [
+              0,
+              3
+            ],
+            "spacing_m": 3.0,
+            "mean_coherence_real": 0.20029565624358386,
+            "mean_isotropic_expected": 9.650183891054574e-05,
+            "isotropic_rms_residual": 0.24333918047307018
+          },
+          {
+            "pair": [
+              1,
+              2
+            ],
+            "spacing_m": 1.0,
+            "mean_coherence_real": 0.1533255678933405,
+            "mean_isotropic_expected": 0.00021458250931932722,
+            "isotropic_rms_residual": 0.18811911041321092
+          },
+          {
+            "pair": [
+              1,
+              3
+            ],
+            "spacing_m": 2.0,
+            "mean_coherence_real": 0.2572432999030303,
+            "mean_isotropic_expected": -0.00018896823802675168,
+            "isotropic_rms_residual": 0.2802055794564092
+          },
+          {
+            "pair": [
+              2,
+              3
+            ],
+            "spacing_m": 1.0,
+            "mean_coherence_real": 0.1668185009696142,
+            "mean_isotropic_expected": 0.00021458250931932722,
+            "isotropic_rms_residual": 0.21520046216791155
+          }
+        ]
+      },
+      "multipath_geometry": {
+        "estimated_surface_range_m": null,
+        "expected_surface_range_m": null,
+        "estimated_bottom_range_m": null,
+        "expected_bottom_range_m": 16.75,
+        "estimated_water_depth_m": null,
+        "scenario_water_depth_m": 20.0,
+        "scenario_sonar_depth_m": 3.25,
+        "detected_onsets_m": [],
+        "observable_range_window_m": [
+          4.43056640625,
+          85.80322265625
+        ],
+        "autocorr_dominant_lag_m": 0.3744140625,
+        "geometry_ok": false,
+        "geometry_warning": "No bottom-bounce onset step (>=4.0 dB) detected inside [4.4, 85.8] m where scenario expects bottom bounce at 16.8 m (water_depth 20.0 m)."
+      },
+      "arrival_delays_ms_per_ch": [
+        [
+          1.8,
+          2.1,
+          1.5
+        ],
+        [
+          1.8,
+          2.05,
+          2.3
+        ],
+        [
+          1.8,
+          2.05,
+          2.3
+        ],
+        [
+          1.85,
+          2.1,
+          2.35
+        ]
+      ]
+    },
+    "watermark_kau1_4ch": {
+      "name": "FFI Watermark KAU1 (4-ch subset, Popoto 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
+      "n_channels": 4,
+      "levels": "relative",
+      "anchor": "noise",
+      "range_span_m": [
+        33.88499644886364,
+        94.20144835633117
+      ],
+      "n_bins": 40,
+      "uncalibrated_rms_db": 4.433537226164428,
+      "calibrated_rms_db": 3.133048173962345,
+      "rms_improvement_db": 1.3004890522020829,
+      "boundaries": [
+        {
+          "boundary_z_m": 100.0,
+          "model": "lambert",
+          "offset_db": -50.807998414673406,
+          "share": 0.8516364565788181,
+          "constrained": true
+        }
+      ],
+      "noise_constrained": true,
+      "fitted_noise_level_db": 55.0,
+      "geometry_warning": "First bottom-bounce arrival at 25.5 m (implying water_depth ~ 43.3 m at sonar_depth 17.8 m) disagrees with scenario expected bottom bounce 82.2 m (water_depth 100.0 m) by -56.7 m.",
+      "pairwise_coherence": {
+        "n_channels": 4,
+        "n_pairs": 6,
+        "n_welch_blocks": 96,
+        "isotropic_rms_residual": 0.10739403418566477,
+        "dominant_echo_bearing_deg": null,
+        "candidate_echo_bearing_deg": -2.942912202779779,
+        "directional_echo_detected": false,
+        "tdoa_consistency_rms_s": 0.0006003433266639143,
+        "gcc_phat_mean_snr": 3.5513494213171573,
+        "spacing_warning": null,
+        "pairs": [
+          {
+            "pair": [
+              0,
+              1
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": 0.006605507797583875,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.1014162892415761
+          },
+          {
+            "pair": [
+              0,
+              2
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.030589473223239304,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.1102342207050471
+          },
+          {
+            "pair": [
+              0,
+              3
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": 0.056756411431036685,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.11998971377357617
+          },
+          {
+            "pair": [
+              1,
+              2
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.011033295356304061,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.06450914744703633
+          },
+          {
+            "pair": [
+              1,
+              3
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.03397083002071006,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.11630924335348843
+          },
+          {
+            "pair": [
+              2,
+              3
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": 0.03237302980968442,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.12114958823199169
+          }
+        ]
+      },
+      "multipath_geometry": {
+        "estimated_surface_range_m": null,
+        "expected_surface_range_m": null,
+        "estimated_bottom_range_m": 25.48102678571428,
+        "expected_bottom_range_m": 82.1875,
+        "estimated_water_depth_m": 43.29352678571428,
+        "scenario_water_depth_m": 100.0,
+        "scenario_sonar_depth_m": 17.8125,
+        "detected_onsets_m": [
+          {
+            "range_m": 25.48102678571428,
+            "step_db": 10.01910420798145
+          },
+          {
+            "range_m": 41.28743912337662,
+            "step_db": 9.745211139237846
+          }
+        ],
+        "observable_range_window_m": [
+          23.573356331168828,
+          123.72605519480518
+        ],
+        "autocorr_dominant_lag_m": 0.817573051948052,
+        "geometry_ok": false,
+        "geometry_warning": "First bottom-bounce arrival at 25.5 m (implying water_depth ~ 43.3 m at sonar_depth 17.8 m) disagrees with scenario expected bottom bounce 82.2 m (water_depth 100.0 m) by -56.7 m."
+      },
+      "arrival_delays_ms_per_ch": [
+        [
+          9.625,
+          10.5,
+          13.625
+        ],
+        [
+          46.375,
+          34.75,
+          50.5
+        ],
+        [
+          10.0,
+          8.625,
+          12.375
+        ],
+        [
+          8.25,
+          11.875,
+          9.625
+        ]
+      ]
+    },
+    "watermark_kau1_16ch": {
+      "name": "FFI Watermark KAU1 (full 16-ch, Popoto 4.2-6.0 kHz HFM, 100 m Kauai + UACR noise)",
+      "n_channels": 16,
+      "levels": "relative",
+      "anchor": "noise",
+      "range_span_m": [
+        33.88499644886364,
+        94.20144835633117
+      ],
+      "n_bins": 40,
+      "uncalibrated_rms_db": 3.2545262267784874,
+      "calibrated_rms_db": 1.913262515251167,
+      "rms_improvement_db": 1.3412637115273203,
+      "boundaries": [
+        {
+          "boundary_z_m": 100.0,
+          "model": "lambert",
+          "offset_db": -41.308070850332356,
+          "share": 0.9267717743544022,
+          "constrained": true
+        }
+      ],
+      "noise_constrained": true,
+      "fitted_noise_level_db": 55.0,
+      "geometry_warning": "No bottom-bounce onset step (>=4.0 dB) detected inside [46.1, 123.7] m where scenario expects bottom bounce at 70.9 m (water_depth 100.0 m).",
+      "pairwise_coherence": {
+        "n_channels": 16,
+        "n_pairs": 120,
+        "n_welch_blocks": 96,
+        "isotropic_rms_residual": 0.10773351435728894,
+        "dominant_echo_bearing_deg": null,
+        "candidate_echo_bearing_deg": 3.3082524282652646,
+        "directional_echo_detected": false,
+        "tdoa_consistency_rms_s": 0.006328711567090051,
+        "gcc_phat_mean_snr": 4.319832284981825,
+        "spacing_warning": null,
+        "pairs": [
+          {
+            "pair": [
+              0,
+              1
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": 0.005036769871213224,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.09611326300934346
+          },
+          {
+            "pair": [
+              0,
+              2
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.030766043262674823,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.11007162652855515
+          },
+          {
+            "pair": [
+              0,
+              3
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": 0.056370057276148335,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.12044044792486457
+          },
+          {
+            "pair": [
+              0,
+              4
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": 0.046566936518699656,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.15470523692319793
+          },
+          {
+            "pair": [
+              0,
+              5
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": -0.04510079762478146,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.11917804172571388
+          },
+          {
+            "pair": [
+              0,
+              6
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": -0.013329004462392931,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.05601517443340866
+          },
+          {
+            "pair": [
+              0,
+              7
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": 0.0035662334587531165,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.11687729307162145
+          },
+          {
+            "pair": [
+              0,
+              8
+            ],
+            "spacing_m": 30.0,
+            "mean_coherence_real": 0.004334472793135454,
+            "mean_isotropic_expected": -1.1815560251622875e-05,
+            "isotropic_rms_residual": 0.08985497726073681
+          },
+          {
+            "pair": [
+              0,
+              9
+            ],
+            "spacing_m": 33.75,
+            "mean_coherence_real": -0.028529387022321703,
+            "mean_isotropic_expected": -0.0001234072333864309,
+            "isotropic_rms_residual": 0.08495842517020273
+          },
+          {
+            "pair": [
+              0,
+              10
+            ],
+            "spacing_m": 37.5,
+            "mean_coherence_real": 0.060899171765268066,
+            "mean_isotropic_expected": -9.375665284951924e-05,
+            "isotropic_rms_residual": 0.10653497124992306
+          },
+          {
+            "pair": [
+              0,
+              11
+            ],
+            "spacing_m": 41.25,
+            "mean_coherence_real": 0.014041427708744943,
+            "mean_isotropic_expected": -7.345491992011845e-06,
+            "isotropic_rms_residual": 0.10730946170035459
+          },
+          {
+            "pair": [
+              0,
+              12
+            ],
+            "spacing_m": 45.0,
+            "mean_coherence_real": 0.02794509593522409,
+            "mean_isotropic_expected": -7.64664127491822e-05,
+            "isotropic_rms_residual": 0.13057032542786026
+          },
+          {
+            "pair": [
+              0,
+              13
+            ],
+            "spacing_m": 48.75,
+            "mean_coherence_real": 0.03181175895565943,
+            "mean_isotropic_expected": 0.00015715512937610404,
+            "isotropic_rms_residual": 0.09731953802597038
+          },
+          {
+            "pair": [
+              0,
+              14
+            ],
+            "spacing_m": 52.5,
+            "mean_coherence_real": -0.01053652318586618,
+            "mean_isotropic_expected": -1.5922369069938803e-05,
+            "isotropic_rms_residual": 0.1148855191095417
+          },
+          {
+            "pair": [
+              0,
+              15
+            ],
+            "spacing_m": 56.25,
+            "mean_coherence_real": 0.055189608871927406,
+            "mean_isotropic_expected": 0.00031353797012935724,
+            "isotropic_rms_residual": 0.08204128347833195
+          },
+          {
+            "pair": [
+              1,
+              2
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.011956699155852605,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.06337030194022514
+          },
+          {
+            "pair": [
+              1,
+              3
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.03509361788312838,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.11827311915077107
+          },
+          {
+            "pair": [
+              1,
+              4
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": 0.0011826319339971719,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.07313016713009356
+          },
+          {
+            "pair": [
+              1,
+              5
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": -0.06181099637194146,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.08694882156688745
+          },
+          {
+            "pair": [
+              1,
+              6
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": -0.0182361286623044,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.06664370886536326
+          },
+          {
+            "pair": [
+              1,
+              7
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": 0.013102489135575145,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.09562283612844279
+          },
+          {
+            "pair": [
+              1,
+              8
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": 0.012582348213913611,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.05541976676322508
+          },
+          {
+            "pair": [
+              1,
+              9
+            ],
+            "spacing_m": 30.0,
+            "mean_coherence_real": 0.025083894712548502,
+            "mean_isotropic_expected": -1.1815560251622875e-05,
+            "isotropic_rms_residual": 0.10240623408092903
+          },
+          {
+            "pair": [
+              1,
+              10
+            ],
+            "spacing_m": 33.75,
+            "mean_coherence_real": -0.0010535185658274787,
+            "mean_isotropic_expected": -0.0001234072333864309,
+            "isotropic_rms_residual": 0.06650385520510325
+          },
+          {
+            "pair": [
+              1,
+              11
+            ],
+            "spacing_m": 37.5,
+            "mean_coherence_real": 0.020151123624770846,
+            "mean_isotropic_expected": -9.375665284951924e-05,
+            "isotropic_rms_residual": 0.09295255041476047
+          },
+          {
+            "pair": [
+              1,
+              12
+            ],
+            "spacing_m": 41.25,
+            "mean_coherence_real": -0.057640584045258354,
+            "mean_isotropic_expected": -7.345491992011845e-06,
+            "isotropic_rms_residual": 0.09521101070835705
+          },
+          {
+            "pair": [
+              1,
+              13
+            ],
+            "spacing_m": 45.0,
+            "mean_coherence_real": 0.0013550795790816287,
+            "mean_isotropic_expected": -7.64664127491822e-05,
+            "isotropic_rms_residual": 0.12622584158986327
+          },
+          {
+            "pair": [
+              1,
+              14
+            ],
+            "spacing_m": 48.75,
+            "mean_coherence_real": -0.039798813389179434,
+            "mean_isotropic_expected": 0.00015715512937610404,
+            "isotropic_rms_residual": 0.09867968880549909
+          },
+          {
+            "pair": [
+              1,
+              15
+            ],
+            "spacing_m": 52.5,
+            "mean_coherence_real": -0.006981243163272362,
+            "mean_isotropic_expected": -1.5922369069938803e-05,
+            "isotropic_rms_residual": 0.05909087152297944
+          },
+          {
+            "pair": [
+              2,
+              3
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": 0.032429092834203886,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.12124458230699812
+          },
+          {
+            "pair": [
+              2,
+              4
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.02418528348626575,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.1031677920492018
+          },
+          {
+            "pair": [
+              2,
+              5
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": 0.08882589028289888,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.13759746540920859
+          },
+          {
+            "pair": [
+              2,
+              6
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": -0.06741784894309769,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.12704756964805686
+          },
+          {
+            "pair": [
+              2,
+              7
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": 0.023866150860193117,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.1156219700015717
+          },
+          {
+            "pair": [
+              2,
+              8
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": 0.0628083838340648,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.13596275361169294
+          },
+          {
+            "pair": [
+              2,
+              9
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": 0.017925002861407753,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.10718147242118199
+          },
+          {
+            "pair": [
+              2,
+              10
+            ],
+            "spacing_m": 30.0,
+            "mean_coherence_real": 0.03275836810482788,
+            "mean_isotropic_expected": -1.1815560251622875e-05,
+            "isotropic_rms_residual": 0.07922452275511248
+          },
+          {
+            "pair": [
+              2,
+              11
+            ],
+            "spacing_m": 33.75,
+            "mean_coherence_real": -0.018791436953384432,
+            "mean_isotropic_expected": -0.0001234072333864309,
+            "isotropic_rms_residual": 0.09408250724921977
+          },
+          {
+            "pair": [
+              2,
+              12
+            ],
+            "spacing_m": 37.5,
+            "mean_coherence_real": -0.015732976625112215,
+            "mean_isotropic_expected": -9.375665284951924e-05,
+            "isotropic_rms_residual": 0.11364051690530827
+          },
+          {
+            "pair": [
+              2,
+              13
+            ],
+            "spacing_m": 41.25,
+            "mean_coherence_real": 0.04835757046305188,
+            "mean_isotropic_expected": -7.345491992011845e-06,
+            "isotropic_rms_residual": 0.12510807282282968
+          },
+          {
+            "pair": [
+              2,
+              14
+            ],
+            "spacing_m": 45.0,
+            "mean_coherence_real": 0.02866931876812086,
+            "mean_isotropic_expected": -7.64664127491822e-05,
+            "isotropic_rms_residual": 0.09715122553127872
+          },
+          {
+            "pair": [
+              2,
+              15
+            ],
+            "spacing_m": 48.75,
+            "mean_coherence_real": -0.0007043445222946638,
+            "mean_isotropic_expected": 0.00015715512937610404,
+            "isotropic_rms_residual": 0.057852230402872185
+          },
+          {
+            "pair": [
+              3,
+              4
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.05533025191831601,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.11086679514786506
+          },
+          {
+            "pair": [
+              3,
+              5
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.05137238172749116,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.12150568822504468
+          },
+          {
+            "pair": [
+              3,
+              6
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": -0.04239766512413979,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.09768472231418547
+          },
+          {
+            "pair": [
+              3,
+              7
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": 0.011486964782340181,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.1098788231402292
+          },
+          {
+            "pair": [
+              3,
+              8
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": -0.03462246031188361,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.09273062202525821
+          },
+          {
+            "pair": [
+              3,
+              9
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": 0.008204073334987379,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.11572291335092519
+          },
+          {
+            "pair": [
+              3,
+              10
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": -0.016204641090701483,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.08799553712501611
+          },
+          {
+            "pair": [
+              3,
+              11
+            ],
+            "spacing_m": 30.0,
+            "mean_coherence_real": -0.04617671014363282,
+            "mean_isotropic_expected": -1.1815560251622875e-05,
+            "isotropic_rms_residual": 0.13061168102069337
+          },
+          {
+            "pair": [
+              3,
+              12
+            ],
+            "spacing_m": 33.75,
+            "mean_coherence_real": -0.007257098987952987,
+            "mean_isotropic_expected": -0.0001234072333864309,
+            "isotropic_rms_residual": 0.0674336335739317
+          },
+          {
+            "pair": [
+              3,
+              13
+            ],
+            "spacing_m": 37.5,
+            "mean_coherence_real": -0.04439941579056843,
+            "mean_isotropic_expected": -9.375665284951924e-05,
+            "isotropic_rms_residual": 0.12094813103908017
+          },
+          {
+            "pair": [
+              3,
+              14
+            ],
+            "spacing_m": 41.25,
+            "mean_coherence_real": 0.04727948521232103,
+            "mean_isotropic_expected": -7.345491992011845e-06,
+            "isotropic_rms_residual": 0.1034522425102065
+          },
+          {
+            "pair": [
+              3,
+              15
+            ],
+            "spacing_m": 45.0,
+            "mean_coherence_real": -0.015864988585760922,
+            "mean_isotropic_expected": -7.64664127491822e-05,
+            "isotropic_rms_residual": 0.08066336663633782
+          },
+          {
+            "pair": [
+              4,
+              5
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.009401359726408383,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.10279362924402154
+          },
+          {
+            "pair": [
+              4,
+              6
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.015508643711776775,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.07630525790315618
+          },
+          {
+            "pair": [
+              4,
+              7
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": -0.042218237236341244,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.10926400535682859
+          },
+          {
+            "pair": [
+              4,
+              8
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": 0.06817208349465338,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.12303169377913058
+          },
+          {
+            "pair": [
+              4,
+              9
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": -0.017047670720816515,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.11429718346167807
+          },
+          {
+            "pair": [
+              4,
+              10
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": 0.04954603231176264,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.13210538248434336
+          },
+          {
+            "pair": [
+              4,
+              11
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": 0.025806422066717016,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.088993240245944
+          },
+          {
+            "pair": [
+              4,
+              12
+            ],
+            "spacing_m": 30.0,
+            "mean_coherence_real": 0.020400810463755917,
+            "mean_isotropic_expected": -1.1815560251622875e-05,
+            "isotropic_rms_residual": 0.08722075036561007
+          },
+          {
+            "pair": [
+              4,
+              13
+            ],
+            "spacing_m": 33.75,
+            "mean_coherence_real": 0.026298161248823997,
+            "mean_isotropic_expected": -0.0001234072333864309,
+            "isotropic_rms_residual": 0.10335530079987687
+          },
+          {
+            "pair": [
+              4,
+              14
+            ],
+            "spacing_m": 37.5,
+            "mean_coherence_real": 0.07005814533985019,
+            "mean_isotropic_expected": -9.375665284951924e-05,
+            "isotropic_rms_residual": 0.10326716625040201
+          },
+          {
+            "pair": [
+              4,
+              15
+            ],
+            "spacing_m": 41.25,
+            "mean_coherence_real": 0.029736087642695423,
+            "mean_isotropic_expected": -7.345491992011845e-06,
+            "isotropic_rms_residual": 0.08687691289533653
+          },
+          {
+            "pair": [
+              5,
+              6
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": 0.017120719093891908,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.09887321777243324
+          },
+          {
+            "pair": [
+              5,
+              7
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": -0.0037205705112069074,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.11663355523324814
+          },
+          {
+            "pair": [
+              5,
+              8
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": -0.008346512439289843,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.08223201795637135
+          },
+          {
+            "pair": [
+              5,
+              9
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": 0.007335028723735973,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.10603477907671797
+          },
+          {
+            "pair": [
+              5,
+              10
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": 0.010108037334824837,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.10609400350908932
+          },
+          {
+            "pair": [
+              5,
+              11
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": 0.005820378058301363,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.1187519030325885
+          },
+          {
+            "pair": [
+              5,
+              12
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": -0.05264900865184941,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.1218546396668951
+          },
+          {
+            "pair": [
+              5,
+              13
+            ],
+            "spacing_m": 30.0,
+            "mean_coherence_real": -0.05330344272667283,
+            "mean_isotropic_expected": -1.1815560251622875e-05,
+            "isotropic_rms_residual": 0.11605237018630633
+          },
+          {
+            "pair": [
+              5,
+              14
+            ],
+            "spacing_m": 33.75,
+            "mean_coherence_real": 0.099883945593334,
+            "mean_isotropic_expected": -0.0001234072333864309,
+            "isotropic_rms_residual": 0.12340066284373291
+          },
+          {
+            "pair": [
+              5,
+              15
+            ],
+            "spacing_m": 37.5,
+            "mean_coherence_real": -0.06232319780402716,
+            "mean_isotropic_expected": -9.375665284951924e-05,
+            "isotropic_rms_residual": 0.11748071616311397
+          },
+          {
+            "pair": [
+              6,
+              7
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": 0.06888859064676937,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.15343117715189397
+          },
+          {
+            "pair": [
+              6,
+              8
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.029090161695556442,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.06504048196780145
+          },
+          {
+            "pair": [
+              6,
+              9
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": -0.009378533403888391,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.08372105548334213
+          },
+          {
+            "pair": [
+              6,
+              10
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": -0.023681507165366645,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.10966190937983857
+          },
+          {
+            "pair": [
+              6,
+              11
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": 0.03841616458837035,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.09052258052650122
+          },
+          {
+            "pair": [
+              6,
+              12
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": 0.01232018438970907,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.07700159894684501
+          },
+          {
+            "pair": [
+              6,
+              13
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": 0.10919425132628434,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.14115513451327305
+          },
+          {
+            "pair": [
+              6,
+              14
+            ],
+            "spacing_m": 30.0,
+            "mean_coherence_real": -0.00556349163012651,
+            "mean_isotropic_expected": -1.1815560251622875e-05,
+            "isotropic_rms_residual": 0.1180765199564227
+          },
+          {
+            "pair": [
+              6,
+              15
+            ],
+            "spacing_m": 33.75,
+            "mean_coherence_real": 0.016088290157019926,
+            "mean_isotropic_expected": -0.0001234072333864309,
+            "isotropic_rms_residual": 0.09550266132445616
+          },
+          {
+            "pair": [
+              7,
+              8
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": 0.08885798993660583,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.13098132336727777
+          },
+          {
+            "pair": [
+              7,
+              9
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": -0.04967378440792966,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.08613338824060307
+          },
+          {
+            "pair": [
+              7,
+              10
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": -0.036892176041047726,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.13575482537544506
+          },
+          {
+            "pair": [
+              7,
+              11
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": 0.019719592417892583,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.11387093031217965
+          },
+          {
+            "pair": [
+              7,
+              12
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": -0.01584832036967565,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.10862107395654541
+          },
+          {
+            "pair": [
+              7,
+              13
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": -0.019241296288842507,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.0970370966897971
+          },
+          {
+            "pair": [
+              7,
+              14
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": -0.013567543031335944,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.07966915306086747
+          },
+          {
+            "pair": [
+              7,
+              15
+            ],
+            "spacing_m": 30.0,
+            "mean_coherence_real": -0.028193791701386074,
+            "mean_isotropic_expected": -1.1815560251622875e-05,
+            "isotropic_rms_residual": 0.09758493245730482
+          },
+          {
+            "pair": [
+              8,
+              9
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.008526684838042375,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.0991998294957218
+          },
+          {
+            "pair": [
+              8,
+              10
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.0065747686439018346,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.10476134617191409
+          },
+          {
+            "pair": [
+              8,
+              11
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": 0.02935598004311772,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.16123924211640706
+          },
+          {
+            "pair": [
+              8,
+              12
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": 0.02844107511511337,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.10650526345132016
+          },
+          {
+            "pair": [
+              8,
+              13
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": -0.03819039933991711,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.10083337885034727
+          },
+          {
+            "pair": [
+              8,
+              14
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": -0.07501674264965143,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.13941668559057477
+          },
+          {
+            "pair": [
+              8,
+              15
+            ],
+            "spacing_m": 26.25,
+            "mean_coherence_real": 0.0051224589623994595,
+            "mean_isotropic_expected": -0.00013339172034502515,
+            "isotropic_rms_residual": 0.13934885344844278
+          },
+          {
+            "pair": [
+              9,
+              10
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.018867733639075214,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.09180863713649459
+          },
+          {
+            "pair": [
+              9,
+              11
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.06018426753918146,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.11838376152035786
+          },
+          {
+            "pair": [
+              9,
+              12
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": -0.06911551775110537,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.1329188264981788
+          },
+          {
+            "pair": [
+              9,
+              13
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": 0.01593527582961599,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.12320838604375874
+          },
+          {
+            "pair": [
+              9,
+              14
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": -0.05031645095095406,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.10630159392982942
+          },
+          {
+            "pair": [
+              9,
+              15
+            ],
+            "spacing_m": 22.5,
+            "mean_coherence_real": 0.014684790267957526,
+            "mean_isotropic_expected": 0.00016839880367215882,
+            "isotropic_rms_residual": 0.11263459967459402
+          },
+          {
+            "pair": [
+              10,
+              11
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.015662276986870765,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.07449914999714563
+          },
+          {
+            "pair": [
+              10,
+              12
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.019134384965310135,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.13554914340028523
+          },
+          {
+            "pair": [
+              10,
+              13
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": 0.007309417871791968,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.12575377599161303
+          },
+          {
+            "pair": [
+              10,
+              14
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": -0.058710984214673766,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.12160571472114062
+          },
+          {
+            "pair": [
+              10,
+              15
+            ],
+            "spacing_m": 18.75,
+            "mean_coherence_real": -0.021711464119697505,
+            "mean_isotropic_expected": -3.367459605108946e-05,
+            "isotropic_rms_residual": 0.11601805536925006
+          },
+          {
+            "pair": [
+              11,
+              12
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.09226126952475873,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.13639107289527555
+          },
+          {
+            "pair": [
+              11,
+              13
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": -0.03995509701496401,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.1004260702656645
+          },
+          {
+            "pair": [
+              11,
+              14
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": -0.015452369784868998,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.10132865722661685
+          },
+          {
+            "pair": [
+              11,
+              15
+            ],
+            "spacing_m": 15.0,
+            "mean_coherence_real": -0.05220692428473559,
+            "mean_isotropic_expected": 0.0003342496547647912,
+            "isotropic_rms_residual": 0.11861854221011693
+          },
+          {
+            "pair": [
+              12,
+              13
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.010538645025603173,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.13184341813194256
+          },
+          {
+            "pair": [
+              12,
+              14
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.01753647682555471,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.07880865493712283
+          },
+          {
+            "pair": [
+              12,
+              15
+            ],
+            "spacing_m": 11.25,
+            "mean_coherence_real": 0.014537394841618867,
+            "mean_isotropic_expected": 0.00011535670685679571,
+            "isotropic_rms_residual": 0.10213447999578502
+          },
+          {
+            "pair": [
+              13,
+              14
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": -0.016413264060463274,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.07609845748525569
+          },
+          {
+            "pair": [
+              13,
+              15
+            ],
+            "spacing_m": 7.5,
+            "mean_coherence_real": 0.03368733545642634,
+            "mean_isotropic_expected": -3.8641347513934734e-05,
+            "isotropic_rms_residual": 0.12438671404595669
+          },
+          {
+            "pair": [
+              14,
+              15
+            ],
+            "spacing_m": 3.75,
+            "mean_coherence_real": 0.05253439425312538,
+            "mean_isotropic_expected": 0.00022286680232244845,
+            "isotropic_rms_residual": 0.11715500556190628
+          }
+        ]
+      },
+      "multipath_geometry": {
+        "estimated_surface_range_m": null,
+        "expected_surface_range_m": null,
+        "estimated_bottom_range_m": null,
+        "expected_bottom_range_m": 70.9375,
+        "estimated_water_depth_m": null,
+        "scenario_water_depth_m": 100.0,
+        "scenario_sonar_depth_m": 29.0625,
+        "detected_onsets_m": [],
+        "observable_range_window_m": [
+          46.056615259740255,
+          123.72605519480518
+        ],
+        "autocorr_dominant_lag_m": 0.817573051948052,
+        "geometry_ok": false,
+        "geometry_warning": "No bottom-bounce onset step (>=4.0 dB) detected inside [46.1, 123.7] m where scenario expects bottom bounce at 70.9 m (water_depth 100.0 m)."
+      }
+    },
+    "uacr_space08_purple5_4ch": {
+      "name": "UACR SPACE'08 purple_5.mat (4-ch slice, 10-15 kHz LFM, 15 m water + UACR noise)",
+      "n_channels": 4,
+      "levels": "relative",
+      "anchor": "noise",
+      "range_span_m": [
+        12.6875,
+        24.312499999999996
+      ],
+      "n_bins": 32,
+      "uncalibrated_rms_db": 3.8997371077353717,
+      "calibrated_rms_db": 1.9061464677651567,
+      "rms_improvement_db": 1.993590639970215,
+      "boundaries": [
+        {
+          "boundary_z_m": 15.0,
+          "model": "lambert",
+          "offset_db": -50.988992360922815,
+          "share": 0.742717444257092,
+          "constrained": true
+        }
+      ],
+      "noise_constrained": true,
+      "fitted_noise_level_db": 45.0,
+      "geometry_warning": "No bottom-bounce onset step (>=4.0 dB) detected inside [4.0, 33.9] m where scenario expects bottom bounce at 13.4 m (water_depth 15.0 m).",
+      "pairwise_coherence": {
+        "n_channels": 4,
+        "n_pairs": 6,
+        "n_welch_blocks": 56,
+        "isotropic_rms_residual": 0.4960677615969833,
+        "dominant_echo_bearing_deg": -26.479576086017815,
+        "candidate_echo_bearing_deg": -26.479576086017815,
+        "directional_echo_detected": true,
+        "tdoa_consistency_rms_s": 7.259364736482065e-05,
+        "gcc_phat_mean_snr": 4.967190737900871,
+        "spacing_warning": null,
+        "pairs": [
+          {
+            "pair": [
+              0,
+              1
+            ],
+            "spacing_m": 0.1200000000000001,
+            "mean_coherence_real": 0.5064037482236634,
+            "mean_isotropic_expected": -0.02396922713643128,
+            "isotropic_rms_residual": 0.639658284576002
+          },
+          {
+            "pair": [
+              0,
+              2
+            ],
+            "spacing_m": 0.2400000000000002,
+            "mean_coherence_real": 0.3307881051529029,
+            "mean_isotropic_expected": -0.0038247029137479707,
+            "isotropic_rms_residual": 0.40555394987924226
+          },
+          {
+            "pair": [
+              0,
+              3
+            ],
+            "spacing_m": 0.3599999999999999,
+            "mean_coherence_real": 0.1709918136779858,
+            "mean_isotropic_expected": 0.0033619339551883053,
+            "isotropic_rms_residual": 0.2833177438436626
+          },
+          {
+            "pair": [
+              1,
+              2
+            ],
+            "spacing_m": 0.1200000000000001,
+            "mean_coherence_real": 0.5054824663615093,
+            "mean_isotropic_expected": -0.02396922713643128,
+            "isotropic_rms_residual": 0.6286059649793764
+          },
+          {
+            "pair": [
+              1,
+              3
+            ],
+            "spacing_m": 0.23999999999999977,
+            "mean_coherence_real": 0.30683056971355427,
+            "mean_isotropic_expected": -0.0038247029137477148,
+            "isotropic_rms_residual": 0.3895091087248622
+          },
+          {
+            "pair": [
+              2,
+              3
+            ],
+            "spacing_m": 0.11999999999999966,
+            "mean_coherence_real": 0.37615496352139616,
+            "mean_isotropic_expected": -0.023969227136433277,
+            "isotropic_rms_residual": 0.5251008172929531
+          }
+        ]
+      },
+      "multipath_geometry": {
+        "estimated_surface_range_m": null,
+        "expected_surface_range_m": null,
+        "estimated_bottom_range_m": null,
+        "expected_bottom_range_m": 13.41,
+        "estimated_water_depth_m": null,
+        "scenario_water_depth_m": 15.0,
+        "scenario_sonar_depth_m": 1.5899999999999999,
+        "detected_onsets_m": [],
+        "observable_range_window_m": [
+          4.0,
+          33.949999999999996
+        ],
+        "autocorr_dominant_lag_m": 0.30000000000000004,
+        "geometry_ok": false,
+        "geometry_warning": "No bottom-bounce onset step (>=4.0 dB) detected inside [4.0, 33.9] m where scenario expects bottom bounce at 13.4 m (water_depth 15.0 m)."
+      }
+    }
+  },
+  "part3_passive_ocean_noise_4ch": {
+    "purple_noise_1": {
+      "file": "purple_noise_1.mat",
+      "n_channels": 4,
+      "n_pairs": 6,
+      "sample_rate_hz": 48000.0,
+      "center_frequency_hz": 12500.0,
+      "alpha_stable": 2.0,
+      "f_band_hz": [
+        9500.0,
+        15500.0
+      ],
+      "rms_residual_db": 1.2066036282571821,
+      "spectral_level_db_1khz": -73.19505512261881,
+      "spectral_slope_db_per_decade": 29.814078802283493,
+      "coherence_model": "independent",
+      "pairwise_coherence_rms": 0.3600963744268016,
+      "spatial_scale_m": 0.14916645749570956,
+      "isotropic_sinc_rms": 0.45019816065816265,
+      "pairs": [
+        {
+          "pair": [
+            0,
+            1
+          ],
+          "spacing_m": 0.12,
+          "mean_coherence_real": 0.3918031694241302,
+          "mean_isotropic_expected": -0.014814773896023543,
+          "isotropic_rms_residual": 0.5513768169083382
+        },
+        {
+          "pair": [
+            0,
+            2
+          ],
+          "spacing_m": 0.24,
+          "mean_coherence_real": 0.08341843379293018,
+          "mean_isotropic_expected": -0.006656181301100114,
+          "isotropic_rms_residual": 0.27115732490353267
+        },
+        {
+          "pair": [
+            0,
+            3
+          ],
+          "spacing_m": 0.36,
+          "mean_coherence_real": 0.276966177543889,
+          "mean_isotropic_expected": -0.00012692381314199181,
+          "isotropic_rms_residual": 0.3541119233950609
+        },
+        {
+          "pair": [
+            1,
+            2
+          ],
+          "spacing_m": 0.12,
+          "mean_coherence_real": 0.4938608471757981,
+          "mean_isotropic_expected": -0.014814773896023543,
+          "isotropic_rms_residual": 0.5774964065276469
+        },
+        {
+          "pair": [
+            1,
+            3
+          ],
+          "spacing_m": 0.24,
+          "mean_coherence_real": 0.11983892332961658,
+          "mean_isotropic_expected": -0.006656181301100114,
+          "isotropic_rms_residual": 0.30002430950689873
+        },
+        {
+          "pair": [
+            2,
+            3
+          ],
+          "spacing_m": 0.12,
+          "mean_coherence_real": 0.4369613953261947,
+          "mean_isotropic_expected": -0.014814773896023543,
+          "isotropic_rms_residual": 0.5381595246292308
+        }
+      ]
+    },
+    "blue_noise": {
+      "file": "blue_noise.mat",
+      "n_channels": 4,
+      "n_pairs": 6,
+      "sample_rate_hz": 48000.0,
+      "center_frequency_hz": 13000.0,
+      "alpha_stable": 2.0,
+      "f_band_hz": [
+        10500.0,
+        15500.0
+      ],
+      "rms_residual_db": 0.2774951194999551,
+      "spectral_level_db_1khz": -22.64440789333776,
+      "spectral_slope_db_per_decade": -13.699385228199812,
+      "coherence_model": "isotropic",
+      "pairwise_coherence_rms": 0.1373331590484085,
+      "spatial_scale_m": 0.08974846169184834,
+      "isotropic_sinc_rms": 0.09717704752036066,
+      "pairs": [
+        {
+          "pair": [
+            0,
+            1
+          ],
+          "spacing_m": 0.12,
+          "mean_coherence_real": 0.008603966302037977,
+          "mean_isotropic_expected": 0.017367586026992003,
+          "isotropic_rms_residual": 0.13380464547826118
+        },
+        {
+          "pair": [
+            0,
+            2
+          ],
+          "spacing_m": 0.24,
+          "mean_coherence_real": -0.045156739212045875,
+          "mean_isotropic_expected": 0.0022345195751761293,
+          "isotropic_rms_residual": 0.10092486563972417
+        },
+        {
+          "pair": [
+            0,
+            3
+          ],
+          "spacing_m": 0.36,
+          "mean_coherence_real": -0.03197163971442795,
+          "mean_isotropic_expected": -0.0071188239408860755,
+          "isotropic_rms_residual": 0.09366599336794502
+        },
+        {
+          "pair": [
+            1,
+            2
+          ],
+          "spacing_m": 0.12,
+          "mean_coherence_real": 0.03482530178986822,
+          "mean_isotropic_expected": 0.017367586026992003,
+          "isotropic_rms_residual": 0.09317545825578963
+        },
+        {
+          "pair": [
+            1,
+            3
+          ],
+          "spacing_m": 0.24,
+          "mean_coherence_real": 0.006614953009068073,
+          "mean_isotropic_expected": 0.0022345195751761293,
+          "isotropic_rms_residual": 0.06452532995638839
+        },
+        {
+          "pair": [
+            2,
+            3
+          ],
+          "spacing_m": 0.12,
+          "mean_coherence_real": 0.052442409662101445,
+          "mean_isotropic_expected": 0.017367586026992003,
+          "isotropic_rms_residual": 0.08338019664120463
+        }
+      ]
+    }
+  },
+  "peak_rss_mb": 330.03,
+  "plot_curves": {
+    "ek80_cal_target": {
+      "ranges_m": [
+        4.7168171875,
+        5.1467135625000004,
+        5.5766099375,
+        6.0065063125,
+        6.4364026875,
+        6.8662990625,
+        7.2961954375,
+        7.7260918125,
+        8.1559881875,
+        8.5858845625,
+        9.0157809375,
+        9.445677312499999,
+        9.875573687500001,
+        10.3054700625,
+        10.7353664375,
+        11.1652628125,
+        11.5951591875,
+        12.0250555625,
+        12.4549519375,
+        12.8848483125,
+        13.3147446875,
+        13.7446410625,
+        14.1745374375,
+        14.6044338125,
+        15.0343301875,
+        15.4642265625,
+        15.8941229375,
+        16.3240193125,
+        16.753915687499997,
+        17.1838120625,
+        17.6137084375,
+        18.0436048125
+      ],
+      "observed_db": [
+        -108.4078125355494,
+        -112.34289890750382,
+        -114.67032056661463,
+        -114.90250995809518,
+        -114.49824142511238,
+        -115.22655289474994,
+        -115.60743898482549,
+        -113.08222036035345,
+        -101.46434681199479,
+        -89.50903147564759,
+        -107.98187245015538,
+        -114.67916993861179,
+        -118.86773685388218,
+        -120.46403681968982,
+        -120.2973707888562,
+        -120.65439229182671,
+        -118.76209249923232,
+        -119.04036336621027,
+        -117.22443723363449,
+        -113.87098036719377,
+        -103.97252704034031,
+        -102.66071784048229,
+        -99.33046614055039,
+        -101.41466249070646,
+        -99.63878002163823,
+        -96.20020280497849,
+        -97.84068027418297,
+        -102.91030486275486,
+        -101.79317030669142,
+        -104.79427028577209,
+        -111.03073996930672,
+        -110.18558168066787
+      ],
+      "fitted_db": [
+        -118.42830750012908,
+        -118.4590536390024,
+        -118.56709258113752,
+        -117.89074629175201,
+        -118.83893980040858,
+        -118.82729052645638,
+        -118.66122829896595,
+        -118.51237086811145,
+        -118.43838508220904,
+        -118.88759462717088,
+        -118.79370744129844,
+        -118.71056397201625,
+        -118.62059837608156,
+        -118.8642858978318,
+        -118.63717632059037,
+        -118.75553926795865,
+        -118.63795934401374,
+        -118.48040852523644,
+        -118.5495539403972,
+        -118.94050349096591,
+        -118.29470589952524,
+        -114.00070098753082,
+        -105.14000411960824,
+        -104.17474999634419,
+        -104.69838624480978,
+        -105.58947606329534,
+        -106.8075239568307,
+        -106.68611969925811,
+        -107.43556029012625,
+        -108.54097141521183,
+        -108.37110423234044,
+        -109.8080844380822
+      ],
+      "boundary_db": [
+        -193.84787968450834,
+        -195.75210412851024,
+        -196.79005192341052,
+        -197.28101783864986,
+        -197.57155786327786,
+        -197.76099907119243,
+        -197.95455498111264,
+        -198.214563654099,
+        -198.2892535753476,
+        -198.36784994361554,
+        -198.29152818970752,
+        -198.02474247195806,
+        -197.60621051142715,
+        -197.04654136726208,
+        -196.33902135005889,
+        -195.3635295657723,
+        -193.80315586448208,
+        -186.60078687585863,
+        -167.15407604115344,
+        -154.3031176401629,
+        -142.62939645950152,
+        -115.74498264523473,
+        -105.35622643586618,
+        -104.346336347702,
+        -104.86802265311233,
+        -105.81693772336723,
+        -107.10621135936945,
+        -107.0000925283016,
+        -107.8170781107385,
+        -108.96096360277494,
+        -108.77810330426401,
+        -110.4107550935848
+      ],
+      "noise_db": [
+        -118.42830762481776,
+        -118.45905372000134,
+        -118.56709264652406,
+        -117.8907463417275,
+        -118.83893985855494,
+        -118.82729058197178,
+        -118.66122835006955,
+        -118.51237091462345,
+        -118.4383851271557,
+        -118.88759467612158,
+        -118.79370749005155,
+        -118.71056402287508,
+        -118.62059843093743,
+        -118.86428596383408,
+        -118.63717639431283,
+        -118.7555393627973,
+        -118.63795947622384,
+        -118.48040919473016,
+        -118.54961382774715,
+        -118.94176702246016,
+        -118.31074266754547,
+        -118.8053676887236,
+        -118.27650470187776,
+        -118.2932764260326,
+        -118.86558079457713,
+        -118.51147158605114,
+        -118.58168581326734,
+        -118.25108282930665,
+        -118.18761763958557,
+        -118.89470629685201,
+        -118.85492356194256,
+        -118.68297828624557
+      ]
+    },
+    "watermark_bch1_4ch": {
+      "ranges_m": [
+        13.285458984375,
+        14.770634765625,
+        16.255810546875,
+        17.740986328125,
+        19.226162109375,
+        20.711337890625,
+        22.196513671875,
+        23.681689453125,
+        25.166865234375,
+        26.652041015625,
+        28.137216796875,
+        29.622392578124998,
+        31.107568359374998,
+        32.592744140625,
+        34.077919921874994,
+        35.563095703125,
+        37.04827148437499,
+        38.533447265625,
+        40.01862304687499,
+        41.503798828125,
+        42.98897460937499,
+        44.474150390625,
+        45.959326171875006,
+        47.444501953125,
+        48.929677734375005,
+        50.414853515625,
+        51.900029296875005,
+        53.385205078125,
+        54.870380859375004,
+        56.355556640625,
+        57.840732421875,
+        59.325908203124996,
+        60.811083984375,
+        62.296259765624995,
+        63.781435546874995,
+        65.266611328125,
+        66.75178710937499,
+        68.236962890625,
+        69.722138671875,
+        71.207314453125
+      ],
+      "observed_db": [
+        -19.434298345950012,
+        -19.836232489986582,
+        -19.140533096818135,
+        -22.87212511687704,
+        -21.41323427824268,
+        -21.578236654881778,
+        -24.761092054669632,
+        -25.0958377800076,
+        -25.097184028591386,
+        -26.17202710118367,
+        -23.5664633197692,
+        -27.027973019143655,
+        -27.630276499123273,
+        -28.316357884682887,
+        -27.31340484754981,
+        -27.898410961712997,
+        -26.75589746656553,
+        -29.546605679924607,
+        -30.025900862237762,
+        -28.07368270774984,
+        -27.62448047335621,
+        -32.37198380559397,
+        -28.664509063738116,
+        -31.97138057288925,
+        -32.28996618518543,
+        -32.34092896576946,
+        -31.607492523724993,
+        -31.56414474349022,
+        -31.84574464329255,
+        -32.99124649358108,
+        -31.859009294753395,
+        -31.341980670749436,
+        -32.96278964045242,
+        -33.31736904520432,
+        -33.52999604689427,
+        -32.09364154102259,
+        -31.33719916770807,
+        -29.435677407218364,
+        -32.90749498153163,
+        -32.598441591630525
+      ],
+      "fitted_db": [
+        -16.627393432757852,
+        -19.835440585734357,
+        -21.770047036354924,
+        -23.696168115478926,
+        -25.328578252803126,
+        -25.794364741304967,
+        -27.255862483585954,
+        -29.169425806187608,
+        -28.60321422570001,
+        -28.271860558348656,
+        -29.892743089423035,
+        -30.601388704744096,
+        -29.76462215319831,
+        -30.913519276425138,
+        -31.1641744498989,
+        -30.702291895240577,
+        -30.779075082562862,
+        -31.542472710580554,
+        -31.25720424689845,
+        -31.21406303874238,
+        -32.20192430238147,
+        -32.653729498640296,
+        -32.109290457790785,
+        -31.680160306091963,
+        -31.73631375421766,
+        -31.544817193843514,
+        -32.03817067745077,
+        -31.773102054211844,
+        -31.52885665113178,
+        -31.686308877367377,
+        -32.17680723591904,
+        -31.3897339995157,
+        -33.10583176063449,
+        -33.14004849452672,
+        -31.15029914871149,
+        -30.89732205141083,
+        -32.13536154690982,
+        -31.028532190653507,
+        -31.32810940617746,
+        -32.0426875288917
+      ],
+      "boundary_db": [
+        -16.74990179827811,
+        -20.16889458634146,
+        -22.267096737263042,
+        -24.541681012064352,
+        -26.444881197518963,
+        -27.07252291065352,
+        -29.426255969425938,
+        -32.1782906996004,
+        -31.93091325806874,
+        -30.856841104126282,
+        -34.78022553293781,
+        -35.21698455150366,
+        -36.71514947435474,
+        -36.92947265567234,
+        -37.93365036503269,
+        -38.381407333471614,
+        -38.6347244780264,
+        -39.438231067953055,
+        -40.74233368748917,
+        -41.87546264718928,
+        -44.83769695700592,
+        -44.26114017495177,
+        -43.537331611901735,
+        -46.06446567104038,
+        -46.43089362951581,
+        -47.57537217114083,
+        -48.8623285557083,
+        -49.285297906174534,
+        -51.01781041791046,
+        -50.32129764989055,
+        -50.19331995985428,
+        -48.74518061790188,
+        -51.792201398588816,
+        -53.93030965435443,
+        -52.812587694948164,
+        -54.24808735439018,
+        -52.320822841864796,
+        -51.61624694006438,
+        -54.53085810537077,
+        -55.889467884840435
+      ],
+      "noise_db": [
+        -32.184689281869616,
+        -31.148584645648306,
+        -31.43004678628798,
+        -31.2187087300437,
+        -31.774803186657614,
+        -31.729778458793643,
+        -31.30841719181831,
+        -32.18116130040705,
+        -31.317740360164372,
+        -31.753700367392863,
+        -31.596667571365955,
+        -32.44225188516615,
+        -30.743570922048747,
+        -32.16445659258606,
+        -32.19012083461409,
+        -31.51487670531762,
+        -31.556210831612326,
+        -32.3117922664563,
+        -31.775944870254136,
+        -31.60400087008763,
+        -32.44532409171194,
+        -32.96453659226514,
+        -32.433704721617154,
+        -31.841369308967025,
+        -31.886213098620946,
+        -31.654516078623104,
+        -32.12935491229777,
+        -31.85080619097384,
+        -31.57798623641472,
+        -31.74618807245757,
+        -32.24592414386716,
+        -31.47032058376061,
+        -33.16500188673422,
+        -33.17640437956566,
+        -31.180018585928998,
+        -30.917446018147654,
+        -32.17717607799249,
+        -31.066631438868157,
+        -31.34893273666599,
+        -32.06063500320282
+      ]
+    },
+    "watermark_kau1_4ch": {
+      "ranges_m": [
+        33.88499644886364,
+        35.4315721387987,
+        36.97814782873377,
+        38.524723518668836,
+        40.0712992086039,
+        41.617874898538965,
+        43.164450588474025,
+        44.71102627840909,
+        46.257601968344154,
+        47.80417765827922,
+        49.35075334821428,
+        50.89732903814935,
+        52.44390472808442,
+        53.99048041801948,
+        55.53705610795455,
+        57.08363179788961,
+        58.63020748782468,
+        60.17678317775974,
+        61.723358867694806,
+        63.26993455762987,
+        64.81651024756493,
+        66.3630859375,
+        67.90966162743507,
+        69.45623731737012,
+        71.00281300730519,
+        72.54938869724026,
+        74.09596438717533,
+        75.6425400771104,
+        77.18911576704545,
+        78.73569145698052,
+        80.28226714691559,
+        81.82884283685064,
+        83.37541852678572,
+        84.92199421672078,
+        86.46856990665584,
+        88.01514559659091,
+        89.56172128652597,
+        91.10829697646103,
+        92.6548726663961,
+        94.20144835633117
+      ],
+      "observed_db": [
+        3.195786406486654,
+        0.948036447402869,
+        -1.8546526291336916,
+        -5.576499320109463,
+        -3.791692847990075,
+        -3.3016781566714792,
+        0.9848509852237798,
+        1.6155376478652337,
+        -2.1316116767945146,
+        0.662595986849937,
+        -0.7001136360043299,
+        -2.1944121459204196,
+        -4.597806830570192,
+        -8.181886149560121,
+        -6.348069530769866,
+        -3.4485349903551885,
+        -3.3805703033004915,
+        -2.8788345266394604,
+        -2.8694757136354347,
+        -2.651314788863731,
+        -2.4892914668080772,
+        -3.3239147040800736,
+        -5.294187092705385,
+        -8.093877867960328,
+        -7.562936478161881,
+        -7.650522684423951,
+        -8.78001935260846,
+        -9.99529838693376,
+        -9.086807222855267,
+        -9.859852678032938,
+        -9.85789257898579,
+        -8.747857774971141,
+        -7.901855210892739,
+        -8.264692256712964,
+        -9.234307174924544,
+        -9.455734479189548,
+        -9.390687131565869,
+        -9.14879013083258,
+        -8.860512172981494,
+        -10.850779411687274
+      ],
+      "fitted_db": [
+        -1.4656361986898587,
+        -0.8276228893932823,
+        -2.3058782218642895,
+        -3.007419827635735,
+        -2.1625414355887003,
+        -4.145480985699951,
+        -3.739469632083208,
+        -4.40221973040444,
+        -5.337334196526462,
+        -5.5003492934982905,
+        -4.965834479106982,
+        -7.315329955393219,
+        -7.212968643322732,
+        -7.39148774862242,
+        -6.88239231424107,
+        -7.716375281862983,
+        -8.451282034517307,
+        -7.5345895794498565,
+        -8.321354257199605,
+        -7.660095634360192,
+        -8.404375207817388,
+        -7.978703924102434,
+        -8.591126106204538,
+        -9.393485008224138,
+        -7.5548876176585935,
+        -7.689689239213812,
+        -8.701377464690921,
+        -9.119622796741137,
+        -9.135531213418624,
+        -9.189186129077745,
+        -9.193200038364717,
+        -9.354724395317934,
+        -8.213222993075291,
+        -8.801179871281867,
+        -8.828187550638324,
+        -9.27099796781265,
+        -8.012163113158065,
+        -9.345869063233774,
+        -9.239546813715457,
+        -8.778058887169145
+      ]
+    },
+    "watermark_kau1_16ch": {
+      "ranges_m": [
+        33.88499644886364,
+        35.4315721387987,
+        36.97814782873377,
+        38.524723518668836,
+        40.0712992086039,
+        41.617874898538965,
+        43.164450588474025,
+        44.71102627840909,
+        46.257601968344154,
+        47.80417765827922,
+        49.35075334821428,
+        50.89732903814935,
+        52.44390472808442,
+        53.99048041801948,
+        55.53705610795455,
+        57.08363179788961,
+        58.63020748782468,
+        60.17678317775974,
+        61.723358867694806,
+        63.26993455762987,
+        64.81651024756493,
+        66.3630859375,
+        67.90966162743507,
+        69.45623731737012,
+        71.00281300730519,
+        72.54938869724026,
+        74.09596438717533,
+        75.6425400771104,
+        77.18911576704545,
+        78.73569145698052,
+        80.28226714691559,
+        81.82884283685064,
+        83.37541852678572,
+        84.92199421672078,
+        86.46856990665584,
+        88.01514559659091,
+        89.56172128652597,
+        91.10829697646103,
+        92.6548726663961,
+        94.20144835633117
+      ],
+      "observed_db": [
+        6.3700009646462386,
+        4.512506830764377,
+        2.370916293688055,
+        1.5451234387937072,
+        0.4911668008038195,
+        -0.8988108624767156,
+        -1.3742898261893988,
+        -2.3942372603018676,
+        -3.865470680620571,
+        -2.876420097313226,
+        0.2724096323184598,
+        0.5177302193209726,
+        -1.4625500968901326,
+        -1.330790902956259,
+        -1.8110217252587049,
+        -2.7411773451860446,
+        -3.81779432577524,
+        -4.540649200258641,
+        -5.0856053234867185,
+        -6.055695667227735,
+        -5.67355354839286,
+        -6.128741691629207,
+        -5.541030947413315,
+        -4.6638919909650305,
+        -5.656672613242739,
+        -5.853092430111618,
+        -6.13680868934459,
+        -7.134679783362344,
+        -7.843537187040036,
+        -7.942543871671168,
+        -8.166462590137442,
+        -8.193760660474283,
+        -8.043214308702796,
+        -8.360639295110655,
+        -9.23675033415494,
+        -9.29195101491543,
+        -9.390245004551957,
+        -9.161627818679754,
+        -8.880950795712419,
+        -9.403839773167306
+      ],
+      "fitted_db": [
+        2.375392433021195,
+        2.078975409534868,
+        1.4748194749546069,
+        0.5256494894119539,
+        -1.8454184082513647,
+        1.0475733094074866,
+        1.0071159666954126,
+        -1.784572635860671,
+        -2.4224990772164583,
+        -3.5442653540024383,
+        -2.411128434529316,
+        -4.359565621687875,
+        -3.4160392292373967,
+        -4.122066426799474,
+        -5.37042570742072,
+        -6.175912989726324,
+        -6.033045275713076,
+        -6.253586845928815,
+        -6.863364154959698,
+        -6.981629075576029,
+        -7.386948702670473,
+        -6.346609755728796,
+        -7.325317195004793,
+        -7.59838191162597,
+        -6.060506582936778,
+        -7.214984008022771,
+        -7.2712894902635945,
+        -7.864696375021056,
+        -8.267798981061697,
+        -8.330797017153156,
+        -7.605817998500472,
+        -7.93603014210449,
+        -8.33003120245526,
+        -8.050790967710132,
+        -7.867338996707508,
+        -8.273896854827013,
+        -8.417825069895892,
+        -8.576797007085293,
+        -9.189259410214918,
+        -7.934209721600735
+      ]
+    },
+    "passive_uacr": {
+      "purple_noise_1": {
+        "frequencies_hz": [
+          9515.625,
+          9562.5,
+          9609.375,
+          9656.25,
+          9703.125,
+          9750.0,
+          9796.875,
+          9843.75,
+          9890.625,
+          9937.5,
+          9984.375,
+          10031.25,
+          10078.125,
+          10125.0,
+          10171.875,
+          10218.75,
+          10265.625,
+          10312.5,
+          10359.375,
+          10406.25,
+          10453.125,
+          10500.0,
+          10546.875,
+          10593.75,
+          10640.625,
+          10687.5,
+          10734.375,
+          10781.25,
+          10828.125,
+          10875.0,
+          10921.875,
+          10968.75,
+          11015.625,
+          11062.5,
+          11109.375,
+          11156.25,
+          11203.125,
+          11250.0,
+          11296.875,
+          11343.75,
+          11390.625,
+          11437.5,
+          11484.375,
+          11531.25,
+          11578.125,
+          11625.0,
+          11671.875,
+          11718.75,
+          11765.625,
+          11812.5,
+          11859.375,
+          11906.25,
+          11953.125,
+          12000.0,
+          12046.875,
+          12093.75,
+          12140.625,
+          12187.5,
+          12234.375,
+          12281.25,
+          12328.125,
+          12375.0,
+          12421.875,
+          12468.75,
+          12515.625,
+          12562.5,
+          12609.375,
+          12656.25,
+          12703.125,
+          12750.0,
+          12796.875,
+          12843.75,
+          12890.625,
+          12937.5,
+          12984.375,
+          13031.25,
+          13078.125,
+          13125.0,
+          13171.875,
+          13218.75,
+          13265.625,
+          13312.5,
+          13359.375,
+          13406.25,
+          13453.125,
+          13500.0,
+          13546.875,
+          13593.75,
+          13640.625,
+          13687.5,
+          13734.375,
+          13781.25,
+          13828.125,
+          13875.0,
+          13921.875,
+          13968.75,
+          14015.625,
+          14062.5,
+          14109.375,
+          14156.25,
+          14203.125,
+          14250.0,
+          14296.875,
+          14343.75,
+          14390.625,
+          14437.5,
+          14484.375,
+          14531.25,
+          14578.125,
+          14625.0,
+          14671.875,
+          14718.75,
+          14765.625,
+          14812.5,
+          14859.375,
+          14906.25,
+          14953.125,
+          15000.0,
+          15046.875,
+          15093.75,
+          15140.625,
+          15187.5,
+          15234.375,
+          15281.25,
+          15328.125,
+          15375.0,
+          15421.875,
+          15468.75
+        ],
+        "observed_psd_db": [
+          -40.34272370909448,
+          -40.01279240152435,
+          -40.095440436303505,
+          -39.94881324086649,
+          -40.019788725954086,
+          -40.54481432646711,
+          -40.57571065121002,
+          -40.162483584557535,
+          -40.27392167298457,
+          -40.61482004374334,
+          -40.69839317459805,
+          -40.85515444632557,
+          -40.764080283234925,
+          -40.76290698856191,
+          -40.68592018825112,
+          -40.81461971275077,
+          -40.31033498408562,
+          -40.42089527452891,
+          -40.52581357407112,
+          -40.621054692718445,
+          -40.87768434782084,
+          -41.34624687393923,
+          -41.632544625402026,
+          -41.39909421604373,
+          -41.23262796647826,
+          -41.261822192475194,
+          -41.0704292483549,
+          -40.80240399143254,
+          -40.30502922524451,
+          -39.794654858962105,
+          -39.39065021286989,
+          -38.97743389501986,
+          -38.41497777902361,
+          -38.22265073796969,
+          -38.073084094347806,
+          -37.932886899947285,
+          -38.00743064616301,
+          -37.862636113350334,
+          -37.69641885794317,
+          -37.68335407049169,
+          -38.078384094355435,
+          -38.52951173675725,
+          -38.8883246758226,
+          -39.22865347441481,
+          -39.55275504777105,
+          -39.92581221285759,
+          -40.435145455145076,
+          -40.34866156142884,
+          -39.95418594514066,
+          -40.183107061207586,
+          -40.0946001186772,
+          -39.829642686563325,
+          -39.89690738088393,
+          -39.9860473791092,
+          -39.56101080275351,
+          -39.725930071330524,
+          -39.79029077107948,
+          -39.82567104523925,
+          -39.790451053596804,
+          -39.85410271563774,
+          -40.069419368043015,
+          -40.48327463932304,
+          -40.8141233185816,
+          -41.02362891599534,
+          -40.80623609897151,
+          -40.72829948855887,
+          -40.58204003837953,
+          -40.145073605451564,
+          -39.71442458305035,
+          -39.415166513600504,
+          -38.76187980246932,
+          -38.05363662422189,
+          -37.20575024200132,
+          -37.021817403526796,
+          -36.85329936659615,
+          -36.611888316173435,
+          -36.11653381411212,
+          -36.656370480569194,
+          -36.20967123450736,
+          -36.05652006367745,
+          -36.367023026637185,
+          -36.140792725407366,
+          -35.91173959638828,
+          -35.88305461018288,
+          -36.02918499794578,
+          -36.424436936749025,
+          -37.172190326054654,
+          -36.869034721021286,
+          -37.3377924640691,
+          -37.50949115375002,
+          -37.77841583402304,
+          -38.28960328827828,
+          -38.16941336632585,
+          -38.4102374902912,
+          -38.8318188898935,
+          -39.36185537262309,
+          -39.1028425323565,
+          -39.335551325616926,
+          -39.62002860551457,
+          -39.19279085903784,
+          -39.28142044346615,
+          -39.08828849375257,
+          -39.05392646750786,
+          -38.99973759360909,
+          -38.65023510004578,
+          -38.58555507610818,
+          -38.75115027680263,
+          -38.460401346913656,
+          -38.50543748752898,
+          -38.63589848555667,
+          -38.37460121166903,
+          -38.19254086174154,
+          -38.25216914044273,
+          -38.10131196175941,
+          -38.120239154978364,
+          -37.63976268282219,
+          -37.88015807840634,
+          -38.148071691934156,
+          -38.0692767675911,
+          -38.360106387855026,
+          -38.41950300328524,
+          -38.51161398562584,
+          -38.3541856158396,
+          -38.65616787177207,
+          -39.03088126108945,
+          -38.99419266213132,
+          -39.54707394989405,
+          -39.878146787392296
+        ],
+        "ambient_psd_db": [
+          -45.370100337111445,
+          -45.285419679309044,
+          -45.64330196190538,
+          -45.39628186451311,
+          -45.33627377751297,
+          -45.31568346933057,
+          -45.42485224702286,
+          -45.27024698581867,
+          -44.83545793838792,
+          -44.718174849763024,
+          -44.43777509306662,
+          -44.38911064904233,
+          -43.9160313092686,
+          -43.96647910774888,
+          -43.6820688740496,
+          -43.500147154378354,
+          -42.907591280149276,
+          -42.93814907408516,
+          -42.968706601230046,
+          -43.10701624764383,
+          -43.13775483730325,
+          -43.486308550104226,
+          -43.56900095669402,
+          -42.93683625669772,
+          -42.78332389958518,
+          -43.02380535438998,
+          -42.968210985664555,
+          -42.63250380466406,
+          -42.230822860011514,
+          -41.65027405557006,
+          -41.303559275660135,
+          -41.13606635389432,
+          -40.71678565545014,
+          -40.495828235315784,
+          -40.44598678827499,
+          -40.51213976199943,
+          -40.33460919381504,
+          -40.10058526005207,
+          -39.85189722796999,
+          -39.87518004387597,
+          -40.28518161565131,
+          -40.30773227441471,
+          -40.187975801806374,
+          -40.35698801226073,
+          -40.46608623840666,
+          -40.660996031570136,
+          -41.05345416075596,
+          -40.77519021367963,
+          -40.37018711252027,
+          -40.70676539605483,
+          -40.71497232783203,
+          -40.585695071444086,
+          -40.80638596755706,
+          -41.19676573954085,
+          -40.90278433127051,
+          -41.6063442319072,
+          -41.55019617907733,
+          -41.501100066071565,
+          -41.43810495043489,
+          -41.310256742084455,
+          -41.47335434546366,
+          -41.603855657404516,
+          -41.665066515767094,
+          -41.616725476155345,
+          -41.15787928667126,
+          -41.131582814080446,
+          -41.116181264803416,
+          -41.13948291185622,
+          -40.67136223712431,
+          -40.69453758749895,
+          -40.39643720249467,
+          -39.68473091340841,
+          -39.31810732960221,
+          -39.15462993777296,
+          -38.823784572486446,
+          -38.63360324693296,
+          -38.20710907073217,
+          -38.57630376672167,
+          -38.00558581451425,
+          -37.54626884260936,
+          -37.6075500988517,
+          -37.4441272890884,
+          -37.242595357994375,
+          -36.87898797165924,
+          -36.62450265555619,
+          -36.83886134060515,
+          -37.56732375303809,
+          -37.25007859345378,
+          -37.65582472031766,
+          -37.8198473587442,
+          -38.029518563143235,
+          -38.56744262619749,
+          -38.518093504041396,
+          -38.733681146862004,
+          -39.04333710314978,
+          -39.39404089546788,
+          -39.1028425323565,
+          -39.335551325616926,
+          -39.62002860551457,
+          -39.19279085903784,
+          -39.28142044346615,
+          -39.08828849375257,
+          -39.05392646750786,
+          -38.99973759360909,
+          -38.65023510004578,
+          -38.58555507610818,
+          -38.75115027680263,
+          -38.460401346913656,
+          -38.57803060534648,
+          -38.95894690057814,
+          -38.89961268665184,
+          -39.019719597233085,
+          -39.40899509506014,
+          -38.94690389418429,
+          -39.174244413249525,
+          -38.79508582701003,
+          -39.12150893153695,
+          -39.6348673481742,
+          -39.72284225826074,
+          -39.8412683170315,
+          -39.719252194966835,
+          -39.73288704940082,
+          -39.67338033639633,
+          -39.43014165411202,
+          -39.586527370713505,
+          -39.60559947326952,
+          -40.01384057478543,
+          -39.98439730669435
+        ],
+        "fitted_psd_db": [
+          -44.023847801322916,
+          -43.960220695857416,
+          -43.896904726624996,
+          -43.83389686551777,
+          -43.77119412842011,
+          -43.70879357436053,
+          -43.64669230468404,
+          -43.58488746224411,
+          -43.52337623061401,
+          -43.46215583331657,
+          -43.40122353307227,
+          -43.340576631064785,
+          -43.28021246622377,
+          -43.220128414524225,
+          -43.16032188830201,
+          -43.100790335585145,
+          -43.04153123944046,
+          -42.98254211733497,
+          -42.923820520511924,
+          -42.86536403338077,
+          -42.80717027292097,
+          -42.749236888099034,
+          -42.6915615592986,
+          -42.63414199776317,
+          -42.5769759450511,
+          -42.52006117250258,
+          -42.46339548071829,
+          -42.4069766990494,
+          -42.350802685098685,
+          -42.29487132423232,
+          -42.239180529102235,
+          -42.183728239178734,
+          -42.12851242029297,
+          -42.07353106418926,
+          -42.01878218808676,
+          -41.964263834250424,
+          -41.90997406957095,
+          -41.855910985153514,
+          -41.80207269591498,
+          -41.74845734018953,
+          -41.69506307934243,
+          -41.6418880973916,
+          -41.58893060063712,
+          -41.53618881729811,
+          -41.48366099715709,
+          -41.43134541121141,
+          -41.379240351331845,
+          -41.327344129927894,
+          -41.27565507961982,
+          -41.224171552917234,
+          -41.17289192190397,
+          -41.12181457792926,
+          -41.070937931304904,
+          -41.02026041100843,
+          -40.96978046439199,
+          -40.919496556896895,
+          -40.86940717177378,
+          -40.819510809808015,
+          -40.76980598905052,
+          -40.72029124455356,
+          -40.67096512811181,
+          -40.62182620800808,
+          -40.57287306876406,
+          -40.52410431089558,
+          -40.47551855067262,
+          -40.42711441988367,
+          -40.37889056560461,
+          -40.330845649971714,
+          -40.28297834995906,
+          -40.23528735715982,
+          -40.187771377571735,
+          -40.1404291313864,
+          -40.093259352782454,
+          -40.04626078972251,
+          -39.99943220375373,
+          -39.95277236981198,
+          -39.9062800760296,
+          -39.859954123546515,
+          -39.81379332632472,
+          -39.767796510966086,
+          -39.72196251653344,
+          -39.67629019437467,
+          -39.63077840795007,
+          -39.58542603266259,
+          -39.54023195569111,
+          -39.49519507582663,
+          -39.45031430331121,
+          -39.4055885596798,
+          -39.361016777604725,
+          -39.31659790074286,
+          -39.272330883585404,
+          -39.228214691310235,
+          -39.18424829963675,
+          -39.140430694683175,
+          -39.09676087282629,
+          -39.05323784056344,
+          -39.00986061437702,
+          -38.966628220601,
+          -38.92353969528989,
+          -38.88059408408971,
+          -38.83779044211118,
+          -38.79512783380498,
+          -38.75260533283909,
+          -38.71022202197802,
+          -38.66797699296419,
+          -38.62586934640109,
+          -38.58389819163838,
+          -38.54206264665889,
+          -38.50036183796739,
+          -38.45879490048114,
+          -38.417360977422206,
+          -38.37605922021156,
+          -38.33488878836472,
+          -38.293848849389164,
+          -38.25293857868333,
+          -38.21215715943717,
+          -38.171503782534366,
+          -38.13097764645592,
+          -38.09057795718538,
+          -38.05030392811552,
+          -38.01015477995637,
+          -37.970129740644836,
+          -37.93022804525551,
+          -37.89044893591305,
+          -37.85079166170575,
+          -37.811255478600515,
+          -37.771839649359094,
+          -37.732543443455576
+        ],
+        "coh_freqs_hz": [
+          9562.5,
+          9656.25,
+          9750.0,
+          9843.75,
+          9937.5,
+          10031.25,
+          10125.0,
+          10218.75,
+          10312.5,
+          10406.25,
+          10500.0,
+          10593.75,
+          10687.5,
+          10781.25,
+          10875.0,
+          10968.75,
+          11062.5,
+          11156.25,
+          11250.0,
+          11343.75,
+          11437.5,
+          11531.25,
+          11625.0,
+          11718.75,
+          11812.5,
+          11906.25,
+          12000.0,
+          12093.75,
+          12187.5,
+          12281.25,
+          12375.0,
+          12468.75,
+          12562.5,
+          12656.25,
+          12750.0,
+          12843.75,
+          12937.5,
+          13031.25,
+          13125.0,
+          13218.75,
+          13312.5,
+          13406.25,
+          13500.0,
+          13593.75,
+          13687.5,
+          13781.25,
+          13875.0,
+          13968.75,
+          14062.5,
+          14156.25,
+          14250.0,
+          14343.75,
+          14437.5,
+          14531.25,
+          14625.0,
+          14718.75,
+          14812.5,
+          14906.25,
+          15000.0,
+          15093.75,
+          15187.5,
+          15281.25,
+          15375.0,
+          15468.75
+        ],
+        "coh_pair01_real": [
+          0.753090459643726,
+          0.74598183131063,
+          0.7448655736329313,
+          0.7678538978267294,
+          0.7051219243512288,
+          0.597728202183891,
+          0.5670152017448857,
+          0.5186185073379886,
+          0.4728883532603445,
+          0.43201410603357576,
+          0.4237115907123339,
+          0.5177786462356402,
+          0.6631607440635162,
+          0.7717083378397587,
+          0.7934051178788459,
+          0.7717589191968888,
+          0.7456504218813945,
+          0.6907192522929744,
+          0.6551593756086613,
+          0.5820752657280954,
+          0.4238858392519697,
+          0.2908359984921261,
+          0.40474034759226757,
+          0.42767975611920345,
+          0.5270351538570955,
+          0.6204412692331525,
+          0.6497651248762433,
+          0.6077387794305752,
+          0.5609408528741624,
+          0.5280289699478368,
+          0.31686926881487487,
+          -0.010419453825443035,
+          -0.07373270886474138,
+          0.09374438069651995,
+          0.2415905961680863,
+          0.45658851319914145,
+          0.6312144906008768,
+          0.7117760562235406,
+          0.6836850100900677,
+          0.5449302710783653,
+          0.5140417083452531,
+          0.42721859349664054,
+          0.2801088460830105,
+          0.12072242696409964,
+          0.021143661545831253,
+          -0.04366894200913178,
+          -0.06933604469717729,
+          -0.08325874865455637,
+          -0.08911894897552476,
+          -0.10136800853568588,
+          -0.13272861695642818,
+          -0.12883296872196714,
+          -0.11436451085975767,
+          -0.11014553011141663,
+          0.03407569420290069,
+          0.29345693230420317,
+          0.3157780530973656,
+          0.32130196524277194,
+          0.4362192289155999,
+          0.43223654244255033,
+          0.3926760605158712,
+          0.3151017799409522,
+          0.213347049338237,
+          0.27315237561072764
+        ],
+        "coh_pair01_iso": [
+          -0.20712236316452118,
+          -0.20397043223755182,
+          -0.20043060447387023,
+          -0.19651743408909594,
+          -0.19224589546593748,
+          -0.18763135382463972,
+          -0.18268953543176178,
+          -0.17743649740266815,
+          -0.17188859715358445,
+          -0.16606246155944415,
+          -0.1599749558740135,
+          -0.1536431524689438,
+          -0.14708429944845486,
+          -0.14031578919630217,
+          -0.1333551269115308,
+          -0.12621989918925533,
+          -0.11892774270235146,
+          -0.11149631303947871,
+          -0.10394325375429327,
+          -0.0962861656800493,
+          -0.08854257656302532,
+          -0.0807299110673634,
+          -0.0728654612029533,
+          -0.06496635722696228,
+          -0.05704953906847247,
+          -0.04913172832448272,
+          -0.04122940087422128,
+          -0.033358760157338616,
+          -0.02553571116009136,
+          -0.017775835152085077,
+          -0.010094365214543833,
+          -0.002506162599387656,
+          0.004974306043335856,
+          0.012332990533932466,
+          0.01955627809357849,
+          0.02663101330492484,
+          0.03354451707280022,
+          0.04028460455704919,
+          0.046839602051593585,
+          0.05319836278591424,
+          0.059350281627271996,
+          0.06528530866416207,
+          0.07099396165367597,
+          0.0764673373176678,
+          0.08169712147484579,
+          0.0866755979981533,
+          0.09139565658906451,
+          0.09585079936266785,
+          0.10003514623967844,
+          0.10394343914376768,
+          0.10757104500485298,
+          0.11091395757121973,
+          0.11396879803556707,
+          0.11673281448227082,
+          0.11920388016532375,
+          0.12138049062856347,
+          0.12326175968190527,
+          0.12484741424937584,
+          0.12613778810677617,
+          0.127133814528792,
+          0.12783701786731533,
+          0.12824950408462854,
+          0.12837395026694184,
+          0.12821359314555153
+        ]
+      },
+      "blue_noise": {
+        "frequencies_hz": [
+          10500.0,
+          10546.875,
+          10593.75,
+          10640.625,
+          10687.5,
+          10734.375,
+          10781.25,
+          10828.125,
+          10875.0,
+          10921.875,
+          10968.75,
+          11015.625,
+          11062.5,
+          11109.375,
+          11156.25,
+          11203.125,
+          11250.0,
+          11296.875,
+          11343.75,
+          11390.625,
+          11437.5,
+          11484.375,
+          11531.25,
+          11578.125,
+          11625.0,
+          11671.875,
+          11718.75,
+          11765.625,
+          11812.5,
+          11859.375,
+          11906.25,
+          11953.125,
+          12000.0,
+          12046.875,
+          12093.75,
+          12140.625,
+          12187.5,
+          12234.375,
+          12281.25,
+          12328.125,
+          12375.0,
+          12421.875,
+          12468.75,
+          12515.625,
+          12562.5,
+          12609.375,
+          12656.25,
+          12703.125,
+          12750.0,
+          12796.875,
+          12843.75,
+          12890.625,
+          12937.5,
+          12984.375,
+          13031.25,
+          13078.125,
+          13125.0,
+          13171.875,
+          13218.75,
+          13265.625,
+          13312.5,
+          13359.375,
+          13406.25,
+          13453.125,
+          13500.0,
+          13546.875,
+          13593.75,
+          13640.625,
+          13687.5,
+          13734.375,
+          13781.25,
+          13828.125,
+          13875.0,
+          13921.875,
+          13968.75,
+          14015.625,
+          14062.5,
+          14109.375,
+          14156.25,
+          14203.125,
+          14250.0,
+          14296.875,
+          14343.75,
+          14390.625,
+          14437.5,
+          14484.375,
+          14531.25,
+          14578.125,
+          14625.0,
+          14671.875,
+          14718.75,
+          14765.625,
+          14812.5,
+          14859.375,
+          14906.25,
+          14953.125,
+          15000.0,
+          15046.875,
+          15093.75,
+          15140.625,
+          15187.5,
+          15234.375,
+          15281.25,
+          15328.125,
+          15375.0,
+          15421.875,
+          15468.75
+        ],
+        "observed_psd_db": [
+          -35.95173083091524,
+          -36.199247152740696,
+          -36.26652181414365,
+          -36.01584991464703,
+          -36.09574337045471,
+          -36.00338005556579,
+          -36.143596326774066,
+          -36.2544252930479,
+          -36.180691042574836,
+          -36.59029768866137,
+          -36.626163417295594,
+          -36.287488942325474,
+          -36.4899872727124,
+          -36.56713805178034,
+          -36.39550548587049,
+          -36.371078447939254,
+          -36.54739126406582,
+          -36.67456507504498,
+          -36.50243935936921,
+          -36.52223946085979,
+          -36.46258034784962,
+          -36.513175269631056,
+          -36.75708392216785,
+          -36.72501254896846,
+          -36.77025961520961,
+          -36.93382556879864,
+          -36.85133588596169,
+          -36.682705918065636,
+          -36.74392151918445,
+          -36.67351585310974,
+          -36.83079511392676,
+          -36.95524586821756,
+          -37.00923379269982,
+          -36.81563877184418,
+          -36.861191466080456,
+          -37.202888485064385,
+          -37.05175893250347,
+          -36.993667107069605,
+          -37.255059560611414,
+          -37.216030846647705,
+          -37.26439968098257,
+          -36.9785201527404,
+          -36.8583982363597,
+          -37.005274643802146,
+          -37.03368363675858,
+          -37.03743014561916,
+          -37.205974188553846,
+          -37.35114022904903,
+          -37.58187524986176,
+          -37.48707366026252,
+          -37.58055912094556,
+          -37.45501762710625,
+          -37.31479245306279,
+          -37.344597922979624,
+          -37.19148598138939,
+          -37.22532257832369,
+          -37.38172609857793,
+          -37.416338671352534,
+          -37.532065792708806,
+          -37.62452841757017,
+          -37.76808261950071,
+          -37.57753055891061,
+          -37.491617991511475,
+          -37.479386396118784,
+          -37.773716409918066,
+          -37.56424107789271,
+          -37.50225515534197,
+          -37.44502282150569,
+          -37.616234109711506,
+          -37.92076300703572,
+          -38.02529531974382,
+          -38.01979222370251,
+          -37.85013798619477,
+          -37.795874315717775,
+          -37.92342653756043,
+          -37.64635782641388,
+          -37.60515996849921,
+          -37.95059327818139,
+          -37.91404779644371,
+          -38.0575262877681,
+          -38.31372274565271,
+          -38.36575782962328,
+          -38.44539563772689,
+          -38.34766482846888,
+          -38.46063264533425,
+          -38.47050957444997,
+          -38.41700343484113,
+          -38.44921401790825,
+          -38.580164594138644,
+          -38.878687785739146,
+          -38.64825765063062,
+          -38.56827939026882,
+          -38.73768705412815,
+          -38.636068998816754,
+          -38.56910542364438,
+          -39.086609299577844,
+          -39.21448176582497,
+          -39.19331164529974,
+          -39.43324500465398,
+          -39.1072431524656,
+          -39.041145743348466,
+          -39.138201741302936,
+          -39.33937170554835,
+          -39.40427233611815,
+          -39.52982311147127,
+          -39.639707926115655,
+          -39.50490786176627
+        ],
+        "ambient_psd_db": [
+          -36.499701401541486,
+          -36.85797083872497,
+          -36.95777972992465,
+          -36.64428689954288,
+          -36.61737429981444,
+          -36.49887557757727,
+          -36.71471333637572,
+          -36.79684369645631,
+          -36.76827252092986,
+          -37.2003870148327,
+          -37.099325545341884,
+          -36.9101616387355,
+          -37.22311539501129,
+          -37.25216889549332,
+          -36.967191289431554,
+          -36.91585865817346,
+          -37.181320107546945,
+          -37.33450441237653,
+          -37.023477718617634,
+          -37.14900754653867,
+          -37.20271232042945,
+          -37.05145544353458,
+          -37.319324795328555,
+          -37.30531371133135,
+          -37.40358402835129,
+          -37.5008221466187,
+          -37.53385374514209,
+          -37.23606113838544,
+          -37.46077591174287,
+          -37.483250255906256,
+          -37.55691519336909,
+          -37.62401301794537,
+          -37.533425106145955,
+          -37.527303449478005,
+          -37.53300438445244,
+          -37.69054237580643,
+          -37.600854270201815,
+          -37.644025289158726,
+          -37.8346015250105,
+          -37.7349342232617,
+          -37.87937148955638,
+          -37.63637681309963,
+          -37.342482706208216,
+          -37.49378280840036,
+          -37.60946135401837,
+          -37.504759100676516,
+          -37.50737109057778,
+          -37.74795295635092,
+          -38.055600184424875,
+          -37.92401859967743,
+          -37.88221936192445,
+          -37.776165913694385,
+          -37.76008211453147,
+          -37.851159959484924,
+          -37.62619349513198,
+          -37.569514503328904,
+          -37.844776070395035,
+          -37.80822981009356,
+          -37.873914271030785,
+          -38.195238521469406,
+          -38.36659422261847,
+          -37.97524081475313,
+          -37.89174511626576,
+          -37.96374975694691,
+          -37.992390575721736,
+          -37.56424107789271,
+          -37.82317440671928,
+          -37.82180881711548,
+          -37.8194483689803,
+          -38.00749990645053,
+          -38.12393237181435,
+          -38.132385985039164,
+          -37.85013798619477,
+          -37.795874315717775,
+          -37.93950971390411,
+          -37.64635782641388,
+          -37.60515996849921,
+          -37.95059327818139,
+          -37.91404779644371,
+          -38.0575262877681,
+          -38.31372274565271,
+          -38.36575782962328,
+          -38.44539563772689,
+          -38.34766482846888,
+          -38.46063264533425,
+          -38.47050957444997,
+          -38.41700343484113,
+          -38.44921401790825,
+          -38.580164594138644,
+          -38.878687785739146,
+          -38.64825765063062,
+          -38.56827939026882,
+          -38.73768705412815,
+          -38.636068998816754,
+          -38.56910542364438,
+          -39.086609299577844,
+          -39.21448176582497,
+          -39.19331164529974,
+          -39.43324500465398,
+          -39.1072431524656,
+          -39.041145743348466,
+          -39.138201741302936,
+          -39.33937170554835,
+          -39.40427233611815,
+          -39.52982311147127,
+          -39.639707926115655,
+          -39.50490786176627
+        ],
+        "fitted_psd_db": [
+          -36.63407349221219,
+          -36.660574949883916,
+          -36.6869588840757,
+          -36.71322633252755,
+          -36.73937831929488,
+          -36.76541585498812,
+          -36.791339937006995,
+          -36.81715154976983,
+          -36.84285166493781,
+          -36.868441241634486,
+          -36.89392122666054,
+          -36.91929255470401,
+          -36.944556148545985,
+          -36.96971291926203,
+          -36.99476376641932,
+          -37.01970957826964,
+          -37.044551231938385,
+          -37.06928959360963,
+          -37.09392551870733,
+          -37.118459852072796,
+          -37.142893428138585,
+          -37.167227071098736,
+          -37.191461595075644,
+          -37.21559780428344,
+          -37.23963649318816,
+          -37.263578446664646,
+          -37.28742444015032,
+          -37.31117523979589,
+          -37.33483160261301,
+          -37.358394276619116,
+          -37.38186400097931,
+          -37.405241506145515,
+          -37.42852751399286,
+          -37.451722737953446,
+          -37.474827883147526,
+          -37.49784364651207,
+          -37.52077071692695,
+          -37.54360977533862,
+          -37.566361494881534,
+          -37.58902654099709,
+          -37.6116055715505,
+          -37.63409923694533,
+          -37.6565081802359,
+          -37.67883303723764,
+          -37.70107443663526,
+          -37.72323300008908,
+          -37.745309342339205,
+          -37.76730407130788,
+          -37.78921778819999,
+          -37.81105108760157,
+          -37.83280455757668,
+          -37.85447877976243,
+          -37.876074329462284,
+          -37.89759177573767,
+          -37.919031681498,
+          -37.94039460358897,
+          -37.96168109287941,
+          -37.98289169434645,
+          -38.004026947159296,
+          -38.02508738476141,
+          -38.04607353495135,
+          -38.0669859199621,
+          -38.08782505653906,
+          -38.10859145601667,
+          -38.129285624393674,
+          -38.149908062407114,
+          -38.17045926560503,
+          -38.1909397244179,
+          -38.21134992422887,
+          -38.231690345442786,
+          -38.251961463554025,
+          -38.272163749213206,
+          -38.29229766829274,
+          -38.31236368195131,
+          -38.33236224669726,
+          -38.352293814450846,
+          -38.37215883260561,
+          -38.39195774408855,
+          -38.41169098741944,
+          -38.43135899676907,
+          -38.45096220201657,
+          -38.4705010288058,
+          -38.489975898600804,
+          -38.50938722874032,
+          -38.52873543249152,
+          -38.548020919102726,
+          -38.56724409385538,
+          -38.58640535811516,
+          -38.605505109382236,
+          -38.62454374134079,
+          -38.64352164390764,
+          -38.66243920328023,
+          -38.68129680198372,
+          -38.700094818917464,
+          -38.71883362940062,
+          -38.737513605217146,
+          -38.75613511466008,
+          -38.77469852257508,
+          -38.79320419040331,
+          -38.8116524762237,
+          -38.83004373479449,
+          -38.84837831759417,
+          -38.866656572861785,
+          -38.884878845636635,
+          -38.903045477797335,
+          -38.92115680810032,
+          -38.93921317221772
+        ],
+        "coh_freqs_hz": [
+          10500.0,
+          10593.75,
+          10687.5,
+          10781.25,
+          10875.0,
+          10968.75,
+          11062.5,
+          11156.25,
+          11250.0,
+          11343.75,
+          11437.5,
+          11531.25,
+          11625.0,
+          11718.75,
+          11812.5,
+          11906.25,
+          12000.0,
+          12093.75,
+          12187.5,
+          12281.25,
+          12375.0,
+          12468.75,
+          12562.5,
+          12656.25,
+          12750.0,
+          12843.75,
+          12937.5,
+          13031.25,
+          13125.0,
+          13218.75,
+          13312.5,
+          13406.25,
+          13500.0,
+          13593.75,
+          13687.5,
+          13781.25,
+          13875.0,
+          13968.75,
+          14062.5,
+          14156.25,
+          14250.0,
+          14343.75,
+          14437.5,
+          14531.25,
+          14625.0,
+          14718.75,
+          14812.5,
+          14906.25,
+          15000.0,
+          15093.75,
+          15187.5,
+          15281.25,
+          15375.0,
+          15468.75
+        ],
+        "coh_pair01_real": [
+          -0.5127187983086199,
+          -0.43879886422693093,
+          -0.39848211058005706,
+          -0.3799266509417333,
+          -0.4507163103947112,
+          -0.41751689241218565,
+          -0.28163675633512875,
+          -0.24372782914395794,
+          -0.23199036073603568,
+          -0.2247512919721198,
+          -0.231589151963888,
+          -0.18898431688494197,
+          -0.07582759904322232,
+          -0.10026321321917973,
+          -0.21881310210970742,
+          -0.060314093489143177,
+          0.07880147032235171,
+          0.05219674964097224,
+          0.026035767643465327,
+          0.028727907348895552,
+          0.07541112269615738,
+          0.06658302443045294,
+          -0.0004312528558268007,
+          0.1010852023407508,
+          0.13765717618610418,
+          0.1438971749759336,
+          0.19214658271724097,
+          0.14112186593779016,
+          0.2035806967656331,
+          0.23309003069226353,
+          0.1222914260031934,
+          0.08403230042881724,
+          0.13588339777112335,
+          0.19074515247725368,
+          0.2442082757802897,
+          0.20843865015600044,
+          0.0838941150792457,
+          0.16981838362496354,
+          0.19129836478717696,
+          0.19469525794144224,
+          0.20830698545671522,
+          0.20012934292808965,
+          0.22202043536868965,
+          0.14000023011266635,
+          0.09873457222848597,
+          0.10569730841292295,
+          0.1340758726358521,
+          0.13906010753274173,
+          0.10373565267196501,
+          0.15115399968987273,
+          0.163768734518409,
+          0.14093405085760183,
+          -0.02844991291126489,
+          0.036295299677175014
+        ],
+        "coh_pair01_iso": [
+          -0.1599749558740135,
+          -0.1536431524689438,
+          -0.14708429944845486,
+          -0.14031578919630217,
+          -0.1333551269115308,
+          -0.12621989918925533,
+          -0.11892774270235146,
+          -0.11149631303947871,
+          -0.10394325375429327,
+          -0.0962861656800493,
+          -0.08854257656302532,
+          -0.0807299110673634,
+          -0.0728654612029533,
+          -0.06496635722696228,
+          -0.05704953906847247,
+          -0.04913172832448272,
+          -0.04122940087422128,
+          -0.033358760157338616,
+          -0.02553571116009136,
+          -0.017775835152085077,
+          -0.010094365214543833,
+          -0.002506162599387656,
+          0.004974306043335856,
+          0.012332990533932466,
+          0.01955627809357849,
+          0.02663101330492484,
+          0.03354451707280022,
+          0.04028460455704919,
+          0.046839602051593585,
+          0.05319836278591424,
+          0.059350281627271996,
+          0.06528530866416207,
+          0.07099396165367597,
+          0.0764673373176678,
+          0.08169712147484579,
+          0.0866755979981533,
+          0.09139565658906451,
+          0.09585079936266785,
+          0.10003514623967844,
+          0.10394343914376768,
+          0.10757104500485298,
+          0.11091395757121973,
+          0.11396879803556707,
+          0.11673281448227082,
+          0.11920388016532375,
+          0.12138049062856347,
+          0.12326175968190527,
+          0.12484741424937584,
+          0.12613778810677617,
+          0.127133814528792,
+          0.12783701786731533,
+          0.12824950408462854,
+          0.12837395026694184,
+          0.12821359314555153
+        ]
+      }
+    }
+  }
+}
