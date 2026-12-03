@@ -454,6 +454,35 @@ TEST(Depth, SaysWhenEchoesTheRowsCannotSeparateShareTheRangeCell) {
   EXPECT_EQ(none.extra, 0.0);
 }
 
+TEST(Depth, TheMultipathTermIsContinuousInTheSlantRange) {
+  // sonar-winu. The sound speed falls with depth on both sides of a knot at the vehicle (225 m), as in the anchored
+  // climatology; a reading 0.1325 rad up at 1.7 km. Before the fix the term jumped by up to 9.7 % between slant ranges
+  // 1.7 m (1e-5) apart and by 11 % in 1e-4 steps over +-1.5 % (an odd ray count launched a level ray that stalled on the
+  // knot; the ray and depth counts were rounded; the sum over depths jumped where the clump read changed). Now 0.018 %
+  // and 0.32 % (the term's own slope: 72 to 123 m over the +-1.5 %).
+  const std::vector<double> depth{0.0, 212.5, 225.0, 245.0, 1000.0}, speed{1510.0, 1500.07, 1500.0, 1499.46, 1486.0};
+  auto term = [&](double rel) {
+    return live::multipath_depth_limit(depth, speed, 0.0, 225.0, 1700.0 * (1.0 + rel), 0.1325, 0.0035, 44.0, 0.375, 0.2, true, 8.0, 3.0, 2, 500.0).extra;
+  };
+  double worst_fine = 0.0, worst_wide = 0.0;
+  for (int i = 0; i < 200; ++i) {
+    const double a = term(-1e-3 + 1e-5 * i), b = term(-1e-3 + 1e-5 * (i + 1));
+    ASSERT_GT(a, 0.0);
+    worst_fine = std::max(worst_fine, std::abs(b - a) / a);
+  }
+  for (int i = 0; i < 300; ++i) {
+    const double a = term(-1.5e-2 + 1e-4 * i), b = term(-1.5e-2 + 1e-4 * (i + 1));
+    worst_wide = std::max(worst_wide, std::abs(b - a) / a);
+  }
+  EXPECT_LT(worst_fine, 1e-3);
+  EXPECT_LT(worst_wide, 6e-3);
+  // The ray behind it: launched up by 1e-12 rad from the knot it turns there and goes on down, as a level ray does.
+  const live::RayProfile prof(depth, speed, 0.0);
+  const live::RayEnd up = live::ray_trace(prof, 225.0, -1e-12, 1700.0), level = live::ray_trace(prof, 225.0, 0.0, 1700.0);
+  ASSERT_TRUE(up.ok);
+  EXPECT_NEAR(up.z, level.z, 1e-4);
+}
+
 TEST(Chain, ReportsElevationAndDepthWithRowsAndIsUnchangedWithOne) {
   const Vec3d target{80.0, 520.0, 95.0};
   // Two rows: every detection has an elevation; the strongest is the target, at its depth.
