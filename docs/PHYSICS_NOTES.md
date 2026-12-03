@@ -5008,11 +5008,17 @@ Under Lavia, Gonzalez & Blanc (2018) eq. `(1)` (`arXiv:1805.06945v2`, `confirmed
 monostatic backscatter, where `hat(d)` points from sonar to facet) is:
 
 ```
-f_Delta(hat(u)_inc, hat(u)_scat) = (+i / (4 pi)) [q . hat(n) / 2] I_Delta(q),
+f_Delta(hat(u)_inc, hat(u)_scat) = (+i / (4 pi)) (q . hat(n)) I_Delta(q),
 I_Delta(q) = integral_Delta exp(+i q . (x - x_c)) dS
 ```
 
-Direct evaluation of Gordon's (1975, *IEEE Trans. AP* 23(5), 690–694, `via secondary`) contour formula divides by edge
+(The code, `mesh_targets.py` `amp = FLAT_PHASE * reflection * (k / (2 pi)) * obliquity * integral` with
+`obliquity = (n . (s + r)) / 2` and `q = k (s + r)`, is the same thing: `(k / 2 pi) (n . (s + r)) / 2 = (q . n) / (4 pi)`. These notes
+printed an extra factor `1/2`, `[q . hat(n) / 2]`, before 2026-12-03, which contradicts `|f| = A / lambda` below; the code was
+right.)
+
+Direct evaluation of Gordon's (1975, *IEEE Trans. Antennas Propag.* AP-23, `via secondary`; the issue and page numbers printed
+here before, `23(5), 690–694`, were not checked against the journal and are `unconfirmed`) contour formula divides by edge
 projections `q . (v_a - v_b)` and suffers catastrophic `0 / 0` cancellation whenever `q` is normal to the facet (`q_tan -> 0`,
 broadside specular flash) or perpendicular to any single edge (`phi_a -> phi_b`). Writing vertex phases relative to the
 centroid `phi_m = q . (v_m - x_c)` (`m in {0, 1, 2}`, `phi_0 + phi_1 + phi_2 = 0`), mapping `Delta` onto the reference simplex
@@ -5028,10 +5034,12 @@ centroid `phi_m = q . (v_m - x_c)` (`m in {0, 1, 2}`, `phi_0 + phi_1 + phi_2 = 0
    degenerates (`|phi_1 - phi_0| <= 10^-3`), the remaining denominator has magnitude `>= (3 / 2) |phi_max| > 1.5e-2` and never
    cancels.
 2. **Broadside Taylor branch (`max(|phi_0 - phi_2|, |phi_1 - phi_2|) <= 10^-2`):** using `phi_0 + phi_1 + phi_2 = 0`, the
-   exact simplex moments give (`ours`, truncation error `< |phi|^5 / 720 < 1.4e-13`):
+   exact simplex moments give (`ours`, truncation error `< |phi|^5 / 720 < 1.4e-13`; corrected 2026-12-03: the quartic term is
+   `S_4 / 720`, equal to the code's `S_2^2 / 1440` because `S_4 = S_2^2 / 2` when the phases sum to zero; these notes printed
+   `S_4 / 1440` before, `tests/python/test_primer_numbers.py` holds the coefficient):
    ```
    S_2 = phi_0^2 + phi_1^2 + phi_2^2,     S_3 = phi_0^3 + phi_1^3 + phi_2^3 = 3 phi_0 phi_1 phi_2,     S_4 = phi_0^4 + phi_1^4 + phi_2^4
-   I_Delta(q) / A = (1 - S_2 / 24 + S_4 / 1440) + i (-S_3 / 180)
+   I_Delta(q) / A = (1 - S_2 / 24 + S_4 / 720) + i (-S_3 / 180)
    ```
    At broadside (`q_tan = 0`), `I_Delta = A` and `|f_Delta| = A / lambda` (`|f| = a b / lambda` on a two-triangle `a x b`
    rectangular plate). Across random oblique, single-edge-degenerate, and near-broadside wavevectors, `triangle_phase_integral`
@@ -5062,7 +5070,7 @@ centroid `phi_m = q . (v_m - x_c)` (`m in {0, 1, 2}`, `phi_0 + phi_1 + phi_2 = 0
 
 ---
 
-## 39. `TEOS-10` 75-term specific-volume sound speed, `WOA23`/`GEBCO`/`CRUST1.0` feeds & smooth `cast_anchor_local` live CTD blending (`sonar-cbu9`, `sonar-mhu8`) [CONFIRMED Roquet et al. 2015 / IOC TEOS-10, Saunders 1981 & CRUST1.0; VIA SECONDARY Hamilton 1980 & UNESCO 1983; OURS adiabatic CT quadrature & `cast_anchor_local` blending]
+## 39. `TEOS-10` 75-term specific-volume sound speed, `WOA23`/`GEBCO`/`CRUST1.0` feeds & smooth `cast_anchor_local` live CTD blending (`sonar-cbu9`, `sonar-mhu8`) [75-term polynomial: Roquet et al. 2015, coefficients transcribed from the GSW documentation and held to GSW's check values (OURS check); Saunders 1981 & CRUST1.0 CONFIRMED; VIA SECONDARY Hamilton 1980 & UNESCO 1983; OURS adiabatic CT quadrature & `cast_anchor_local` blending]
 
 Code: `python/gpusonar/environment_feeds.py`, `python/gpusonar/environment.py`, `tools/fetch_environment.py`,
 `configs/sediments.yaml` (`crust1_oceanic_basalt`, `crust1_continental_basement`). Tests:
@@ -5090,8 +5098,12 @@ Code: `python/gpusonar/environment_feeds.py`, `python/gpusonar/environment.py`, 
    c_1(phi) = (5.92 + 5.25 sin^2 phi) x 10^-3,     c_2 = 2.21 x 10^-6 dbar^-1
    z(p) = (1 - c_1) p - c_2 p^2   <=>   p(z) = [(1 - c_1) - sqrt((1 - c_1)^2 - 4 c_2 z)] / (2 c_2)
    ```
-2. **75-term polynomial `v_75(S_A, Theta, p)` (`Roquet et al. 2015`, *Ocean Modelling* 90, 29–43; `IOC, SCOR & IAPSO 2010`
-   *TEOS-10 Manual* App. K, Table K.1, `confirmed`):** with reduced coordinates
+2. **75-term polynomial `v_75(S_A, Theta, p)` (`Roquet et al. 2015`, *Ocean Modelling* 90, 29–43, whose expression GSW implements):**
+   Attribution corrected 2026-12-03: these notes credited the 75-term polynomial to the *TEOS-10 Manual* (IOC, SCOR & IAPSO
+   2010) App. K, Table K.1 as `confirmed`. The 75-term expression is Roquet et al. (2015); the 2010 Manual predates it. The code's
+   comment says the coefficients were read from a GSW `specvol` document's "Table K.1"; whether a later revision of the Manual
+   carries the 75 coefficients in its App. K was not checked here (`unconfirmed`). The paper itself was not opened (`via secondary`
+   through GSW). With reduced coordinates
    `s = sqrt((S_A + 24) / S_Au)` (`S_Au = 40 x 35.16504 / 35 g/kg`), `tau = Theta / 40 deg C`, `pi = p / 10^4 dbar`:
    ```
    v_75(S_A, Theta, p) = sum_{(i, j, k)} v_{i,j,k} s^i tau^j pi^k     [m^3 / kg]
@@ -5104,7 +5116,9 @@ Code: `python/gpusonar/environment_feeds.py`, `python/gpusonar/environment.py`, 
                     = 10^4 v_75 / sqrt(-(partial v_75 / partial pi)_{S_A, Theta})     [m / s]
    ```
    Checked on all 6 official TEOS-10 / GSW Table K.1 verification vectors (`S_A in {0, 30, 35} g/kg`, `Theta in {0, 20} deg C`,
-   `p in {0, 1000, 5000} dbar`): maximum absolute discrepancy **`6.8e-13 m/s`**.
+   `p in {0, 1000, 5000} dbar`): maximum absolute discrepancy **`6.8e-13 m/s`**. Those check values are GSW's own output of the
+   same 75-term polynomial, so this confirms our transcription and arithmetic (`ours`), not the polynomial's accuracy against
+   the full TEOS-10 Gibbs function, which was not tested here.
 
 ### 39.2 Smooth `cast_anchor_local` live AUV dive CTD blending (`sonar-mhu8`)
 
@@ -5174,7 +5188,9 @@ a `10–100 kHz`-rated front end) acts in two ways (`popoto_hfm_filter_sensitivi
 Let relative I/Q linear amplitude ratio be `g = 10^(Delta G_dB / 20)` (`iq_gain_imbalance_db`) and quadrature phase error be
 `Delta phi` (`iq_phase_imbalance_deg`). Symmetrically splitting gain `(g_I, g_Q) = (sqrt(g), 1 / sqrt(g))` and phase `+-Delta phi / 2`
 between the in-phase and quadrature branches yields the wide-sense linear baseband transformation (`Razavi` 2nd ed. §4.4 eq.
-`4.35`; `Valkama, Renfors & Koivunen 2001`, *IEEE Trans. Circuits Syst. II* 48(10), 961–969, `via secondary`; real-passband
+`4.35`; `Valkama, Renfors & Koivunen 2001`, "Advanced methods for I/Q imbalance compensation in communication receivers", `via secondary`;
+the journal, volume and pages printed here before (*IEEE Trans. Circuits Syst. II* 48(10), 961–969) were not checked and are
+`unconfirmed`; real-passband
 analytic Hilbert lift `ours`):
 
 ```
@@ -5199,8 +5215,9 @@ IRR_dB = 10 log10(IRR)
 
 ## 41. `scooter.exe` `.grn` cylindrical Hankel wavenumber quadrature & `1/B` pulse-gated broadband wave-model transmission loss (`sonar-3k1`, `sonar-hpzg`) [VIA SECONDARY Jensen et al. 2011 Ch. 4 & Abraham 2019 §3.2.4.2; OURS `H_0^(2)` quadrature & multi-frequency LFM synthesis]
 
-Code: `tools/build_oracles.sh`, `tests/python/test_wave_oracles.py` (`read_scooter_grn`, `scooter_tl_from_green`,
-`broadband_gated_tl_db`).
+Code: `tools/build_oracles.sh`, `tests/python/test_wave_oracles.py` (`_run_scooter`, `_evaluate_scooter_grn`, and the gating
+inside `test_pulse_gated_1_over_b_broadband_tl_vs_cw_with_scooter_and_pyram`; the helper names `read_scooter_grn`,
+`scooter_tl_from_green` and `broadband_gated_tl_db` printed here before do not exist).
 
 **Purpose and copyleft boundary.** Ray and image-source providers (`ImageSourceProvider`, `BellhopProvider`) neglect evanescent
 tunneling and modal branch-cut interference unless checked against full-wave solutions of the Helmholtz equation. All Acoustics
@@ -5214,46 +5231,54 @@ run strictly as **separate child processes** (`tools/build_oracles.sh`), communi
 ..., N_k`, spacing `Delta k`) shifted into the complex plane by stabilising attenuation `alpha_k = Atten >= 0` (`PlotType =
 'green   '` in `ReadHeader` binary `.grn` layout), writing `G(z_r; k_c,m)` at `k_c,m = k_m + i alpha_k` (`Jensen, Kuperman,
 Porter & Schmidt 2011`, *Computational Ocean Acoustics* 2nd ed., Ch. 4, `via secondary`). Under `scooter.exe`'s `exp(+i omega t)`
-Fourier convention, an outgoing cylindrical wave decays with range when `Im(k_c) > 0` via the **second-kind Hankel function**
-`H_0^(2)(k_c r) ~ sqrt(2 / (pi k_c r)) exp(-i (k_c r - pi / 4))`, giving the exact cylindrical Sommerfeld-Hankel integral
-(`scooter_tl_from_green`, `ours`, avoiding `fieldsco.exe`'s asymptotic high-`k r` approximation):
+Fourier convention the outgoing cylindrical kernel is the **second-kind Hankel function**
+`H_0^(2)(k_c r) ~ sqrt(2 / (pi k_c r)) exp(-i (k_c r - pi / 4))`. Corrected 2026-12-03: these notes said the wave "decays with
+range when `Im(k_c) > 0`". It does not: with `k_c = k_r + i alpha_k`, `|exp(-i k_c r)| = exp(+alpha_k r)`, so each term on the
+shifted line GROWS with range. The offset `alpha_k` only moves the integration line off the real axis (away from the poles of
+`G`); by Cauchy's theorem the line integral equals the real-axis one as long as no pole lies between them, so no compensating
+factor is applied (`_evaluate_scooter_grn`, `ours`; the agreement with KRAKENC below is the evidence that none lies between):
 
 ```
-p(r, z_r) = (1 / 2) integral_0^inf G(z_r; k_c) k_c H_0^(2)(k_c r) d k_r
-         approx (Delta k / 2) sum_{m=1}^{N_k} w_m G(z_r; k_c,m) k_c,m H_0^(2)(k_c,m r),
-TL_dB(r, z_r) = -20 log10 |4 pi p(r, z_r)|
+p(r, z_r) = (1 / 2) integral G(z_r; k_c) k_c H_0^(2)(k_c r) d k_r     (along k_c = k_r + i alpha_k)
+         approx (1 / 2) sum_{m=1}^{N_k} w_m G(z_r; k_c,m) k_c,m H_0^(2)(k_c,m r),
+TL_dB(r, z_r) = -20 log10 |p(r, z_r)|          (unit source at 1 m)
 ```
 
-with trapezoidal endpoint weights `w_m`. On a free-field point source (`500 Hz`, `r = 200 m`), `scooter_tl_from_green` matches
-`20 log10 R` (`46.021 dB`) to **`< 0.05 dB`**; on a 2-layer sand-over-rock waveguide (`1 kHz`, `r = 400 m`), `scooter.exe`,
-`krakenc.exe` + `field.exe`, and `layered_reflection`-backed `ImageSourceProvider` agree within `< 0.5 dB` (`< 1.0 dB` bound).
+with trapezoidal weights `w_m` (the local `Delta k_r`). What `test_scooter_and_krakenc_leaky_shear_waveguide_matches_ray_models`
+checks (corrected 2026-12-03; these notes described a free-field `500 Hz` and a sand-over-rock `1 kHz` case that the tests do
+not run): a `100 m` Pekeris waveguide over an elastic basement at `150 Hz`, `z_s = 30 m`, `z_r = 65 m`, `300–1950 m`, with
+15-point range-windowed TL. Over chalk (`c_s = 1050 < c_w < c_p = 2400 m/s`) `scooter.exe` and `krakenc.exe` + `field.exe` agree
+within `0.5 dB` everywhere (median `< 0.15 dB`), real-axis `kraken.exe` is more than `20 dB` off (it misses the leaky modes), and
+`ImageSourceProvider` and Bellhop with the elastic bottom are within a `0.5 dB` median of `scooter.exe`. Over hard rock
+(`c_s = 2100`, `c_p = 4200 m/s`) `scooter.exe` and `krakenc.exe` agree within `0.5 dB`.
 
 ### 41.2 `1/B` pulse-gated broadband transmission loss (`Abraham 2019` §3.2.4.2)
 
-Narrowband CW transmission loss oscillates wildly (`10–30 dB` deep interference nulls) wherever direct, surface, and seabed
-arrivals cross in phase, masking subtle amplitude errors or exaggerating benign phase differences. Following Abraham (2019,
-*Underwater Acoustic Signal Processing*, Springer, §3.2.4.2, `via secondary`), a broadband sonar of bandwidth `B` (`[f_1, f_2]`)
-resolves arrivals separated by more than `Delta tau_res = 1 / B`. Synthesising the complex transfer function `H(f_n)` across an
-`N_f`-point uniform grid (`f_n = f_1 + n Delta f`, `Delta f = 1 / T_win` so `T_win = (N_f - 1) / B` exceeds the multipath delay
-spread without wrap-around, `ours`) and inverse-transforming the Hann-tapered unit-energy band `W_n` (`sum |W_n|^2 = N_f`)
-yields the band-limited channel impulse response:
+Narrowband CW transmission loss swings by many dB wherever direct, surface, and seabed arrivals cross in phase, masking subtle
+amplitude errors or exaggerating benign phase differences. Following Abraham (2019, *Underwater Acoustic Signal Processing*,
+Springer, §3.2.4.2, `via secondary`), a broadband sonar of bandwidth `B` resolves arrivals separated by more than `1 / B`. The
+test (`test_pulse_gated_1_over_b_broadband_tl_vs_cw_with_scooter_and_pyram`, `ours`) synthesises the complex transfer function
+`H(f_n)` of each oracle on `N_f = 51` frequencies over `200–450 Hz` (`B = 250 Hz`, `Delta f = 5 Hz`, alias period `200 ms`) with
+Hann weights normalised to sum 1 (`W_n / sum W_n`) and forms the band-limited impulse response
 
 ```
-h(t_q) = (1 / N_f) sum_{n=0}^{N_f - 1} W_n H(f_n) exp(+i 2 pi (f_n - f_1) t_q)
+h(t) = sum_n (W_n / sum_m W_m) H(f_n) exp(+i 2 pi f_n t)
 ```
 
-Gating `|h(t)|^2` over a window `[t_peak - w, t_peak + w]` (`w = gate_half_s >= 1 / B`, e.g. `4 ms` on a `1.8–2.2 kHz`,
-`B = 400 Hz` pulse where direct vs surface arrival separation at `r = 500 m, H = 120 m, z_s = 30 m, z_r = 40 m` is `4.77 ms >
-1 / B = 2.5 ms`) isolates the direct arrival's integrated pulse energy by Parseval's theorem (`broadband_gated_tl_db`, `ours`):
+on a grid around the direct delay `tau_0`. Geometry: `150 m` of `1500 m/s` water over sand (`1700 m/s`, `1.9 g/cm^3`,
+`0.5 dB/lambda`), `z_s = 60 m`, `z_r = 70 m`, `r = 250 m`; the surface image arrives `21.05 ms` after the direct path, more
+than the Hann main lobe `2 / B = 8 ms`. What the test takes (corrected 2026-12-03: these notes defined `E_gate` as the gated
+ENERGY and named a different case, `r = 500 m`, `1.8–2.2 kHz`, a `4.77 ms` direct-surface separation that is in fact a
+`4.77 m` path difference, `3.18 ms`, and a `53.997 dB` image-source reference; none of that is in the test):
 
 ```
-E_gate = sum_{|t_q - t_peak| <= w} |h(t_q)|^2 / (sum_n |W_n|^2 / N_f^2),
-TL_gated,dB = -10 log10(E_gate)
+TL_gated,dB = -20 log10 ( max_{|t - tau_0| <= 1 / B} |h(t)| )        (the gated PEAK, not the gated energy)
 ```
 
-Verified in `test_wave_oracles.py`: against `ImageSourceProvider`'s gated direct-arrival energy (`53.997 dB`), `scooter.exe`
-agrees to **`0.008 dB`** and `PyRAM` parabolic equation (`pyram 1.3.0`) agrees to **`0.010 dB`** (both more than an order of
-magnitude inside the `< 0.1 dB` acceptance gate).
+compared with free-field spreading `20 log10 r_direct = 47.966 dB`. Measured (2026-12-03, this worktree, the test's own code):
+`scooter.exe` `+0.0077 dB`, `PyRAM` 1.3.0 `+0.0098 dB`, the two `0.0022 dB` apart, against the `< 0.1 dB` gate. The test also
+checks that the full-record energy exceeds the gated energy by more than `2 dB` (the multipaths are there) and that the CW TL
+across the band swings by more than `10 dB`.
 
 ## 42. Steerable-elevation 3-D forward-looking sonar & slant-to-ground range projection (`python/gpusonar/fls3d.py`, `sonar-8n59`, `sonar-m1r`)
 
@@ -5271,9 +5296,9 @@ Delta R_bias = R - r_h = R - sqrt(R^2 - Delta z^2) approx Delta z^2 / (2 R)
 
 ## 43. Merchant-ship cavitation spectra, `DEMON` blade-rate modulation & C++ streaming passive synthesis (`python/gpusonar/sim/sources.py`, `libs/sim/src/passive_stream.cpp`, `sonar-b2yu`)
 
-**Sources and epistemic status.** Deep-water merchant-ship ensemble baseline spectrum: Wales & Heitmeyer (2002, *J. Acoust. Soc. Am.* 111(3), 1211–1231, `via secondary`). Speed and vessel-length cavitation scaling: Ross (1976, *Mechanics of Underwater Noise*, `via secondary`) and Urick (1983, Ch. 10, `via secondary`). High-frequency power-law continuation above `1.2 kHz`, propeller blade-passage `DEMON` envelope normalisation, and OpenMP retarded-time streaming synthesis: `ours`.
+**Sources and epistemic status.** Deep-water merchant-ship ensemble baseline spectrum: Wales & Heitmeyer (2002, *J. Acoust. Soc. Am.* 111(3), 1211–1231, `via secondary`). Speed and vessel-length scaling `60 log10(V / V_ref) + 20 log10(L / L_ref)`: corrected 2026-12-03, these notes credited the form to Ross (1976, *Mechanics of Underwater Noise*) and Urick (1983, Ch. 10), `via secondary`. That form (speed to the sixth power, length squared, relative to a reference ship) is the one of the RANDI ambient-noise model (Breeding, Pflug, Bradley, Walrod and McBride, *Research Ambient Noise Directionality (RANDI) 3.1 Physics Description*, NRL, 1996): `via secondary`, from a search result summarising a later paper that states the RANDI speed and length dependence as V^6 and L^2; the NRL report itself could not be opened (HTTP 403), so its reference speed and length were not read and are `unconfirmed`; they need not equal the `12 kn` and `100 m` used here. Whether Ross (1976) prints this form is `unconfirmed` (not opened). The reference length `L_ref = 100 m` in the code is ours. High-frequency power-law continuation above `1.2 kHz`, propeller blade-passage `DEMON` envelope normalisation, and OpenMP retarded-time streaming synthesis: `ours`.
 
-### 43.1 Wales–Heitmeyer + Ross broadband cavitation PSD and `DEMON` envelope
+### 43.1 Wales–Heitmeyer + RANDI-form speed/length scaling (code name `ross_cavitation_offset_db`) and `DEMON` envelope
 
 For radiated frequency `f` (Hz), vessel speed `V` (kts), and length `L` (m) relative to `(V_ref = 12 kts, L_ref = 100 m)`:
 

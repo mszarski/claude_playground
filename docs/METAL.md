@@ -2,9 +2,10 @@
 
 ## Current Status
 
-- **Implemented & CI-verified on Linux (`SONAR_HAVE_METAL=OFF`):** The complete Objective-C++ unified-memory runtime (`libs/core/src/metal_runtime.mm`), portable 48-bit double-single header (`libs/core/include/sonar/core/ds_float.hpp`), six standalone Metal 3 compute shader libraries (`*.metal`), Objective-C++ host dispatchers (`*.mm`), Accelerate `vDSP` batched FFT integration, C++20 `Backend::Metal` dispatch hooks, and Python `gpusonar` bindings are implemented and verified in `tests/cpp/test_metal.cpp` and `tests/python/test_metal_backend.py` (48-bit `ds_float` numerical parity against IEEE-754 `double`, shader syntax and entry-point cross-checks, and clean runtime error reporting when built without Metal).
+- **What has and has not been checked (read first):** nothing here has been compiled by Apple's Metal toolchain (`xcrun metal`) or run on an Apple GPU. The tests run on Linux with `SONAR_HAVE_METAL=OFF`: they compile `ds_float.hpp` as ordinary C++ and run its arithmetic on the x86 CPU against `double` (a host emulation of what the shaders would compute, assuming the Metal compiler honours `MTLMathModeSafe` and contracts nothing), check the `.metal` and `.mm` sources as text (balanced delimiters, no `double`, kernel names matching the names the dispatchers ask for), and check the Linux build's refusals. That is what "verified" means below; this document said "CI-verified" before.
+- **Implemented, host-tested on Linux (`SONAR_HAVE_METAL=OFF`):** The complete Objective-C++ unified-memory runtime (`libs/core/src/metal_runtime.mm`), portable 48-bit double-single header (`libs/core/include/sonar/core/ds_float.hpp`), six standalone Metal 3 compute shader libraries (`*.metal`), Objective-C++ host dispatchers (`*.mm`), Accelerate `vDSP` batched FFT integration, C++20 `Backend::Metal` dispatch hooks, and Python `gpusonar` bindings are written, and `tests/cpp/test_metal.cpp` and `tests/python/test_metal_backend.py` check on the host: 48-bit `ds_float` arithmetic against IEEE-754 `double` (C++ on x86), shader text checks (delimiters, no `double`, entry-point names), and clean runtime error reporting when built without Metal. The Objective-C++ runtime, the dispatchers and the shaders themselves have never been compiled.
 - **Ready for Apple Silicon hardware validation (`M1` / `M2` / `M3` / `M4`):** Native GPU execution has not yet been run on physical macOS hardware because CI runs on Linux. When built on macOS with `-DSONAR_ENABLE_METAL=ON` (or default `AUTO`), both `ctest` and `pytest` automatically run end-to-end `Backend::Metal` parity checks against `Backend::Host`.
-- **Sources (`docs/REFERENCES.md` status words):** Knuth error-free `two_sum` and Dekker-Veltkamp FMA `two_prod` double-word arithmetic (`confirmed`, standard IEEE-754 algorithms; Joldes et al. 2017 Algorithm 6); Apple Metal Shading Language 3.0 (`MTLLanguageVersion3_0`, `MTLMathModeSafe`, `MTLResourceStorageModeShared`, `atomic_float`) and Accelerate `vDSP` (`confirmed`, Apple developer documentation); travel-time and phase error budgets (`ours`, measured in `test_metal.cpp` and `test_metal_backend.py`).
+- **Sources (`docs/REFERENCES.md` status words):** Knuth error-free `two_sum` and Dekker-Veltkamp FMA `two_prod` double-word arithmetic (standard algorithms; Joldes et al. 2017 Algorithm 6) and Apple Metal Shading Language 3.0 (`MTLLanguageVersion3_0`, `MTLMathModeSafe`, `MTLResourceStorageModeShared`, `atomic_float`) and Accelerate `vDSP` documentation: `unconfirmed` (none was opened for this repository; `docs/REFERENCES.md` had no row for them, one was added 2026-12-03; this document called them `confirmed` before); travel-time and phase error budgets: `ours`, measured on the host in `test_metal.cpp` and `test_metal_backend.py`.
 
 ---
 
@@ -19,11 +20,19 @@ Apple Silicon SoCs (`M1`–`M4`) share a cache-coherent unified memory pool betw
 
 ### 2. 48-Bit Double-Single Precision (`ds_float.hpp`)
 
-Apple GPUs and Metal Shading Language (`MSL`) do not provide hardware `FP64` (`double`). Single-precision `FP32` (`24` mantissa bits) has a unit-in-the-last-place (ULP) of:
+Apple GPUs and Metal Shading Language (`MSL`) do not provide hardware `FP64` (`double`). How much single precision (`FP32`, `24` mantissa bits) would cost depends on the delay and the frequency of each regime. **Correction (2026-12-03, read first):** this section said that the `FP32` spacing at `16 s`, $16 \times 2^{-23} \approx 1.91\,\mu\text{s}$, means `0.057` carrier cycles for "Popoto 12 km at `30 kHz`", `0.63` cycles for `sas_minsas120` and `9.5` cycles for `l12_5d`, "destroying" coherent imaging. That was wrong twice: Popoto works at `4–6 kHz`, not `28–30 kHz`, and the `16 s` spacing was applied to SAS and FLS delays that are 40 to 4,000 times shorter, where `FP32` spacing is correspondingly finer.
 
-$$\text{ULP}_{32}(16\,\text{s}) = 16 \times 2^{-23} \approx 1.91\,\mu\text{s}$$
+Rounding a two-way delay $\tau = 2R/c$ once to `FP32` errs by at most half its spacing. Over the shipped sonars (`configs/sonars/*.yaml`, longest window range, highest band frequency, `ours`, `tests/python/test_primer_numbers.py`):
 
-which corresponds to $0.057$ carrier cycles at $30\,\text{kHz}$ (Popoto 12 km), $0.63$ cycles at $330\,\text{kHz}$ (`sas_minsas120`), and $9.5$ cycles at $5\,\text{MHz}$ (`l12_5d`)—destroying coherent synthetic aperture and forward-looking beamforming.
+| Regime | Longest $\tau$ | Half `FP32` spacing | Phase error at $f_{\max}$ |
+| --- | --- | --- | --- |
+| Popoto face builds (`12.7 km`, `6 kHz`) | `16.9 s` | `0.95 µs` | `0.0057` cycles (`2.1°`) |
+| `fls_170k` (`450 m`, `180 kHz`) | `0.60 s` | `30 ns` | `0.0054` cycles (`1.9°`) |
+| `sas_minsas120` (`200 m`, `350 kHz`) | `0.27 s` | `15 ns` | `0.0052` cycles (`1.9°`) |
+| `fls_750k` (`50 m`, `850 kHz`) | `0.067 s` | `3.7 ns` | `0.0032` cycles (`1.1°`) |
+| `l12_5d` (`2.95 m` window, `6.25 MHz`) | `3.9 ms` | `0.23 ns` | `0.0015` cycles (`0.5°`) |
+
+So **one rounding of the delay costs at most about `0.006` cycles (`2°`) in every shipped regime**, which does not by itself destroy coherent beamforming. The double-single type is therefore not justified by delay rounding alone. What it guards against is error that accumulates before the delay exists and after: delays formed from positions of hundreds to thousands of metres (squares, a sum, a square root, a division, each rounding at its own magnitude), sums of many such terms, and the phase argument $f_c \tau$ itself, which is `~10^5` cycles at Popoto and FLS ranges where `FP32` spacing is about `0.008` cycles. How large that accumulated error would be in each kernel was **not measured**: no `FP32`-only version of the kernels has been compared with `double`. Until it is, the case for `ds_float` is a precaution, strongest for the long Popoto and `fls_170k` delays and the multi-hundred-metre SAS apertures, and its cost on Apple GPUs is unmeasured too.
 
 `libs/core/include/sonar/core/ds_float.hpp` represents critical scalars as an unevaluated pair `struct ds_float { float hi; float lo; }`:
 
@@ -40,9 +49,9 @@ At $t = 16\,\text{s}$, `ds_float` travel-time resolution is $16 \times 2^{-47} \
 
 | Regime | Max `arrival_time` Error | Max `reference_delay` Error | Max Carrier Phase Error |
 | --- | --- | --- | --- |
-| Popoto 12 km (`t = 16 s`, `28 kHz`) | `2.84e-14 s` (`0.028 ps`) | `4.26e-14 s` (`0.043 ps`) | `8.11e-10 cycles` |
+| Popoto-like 12 km (`t = 16 s`; the test uses `28 kHz`, above Popoto's `4–6 kHz` band, so the phase error shown is larger than Popoto's) | `2.84e-14 s` (`0.028 ps`) | `4.26e-14 s` (`0.043 ps`) | `8.11e-10 cycles` |
 | SAS `sas_minsas120` (`180 m`, `330 kHz`) | `4.16e-16 s` (`0.00042 ps`) | `5.83e-16 s` (`0.00058 ps`) | `1.30e-10 cycles` |
-| FLS `l12_5d` (`35 m`, `5 MHz`) | `3.89e-16 s` (`0.00039 ps`) | `1.60e-16 s` (`0.00016 ps`) | `1.94e-09 cycles` |
+| FLS `l12_5d`-like (`35 m`, `5 MHz`; the shipped `l12_5d` window ends at `2.95 m`) | `3.89e-16 s` (`0.00039 ps`) | `1.60e-16 s` (`0.00016 ps`) | `1.94e-09 cycles` |
 | Snell seabed refraction (`refracted_time`) | `1.91e-17 s` | — | — |
 
 To prevent the Metal shader compiler from contracting `s - a` in `two_sum`, `metal_runtime.mm` compiles every `.metal` library with `MTLCompileOptions.languageVersion = MTLLanguageVersion3_0` and `mathMode = MTLMathModeSafe` (`fastMathEnabled = NO` on macOS 13/14 SDKs).
