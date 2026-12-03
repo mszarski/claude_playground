@@ -29,6 +29,15 @@ multipath timing was measured to 12 km before: RESULTS, "Depth from multipath ti
             The water is isovelocity, so the chain is told so (gradient 0, sigma 0, as the build's self-test does): the sigma
             measured is the geometry's and the noise's; `sigma_deployed_m` adds the deployed gradient prior's term in
             quadrature (r^2 sigma_g / 2c, the chain's own refraction_sigma), which is what the deployed chain would state.
+  waters    (opt-in, --water-kind; sonar-gjtk) the DEPLOYED chain judged in three waters, the vehicle's own sound-speed
+            sensor reading the simulated water at its depth (as navigation sends it on the vehicle):
+              measured     water the profile describes: simulated through the build's profile with Bellhop (the `eigenray`
+                           tier; needs GPUSONAR_BELLHOP), the chain told the profile is a cast by this vehicle
+                           (`sound_speed.source: measured`, the cast's sigma MEASURED_SIGMA, the climatology's spread beyond);
+              climatology  water the profile does not describe: isovelocity 1500 m/s, the build as shipped (a climatology);
+              none         the same water, the build with `sound_speed.source: none` (the gradient prior).
+            --deployed without --water-kind is the shipped build in isovelocity water (climatology), as before but with
+            the sensor reading; --no-svs leaves the sensor out (the records as package 7 measured them on 2026-12-03).
 
 Every number this prints is ours (a simulation or a closed form), with the command that made it in the JSON.
 
@@ -36,6 +45,7 @@ Usage:
   PYTHONPATH=python python3 tools/depth_range_sweep.py --physics [--json OUT]
   PYTHONPATH=python python3 tools/depth_range_sweep.py --ranges 1700 --depths 60 --water 100 --own 30 --waveform hfm2 \
       [--pings 3] [--seeds 1,2] [--engines python,cpp] [--multipath] [--ts 25] [--json OUT] [--backend host|cuda] [--deployed]
+      [--water-kind measured|climatology|none] [--no-svs]
   --quick: one case of a few seconds (the plumbing test, tests/python/test_depth_range_sweep.py)
 On the GPU job: GPUSONAR_JOB=depthrange (tools/gpu_job.sh), which runs the full grid with --backend cuda.
 """
@@ -68,6 +78,13 @@ WAVEFORMS = {
     "lfm1": {"transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}},   # the former 1 s linear sweep
 }
 DURATION = {"hfm2": 2.0, "lfm1": 1.0}
+WATER_KINDS = ("measured", "climatology", "none")
+# A cast by this vehicle on this mission, for the `measured` water: the accuracy the face builds gave their profile before
+# sonar-gjtk (configs/builds/profiles/temperate_climatology.yaml until 2026-12-03; ours), now named for what it is.
+MEASURED_SIGMA = [2.0, 2.5, 1.5, 0.8, 0.5]
+BELLHOP_BOTTOM_M = 1000.0     # deep water under Bellhop: the profile's last knot, a silt half-space (its echoes fall outside the window)
+PROFILE_GATE_PER_M = 0.005    # through a profile the refracted direct path's time differs from the straight line's (23.7 m at 5 km
+                              # from 225 m to 150 m in the face's profile, measured): the gate widens by this per metre of range (ours)
 
 
 # --- the physics, before measuring ----------------------------------------------------------------------------------------
@@ -177,9 +194,11 @@ def echoes(range_m: float, own_z: float = 30.0, target_z: float = 60.0, water: f
 # --- the sweep ------------------------------------------------------------------------------------------------------------
 
 def scenario(spec: dict, *, range_m: float, target_z: float, own_z: float, water: float | None, waveform: str, seed: int, pings: int,
-             ts_db: float, bearing_deg: float = 8.0, attitude: str = "level") -> dict:
+             ts_db: float, bearing_deg: float = 8.0, attitude: str = "level", profile: dict | None = None) -> dict:
     """One case as a scenario: the build's `shallow` trial (image source, baseband, the trial's noise and bottom) with the
-    geometry, waveform, seed and pings asked for. `water` None: no bottom (deep water, the surface image alone)."""
+    geometry, waveform, seed and pings asked for. `water` None: no bottom (deep water, the surface image alone).
+    `profile` ({depth, speed}): the water has this sound-speed profile, simulated with Bellhop (the `eigenray` tier) over a
+    bottom at `water` (deep: BELLHOP_BOTTOM_M of silt); the environment's sound speed is the profile's at the vehicle."""
     sc = copy.deepcopy(bs.scenario_configs(spec)["shallow"])
     sc.pop("truth", None)
     sign = 1.0 if spec["array"].get("look", "starboard") == "starboard" else -1.0
@@ -195,6 +214,26 @@ def scenario(spec: dict, *, range_m: float, target_z: float, own_z: float, water
     if attitude == "level":
         sc["platform"]["rpy"] = [0.0, 0.0, 0.0]
     sc["seed"], sc["pings"] = int(seed), {"count": int(pings), "interval": 5.0}
+    if profile is not None:
+        bottom_z = float(water) if water is not None else BELLHOP_BOTTOM_M
+        d = np.asarray(profile["depth"], dtype=float)
+        c = np.asarray(profile["speed"], dtype=float)
+        keep = d < bottom_z
+        z_ssp = np.append(d[keep], bottom_z)
+        c_ssp = np.append(c[keep], np.interp(bottom_z, d, c))
+        c_own = float(np.interp(own_z, d, c))
+        bottom = dict(bs.C_ASSUMED_BOTTOM) if water is not None else {"speed": 1575.0, "density": 1.7, "attenuation": 1.0}
+        sc["fidelity"] = "eigenray"
+        sc["environment"] = dict(sc["environment"], sound_speed=c_own)
+        if water is None:
+            sc["environment"].pop("water_depth", None)
+        else:
+            sc["environment"]["water_depth"] = float(water)
+        sc["propagation"] = {"environment": {"depth": bottom_z, "ssp_depth": z_ssp.tolist(), "ssp_speed": c_ssp.tolist(),
+                                             "bottom_speed": float(bottom["speed"]), "bottom_density": float(bottom["density"]),
+                                             "bottom_attenuation": float(bottom.get("attenuation", 0.5))},
+                             "frequency": 5000.0, "max_range": float(range_m) + 800.0, "range_step": 50.0, "depth_step": 5.0, "max_arrivals": 12}
+        return sc, pos
     if water is None:
         sc["environment"] = {k: v for k, v in sc["environment"].items() if k != "water_depth"}
         sc["propagation"] = {"surface_z": 0.0, "max_order": 1}
@@ -202,6 +241,23 @@ def scenario(spec: dict, *, range_m: float, target_z: float, own_z: float, water
         sc["environment"]["water_depth"] = float(water)
         sc["propagation"] = dict(sc["propagation"], bottom_z=float(water))
     return sc, pos
+
+
+def spec_for(spec: dict, water_kind: str | None) -> dict:
+    """The build with its profile's provenance as the water asks (sonar-gjtk): `measured` (a cast by this vehicle: the
+    cast's sigma MEASURED_SIGMA, the shipped climatological spread beyond it), `climatology` (as shipped), `none` (the
+    gradient prior); None: as shipped."""
+    if water_kind is None or water_kind == "climatology":
+        return spec
+    if water_kind not in WATER_KINDS:
+        raise ValueError(f"water kind {water_kind!r} ({', '.join(WATER_KINDS)})")
+    out = copy.deepcopy(spec)
+    ss = out["sound_speed"]
+    if water_kind == "none":
+        ss["source"] = "none"
+    else:
+        ss.update(source="measured", climatology_sigma_m_s=list(ss["sigma_profile_m_s"]), sigma_profile_m_s=list(MEASURED_SIGMA))
+    return out
 
 
 def chain_for(spec: dict, water: float | None, multipath: bool, deployed: bool = False) -> dict:
@@ -286,11 +342,23 @@ def _first(det) -> float:
     return float(det["first_range_m"] if det.get("first_range_m") is not None else det["range_m"])
 
 
-def nearest(report: dict, own, pos, gate_m: float = 8.0, ghost_m: float = 80.0):
+def apparent_range(own, pos, profile: dict, c_record: float, steps: int = 2000) -> float:
+    """Where a direct echo through `profile` appears: the record's sound speed times the one-way travel time along the
+    straight line (Fermat: the refracted path's time differs from it in second order). The isovelocity sweep's gate is
+    about the true slant range; through a profile the chain's range is this one (c at the vehicle times the time)."""
+    a, b = np.asarray(own, dtype=float), np.asarray(pos, dtype=float)
+    z = np.linspace(a[2], b[2], steps + 1)
+    c = np.interp(0.5 * (z[1:] + z[:-1]), profile["depth"], profile["speed"])
+    length = float(np.linalg.norm(b - a))
+    return float(c_record * np.sum(length / steps / c))
+
+
+def nearest(report: dict, own, pos, gate_m: float = 8.0, ghost_m: float = 80.0, expected: float | None = None):
     """The detection of the target, as the build's self-test takes it (tools/build_from_spec.py `_nearest`): by its first
-    arrival, within `gate_m` of the true slant range, the nearest among those within 10 dB of the strongest there. And the
-    other detections within `ghost_m` behind it (a surface or bottom echo the detector reports on its own: a ghost)."""
-    rng = float(np.linalg.norm(np.asarray(pos) - np.asarray(own)))
+    arrival, within `gate_m` of the true slant range (`expected`: of this range instead, `apparent_range` through a
+    profile), the nearest among those within 10 dB of the strongest there. And the other detections within `ghost_m`
+    behind it (a surface or bottom echo the detector reports on its own: a ghost)."""
+    rng = float(np.linalg.norm(np.asarray(pos) - np.asarray(own))) if expected is None else float(expected)
     hits = [x for x in report["detections"] if x.get("snr_db") is not None]
     near = [x for x in hits if abs(_first(x) - rng) <= gate_m]
     if near:
@@ -302,23 +370,37 @@ def nearest(report: dict, own, pos, gate_m: float = 8.0, ghost_m: float = 80.0):
 
 
 def run_case(spec: dict, *, range_m, target_z, own_z, water, waveform, seed, pings, ts_db, engines, multipath, backend="host",
-             attitude="level", gradient_sigma_deployed: float = GRADIENT_SIGMA_DEPLOYED, deployed: bool = False) -> dict:
+             attitude="level", gradient_sigma_deployed: float = GRADIENT_SIGMA_DEPLOYED, deployed: bool = False, water_kind: str | None = None,
+             svs: bool | None = None) -> dict:
+    """One case through the chain (`chain_for`). `water_kind` (implies `deployed`; sonar-gjtk): the water and the build's
+    provenance, `WATER_KINDS`. `svs` (default: on with `deployed`): the vehicle's sound-speed sensor reads the simulated
+    water at its depth and navigation says so (the record's `sound_speed_measured`), as on the vehicle."""
+    from gpusonar import live as live_mod
     from gpusonar.live import LiveChain
     from gpusonar.sim import run_scenario
+    deployed = deployed or water_kind is not None
+    svs = deployed if svs is None else bool(svs)
     case = {"range_m": range_m, "target_depth_m": target_z, "own_depth_m": own_z, "water_depth_m": water, "waveform": waveform,
             "seed": seed, "pings": pings, "ts_db": ts_db, "attitude": attitude}
     if deployed:                                      # the default's JSON is unchanged: the key is written only when on
         case["deployed_chain"] = True
+        case["svs"] = svs
+    if water_kind is not None:
+        case["water_kind"] = water_kind
+    spec = spec_for(spec, water_kind)
     if range_m <= 0.5 * 1500.0 * DURATION[waveform]:
         case["skipped"] = f"inside the {waveform} blind range ({0.5 * 1500.0 * DURATION[waveform]:.0f} m)"
         return case
+    profile = spec["sound_speed"]["profile"] if water_kind == "measured" else None
     sc, pos = scenario(spec, range_m=range_m, target_z=target_z, own_z=own_z, water=water, waveform=waveform, seed=seed, pings=pings,
-                       ts_db=ts_db, attitude=attitude)
+                       ts_db=ts_db, attitude=attitude, profile=profile)
     t0 = time.time()
     records = run_scenario(sc, backend=_backend(backend)).records
     case["simulate_s"] = round(time.time() - t0, 1)
     for rec in records:
         attitude_history(rec, DURATION[waveform])
+        if svs:                                       # the own-ship sensor: the record's sound speed is the water's at the vehicle
+            live_mod.apply_nav_facts(rec, {**live_mod.nav_facts(rec), "sound_speed_measured": 1})
     c = float(records[0].environment.sound_speed)
     chain = chain_for(spec, water, multipath, deployed=deployed)
     for engine in engines:
@@ -327,8 +409,10 @@ def run_case(spec: dict, *, range_m, target_z, own_z, water, waveform, seed, pin
             reports = live.run([r.copy() for r in records])
         per = []
         for rep in reports:
-            det, rng, ghosts = nearest(rep, rep["ownship_xyz"], pos)
-            p = {"detected": det is not None,
+            expected = None if profile is None else apparent_range(rep["ownship_xyz"], pos, profile, c)
+            det, rng, ghosts = nearest(rep, rep["ownship_xyz"], pos, expected=expected,
+                                       gate_m=8.0 if profile is None else 8.0 + PROFILE_GATE_PER_M * range_m)
+            p = {"detected": det is not None, "profile": rep.get("profile"),
                  "ghosts": [{"behind_m": _first(g) - rng, "snr_db": g["snr_db"], "depth_m": g.get("depth_m"), "depth_sigma_m": g.get("depth_sigma_m"),
                              "ambiguous": bool(g.get("elevation_ambiguous")), "multipath_term_m": g.get("depth_unresolved_sigma_m"),
                              "rows": judge(g.get("depth_m"), g.get("depth_sigma_m"), target_z)} for g in ghosts]}
@@ -352,6 +436,43 @@ def run_case(spec: dict, *, range_m, target_z, own_z, water, waveform, seed, pin
             per.append(p)
         case[engine] = {"pings": per, "chain_s": round(time.time() - t0, 1)}
     return case
+
+
+def cast_growth(spec: dict, *, ranges=(1700.0, 5000.0, 12000.0), target_z: float = 150.0, own_z: float = 225.0, waveform: str = "lfm1", seed: int = 1,
+                ts_db: float = 25.0, engines=("python", "cpp"), backend: str = "host") -> list:
+    """The range-from-cast rule (sonar-gjtk), measured: a target `target_z` deep at each range in deep water the profile
+    describes (Bellhop; needs GPUSONAR_BELLHOP), the vehicle at `own_z`, the chain told the profile is a cast by this vehicle
+    (`measured`). The same ping through three chains: the cast where the vehicle is (the default), the cast 10 km away
+    (`cast_position_m`), and no growth at all (`decorrelation_m` 1e12, what a cast's sigma would be if it held everywhere).
+    For each: the stacked-row depth, its sigma and its refraction term, per engine."""
+    from gpusonar import live as live_mod
+    from gpusonar.live import LiveChain
+    from gpusonar.sim import run_scenario
+    base = spec_for(spec, "measured")
+    variants = {"cast_here": {}, "cast_10km_away": {"cast_position_m": [10000.0, 0.0]}, "no_growth": {"decorrelation_m": 1.0e12}}
+    out = []
+    for r in ranges:
+        sc, pos = scenario(base, range_m=r, target_z=target_z, own_z=own_z, water=None, waveform=waveform, seed=seed, pings=1, ts_db=ts_db,
+                           profile=base["sound_speed"]["profile"])
+        rec = run_scenario(sc, backend=_backend(backend)).records[0]
+        attitude_history(rec, DURATION[waveform])
+        live_mod.apply_nav_facts(rec, {**live_mod.nav_facts(rec), "sound_speed_measured": 1})
+        c = float(rec.environment.sound_speed)
+        row = {"range_m": r, "target_depth_m": target_z, "own_depth_m": own_z}
+        for name, extra in variants.items():
+            v = copy.deepcopy(base)
+            v["sound_speed"].update(extra)
+            chain = chain_for(v, None, False, deployed=True)
+            for engine in engines:
+                with LiveChain(dict(chain, engine=engine, backend=backend)) as live:
+                    rep = live.process(rec.copy())
+                det, _, _ = nearest(rep, rep["ownship_xyz"], pos, expected=apparent_range(rep["ownship_xyz"], pos, base["sound_speed"]["profile"], c),
+                                    gate_m=8.0 + PROFILE_GATE_PER_M * r)
+                row.setdefault(name, {})[engine] = None if det is None else {
+                    "depth_m": det.get("depth_m"), "depth_sigma_m": det.get("depth_sigma_m"), "refraction_sigma_m": det.get("depth_refraction_sigma_m"),
+                    "rows": judge(det.get("depth_m"), det.get("depth_sigma_m"), target_z), "cast_distance_m": (rep.get("profile") or {}).get("cast_distance_m")}
+        out.append(row)
+    return out
 
 
 def honesty_counts(cases: list, engine: str = "cpp") -> dict:
@@ -514,6 +635,11 @@ def main(argv=None) -> int:
     ap.add_argument("--deployed", action="store_true",
                     help="run the build's deployed chain unstripped (its cfar hull scale and its sound-speed profile); "
                          "default: cfar removed and the chain told isovelocity water (chain_for)")
+    ap.add_argument("--water-kind", choices=WATER_KINDS, help="the deployed chain in water its profile describes (measured, Bellhop), does not "
+                                                               "describe (climatology), or with no profile (none); implies --deployed")
+    ap.add_argument("--no-svs", action="store_true", help="with --deployed: no own-ship sound-speed reading in the records")
+    ap.add_argument("--cast-growth", action="store_true", help="the range-from-cast rule: a measured profile, a 150 m target at --ranges "
+                                                               "(default 1700,5000,12000) from 225 m in deep water (Bellhop)")
     ap.add_argument("--json")
     ap.add_argument("--table", nargs="+", metavar="JSON", help="print the table of these sweeps' JSONs (no simulation)")
     args = ap.parse_args(argv)
@@ -537,6 +663,15 @@ def main(argv=None) -> int:
         return 0
     spec = bs.load(SPEC)
     fl = lambda s: [float(x) for x in s.split(",") if x]          # noqa: E731
+    if args.cast_growth:
+        rows = cast_growth(spec, ranges=fl(args.ranges) if args.ranges != "1700" else (1700.0, 5000.0, 12000.0), engines=tuple(args.engines.split(",")),
+                           backend=args.backend)
+        text = json.dumps({"command": "tools/depth_range_sweep.py " + " ".join(argv if argv is not None else sys.argv[1:]), "cases": rows},
+                          indent=1, default=float)
+        print(text)
+        if args.json:
+            Path(args.json).write_text(text + "\n")
+        return 0
     if args.quick:
         grid = [dict(range_m=1700.0, target_z=60.0, own_z=30.0, water=None, waveform="lfm1", seed=1)]
         args.pings, engines = 1, ("python", "cpp")
@@ -549,7 +684,8 @@ def main(argv=None) -> int:
     cases = []
     for g in grid:
         case = run_case(spec, **g, pings=args.pings, ts_db=args.ts, engines=engines, multipath=args.multipath or args.quick,
-                        backend=args.backend, attitude=args.attitude, deployed=args.deployed)
+                        backend=args.backend, attitude=args.attitude, deployed=args.deployed, water_kind=args.water_kind,
+                        svs=False if args.no_svs else None)
         cases.append(case)
         for engine in engines:
             print(summary_line(case, engine) if not case.get("skipped") else summary_line(case, engine), flush=True)
@@ -561,7 +697,9 @@ def main(argv=None) -> int:
               + "; ".join(f"{k} {v['honest']} / {v['dishonest']} / {v['withheld']} / {v['missed']}" for k, v in counts[engine].items()), flush=True)
     out = {"command": "tools/depth_range_sweep.py " + " ".join(argv if argv is not None else sys.argv[1:]), "spec": SPEC,
            "chain": ("buildspec.chain_config(popoto_face_3x32) as deployed (cfar and sound-speed profile kept), told the simulated water depth"
-                     if args.deployed else
+                     + (f"; water {args.water_kind}" if args.water_kind else "")
+                     + ("; no own-ship sound-speed reading" if args.no_svs else "; the own-ship sensor reads the water")
+                     if (args.deployed or args.water_kind) else
                      "buildspec.chain_config(popoto_face_3x32) without its cfar block, told the simulated water: isovelocity (gradient 0, sigma 0), its depth"),
            "honesty_counts": counts,
            "honest": f"truth within {N_SIGMA:g} stated sigma", "call": f"submerged if depth - {N_SIGMA:g} sigma > {SHIP_DEPTH_MAX_M:g} m; surface if depth + {N_SIGMA:g} sigma < {SUBMERGED_MIN_M:g} m",

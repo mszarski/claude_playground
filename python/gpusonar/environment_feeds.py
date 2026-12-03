@@ -5,11 +5,12 @@ Implemented clean-room from primary open-access equations and official public fi
 (no GPL/copyleft code read or copied):
 
 - Mackenzie (1981), *J. Acoust. Soc. Am.* 70, 807-812 (`gpusonar.acoustics.sound_speed`).
-- IOC, SCOR and IAPSO (2010), *The international thermodynamic equation of seawater - 2010*
-  (TEOS-10 Manual, UNESCO Manuals and Guides No. 56, Secs. 2.5, 2.17, 3.3 and App. A.30 / App. K,
-  Table K.1) and Roquet, Madec, McDougall and Barker (2015), *Ocean Modelling* 90, 29-43:
-  75-term specific volume polynomial `v_75(S_A, CT, p)` (`confirmed`, read from Table K.1 and
-  verified to 7e-13 m/s on the six official GSW check vectors).
+- Roquet, Madec, McDougall and Barker (2015), *Ocean Modelling* 90, 29-43: the 75-term specific
+  volume polynomial `v_75(S_A, CT, p)` (`via secondary` through the GSW documentation, whose Table K.1
+  the coefficients were transcribed from; the paper itself not opened). The 2010 TEOS-10 Manual (IOC,
+  SCOR and IAPSO, UNESCO Manuals and Guides No. 56; Secs. 2.5, 2.17, 3.3, App. A.30) predates the
+  75-term expression: crediting it to the Manual's App. K, as these notes did before 2026-12-03, is
+  `unconfirmed` (D-315, docs/REFERENCES.md). Held to the six official GSW check vectors to 7e-13 m/s (`ours`).
 - Saunders (1981), *J. Phys. Oceanogr.* 11, 573-574: depth-pressure quadratic relation (`confirmed`).
 - Millero, Perron and Desnoyers (1973) / UNESCO (1983, Fofonoff and Millard; Gill 1982 App. 3):
   zero-pressure heat capacity integral normalized by TEOS-10 Eq. (3.3.2) (`via secondary` / `ours`).
@@ -61,9 +62,10 @@ ARGO_EPOCH_UTC = dt.datetime(1950, 1, 1, tzinfo=dt.timezone.utc)
 SHELF_BREAK_DEPTH_M = 200.0
 ABYSSAL_PLAIN_DEPTH_M = 3000.0
 
-# Roquet, Madec, McDougall and Barker (2015), Ocean Modelling 90, 29-43, and IOC et al. (2010),
-# TEOS-10 Manual Appendix K, Table K.1 (confirmed: read directly from official GSW specvol.pdf
-# Table K.1 and verified to 6.8e-13 m/s against all six official gsw_sound_speed check vectors).
+# Roquet, Madec, McDougall and Barker (2015), Ocean Modelling 90, 29-43 (via secondary: coefficients transcribed
+# from Table K.1 of the GSW documentation's specvol.pdf; the 2010 TEOS-10 Manual predates the 75-term expression,
+# so "IOC et al. 2010, App. K, confirmed", as written here before 2026-12-03, is withdrawn, D-315). Held to
+# 6.8e-13 m/s against all six official gsw_sound_speed check vectors (ours).
 _ROQUET_V75: tuple[tuple[int, int, int, float], ...] = (
     (0, 0, 0, 1.0769995862e-3),
     (1, 0, 0, -3.1038981976e-4),
@@ -305,8 +307,9 @@ def conservative_temperature_from_t(sa_g_kg, in_situ_t_c, p_dbar):
 
 def sound_speed_teos10_poly_sa_ct(sa_g_kg, ct_c, p_dbar):
     """Seawater sound speed `c(S_A, CT, p)` [m/s] from the 75-term specific volume polynomial of
-    Roquet et al. (2015, *Ocean Modelling* 90, 29-43) and IOC et al. (2010, TEOS-10 Manual App. K,
-    Table K.1, `confirmed`): `c = v_75 / sqrt(-(dv_75 / dP)_{S_A, CT})` with `P` in Pa."""
+    Roquet et al. (2015, *Ocean Modelling* 90, 29-43; `via secondary`, coefficients from the GSW
+    documentation's Table K.1, held to GSW's check values, `ours`): `c = v_75 / sqrt(-(dv_75 / dP)_{S_A, CT})`
+    with `P` in Pa."""
     sa, ct, p = np.broadcast_arrays(
         np.maximum(np.asarray(sa_g_kg, dtype=float), 0.0),
         np.asarray(ct_c, dtype=float),

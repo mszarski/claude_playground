@@ -2405,13 +2405,17 @@ class LiveChain:
         side = 1.0 if look == "starboard" else -1.0
         broadside = side * np.array([-axis[1], axis[0]])
         def bend(level, rng):
-            """What the angle cannot know: how the ray bent on the way. The prior alone, or what the profile's rung claims."""
+            """What the angle cannot know: how the ray bent on the way. The prior alone, or what the profile's rung claims
+            (with a provenance, elevation.profile.supplied.source: how far its cast holds, the cap its error obeys, the full
+            tilt as well; libs/live chain.cpp the same)."""
             if ladder is not None and ladder["depth"]:
+                sig = core.live_sigma_at_range(ladder["sigma"], ladder["sigma_far"], ladder["cast_distance"], ladder["decorrelation"], float(rng))
+                g_cap = ladder["gradient_sigma"] if np.isfinite(ladder["gradient_sigma"]) else float(el_cfg["gradient_sigma_per_s"])
                 if arcs:
-                    return core.live_profile_depth_sigma(own_depth, level, rng, ladder["depth"], ladder["speed"], ladder["sigma"],
-                                                         float(el_cfg["gradient_sigma_per_s"]), water or 0.0, True)
-                return elevation.profile_depth_sigma(own_depth, level, rng, ladder["depth"], ladder["speed"], ladder["sigma"],
-                                                     el_cfg["gradient_sigma_per_s"], water)
+                    return core.live_profile_depth_sigma(own_depth, level, rng, ladder["depth"], ladder["speed"], sig,
+                                                         float(g_cap), water or 0.0, True, bool(ladder["nonlinear"]))
+                return elevation.profile_depth_sigma(own_depth, level, rng, ladder["depth"], ladder["speed"], sig,
+                                                     g_cap, water, nonlinear=bool(ladder["nonlinear"]))
             return elevation.refraction_sigma(rng, sound, el_cfg["gradient_sigma_per_s"])
 
         def multipath_term(level, rng, sigma, depth_m, secondary: bool = False):
@@ -2738,6 +2742,12 @@ class LiveChain:
             report["profile"] = {"rung": ladder["rung"]}
             if ladder["bins"] > 0:
                 report["profile"].update(bins=int(ladder["bins"]), span_m=[ladder["span_lo"], ladder["span_hi"]])
+            if ladder["check"]:                # the own-ship sound-speed check (elevation.profile.supplied.svs_check)
+                report["profile"]["svs_check"] = ladder["check"]
+                if np.isfinite(ladder["misfit"]):
+                    report["profile"].update(svs_misfit_m_s=float(ladder["misfit"]), svs_misfit_sigma_m_s=float(ladder["misfit_sigma"]))
+            if ladder["decorrelation"] > 0.0:
+                report["profile"]["cast_distance_m"] = float(ladder["cast_distance"])
         if self._multipath is not None:        # hook: adds report members only
             self._multipath.annotate(record, report, origin, hits, local, self._origin, rows=rows,
                                      surface_z=el_cfg["surface_z"] if el_cfg is not None else 0.0,

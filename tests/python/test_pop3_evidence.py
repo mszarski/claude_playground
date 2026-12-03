@@ -167,3 +167,14 @@ def test_calibration_json_carries_its_limits(name):
     d = json.loads(text(f"docs/calibration/{name}.json"))
     notes = d.get("notes_2026_12_03")
     assert isinstance(notes, dict) and notes
+
+
+def test_the_alternates_five_seeds_are_said_beside_met(rp, X):
+    """D-325 (the owner, 2026-12-03): the sea-state-5 alternate held on D-260's one seed; over seeds 61 to 65 it holds `closing`
+    on 21 of 30 and `oblique` on 19 of 30 pings and fails the acceptance at seed 62 (docs/tasks/face3x40_deep12_eval.json). The
+    evidence beside POP-3's "met" says so, from the file."""
+    t = rp.alternate_five_seeds_text()
+    assert "over 5 seeds" in t and "`closing` 21 of 30 pings" in t and "`oblique` 19 of 30 pings" in t
+    assert "fails at seed 62" in t and "rests on D-260's one seed (D-325)" in t
+    assert rp.pop3_evidence_text(X).endswith(t)
+    assert t.strip() in (ROOT / "docs" / "DESIGN.md").read_text()

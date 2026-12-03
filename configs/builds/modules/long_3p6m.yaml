@@ -1,0 +1,16 @@
+# Row module: 40 hydrophones at 0.09 m, a 3.6 m row (40 x 0.09 m of aperture; 39 x 0.09 = 3.51 m from the first hydrophone to the
+# last). A CANDIDATE row beside long_4p8m (which stays the row of the default build popoto_face_3x32). The owner, 2026-12-03: "i think
+# we can only do 3.6 basically"; "ventral projector at the bttom of the 2m face and then the 3 arrays something liek 40 elements at
+# 9cm, for a 2.6deg beamwidth at 8khz"; "120 channels is fine, rows stay where they are". Count and pitch are the owner's stated
+# values (so `confirmed`); the hydrophone is long_4p8m's (an assumption there and here).
+# What 0.09 m means (ours; docs/tasks/FACE_3X40_STUDY.md, tools/face3x40_study.py): 0.30 of a wavelength at 5 kHz and 0.48 at 8 kHz,
+# so the row's gain against isotropic sea noise follows its length (about 10 log10(2 L / lambda)), not 10 log10(40) = 16.0 dB.
+# One module = 40 hydrophones, their harness, and five boards of eight inputs.
+name: long_3p6m
+array:
+  count: 40                      # the owner: "something liek 40 elements"
+  pitch_m: 0.09                  # m: the owner: "at 9cm"
+  confirmed: [count, pitch_m]
+hydrophone:
+  model: null                    # not chosen (as long_4p8m)
+  sensitivity_db: -208.0         # dB re 1 V/uPa: an assumption (as long_4p8m)

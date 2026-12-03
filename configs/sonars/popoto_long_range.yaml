@@ -3,7 +3,8 @@
 # at 197 dB rms (about 420 W acoustic if omnidirectional, for twice as long as the former 1 s pulse: 200 dB re 1 uPa^2 s at
 # 1 m a ping). The boards sample at 102.4 kHz and are AC-coupled far below this band, so only the hydrophones, the
 # projector and its amplifier change. The projector (the owner, 2026-12-03): one Neptune T170 ring, ventral, at the bottom of
-# the face (unconfirmed position; `lever_arm` below is not moved: it sets the simulated transmit geometry).
+# the face: "projector is at the bottom centre of the face" (the owner, 2026-12-03), [0, 0, 1.0] in the face builds' generated
+# sonar files. This base file's `lever_arm` [0, 0, 1.5] is older and is left as it is for the scenarios that extend it directly.
 #
 # The waveform is the owner's decision of 2026-11-28 (D-256), promoted to first-class analytic `type: hfm`
 # (`WaveformType.Hfm = 4`, schema 1.1.0, sonar-o6tv): a hyperbolic sweep of 2 s at the shipped level, plain matched filter,

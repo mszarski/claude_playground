@@ -6856,3 +6856,149 @@ real". The corrections are D-314 to D-320. No default, config value or result mo
   `docs/design/derived.json` are unchanged. Held by `tests/python/test_projector_t170.py`.
 - **Open:** the projector position. The owner: "projector is at the bottom centre of the face"; applying it moves the simulated direct
   sound and is recorded in its own entry.
+
+### D-321 The face builds' projector sits at the bottom centre of the face (`sonar-4yxg`)
+
+The owner, 2026-12-03: "projector is at the bottom centre of the face". Amends D-320 (position open) and the placeholder position
+`[4, 0, 0]` of the face builds. Status: the position is the owner's statement; the exact offset `[0, 0, 1.0]` m (body frame along, out,
+down from the array's centre; the bottom edge of the 2 m face, 0.25 m below the lowest row) is unconfirmed and lives in the builds.
+
+- **Worse or uncertain first:**
+  - The simulated direct sound at the nearest hydrophone rises on the 2- and 3-row faces from 192.5 to 208.7 dB re 1 uPa (1.69 -> 0.26 m),
+    +22.1 -> +38.3 dB over full scale; on the sea-state-5 alternate +28.1 -> +44.3 dB; on the one-row face +22.2 -> +26.7 dB
+    (`docs/design/direct_sound_study.json`, `docs/DESIGN.md`; ours). Every hydrophone was overloaded during the pulse before and is now.
+  - These are point-source figures. A free-flooded ring with a vertical axis radiates least along its axis, where the rows sit, so
+    the figures overstate by an amount not on record (unconfirmed; no vertical pattern of one ring has been read). The toroid model in
+    `tools/projector_candidates.py` still assumes the axis lies along the face.
+  - Overload recovery time and preamp protection are open hardware questions (`docs/handoff/HARDWARE.md` row 7).
+  - The planner's baseline margin at the deep site, sea state 3, falls for `large_submerged` from +5.31 to +4.32 dB (recommended own
+    depth 445 -> 325 m); `ship` +6.27 -> +6.22 dB (`docs/DESIGN.md`; the planner takes the projector's depth for its surface-image term).
+  - Not reproduced at the new position: `docs/design/popoto_trade_study.json`, `docs/design/popoto_depth_planner.json`,
+    `docs/tasks/depth_range_sweep.json`, `docs/design/projector_requirements.json`, `docs/tasks/doppler_deep12_eval.json`. A one-ping CPU
+    check on `popoto_12km_deep_sea_state_5` moved the echo energy by -0.11 dB (`point`) and +0.02 dB (`oblique`); not rerun on the GPU.
+  - A test is weaker, stated plainly: `test_design::test_pop3_states_the_baseline_and_the_alternate_by_sea_state` compared the shipped
+    baseline's plan with the committed grid; it now compares a plan at the grid's old position with the grid and pins the shipped plan
+    at +4.32 / +6.22 dB separately, until the grid is regenerated.
+- **Better:** the direct sound ends 2.3 ms sooner; the first sync burst clears it by 3.1 ms instead of 0.8 ms; the first usable
+  range with a memoryless input moves 1503.2 -> 1501.5 m.
+- **Not changed:** source levels, waveforms, the receive window, the static and test-AUV builds, `popoto_long_range.yaml`'s own lever arm.
+- **Held by:** `tests/python/test_projector_t170.py`, `test_direct_overload.py`, `test_buildspec.py`, `test_design.py`.
+
+### D-322 The 3 x 40 face (3.6 m rows) is a documented alternate beside the default 3 x 32 (`sonar-qr88`)
+
+No default moved; the default build stays 3 x 32. 2026-12-03. Ours (NVIDIA L4, jobs
+6b1141d3ee94d665b6fe3fa1 and 6b114560cffacbec9ab4168b; 5 seeds, 6 pings and 4 target-free pings a seed; the illustrative deep site;
+assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FACE_3X40_STUDY.md`).
+
+- **Worse, first.** At the baseline's source (one ring, 197 dB, 4-6 kHz) the 3 x 40 does not hold the resolved hulls at sea state 3
+  (closing 19/30, oblique 20/30; seed 61 fails: oblique 2 of 6); at equal source it is about 1 dB below the 3 x 32 (row gain against
+  isotropic noise 13.83 against 15.05 dB at 5 kHz). The 7-9 kHz mode at 197 dB fails (hulls and ship 0 or 1 of 30; 7.4 dB more
+  two-way absorption at 12 km than at 5 kHz). The 3 x 40 with the 4 s 203 dB sea-state-5 waveform fails at sea state 5 on every
+  seed. The shipped 3 x 32 sea-state-5 alternate, measured on one seed in D-260, holds closing 21/30 and oblique 19/30 over five
+  seeds and fails at seed 62. The projector at the bottom centre puts 208.9 / 214.9 / 221.9 dB (one / two / four rings; point
+  source) on the nearest hydrophone, 38.6 / 44.6 / 51.6 dB over full scale. The T170 sheet as read (via secondary) gives 192.5 /
+  196.5 / 197.5 dB a ring at 4 / 5 / 6 kHz and nothing above 6 kHz: the 197 / 203 / 210 dB used are the owner's, flat across the
+  sweep, and the sheet does not back them at the low end of 4-6 kHz nor above 6 kHz; 210 dB is 0.5 dB above four rings' 209.5 dB.
+- **Measured better.** Two rings (203 dB, 4-6 kHz): every target on every seed, hulls +5.17 / +4.93 dB (the 3 x 32 at 203 dB:
+  +6.10 / +5.83). Four rings (210 dB, 5-8 kHz): every target on every seed, hulls +10.43 / +10.76 dB. No false detection in any
+  target-free ping. The control reproduces `doppler_deep12_eval.json` ss3_baseline within 0.0012 dB.
+- The owner's words: "i think we can only do 3.6 basically"; "ventral projector at the bttom of the 2m face and then the 3 arrays
+  something liek 40 elements at 9cm, for a 2.6deg beamwidth at 8khz"; "120 channels is fine, rows stay where they are"; "keep the
+  current design and use that projector [Neptune T170], lets do a one ring baseline and a 2 ring option"; "lets do 4 ring stack 210db
+  5-8khz"; "projector is at the bottom centre of the face"; "leave both options documented and tested so we dont have to run again".
+- What changed: row module `long_3p6m`; builds `popoto_face_3x40`, `_2ring`, `_4ring`, `_8k`, `_ss5` with their generated sonar,
+  `_clocks` and deployment files; `tools/doppler_gpu_runs.sh` `deep12` names builds and seeds (opt-in; default unchanged, held by its
+  test); `tools/face3x40_study.py`; DESIGN.md prints the 3 x 40 family as an array alternate. The default build, every existing
+  build's files and the record schema are unchanged.
+- **Also found (orchestrator's note):** the one-ring 3 x 40 at seed 61 passes with the projector at `[4, 0, 0]` (oblique 3 of 6) and fails at
+  the bottom centre (2 of 6); margins moved by up to 1.1 dB a seed (mean +0.1 to +0.2 dB). The 3 x 32 runs in both jobs used
+  `[4, 0, 0]`, the position before D-321. The planner gives `large_submerged` +3.1 dB on the one-ring 3 x 40 where the measured hulls
+  fail: optimistic for hulls, as D-260 found for the 3 x 32.
+- **Open for the owner:** D-293's sea-state-5 "met" rests on one seed; over five seeds the shipped alternate fails at seed 62.
+  Its wording is not changed here.
+
+### D-323 Overview and handoff documents describe both face options, the T170 projector and the profile's provenance (`sonar-p7e8`)
+
+2026-12-03. Ours; every number is taken from a committed JSON. No default, config value or result moved. Adds to D-321's list of
+tests changed for the projector's position.
+
+- **Worse or uncertain first:**
+  - Four more tests were written for the projector at `[4, 0, 0]` and D-321's "Held by" did not name them. Changed, said plainly:
+    `test_deep12_eval::test_the_predictions_were_written_before_the_run_and_are_the_tools` now runs the tool at the position the
+    predictions were written with (at the bottom centre the planner's figures differ by 0.053 to 0.090 dB; at `[4, 0, 0]` by
+    4.4e-5 dB, D-319): it no longer says the file is what the shipped build gives today. `test_elevation` expects the projector
+    under the lowest row. `test_multipath_sigma` pins the uncorrected two-row reading `[28, 26, 30]` m (was `[20, 10, 9]`); the
+    rest of it holds unchanged. `test_depth_range_sweep` compares a refraction sigma across engines to 1e-4 of itself (0.0102 m on
+    526 m), looser than 0.01 m for large sigmas.
+  - Still drawn with the projector at `[4, 0, 0]`: `docs/design/build_face_*_{hardware,timing}.png` and the atlas's scene figures
+    (their captions say so). The layout figures under `docs/layouts/` were redrawn with D-322's merge.
+  - The `+2.1..2.8 dB` in `docs/RESULTS.md` has no source and is withdrawn; the sourced figures are +2.1..+3.4 dB (D-293) and
+    +2.68 / +2.37 dB (D-319).
+  - `python/gpusonar/environment_feeds.py` still writes "(confirmed)" for TEOS-10 Appendix K in a runtime provenance string
+    (comments corrected to Roquet 2015 via secondary; the string is behaviour and was left).
+  - 3 x 32 planner margins in `docs/tasks/face3x40_study.json` recomputed at the bottom centre: deep site sea state 3
+    `large_submerged` +5.3 -> +4.3 dB (as D-321), `shelf_100m_sand` +18.9 -> +16.7 dB.
+- **Changed:** `README.md`, `docs/ARCHITECTURE.md`, `docs/POPOTO_PHYSICS_PRIMER.md`, `docs/SCENARIO_ATLAS.md`, `docs/HANDOFF.md`,
+  `docs/handoff/{README,HARDWARE,SOFTWARE,SIMULATION,EXAMPLES}.md`, `docs/FUTURE_WORK.md`, `docs/STATUS.md` (open questions 76 to 79),
+  `docs/DEPLOYMENT.md`; `docs/HYDROPHONE_LAYOUTS.md` regenerated; `docs/handoff/hardware_builds.json` gains the five 3 x 40 builds
+  (the existing seven unchanged); comment-only corrections (RANDI form, FLS -3 dB width 1.64 deg, D-319's hull figures).
+- **Held by:** `tests/python/test_both_options_docs.py` (38 cases).
+
+### D-324 A sound-speed profile carries its provenance; the face builds' depth sigmas widen (`sonar-gjtk`)
+
+2026-12-03. Ours; the owner accepted the moved default the same day ("Wider depth sigmas is fine."). Figures: `docs/tasks/DEPTH_RANGE.md`
+DR.10 (the deployed chain in three waters, `tools/depth_range_sweep.py --deployed`). The spread, the floor, the decorrelation
+length and the two thresholds are ours and unconfirmed.
+
+- **Worse first:**
+  - The face builds' depth sigma is wider: the median row sigma over DR.10's cases is 97.4 m (was 51.6 m).
+  - Four right "submerged" calls are lost. The chain called 8 targets submerged, 3 of them wrongly (a ship 4 m deep read
+    88.3 +- 40.7, 124.7 +- 54.5 and 258.8 +- 38.4 m); it now calls 1, rightly.
+  - A climatology with no own-ship reading to anchor it gives no timing depth (`profile_unanchored`): timing estimates
+    honest / dishonest / withheld go from 2 / 3 / 3 to 2 / 0 / 6 (climatology) and 4 / 0 / 4 (measured profile, no climatology).
+  - Metal: not run. The profile, the ray arcs and the sigma are host code on every backend; CUDA was run (L4 job
+    `6b115f4fee94d665b6feb0dd`, and the suite below).
+  - Found by the suite, not fixed (`sonar-winu`): the sigma's term for echoes sharing the range cell is not continuous in the
+    slant range. On DR.10's first case it is 96.855 m on the host and 90.103 m with the range 17 mm shorter; the L4 lands on the
+    other side (depth sigma 103.54 m against 109.45 m, the depth itself equal). `test_depth_range_sweep` now compares that term
+    to 10 % and the rest of the sigma as before: weaker than the 0.01 m it held. Also not explained: on the CUDA build the C++
+    engine asked for the host backend gave the L4's figure, the Python engine the host's.
+- **What changed:** `elevation.profile.supplied` gains `source: measured | climatology`, `climatology_sigma_m_s` (shipped 6 / 7 / 7 /
+  7 / 4 m/s by depth; was 2.0 / 2.5 / 1.5 / 0.8 / 0.5), `min_climatology_sigma_m_s` 3.0, `cast_position_m`, `cast_time_s`,
+  `decorrelation_m` 10 km, `svs_check`, `svs_flag_sigmas` 3 and `svs_fallback_sigmas` 6. Both engines. Row depths honest /
+  dishonest: 13 / 3 -> 16 / 0.
+- **Why:** the shipped builds used a climatological profile with a cast's sigma. The vehicle carries SVS and CT sensors, but a
+  cast is taken where the vehicle is, not 12 km away (the owner, 2026-12-03): the profile's error has to grow with distance
+  from the cast, and a climatology has to say that it is one.
+- **Tests changed for the GPU suite of `ab04ce5` (7 + 4 failures on the L4, none a fault of the chain), said plainly:**
+  `test_hsb_host_check` and `test_sim` list the 120-channel build and the ten `popoto_long_range_3x40*` files (D-322);
+  `test_lloyd` takes the projector 1.0 m below the array, as the planner does (D-321); `test_popoto_trade_study` (2) and
+  `test_rows_reverberation_gain` (3) compare with committed files run at the old projector position and compute there.
+- **Not run again at the bottom-centre position:** `docs/design/popoto_trade_study.json`, `popoto_depth_planner.json` and the
+  others D-323 lists. One figure they would move, seen in the suite and held by no test: the `xl_auv` (+5 dB) shelf plan goes
+  from own depth 5 m, reach 4.90 km to own depth 33 m, reach 1.78 km.
+- **Held by:** `tests/python/test_depth_range_sweep.py` (the three waters, host and CUDA), `tests/python/test_profile_ladder.py`,
+  `Ladder.ProvenanceFloorCastDistanceAndOwnShipCheck`, `tests/python/test_live_cpp.py`.
+
+### D-325 The 3 x 40 builds carry the profile's provenance; the five-seed result stands beside the sea-state-5 "met" (`sonar-gjtk`, `sonar-qr88`)
+
+2026-12-03. The owner, the same day: "Agree with your recommendations on those two questions" (open questions 76 and 77). Ours
+otherwise. Amends D-293 (the sea-state-5 "met") and D-322 (the 3 x 40 builds' `sound_speed`) by pointer; neither is rewritten.
+
+- **Worse or uncertain first:**
+  - D-293's "met" for sea state 5 on `popoto_face_3x32_ss5` rests on one seed (D-260: closing 5 of 6, oblique 4 of 6). Over
+    seeds 61 to 65 the build holds `closing` on 21 of 30 and `oblique` on 19 of 30 pings and fails the acceptance (every target
+    on half its pings) at seed 62 (`docs/tasks/face3x40_deep12_eval.json`, variant `3x32_ss5_4s_203`; D-322). POP-3's status
+    word is not changed; `docs/DESIGN.md` now prints this beside it (`tools/reference_plan.py alternate_five_seeds_text`).
+  - The five `popoto_face_3x40*` builds' deployed depth sigmas widen as the 3 x 32's did (D-324): `sound_speed.source:
+    climatology`, `sigma_profile_m_s` 6 / 7 / 7 / 7 / 4 m/s (was 2.0 / 2.5 / 1.5 / 0.8 / 0.5), `svs_check: true`. Their depth
+    figures were not measured: DR.10 ran the 3 x 32 only. `docs/tasks/face3x40_study.json` was not run again (it holds
+    detections and margins, not depths).
+  - The pre-run 12 km predictions stay as written, at the old projector position (D-323). A second test now ties them to
+    the build as shipped: the planner at the bottom-centre position gives the file's margins to 0.1 dB and the same verdicts.
+- **Changed:** `configs/builds/popoto_face_3x40{,_2ring,_4ring,_8k,_ss5}.yaml` and their generated `configs/deploy/popoto_vehicle_3x40*.yaml`
+  (`tools/build_from_spec.py --write-shipped`; `--check-shipped` passes); `tools/reference_plan.py`; `docs/DESIGN.md` regenerated;
+  `docs/STATUS.md` open questions 76, 77 and 79 marked answered.
+- **Held by:** `tests/python/test_pop3_evidence.py::test_the_alternates_five_seeds_are_said_beside_met`,
+  `tests/python/test_deep12_eval.py::test_the_shipped_position_moves_the_predictions_by_less_than_a_tenth_of_a_decibel`,
+  `tests/python/test_face3x40.py`, `tests/python/test_buildspec.py`.

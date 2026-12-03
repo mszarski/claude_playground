@@ -69,16 +69,21 @@ projector:
   # (+/-1 dB): 197.0 dB is NOT reached at 4 or 5 kHz at the rated drive (4.5 / 0.5 dB short), unconfirmed. This build's duty is
   # 10.6 % (2 s every 18.9 s), just over the 10 % rating (constant average power, ours: 730 V, 197.3 dB at 6 kHz). No amplifier
   # chosen; nothing measured. `source_level_db_rms` stays 197.0 (the link budget's figure, not the ring's).
-  # Intended position (unconfirmed): at the bottom of the 2 m face, about 1.0 m below the face's centre (`position_m` [x, 0, 1.0]; along-face place not stated).
-  # `position_m` below is NOT moved: it sets the simulated transmit lever arm and the direct sound (on popoto_face_3x32, at [4.0, 0, 1.0] the direct
-  # sound at the nearest hydrophone moves 192.46 -> 192.42 dB; at [0, 0, 1.0] 192.5 -> 208.7 dB), so it waits for the owner.
   model: Neptune T170            # 1 x (the owner, 2026-12-03); not in `confirmed`: no sheet in hand, nothing measured
   amplifier: null
   source_level_db_rms: 197.0         # RMS level, dB re 1 uPa at 1 m: the 12 km link budget (docs/DESIGN.md Sec. 5); not a part's figure
   band_hz: [4000.0, 6000.0]
   waveform: {type: hfm, duration_s: 2.0, window_alpha: 0.1}   # D-256 (the owner, 2026-11-28): a hyperbolic sweep of 2 s at 197 dB, plain filter; until then a 1 s linear sweep
   blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)
-  position_m: [4.0, 0, 0]        # body frame [along, out, down] from the array's centre: a placeholder
+  # POSITION (the owner, 2026-12-03: "projector is at the bottom centre of the face"): [0, 0, 1.0] = on the along-face centre
+  # line, 1.0 m DOWN from the array's centre (z is down; the 2 m face spans z = -1.0 to +1.0 about it, rows at heights
+  # -0.75 / -0.20 / +0.75 m up = z +0.75 / +0.20 / -0.75), i.e. at the face's bottom edge, 0.25 m below the lowest row's height.
+  # Status: the owner's statement; the exact offset (how far below the lowest row, how far out of the face) is unconfirmed.
+  # THE SIMULATED DIRECT SOUND OVERSTATES WHAT THE ROWS WILL SEE, by an amount not on record (unconfirmed): a free-flooded ring
+  # with a vertical axis radiates least along its axis, and the hydrophones sit above the ring near that axis, while the
+  # simulation's source is a point, equal in every direction (no vertical pattern of a single ring has been read).
+  # Recovery from overload and preamp protection during the transmit are hardware questions (docs/handoff/HARDWARE.md).
+  position_m: [0.0, 0.0, 1.0]    # body frame [along, out, down] from the array's centre: bottom centre of the face (the owner, 2026-12-03)
 
 short_range:                     # Q73-Q75 preset (`docs/design/short_range_mode.md`): disabled on live GSFB stream until Q13 per-ping window id
   enabled: false
@@ -103,13 +108,19 @@ navigation:
 sound_speed:                     # D-281, owner approval Q71/Q72: pre-mission profile ladder anchored to live own-ship sound speed (`configs/builds/profiles/temperate_climatology.yaml`)
   nominal_m_s: 1500.0
   rung: pre_mission
+  source: climatology            # sonar-gjtk: a climatology, not a cast by this vehicle: its sigma is the climatological spread below
   profile:
     depth: [0.0, 50.0, 200.0, 600.0, 1000.0]
     speed: [1510.0, 1509.0, 1492.0, 1486.0, 1492.0]
-  sigma_profile_m_s: [2.0, 2.5, 1.5, 0.8, 0.5]
+  # The climatological spread (ours, UNCONFIRMED; sonar-gjtk, docs/PHYSICS_NOTES.md Sec. 46): chosen so that two sigma cover
+  # this profile's difference from isovelocity 1500 m/s water at every knot (10 / 9 / 8 / 14 / 8 m/s), the water the depth
+  # sweep measured it in; not read from an atlas. Replace with the site's climatological spread (WOA t_sd x |dc/dT|,
+  # python/gpusonar/environment_feeds.py). Before: 2.0 / 2.5 / 1.5 / 0.8 / 0.5 m/s, a cast's accuracy given to a climatology.
+  sigma_profile_m_s: [6.0, 7.0, 7.0, 7.0, 4.0]
   anchor_local: true
   anchor_decay_m: 75.0
   sample_sigma_m_s: 0.2
+  svs_check: true                # the own-ship sound speed against the profile at the vehicle's depth (thresholds 3 / 6 sigma, ours)
   gradient_per_s: 0.017          # fallback prior when no profile applies (`submerged` no-profile check)
   gradient_sigma_per_s: 0.05
 
@@ -158,3 +169,4 @@ targets: reference_classes        # configs/builds/targets/reference_classes.yam
 environments: illustrative        # configs/builds/environments/illustrative.yaml
 unconfirmed:
   - "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)"
+  - "sound_speed.sigma_profile_m_s (climatological spread chosen to cover the isovelocity water of the depth sweep; ours, sonar-gjtk)"

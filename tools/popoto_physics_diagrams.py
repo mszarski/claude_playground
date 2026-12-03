@@ -1901,7 +1901,7 @@ def draw_07_caustics_and_shadow_zones(out_path: Path) -> Path:
         ax_c2.plot(r_km, tl1_gauss_23k, color=ROSE, lw=2.1, linestyle="-.", label=f"23 kHz (`popoto_8` band): MgSO4 {a23*1e3:.2f} dB/km -> {a23*55e3:.0f} dB 1-way abs!")
 
         ax_c2.annotate(
-            "Inner & outer CZ caustics:\nGaussian beams ('CB') cap spikes;\nshadow fill-in floor is illustrative\n(scatter, e.g. internal waves D-308)",
+            "Inner & outer CZ caustics:\nGaussian beams ('CB') cap spikes;\nshadow fill-in floor is illustrative\n(chosen, not computed)",
             xy=(53.4, float(np.interp(53.4, r_km, tl1_gauss_5k))), xytext=(24.5, 72.0),
             fontsize=7.4, color=BLUE, bbox=BOX_GOOD,
             arrowprops=dict(arrowstyle="->", color=BLUE, lw=1.2),
@@ -2037,7 +2037,7 @@ def draw_08_rays_vs_waves_engineering(out_path: Path) -> Path:
 
         oracle_boxes = [
             (0.38, "BOUNCE\nExact layered\nR(theta, f)", "|dR| = 2.1e-6"),
-            (2.30, "SCOOTER\nExact Hankel\n.grn integral", "0.008 dB vs\n20 log r (gated\ndirect arrival)"),
+            (2.30, "SCOOTER\nHankel sum over\n.grn wavenumbers", "0.008 dB vs\n20 log r (gated\ndirect arrival)"),
             (4.22, "KRAKEN / C\nTrapped & leaky\nnormal modes", "0.21 dB (8 kHz)\n<0.15 dB shear"),
             (6.14, "PyRAM 1.3\n8-term Padé\nwide-angle PE", "0.010 dB vs 20 log r\n0.44 dB wedge"),
             (8.06, "Bellhop3D\nConverged 3-D\nrelief field", "1.17 dB worst\nseamount flank"),

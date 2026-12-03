@@ -17,7 +17,7 @@ fov:
 array:
   layout: stacked_lines
   count: 64
-  pitch: 0.0022                  # m (ours); 64 x 2.2 mm = 0.1408 m horizontal aperture (1.85 deg FWHM)
+  pitch: 0.0022                  # m (ours); 64 x 2.2 mm = 0.1408 m horizontal aperture (1.64 deg -3 dB width unshaded at 330 kHz, 0.886 lambda / L; 1.85 deg, lambda / L, is the first null, D-315)
   axis: [0.0, 1.0, 0.0]          # athwartships (port to starboard)
   boresight: [1.0, 0.0, 0.0]     # forward
   rows:                          # 16 rows at 2.2 mm vertical pitch (0.0352 m vertical aperture, ~6.5 deg rect / ~10 deg Hamming FWHM)

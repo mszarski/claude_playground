@@ -259,6 +259,15 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `sound_speed.anchor_decay_m` | m | no | vertical Gaussian correlation scale L_z (>= 0) of `anchor_local` (0: uniform column shift) | regional hydrography | 0 |
 | `sound_speed.sample_sigma_m_s` | m/s | no | accuracy (1-sigma, >= 0) of the own-ship sound-speed sensor at own depth when `anchor_local` is on | sound-speed sensor datasheet | leave it out: it is listed as unknown |
 | `sound_speed.ensemble` | — | no | opt-in profile ensemble `{gradients_per_s: [...], extent_m: ..., sigma_members: true}` evaluated alongside `profile` | regional hydrography | leave it out: it is listed as unknown |
+| `sound_speed.source` | — | no | where `profile` came from (needed with `pre_mission`): measured (a cast by this vehicle on this mission; its sigma grows with distance from the cast toward `climatology_sigma_m_s`), climatology (a forecast or atlas; `sigma_profile_m_s` is its spread, refused below `min_climatology_sigma_m_s`), none (the gradient prior; the profile is not used) (one of: measured, climatology, none) | mission plan | leave out: as before (the sigma taken as given; a warning with pre_mission) |
+| `sound_speed.climatology_sigma_m_s` | m/s | no | measured: the climatological spread (one value or one per knot of `profile`) a cast's sigma grows toward away from where it was taken | climatology (e.g. WOA t_sd x |dc/dT|) | leave it out: it is listed as unknown |
+| `sound_speed.min_climatology_sigma_m_s` | m/s | no | the floor of a climatological spread: a climatology claiming less is refused | ours | 3.0, unconfirmed |
+| `sound_speed.cast_position_m` | m | no | measured: where the cast was taken, [x, y] in the navigation frame | mission log | the vehicle at `cast_time_s`, else at the chain's start |
+| `sound_speed.cast_time_s` | s | no | measured: when the cast was taken, on the records' clock | mission log | the chain's start |
+| `sound_speed.decorrelation_m` | m | no | measured: horizontal correlation length of the profile's error (one length, one blend) | regional hydrography | 10000, unconfirmed |
+| `sound_speed.svs_check` | — | no | check the profile against the own-ship sound speed at the vehicle's depth: flag and widen beyond `svs_flag_sigmas`, the gradient prior beyond `svs_fallback_sigmas` | platform sound-speed sensor | pre_mission: true; profile: false |
+| `sound_speed.svs_flag_sigmas` | — | no | misfit (in its sigma) beyond which the profile is flagged and its sigma widened to the misfit | ours | 3.0, unconfirmed |
+| `sound_speed.svs_fallback_sigmas` | — | no | misfit (in its sigma) beyond which the profile is not used that ping | ours | 6.0, unconfirmed |
 | `water_depth.source` | — | no | where the chain gets it: the navigation datagram, a typed value, or nowhere (one of: navigation, typed, unknown) | platform sensors (altitude + depth) | unknown: no folding of bottom bounces, no depth bound for two rows |
 | `water_depth.value_m` | m | no | typed: the water depth | chart / echo sounder | leave it out: it is listed as unknown |
 | `water_depth.sigma_m` | m | no | how well it is known | — | 5, flagged |
@@ -314,7 +323,10 @@ records the own-ship sound-speed sensor's lever arm in `hardware.navigation` for
   twice the rating and the sheet gives nothing between 10 % (750 V) and 100 % (250 V), so 203 dB at 19.1 % is `unconfirmed`;
   at constant average power (an estimate) 750 √(10 / 19.1) = 543 V rms gives 195.7 / 199.7 / 200.7 dB. No amplifier is
   chosen; the sheet's minimum depth at 750 V is 10 m; nothing is measured. The source levels in the builds stay 197.0 and
-  203.0 dB, and the projector position stays the placeholder (moving it to the bottom of the face moves the direct sound).
+  203.0 dB. The projector sits at the bottom centre of the face (the owner, 2026-12-03; `position_m: [0, 0, 1.0]`, exact
+  offset unconfirmed); the simulated direct sound there (38.3 dB over full scale at the nearest hydrophone on the 3-row face)
+  takes a point source equal in every direction and overstates what the rows above the ring's axis will see, by an amount
+  not on record.
   The stack's pattern is the same in every bearing and narrows only in elevation, by 20 log10|sin 2x / (2 sin x)|,
   x = π d f sin(el) / c (two points on the axis, c = 1500 m/s, d = 0.15 m `unconfirmed`; each ring's own vertical pattern
   not modelled):

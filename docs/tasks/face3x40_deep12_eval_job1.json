@@ -1,0 +1,3238 @@
+{
+ "what": "tools/face3x40_study.py --measured: the 3 x 40 candidates and the 3 x 32 control at the deep site at 12 km, sea state 3, through the simulator and the live chain (ours; one scene; illustrative site; assumed target strengths)",
+ "scene": "popoto_12km_deep_sea_state_5",
+ "sea_state": "3 (the ss5_* variants: 5)",
+ "job": "6b1141d3ee94d665b6fe3fa1",
+ "tree": "57325b6",
+ "note": "projector (transmit lever arm) [4.0, 0, 0] m on every build (the 3 x 32 placeholder; the 3 x 40 builds moved to the bottom centre [0, 0, 1.0] in 859334f after this run); NVIDIA L4, simulator and chain on cuda; GPUSONAR_JOB=doppler GPUSONAR_DOPPLER_RUNS=deep12 with GPUSONAR_DOPPLER_DEEP12_BUILDS",
+ "seeds_planned": [
+  61,
+  62,
+  63
+ ],
+ "pings_per_run": 6,
+ "target_free_pings_per_run": 4,
+ "engines": "C++ (and Python on ss3_baseline)",
+ "variants": {
+  "3x32_1ring_197": {
+   "what": "3 x 32 at 0.15 m (4.8 m), 4-6 kHz 2 s HFM, 197 dB (the default; control)",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "status": "run",
+   "seeds": [
+    61,
+    62,
+    63
+   ],
+   "targets": {
+    "closing": {
+     "detected": 17,
+     "pings": 18,
+     "margin_db": 1.0521196117333333,
+     "margin_db_by_seed": {
+      "61": 1.2805059126666667,
+      "62": 1.4267781373333335,
+      "63": 0.4490747852000002
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 5
+     }
+    },
+    "oblique": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 0.870399090277778,
+     "margin_db_by_seed": {
+      "61": 0.7254551313333332,
+      "62": 0.9066303421666669,
+      "63": 0.9791117973333335
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "crossing": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 5.551724420833334,
+     "margin_db_by_seed": {
+      "61": 5.130680789333334,
+      "62": 5.6344741715,
+      "63": 5.890018301666667
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "ship": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 6.284713927777779,
+     "margin_db_by_seed": {
+      "61": 6.259478125,
+      "62": 6.427436135000001,
+      "63": 6.167227523333334
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "point": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 5.914541681666667,
+     "margin_db_by_seed": {
+      "61": 6.122343276666666,
+      "62": 5.904027543333334,
+      "63": 5.7172542250000005
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    }
+   },
+   "false_detections": 0,
+   "background_pings": 12,
+   "accepted_first_seed": true,
+   "accepted_by_seed": {
+    "61": true,
+    "62": true,
+    "63": true
+   },
+   "false_detections_by_seed": {
+    "61": 0,
+    "62": 0,
+    "63": 0
+   }
+  },
+  "3x40_1ring_197": {
+   "what": "3 x 40 at 0.09 m (3.6 m), 4-6 kHz 2 s HFM, one T170 ring, 197 dB",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "status": "run",
+   "seeds": [
+    61,
+    62,
+    63
+   ],
+   "targets": {
+    "closing": {
+     "detected": 13,
+     "pings": 18,
+     "margin_db": 0.6596911119999996,
+     "margin_db_by_seed": {
+      "61": 0.43022095099999935,
+      "62": 0.635551377,
+      "63": 0.9133010079999998
+     },
+     "detected_by_seed": {
+      "61": 5,
+      "62": 3,
+      "63": 5
+     }
+    },
+    "oblique": {
+     "detected": 10,
+     "pings": 18,
+     "margin_db": 0.4465052884999996,
+     "margin_db_by_seed": {
+      "61": 0.20178333533333337,
+      "62": 0.6628884626666659,
+      "63": 0.4748440674999994
+     },
+     "detected_by_seed": {
+      "61": 3,
+      "62": 3,
+      "63": 4
+     }
+    },
+    "crossing": {
+     "detected": 16,
+     "pings": 18,
+     "margin_db": 4.965618807888888,
+     "margin_db_by_seed": {
+      "61": 5.2894530479999995,
+      "62": 5.393002394,
+      "63": 4.2144009816666665
+     },
+     "detected_by_seed": {
+      "61": 5,
+      "62": 5,
+      "63": 6
+     }
+    },
+    "ship": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 5.315656552222221,
+     "margin_db_by_seed": {
+      "61": 5.547300544999999,
+      "62": 5.055026429999999,
+      "63": 5.344642681666667
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "point": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 4.823100867222221,
+     "margin_db_by_seed": {
+      "61": 4.669492869999999,
+      "62": 4.752963401666666,
+      "63": 5.046846329999999
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    }
+   },
+   "false_detections": 0,
+   "background_pings": 12,
+   "accepted_first_seed": true,
+   "accepted_by_seed": {
+    "61": true,
+    "62": true,
+    "63": true
+   },
+   "false_detections_by_seed": {
+    "61": 0,
+    "62": 0,
+    "63": 0
+   }
+  },
+  "3x40_4ring_210": {
+   "what": "3 x 40, 5-8 kHz 2 s HFM, four stacked T170 rings, 210 dB",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "status": "run",
+   "seeds": [
+    61,
+    62,
+    63
+   ],
+   "targets": {
+    "closing": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 10.425422716111113,
+     "margin_db_by_seed": {
+      "61": 10.329010994999999,
+      "62": 10.507818505000001,
+      "63": 10.439438648333335
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "oblique": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 10.827985140000001,
+     "margin_db_by_seed": {
+      "61": 10.882231016666667,
+      "62": 10.778256395000001,
+      "63": 10.823468008333334
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "crossing": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 14.77637147611111,
+     "margin_db_by_seed": {
+      "61": 14.820274433333333,
+      "62": 14.597777478333333,
+      "63": 14.91106251666667
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "ship": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 15.206240802222224,
+     "margin_db_by_seed": {
+      "61": 15.168039141666668,
+      "62": 15.262814951666668,
+      "63": 15.187868313333333
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "point": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 17.274433844444445,
+     "margin_db_by_seed": {
+      "61": 17.206692601666663,
+      "62": 17.273994865000002,
+      "63": 17.342614066666666
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    }
+   },
+   "false_detections": 0,
+   "background_pings": 12,
+   "accepted_first_seed": true,
+   "accepted_by_seed": {
+    "61": true,
+    "62": true,
+    "63": true
+   },
+   "false_detections_by_seed": {
+    "61": 0,
+    "62": 0,
+    "63": 0
+   }
+  },
+  "3x40_2ring_203": {
+   "what": "3 x 40, 4-6 kHz 2 s HFM, two stacked T170 rings, 203 dB",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "status": "run",
+   "seeds": [
+    61,
+    62,
+    63
+   ],
+   "targets": {
+    "closing": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 5.064847404999999,
+     "margin_db_by_seed": {
+      "61": 4.947495006666666,
+      "62": 4.882860934999999,
+      "63": 5.364186273333334
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "oblique": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 4.725184716666665,
+     "margin_db_by_seed": {
+      "61": 4.727801756666666,
+      "62": 4.7284698149999995,
+      "63": 4.719282578333332
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "crossing": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 10.103492511666666,
+     "margin_db_by_seed": {
+      "61": 10.096977776666664,
+      "62": 10.114430064999999,
+      "63": 10.099069693333332
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "ship": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 10.746785464444443,
+     "margin_db_by_seed": {
+      "61": 10.866654118333331,
+      "62": 10.609862043333331,
+      "63": 10.763840231666668
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "point": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 10.602071889444444,
+     "margin_db_by_seed": {
+      "61": 10.504241728333332,
+      "62": 10.563295463333333,
+      "63": 10.738678476666665
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    }
+   },
+   "false_detections": 0,
+   "background_pings": 12,
+   "accepted_first_seed": true,
+   "accepted_by_seed": {
+    "61": true,
+    "62": true,
+    "63": true
+   },
+   "false_detections_by_seed": {
+    "61": 0,
+    "62": 0,
+    "63": 0
+   }
+  },
+  "3x40_8k_1ring_197": {
+   "what": "3 x 40, 7-9 kHz 2 s HFM, one T170 ring, 197 dB (level above 8 kHz unconfirmed)",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "status": "run",
+   "seeds": [
+    61,
+    62,
+    63
+   ],
+   "targets": {
+    "closing": {
+     "detected": 0,
+     "pings": 18,
+     "margin_db": null,
+     "margin_db_by_seed": {
+      "61": null,
+      "62": null,
+      "63": null
+     },
+     "detected_by_seed": {
+      "61": 0,
+      "62": 0,
+      "63": 0
+     }
+    },
+    "oblique": {
+     "detected": 0,
+     "pings": 18,
+     "margin_db": null,
+     "margin_db_by_seed": {
+      "61": null,
+      "62": null,
+      "63": null
+     },
+     "detected_by_seed": {
+      "61": 0,
+      "62": 0,
+      "63": 0
+     }
+    },
+    "crossing": {
+     "detected": 5,
+     "pings": 18,
+     "margin_db": 4.2315639916666665,
+     "margin_db_by_seed": {
+      "61": 6.0148125199999996,
+      "62": 3.3472093099999993,
+      "63": 3.332670145
+     },
+     "detected_by_seed": {
+      "61": 1,
+      "62": 2,
+      "63": 2
+     }
+    },
+    "ship": {
+     "detected": 0,
+     "pings": 18,
+     "margin_db": null,
+     "margin_db_by_seed": {
+      "61": null,
+      "62": null,
+      "63": null
+     },
+     "detected_by_seed": {
+      "61": 0,
+      "62": 0,
+      "63": 0
+     }
+    },
+    "point": {
+     "detected": 12,
+     "pings": 18,
+     "margin_db": 0.5871137882999996,
+     "margin_db_by_seed": {
+      "61": -0.06777754150000037,
+      "62": 1.1587971553999996,
+      "63": 0.6703217509999995
+     },
+     "detected_by_seed": {
+      "61": 4,
+      "62": 5,
+      "63": 3
+     }
+    }
+   },
+   "false_detections": 0,
+   "background_pings": 12,
+   "accepted_first_seed": false,
+   "accepted_by_seed": {
+    "61": false,
+    "62": false,
+    "63": false
+   },
+   "false_detections_by_seed": {
+    "61": 0,
+    "62": 0,
+    "63": 0
+   }
+  },
+  "3x40_8k_2ring_203": {
+   "what": "3 x 40, 7-9 kHz 2 s HFM (sampled), two T170 rings, 203 dB (level above 8 kHz unconfirmed)",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "status": "run",
+   "seeds": [
+    61,
+    62,
+    63
+   ],
+   "targets": {
+    "closing": {
+     "detected": 16,
+     "pings": 18,
+     "margin_db": 1.6363607863055554,
+     "margin_db_by_seed": {
+      "61": 2.0165963042499997,
+      "62": 1.4333077043333329,
+      "63": 1.4591783503333333
+     },
+     "detected_by_seed": {
+      "61": 4,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "oblique": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 0.7885813807777775,
+     "margin_db_by_seed": {
+      "61": 0.9130849066666661,
+      "62": 1.0458532521666664,
+      "63": 0.40680598349999997
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "crossing": {
+     "detected": 16,
+     "pings": 18,
+     "margin_db": 4.4747250678888895,
+     "margin_db_by_seed": {
+      "61": 4.490707314,
+      "62": 5.096134977999999,
+      "63": 3.837332911666667
+     },
+     "detected_by_seed": {
+      "61": 5,
+      "62": 5,
+      "63": 6
+     }
+    },
+    "ship": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 1.3243278411111108,
+     "margin_db_by_seed": {
+      "61": 1.510997053333333,
+      "62": 0.9528923433333331,
+      "63": 1.509094126666666
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    },
+    "point": {
+     "detected": 18,
+     "pings": 18,
+     "margin_db": 5.7207420977777765,
+     "margin_db_by_seed": {
+      "61": 5.409702758333332,
+      "62": 6.027459374999999,
+      "63": 5.725064159999999
+     },
+     "detected_by_seed": {
+      "61": 6,
+      "62": 6,
+      "63": 6
+     }
+    }
+   },
+   "false_detections": 0,
+   "background_pings": 12,
+   "accepted_first_seed": true,
+   "accepted_by_seed": {
+    "61": true,
+    "62": true,
+    "63": true
+   },
+   "false_detections_by_seed": {
+    "61": 0,
+    "62": 0,
+    "63": 0
+   }
+  },
+  "3x32_2ring_203": {
+   "what": "3 x 32, 4-6 kHz 2 s HFM (sampled), two T170 rings, 203 dB (the 3 x 32 with the two-ring source)",
+   "build": "popoto_face_3x32",
+   "case": "ss3_hfm2p203",
+   "status": "not run"
+  },
+  "3x32_ss5_4s_203": {
+   "what": "3 x 32, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5 (the shipped sea-state-5 alternate)",
+   "build": "popoto_face_3x32_ss5",
+   "case": "ss5_baseline",
+   "status": "not run"
+  },
+  "3x40_ss5_4s_203": {
+   "what": "3 x 40, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5",
+   "build": "popoto_face_3x40_ss5",
+   "case": "ss5_baseline",
+   "status": "not run"
+  }
+ },
+ "runs": {
+  "3x32_1ring_197/s61": {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "pings": 6,
+   "channels": 96,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3row",
+    "environment.sea_state=3"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 1
+  },
+  "3x32_1ring_197/s62": {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "pings": 6,
+   "channels": 96,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3row",
+    "environment.sea_state=3",
+    "seed=62"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x32_1ring_197/s63": {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "pings": 6,
+   "channels": 96,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3row",
+    "environment.sea_state=3",
+    "seed=63"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_1ring_197/s61": {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40",
+    "environment.sea_state=3"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_1ring_197/s62": {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40",
+    "environment.sea_state=3",
+    "seed=62"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_1ring_197/s63": {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40",
+    "environment.sea_state=3",
+    "seed=63"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_4ring_210/s61": {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 5000.0,
+    "f_stop": 8000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 213.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_4ring",
+    "environment.sea_state=3"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_4ring_210/s62": {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 5000.0,
+    "f_stop": 8000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 213.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_4ring",
+    "environment.sea_state=3",
+    "seed=62"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_4ring_210/s63": {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 5000.0,
+    "f_stop": 8000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 213.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_4ring",
+    "environment.sea_state=3",
+    "seed=63"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_2ring_203/s61": {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 206.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_2ring",
+    "environment.sea_state=3"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_2ring_203/s62": {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 206.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_2ring",
+    "environment.sea_state=3",
+    "seed=62"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_2ring_203/s63": {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 4000.0,
+    "f_stop": 6000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 206.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_2ring",
+    "environment.sea_state=3",
+    "seed=63"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_8k_1ring_197/s61": {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 7000.0,
+    "f_stop": 9000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_8k",
+    "environment.sea_state=3"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_8k_1ring_197/s62": {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 7000.0,
+    "f_stop": 9000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_8k",
+    "environment.sea_state=3",
+    "seed=62"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_8k_1ring_197/s63": {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Hfm",
+    "f_start": 7000.0,
+    "f_stop": 9000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 200.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_8k",
+    "environment.sea_state=3",
+    "seed=63"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_8k_2ring_203/s61": {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 61,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Arbitrary",
+    "f_start": 7000.0,
+    "f_stop": 9000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 206.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_8k",
+    "environment.sea_state=3",
+    "sonar_overrides.transmit.waveform.type=sampled",
+    "sonar_overrides.transmit.waveform.source=hfm",
+    "sonar_overrides.transmit.waveform.duration=2.0",
+    "sonar_overrides.transmit.waveform.source_level_db_rms=203.0"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_8k_2ring_203/s62": {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 62,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Arbitrary",
+    "f_start": 7000.0,
+    "f_stop": 9000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 206.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_8k",
+    "environment.sea_state=3",
+    "sonar_overrides.transmit.waveform.type=sampled",
+    "sonar_overrides.transmit.waveform.source=hfm",
+    "sonar_overrides.transmit.waveform.duration=2.0",
+    "sonar_overrides.transmit.waveform.source_level_db_rms=203.0",
+    "seed=62"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  },
+  "3x40_8k_2ring_203/s63": {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 63,
+   "pings": 6,
+   "channels": 120,
+   "transmit": {
+    "type": "Arbitrary",
+    "f_start": 7000.0,
+    "f_stop": 9000.0,
+    "duration": 2.0,
+    "source_level_db_peak": 206.0102999566398
+   },
+   "set": [
+    "sonar=popoto_long_range_3x40_8k",
+    "environment.sea_state=3",
+    "sonar_overrides.transmit.waveform.type=sampled",
+    "sonar_overrides.transmit.waveform.source=hfm",
+    "sonar_overrides.transmit.waveform.duration=2.0",
+    "sonar_overrides.transmit.waveform.source_level_db_rms=203.0",
+    "seed=63"
+   ],
+   "background_pings": 4,
+   "false_detections": 0,
+   "false_detections_at_3_a_ping": 0
+  }
+ },
+ "rows": [
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 1.2805059126666667,
+   "margin_pings_db": [
+    0.09933596599999994,
+    0.9860088200000003,
+    2.4294837200000003,
+    1.069025,
+    1.4123178000000003,
+    1.6868641699999998
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 4.6944546561178413e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 0.7254551313333332,
+   "margin_pings_db": [
+    0.5905228499999993,
+    0.9409324699999999,
+    0.5360996119999992,
+    1.1282175199999998,
+    0.9022693900000007,
+    0.2546889459999999
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 5.344397102646781e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.130680789333334,
+   "margin_pings_db": [
+    8.45548247,
+    6.2605089,
+    3.2438902899999995,
+    4.05912431,
+    8.43240094,
+    0.3326778259999994
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 5.510790579421609e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 6.259478125,
+   "margin_pings_db": [
+    5.96722276,
+    5.75992565,
+    5.673314749999999,
+    6.08761844,
+    7.59367632,
+    6.47511083
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 5.29503035195944e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 6.122343276666666,
+   "margin_pings_db": [
+    6.190876210000001,
+    6.10843474,
+    7.108805289999999,
+    6.128162120000001,
+    5.64518022,
+    5.5526010800000005
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 6.56398157161675e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 1.4267781373333335,
+   "margin_pings_db": [
+    1.82352135,
+    0.3304152640000009,
+    1.3521999000000005,
+    1.0867394899999994,
+    1.4562183700000002,
+    2.5115744499999995
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 4.3524209480949594e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 0.9066303421666669,
+   "margin_pings_db": [
+    1.5098742400000003,
+    0.8173648599999996,
+    0.7455712000000005,
+    0.3018924330000008,
+    0.9115395900000003,
+    1.1535397300000003
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 5.018620683472363e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.6344741715,
+   "margin_pings_db": [
+    8.51925645,
+    5.212523340000001,
+    4.93680711,
+    6.148725150000001,
+    8.706855390000001,
+    0.2826775890000004
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 6.689926586034289e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 6.427436135000001,
+   "margin_pings_db": [
+    6.282006150000001,
+    5.73968279,
+    5.955772619999999,
+    6.746685450000001,
+    6.747654579999999,
+    7.0928152199999985
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 5.094073074474181e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.904027543333334,
+   "margin_pings_db": [
+    5.846448410000001,
+    6.12414521,
+    5.95828524,
+    5.477181809999999,
+    6.14194459,
+    5.8761600000000005
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 6.58429511801728e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "closing",
+   "detected": 5,
+   "pings": 6,
+   "margin_db": 0.4490747852000002,
+   "margin_pings_db": [
+    null,
+    -0.1591971739999991,
+    0.6012319799999997,
+    0.5326516090000002,
+    1.0272372999999995,
+    0.24345021100000075
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 4.6736685455073257e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 0.9791117973333335,
+   "margin_pings_db": [
+    0.19995648399999943,
+    1.5588697400000004,
+    0.9412249500000005,
+    0.6779815399999993,
+    1.5007274400000004,
+    0.9959106300000009
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 4.2514636611201695e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.890018301666667,
+   "margin_pings_db": [
+    8.320633579999999,
+    5.750178699999999,
+    5.4527214100000005,
+    6.06559384,
+    8.610951320000002,
+    1.1400309600000007
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 6.857345624666777e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 6.167227523333334,
+   "margin_pings_db": [
+    5.58516466,
+    5.851867329999999,
+    6.779369920000001,
+    6.176404870000001,
+    6.461302399999999,
+    6.14925596
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 6.209766301168429e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x32_1ring_197",
+   "build": "popoto_face_3x32",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.7172542250000005,
+   "margin_pings_db": [
+    5.451047859999999,
+    5.729010779999999,
+    5.434524339999999,
+    5.77316137,
+    5.66625614,
+    6.249524859999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4543,
+   "engines_max_difference_db": 3.1262064226211805e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "closing",
+   "detected": 5,
+   "pings": 6,
+   "margin_db": 0.43022095099999935,
+   "margin_pings_db": [
+    null,
+    0.3809164469999988,
+    -0.21484349300000005,
+    0.2864641419999998,
+    0.5469666589999989,
+    1.1516009999999994
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 5.356488337326937e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "oblique",
+   "detected": 3,
+   "pings": 6,
+   "margin_db": 0.20178333533333337,
+   "margin_pings_db": [
+    0.2337519910000001,
+    null,
+    null,
+    null,
+    0.6876033100000001,
+    -0.3160052950000001
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 3.088229298953138e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "crossing",
+   "detected": 5,
+   "pings": 6,
+   "margin_db": 5.2894530479999995,
+   "margin_pings_db": [
+    6.77090153,
+    4.298695219999999,
+    2.423406889999999,
+    4.82699083,
+    8.127270769999999,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 4.2731202931634016e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.547300544999999,
+   "margin_pings_db": [
+    5.110150039999999,
+    5.775842689999999,
+    5.572247709999999,
+    5.796388709999999,
+    5.405574099999999,
+    5.62360002
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 6.309682802907446e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 4.669492869999999,
+   "margin_pings_db": [
+    4.907276599999999,
+    3.5629817399999997,
+    4.2135761899999995,
+    5.21671892,
+    5.176430139999999,
+    4.939973629999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 6.839128143809603e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "closing",
+   "detected": 3,
+   "pings": 6,
+   "margin_db": 0.635551377,
+   "margin_pings_db": [
+    -0.3716886190000004,
+    null,
+    null,
+    null,
+    0.6347399899999999,
+    1.6436027600000003
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 5.061044845433571e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "oblique",
+   "detected": 3,
+   "pings": 6,
+   "margin_db": 0.6628884626666659,
+   "margin_pings_db": [
+    null,
+    1.348240559999999,
+    null,
+    null,
+    0.5662495459999999,
+    0.07417528199999879
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 5.646842993201062e-10,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "crossing",
+   "detected": 5,
+   "pings": 6,
+   "margin_db": 5.393002394,
+   "margin_pings_db": [
+    6.90403912,
+    4.46107645,
+    4.494463959999999,
+    4.165955409999999,
+    6.939477029999999,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 4.251703806801288e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.055026429999999,
+   "margin_pings_db": [
+    4.539157869999999,
+    4.96352128,
+    4.910648329999999,
+    5.43075015,
+    4.85751496,
+    5.62856599
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 4.106764421862863e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 4.752963401666666,
+   "margin_pings_db": [
+    4.06127066,
+    4.9566126499999985,
+    4.545648929999999,
+    5.56023851,
+    4.613776229999999,
+    4.780233429999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 3.968690744926562e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "closing",
+   "detected": 5,
+   "pings": 6,
+   "margin_db": 0.9133010079999998,
+   "margin_pings_db": [
+    null,
+    1.04190058,
+    0.8145862099999999,
+    0.27304707999999955,
+    1.7980274400000003,
+    0.6389437299999994
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 3.24696426190485e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "oblique",
+   "detected": 4,
+   "pings": 6,
+   "margin_db": 0.4748440674999994,
+   "margin_pings_db": [
+    null,
+    1.1221174400000002,
+    0.6432790299999986,
+    0.03878463999999937,
+    null,
+    0.09519515999999939
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 8.320406958972626e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 4.2144009816666665,
+   "margin_pings_db": [
+    7.316641969999999,
+    3.35000372,
+    3.6689365699999996,
+    3.0249735199999996,
+    7.240561960000001,
+    0.6852881499999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 4.333100385167654e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.344642681666667,
+   "margin_pings_db": [
+    5.055972599999999,
+    5.342095019999999,
+    5.9617127,
+    5.15211199,
+    5.10965272,
+    5.446311059999999
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 6.369658080984664e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_1ring_197",
+   "build": "popoto_face_3x40",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.046846329999999,
+   "margin_pings_db": [
+    5.465883739999999,
+    6.479367629999999,
+    4.30819558,
+    4.242938129999999,
+    5.57789425,
+    4.20679865
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 4.3436309837829867e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.329010994999999,
+   "margin_pings_db": [
+    9.870794750000002,
+    10.612711449999999,
+    10.708587170000001,
+    10.27243606,
+    10.449999850000001,
+    10.059536690000002
+   ],
+   "tracked": true,
+   "kind": "multipath",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 4.6159531308376245e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.882231016666667,
+   "margin_pings_db": [
+    10.54747129,
+    11.052459770000002,
+    11.057943470000001,
+    10.664844470000002,
+    11.266409070000002,
+    10.704258030000002
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 3.1704888314720847e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 14.820274433333333,
+   "margin_pings_db": [
+    18.98288982,
+    11.630892200000002,
+    8.072916750000001,
+    18.9818636,
+    18.559531500000002,
+    12.69355273
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 9.424815026193301e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 15.168039141666668,
+   "margin_pings_db": [
+    15.028387080000002,
+    15.13614544,
+    15.097325470000001,
+    15.248592219999999,
+    15.314541730000002,
+    15.18324291
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 5.705463301808322e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 17.206692601666663,
+   "margin_pings_db": [
+    17.15929126,
+    17.31993271,
+    17.181414410000002,
+    17.32468179,
+    16.9241383,
+    17.33069714
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 3.690122483135383e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.507818505000001,
+   "margin_pings_db": [
+    10.728422860000002,
+    10.328919500000001,
+    10.554571769999999,
+    10.390332990000001,
+    10.76757615,
+    10.27708776
+   ],
+   "tracked": true,
+   "kind": "multipath",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 7.736719140893911e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.778256395000001,
+   "margin_pings_db": [
+    10.20004144,
+    11.078788240000002,
+    10.84306951,
+    11.231251880000002,
+    10.122044800000001,
+    11.194342500000001
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 3.828347416856559e-09,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 14.597777478333333,
+   "margin_pings_db": [
+    18.65838587,
+    11.099053090000002,
+    7.0742856100000004,
+    18.93061372,
+    18.711963360000002,
+    13.112363219999999
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 4.972930334190551e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 15.262814951666668,
+   "margin_pings_db": [
+    14.94980129,
+    15.14850486,
+    15.47940767,
+    15.179846000000001,
+    15.317632240000002,
+    15.50169765
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 5.532253943840715e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 17.273994865000002,
+   "margin_pings_db": [
+    17.30814372,
+    17.06435748,
+    17.26377017,
+    17.65711715,
+    16.9893227,
+    17.36125797
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 3.6109716106125234e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.439438648333335,
+   "margin_pings_db": [
+    9.97582477,
+    10.807892770000002,
+    10.29986762,
+    10.59016974,
+    10.54543112,
+    10.417445870000002
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 4.033935070424377e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.823468008333334,
+   "margin_pings_db": [
+    10.79858127,
+    10.750414580000001,
+    11.221925859999999,
+    10.99473296,
+    10.817777060000001,
+    10.35737632
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 4.1812328532842e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 14.91106251666667,
+   "margin_pings_db": [
+    18.78848188,
+    11.208585970000001,
+    8.46075395,
+    19.17502457,
+    18.54915945,
+    13.28436928
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 6.863417638669489e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 15.187868313333333,
+   "margin_pings_db": [
+    14.95033969,
+    15.03154,
+    15.29367001,
+    15.204663029999999,
+    15.259708150000002,
+    15.387288999999999
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 5.990572020664331e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_4ring_210",
+   "build": "popoto_face_3x40_4ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 17.342614066666666,
+   "margin_pings_db": [
+    17.31495114,
+    17.05614836,
+    17.69538872,
+    17.31417273,
+    17.55054781,
+    17.12447564
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.52404,
+   "engines_max_difference_db": 6.322124086466374e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 4.947495006666666,
+   "margin_pings_db": [
+    3.1174865999999994,
+    4.86569381,
+    4.462630059999999,
+    5.264933259999999,
+    5.758842619999999,
+    6.2153836899999995
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 5.656305361867453e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 4.727801756666666,
+   "margin_pings_db": [
+    4.81062208,
+    4.63569328,
+    4.475327,
+    4.4406867399999985,
+    5.1723566299999995,
+    4.83212481
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 6.933485359184033e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.096977776666664,
+   "margin_pings_db": [
+    12.822181189999998,
+    10.00831621,
+    8.566035079999999,
+    10.664042079999998,
+    13.775520529999998,
+    4.745771569999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 5.04229397790823e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.866654118333331,
+   "margin_pings_db": [
+    10.42118211,
+    10.941985629999998,
+    10.83132157,
+    11.08083834,
+    10.888059939999998,
+    11.036537119999998
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 4.153984143329126e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.504241728333332,
+   "margin_pings_db": [
+    10.612329769999999,
+    9.99210784,
+    10.29909383,
+    10.7893756,
+    10.781198189999998,
+    10.551345139999999
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 4.3639469993195235e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 4.882860934999999,
+   "margin_pings_db": [
+    4.176229879999999,
+    3.7213335899999986,
+    4.356392399999999,
+    4.62625626,
+    5.895420099999999,
+    6.521533379999999
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 3.176822733763629e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 4.7284698149999995,
+   "margin_pings_db": [
+    4.178537329999999,
+    5.4040481499999995,
+    4.246175709999999,
+    4.419632649999999,
+    5.056241419999999,
+    5.066183629999999
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 8.685075716385882e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.114430064999999,
+   "margin_pings_db": [
+    12.772161059999998,
+    10.048886629999998,
+    9.587419579999999,
+    10.32921366,
+    13.168249119999999,
+    4.780650339999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 8.39248851747243e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.609862043333331,
+   "margin_pings_db": [
+    10.19712896,
+    10.3739703,
+    10.551465919999998,
+    10.91177455,
+    10.63602456,
+    10.98880797
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 3.6743980658116016e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.563295463333333,
+   "margin_pings_db": [
+    10.1896469,
+    10.6713721,
+    10.449048479999998,
+    10.96547549,
+    10.55223509,
+    10.55199472
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 8.635676387314106e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.364186273333334,
+   "margin_pings_db": [
+    3.9252022899999996,
+    5.3557007,
+    5.51161505,
+    5.049088529999999,
+    6.50210553,
+    5.84140554
+   ],
+   "tracked": true,
+   "kind": "multipath",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 6.701502464068199e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 4.719282578333332,
+   "margin_pings_db": [
+    4.241867879999999,
+    5.1420052,
+    4.912465449999999,
+    4.7869810699999995,
+    4.231510309999999,
+    5.000865559999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 7.479976158464297e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.099069693333332,
+   "margin_pings_db": [
+    13.024706989999999,
+    9.53509846,
+    9.197065779999999,
+    9.777115389999999,
+    13.372318830000001,
+    5.688112709999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 3.555133076815764e-09,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.763840231666668,
+   "margin_pings_db": [
+    10.46494942,
+    10.596813130000001,
+    11.05181086,
+    10.74295696,
+    10.734211729999998,
+    10.992299289999998
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 4.2972790481599077e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_2ring_203",
+   "build": "popoto_face_3x40_2ring",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 10.738678476666665,
+   "margin_pings_db": [
+    10.91660173,
+    11.543992459999998,
+    10.313054659999999,
+    10.34316973,
+    10.954773969999998,
+    10.360478309999998
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.4037,
+   "engines_max_difference_db": 7.520827729479151e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "closing",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "oblique",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "crossing",
+   "detected": 1,
+   "pings": 6,
+   "margin_db": 6.0148125199999996,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    6.0148125199999996,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": 4.5176555829584686e-09,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "ship",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 61,
+   "target": "point",
+   "detected": 4,
+   "pings": 6,
+   "margin_db": -0.06777754150000037,
+   "margin_pings_db": [
+    0.0404978069999995,
+    0.021286743999999302,
+    -0.06415085799999964,
+    -0.26874385900000064,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": 2.7822491510676173e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "closing",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "oblique",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "crossing",
+   "detected": 2,
+   "pings": 6,
+   "margin_db": 3.3472093099999993,
+   "margin_pings_db": [
+    null,
+    0.9508780399999992,
+    null,
+    5.7435405799999995,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": 4.906127060166909e-09,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "ship",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 62,
+   "target": "point",
+   "detected": 5,
+   "pings": 6,
+   "margin_db": 1.1587971553999996,
+   "margin_pings_db": [
+    null,
+    1.5155035199999993,
+    1.2933959799999997,
+    1.6284065600000002,
+    1.184545159999999,
+    0.1721345569999997
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": 4.2164189295590404e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "closing",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "oblique",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "crossing",
+   "detected": 2,
+   "pings": 6,
+   "margin_db": 3.332670145,
+   "margin_pings_db": [
+    null,
+    1.5844303100000001,
+    null,
+    5.0809099799999995,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": 3.9458072542686295e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "ship",
+   "detected": 0,
+   "pings": 6,
+   "margin_db": null,
+   "margin_pings_db": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_1ring_197",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_baseline",
+   "seed": 63,
+   "target": "point",
+   "detected": 3,
+   "pings": 6,
+   "margin_db": 0.6703217509999995,
+   "margin_pings_db": [
+    1.2913080800000003,
+    null,
+    null,
+    0.3344042079999987,
+    null,
+    0.3852529649999994
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": 5.171690986571775e-07,
+   "engines_same_detections": true
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 61,
+   "target": "closing",
+   "detected": 4,
+   "pings": 6,
+   "margin_db": 2.0165963042499997,
+   "margin_pings_db": [
+    null,
+    null,
+    0.49392899699999937,
+    1.6035835499999997,
+    3.6020524,
+    2.36682027
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 61,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 0.9130849066666661,
+   "margin_pings_db": [
+    0.7631799499999996,
+    1.0857139199999999,
+    0.92438574,
+    0.836686069999999,
+    0.7509882899999987,
+    1.1175554699999992
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 61,
+   "target": "crossing",
+   "detected": 5,
+   "pings": 6,
+   "margin_db": 4.490707314,
+   "margin_pings_db": [
+    0.9218115200000003,
+    4.487272429999999,
+    1.7130423300000004,
+    11.285914909999999,
+    null,
+    4.04549538
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 61,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 1.510997053333333,
+   "margin_pings_db": [
+    1.6779199299999998,
+    1.9133197400000004,
+    1.6406966099999991,
+    1.0583604199999996,
+    0.9902147499999998,
+    1.7854708699999993
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 61,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.409702758333332,
+   "margin_pings_db": [
+    5.5870044,
+    5.1593089899999995,
+    5.563119649999999,
+    5.587477399999999,
+    5.3211925099999995,
+    5.240113599999999
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 62,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 1.4333077043333329,
+   "margin_pings_db": [
+    0.20466909599999994,
+    0.993444629999999,
+    0.5879580799999999,
+    1.4821782399999996,
+    2.554482479999999,
+    2.7771136999999992
+   ],
+   "tracked": true,
+   "kind": "multipath",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 62,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 1.0458532521666664,
+   "margin_pings_db": [
+    0.6846172900000003,
+    1.47141697,
+    1.5208911900000004,
+    0.44923613099999926,
+    0.28189097199999935,
+    1.867066959999999
+   ],
+   "tracked": false,
+   "kind": null,
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 62,
+   "target": "crossing",
+   "detected": 5,
+   "pings": 6,
+   "margin_db": 5.096134977999999,
+   "margin_pings_db": [
+    1.9304654699999997,
+    6.106267519999999,
+    2.5344002000000003,
+    11.07530628,
+    null,
+    3.834235419999999
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 62,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 0.9528923433333331,
+   "margin_pings_db": [
+    0.6961207700000003,
+    1.3148853899999988,
+    0.5248024499999993,
+    1.7721461299999994,
+    0.6450289700000003,
+    0.7643703500000001
+   ],
+   "tracked": true,
+   "kind": "uncertain",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 62,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 6.027459374999999,
+   "margin_pings_db": [
+    4.94024428,
+    6.564455219999999,
+    5.955717119999999,
+    6.5763313,
+    6.31237836,
+    5.81562997
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 63,
+   "target": "closing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 1.4591783503333333,
+   "margin_pings_db": [
+    0.5325067800000003,
+    0.12450540199999871,
+    1.30446815,
+    1.84726912,
+    2.5578200300000002,
+    2.3885006200000003
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 63,
+   "target": "oblique",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 0.40680598349999997,
+   "margin_pings_db": [
+    -0.1278390060000003,
+    0.74312383,
+    1.2355558000000002,
+    -0.1529118270000005,
+    0.12372914400000035,
+    0.61917796
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 63,
+   "target": "crossing",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 3.837332911666667,
+   "margin_pings_db": [
+    0.8876248100000002,
+    6.66694785,
+    1.0945720300000001,
+    10.8945608,
+    0.7525966000000004,
+    2.72769538
+   ],
+   "tracked": true,
+   "kind": "static",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 63,
+   "target": "ship",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 1.509094126666666,
+   "margin_pings_db": [
+    1.4001569899999993,
+    1.8338890899999996,
+    0.6094512699999992,
+    1.4960311999999991,
+    0.8144145500000004,
+    2.9006216599999988
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  },
+  {
+   "variant": "3x40_8k_2ring_203",
+   "build": "popoto_face_3x40_8k",
+   "case": "ss3_hfm2p203",
+   "seed": 63,
+   "target": "point",
+   "detected": 6,
+   "pings": 6,
+   "margin_db": 5.725064159999999,
+   "margin_pings_db": [
+    6.37853041,
+    5.903658049999999,
+    5.422839739999999,
+    5.579201789999999,
+    5.3296391,
+    5.73651587
+   ],
+   "tracked": true,
+   "kind": "mover",
+   "threshold_db": 9.48638,
+   "engines_max_difference_db": null,
+   "engines_same_detections": null
+  }
+ ],
+ "not_run": [
+  {
+   "variant": "3x32_2ring_203",
+   "build": "popoto_face_3x32",
+   "case": "ss3_hfm2p203",
+   "seed": 61
+  },
+  {
+   "variant": "3x32_2ring_203",
+   "build": "popoto_face_3x32",
+   "case": "ss3_hfm2p203",
+   "seed": 62
+  },
+  {
+   "variant": "3x32_2ring_203",
+   "build": "popoto_face_3x32",
+   "case": "ss3_hfm2p203",
+   "seed": 63
+  },
+  {
+   "variant": "3x32_ss5_4s_203",
+   "build": "popoto_face_3x32_ss5",
+   "case": "ss5_baseline",
+   "seed": 61
+  },
+  {
+   "variant": "3x32_ss5_4s_203",
+   "build": "popoto_face_3x32_ss5",
+   "case": "ss5_baseline",
+   "seed": 62
+  },
+  {
+   "variant": "3x32_ss5_4s_203",
+   "build": "popoto_face_3x32_ss5",
+   "case": "ss5_baseline",
+   "seed": 63
+  },
+  {
+   "variant": "3x40_ss5_4s_203",
+   "build": "popoto_face_3x40_ss5",
+   "case": "ss5_baseline",
+   "seed": 61
+  },
+  {
+   "variant": "3x40_ss5_4s_203",
+   "build": "popoto_face_3x40_ss5",
+   "case": "ss5_baseline",
+   "seed": 62
+  },
+  {
+   "variant": "3x40_ss5_4s_203",
+   "build": "popoto_face_3x40_ss5",
+   "case": "ss5_baseline",
+   "seed": 63
+  }
+ ],
+ "control": {
+  "reproduced": true,
+  "tolerance_db": 0.2,
+  "against": "docs/tasks/doppler_deep12_eval.json ss3_baseline (D-262, job 6b0a8a7854072e8b716cb7a8)",
+  "targets": {
+   "closing": {
+    "committed_detected": 6,
+    "detected": 6,
+    "committed_margin_db": 1.2813804581666668,
+    "margin_db": 1.2805059126666667,
+    "difference_db": -0.0008745455000001012
+   },
+   "oblique": {
+    "committed_detected": 6,
+    "detected": 6,
+    "committed_margin_db": 0.7262705270000002,
+    "margin_db": 0.7254551313333332,
+    "difference_db": -0.0008153956666669959
+   },
+   "crossing": {
+    "committed_detected": 6,
+    "detected": 6,
+    "committed_margin_db": 5.131767491333334,
+    "margin_db": 5.130680789333334,
+    "difference_db": -0.0010867020000002725
+   },
+   "ship": {
+    "committed_detected": 6,
+    "detected": 6,
+    "committed_margin_db": 6.2605497749999985,
+    "margin_db": 6.259478125,
+    "difference_db": -0.0010716499999983142
+   },
+   "point": {
+    "committed_detected": 6,
+    "detected": 6,
+    "committed_margin_db": 6.123433911666667,
+    "margin_db": 6.122343276666666,
+    "difference_db": -0.001090635000000617
+   }
+  }
+ },
+ "control_ss5": {
+  "reproduced": null,
+  "why": "control not run"
+ }
+}

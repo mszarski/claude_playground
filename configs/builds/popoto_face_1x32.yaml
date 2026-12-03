@@ -57,16 +57,21 @@ projector:
   # (+/-1 dB): 197.0 dB is NOT reached at 4 or 5 kHz at the rated drive (4.5 / 0.5 dB short), unconfirmed. This build's duty is
   # 10.6 % (2 s every 18.9 s), just over the 10 % rating (constant average power, ours: 730 V, 197.3 dB at 6 kHz). No amplifier
   # chosen; nothing measured. `source_level_db_rms` stays 197.0 (the link budget's figure, not the ring's).
-  # Intended position (unconfirmed): at the bottom of the 2 m face, about 1.0 m below the face's centre (`position_m` [x, 0, 1.0]; along-face place not stated).
-  # `position_m` below is NOT moved: it sets the simulated transmit lever arm and the direct sound (on popoto_face_3x32, at [4.0, 0, 1.0] the direct
-  # sound at the nearest hydrophone moves 192.46 -> 192.42 dB; at [0, 0, 1.0] 192.5 -> 208.7 dB), so it waits for the owner.
   model: Neptune T170            # 1 x (the owner, 2026-12-03); not in `confirmed`: no sheet in hand, nothing measured
   amplifier: null
   source_level_db_rms: 197.0         # RMS level, dB re 1 uPa at 1 m: the 12 km link budget (docs/DESIGN.md Sec. 5); not a part's figure
   band_hz: [4000.0, 6000.0]
   waveform: {type: hfm, duration_s: 2.0, window_alpha: 0.1}   # D-256 (the owner, 2026-11-28): a hyperbolic sweep of 2 s at 197 dB, plain filter; until then a 1 s linear sweep
   blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)
-  position_m: [4.0, 0, 0]        # body frame [along, out, down] from the array's centre: a placeholder
+  # POSITION (the owner, 2026-12-03: "projector is at the bottom centre of the face"): [0, 0, 1.0] = on the along-face centre
+  # line, 1.0 m DOWN from the array's centre (z is down; the 2 m face spans z = -1.0 to +1.0 about it, 
+  # one row at height 0 = z 0), i.e. at the face's bottom edge, 1.0 m below the row.
+  # Status: the owner's statement; the exact offset (how far below the lowest row, how far out of the face) is unconfirmed.
+  # THE SIMULATED DIRECT SOUND OVERSTATES WHAT THE ROWS WILL SEE, by an amount not on record (unconfirmed): a free-flooded ring
+  # with a vertical axis radiates least along its axis, and the hydrophones sit above the ring near that axis, while the
+  # simulation's source is a point, equal in every direction (no vertical pattern of a single ring has been read).
+  # Recovery from overload and preamp protection during the transmit are hardware questions (docs/handoff/HARDWARE.md).
+  position_m: [0.0, 0.0, 1.0]    # body frame [along, out, down] from the array's centre: bottom centre of the face (the owner, 2026-12-03)
 
 short_range:                     # Q73-Q75 preset (`docs/design/short_range_mode.md`): disabled on live GSFB stream until Q13 per-ping window id
   enabled: false

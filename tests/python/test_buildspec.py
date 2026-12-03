@@ -22,6 +22,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 EXAMPLE = ROOT / "docs" / "examples" / "reference_design" / "example_static_2x24.yaml"
 STAGES = ["popoto_testauv_1x32", "popoto_static_2x32", "popoto_static_3x32", "popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32",
           "popoto_face_3x32_ss5"]      # the last: the alternate design for sea state 5 (D-255, Q68; the shipped face with 4 s HFM at 203 dB)
+# The 3 x 40 face's alternates (sonar-qr88; the owner, 2026-12-03: "leave both options documented and tested"): row module long_3p6m.
+FACE_3X40 = ["popoto_face_3x40", "popoto_face_3x40_2ring", "popoto_face_3x40_4ring", "popoto_face_3x40_8k", "popoto_face_3x40_ss5"]
 
 
 def tool(name):
@@ -74,16 +76,16 @@ def test_every_stage_sonar_states_its_own_receive_window():
 # --- specs, validator ---------------------------------------------------------------------------------
 
 def test_shipped_specs_are_valid_and_the_committed_files_are_what_they_generate():
-    assert bs.shipped() == sorted(STAGES)
+    assert bs.shipped() == sorted(STAGES + FACE_3X40)
     gen = tool("build_from_spec")
     for rel, text in gen.shipped_files().items():
         assert (ROOT / "configs" / rel).read_text() == text, f"{rel}: run tools/build_from_spec.py --write-shipped"
-    for name in STAGES:
+    for name in STAGES + FACE_3X40:
         spec = bs.load(name)
         assert not [i for i in bs.validate(spec) if i.level == "error"], name
         assert bs.files(spec) == bs.files(bs.load(name))                                    # deterministic
         sonar = SonarModel.load(bs.names(spec)["sonar"])
-        assert sonar.n_elements == spec["array"]["rows"] * 32 and np.allclose(sonar.positions, bs.positions(spec))
+        assert sonar.n_elements == spec["array"]["rows"] * (40 if name in FACE_3X40 else 32) and np.allclose(sonar.positions, bs.positions(spec))
         clocks = SonarModel.load(bs.names(spec)["sonar"] + "_clocks")
         assert [(b["clock_offset"], b["clock_drift_ppm"]) for b in clocks.boards] == bs.clock_errors(spec)
         deploy = load_yaml(ROOT / "configs" / "deploy" / f"{bs.names(spec)['deploy']}.yaml")
@@ -107,7 +109,9 @@ def test_the_ac_coupling_corner_is_hardware_description_and_a_receive_key_that_r
 
 def test_row_modules_one_long_row_for_static_and_face_the_short_one_only_on_the_test_auv():
     mods = bs.modules()
-    assert set(mods) == {"long_4p8m", "testauv_short"} and all(m["array"]["count"] == 32 for m in mods.values())
+    assert set(mods) == {"long_4p8m", "testauv_short", "long_3p6m"} and all(m["array"]["count"] == 32 for k, m in mods.items() if k != "long_3p6m")
+    assert (mods["long_3p6m"]["array"]["count"], mods["long_3p6m"]["array"]["pitch_m"]) == (40, 0.09)          # the 3 x 40 alternate's row only
+    assert {bs.load(n)["array"]["module"] for n in FACE_3X40} == {"long_3p6m"}
     used = {name: bs.load(name)["array"]["module"] for name in STAGES}
     assert used.pop("popoto_testauv_1x32") == "testauv_short" and set(used.values()) == {"long_4p8m"}
     static, face = SonarModel.load("popoto_static_3row"), SonarModel.load("popoto_long_range_3row")
@@ -206,7 +210,7 @@ def test_derived_numbers_are_arithmetic_on_the_files():
     ds = json.loads((ROOT / "docs" / "design" / "direct_sound_study.json").read_text())["popoto_long_range_3row"]["summary"]
     assert d["direct"]["over_full_scale_db"] == pytest.approx(ds["overload_db_nearest"], abs=1e-6) and d["direct"]["over_full_scale_farthest_db"] == pytest.approx(ds["overload_db_farthest"], abs=1e-6)
     assert d["direct"]["hydrophones_overloaded"] == ds["hydrophones_overloaded"] == 96 and d["direct"]["distance_for_full_scale_m"] == pytest.approx(ds["distance_for_no_overload_m"], rel=1e-6)
-    assert d["direct"]["gain_reduction_needed_db"] == pytest.approx(ds["gain_reduction_for_no_overload_db"]) and d["direct"]["min_range_memoryless_m"] == pytest.approx(1503.2, abs=0.1)   # c / 2 (T + farthest / c): 753.2 m at 1 s
+    assert d["direct"]["gain_reduction_needed_db"] == pytest.approx(ds["gain_reduction_for_no_overload_db"]) and d["direct"]["min_range_memoryless_m"] == pytest.approx(1501.5, abs=0.1)   # c / 2 (T + farthest / c); 1503.2 m with the projector at [4, 0, 0] until 2026-12-03
     one = bs.describe_shipped("popoto_testauv_1row", "popoto_testauv_1row")
     assert one["elevation"] is None and one["n_boards"] == 4 and one["blind_range_m"] == 75.0
 
@@ -236,7 +240,8 @@ def test_parts_list_quotes_the_plan_and_invents_nothing():
     # the projector is named by the owner since 2026-12-03 (one Neptune T170 ring); the amplifier is not
     assert rows["projector"]["status"] == "chosen" and "Neptune T170" in rows["projector"]["item"] and rows["input_protection"]["status"] == "unconfirmed"
     assert rows["amplifier"]["status"] == "specified, not chosen"
-    assert "22 dB over" in rows["input_protection"]["requirement"] and "0.87 µs" in rows["boards"]["requirement"]
+    # 38 dB: the projector at the bottom centre of the face since 2026-12-03 (22 dB at [4, 0, 0] before)
+    assert "38 dB over" in rows["input_protection"]["requirement"] and "0.87 µs" in rows["boards"]["requirement"]
     assert "to be supplied" in rows["navigation"]["requirement"] and "SPRINT-Nav" in rows["navigation"]["requirement"]
     assert "pending" in rows["compute"]["requirement"] or "popoto_stage2.json" in rows["compute"]["requirement"]
     assert {r["status"] for r in rows.values()} <= {"chosen", "specified, not chosen", "unconfirmed"}
@@ -401,7 +406,7 @@ def test_the_budgets_threshold_is_the_deployed_detectors_and_no_gain_is_counted_
         assert (det["rows_gain_db"] == 0.0) == (rows == 1)
         # the equation holds ONE row's gain and nothing for the rows; the threshold is what the margin and the reach are against
         eq, gains = bs.budget(d, target_strength_db=25.0)
-        row = isotropic_noise_gain_db(np.arange(32) * d["pitch_m"], d["centre_hz"], d["sound_speed"])
+        row = isotropic_noise_gain_db(np.arange(d["per_row"][0]) * d["pitch_m"], d["centre_hz"], d["sound_speed"])
         assert eq.array_gain() == pytest.approx(row) == pytest.approx(p["gain_isotropic_noise_db"]) and gains["threshold_db"] == det["threshold_db"]
         for r, snr in p["row_snr_db"]["ship"].items():
             assert snr == pytest.approx(float(eq.snr(float(r)))) and p["margin_db"]["ship"][r] == pytest.approx(snr - det["threshold_db"])
@@ -555,7 +560,11 @@ def test_q72_pre_mission_anchored_profile_spec_validates_and_generates_for_both_
             "anchor_local": True,
             "anchor_decay_m": 75.0,
             "sample_sigma_m_s": 0.2,
+            "source": "climatology",                    # sonar-gjtk: a climatology, its spread, checked against the own-ship sensor
+            "svs_check": True,
         }
+        assert shipped["sound_speed"]["source"] == ref_prof["source"] == "climatology"
+        assert min(ref_prof["sigma_profile_m_s"]) >= 3.0  # the chain refuses a climatology under its 3 m/s floor
         assert "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)" in dep["unconfirmed"]
         assert {"chain.elevation.ssp", "chain.elevation.profile.supplied.sigma_profile_m_s",
                 "chain.elevation.profile.supplied.anchor_local", "chain.elevation.profile.supplied.anchor_decay_m",
@@ -820,3 +829,43 @@ def test_sonar_vjq_navigation_lever_arms_and_mount_rpy_validate_and_flow_to_depl
 
 
 
+
+
+def test_sound_speed_source_says_where_the_profile_came_from():
+    """sonar-gjtk: `sound_speed.source` (measured / climatology / none) into the chain; a climatology under its floor is an
+    error of the spec, a measured cast needs the spread it grows toward, `none` is the gradient prior exactly, and the
+    own-ship check is on by default with `pre_mission` and a source (off when asked)."""
+    base = copy.deepcopy(bs.load("popoto_face_3x32"))
+    ss = base["sound_speed"]
+    assert ss["rung"] == "pre_mission" and ss["source"] == "climatology"
+    # none: the chain is the gradient prior's, the same as the rung gradient_prior with the same numbers
+    none = copy.deepcopy(base)
+    none["sound_speed"]["source"] = "none"
+    prior = copy.deepcopy(base)
+    prior["sound_speed"] = {k: v for k, v in ss.items() if k in ("nominal_m_s", "gradient_per_s", "gradient_sigma_per_s")}
+    prior["sound_speed"]["rung"] = "gradient_prior"
+    assert bs.chain_config(none)["elevation"] == bs.chain_config(prior)["elevation"]
+    assert "profile" not in bs.chain_config(none)["elevation"] and bs.chain_config(none)["elevation"]["gradient_per_s"] == 0.017
+    # climatology with a cast's sigma: refused by validate (the chain's own floor)
+    tight = copy.deepcopy(base)
+    tight["sound_speed"]["sigma_profile_m_s"] = [2.0, 2.5, 1.5, 0.8, 0.5]
+    assert any(i.where == "sound_speed.source" and i.level == "error" and "below min_climatology_sigma_m_s" in i.message for i in bs.validate(tight))
+    # measured: the cast's sigma, the spread it grows toward, where and when; its chain block carries them
+    cast = copy.deepcopy(tight)
+    cast["sound_speed"]["source"] = "measured"
+    assert any(i.where == "sound_speed.source" and i.level == "error" and "climatology_sigma_m_s" in i.message for i in bs.validate(cast))
+    cast["sound_speed"].update(climatology_sigma_m_s=[6.0, 7.0, 7.0, 7.0, 4.0], cast_position_m=[10.0, 20.0], cast_time_s=5.0, decorrelation_m=8000.0)
+    assert not [i for i in bs.validate(cast) if i.level == "error"]
+    sup = bs.chain_config(cast)["elevation"]["profile"]["supplied"]
+    assert sup["source"] == "measured" and sup["climatology_sigma_m_s"] == [6.0, 7.0, 7.0, 7.0, 4.0]
+    assert sup["cast_position_m"] == [10.0, 20.0] and sup["cast_time_s"] == 5.0 and sup["decorrelation_m"] == 8000.0 and sup["svs_check"] is True
+    off = copy.deepcopy(base)
+    off["sound_speed"]["svs_check"] = False
+    assert "svs_check" not in bs.chain_config(off)["elevation"]["profile"]["supplied"]
+    # pre_mission without a source: a warning (the sigma taken as given, as before), not an error
+    bare = copy.deepcopy(base)
+    bare["sound_speed"].pop("source")
+    issues = bs.validate(bare)
+    assert any(i.where == "sound_speed.source" and i.level == "warning" for i in issues)
+    assert not [i for i in issues if i.level == "error"]
+    assert "source" not in bs.chain_config(bare)["elevation"]["profile"]["supplied"]

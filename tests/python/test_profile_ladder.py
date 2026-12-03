@@ -460,3 +460,85 @@ def test_q72_both_engines_agree_on_anchored_supplied_profile_and_ensemble(diving
         assert da["depth_ensemble_m"] == pytest.approx(db["depth_ensemble_m"], abs=0.05)
         assert da["depth_ensemble_m"][0] <= da["depth_m"] <= da["depth_ensemble_m"][1]
         assert da["depth_m"] == pytest.approx(target[2], abs=1.5)
+
+
+# --- provenance and the own-ship check (sonar-gjtk) --------------------------------------------------------------------
+
+# The profile the face builds ship (configs/builds/profiles/temperate_climatology.yaml), its climatological spread (ours,
+# unconfirmed) and a cast's accuracy (the numbers it carried before), against isovelocity 1500 m/s water (the diving pings).
+CLIM_SSP = {"depth": [0.0, 50.0, 200.0, 600.0, 1000.0], "speed": [1510.0, 1509.0, 1492.0, 1486.0, 1492.0]}
+CLIM_SPREAD, CAST_SIGMA = [6.0, 7.0, 7.0, 7.0, 4.0], [2.0, 2.5, 1.5, 0.8, 0.5]
+
+
+def _supplied(**kw):
+    return {"ssp": CLIM_SSP, "gradient_sigma_per_s": 0.05,
+            "profile": {"supplied": dict({"anchor_local": True, "anchor_decay_m": 75.0, "sample_sigma_m_s": 0.2}, **kw)}}
+
+
+def test_a_climatology_cannot_claim_a_cast_s_sigma():
+    """`source: climatology` refuses a sigma under its floor (min_climatology_sigma_m_s, 3 m/s by default) on both
+    engines, at configuration; with its spread it runs. `measured` needs the spread it grows toward."""
+    with pytest.raises(ValueError, match="below min_climatology_sigma_m_s"):
+        elevation.profile_options(_supplied(sigma_profile_m_s=CAST_SIGMA, source="climatology")["profile"])
+    for engine in ("python", "cpp"):
+        with pytest.raises(ValueError, match="below min_climatology_sigma_m_s"):
+            LiveChain(dict(CHAIN, engine=engine, elevation=_supplied(sigma_profile_m_s=CAST_SIGMA, source="climatology")))
+    with pytest.raises(ValueError, match="needs climatology_sigma_m_s"):
+        elevation.profile_options(_supplied(sigma_profile_m_s=CAST_SIGMA, source="measured")["profile"])
+    with pytest.raises(ValueError, match="measured or climatology"):
+        elevation.profile_options(_supplied(sigma_profile_m_s=CLIM_SPREAD, source="forecast")["profile"])
+    lowered = elevation.profile_options(_supplied(sigma_profile_m_s=CAST_SIGMA, source="climatology", min_climatology_sigma_m_s=0.5)["profile"])
+    assert lowered["supplied_min_climatology_sigma"] == 0.5          # the floor is configuration, the refusal is code
+
+
+def test_both_engines_flag_a_profile_the_own_ship_sensor_contradicts(diving_pings):
+    """The vehicle measures 1500 m/s at 30 to 60 m; the climatology says 1509.4 to 1506.7 there. Told it is a cast
+    (sigma 2.5 m/s), the misfit is 3.6 to 4.0 sigma: flagged and widened. Told it is a climatology (spread 6.6 to 7 m/s):
+    consistent. A fallback threshold below the misfit drops the profile for the gradient prior. Both engines alike."""
+    recs, target = diving_pings
+    cast = _supplied(sigma_profile_m_s=CAST_SIGMA, source="measured", climatology_sigma_m_s=CLIM_SPREAD, svs_check=True)
+    clim = _supplied(sigma_profile_m_s=CLIM_SPREAD, source="climatology", svs_check=True)
+    fall = _supplied(sigma_profile_m_s=CAST_SIGMA, source="measured", climatology_sigma_m_s=CLIM_SPREAD, svs_check=True,
+                     svs_flag_sigmas=2.0, svs_fallback_sigmas=3.0)
+    got = {}
+    for name, cfg in (("cast", cast), ("clim", clim), ("fall", fall)):
+        py, cpp = run("python", recs[:2], cfg), run("cpp", recs[:2], cfg)
+        for a, b in zip(py, cpp):
+            assert a["profile"]["rung"] == b["profile"]["rung"] and a["profile"]["svs_check"] == b["profile"]["svs_check"]
+            assert a["profile"]["svs_misfit_m_s"] == pytest.approx(b["profile"]["svs_misfit_m_s"], abs=1e-6)
+            assert a["profile"]["svs_misfit_sigma_m_s"] == pytest.approx(b["profile"]["svs_misfit_sigma_m_s"], abs=1e-6)
+            assert a["profile"].get("cast_distance_m") == pytest.approx(b["profile"].get("cast_distance_m"), abs=1e-6) if "cast_distance_m" in b["profile"] else True
+            da, db = (max(r["detections"], key=lambda d: d["snr_db"]) for r in (a, b))
+            assert da["depth_m"] == pytest.approx(db["depth_m"], abs=0.02)
+            assert da["depth_sigma_m"] == pytest.approx(db["depth_sigma_m"], rel=0.02, abs=0.02)
+        got[name] = cpp
+    misfit = 1500.0 - np.interp(30.0, CLIM_SSP["depth"], CLIM_SSP["speed"])
+    assert got["cast"][0]["profile"]["svs_misfit_m_s"] == pytest.approx(misfit, abs=0.01)      # the array 30 m deep, to centimetres
+    assert [r["profile"]["svs_check"] for r in got["cast"]] == ["widened", "widened"]
+    assert [r["profile"]["svs_check"] for r in got["clim"]] == ["consistent", "consistent"]
+    assert [r["profile"]["svs_check"] for r in got["fall"]] == ["fallback", "fallback"]
+    assert all(r["profile"]["rung"] != "supplied" for r in got["fall"])
+    # The widened cast states at least as much as the climatology would; the fallback states the gradient prior.
+    for a, b, c in zip(got["cast"], got["clim"], got["fall"]):
+        sa, sc = (max(r["detections"], key=lambda d: d["snr_db"])["depth_refraction_sigma_m"] for r in (a, c))
+        assert sc == pytest.approx(elevation.refraction_sigma(max(c["detections"], key=lambda d: d["snr_db"])["range_m"], 1500.0, 0.05), rel=2e-3)
+        assert sa > 0.0
+    # Off by default at the chain level: no check, no flag in the report.
+    plain = _supplied(sigma_profile_m_s=CLIM_SPREAD, source="climatology")
+    assert "svs_check" not in run("cpp", recs[:1], plain)[0]["profile"]
+    assert "svs_check" not in run("python", recs[:1], plain)[0]["profile"]
+
+
+def test_a_measured_cast_holds_where_it_was_taken():
+    """The cast's sigma grows toward the climatological spread with the path's distance from the cast (path-weighted
+    exp(-d / L)); 1.5 km from a cast at the vehicle it is nearly the cast's, at 12 km not (the binding and the chain's
+    formula are the C++'s: environment.hpp)."""
+    L = 10000.0
+    near, far = core.live_cast_correlation(0.0, L, 1500.0), core.live_cast_correlation(0.0, L, 12000.0)
+    a = 12000.0 / L
+    assert far == pytest.approx(2.0 / a - 2.0 * (1.0 - np.exp(-a)) / a**2, rel=1e-9)
+    assert near > 0.95 and far < 0.75
+    assert core.live_cast_correlation(10000.0, L, 12000.0) == pytest.approx(np.exp(-1.0) * far, rel=1e-9)
+    sig = core.live_sigma_at_range(CAST_SIGMA, CLIM_SPREAD, 0.0, L, 12000.0)
+    assert all(c < s < f for c, s, f in zip(CAST_SIGMA, sig, CLIM_SPREAD))
+    assert core.live_sigma_at_range(CAST_SIGMA, [], 0.0, L, 12000.0) == CAST_SIGMA        # no provenance: unchanged

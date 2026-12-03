@@ -34,6 +34,24 @@ simulator models), `OUTPUTS.md` (the full-size gallery and results), `SOFTWARE.m
    below the threshold chosen, and one detection is false. That is what `detect.cfar` and `detect.cluster` do; the live chain's
    detector is a different one (`docs/DEPLOYMENT.md`, "The detector").
 
+## Since 2026-12-03: two faces, the T170 projector at the bottom centre
+
+The examples below use the default face, `popoto_face_3x32` (3 x 32 at 0.15 m, 96 channels). A documented alternate,
+`popoto_face_3x40` (3 x 40 at 0.09 m, 120 channels, 15 boards) and its variants `_2ring`, `_4ring`, `_8k`, `_ss5`, is
+validated the same way (D-322). Run on this tree on a CPU, 2026-12-03, trimmed to the lines that differ from the 3 x 32:
+
+```
+$ tools/build_from_spec.py configs/builds/popoto_face_3x40.yaml --validate
+warning: projector.position_m: the projector's direct sound is 209 dB re 1 uPa at the nearest hydrophone (0.25 m away): 221.6 V at the ADC, 39 dB over full scale (2.61 V) for the whole pulse; 120 of 120 hydrophones are overloaded (+19 dB at the farthest, 2.48 m). ...
+warning: sound_speed.source: rung 'pre_mission' without the profile's provenance: its sigma is taken as given, as before. ...
+popoto_face_3x40: valid (13 warnings)
+```
+
+The first warning is the projector at the bottom centre of the face (D-321; a point source, which overstates a ring's
+direct sound along its axis). The second is the open question whether the 3 x 40 builds get the 3 x 32's profile labelling
+(`sound_speed.source: climatology`, on branch `auditfix-batch`, `sonar-gjtk`). The measured comparison of the two faces at
+12 km is `docs/tasks/FACE_3X40_STUDY.md`.
+
 ## Setting up
 
 All timings are wall-clock on a shared 4-core x86_64 container (Intel Xeon at 2.1 GHz, no GPU,

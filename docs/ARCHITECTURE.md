@@ -22,8 +22,9 @@ tree, trust code and configs first, then `DECISIONS.md`, `STATUS.md` and `RESULT
   field mapping (`configs/nav/sprintnav_template.yaml`) await hardware integration.
 - **Record schema `1.1.0` (`D-283`).** `PingRecord` bumped from `1.0.0` to `1.1.0` (`RECORD_FORMAT.md`,
   `libs/core/include/sonar/core/record.hpp`) to carry closed-form hyperbolic sweeps natively as
-  `WaveformType::Hfm = 4`. Readers at `1.1.0` accept `1.0.0` and `1.1.0` containers; older `1.0.0`
-  binaries reject `1.1.0` files. Further schema edits require owner sign-off.
+  `WaveformType::Hfm = 4`. Readers at `1.1.0` accept `1.0.0` and `1.1.0` containers; an older `1.0.0`
+  reader checks the major version only and opens a `1.1.0` file, carrying `waveform_type = 4` without a case
+  for it (`RECORD_FORMAT.md`, D-316). Further schema edits require owner sign-off.
 - **Default `range_doppler: full` trade-off (`D-283`).** On `Lfm` and `Hfm` sweeps (when neither
   `sweep_bank` nor `tone: bank` is active), `LiveChain` removes both ownship closing speed on
   detections and fitted target radial speed on tracks (`f0 T / B` on `Lfm`; `f_stop T / B = 6.0 s`
@@ -44,10 +45,25 @@ tree, trust code and configs first, then `DECISIONS.md`, `STATUS.md` and `RESULT
   `D-269`, `D-281` is enabled), sea state 3 is held on all 5 reference classes (`+1.28 / +0.73 dB`
   on closing/oblique resolved hulls by default; `+2.63` to `+3.43 dB` higher with opt-in
   `cfar.hull_span_m: 100.0`, `D-288`), sea state 4 is not held on the resolved hulls, and sea state 5
-  requires a higher-energy projector not yet identified (`D-256`).
+  needs more energy: the `popoto_face_3x32_ss5` alternate (`4 s`, `203 dB`, `D-293`), whose sea-state-5
+  "met" rests on one seed and fails at seed 62 over five (`D-322`). The projector is named since
+  2026-12-03: the Neptune T170 free-flooded ring (`D-320`; one ring 197 dB on the baseline, a vertical
+  stack of two on the alternate; level via secondary, unconfirmed), at the bottom centre of the face
+  (`[0, 0, 1.0]` m, `D-321`; simulated direct sound 208.7 dB re 1 uPa at the nearest hydrophone, +38.3 dB
+  over full scale, `docs/design/direct_sound_study.json`, a point-source figure).
+- **Two array options for the face (`D-322`).** The default build is `popoto_face_3x32` (3 rows of 32 at
+  `0.15 m`, 96 channels, 12 boards); the `popoto_face_3x40` family (3 rows of 40 at `0.09 m`, 3.6 m rows,
+  120 channels, 15 boards) is a documented, tested alternate. Both run through the same record, chain and
+  simulator: only the sonar and deployment files differ. At 12 km (`docs/tasks/face3x40_deep12_eval.json`,
+  five seeds) the 3 x 40 with one ring at 197 dB does not hold the resolved hulls (closing 19/30, oblique
+  20/30 pings); with two rings (203 dB) or four (210 dB, 5-8 kHz) it holds every target
+  (`docs/tasks/FACE_3X40_STUDY.md`).
 - **Long-range depth uncertainty without water-column sound speed (`D-266`, `D-268`, `D-276`, `sonar-mhu8`).**
   Shallow-water window truncation and multipath dishonesty (`F1`–`F4`) are fixed (`D-268`, `D-280`),
-  giving honest uncertainties across `depth_range_sweep.json`. However, with the unconfirmed
+  giving honest uncertainties across `depth_range_sweep.json` (stripped chain; the deployed chain was measured
+  only on 12 cases, `D-319`, and since `sonar-gjtk` on this branch a supplied profile states its `source:
+  measured | climatology | none`, the shipped climatology carries a climatological spread and the own-ship sound
+  speed is checked, `docs/tasks/DEPTH_RANGE.md` DR.10, `docs/PHYSICS_NOTES.md` Sec. 46). However, with the unconfirmed
   `gradient_sigma_per_s: 0.05` prior deployed by default, refraction uncertainty reaches `±48.7 m` at
   `1.7 km` and `±2479 m` at `12 km`. Separating submerged targets from surface ships beyond `~2 km`
   without diving requires either an anchored pre-mission profile (`Q72`, `D-276`, `D-281`, reducing
@@ -171,9 +187,12 @@ ground truth:
    **`exp(+i omega t)` (`+Phi > 0` sub-critical phase advance)** convention
    (`propagation.reflection_phase: exp_plus_iwt`, `D-272`; `0.59 dB` median error vs `4.44 dB` under
    `legacy_d36` against an exact 3-D Pekeris normal-mode solver, `PHYSICS_NOTES.md` Sec. 34), cross-checked
-   against separate-process GPL-3 Acoustics-Toolbox wave oracles (`bounce.exe`, `krakenc.exe` + `field.exe`,
-   `scooter.exe` `.grn` cylindrical Hankel quadrature, and `1/B` pulse-gated broadband TL within `0.008 dB`
-   on `scooter.exe` and `0.010 dB` on `PyRAM`, `sonar-3k1`, `sonar-hpzg`):
+   against wave oracles: the GPL-3 Acoustics Toolbox programs run as separate processes (`bounce.exe`,
+   `krakenc.exe` + `field.exe`, `scooter.exe` with its `.grn` spectra summed over a cylindrical Hankel kernel,
+   `PHYSICS_NOTES.md` Sec. 41) and `PyRAM` (BSD-3, imported by the tests only). On one `250 m` case the `1/B`
+   pulse-gated direct arrival of `scooter.exe` and of `PyRAM` is within `0.0077 dB` and `0.0098 dB` of free-field
+   `20 log10 r` (`test_wave_oracles.py`; a check of the gating, not of the multipath field; `sonar-3k1`,
+   `sonar-hpzg`):
    - `free_field`: direct slant path with Francois-Garrison absorption;
    - `image_source`: flat boundaries plus arbitrary 3-D tilted beds and walls (`D-201`) with fluid
      Rayleigh, elastic shear (`J&R 9.34–9.40`), or non-singular homogeneous `(U, W)` N-layer

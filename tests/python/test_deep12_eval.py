@@ -129,13 +129,28 @@ def test_any_pulse_and_level_parse_and_the_window_holds_the_pulse():
         assert start == pytest.approx(2 * 11300.0 / 1500.0) and n / s.sample_rate == pytest.approx(2 * 1400.0 / 1500.0 + T, abs=1e-3)
 
 
-def test_the_predictions_were_written_before_the_run_and_are_the_tools():
-    """docs/tasks/deep12_round3_predictions.json is what --predict-cases computes now (nothing typed), one entry per DM.5 case."""
+def test_the_predictions_were_written_before_the_run_and_are_the_tools(monkeypatch):
+    """docs/tasks/deep12_round3_predictions.json is what --predict-cases computes (nothing typed), one entry per DM.5 case, at the
+    projector position the predictions were written with. They were written before the run with the face projector at the
+    placeholder [4, 0, 0]; D-321 moved it to the bottom centre ([0, 0, 1.0]), which moves the planner's figures by 0.053 to 0.090 dB
+    (its surface-image term takes the projector's depth). The record of what was predicted is kept, so the tool is run here at the
+    old position: a narrower check than before D-321 (it no longer says the file is what the shipped build gives today)."""
+    T = deep12_eval._study()[0]
+    variant = T.variant_spec
+
+    def at_the_position_predicted_with(*args, **kwargs):
+        spec = variant(*args, **kwargs)
+        spec["projector"]["position_m"] = [4.0, 0.0, 0.0]
+        return spec
+
+    monkeypatch.setattr(T, "variant_spec", at_the_position_predicted_with)
+    monkeypatch.setattr(deep12_eval, "_CACHE", {})          # its own cache for this test: the other tests keep the shipped position's
     got = json.loads((ROOT / "docs" / "tasks" / "deep12_round3_predictions.json").read_text())
     assert [c["case"] for c in got["cases"]] == list(deep12_eval.ROUND3)
     for c in got["cases"]:
         now = deep12_eval.prediction(c["case"])
-        # D-293 (Q67) enabled the 3rd hull CFAR scale on popoto_face_3x32, shifting surface-reverberation trace at 12 km by <= 2.2e-5 dB vs pre-run D-260 JSON
+        # D-293 (Q67) enabled the 3rd hull CFAR scale on popoto_face_3x32, shifting the surface-reverberation trace at 12 km against the
+        # pre-run D-260 JSON: 4.4e-5 dB at most (D-319, measured at f3fa3bd; 2.2e-5 was stated here before).
         assert c["point_predicted_margin_db"] == pytest.approx(now["point_predicted_margin_db"], abs=1e-4)
         assert c["bracket_verdict_resolved_hulls"] == now["bracket_verdict_resolved_hulls"]
         k = deep12_eval.parse_case(c["case"])
@@ -145,6 +160,18 @@ def test_the_predictions_were_written_before_the_run_and_are_the_tools():
             assert c["range_bias_m_per_m_s"] == pytest.approx(3.0 * k["pulse_s"])
     by = {c["case"]: c for c in got["cases"]}
     assert by["ss3_hfm2"]["single_listed_projector"] and not by["ss5_hfm8p200"]["single_listed_projector"] and not by["ss5_hfm4p203"]["single_listed_projector"]
+
+
+def test_the_shipped_position_moves_the_predictions_by_less_than_a_tenth_of_a_decibel():
+    """The link the test above gave up: the planner run for the build as shipped today (projector at the bottom centre, D-321)
+    gives the pre-run file's margins to 0.1 dB (0.053 to 0.090 dB measured, D-323) and the same verdicts."""
+    got = json.loads((ROOT / "docs" / "tasks" / "deep12_round3_predictions.json").read_text())
+    moved = []
+    for c in got["cases"]:
+        now = deep12_eval.prediction(c["case"])
+        moved.append(abs(c["point_predicted_margin_db"] - now["point_predicted_margin_db"]))
+        assert c["bracket_verdict_resolved_hulls"] == now["bracket_verdict_resolved_hulls"], c["case"]
+    assert 0.01 < max(moved) < 0.1, moved
 
 
 def test_the_candidates_are_merged_with_their_predictions_beside_the_verdicts():

@@ -53,6 +53,15 @@
 #               ss3_hfm1p200, ss4_hfm2, ss5_hfm8p200, ss5_hfm4p203, ss5_hfm8p203 (their predictions, written before the run:
 #               docs/tasks/deep12_round3_predictions.json). (GPUSONAR_DOPPLER_TIMEOUT_DEEP12, a case's limit, default 45m;
 #               GPUSONAR_DOPPLER_DEEP12_ARGS appended to each call)
+#               BUILDS (opt-in, issue sonar-qr88; unset: everything above, unchanged): GPUSONAR_DOPPLER_DEEP12_BUILDS, comma
+#               separated build names under configs/builds (e.g. popoto_face_3x32,popoto_face_3x40): every case is run once
+#               a build, the scene's sonar replaced by that build's generated sonar (--set sonar=<names.sonar>, before the
+#               sea state in the --set list), its JSON <out-dir>/builds/<build>/deep12_<case>.json (outside the deep12_*.json that
+#               tools/deep12_eval.py reads: its predictions are the shipped sonar's). `<ss>_baseline` is then the BUILD's
+#               own transmission. An entry <build>:<case>+<case> runs those cases for that build instead of the list.
+#               GPUSONAR_DOPPLER_DEEP12_SEEDS (opt-in, comma separated, `scene` the scene's own seed; unset: scene): each run
+#               again with --set seed=<seed> (last in the --set list), its JSON deep12_<case>_s<seed>.json. Order: seed, then
+#               build, then case, as given (every build at the first seed before any at the next).
 #   regen       (only when named) the committed outputs D-251 made stale (issue sonar-rar0): tools/regen_stale.py reruns each
 #               stale part (`tools/regen_stale.py --list`: the parts, their commands, what is kept and why), simulator and
 #               chain on the device, one part at a time under its own limit into <out-dir>/regen/, uploaded after each; then
@@ -267,38 +276,73 @@ if [[ $runs == *,deep12,* ]]; then
   # case, each its own limit and its JSON uploaded at once: the plain cases first (the table's main rows arrive early), the
   # banks last, on the plain cases' cached records (the same --set list in the same order gives the same cache file).
   w="--set sonar_overrides.transmit.waveform"
+  deep12_builds=${GPUSONAR_DOPPLER_DEEP12_BUILDS:-}       # opt-in (sonar-qr88): empty runs the scene's own sonar, as before
+  deep12_seeds=${GPUSONAR_DOPPLER_DEEP12_SEEDS:-scene}     # with builds only: `scene` is the scene's own seed
+  deep12_sonar_of() {   # the generated sonar of a build spec (buildspec.names), or a failure for an unknown build
+    "$py" -c 'import sys; from gpusonar import buildspec as bs; print(bs.names(bs.load(sys.argv[1]))["sonar"])' "$1" 2> /dev/null
+  }
   deep12_cases=${GPUSONAR_DOPPLER_DEEP12_CASES:-ss3_lfm1,ss5_lfm4p200,ss5_hfm4p200,ss5_lfm1,ss4_lfm1,ss4_lfm4p200,ss4_hfm4p200,ss3_lfm4p200,ss3_hfm4p200,ss3_hfm1,ss4_hfm1,ss5_hfm1,ss3_lfm1_cfar,ss5_lfm4p200_cfar,ss5_lfm1_cfar,ss4_lfm1_cfar,ss4_lfm4p200_cfar,ss3_lfm4p200_cfar}
-  for case in ${deep12_cases//,/ }; do
+  deep12_case() {   # deep12_case <case>: sets d12_engines, d12_mode, d12_sets for a case, or fails with a message (status 2)
+    local case=$1 ss rest wave filt shape pulse level
     ss=${case%%_*}; rest=${case#*_}; wave=${rest%%_*}; filt=plain
     [ "$rest" = "${rest%_cfar}" ] || filt=cfar
-    case "$ss" in ss3|ss4|ss5) ;; *) echo "deep12: unknown case $case (sea state ss3, ss4 or ss5)"; [ "$status" -ne 0 ] || status=2; continue;; esac
+    case "$ss" in ss3|ss4|ss5) ;; *) echo "deep12: unknown case $case (sea state ss3, ss4 or ss5)"; return 2;; esac
     # <lfm|hfm><seconds>[p<level dB>]: the pulse (default 1 s) and its rms level (default the shipped 197 dB); the --set list is
     # written in one order (duration, level, then the hyperbolic sweep's keys) so that a case's records are one cache file
     # (D-256: the shipped sonar is the hyperbolic 2 s sweep, so every case but `baseline` states its transmission whole, in
     # tools/deep12_eval.py parse_case's order: type, source, length, level; `baseline` sets nothing: the shipped sonar as it is)
     if [ "$wave" = baseline ]; then
-      sets=""
+      d12_sets=""
     elif [[ $wave =~ ^(lfm|hfm)([0-9]+)(p([0-9]+))?$ ]]; then
       shape=${BASH_REMATCH[1]}; pulse=${BASH_REMATCH[2]}; level=${BASH_REMATCH[4]:-197}
-      if [ "$shape" = lfm ]; then sets="$w.type=lfm $w.source=null"; else sets="$w.type=sampled $w.source=hfm"; fi
-      sets="$sets $w.duration=$pulse.0"
-      [ "$level" = 197 ] || sets="$sets $w.source_level_db_rms=$level.0"
+      if [ "$shape" = lfm ]; then d12_sets="$w.type=lfm $w.source=null"; else d12_sets="$w.type=sampled $w.source=hfm"; fi
+      d12_sets="$d12_sets $w.duration=$pulse.0"
+      [ "$level" = 197 ] || d12_sets="$d12_sets $w.source_level_db_rms=$level.0"
     else
-      echo "deep12: unknown case $case (waveform <lfm|hfm><seconds>[p<level>], e.g. lfm1, hfm4p200)"; [ "$status" -ne 0 ] || status=2; continue
+      echo "deep12: unknown case $case (waveform <lfm|hfm><seconds>[p<level>], e.g. lfm1, hfm4p200)"; return 2
     fi
+    d12_sets="--set environment.sea_state=${ss#ss} $d12_sets"
     if [ "$filt" = cfar ]; then
-      case "$wave" in lfm[0-9]*) mode="--combine cfar";; *) echo "deep12: $case: the bank takes a linear sweep only"; [ "$status" -ne 0 ] || status=2; continue;; esac
+      case "$wave" in lfm[0-9]*) d12_mode="--combine cfar";; *) echo "deep12: $case: the bank takes a linear sweep only"; return 2;; esac
     else
-      mode="--off-only"
+      d12_mode="--off-only"
     fi
-    engines="--engines cpp"
-    [ "$case" != ss3_baseline ] || engines="--engines python cpp"     # the baseline's acceptance through both engines
+    d12_engines="--engines cpp"
+    [ "$case" != ss3_baseline ] || d12_engines="--engines python cpp"     # the baseline's acceptance through both engines
+  }
+  deep12_one() {   # deep12_one <json> [--set ...]: one call of a case (deep12_case set its parts) under its own limit, then upload
+    local json=$1
+    shift
     # shellcheck disable=SC2086
-    run deep12 "${GPUSONAR_DOPPLER_TIMEOUT_DEEP12:-45m}" "$py" tools/doppler_bank_eval.py popoto_12km_deep_sea_state_5 $deep12_args $engines $mode \
+    run deep12 "${GPUSONAR_DOPPLER_TIMEOUT_DEEP12:-45m}" "$py" tools/doppler_bank_eval.py popoto_12km_deep_sea_state_5 $deep12_args $d12_engines $d12_mode \
         --truth-at reflection --gate-range-m 250 --chain-set 'elevation={}' --backend "$be" --sim-backend "$be" --cache "$cache" \
-        --set environment.sea_state="${ss#ss}" $sets --json "$out/deep12_$case.json" ${GPUSONAR_DOPPLER_DEEP12_ARGS:-}
+        "$@" $d12_sets --json "$json" ${GPUSONAR_DOPPLER_DEEP12_ARGS:-}
     upload
-  done
+  }
+  if [ -z "$deep12_builds" ]; then
+    for case in ${deep12_cases//,/ }; do
+      deep12_case "$case" || { [ "$status" -ne 0 ] || status=2; continue; }
+      deep12_one "$out/deep12_$case.json"
+    done
+  else
+    # Builds (sonar-qr88): every build at the first seed before any build at the next (the first seed's table arrives first);
+    # an entry <build>:<case>+<case> runs those cases for that build instead of GPUSONAR_DOPPLER_DEEP12_CASES.
+    for seed in ${deep12_seeds//,/ }; do
+      seed_set=(); suffix=""
+      [ "$seed" = scene ] || { seed_set=(--set "seed=$seed"); suffix="_s$seed"; }
+      for entry in ${deep12_builds//,/ }; do
+        build=${entry%%:*}; own=${deep12_cases//,/ }
+        [ "$entry" = "$build" ] || { own=${entry#*:}; own=${own//+/ }; }
+        sonar=$(deep12_sonar_of "$build") || { echo "deep12: unknown build $build (configs/builds/<build>.yaml)"; [ "$status" -ne 0 ] || status=2; continue; }
+        mkdir -p "$out/builds/$build"
+        for case in $own; do
+          deep12_case "$case" || { [ "$status" -ne 0 ] || status=2; continue; }
+          d12_sets="$d12_sets ${seed_set[*]}"
+          deep12_one "$out/builds/$build/deep12_$case$suffix.json" --set "sonar=$sonar"
+        done
+      done
+    done
+  fi
 fi
 if [[ $runs == *,regen,* ]]; then
   # Not in the default runs: the outputs D-251 made stale (sonar-rar0), regenerated under their own names; nothing under docs/ is written.

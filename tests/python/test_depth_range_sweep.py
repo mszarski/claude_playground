@@ -232,3 +232,143 @@ def test_surface_pair_ghost_detection_is_honest_and_withholds_secondary_multipat
         if da.get("depth_sigma_m") is not None:
             assert da["depth_sigma_m"] == pytest.approx(db["depth_sigma_m"], abs=drs.ENGINE_TOLERANCE_M)
 
+
+
+# --- the deployed chain in three waters (sonar-gjtk) ---------------------------------------------------------------------
+# Before (package 7, 2026-12-03, tools/depth_range_sweep.py --deployed: the climatology with a cast's sigma, no own-ship
+# reading): a ship 4 m deep read 88.3 +- 40.7, 124.7 +- 54.5 and 258.8 +- 38.4 m "submerged" at 1.7, 2 and 3 km from 225 m;
+# timing 238.3 +- 10.0 (the ship at 3 km), 410.2 +- 28.0 and 350.7 +- 14.5 m (300 m targets at 3 and 2 km). All dishonest.
+
+import os  # noqa: E402
+
+THREE_WATERS = [  # range, target depth, own depth, water depth, pings, target strength, multipath
+    (1700.0, 4.0, 225.0, None, 1, 25.0, True), (2000.0, 4.0, 225.0, None, 1, 25.0, True), (3000.0, 4.0, 225.0, None, 1, 25.0, True),
+    (3000.0, 300.0, 225.0, None, 1, 25.0, True), (2000.0, 300.0, 225.0, None, 1, 25.0, True), (1700.0, 60.0, 30.0, 100.0, 1, 10.0, False)]
+
+
+@functools.lru_cache(maxsize=None)
+def _water_case(kind, range_m, target_z, own_z, water, pings, ts_db, multipath):
+    return drs.run_case(drs.bs.load(drs.SPEC), range_m=range_m, target_z=target_z, own_z=own_z, water=water, waveform="lfm1", seed=1, pings=pings,
+                        ts_db=ts_db, engines=("python", "cpp"), multipath=multipath, water_kind=kind)
+
+
+MULTIPATH_TERM_JITTER = 0.10       # relative; see _sigma_equal
+
+
+def _sigma_equal(p, q, tol):
+    """The depth sigma of two runs of one ping (two engines, or host and CUDA). The angle's and the bending's parts agree to
+    `tol`. The term for echoes sharing the range cell (multipath_term_m, libs/live elevation_multipath.cpp) is not a
+    continuous function of the slant range: on THREE_WATERS[0] it is 96.855 m, and 90.103 m with the range 1e-5 smaller
+    (17 mm), 93.491 m with it 1e-4 larger (measured on the host, 2026-12-03, calling core.elevation_multipath_limit with
+    the chain's own arguments). The CUDA build's maps move the range by that much, so the term is compared to 10 %.
+    This is weaker than the 0.01 m this comparison had before the suite of 2026-12-03 (D-324)."""
+    a, b = float(p["depth_sigma_m"]), float(q["depth_sigma_m"])
+    ta, tb = float(p.get("multipath_term_m") or 0.0), float(q.get("multipath_term_m") or 0.0)
+    if not ta and not tb:
+        return a == pytest.approx(b, abs=tol)
+    rest = lambda s_, t_: float(np.sqrt(max(s_ * s_ - t_ * t_, 0.0)))  # noqa: E731
+    return rest(a, ta) == pytest.approx(rest(b, tb), abs=max(tol, 1e-3 * a)) and ta == pytest.approx(tb, rel=MULTIPATH_TERM_JITTER)
+
+
+def _honest_and_equal(case, target_z):
+    for p, q in zip(case["python"]["pings"], case["cpp"]["pings"]):
+        assert p["detected"] and q["detected"]
+        assert p["depth_m"] == pytest.approx(q["depth_m"], abs=drs.ENGINE_TOLERANCE_M) and _sigma_equal(p, q, drs.ENGINE_TOLERANCE_M), (p["depth_sigma_m"], q["depth_sigma_m"])
+        assert q["rows"]["honest"] is True, (q["depth_m"], q["depth_sigma_m"])
+        assert q["rows"]["call_right"] is not False, q["rows"]
+        if "timing" in q:
+            assert (p.get("multipath_depth_m") is None) == (q.get("multipath_depth_m") is None) and p.get("multipath_reason") == q.get("multipath_reason")
+            if q.get("multipath_depth_m") is not None:
+                assert p["multipath_depth_m"] == pytest.approx(q["multipath_depth_m"], abs=drs.ENGINE_TOLERANCE_M)
+            assert q["timing"]["honest"] is not False and q["timing"]["call_right"] is not False, (q.get("multipath_depth_m"), q.get("multipath_sigma_m"))
+    for engine in ("python", "cpp"):
+        n = drs.honesty_counts([case], engine)
+        assert all(v["dishonest"] == 0 for v in n.values()), n
+
+
+@pytest.mark.parametrize("case", THREE_WATERS)
+def test_the_deployed_chain_is_honest_in_water_its_climatology_does_not_describe(case):
+    """(ii) Isovelocity water, the shipped build (`source: climatology`, the climatological spread), the vehicle's own sensor
+    reading 1500 m/s: no dishonest depth, the ship never called submerged, both engines equal; the own-ship check finds the
+    misfit (8.4 m/s at 225 m, 9.4 m/s at 30 m) within the spread."""
+    got = _water_case("climatology", *case)
+    _honest_and_equal(got, case[1])
+    prof = got["cpp"]["pings"][0]["profile"]
+    assert prof["rung"] == "supplied" and prof["svs_check"] == "consistent" and abs(prof["svs_misfit_m_s"]) > 8.0
+    if case[1] < 6.0:
+        assert all(p["rows"]["call"] != "submerged" for p in got["cpp"]["pings"])
+
+
+@pytest.mark.parametrize("case", THREE_WATERS[:3] + THREE_WATERS[5:])
+def test_the_deployed_chain_without_a_profile_is_honest(case):
+    """(iii) `source: none`: the gradient prior, no profile in the report's rung."""
+    got = _water_case("none", *case)
+    _honest_and_equal(got, case[1])
+    assert got["cpp"]["pings"][0]["profile"] is None or got["cpp"]["pings"][0]["profile"]["rung"] in ("local", "prior")
+
+
+@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP): the water is the profile's")
+@pytest.mark.parametrize("case", [THREE_WATERS[0], THREE_WATERS[3], THREE_WATERS[4]])
+def test_the_deployed_chain_is_honest_and_tighter_in_water_its_cast_describes(case):
+    """(i) Water the profile describes (Bellhop through it), the chain told it is a cast by this vehicle (`measured`, the
+    cast's sigma): honest, both engines equal, and a narrower stacked-row sigma than the climatology's in (ii)."""
+    got = _water_case("measured", *case)
+    _honest_and_equal(got, case[1])
+    assert got["cpp"]["pings"][0]["profile"]["svs_check"] == "consistent"
+    wide = _water_case("climatology", *case)
+    assert got["cpp"]["pings"][0]["depth_sigma_m"] < wide["cpp"]["pings"][0]["depth_sigma_m"]
+
+
+@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP): the water is the profile's")
+def test_a_cast_s_sigma_grows_with_range_and_with_distance_from_the_cast():
+    """The range-from-cast rule on Bellhop pings (150 m target, vehicle at 225 m, the face's profile): the same detection's
+    refraction sigma grows from no growth to the cast at the vehicle to the cast 10 km away, and with range (1.7 to 5 km).
+    At 12 km this water puts the target in the profile's shadow (no direct path): no detection to judge, said so."""
+    rows = drs.cast_growth(drs.bs.load(drs.SPEC))
+    by = {r["range_m"]: r for r in rows}
+    for r in (1700.0, 5000.0):
+        s = {k: by[r][k]["cpp"]["refraction_sigma_m"] for k in ("no_growth", "cast_here", "cast_10km_away")}
+        assert s["no_growth"] < s["cast_here"] < s["cast_10km_away"], (r, s)
+        for k in s:
+            # D-321 (projector at the bottom centre): the 5 km sigma is 526 m here and the engines differ by 0.0102 m on it (2e-5 of it;
+            # their elevation maps differ in single precision). A sigma is compared to 1e-4 of itself, as test_multipath_sigma does;
+            # the absolute 0.01 m stays for the small ones. A looser check than before for sigmas above 100 m, said plainly.
+            assert by[r][k]["python"]["refraction_sigma_m"] == pytest.approx(s[k], rel=1e-4, abs=drs.ENGINE_TOLERANCE_M)
+            assert by[r][k]["cpp"]["rows"]["honest"] is True
+    assert by[5000.0]["cast_here"]["cpp"]["refraction_sigma_m"] > by[1700.0]["cast_here"]["cpp"]["refraction_sigma_m"]
+    assert by[12000.0]["cast_here"]["cpp"] is None
+
+
+@pytest.mark.parametrize("case", [THREE_WATERS[2], THREE_WATERS[3]])
+def test_without_the_own_ship_reading_the_climatology_gives_no_timing_depth(case):
+    """The shipped build in isovelocity water with no own-ship sound speed in the records (the climatology then cannot be
+    anchored): the stacked rows stay honest, and the timing stage gives no depth (`profile_unanchored`). Before that rule,
+    with the spread and cap of sonar-gjtk alone, it stated the ship 4 m deep at 3 km as 238.3 +- 15.3 m."""
+    rng, z, own, water, pings, ts, mp = case
+    got = drs.run_case(drs.bs.load(drs.SPEC), range_m=rng, target_z=z, own_z=own, water=water, waveform="lfm1", seed=1, pings=pings, ts_db=ts,
+                       engines=("python", "cpp"), multipath=mp, deployed=True, svs=False)
+    _honest_and_equal(got, z)
+    for engine in ("python", "cpp"):
+        p = got[engine]["pings"][0]
+        assert p["multipath_depth_m"] is None and p["multipath_reason"] == "profile_unanchored", (engine, p.get("multipath_reason"))
+        assert p["profile"]["svs_check"] == "unmeasured"
+
+
+@pytest.mark.skipif(not __import__("gpusonar").core.cuda_available(), reason="no CUDA device: the CUDA path runs in the GPU job")
+@pytest.mark.parametrize("kind", ["climatology", "none"])
+def test_the_deployed_depth_and_sigma_are_the_same_on_cuda_as_on_the_host(kind):
+    """The profile, the ray arcs and the depth sigma are host code on every backend (sonar-gjtk: no kernel holds a profile);
+    the device forms the rows' elevation map. So the deployed chain's depth, sigma, honesty and call on CUDA are the host's,
+    to the single-precision maps' millimetres (ENGINE_TOLERANCE_M x 10), both engines."""
+    case = THREE_WATERS[0]
+    host = _water_case(kind, *case)
+    rng, z, own, water, pings, ts, mp = case
+    dev = drs.run_case(drs.bs.load(drs.SPEC), range_m=rng, target_z=z, own_z=own, water=water, waveform="lfm1", seed=1, pings=pings, ts_db=ts,
+                       engines=("python", "cpp"), multipath=mp, water_kind=kind, backend="cuda")
+    for engine in ("python", "cpp"):
+        for a, b in zip(host[engine]["pings"], dev[engine]["pings"]):
+            assert a["detected"] and b["detected"]
+            assert b["depth_m"] == pytest.approx(a["depth_m"], abs=10 * drs.ENGINE_TOLERANCE_M), engine
+            assert _sigma_equal(b, a, 10 * drs.ENGINE_TOLERANCE_M), (engine, b["depth_sigma_m"], a["depth_sigma_m"])
+            assert (b["rows"]["honest"], b["rows"]["call"]) == (a["rows"]["honest"], a["rows"]["call"])
+            assert b.get("multipath_reason") == a.get("multipath_reason")

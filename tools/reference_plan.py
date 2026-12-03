@@ -143,8 +143,9 @@ def row_modules() -> list:
     S = _json("popoto_elevation_study.json")
     mods = bs.modules()
     L = ["### Row modules: one row design, and the test AUV's exception\n"]
-    L.append("A row module is a named row: 32 hydrophones at one spacing, their harness, four boards. A build names its module and says how many are stacked (`array.module`, `array.rows`,\n"
-             "`array.heights_m`). Two are shipped (`configs/builds/modules/`); the owner's decision: \"treat auv special case and have static array the longer row\".\n")
+    L.append("A row module is a named row: its hydrophones at one spacing, their harness, its boards. A build names its module and says how many are stacked (`array.module`, `array.rows`,\n"
+             f"`array.heights_m`). {len(mods)} are shipped (`configs/builds/modules/`); the owner's decision: \"treat auv special case and have static array the longer row\""
+             + ("; `long_3p6m` is the row of the 3 x 40 candidates only (docs/tasks/FACE_3X40_STUDY.md)" if "long_3p6m" in mods else "") + ".\n")
     L.append("| Module | Hydrophones, spacing | Length | Used by | Spacing in wavelengths at the band centre |\n| --- | --- | --- | --- | --- |")
     lam = 1500.0 / 5000.0
     for name, m in mods.items():
@@ -180,6 +181,44 @@ def row_modules() -> list:
     return L
 
 
+# The 3 x 40 face (3.6 m rows) as a NAMED ALTERNATE array beside the default 3 x 32 (the owner, 2026-12-03: "leave both options
+# documented and tested so we dont have to run again"; sonar-qr88). The default stays popoto_face_3x32 (REQUIREMENT_BUILD).
+ARRAY_ALTERNATES = ("popoto_face_3x40", "popoto_face_3x40_2ring", "popoto_face_3x40_4ring", "popoto_face_3x40_8k", "popoto_face_3x40_ss5")
+
+
+def array_alternates() -> list:
+    """Both array options side by side: the default 3 x 32 and the 3 x 40 family with its source options (tools/face3x40_study.py:
+    the row's numbers and the planner's free-field 12 km margin; the measured deep-site acceptance from
+    docs/tasks/face3x40_deep12_eval.json when it exists). The full account: docs/tasks/FACE_3X40_STUDY.md."""
+    import face3x40_study as F
+    M = _json_tasks("face3x40_deep12_eval.json")
+    L = ["### Array alternate: the 3 x 40 face (3.6 m rows)\n",
+         f"The default stays `{REQUIREMENT_BUILD}` (3 x 32 at 0.15 m, 4.8 m rows). The 3 x 40 family (40 at 0.09 m, 3.6 m rows; the owner: \"i think we can only do 3.6 "
+         "basically\") is a named alternate with its source options, documented and tested beside it (`docs/tasks/FACE_3X40_STUDY.md`). "
+         "Free field: one row's SNR at 12 km on the +25 dB target less what the build's detector needs (`buildspec.performance`; ours).\n",
+         "| Build | Rows x hydrophones, pitch | Band, pulse, rms level | Beam at band centre (unshaded) | Row gain vs sea noise (10 log N) | Free-field margin at 12 km | Measured at the deep site, sea state 3 |",
+         "| --- | --- | --- | --- | --- | --- | --- |"]
+    for name in (REQUIREMENT_BUILD,) + ARRAY_ALTERNATES:
+        b = F.build_numbers(name, sites=False)
+        c = b["band"]["centre"]
+        meas = "—"
+        if M:
+            got = [(k, v) for k, v in M["variants"].items() if v["build"] == name]
+            meas = "; ".join((f"`{k}`: not run" if v["status"] != "run" else
+                              f"`{k}` ({len(v['seeds'])} seeds): " + ", ".join(f"{t} {x['detected']}/{x['pings']}" for t, x in v["targets"].items()) + f", {v['false_detections']} false")
+                             for k, v in got) or "not run"
+        L.append(f"| `{name}`{' (default)' if name == REQUIREMENT_BUILD else ''} | {b['rows']} x {b['per_row']}, {b['pitch_m'] * 100:g} cm | {b['band_hz'][0] / 1e3:g}-{b['band_hz'][1] / 1e3:g} kHz, "
+                 f"{b['pulse_s']:g} s, {b['source_level_db_rms']:g} dB | {c['beamwidth_unshaded_deg']:.2f}° | {c['directivity_isotropic_db']:.1f} ({c['gain_independent_noise_db']:.1f}) dB | "
+                 f"{b['planner_free_field']['margin_ship_12km_db']:+.1f} dB | {meas} |")
+    L.append("")
+    return L
+
+
+def _json_tasks(name):
+    p = ROOT / "docs" / "tasks" / name
+    return json.loads(p.read_text()) if p.exists() else None
+
+
 def projector_options() -> list:
     from gpusonar import live
     B = _json("popoto_elevation_bench.json")
@@ -200,7 +239,7 @@ def projector_options() -> list:
     dr = d["direct"]
     L.append(f"\nThe files' gain and full scale ARE the plan's figures for the capture board (\"43 dB preamp, 37 mVpp full scale\": {d['gain_db']:g} dB and 18.5 mV peak at the input, {d['adc_full_scale_v']:.2f} V after the gain), so the computation with the plan's\n"
              f"figures is the same computation: full scale is {d['input_full_scale_pressure_db']:.0f} dB re 1 µPa at the hydrophone. What is NOT the plan's is the hydrophone sensitivity ({d['sensitivity_db']:g} dB re 1 V/µPa, a placeholder): a hydrophone\n"
-             "10 dB less sensitive would overload 10 dB less and need 10 dB more signal everywhere else. Every projector position in the files is a placeholder.\n")
+             "10 dB less sensitive would overload 10 dB less and need 10 dB more signal everywhere else. The face builds' projector sits at the bottom centre of the face (the owner, 2026-12-03; exact offset unconfirmed); the static and test-AUV positions are placeholders. These figures take a point source equal in every direction: a free-flooded ring with a vertical axis radiates least along its axis, where the rows sit, so they overstate what the rows will see by an amount not on record.\n")
     L.append(f"**What blanking does and does not do.** With a {d['pulse_s']:g} s pulse nothing inside {d['blind_range_m']:g} m is usable whatever the inputs do, because echoes from there arrive during the transmit. So the samples lost to\n"
              "blanking cost nothing by themselves. What matters is (a) that the inputs are not damaged; (b) how long after the pulse ends they take to recover, because that time adds to the blind range\n"
              f"({0.5 * d['sound_speed'] * 0.01:g} m per 10 ms); (c) that the synchronisation bursts and any calibration signal do not fall inside the transmit or the recovery. On (c) the shipped timing is a finding: the first burst is\n"
@@ -489,7 +528,21 @@ def pop3_evidence_text(X: dict) -> str:
             f"shallower sites are not measured through the chain), and it holds each class at that class's own recommended own depth "
             f"(baseline, then alternate where planned): {per_site}. "
             "A false-alarm rate of 1e-3 a ping cannot be shown by 4 target-free pings: with none seen, the 95 % upper bound on the rate "
-            "is about 3 / N a ping, so about 3000 pings are needed; one seed gives no spread.")
+            "is about 3 / N a ping, so about 3000 pings are needed; one seed gives no spread." + alternate_five_seeds_text())
+
+
+def alternate_five_seeds_text() -> str:
+    """The sea-state-5 alternate over five seeds (docs/tasks/face3x40_deep12_eval.json, variant 3x32_ss5_4s_203; D-322), said
+    beside POP-3's "met" since D-325 (the owner, 2026-12-03): the "met" for sea state 5 rests on D-260's one seed."""
+    path = ROOT / "docs" / "tasks" / "face3x40_deep12_eval.json"
+    v = (json.loads(path.read_text()).get("variants") or {}).get("3x32_ss5_4s_203") if path.exists() else None
+    if not v:
+        return ""
+    hits = ", ".join(f"`{lb}` {t['detected']} of {t['pings']} pings" for lb, t in v["targets"].items() if lb in ("closing", "oblique"))
+    failed = [str(k) for k, ok in v["accepted_by_seed"].items() if not ok]
+    return (f" **Sea state 5 on the alternate, over {len(v['seeds'])} seeds** (`docs/tasks/face3x40_deep12_eval.json`, D-322; ours): {hits}; "
+            + (f"the acceptance (every target on half its pings) fails at seed {', '.join(failed)}" if failed else "the acceptance holds at every seed")
+            + ". The \"met\" for sea state 5 rests on D-260's one seed (D-325).")
 
 
 def sweep_word(d: dict) -> str:
@@ -787,7 +840,7 @@ def twelve_km() -> list:
     L.append("**Hardware for the 12 km point** (details and the plan's own words: *Parts list*).\n")
     L.append(f"- **Projector:** {d3['source_level_db']:g} dB re 1 µPa at 1 m over {f_lo / 1e3:g}–{f_hi / 1e3:g} kHz for {d3['pulse_s']:g} s every {d3['ping_interval_s']:.1f} s (duty {100 * d3['pulse_s'] / d3['ping_interval_s']:.1f}%); "
              f"{10 ** ((d3['source_level_db'] - 170.8) / 10):.0f} W acoustic from an omnidirectional source. **None is chosen**; the plan's transducer covers 20–35 kHz.")
-    L.append(f"- **Direct sound:** {d3['direct']['level_db']:.0f} dB re 1 µPa at the nearest hydrophone, {d3['direct']['over_full_scale_db']:.0f} dB over the inputs' full scale at the placeholder position: *The projector's direct sound* above.")
+    L.append(f"- **Direct sound:** {d3['direct']['level_db']:.0f} dB re 1 µPa at the nearest hydrophone, {d3['direct']['over_full_scale_db']:.0f} dB over the inputs' full scale at the bottom centre of the face (a point source; the ring's vertical pattern would give less, not on record): *The projector's direct sound* above.")
     L.append(f"- **Hydrophones, boards, synchronisation:** {d3['channels']} hydrophones on {d3['n_boards']} boards (three rows), {d2['channels']} on {d2['n_boards']} (two); rows agree to {d3['elevation']['clock_us_for_error']:.2f} µs for {d3['elevation']['clock_error_deg']:g}°.")
     L.append(f"- **Data:** {d3['rate_total_bit_s'] / 1e6:.0f} Mbit/s while receiving (three rows); {d3['samples_per_ping']:,} samples a channel and {d3['record_bytes_per_ping'] / 1e6:.0f} MB a ping for the {d3['window_m'][0]:g}–{d3['window_m'][1]:g} m window, "
              f"{d3['record_bytes_per_hour'] / 1e9:.0f} GB an hour recorded raw (4 bytes a sample), {d3['record_bytes_per_hour_decimated'] / 1e9:.0f} GB an hour decimated by {d3['decimation_factor']}. "

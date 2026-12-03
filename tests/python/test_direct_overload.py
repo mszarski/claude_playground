@@ -37,10 +37,12 @@ FS = 102400.0
 
 
 def sonar(samples=4096, start=0.0, count=8, direct=True, overload=None, wave=None, transmit=None, receive=None, base="popoto_long_range_3row"):
-    """The three-row face (projector 4 m from the array's centre, in its plane) with a short pulse."""
+    """The three-row face with the projector 4 m from the array's centre, in its plane, and a short pulse. The shipped face
+    puts the projector at the bottom centre of the face since 2026-12-03 (the owner; [0, 0, 1]); these front-end tests were
+    written for the in-plane geometry, so they state it as an override (`transmit.lever_arm: [4, 0, 0]`)."""
     w = dict(type="cw", f_start=F, f_stop=F, duration=0.004, window_alpha=0.0)
     w.update(wave or {})
-    tx = {"waveform": w, **(transmit or {})}
+    tx = {"lever_arm": [4.0, 0.0, 0.0], "waveform": w, **(transmit or {})}
     if direct is not None:
         tx["direct_path"] = direct
     # The window as a range pair (what the sonar files use): it opens at `start` and holds `samples`.
@@ -324,7 +326,8 @@ def test_overload_figures_of_the_three_row_face_match_the_sonar_equation():
     _, _, r = geometry(rec)
     want = 197.0 + 20 * np.log10(np.sqrt(2.0)) - 20 * np.log10(r) - 208.0 + 43.0 - 20 * np.log10(2.61)     # RMS SL + 3 dB (its peak) - 20 log r + sensitivity + gain - full scale
     assert np.allclose(truth["peak_db_re_adc_limit"], want, atol=0.05)
-    assert r.min() == pytest.approx(1.687, abs=1e-3) and want.max() == pytest.approx(22.1, abs=0.05) and want.min() > 10.0
+    # the projector at the bottom centre of the face since 2026-12-03 (the owner; was [4, 0, 0]: 1.687 m, 22.1 dB)
+    assert r.min() == pytest.approx(0.261, abs=1e-3) and want.max() == pytest.approx(38.3, abs=0.05) and want.min() > 10.0
     assert np.abs(rec.samples.array).max() == np.float32(2.61) and np.all(truth["clipped_fraction"] > 0.0)
     assert np.all(np.isnan(truth["peak_db_re_preamp_limit"]))                              # no input stage was described
 

@@ -1246,6 +1246,10 @@ Report LiveChain::process(PingRecord& record) {
       rep.profile_bins = ladder.bins;
       rep.profile_lo = ladder.span_lo;
       rep.profile_hi = ladder.span_hi;
+      rep.profile_check = ladder.check;
+      rep.profile_misfit = ladder.misfit;
+      rep.profile_misfit_sigma = ladder.misfit_sigma;
+      if (ladder.decorrelation > 0.0) rep.profile_cast_distance = ladder.cast_distance;
     }
     if (profile_depth.empty() && eo.use_gradient) {
       // c(z) = local speed + gradient (z - own depth), from the surface down.
@@ -1269,6 +1273,10 @@ Report LiveChain::process(PingRecord& record) {
       rep.profile_bins = ladder.bins;
       rep.profile_lo = ladder.span_lo;
       rep.profile_hi = ladder.span_hi;
+      rep.profile_check = ladder.check;
+      rep.profile_misfit = ladder.misfit;
+      rep.profile_misfit_sigma = ladder.misfit_sigma;
+      if (ladder.decorrelation > 0.0) rep.profile_cast_distance = ladder.cast_distance;
     }
     rays_water = water_profile(eo.profile, laddered ? &ladder : nullptr, eo.ssp_depth, eo.ssp_speed, eo.use_gradient, eo.gradient, eo.gradient_sigma,
                                f.origin.z - eo.surface_z, sound, water);
@@ -1315,10 +1323,13 @@ Report LiveChain::process(PingRecord& record) {
   // turned the two-way time into range (the record's, after `sound_speed`). D-156; python/gpusonar/live.py the same.
   const double c_range = record.environment.sound_speed;
   // What the angle cannot know: how the ray bent on the way. The prior alone, or what the profile's rung claims.
+  // With a provenance (elevation.profile.supplied.source) the rung also says how far its cast holds, the cap its error
+  // obeys and that the full tilt counts (environment.hpp).
   auto bend = [&](double level, double range) {
-    return laddered && !ladder.depth.empty()
-               ? profile_depth_sigma(f.origin.z - eo.surface_z, level, range, ladder.depth, ladder.speed, ladder.sigma, eo.gradient_sigma, water, eo.ray_arcs)
-               : refraction_sigma(range, sound, eo.gradient_sigma);
+    if (!(laddered && !ladder.depth.empty())) return refraction_sigma(range, sound, eo.gradient_sigma);
+    return profile_depth_sigma(f.origin.z - eo.surface_z, level, range, ladder.depth, ladder.speed,
+                               sigma_at_range(ladder.sigma, ladder.sigma_far, ladder.cast_distance, ladder.decorrelation, range),
+                               std::isfinite(ladder.gradient_sigma) ? ladder.gradient_sigma : eo.gradient_sigma, water, eo.ray_arcs, ladder.nonlinear);
   };
   // What echoes sharing the range cell add to a depth read at `level` with the angle's own sigma `sigma` (rad): the
   // term in metres, and its members appended to the report's extra ones (elevation.multipath_sigma; 0 when off).
@@ -1773,6 +1784,11 @@ std::string Report::json_part(std::size_t det_first, std::size_t det_last, std::
   if (!profile_rung.empty()) {
     s << ", \"profile\": {\"rung\": \"" << profile_rung << "\"";
     if (profile_bins > 0) s << ", \"bins\": " << profile_bins << ", \"span_m\": [" << profile_lo << ", " << profile_hi << "]";
+    if (!profile_check.empty()) {
+      s << ", \"svs_check\": \"" << profile_check << "\"";
+      if (std::isfinite(profile_misfit)) s << ", \"svs_misfit_m_s\": " << profile_misfit << ", \"svs_misfit_sigma_m_s\": " << profile_misfit_sigma;
+    }
+    if (std::isfinite(profile_cast_distance)) s << ", \"cast_distance_m\": " << profile_cast_distance;
     s << "}";
   }
   if (sbl_fallback) s << ", \"sbl_fallback\": true";

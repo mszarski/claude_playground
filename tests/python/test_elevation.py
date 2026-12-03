@@ -164,8 +164,9 @@ def test_stage_layouts_put_rows_at_their_heights_and_boards_follow():
         plat = m.config["platform"]
         assert (plat["span_m"], plat["height_m"], plat["usable_span_m"], plat["row_baseline_m"]) == (9.0, 2.0, 7.0, 1.5)
         assert np.ptp(m.positions[:, 2]) == pytest.approx(plat["row_baseline_m"]) and np.ptp(m.positions[:, 0]) <= plat["usable_span_m"]
-        tx = np.asarray(m.config["transmit"]["lever_arm"])                       # the projector is on the face, clear of the rows
-        assert abs(tx[0]) <= plat["span_m"] / 2 and abs(tx[2]) <= plat["height_m"] / 2 and abs(tx[0]) > np.abs(m.positions[:, 0]).max() + 0.5
+        tx = np.asarray(m.config["transmit"]["lever_arm"], float)               # D-321: the projector is at the bottom centre of the face, under the lowest row
+        assert abs(tx[0]) <= plat["span_m"] / 2 and abs(tx[2]) <= plat["height_m"] / 2
+        assert tx[0] == 0.0 and tx[2] == plat["height_m"] / 2 and tx[2] > m.positions[:, 2].max()   # was: beyond the rows' ends along the face ([4, 0, 0])
     # The test AUV: 32 hydrophones over 3 m (2 m by override), ONE row. The static drop-in array: two or three rows.
     p1 = SonarModel.load("popoto_testauv_1row")
     assert (p1.n_elements, len(p1.boards)) == (32, 4) and 32 * p1.config["array"]["pitch"] <= p1.config["platform"]["span_m"]

@@ -5347,3 +5347,71 @@ On a stave of pitch `d = 0.15 m` (`0.60 lambda` at `6 kHz`) or `0.18 m`, a stron
 
 Behind a vessel moving at speed `V_s`, wake width grows with age `tau = x_aft / V_s` as `W(tau) = W_0 (1 + tau / tau_s)^0.28`, depth shoals by buoyant rise `H(tau) = H_0 exp(-tau / (3 tau_e))`, and local air void fraction decays as `U(tau, y_perp, z) = U_0 exp(-tau / tau_e) exp(-2 y_perp^2 / W(tau)^2) exp(-z / H(tau))` (`Trevorrow et al. 1994`). Integrating Medwin & Clay's resonant bubble scattering and extinction cross sections (`a_r(f, z) = sqrt(3 gamma P_0 (1 + 0.1 z) / rho_w) / (2 pi f)`, `19.08 um` at `170 kHz` surface) over `n(a) propto a^(-3.5)` normalised to `U` yields both 3-D volumetric wake scatterers (`s_v`) and excess bubble extinction `alpha_b(f, r)` (dB/m). When `cast_curtain = true`, 24-point Gauss–Legendre quadrature over each ray's OBB-clipped chord through the plume attenuates targets behind the crossing wake (`60.57 dB` two-way shadowing on `fls_170k_ship_wake_curtain` vs `0.000000 dB` on unobstructed bearings).
 
+
+## 46. A profile's provenance and the depth sigma: why 14 m/s of error read as 2.5 m/s, the cap, the full tilt, a cast's reach, and the own-ship check (`libs/live/src/environment.cpp`, `sonar-gjtk`) [OURS]
+
+**Limits first.** (1) The climatological spread the face builds now carry (6 / 7 / 7 / 7 / 4 m/s at 0 / 50 / 200 / 600 /
+1000 m) is ours and unconfirmed: chosen so that two sigma cover the difference between the illustrative climatology and the
+isovelocity 1500 m/s water the depth sweep simulates (10 / 9 / 8 / 14 / 8 m/s at the knots), not read from an atlas; a site's
+spread comes from WOA `t_sd` x |dc/dT| (`environment_feeds.py`). (2) The profile's error is still one shape, a tilt about the
+vehicle; the error of a real profile has more shapes, and the full-tilt term below is a bound only for that shape. (3) A
+cast's reach is one length and one blend (exponential correlation, the distance taken as the vehicle's from the cast plus the
+path, an upper bound), and its far value is the climatological spread, which over-states how far a fresh cast's water
+departs from the water a few kilometres away. (4) The own-ship check sees one point. (5) The multipath-timing stage takes the
+widened sigma and the cap through its rays but not the full tilt (linear only). Decided by measurement: with the own-ship
+reading (the climatology anchored) it was honest or withheld on every ping of the sweep; without it, it stated the ship 4 m
+deep at 3 km as 238.3 +- 15.3 m, so through a climatology that is not anchored this ping it gives no depth
+(`multipath_reason: profile_unanchored`). Every number here is ours: the ray code (`core.ray_depth_arcs`, `core.live_profile_depth_sigma`) with
+the true elevation and no noise, or the depth sweep (`tools/depth_range_sweep.py`), as named.
+
+**The rule (unchanged).** The depth sigma of a ray traced back through a profile is the sensitivity of the depth to the
+profile's error taken as one tilt about the vehicle, `e(z) = sgn(z - z0) min(sigma(z), g_s |z - z0|)` (`tilted_profiles`, `libs/live/include/sonar/live/environment.hpp`): half the difference of the depths through `c +- e/20`, times twenty.
+
+**Why 14 m/s of error read as 2.5 m/s and 40 m of sigma against 84 to 255 m of error** (the deployed sweep of 2026-12-03, a
+ship 4 m deep seen from 225 m in isovelocity water; chain: 88.3 +- 40.7, 124.7 +- 54.5, 258.8 +- 38.4 m at 1.7 / 2 / 3 km):
+
+1. *No own-ship reading reached the chain.* The sweep's records did not carry `sound_speed_measured`, so `anchor_local` never
+   engaged and the rays went through the raw climatology, 1491.6 m/s at 225 m against the water's 1500. The ray code alone
+   reproduces the chain: 92.0 / 126.7 / 259.5 m. Anchored (the vehicle measures 1500 m/s, as it does), the same ray code gives
+   47.5 / 63.5 / 127.9 m: half the error. The sweep now gives the records the sensor's reading (`--no-svs` leaves it out).
+2. *The claim was a cast's accuracy, not the climatology's spread.* The anchored profile is wrong by up to 10 m/s above the
+   vehicle and 14 m/s at 600 m; it claimed 1.5 to 2.5 m/s. The sigma is linear in the claim. Given the true error as its sigma
+   (`sigma(z) = |c_profile(z) - 1500|`), the same rule gives 42.9 / 55.1 / 92.5 m against errors of 43.5 / 59.5 / 123.9 m: the
+   propagation is right where the bending is linear; the input was 4 to 6 times too small.
+3. *Two propagation defects show once the input is right.*
+   - The cap `g_s |z - z0|` (0.05 /s) assumes the profile follows the prior's mean line. The climatology's thermocline is
+     -0.113 /s below 50 m (-0.092 /s after anchoring at 225 m): where water and profile differ in gradient by more than the
+     prior's 0.05 /s the error grows faster than the cap allows. Bound: the water obeys `|c_w(z) - c_w(z0) - g0 (z - z0)| <= g_s |z
+     - z0|` (the prior), the profile departs from that line by at most `G |z - z0|`, `G = max_k |dc_k/dz - g0|` over its knots,
+     so the error relative to the vehicle is at most `(g_s + G) |z - z0|`. With a provenance the cap is `g_s + G` (0.163 /s for
+     the anchored climatology at 225 m).
+   - At long range the bending is not linear in the error. 300 m deep at 12 km from 225 m: linear 259.5 m, error 1021.6 m;
+     through the fully tilted profiles the depth moves 1110.7 m. With a provenance the sigma is the larger of the linear
+     sensitivity and the full tilt's departure, `max(s_lin, max_{+-} |z(c +- e) - z(c)|)`.
+
+With the climatological spread, the cap and the full tilt (anchored, 14 geometries at 1.7 to 12 km, own depths 30, 50, 225 m,
+targets 4 to 300 m): every error within 0.11 to 1.25 sigma (before: 3.0 to 13.5 sigma on the anchored geometries that were
+dishonest); without the own-ship reading (unanchored) within 0.09 to 1.40 sigma.
+
+**A measured cast's reach.** A cast holds where it was taken. Bending at path distance x moves the depth at range R by `(R -
+x)` times it (the back trace integrates curvature twice), so the cast's correlation with the error along a path is the
+`(R - x)`-weighted mean of `exp(-d(x) / L)`, `d(x) = d_v + x` (`d_v` the vehicle's distance from the cast; `d(x)` an upper bound):
+
+    rho = (2 / R^2) int_0^R (R - x) exp(-(d_v + x) / L) dx = exp(-d_v / L) [2 / a - 2 (1 - e^-a) / a^2],  a = R / L,
+
+and the sigma at each knot is `sqrt(rho^2 sigma_cast^2 + (1 - rho^2) sigma_far^2)` (the blend the vertical anchor already
+uses), `sigma_far` the climatological spread (anchored at the vehicle the same way). With L = 10 km (ours, unconfirmed: between
+internal-wave and mesoscale scales) and the cast at the vehicle, rho = 0.952 at 1.5 km and 0.696 at 12 km. Measured on Bellhop
+pings in the water the profile describes (150 m target, vehicle at 225 m; `tools/depth_range_sweep.py --cast-growth`), the
+refraction sigma without growth / cast at the vehicle / cast 10 km away: 18.1 / 28.7 / 69.0 m at 1.7 km, 248 / 439 / 702 m at
+5 km; both engines equal. At 12 km that water puts the target in the profile's shadow (no direct path from 225 m): nothing to
+judge.
+
+**The own-ship check.** The misfit `m = c_measured - c_profile(z0)` against `s_m = hypot(sigma(z0), sigma_sensor)`: beyond
+`k1 = 3` (ours) the profile is flagged (`profile.svs_check: widened`) and its sigma taken as at least `|m|` at every depth
+before anchoring, so the sensor's accuracy holds at the vehicle and `|m|` beyond the anchor's reach; beyond `k2 = 6` (ours) the
+profile is not used that ping (`fallback`: the gradient prior). What one point catches and what it cannot, in the sweep's
+isovelocity water: at 225 m the sensor reads 1500 against the profile's 1491.6 m/s, 8.4 m/s, 1.2 spreads of the climatology
+(consistent) and 5.7 sigma of a cast's claim (widened); at 30 m, 1500 against 1509.4 m/s, 9.4 m/s, 1.4 spreads, 4.1 sigma of a
+cast. It catches a profile that is wrong where the vehicle is by more than it claims. It cannot see the profile's error
+elsewhere: the 14 m/s at 600 m is invisible from 225 m, and a misfit of zero says nothing about the thermocline below.
