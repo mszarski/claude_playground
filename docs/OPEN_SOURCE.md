@@ -465,6 +465,10 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    - `nix/ceres-bsd.nix` overrides `ceres-solver` with `-DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON` (`BSD-3-Clause`), matching `-DSONAR_ALLOW_SUITESPARSE=OFF`.
    - `nix/acoustics-toolbox.nix` (`GPL-3.0-or-later`, pinned `8b4682bd719d5d17f5a1c798039d6be8235e3859`) is a standalone separate-process CLI derivation that is **never** referenced in `nix/gpusonar.nix`'s `buildInputs` (`tests/python/test_nix_flake.py` enforces this firewall); it is placed on `PATH` only in the opt-in `devShells.<system>.with-oracles` shell.
    - `nix/pyram.nix` packages `PyRAM 1.3.0` (`BSD-3-Clause`) for test-only PE cross-checks.
+7. **Clean-room `.oculus` / `.aris` binary readers & open calibration dataset audit (`python/gpusonar/simcal.py`, `tools/open_data_inspect.py`, `docs/OPEN_DATASETS_FOR_CALIBRATION.md`, `sonar-bgz7`, `sonar-jqzq`):**
+   - `read_oculus_frames` and `read_aris_frames` are clean-room pure-Python (`struct` + `numpy`) parsers written from the public packet/header field layouts of UW-APL `liboculus` (`BSD-3-Clause`) and SoundMetrics `ARIS` SDK (`0x4f53` and `0x00534c46` magics); zero external SDK code is linked or copied.
+   - Open datasets catalogued in `docs/OPEN_DATASETS_FOR_CALIBRATION.md` (`Watermark`, `SWellEx-96`, `MBARI MARS` `CC BY 4.0`, `DCLDE` / `SanctSound` US Gov Public Domain, `ShipsEar`, Penn State `AirSAS` `PMC11538465` `CC BY-NC-ND 4.0` paper — companion `tblanford/airsas` `GPL-3.0` MATLAB scripts neither read nor copied — `SASSED`, `SubPipe`, `Marine Debris FLS`, `UATD` `CC BY 4.0`) are **never committed or redistributed** in this repository (`tools/open_data_inspect.py` runs strictly offline on user-downloaded local files, and all tests use synthetic fixtures in `tmp_path`).
+
 
 ## 4. ASASIN coverage map
 
