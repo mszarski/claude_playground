@@ -108,6 +108,41 @@ def resolved_array_cfg(cfg: dict) -> dict:
     return dict(arr)
 
 
+def rows_fwhm_deg(heights_m, f_hz: float, c: float = 1500.0, span_deg: float = 45.0) -> float:
+    """-3 dB full width (deg) of the broadside main lobe of point elements at `heights_m` (m) along one axis, uniform
+    weights, one frequency: the plotted array factor |sum exp(j k h sin(theta))|^2, read where it falls to half (ours)."""
+    h = np.asarray(heights_m, dtype=float)
+    k = 2.0 * np.pi * float(f_hz) / float(c)
+    th = np.radians(np.linspace(-span_deg, span_deg, 180001))
+    af = np.abs(np.exp(1j * k * np.outer(np.sin(th), h - h.mean())).sum(axis=1)) ** 2
+    af /= af[len(th) // 2]
+    i0 = len(th) // 2
+    above = af >= 0.5
+    hi = i0 + int(np.argmin(above[i0:]))
+    lo = i0 - int(np.argmin(above[i0::-1]))
+    return float(np.degrees(th[hi] - th[lo]))
+
+
+def rows_repeat(heights_m, f_hz: float, c: float = 1500.0, min_deg: float = 5.0) -> tuple[float, float]:
+    """(angle deg > 0, level dB re main lobe) of the strongest narrowband repeat of the rows' array factor outside
+    +-min_deg (the stacked rows are sparse: a near-grating lobe; ours)."""
+    h = np.asarray(heights_m, dtype=float)
+    k = 2.0 * np.pi * float(f_hz) / float(c)
+    th = np.radians(np.linspace(min_deg, 89.0, 84001))
+    af = np.abs(np.exp(1j * k * np.outer(np.sin(th), h - h.mean())).sum(axis=1)) ** 2 / len(h) ** 2
+    i = int(np.argmax(af))
+    return float(np.degrees(th[i])), float(10.0 * np.log10(af[i]))
+
+
+def rows_elevation_text(meta: dict, range_m: float = 12.0e3) -> str:
+    """Markdown words for the stacked rows' vertical beam: -3 dB width, its span at `range_m`, and the repeat."""
+    fwhm = float(meta["bw_array_el_deg"])
+    ang, lvl = rows_repeat(meta["row_heights_up_m"], meta["fc_hz"], meta["sound_speed"])
+    arm = range_m * math.tan(math.radians(0.5 * fwhm))
+    return (f"`{fwhm:.1f} deg` FWHM, `+-{arm:,.0f} m` at `{range_m / 1e3:g} km`, from the rows' array factor at "
+            f"`{meta['fc_hz'] / 1e3:g} kHz`; narrowband, a repeat stands near `+-{ang:.0f} deg` only `{-lvl:.1f} dB` down")
+
+
 def sonar_summary(name: str) -> dict:
     """Programmatically extract physical layout, acoustic, waveform, and channel metadata from `configs/sonars/<name>.yaml`."""
     m = SonarModel.load(name)
@@ -158,7 +193,9 @@ def sonar_summary(name: str) -> dict:
     eff_len = span_along_m + (pitch_m if uniform_pitch else 0.0)
     bw_array_az_deg = float(np.degrees(0.886 * lam_c / eff_len)) if eff_len > 0 else float("nan")
     if n_rows > 1 and span_vert_m > 0:
-        bw_array_el_deg = float(np.degrees(0.886 * lam_c / span_vert_m))
+        # Main-lobe -3 dB width of the rows' own array factor (point rows at their heights), not 0.886 lambda / L of a
+        # filled aperture: three rows at 0, 0.55, 1.50 m give 7.0 deg at 5 kHz, two rows 1.50 m apart 5.7 deg (ours).
+        bw_array_el_deg = rows_fwhm_deg(np.unique(np.round(heights_up, 6)), fc, c)
     elif math.isfinite(m.beamwidth_el):
         bw_array_el_deg = float(np.degrees(m.beamwidth_el))
     else:
@@ -742,6 +779,42 @@ def draw_sas_and_subbottom(summaries: dict[str, dict], out_path: Path) -> Path:
 
 # --- Figure 4: Popoto and Flank arrays ---------------------------------------------------------------
 
+_SWEEP_WORDS = {"hfm": "HFM", "lfm": "LFM", "cw": "CW"}
+
+
+def _build_projector(build: str) -> dict:
+    import yaml
+
+    spec = yaml.safe_load((ROOT / "configs" / "builds" / f"{build}.yaml").read_text(encoding="utf-8"))
+    return spec["projector"]
+
+
+def _source_array_for(build: str) -> dict | None:
+    """The candidate source array (tools/projector_candidates.py SOURCE_ARRAYS) named for this build, if any."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("_projector_candidates", ROOT / "tools" / "projector_candidates.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for sa in mod.SOURCE_ARRAYS:
+        if build in sa.get("note", ""):
+            return sa
+    return None
+
+
+def projector_label(tx, face_build: str = "popoto_face_3x32", ss5_build: str = "popoto_face_3x32_ss5") -> str:
+    """Projector annotation text, read from the build specs (configs/builds/*.yaml) and the candidate source array."""
+    def one(build):
+        p = _build_projector(build)
+        w = p["waveform"]
+        return f"{float(p['source_level_db_rms']):.0f} dB rms ({float(w['duration_s']):g} s {_SWEEP_WORDS.get(str(w['type']).lower(), str(w['type']))})"
+
+    lines = ["TX projector", f"[{tx[0]:g}, {tx[1]:g}, {tx[2]:g}] m", one(face_build), f"SS5 alt: {one(ss5_build)}"]
+    sa = _source_array_for(ss5_build)
+    if sa is not None:
+        lines.append(f"({int(sa['units'])} units {float(sa['spacing_m']):.2f} m apart, {sa['status']})")
+    return "\n".join(lines)
+
 def draw_popoto_and_flank(summaries: dict[str, dict], out_path: Path) -> Path:
     d_face = buildspec.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
     d_ss5 = buildspec.describe_shipped("popoto_long_range_3row_ss5", "popoto_vehicle_elevation_ss5")
@@ -792,12 +865,12 @@ def draw_popoto_and_flank(summaries: dict[str, dict], out_path: Path) -> Path:
         i_near, i_far = int(np.argmin(dists)), int(np.argmax(dists))
         ax.plot(tx[0], -tx[2], "s", ms=11, color=ORANGE, mec=INK, mew=1.0, zorder=6)
         ax.annotate(
-            f"TX projector\n[{tx[0]:g}, {tx[1]:g}, {tx[2]:g}] m\n197 dB (2 s HFM)\nSS5 alt: 200 dB (4 s LFM)",
+            projector_label(tx),
             (tx[0], -tx[2]), xytext=(0, 16), textcoords="offset points", ha="center", fontsize=7.6, fontweight="bold", color=INK,
         )
         ax.plot([tx[0], pos[i_near, 0]], [-tx[2], -pos[i_near, 2]], ls="--", lw=1.1, color=ORANGE, zorder=4)
         ax.text(
-            0.5 * (tx[0] + pos[i_near, 0]) + 0.15, 0.5 * (-tx[2] - pos[i_near, 2]) - 0.16,
+            0.5 * (tx[0] + pos[i_near, 0]) + 0.15, 0.5 * (-tx[2] - pos[i_near, 2]) - 0.25,
             f"nearest: {dists[i_near]:.2f} m (ch {i_near})\n+{d_face['direct']['over_full_scale_db']:.0f} dB over FS (+{d_ss5['direct']['over_full_scale_db']:.0f} dB SS5)",
             fontsize=7.3, color=ORANGE, ha="center",
         )
@@ -1145,7 +1218,7 @@ def plot_3d_beam_panel(
         # Vertical rib arcs showing each formed beam's vertical -3 dB span
         el_half = min(np.degrees(meta["rx_bw_el_rad"]) * 0.5, 72.0) if math.isfinite(meta["rx_bw_el_rad"]) else 72.0
         if meta["n_rows"] > 1:
-            el_half = 5.1  # 3-row coherent elevation -3 dB half-width (~10.2 deg FWHM)
+            el_half = 0.5 * float(meta["bw_array_el_deg"])  # rows' coherent elevation -3 dB half-width (rows_fwhm_deg)
         el_rib = np.radians(np.linspace(steer_el_deg - el_half, steer_el_deg + el_half, 25))
         for az_r in np.linspace(s_lo, s_hi, n_ribs):
             d_r = unit_dirs_from_az_el(meta, np.full_like(el_rib, np.radians(az_r)), el_rib)
@@ -1264,7 +1337,8 @@ def draw_formed_beams_3d(summaries: dict[str, dict], out_path: Path) -> Path:
         # Draw 6 translucent 3-row elevation lobes stacked along the ship's +3.8 deg bearing (-30..+30 deg)
         az_sub = np.radians(np.linspace(-6.0, 13.6, 21))
         for el_st in (-30.0, -20.0, -10.0, 10.0, 20.0, 30.0):
-            el_sub = np.radians(np.linspace(el_st - 5.2, el_st + 5.2, 13))
+            el_hw = 0.5 * float(m_3r["bw_array_el_deg"])
+            el_sub = np.radians(np.linspace(el_st - el_hw, el_st + el_hw, 13))
             AZs, ELs = np.meshgrid(az_sub, el_sub, indexing="xy")
             ds_sub = unit_dirs_from_az_el(m_3r, AZs, ELs)
             amp_s = beam_response_amplitude(m_3r, ds_sub, 5.0e3, 3.8, el_st, "uniform", "rx")
@@ -1283,7 +1357,7 @@ def draw_formed_beams_3d(summaries: dict[str, dict], out_path: Path) -> Path:
         ax_b.scatter([1.03 * u_ship_3r[0]], [1.03 * u_ship_3r[1]], [-1.03 * u_ship_3r[2]],
                      c=RED, s=58, marker="D", edgecolors="white", linewidths=0.8, depthshade=False, zorder=18)
         ax_b.text2D(
-            0.03, 0.86, "Red ◆ = 12 km Ship (±1,070 m -3 dB el span)\n+4.8 dB DI + boundary rejection",
+            0.03, 0.86, f"Red ◆ = 12 km Ship (±{12.0e3 * math.tan(math.radians(0.5 * m_3r['bw_array_el_deg'])):,.0f} m -3 dB el span)\n+4.8 dB DI + boundary rejection",
             transform=ax_b.transAxes, color=RED, fontsize=7.2, fontweight="bold", zorder=25,
             bbox=dict(boxstyle="round,pad=0.24", fc="white", ec=RED, lw=0.75, alpha=0.94),
         )
@@ -1377,7 +1451,8 @@ def draw_beams_3d_gallery(summaries: dict[str, dict], out_path: Path) -> Path:
                 sector_az_deg=(-60.0, 60.0, 13), elev_view=23, azim_view=-52,
             )),
             ("popoto_long_range_3row", dict(
-                title="b) popoto_long_range_3row (3x32, 5 kHz)\n1 of 241 az x 121 el beams (3.2°x10.2°); cyan = ±60°",
+                title="b) popoto_long_range_3row (3x32, 5 kHz)\n1 of 241 az x 121 el beams "
+                f"({summaries['popoto_long_range_3row']['bw_array_az_deg']:.1f}°x{summaries['popoto_long_range_3row']['bw_array_el_deg']:.1f}°); cyan = ±60°",
                 freq_hz=5.0e3, window="uniform", mode="rx", dyn_db=35.0,
                 el_peaks=[-23.6, -11.5, 11.5, 23.6], sector_az_deg=(-60.0, 60.0, 13), sector_el_deg=(-30.0, 30.0, 7),
                 elev_view=22, azim_view=-50,
@@ -2298,7 +2373,7 @@ def markdown_reference() -> str:
         "(e.g., `241` beams across `[-60, +60] deg` in `0.5 deg` steps on Popoto and FLS — nothing scans mechanically, and adjacent `0.5 deg` "
         "beams overlap by `> 90 %` with zero blind gaps). On `3x32` stacked arrays, Stage 1 forms `241` wide-elevation (`180 deg`) azimuth "
         "fans per row and sums their powers incoherently (`0` vertical blind spots), and Stage 2 coherently steers `121` elevation beams "
-        "(`[-30, +30] deg` in `0.5 deg` steps, `10.2 deg` / `+-1,070 m` at `12 km` FWHM) on each detection to measure target depth:\n"
+        "(`[-30, +30] deg` in `0.5 deg` steps; " + rows_elevation_text(summaries["popoto_long_range_3row"]) + ") on each detection to measure target depth:\n"
     )
     L.append("![Simultaneous formed receive beam banks across Popoto 1x32, 3x32, FLS, and SAS](layouts/formed_beams_3d.png)\n")
 
