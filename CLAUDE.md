@@ -23,7 +23,7 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
    `HARDWARE.md`, `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
 3. Visual & system overviews: `docs/ARCHITECTURE.md` (how simulation and real chains work end to end),
    `docs/POPOTO_PHYSICS_PRIMER.md` (wave-to-beam Popoto physics primer),
-   `docs/HYDROPHONE_LAYOUTS.md` (all 28 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
+   `docs/HYDROPHONE_LAYOUTS.md` (all 33 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
    `docs/SCENARIO_ATLAS.md` (all 112 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
 4. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
    `docs/DECISIONS.md`: why. It is append-only: later entries amend earlier ones; add a new entry or a

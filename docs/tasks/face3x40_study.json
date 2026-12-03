@@ -1,0 +1,2589 @@
+{
+ "what": "tools/face3x40_study.py: engineering numbers and planner margins of the 3 x 40 candidates beside the default 3 x 32 (ours)",
+ "baseline": "popoto_face_3x32",
+ "sound_speed_m_s": 1500.0,
+ "range_m": 12000.0,
+ "builds": {
+  "popoto_face_3x32": {
+   "build": "popoto_face_3x32",
+   "sonar": "popoto_long_range_3row",
+   "title": "Full face, three rows of 32 (recommended)",
+   "projector_model": "Neptune T170",
+   "rows": 3,
+   "per_row": 32,
+   "channels": 96,
+   "boards": 12,
+   "pitch_m": 0.14999999999999997,
+   "row_length_m": 4.799999999999999,
+   "row_extent_m": 4.6499999999999995,
+   "heights_m": [
+    -0.75,
+    -0.2,
+    0.75
+   ],
+   "band_hz": [
+    4000.0,
+    6000.0
+   ],
+   "centre_hz": 5000.0,
+   "pulse_s": 2.0,
+   "source_level_db_rms": 197.0,
+   "range_resolution_m": 0.375,
+   "time_bandwidth": 4000.0,
+   "blind_range_m": 1500.0,
+   "ping_interval_s": 18.933333333333334,
+   "duty": 0.1056338028169014,
+   "rate_channel_bit_s": 2457600.0,
+   "rate_total_bit_s": 235929600.0,
+   "record_bytes_per_hour": 126604524169.01408,
+   "deployed_sector_deg": 60.0,
+   "projector_m": [
+    4.0,
+    0.0,
+    0.0
+   ],
+   "direct": {
+    "nearest_m": 1.6868980407837342,
+    "level_db": 192.45822332347734,
+    "over_full_scale_db": 22.135713133351537,
+    "over_full_scale_farthest_db": 10.595640452813987,
+    "hydrophones_overloaded": 96
+   },
+   "per_frequency": {
+    "4000": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.3999999999999999,
+     "beamwidth_textbook_deg": 3.9659422381711678,
+     "beamwidth_unshaded_deg": 3.961628260311281,
+     "beamwidth_hann_deg": 6.441117417376058,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 14.095745071230795,
+     "directivity_isotropic_hann_db": 12.321487298235205,
+     "directivity_long_line_db": 14.082399653118493,
+     "simulation_optimism_if_independent_db": 0.9557547119682663
+    },
+    "5000": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.4999999999999999,
+     "beamwidth_textbook_deg": 3.172753790536934,
+     "beamwidth_unshaded_deg": 3.169075264393434,
+     "beamwidth_hann_deg": 5.151916367113944,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 15.051499783199056,
+     "directivity_isotropic_hann_db": 13.290587192642246,
+     "directivity_long_line_db": 15.05149978319906,
+     "simulation_optimism_if_independent_db": 5.329070518200751e-15
+    },
+    "6000": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.5999999999999999,
+     "beamwidth_textbook_deg": 2.643961492114112,
+     "beamwidth_unshaded_deg": 2.6407931734752674,
+     "beamwidth_hann_deg": 4.292821469609705,
+     "grating_free_steering_deg": 41.810314895778625,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 15.83000770904739,
+     "directivity_isotropic_hann_db": 14.082399417444982,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": -0.778507925848329
+    },
+    "6500": {
+     "frequency_hz": 6500.0,
+     "wavelength_m": 0.23076923076923078,
+     "pitch_over_wavelength": 0.6499999999999998,
+     "beamwidth_textbook_deg": 2.440579838874565,
+     "beamwidth_unshaded_deg": 2.437623312419589,
+     "beamwidth_hann_deg": 3.9624672603559157,
+     "grating_free_steering_deg": 32.57897039280416,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 16.168177734170044,
+     "directivity_isotropic_hann_db": 14.43002020485308,
+     "directivity_long_line_db": 16.190933306267425,
+     "simulation_optimism_if_independent_db": -1.116677950970983
+    },
+    "7000": {
+     "frequency_hz": 7000.0,
+     "wavelength_m": 0.21428571428571427,
+     "pitch_over_wavelength": 0.6999999999999998,
+     "beamwidth_textbook_deg": 2.266252707526381,
+     "beamwidth_unshaded_deg": 2.2634838399557133,
+     "beamwidth_hann_deg": 3.6793328337717632,
+     "grating_free_steering_deg": 25.376933525152317,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 16.482088705183806,
+     "directivity_isotropic_hann_db": 14.751866634658404,
+     "directivity_long_line_db": 16.51278013998144,
+     "simulation_optimism_if_independent_db": -1.4305889219847447
+    },
+    "8000": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.7999999999999998,
+     "beamwidth_textbook_deg": 1.9829711190855839,
+     "beamwidth_unshaded_deg": 1.9805181704778756,
+     "beamwidth_hann_deg": 3.2192865403711206,
+     "grating_free_steering_deg": 14.477512185929937,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 17.032447545616762,
+     "directivity_isotropic_hann_db": 15.331780425205505,
+     "directivity_long_line_db": 17.092699609758306,
+     "simulation_optimism_if_independent_db": -1.980947762417701
+    },
+    "9000": {
+     "frequency_hz": 9000.0,
+     "wavelength_m": 0.16666666666666666,
+     "pitch_over_wavelength": 0.8999999999999998,
+     "beamwidth_textbook_deg": 1.7626409947427413,
+     "beamwidth_unshaded_deg": 1.7604422000300433,
+     "beamwidth_hann_deg": 2.8615090151772233,
+     "grating_free_steering_deg": 6.379370208442819,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 17.467032353260073,
+     "directivity_isotropic_hann_db": 15.843067760988095,
+     "directivity_long_line_db": 17.60422483423212,
+     "simulation_optimism_if_independent_db": -2.4155325700610124
+    }
+   },
+   "band": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.3999999999999999,
+     "beamwidth_textbook_deg": 3.9659422381711678,
+     "beamwidth_unshaded_deg": 3.961628260311281,
+     "beamwidth_hann_deg": 6.441117417376058,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 14.095745071230795,
+     "directivity_isotropic_hann_db": 12.321487298235205,
+     "directivity_long_line_db": 14.082399653118493,
+     "simulation_optimism_if_independent_db": 0.9557547119682663
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.4999999999999999,
+     "beamwidth_textbook_deg": 3.172753790536934,
+     "beamwidth_unshaded_deg": 3.169075264393434,
+     "beamwidth_hann_deg": 5.151916367113944,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 15.051499783199056,
+     "directivity_isotropic_hann_db": 13.290587192642246,
+     "directivity_long_line_db": 15.05149978319906,
+     "simulation_optimism_if_independent_db": 5.329070518200751e-15
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.5999999999999999,
+     "beamwidth_textbook_deg": 2.643961492114112,
+     "beamwidth_unshaded_deg": 2.6407931734752674,
+     "beamwidth_hann_deg": 4.292821469609705,
+     "grating_free_steering_deg": 41.810314895778625,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 15.83000770904739,
+     "directivity_isotropic_hann_db": 14.082399417444982,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": -0.778507925848329
+    }
+   },
+   "absorption": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "db_per_km": 0.23982353220259434,
+     "two_way_12km_db": 5.755764772862264
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "db_per_km": 0.3141483751315587,
+     "two_way_12km_db": 7.5395610031574085
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "db_per_km": 0.40249564992060194,
+     "two_way_12km_db": 9.659895598094447
+    }
+   },
+   "repeat_angles_deg": {
+    "5000": {
+     "-0.75/-0.20 m (0.55 m)": 33.055731150854,
+     "-0.75/+0.75 m (1.50 m)": 11.536959032815487,
+     "-0.20/+0.75 m (0.95 m)": 18.408480170585843
+    },
+    "8000": {
+     "-0.75/-0.20 m (0.55 m)": 19.932270472201086,
+     "-0.75/+0.75 m (1.50 m)": 7.180755781458282,
+     "-0.20/+0.75 m (0.95 m)": 11.383113482435038
+    }
+   },
+   "planner_free_field": {
+    "threshold_db": 11.841270015055294,
+    "rows_detection_gain_db": 3.992190069944673,
+    "gain_isotropic_noise_db": 15.051499783199056,
+    "noise_spectrum_db": 51.45545609876641,
+    "row_snr_ship_12km_db": 17.648925532388027,
+    "margin_ship_12km_db": 5.8076555173327336,
+    "margin_small_12km_db": -14.192344482667266,
+    "reach_ship_m": 14990.989907191588,
+    "pd_ship_12km": 0.9999999992223995
+   },
+   "planner_sites": {
+    "deep_no_bottom_return": {
+     "large_submerged": {
+      "margin_db": 11.363644711564401,
+      "own_depth_m": 245.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 11.76250372962211,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return_sea_state_5": {
+     "large_submerged": {
+      "margin_db": -4.1044978842432815,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": -4.043031276283685,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -3.1997837802546822,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": -4.043031276283685,
+      "limited_by": "noise"
+     }
+    },
+    "shelf_100m_sand": {
+     "large_submerged": {
+      "margin_db": 18.939918457614016,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 22.867241552480525,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "noise"
+     }
+    },
+    "slope_1000m_silt_profile": {
+     "large_submerged": {
+      "margin_db": 13.245928493954704,
+      "own_depth_m": 80.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 12.934925375611687,
+      "own_depth_m": 55.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "noise"
+     }
+    },
+    "winter_200m_sand_profile": {
+     "large_submerged": {
+      "margin_db": 12.384563869024834,
+      "own_depth_m": 109.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 34.124227445734235,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "reverberation"
+     }
+    },
+    "summer_60m_mud_profile": {
+     "large_submerged": {
+      "margin_db": 0.6968056861133256,
+      "own_depth_m": 38.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -93.19234448266725,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 5.8076555173327336,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss3__apl_1994": {
+     "large_submerged": {
+      "margin_db": 5.309839361099613,
+      "own_depth_m": 445.0,
+      "free_field_margin_db": 2.8779132416102584,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 6.272062269194812,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 2.8779132416102584,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss4__apl_1994": {
+     "large_submerged": {
+      "margin_db": -1.0043477787195059,
+      "own_depth_m": 450.0,
+      "free_field_margin_db": -0.8995285533365944,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 1.0537255400025671,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": -0.8995285533365944,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss5__apl_1994": {
+     "large_submerged": {
+      "margin_db": -4.1044978842432815,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": -4.043031276283685,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -3.1997837802546822,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": -4.043031276283685,
+      "limited_by": "noise"
+     }
+    }
+   }
+  },
+  "popoto_face_3x32_ss5": {
+   "build": "popoto_face_3x32_ss5",
+   "sonar": "popoto_long_range_3row_ss5",
+   "title": "Full face, three rows of 32, sea-state-5 transmitter (alternate)",
+   "projector_model": "2 x Neptune T170 (vertical stack)",
+   "rows": 3,
+   "per_row": 32,
+   "channels": 96,
+   "boards": 12,
+   "pitch_m": 0.14999999999999997,
+   "row_length_m": 4.799999999999999,
+   "row_extent_m": 4.6499999999999995,
+   "heights_m": [
+    -0.75,
+    -0.2,
+    0.75
+   ],
+   "band_hz": [
+    4000.0,
+    6000.0
+   ],
+   "centre_hz": 5000.0,
+   "pulse_s": 4.0,
+   "source_level_db_rms": 203.0,
+   "range_resolution_m": 0.375,
+   "time_bandwidth": 8000.0,
+   "blind_range_m": 3000.0,
+   "ping_interval_s": 20.933333333333334,
+   "duty": 0.19108280254777069,
+   "rate_channel_bit_s": 2457600.0,
+   "rate_total_bit_s": 235929600.0,
+   "record_bytes_per_hour": 114508550522.293,
+   "deployed_sector_deg": 60.0,
+   "projector_m": [
+    4.0,
+    0.0,
+    0.0
+   ],
+   "direct": {
+    "nearest_m": 1.6868980407837342,
+    "level_db": 198.45822332347734,
+    "over_full_scale_db": 28.135713133351533,
+    "over_full_scale_farthest_db": 16.59564045281399,
+    "hydrophones_overloaded": 96
+   },
+   "per_frequency": {
+    "4000": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.3999999999999999,
+     "beamwidth_textbook_deg": 3.9659422381711678,
+     "beamwidth_unshaded_deg": 3.961628260311281,
+     "beamwidth_hann_deg": 6.441117417376058,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 14.095745071230795,
+     "directivity_isotropic_hann_db": 12.321487298235205,
+     "directivity_long_line_db": 14.082399653118493,
+     "simulation_optimism_if_independent_db": 0.9557547119682663
+    },
+    "5000": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.4999999999999999,
+     "beamwidth_textbook_deg": 3.172753790536934,
+     "beamwidth_unshaded_deg": 3.169075264393434,
+     "beamwidth_hann_deg": 5.151916367113944,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 15.051499783199056,
+     "directivity_isotropic_hann_db": 13.290587192642246,
+     "directivity_long_line_db": 15.05149978319906,
+     "simulation_optimism_if_independent_db": 5.329070518200751e-15
+    },
+    "6000": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.5999999999999999,
+     "beamwidth_textbook_deg": 2.643961492114112,
+     "beamwidth_unshaded_deg": 2.6407931734752674,
+     "beamwidth_hann_deg": 4.292821469609705,
+     "grating_free_steering_deg": 41.810314895778625,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 15.83000770904739,
+     "directivity_isotropic_hann_db": 14.082399417444982,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": -0.778507925848329
+    },
+    "6500": {
+     "frequency_hz": 6500.0,
+     "wavelength_m": 0.23076923076923078,
+     "pitch_over_wavelength": 0.6499999999999998,
+     "beamwidth_textbook_deg": 2.440579838874565,
+     "beamwidth_unshaded_deg": 2.437623312419589,
+     "beamwidth_hann_deg": 3.9624672603559157,
+     "grating_free_steering_deg": 32.57897039280416,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 16.168177734170044,
+     "directivity_isotropic_hann_db": 14.43002020485308,
+     "directivity_long_line_db": 16.190933306267425,
+     "simulation_optimism_if_independent_db": -1.116677950970983
+    },
+    "7000": {
+     "frequency_hz": 7000.0,
+     "wavelength_m": 0.21428571428571427,
+     "pitch_over_wavelength": 0.6999999999999998,
+     "beamwidth_textbook_deg": 2.266252707526381,
+     "beamwidth_unshaded_deg": 2.2634838399557133,
+     "beamwidth_hann_deg": 3.6793328337717632,
+     "grating_free_steering_deg": 25.376933525152317,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 16.482088705183806,
+     "directivity_isotropic_hann_db": 14.751866634658404,
+     "directivity_long_line_db": 16.51278013998144,
+     "simulation_optimism_if_independent_db": -1.4305889219847447
+    },
+    "8000": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.7999999999999998,
+     "beamwidth_textbook_deg": 1.9829711190855839,
+     "beamwidth_unshaded_deg": 1.9805181704778756,
+     "beamwidth_hann_deg": 3.2192865403711206,
+     "grating_free_steering_deg": 14.477512185929937,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 17.032447545616762,
+     "directivity_isotropic_hann_db": 15.331780425205505,
+     "directivity_long_line_db": 17.092699609758306,
+     "simulation_optimism_if_independent_db": -1.980947762417701
+    },
+    "9000": {
+     "frequency_hz": 9000.0,
+     "wavelength_m": 0.16666666666666666,
+     "pitch_over_wavelength": 0.8999999999999998,
+     "beamwidth_textbook_deg": 1.7626409947427413,
+     "beamwidth_unshaded_deg": 1.7604422000300433,
+     "beamwidth_hann_deg": 2.8615090151772233,
+     "grating_free_steering_deg": 6.379370208442819,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 17.467032353260073,
+     "directivity_isotropic_hann_db": 15.843067760988095,
+     "directivity_long_line_db": 17.60422483423212,
+     "simulation_optimism_if_independent_db": -2.4155325700610124
+    }
+   },
+   "band": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.3999999999999999,
+     "beamwidth_textbook_deg": 3.9659422381711678,
+     "beamwidth_unshaded_deg": 3.961628260311281,
+     "beamwidth_hann_deg": 6.441117417376058,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 14.095745071230795,
+     "directivity_isotropic_hann_db": 12.321487298235205,
+     "directivity_long_line_db": 14.082399653118493,
+     "simulation_optimism_if_independent_db": 0.9557547119682663
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.4999999999999999,
+     "beamwidth_textbook_deg": 3.172753790536934,
+     "beamwidth_unshaded_deg": 3.169075264393434,
+     "beamwidth_hann_deg": 5.151916367113944,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 15.051499783199056,
+     "directivity_isotropic_hann_db": 13.290587192642246,
+     "directivity_long_line_db": 15.05149978319906,
+     "simulation_optimism_if_independent_db": 5.329070518200751e-15
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.5999999999999999,
+     "beamwidth_textbook_deg": 2.643961492114112,
+     "beamwidth_unshaded_deg": 2.6407931734752674,
+     "beamwidth_hann_deg": 4.292821469609705,
+     "grating_free_steering_deg": 41.810314895778625,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 15.051499783199061,
+     "directivity_isotropic_db": 15.83000770904739,
+     "directivity_isotropic_hann_db": 14.082399417444982,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": -0.778507925848329
+    }
+   },
+   "absorption": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "db_per_km": 0.23982353220259434,
+     "two_way_12km_db": 5.755764772862264
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "db_per_km": 0.3141483751315587,
+     "two_way_12km_db": 7.5395610031574085
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "db_per_km": 0.40249564992060194,
+     "two_way_12km_db": 9.659895598094447
+    }
+   },
+   "repeat_angles_deg": {
+    "5000": {
+     "-0.75/-0.20 m (0.55 m)": 33.055731150854,
+     "-0.75/+0.75 m (1.50 m)": 11.536959032815487,
+     "-0.20/+0.75 m (0.95 m)": 18.408480170585843
+    },
+    "8000": {
+     "-0.75/-0.20 m (0.55 m)": 19.932270472201086,
+     "-0.75/+0.75 m (1.50 m)": 7.180755781458282,
+     "-0.20/+0.75 m (0.95 m)": 11.383113482435038
+    }
+   },
+   "planner_free_field": {
+    "threshold_db": 11.815519886189291,
+    "rows_detection_gain_db": 3.98909144739293,
+    "gain_isotropic_noise_db": 15.051499783199056,
+    "noise_spectrum_db": 51.45545609876641,
+    "row_snr_ship_12km_db": 26.65922548902784,
+    "margin_ship_12km_db": 14.843705602838549,
+    "margin_small_12km_db": -5.156294397161451,
+    "reach_ship_m": 20515.21459567361,
+    "pd_ship_12km": 1.0
+   },
+   "planner_sites": {
+    "deep_no_bottom_return": {
+     "large_submerged": {
+      "margin_db": 20.399219316522696,
+      "own_depth_m": 245.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 20.798151672770025,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return_sea_state_5": {
+     "large_submerged": {
+      "margin_db": 4.906398854105872,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": 4.993018809222129,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 5.827242230039454,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 4.993018809222129,
+      "limited_by": "noise"
+     }
+    },
+    "shelf_100m_sand": {
+     "large_submerged": {
+      "margin_db": 21.933989266552572,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 25.86131236141909,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "reverberation"
+     }
+    },
+    "slope_1000m_silt_profile": {
+     "large_submerged": {
+      "margin_db": 20.91999862311544,
+      "own_depth_m": 80.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 20.369838740541667,
+      "own_depth_m": 55.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "noise"
+     }
+    },
+    "winter_200m_sand_profile": {
+     "large_submerged": {
+      "margin_db": 14.41631146822533,
+      "own_depth_m": 109.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 36.21075852983308,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "reverberation"
+     }
+    },
+    "summer_60m_mud_profile": {
+     "large_submerged": {
+      "margin_db": 9.731759525277893,
+      "own_depth_m": 38.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -84.15629439716145,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 14.843705602838549,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss3__apl_1994": {
+     "large_submerged": {
+      "margin_db": 14.339775906988692,
+      "own_depth_m": 445.0,
+      "free_field_margin_db": 11.913963327116074,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 15.30652168856033,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 11.913963327116074,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss4__apl_1994": {
+     "large_submerged": {
+      "margin_db": 8.01354410105703,
+      "own_depth_m": 450.0,
+      "free_field_margin_db": 8.136521532169219,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 10.0848103987335,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 8.136521532169219,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss5__apl_1994": {
+     "large_submerged": {
+      "margin_db": 4.906398854105872,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": 4.993018809222129,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 5.827242230039454,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 4.993018809222129,
+      "limited_by": "noise"
+     }
+    }
+   }
+  },
+  "popoto_face_3x40": {
+   "build": "popoto_face_3x40",
+   "sonar": "popoto_long_range_3x40",
+   "title": "Candidate face, three rows of 40 at 0.09 m, one T170 ring",
+   "projector_model": "Neptune T170",
+   "rows": 3,
+   "per_row": 40,
+   "channels": 120,
+   "boards": 15,
+   "pitch_m": 0.08999999999999997,
+   "row_length_m": 3.5999999999999988,
+   "row_extent_m": 3.51,
+   "heights_m": [
+    -0.75,
+    -0.2,
+    0.75
+   ],
+   "band_hz": [
+    4000.0,
+    6000.0
+   ],
+   "centre_hz": 5000.0,
+   "pulse_s": 2.0,
+   "source_level_db_rms": 197.0,
+   "range_resolution_m": 0.375,
+   "time_bandwidth": 4000.0,
+   "blind_range_m": 1500.0,
+   "ping_interval_s": 18.933333333333334,
+   "duty": 0.1056338028169014,
+   "rate_channel_bit_s": 2457600.0,
+   "rate_total_bit_s": 294912000.0,
+   "record_bytes_per_hour": 158255655211.2676,
+   "deployed_sector_deg": 60.0,
+   "projector_m": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "direct": {
+    "nearest_m": 0.25401771591761074,
+    "level_db": 208.90271986784094,
+    "over_full_scale_db": 38.58020967771514,
+    "over_full_scale_farthest_db": 18.794020482585886,
+    "hydrophones_overloaded": 120
+   },
+   "per_frequency": {
+    "4000": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.2399999999999999,
+     "beamwidth_textbook_deg": 5.287922984228225,
+     "beamwidth_unshaded_deg": 5.282187151771564,
+     "beamwidth_hann_deg": 8.591691951607242,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 12.869446066661137,
+     "directivity_isotropic_hann_db": 11.072100502842222,
+     "directivity_long_line_db": 12.833012287035494,
+     "simulation_optimism_if_independent_db": 3.1511538466184845
+    },
+    "5000": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "6000": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.3599999999999999,
+     "beamwidth_textbook_deg": 3.525281989485483,
+     "beamwidth_unshaded_deg": 3.5207650583880965,
+     "beamwidth_hann_deg": 5.724810750450693,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.610534329368964,
+     "directivity_isotropic_hann_db": 12.833012429995048,
+     "directivity_long_line_db": 14.593924877592308,
+     "simulation_optimism_if_independent_db": 1.410065583910658
+    },
+    "6500": {
+     "frequency_hz": 6500.0,
+     "wavelength_m": 0.23076923076923078,
+     "pitch_over_wavelength": 0.38999999999999985,
+     "beamwidth_textbook_deg": 3.2541064518327536,
+     "beamwidth_unshaded_deg": 3.249861313412651,
+     "beamwidth_hann_deg": 5.284115245318722,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.953722215704882,
+     "directivity_isotropic_hann_db": 13.180633441063701,
+     "directivity_long_line_db": 14.941545940184426,
+     "simulation_optimism_if_independent_db": 1.0668776975747392
+    },
+    "7000": {
+     "frequency_hz": 7000.0,
+     "wavelength_m": 0.21428571428571427,
+     "pitch_over_wavelength": 0.4199999999999999,
+     "beamwidth_textbook_deg": 3.021670276701842,
+     "beamwidth_unshaded_deg": 3.017672620476045,
+     "beamwidth_hann_deg": 4.90643872712833,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.271835799091972,
+     "directivity_isotropic_hann_db": 13.502480241492743,
+     "directivity_long_line_db": 15.263392773898438,
+     "simulation_optimism_if_independent_db": 0.7487641141876491
+    },
+    "8000": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.4799999999999998,
+     "beamwidth_textbook_deg": 2.6439614921141126,
+     "beamwidth_unshaded_deg": 2.640392001192635,
+     "beamwidth_hann_deg": 4.292826279050307,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.845899491216143,
+     "directivity_isotropic_hann_db": 14.082399669712606,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": 0.1747004220634789
+    },
+    "9000": {
+     "frequency_hz": 9000.0,
+     "wavelength_m": 0.16666666666666666,
+     "pitch_over_wavelength": 0.5399999999999998,
+     "beamwidth_textbook_deg": 2.350187992990322,
+     "beamwidth_unshaded_deg": 2.3469715167412217,
+     "beamwidth_hann_deg": 3.8156581800312055,
+     "grating_free_steering_deg": 58.41366190347213,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 16.350214966905327,
+     "directivity_isotropic_hann_db": 14.593924847374922,
+     "directivity_long_line_db": 16.35483746814912,
+     "simulation_optimism_if_independent_db": -0.3296150536257052
+    }
+   },
+   "band": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.2399999999999999,
+     "beamwidth_textbook_deg": 5.287922984228225,
+     "beamwidth_unshaded_deg": 5.282187151771564,
+     "beamwidth_hann_deg": 8.591691951607242,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 12.869446066661137,
+     "directivity_isotropic_hann_db": 11.072100502842222,
+     "directivity_long_line_db": 12.833012287035494,
+     "simulation_optimism_if_independent_db": 3.1511538466184845
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.3599999999999999,
+     "beamwidth_textbook_deg": 3.525281989485483,
+     "beamwidth_unshaded_deg": 3.5207650583880965,
+     "beamwidth_hann_deg": 5.724810750450693,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.610534329368964,
+     "directivity_isotropic_hann_db": 12.833012429995048,
+     "directivity_long_line_db": 14.593924877592308,
+     "simulation_optimism_if_independent_db": 1.410065583910658
+    }
+   },
+   "absorption": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "db_per_km": 0.23982353220259434,
+     "two_way_12km_db": 5.755764772862264
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "db_per_km": 0.3141483751315587,
+     "two_way_12km_db": 7.5395610031574085
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "db_per_km": 0.40249564992060194,
+     "two_way_12km_db": 9.659895598094447
+    }
+   },
+   "repeat_angles_deg": {
+    "5000": {
+     "-0.75/-0.20 m (0.55 m)": 33.055731150854,
+     "-0.75/+0.75 m (1.50 m)": 11.536959032815487,
+     "-0.20/+0.75 m (0.95 m)": 18.408480170585843
+    },
+    "8000": {
+     "-0.75/-0.20 m (0.55 m)": 19.932270472201086,
+     "-0.75/+0.75 m (1.50 m)": 7.180755781458282,
+     "-0.20/+0.75 m (0.95 m)": 11.383113482435038
+    }
+   },
+   "planner_free_field": {
+    "threshold_db": 11.791677312548398,
+    "rows_detection_gain_db": 3.9862141546995105,
+    "gain_isotropic_noise_db": 13.827282604285037,
+    "noise_spectrum_db": 51.45545609876641,
+    "row_snr_ship_12km_db": 16.42470835347401,
+    "margin_ship_12km_db": 4.633031040925612,
+    "margin_small_12km_db": -15.366968959074388,
+    "reach_ship_m": 14350.338875318355,
+    "pd_ship_12km": 0.9999951438161123
+   },
+   "planner_sites": {
+    "deep_no_bottom_return": {
+     "large_submerged": {
+      "margin_db": 9.218216251878939,
+      "own_depth_m": 130.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 10.508650858405375,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return_sea_state_5": {
+     "large_submerged": {
+      "margin_db": -5.276234542521777,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": -5.217655752690806,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -4.358727136082418,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": -5.217655752690806,
+      "limited_by": "noise"
+     }
+    },
+    "shelf_100m_sand": {
+     "large_submerged": {
+      "margin_db": 15.536982697859955,
+      "own_depth_m": 33.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 21.243174414116975,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "noise"
+     }
+    },
+    "slope_1000m_silt_profile": {
+     "large_submerged": {
+      "margin_db": 12.073275947713707,
+      "own_depth_m": 80.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 11.762595931323283,
+      "own_depth_m": 55.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "noise"
+     }
+    },
+    "winter_200m_sand_profile": {
+     "large_submerged": {
+      "margin_db": 11.214047509728633,
+      "own_depth_m": 109.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 32.95991863707239,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "reverberation"
+     }
+    },
+    "summer_60m_mud_profile": {
+     "large_submerged": {
+      "margin_db": -0.4777520414494525,
+      "own_depth_m": 38.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -94.36696895907438,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 4.633031040925612,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss3__apl_1994": {
+     "large_submerged": {
+      "margin_db": 3.1453836619887667,
+      "own_depth_m": 325.0,
+      "free_field_margin_db": 1.703288765203137,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 5.04922281806547,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 1.703288765203137,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss4__apl_1994": {
+     "large_submerged": {
+      "margin_db": -2.1794049394358375,
+      "own_depth_m": 450.0,
+      "free_field_margin_db": -2.074153029743716,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -0.09858132757877414,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": -2.074153029743716,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss5__apl_1994": {
+     "large_submerged": {
+      "margin_db": -5.276234542521777,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": -5.217655752690806,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -4.358727136082418,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": -5.217655752690806,
+      "limited_by": "noise"
+     }
+    }
+   }
+  },
+  "popoto_face_3x40_2ring": {
+   "build": "popoto_face_3x40_2ring",
+   "sonar": "popoto_long_range_3x40_2ring",
+   "title": "Candidate face, three rows of 40 at 0.09 m, two stacked T170 rings",
+   "projector_model": "2 x Neptune T170 (vertical stack)",
+   "rows": 3,
+   "per_row": 40,
+   "channels": 120,
+   "boards": 15,
+   "pitch_m": 0.08999999999999997,
+   "row_length_m": 3.5999999999999988,
+   "row_extent_m": 3.51,
+   "heights_m": [
+    -0.75,
+    -0.2,
+    0.75
+   ],
+   "band_hz": [
+    4000.0,
+    6000.0
+   ],
+   "centre_hz": 5000.0,
+   "pulse_s": 2.0,
+   "source_level_db_rms": 203.0,
+   "range_resolution_m": 0.375,
+   "time_bandwidth": 4000.0,
+   "blind_range_m": 1500.0,
+   "ping_interval_s": 18.933333333333334,
+   "duty": 0.1056338028169014,
+   "rate_channel_bit_s": 2457600.0,
+   "rate_total_bit_s": 294912000.0,
+   "record_bytes_per_hour": 158255655211.2676,
+   "deployed_sector_deg": 60.0,
+   "projector_m": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "direct": {
+    "nearest_m": 0.25401771591761074,
+    "level_db": 214.90271986784094,
+    "over_full_scale_db": 44.58020967771514,
+    "over_full_scale_farthest_db": 24.794020482585886,
+    "hydrophones_overloaded": 120
+   },
+   "per_frequency": {
+    "4000": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.2399999999999999,
+     "beamwidth_textbook_deg": 5.287922984228225,
+     "beamwidth_unshaded_deg": 5.282187151771564,
+     "beamwidth_hann_deg": 8.591691951607242,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 12.869446066661137,
+     "directivity_isotropic_hann_db": 11.072100502842222,
+     "directivity_long_line_db": 12.833012287035494,
+     "simulation_optimism_if_independent_db": 3.1511538466184845
+    },
+    "5000": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "6000": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.3599999999999999,
+     "beamwidth_textbook_deg": 3.525281989485483,
+     "beamwidth_unshaded_deg": 3.5207650583880965,
+     "beamwidth_hann_deg": 5.724810750450693,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.610534329368964,
+     "directivity_isotropic_hann_db": 12.833012429995048,
+     "directivity_long_line_db": 14.593924877592308,
+     "simulation_optimism_if_independent_db": 1.410065583910658
+    },
+    "6500": {
+     "frequency_hz": 6500.0,
+     "wavelength_m": 0.23076923076923078,
+     "pitch_over_wavelength": 0.38999999999999985,
+     "beamwidth_textbook_deg": 3.2541064518327536,
+     "beamwidth_unshaded_deg": 3.249861313412651,
+     "beamwidth_hann_deg": 5.284115245318722,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.953722215704882,
+     "directivity_isotropic_hann_db": 13.180633441063701,
+     "directivity_long_line_db": 14.941545940184426,
+     "simulation_optimism_if_independent_db": 1.0668776975747392
+    },
+    "7000": {
+     "frequency_hz": 7000.0,
+     "wavelength_m": 0.21428571428571427,
+     "pitch_over_wavelength": 0.4199999999999999,
+     "beamwidth_textbook_deg": 3.021670276701842,
+     "beamwidth_unshaded_deg": 3.017672620476045,
+     "beamwidth_hann_deg": 4.90643872712833,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.271835799091972,
+     "directivity_isotropic_hann_db": 13.502480241492743,
+     "directivity_long_line_db": 15.263392773898438,
+     "simulation_optimism_if_independent_db": 0.7487641141876491
+    },
+    "8000": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.4799999999999998,
+     "beamwidth_textbook_deg": 2.6439614921141126,
+     "beamwidth_unshaded_deg": 2.640392001192635,
+     "beamwidth_hann_deg": 4.292826279050307,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.845899491216143,
+     "directivity_isotropic_hann_db": 14.082399669712606,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": 0.1747004220634789
+    },
+    "9000": {
+     "frequency_hz": 9000.0,
+     "wavelength_m": 0.16666666666666666,
+     "pitch_over_wavelength": 0.5399999999999998,
+     "beamwidth_textbook_deg": 2.350187992990322,
+     "beamwidth_unshaded_deg": 2.3469715167412217,
+     "beamwidth_hann_deg": 3.8156581800312055,
+     "grating_free_steering_deg": 58.41366190347213,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 16.350214966905327,
+     "directivity_isotropic_hann_db": 14.593924847374922,
+     "directivity_long_line_db": 16.35483746814912,
+     "simulation_optimism_if_independent_db": -0.3296150536257052
+    }
+   },
+   "band": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.2399999999999999,
+     "beamwidth_textbook_deg": 5.287922984228225,
+     "beamwidth_unshaded_deg": 5.282187151771564,
+     "beamwidth_hann_deg": 8.591691951607242,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 12.869446066661137,
+     "directivity_isotropic_hann_db": 11.072100502842222,
+     "directivity_long_line_db": 12.833012287035494,
+     "simulation_optimism_if_independent_db": 3.1511538466184845
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.3599999999999999,
+     "beamwidth_textbook_deg": 3.525281989485483,
+     "beamwidth_unshaded_deg": 3.5207650583880965,
+     "beamwidth_hann_deg": 5.724810750450693,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.610534329368964,
+     "directivity_isotropic_hann_db": 12.833012429995048,
+     "directivity_long_line_db": 14.593924877592308,
+     "simulation_optimism_if_independent_db": 1.410065583910658
+    }
+   },
+   "absorption": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "db_per_km": 0.23982353220259434,
+     "two_way_12km_db": 5.755764772862264
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "db_per_km": 0.3141483751315587,
+     "two_way_12km_db": 7.5395610031574085
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "db_per_km": 0.40249564992060194,
+     "two_way_12km_db": 9.659895598094447
+    }
+   },
+   "repeat_angles_deg": {
+    "5000": {
+     "-0.75/-0.20 m (0.55 m)": 33.055731150854,
+     "-0.75/+0.75 m (1.50 m)": 11.536959032815487,
+     "-0.20/+0.75 m (0.95 m)": 18.408480170585843
+    },
+    "8000": {
+     "-0.75/-0.20 m (0.55 m)": 19.932270472201086,
+     "-0.75/+0.75 m (1.50 m)": 7.180755781458282,
+     "-0.20/+0.75 m (0.95 m)": 11.383113482435038
+    }
+   },
+   "planner_free_field": {
+    "threshold_db": 11.791677312548398,
+    "rows_detection_gain_db": 3.9862141546995105,
+    "gain_isotropic_noise_db": 13.827282604285037,
+    "noise_spectrum_db": 51.45545609876641,
+    "row_snr_ship_12km_db": 22.42470835347401,
+    "margin_ship_12km_db": 10.633031040925612,
+    "margin_small_12km_db": -9.366968959074388,
+    "reach_ship_m": 17811.221453119848,
+    "pd_ship_12km": 1.0
+   },
+   "planner_sites": {
+    "deep_no_bottom_return": {
+     "large_submerged": {
+      "margin_db": 15.218157029497657,
+      "own_depth_m": 130.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 16.508478120597832,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return_sea_state_5": {
+     "large_submerged": {
+      "margin_db": 0.7129650694752456,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": 0.7823442473091937,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 1.637396024383257,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 0.7823442473091937,
+      "limited_by": "noise"
+     }
+    },
+    "shelf_100m_sand": {
+     "large_submerged": {
+      "margin_db": 17.92297218899883,
+      "own_depth_m": 33.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 23.63735894261055,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "reverberation"
+     }
+    },
+    "slope_1000m_silt_profile": {
+     "large_submerged": {
+      "margin_db": 17.441560961765635,
+      "own_depth_m": 80.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 17.00868559953088,
+      "own_depth_m": 55.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "noise"
+     }
+    },
+    "winter_200m_sand_profile": {
+     "large_submerged": {
+      "margin_db": 12.868111595734991,
+      "own_depth_m": 109.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 34.66023630799283,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "reverberation"
+     }
+    },
+    "summer_60m_mud_profile": {
+     "large_submerged": {
+      "margin_db": 5.521977107828199,
+      "own_depth_m": 38.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -88.36696895907438,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 10.633031040925612,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss3__apl_1994": {
+     "large_submerged": {
+      "margin_db": 9.14399244706589,
+      "own_depth_m": 325.0,
+      "free_field_margin_db": 7.703288765203137,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 11.048539562151774,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 7.703288765203137,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss4__apl_1994": {
+     "large_submerged": {
+      "margin_db": 3.8128049555338137,
+      "own_depth_m": 450.0,
+      "free_field_margin_db": 3.925846970256284,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 5.899285775030034,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 3.925846970256284,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss5__apl_1994": {
+     "large_submerged": {
+      "margin_db": 0.7129650694752456,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": 0.7823442473091937,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 1.637396024383257,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 0.7823442473091937,
+      "limited_by": "noise"
+     }
+    }
+   }
+  },
+  "popoto_face_3x40_4ring": {
+   "build": "popoto_face_3x40_4ring",
+   "sonar": "popoto_long_range_3x40_4ring",
+   "title": "Candidate face, three rows of 40 at 0.09 m, 5-8 kHz, four stacked T170 rings",
+   "projector_model": "4 x Neptune T170 (vertical stack)",
+   "rows": 3,
+   "per_row": 40,
+   "channels": 120,
+   "boards": 15,
+   "pitch_m": 0.08999999999999997,
+   "row_length_m": 3.5999999999999988,
+   "row_extent_m": 3.51,
+   "heights_m": [
+    -0.75,
+    -0.2,
+    0.75
+   ],
+   "band_hz": [
+    5000.0,
+    8000.0
+   ],
+   "centre_hz": 6500.0,
+   "pulse_s": 2.0,
+   "source_level_db_rms": 210.0,
+   "range_resolution_m": 0.25,
+   "time_bandwidth": 6000.0,
+   "blind_range_m": 1500.0,
+   "ping_interval_s": 18.933333333333334,
+   "duty": 0.1056338028169014,
+   "rate_channel_bit_s": 2457600.0,
+   "rate_total_bit_s": 294912000.0,
+   "record_bytes_per_hour": 158255655211.2676,
+   "deployed_sector_deg": 60.0,
+   "projector_m": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "direct": {
+    "nearest_m": 0.25401771591761074,
+    "level_db": 221.90271986784094,
+    "over_full_scale_db": 51.58020967771514,
+    "over_full_scale_farthest_db": 31.794020482585886,
+    "hydrophones_overloaded": 120
+   },
+   "per_frequency": {
+    "4000": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.2399999999999999,
+     "beamwidth_textbook_deg": 5.287922984228225,
+     "beamwidth_unshaded_deg": 5.282187151771564,
+     "beamwidth_hann_deg": 8.591691951607242,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 12.869446066661137,
+     "directivity_isotropic_hann_db": 11.072100502842222,
+     "directivity_long_line_db": 12.833012287035494,
+     "simulation_optimism_if_independent_db": 3.1511538466184845
+    },
+    "5000": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "6000": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.3599999999999999,
+     "beamwidth_textbook_deg": 3.525281989485483,
+     "beamwidth_unshaded_deg": 3.5207650583880965,
+     "beamwidth_hann_deg": 5.724810750450693,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.610534329368964,
+     "directivity_isotropic_hann_db": 12.833012429995048,
+     "directivity_long_line_db": 14.593924877592308,
+     "simulation_optimism_if_independent_db": 1.410065583910658
+    },
+    "6500": {
+     "frequency_hz": 6500.0,
+     "wavelength_m": 0.23076923076923078,
+     "pitch_over_wavelength": 0.38999999999999985,
+     "beamwidth_textbook_deg": 3.2541064518327536,
+     "beamwidth_unshaded_deg": 3.249861313412651,
+     "beamwidth_hann_deg": 5.284115245318722,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.953722215704882,
+     "directivity_isotropic_hann_db": 13.180633441063701,
+     "directivity_long_line_db": 14.941545940184426,
+     "simulation_optimism_if_independent_db": 1.0668776975747392
+    },
+    "7000": {
+     "frequency_hz": 7000.0,
+     "wavelength_m": 0.21428571428571427,
+     "pitch_over_wavelength": 0.4199999999999999,
+     "beamwidth_textbook_deg": 3.021670276701842,
+     "beamwidth_unshaded_deg": 3.017672620476045,
+     "beamwidth_hann_deg": 4.90643872712833,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.271835799091972,
+     "directivity_isotropic_hann_db": 13.502480241492743,
+     "directivity_long_line_db": 15.263392773898438,
+     "simulation_optimism_if_independent_db": 0.7487641141876491
+    },
+    "8000": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.4799999999999998,
+     "beamwidth_textbook_deg": 2.6439614921141126,
+     "beamwidth_unshaded_deg": 2.640392001192635,
+     "beamwidth_hann_deg": 4.292826279050307,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.845899491216143,
+     "directivity_isotropic_hann_db": 14.082399669712606,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": 0.1747004220634789
+    },
+    "9000": {
+     "frequency_hz": 9000.0,
+     "wavelength_m": 0.16666666666666666,
+     "pitch_over_wavelength": 0.5399999999999998,
+     "beamwidth_textbook_deg": 2.350187992990322,
+     "beamwidth_unshaded_deg": 2.3469715167412217,
+     "beamwidth_hann_deg": 3.8156581800312055,
+     "grating_free_steering_deg": 58.41366190347213,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 16.350214966905327,
+     "directivity_isotropic_hann_db": 14.593924847374922,
+     "directivity_long_line_db": 16.35483746814912,
+     "simulation_optimism_if_independent_db": -0.3296150536257052
+    }
+   },
+   "band": {
+    "low": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "centre": {
+     "frequency_hz": 6500.0,
+     "wavelength_m": 0.23076923076923078,
+     "pitch_over_wavelength": 0.38999999999999985,
+     "beamwidth_textbook_deg": 3.2541064518327536,
+     "beamwidth_unshaded_deg": 3.249861313412651,
+     "beamwidth_hann_deg": 5.284115245318722,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.953722215704882,
+     "directivity_isotropic_hann_db": 13.180633441063701,
+     "directivity_long_line_db": 14.941545940184426,
+     "simulation_optimism_if_independent_db": 1.0668776975747392
+    },
+    "high": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.4799999999999998,
+     "beamwidth_textbook_deg": 2.6439614921141126,
+     "beamwidth_unshaded_deg": 2.640392001192635,
+     "beamwidth_hann_deg": 4.292826279050307,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.845899491216143,
+     "directivity_isotropic_hann_db": 14.082399669712606,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": 0.1747004220634789
+    }
+   },
+   "absorption": {
+    "low": {
+     "frequency_hz": 5000.0,
+     "db_per_km": 0.3141483751315587,
+     "two_way_12km_db": 7.5395610031574085
+    },
+    "centre": {
+     "frequency_hz": 6500.0,
+     "db_per_km": 0.45213794079537284,
+     "two_way_12km_db": 10.851310579088949
+    },
+    "high": {
+     "frequency_hz": 8000.0,
+     "db_per_km": 0.6232526610705523,
+     "two_way_12km_db": 14.958063865693255
+    }
+   },
+   "repeat_angles_deg": {
+    "5000": {
+     "-0.75/-0.20 m (0.55 m)": 33.055731150854,
+     "-0.75/+0.75 m (1.50 m)": 11.536959032815487,
+     "-0.20/+0.75 m (0.95 m)": 18.408480170585843
+    },
+    "6500": {
+     "-0.75/-0.20 m (0.55 m)": 24.80810046132686,
+     "-0.75/+0.75 m (1.50 m)": 8.849883098429038,
+     "-0.20/+0.75 m (0.95 m)": 14.058648926394895
+    },
+    "8000": {
+     "-0.75/-0.20 m (0.55 m)": 19.932270472201086,
+     "-0.75/+0.75 m (1.50 m)": 7.180755781458282,
+     "-0.20/+0.75 m (0.95 m)": 11.383113482435038
+    }
+   },
+   "planner_free_field": {
+    "threshold_db": 12.00019215469937,
+    "rows_detection_gain_db": 4.007028817191202,
+    "gain_isotropic_noise_db": 14.953722215704882,
+    "noise_spectrum_db": 49.475708774957226,
+    "row_snr_ship_12km_db": 29.149493992283116,
+    "margin_ship_12km_db": 17.149301837583746,
+    "margin_small_12km_db": -2.850698162416254,
+    "reach_ship_m": 20462.455071235196,
+    "pd_ship_12km": 1.0
+   },
+   "planner_sites": {
+    "deep_no_bottom_return": {
+     "large_submerged": {
+      "margin_db": 21.05084108875756,
+      "own_depth_m": 55.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 22.91426937810063,
+      "own_depth_m": 170.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return_sea_state_5": {
+     "large_submerged": {
+      "margin_db": 7.201447186801552,
+      "own_depth_m": 425.0,
+      "free_field_margin_db": 7.298255425315141,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 7.764365209592295,
+      "own_depth_m": 175.0,
+      "free_field_margin_db": 7.298255425315141,
+      "limited_by": "noise"
+     }
+    },
+    "shelf_100m_sand": {
+     "large_submerged": {
+      "margin_db": 20.692472548117646,
+      "own_depth_m": 13.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 22.594129710948796,
+      "own_depth_m": 81.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "reverberation"
+     }
+    },
+    "slope_1000m_silt_profile": {
+     "large_submerged": {
+      "margin_db": 22.80454572598195,
+      "own_depth_m": 80.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 25.891345284635914,
+      "own_depth_m": 30.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "noise"
+     }
+    },
+    "winter_200m_sand_profile": {
+     "large_submerged": {
+      "margin_db": 14.097647737534263,
+      "own_depth_m": 101.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 43.00119226968387,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "reverberation"
+     }
+    },
+    "summer_60m_mud_profile": {
+     "large_submerged": {
+      "margin_db": 9.767139553491614,
+      "own_depth_m": 38.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -81.85069816241626,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 17.149301837583746,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss3__apl_1994": {
+     "large_submerged": {
+      "margin_db": 14.356882293285686,
+      "own_depth_m": 55.0,
+      "free_field_margin_db": 14.219362745592925,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 16.975248951051572,
+      "own_depth_m": 170.0,
+      "free_field_margin_db": 14.219362745592925,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss4__apl_1994": {
+     "large_submerged": {
+      "margin_db": 10.303834275384418,
+      "own_depth_m": 500.0,
+      "free_field_margin_db": 10.441802249477,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 11.779034022316111,
+      "own_depth_m": 170.0,
+      "free_field_margin_db": 10.441802249477,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss5__apl_1994": {
+     "large_submerged": {
+      "margin_db": 7.201447186801552,
+      "own_depth_m": 425.0,
+      "free_field_margin_db": 7.298255425315141,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 7.764365209592295,
+      "own_depth_m": 175.0,
+      "free_field_margin_db": 7.298255425315141,
+      "limited_by": "noise"
+     }
+    }
+   }
+  },
+  "popoto_face_3x40_8k": {
+   "build": "popoto_face_3x40_8k",
+   "sonar": "popoto_long_range_3x40_8k",
+   "title": "Candidate face, three rows of 40 at 0.09 m, 7-9 kHz mode, one T170 ring",
+   "projector_model": "Neptune T170",
+   "rows": 3,
+   "per_row": 40,
+   "channels": 120,
+   "boards": 15,
+   "pitch_m": 0.08999999999999997,
+   "row_length_m": 3.5999999999999988,
+   "row_extent_m": 3.51,
+   "heights_m": [
+    -0.75,
+    -0.2,
+    0.75
+   ],
+   "band_hz": [
+    7000.0,
+    9000.0
+   ],
+   "centre_hz": 8000.0,
+   "pulse_s": 2.0,
+   "source_level_db_rms": 197.0,
+   "range_resolution_m": 0.375,
+   "time_bandwidth": 4000.0,
+   "blind_range_m": 1500.0,
+   "ping_interval_s": 18.933333333333334,
+   "duty": 0.1056338028169014,
+   "rate_channel_bit_s": 2457600.0,
+   "rate_total_bit_s": 294912000.0,
+   "record_bytes_per_hour": 158255655211.2676,
+   "deployed_sector_deg": 60.0,
+   "projector_m": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "direct": {
+    "nearest_m": 0.25401771591761074,
+    "level_db": 208.90271986784094,
+    "over_full_scale_db": 38.58020967771514,
+    "over_full_scale_farthest_db": 18.794020482585886,
+    "hydrophones_overloaded": 120
+   },
+   "per_frequency": {
+    "4000": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.2399999999999999,
+     "beamwidth_textbook_deg": 5.287922984228225,
+     "beamwidth_unshaded_deg": 5.282187151771564,
+     "beamwidth_hann_deg": 8.591691951607242,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 12.869446066661137,
+     "directivity_isotropic_hann_db": 11.072100502842222,
+     "directivity_long_line_db": 12.833012287035494,
+     "simulation_optimism_if_independent_db": 3.1511538466184845
+    },
+    "5000": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "6000": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.3599999999999999,
+     "beamwidth_textbook_deg": 3.525281989485483,
+     "beamwidth_unshaded_deg": 3.5207650583880965,
+     "beamwidth_hann_deg": 5.724810750450693,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.610534329368964,
+     "directivity_isotropic_hann_db": 12.833012429995048,
+     "directivity_long_line_db": 14.593924877592308,
+     "simulation_optimism_if_independent_db": 1.410065583910658
+    },
+    "6500": {
+     "frequency_hz": 6500.0,
+     "wavelength_m": 0.23076923076923078,
+     "pitch_over_wavelength": 0.38999999999999985,
+     "beamwidth_textbook_deg": 3.2541064518327536,
+     "beamwidth_unshaded_deg": 3.249861313412651,
+     "beamwidth_hann_deg": 5.284115245318722,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.953722215704882,
+     "directivity_isotropic_hann_db": 13.180633441063701,
+     "directivity_long_line_db": 14.941545940184426,
+     "simulation_optimism_if_independent_db": 1.0668776975747392
+    },
+    "7000": {
+     "frequency_hz": 7000.0,
+     "wavelength_m": 0.21428571428571427,
+     "pitch_over_wavelength": 0.4199999999999999,
+     "beamwidth_textbook_deg": 3.021670276701842,
+     "beamwidth_unshaded_deg": 3.017672620476045,
+     "beamwidth_hann_deg": 4.90643872712833,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.271835799091972,
+     "directivity_isotropic_hann_db": 13.502480241492743,
+     "directivity_long_line_db": 15.263392773898438,
+     "simulation_optimism_if_independent_db": 0.7487641141876491
+    },
+    "8000": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.4799999999999998,
+     "beamwidth_textbook_deg": 2.6439614921141126,
+     "beamwidth_unshaded_deg": 2.640392001192635,
+     "beamwidth_hann_deg": 4.292826279050307,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.845899491216143,
+     "directivity_isotropic_hann_db": 14.082399669712606,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": 0.1747004220634789
+    },
+    "9000": {
+     "frequency_hz": 9000.0,
+     "wavelength_m": 0.16666666666666666,
+     "pitch_over_wavelength": 0.5399999999999998,
+     "beamwidth_textbook_deg": 2.350187992990322,
+     "beamwidth_unshaded_deg": 2.3469715167412217,
+     "beamwidth_hann_deg": 3.8156581800312055,
+     "grating_free_steering_deg": 58.41366190347213,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 16.350214966905327,
+     "directivity_isotropic_hann_db": 14.593924847374922,
+     "directivity_long_line_db": 16.35483746814912,
+     "simulation_optimism_if_independent_db": -0.3296150536257052
+    }
+   },
+   "band": {
+    "low": {
+     "frequency_hz": 7000.0,
+     "wavelength_m": 0.21428571428571427,
+     "pitch_over_wavelength": 0.4199999999999999,
+     "beamwidth_textbook_deg": 3.021670276701842,
+     "beamwidth_unshaded_deg": 3.017672620476045,
+     "beamwidth_hann_deg": 4.90643872712833,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.271835799091972,
+     "directivity_isotropic_hann_db": 13.502480241492743,
+     "directivity_long_line_db": 15.263392773898438,
+     "simulation_optimism_if_independent_db": 0.7487641141876491
+    },
+    "centre": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.4799999999999998,
+     "beamwidth_textbook_deg": 2.6439614921141126,
+     "beamwidth_unshaded_deg": 2.640392001192635,
+     "beamwidth_hann_deg": 4.292826279050307,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.845899491216143,
+     "directivity_isotropic_hann_db": 14.082399669712606,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": 0.1747004220634789
+    },
+    "high": {
+     "frequency_hz": 9000.0,
+     "wavelength_m": 0.16666666666666666,
+     "pitch_over_wavelength": 0.5399999999999998,
+     "beamwidth_textbook_deg": 2.350187992990322,
+     "beamwidth_unshaded_deg": 2.3469715167412217,
+     "beamwidth_hann_deg": 3.8156581800312055,
+     "grating_free_steering_deg": 58.41366190347213,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 16.350214966905327,
+     "directivity_isotropic_hann_db": 14.593924847374922,
+     "directivity_long_line_db": 16.35483746814912,
+     "simulation_optimism_if_independent_db": -0.3296150536257052
+    }
+   },
+   "absorption": {
+    "low": {
+     "frequency_hz": 7000.0,
+     "db_per_km": 0.5054717371112835,
+     "two_way_12km_db": 12.131321690670802
+    },
+    "centre": {
+     "frequency_hz": 8000.0,
+     "db_per_km": 0.6232526610705523,
+     "two_way_12km_db": 14.958063865693255
+    },
+    "high": {
+     "frequency_hz": 9000.0,
+     "db_per_km": 0.7558241443896758,
+     "two_way_12km_db": 18.13977946535222
+    }
+   },
+   "repeat_angles_deg": {
+    "5000": {
+     "-0.75/-0.20 m (0.55 m)": 33.055731150854,
+     "-0.75/+0.75 m (1.50 m)": 11.536959032815487,
+     "-0.20/+0.75 m (0.95 m)": 18.408480170585843
+    },
+    "8000": {
+     "-0.75/-0.20 m (0.55 m)": 19.932270472201086,
+     "-0.75/+0.75 m (1.50 m)": 7.180755781458282,
+     "-0.20/+0.75 m (0.95 m)": 11.383113482435038
+    }
+   },
+   "planner_free_field": {
+    "threshold_db": 11.872722812708563,
+    "rows_detection_gain_db": 3.9996269079233002,
+    "gain_isotropic_noise_db": 15.845899491216143,
+    "noise_spectrum_db": 47.8618796124464,
+    "row_snr_ship_12km_db": 14.467132967277394,
+    "margin_ship_12km_db": 2.5944101545688305,
+    "margin_small_12km_db": -17.40558984543117,
+    "reach_ship_m": 12970.94147954693,
+    "pd_ship_12km": 0.9860332900143897
+   },
+   "planner_sites": {
+    "deep_no_bottom_return": {
+     "large_submerged": {
+      "margin_db": 4.827527183145076,
+      "own_depth_m": 155.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 8.497396465175996,
+      "own_depth_m": 140.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return_sea_state_5": {
+     "large_submerged": {
+      "margin_db": -7.271733949916182,
+      "own_depth_m": 475.0,
+      "free_field_margin_db": -7.256774281612607,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -6.879766528224874,
+      "own_depth_m": 140.0,
+      "free_field_margin_db": -7.256774281612607,
+      "limited_by": "noise"
+     }
+    },
+    "shelf_100m_sand": {
+     "large_submerged": {
+      "margin_db": 14.217470841810993,
+      "own_depth_m": 13.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 17.52217992463635,
+      "own_depth_m": 73.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     }
+    },
+    "slope_1000m_silt_profile": {
+     "large_submerged": {
+      "margin_db": 10.029458796256595,
+      "own_depth_m": 80.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 14.843866941773637,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     }
+    },
+    "winter_200m_sand_profile": {
+     "large_submerged": {
+      "margin_db": 7.41401548957543,
+      "own_depth_m": 101.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 38.43531411477272,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     }
+    },
+    "summer_60m_mud_profile": {
+     "large_submerged": {
+      "margin_db": -5.708324092834129,
+      "own_depth_m": 35.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -96.40558984543117,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 2.5944101545688305,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss3__apl_1994": {
+     "large_submerged": {
+      "margin_db": -0.4024505769423872,
+      "own_depth_m": 445.0,
+      "free_field_margin_db": -0.3356044787096728,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 2.23685121077245,
+      "own_depth_m": 140.0,
+      "free_field_margin_db": -0.3356044787096728,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss4__apl_1994": {
+     "large_submerged": {
+      "margin_db": -4.220809986760289,
+      "own_depth_m": 495.0,
+      "free_field_margin_db": -4.113210531976467,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -2.94822348774583,
+      "own_depth_m": 140.0,
+      "free_field_margin_db": -4.113210531976467,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss5__apl_1994": {
+     "large_submerged": {
+      "margin_db": -7.271733949916182,
+      "own_depth_m": 475.0,
+      "free_field_margin_db": -7.256774281612607,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -6.879766528224874,
+      "own_depth_m": 140.0,
+      "free_field_margin_db": -7.256774281612607,
+      "limited_by": "noise"
+     }
+    }
+   }
+  },
+  "popoto_face_3x40_ss5": {
+   "build": "popoto_face_3x40_ss5",
+   "sonar": "popoto_long_range_3x40_ss5",
+   "title": "Candidate face, three rows of 40 at 0.09 m, two T170 rings, 4 s (sea state 5)",
+   "projector_model": "2 x Neptune T170 (vertical stack)",
+   "rows": 3,
+   "per_row": 40,
+   "channels": 120,
+   "boards": 15,
+   "pitch_m": 0.08999999999999997,
+   "row_length_m": 3.5999999999999988,
+   "row_extent_m": 3.51,
+   "heights_m": [
+    -0.75,
+    -0.2,
+    0.75
+   ],
+   "band_hz": [
+    4000.0,
+    6000.0
+   ],
+   "centre_hz": 5000.0,
+   "pulse_s": 4.0,
+   "source_level_db_rms": 203.0,
+   "range_resolution_m": 0.375,
+   "time_bandwidth": 8000.0,
+   "blind_range_m": 3000.0,
+   "ping_interval_s": 20.933333333333334,
+   "duty": 0.19108280254777069,
+   "rate_channel_bit_s": 2457600.0,
+   "rate_total_bit_s": 294912000.0,
+   "record_bytes_per_hour": 143135688152.86624,
+   "deployed_sector_deg": 60.0,
+   "projector_m": [
+    0.0,
+    0.0,
+    1.0
+   ],
+   "direct": {
+    "nearest_m": 0.25401771591761074,
+    "level_db": 214.90271986784094,
+    "over_full_scale_db": 44.58020967771514,
+    "over_full_scale_farthest_db": 24.794020482585886,
+    "hydrophones_overloaded": 120
+   },
+   "per_frequency": {
+    "4000": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.2399999999999999,
+     "beamwidth_textbook_deg": 5.287922984228225,
+     "beamwidth_unshaded_deg": 5.282187151771564,
+     "beamwidth_hann_deg": 8.591691951607242,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 12.869446066661137,
+     "directivity_isotropic_hann_db": 11.072100502842222,
+     "directivity_long_line_db": 12.833012287035494,
+     "simulation_optimism_if_independent_db": 3.1511538466184845
+    },
+    "5000": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "6000": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.3599999999999999,
+     "beamwidth_textbook_deg": 3.525281989485483,
+     "beamwidth_unshaded_deg": 3.5207650583880965,
+     "beamwidth_hann_deg": 5.724810750450693,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.610534329368964,
+     "directivity_isotropic_hann_db": 12.833012429995048,
+     "directivity_long_line_db": 14.593924877592308,
+     "simulation_optimism_if_independent_db": 1.410065583910658
+    },
+    "6500": {
+     "frequency_hz": 6500.0,
+     "wavelength_m": 0.23076923076923078,
+     "pitch_over_wavelength": 0.38999999999999985,
+     "beamwidth_textbook_deg": 3.2541064518327536,
+     "beamwidth_unshaded_deg": 3.249861313412651,
+     "beamwidth_hann_deg": 5.284115245318722,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.953722215704882,
+     "directivity_isotropic_hann_db": 13.180633441063701,
+     "directivity_long_line_db": 14.941545940184426,
+     "simulation_optimism_if_independent_db": 1.0668776975747392
+    },
+    "7000": {
+     "frequency_hz": 7000.0,
+     "wavelength_m": 0.21428571428571427,
+     "pitch_over_wavelength": 0.4199999999999999,
+     "beamwidth_textbook_deg": 3.021670276701842,
+     "beamwidth_unshaded_deg": 3.017672620476045,
+     "beamwidth_hann_deg": 4.90643872712833,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.271835799091972,
+     "directivity_isotropic_hann_db": 13.502480241492743,
+     "directivity_long_line_db": 15.263392773898438,
+     "simulation_optimism_if_independent_db": 0.7487641141876491
+    },
+    "8000": {
+     "frequency_hz": 8000.0,
+     "wavelength_m": 0.1875,
+     "pitch_over_wavelength": 0.4799999999999998,
+     "beamwidth_textbook_deg": 2.6439614921141126,
+     "beamwidth_unshaded_deg": 2.640392001192635,
+     "beamwidth_hann_deg": 4.292826279050307,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 15.845899491216143,
+     "directivity_isotropic_hann_db": 14.082399669712606,
+     "directivity_long_line_db": 15.843312243675307,
+     "simulation_optimism_if_independent_db": 0.1747004220634789
+    },
+    "9000": {
+     "frequency_hz": 9000.0,
+     "wavelength_m": 0.16666666666666666,
+     "pitch_over_wavelength": 0.5399999999999998,
+     "beamwidth_textbook_deg": 2.350187992990322,
+     "beamwidth_unshaded_deg": 2.3469715167412217,
+     "beamwidth_hann_deg": 3.8156581800312055,
+     "grating_free_steering_deg": 58.41366190347213,
+     "grating_lobe_in_deployed_sector": true,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 16.350214966905327,
+     "directivity_isotropic_hann_db": 14.593924847374922,
+     "directivity_long_line_db": 16.35483746814912,
+     "simulation_optimism_if_independent_db": -0.3296150536257052
+    }
+   },
+   "band": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "wavelength_m": 0.375,
+     "pitch_over_wavelength": 0.2399999999999999,
+     "beamwidth_textbook_deg": 5.287922984228225,
+     "beamwidth_unshaded_deg": 5.282187151771564,
+     "beamwidth_hann_deg": 8.591691951607242,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 12.869446066661137,
+     "directivity_isotropic_hann_db": 11.072100502842222,
+     "directivity_long_line_db": 12.833012287035494,
+     "simulation_optimism_if_independent_db": 3.1511538466184845
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "wavelength_m": 0.3,
+     "pitch_over_wavelength": 0.29999999999999993,
+     "beamwidth_textbook_deg": 4.230338387382579,
+     "beamwidth_unshaded_deg": 4.225210711134213,
+     "beamwidth_hann_deg": 6.871032143537309,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 13.827282604285037,
+     "directivity_isotropic_hann_db": 12.041200134907664,
+     "directivity_long_line_db": 13.80211241711606,
+     "simulation_optimism_if_independent_db": 2.193317308994585
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "wavelength_m": 0.25,
+     "pitch_over_wavelength": 0.3599999999999999,
+     "beamwidth_textbook_deg": 3.525281989485483,
+     "beamwidth_unshaded_deg": 3.5207650583880965,
+     "beamwidth_hann_deg": 5.724810750450693,
+     "grating_free_steering_deg": 90.0,
+     "grating_lobe_in_deployed_sector": false,
+     "gain_independent_noise_db": 16.02059991327962,
+     "directivity_isotropic_db": 14.610534329368964,
+     "directivity_isotropic_hann_db": 12.833012429995048,
+     "directivity_long_line_db": 14.593924877592308,
+     "simulation_optimism_if_independent_db": 1.410065583910658
+    }
+   },
+   "absorption": {
+    "low": {
+     "frequency_hz": 4000.0,
+     "db_per_km": 0.23982353220259434,
+     "two_way_12km_db": 5.755764772862264
+    },
+    "centre": {
+     "frequency_hz": 5000.0,
+     "db_per_km": 0.3141483751315587,
+     "two_way_12km_db": 7.5395610031574085
+    },
+    "high": {
+     "frequency_hz": 6000.0,
+     "db_per_km": 0.40249564992060194,
+     "two_way_12km_db": 9.659895598094447
+    }
+   },
+   "repeat_angles_deg": {
+    "5000": {
+     "-0.75/-0.20 m (0.55 m)": 33.055731150854,
+     "-0.75/+0.75 m (1.50 m)": 11.536959032815487,
+     "-0.20/+0.75 m (0.95 m)": 18.408480170585843
+    },
+    "8000": {
+     "-0.75/-0.20 m (0.55 m)": 19.932270472201086,
+     "-0.75/+0.75 m (1.50 m)": 7.180755781458282,
+     "-0.20/+0.75 m (0.95 m)": 11.383113482435038
+    }
+   },
+   "planner_free_field": {
+    "threshold_db": 11.765599239815733,
+    "rows_detection_gain_db": 3.983053990097792,
+    "gain_isotropic_noise_db": 13.827282604285037,
+    "noise_spectrum_db": 51.45545609876641,
+    "row_snr_ship_12km_db": 25.435008310113822,
+    "margin_ship_12km_db": 13.669409070298089,
+    "margin_small_12km_db": -6.330590929701911,
+    "reach_ship_m": 19738.76699780761,
+    "pd_ship_12km": 1.0
+   },
+   "planner_sites": {
+    "deep_no_bottom_return": {
+     "large_submerged": {
+      "margin_db": 18.25445608666395,
+      "own_depth_m": 130.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 19.54462581357616,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return_sea_state_5": {
+     "large_submerged": {
+      "margin_db": 3.7349823684061754,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": 3.818722276681669,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 4.668609639560774,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 3.818722276681669,
+      "limited_by": "noise"
+     }
+    },
+    "shelf_100m_sand": {
+     "large_submerged": {
+      "margin_db": 18.520825171832627,
+      "own_depth_m": 33.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 24.23792735335153,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "reverberation"
+     }
+    },
+    "slope_1000m_silt_profile": {
+     "large_submerged": {
+      "margin_db": 19.75719952487799,
+      "own_depth_m": 80.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 19.208208613762224,
+      "own_depth_m": 55.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "noise"
+     }
+    },
+    "winter_200m_sand_profile": {
+     "large_submerged": {
+      "margin_db": 13.248588367233419,
+      "own_depth_m": 109.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "reverberation"
+     },
+     "ship": {
+      "margin_db": 35.05309793155025,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "reverberation"
+     }
+    },
+    "summer_60m_mud_profile": {
+     "large_submerged": {
+      "margin_db": 8.557993982133773,
+      "own_depth_m": 38.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": -85.33059092970191,
+      "own_depth_m": 5.0,
+      "free_field_margin_db": 13.669409070298089,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss3__apl_1994": {
+     "large_submerged": {
+      "margin_db": 12.178515974657758,
+      "own_depth_m": 325.0,
+      "free_field_margin_db": 10.739666794575614,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 14.084006632164078,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 10.739666794575614,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss4__apl_1994": {
+     "large_submerged": {
+      "margin_db": 6.838816518274527,
+      "own_depth_m": 450.0,
+      "free_field_margin_db": 6.962224999628759,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 8.932821199511253,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 6.962224999628759,
+      "limited_by": "noise"
+     }
+    },
+    "deep_no_bottom_return__ss5__apl_1994": {
+     "large_submerged": {
+      "margin_db": 3.7349823684061754,
+      "own_depth_m": 395.0,
+      "free_field_margin_db": 3.818722276681669,
+      "limited_by": "noise"
+     },
+     "ship": {
+      "margin_db": 4.668609639560774,
+      "own_depth_m": 225.0,
+      "free_field_margin_db": 3.818722276681669,
+      "limited_by": "noise"
+     }
+    }
+   }
+  }
+ }
+}

@@ -6883,3 +6883,36 @@ down from the array's centre; the bottom edge of the 2 m face, 0.25 m below the 
   range with a memoryless input moves 1503.2 -> 1501.5 m.
 - **Not changed:** source levels, waveforms, the receive window, the static and test-AUV builds, `popoto_long_range.yaml`'s own lever arm.
 - **Held by:** `tests/python/test_projector_t170.py`, `test_direct_overload.py`, `test_buildspec.py`, `test_design.py`.
+
+### D-322 The 3 x 40 face (3.6 m rows) is a documented alternate beside the default 3 x 32 (`sonar-qr88`)
+
+No default moved; the default build stays 3 x 32. 2026-12-03. Ours (NVIDIA L4, jobs
+6b1141d3ee94d665b6fe3fa1 and 6b114560cffacbec9ab4168b; 5 seeds, 6 pings and 4 target-free pings a seed; the illustrative deep site;
+assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FACE_3X40_STUDY.md`).
+
+- **Worse, first.** At the baseline's source (one ring, 197 dB, 4-6 kHz) the 3 x 40 does not hold the resolved hulls at sea state 3
+  (closing 19/30, oblique 20/30; seed 61 fails: oblique 2 of 6); at equal source it is about 1 dB below the 3 x 32 (row gain against
+  isotropic noise 13.83 against 15.05 dB at 5 kHz). The 7-9 kHz mode at 197 dB fails (hulls and ship 0 or 1 of 30; 7.4 dB more
+  two-way absorption at 12 km than at 5 kHz). The 3 x 40 with the 4 s 203 dB sea-state-5 waveform fails at sea state 5 on every
+  seed. The shipped 3 x 32 sea-state-5 alternate, measured on one seed in D-260, holds closing 21/30 and oblique 19/30 over five
+  seeds and fails at seed 62. The projector at the bottom centre puts 208.9 / 214.9 / 221.9 dB (one / two / four rings; point
+  source) on the nearest hydrophone, 38.6 / 44.6 / 51.6 dB over full scale. The T170 sheet as read (via secondary) gives 192.5 /
+  196.5 / 197.5 dB a ring at 4 / 5 / 6 kHz and nothing above 6 kHz: the 197 / 203 / 210 dB used are the owner's, flat across the
+  sweep, and the sheet does not back them at the low end of 4-6 kHz nor above 6 kHz; 210 dB is 0.5 dB above four rings' 209.5 dB.
+- **Measured better.** Two rings (203 dB, 4-6 kHz): every target on every seed, hulls +5.17 / +4.93 dB (the 3 x 32 at 203 dB:
+  +6.10 / +5.83). Four rings (210 dB, 5-8 kHz): every target on every seed, hulls +10.43 / +10.76 dB. No false detection in any
+  target-free ping. The control reproduces `doppler_deep12_eval.json` ss3_baseline within 0.0012 dB.
+- The owner's words: "i think we can only do 3.6 basically"; "ventral projector at the bttom of the 2m face and then the 3 arrays
+  something liek 40 elements at 9cm, for a 2.6deg beamwidth at 8khz"; "120 channels is fine, rows stay where they are"; "keep the
+  current design and use that projector [Neptune T170], lets do a one ring baseline and a 2 ring option"; "lets do 4 ring stack 210db
+  5-8khz"; "projector is at the bottom centre of the face"; "leave both options documented and tested so we dont have to run again".
+- What changed: row module `long_3p6m`; builds `popoto_face_3x40`, `_2ring`, `_4ring`, `_8k`, `_ss5` with their generated sonar,
+  `_clocks` and deployment files; `tools/doppler_gpu_runs.sh` `deep12` names builds and seeds (opt-in; default unchanged, held by its
+  test); `tools/face3x40_study.py`; DESIGN.md prints the 3 x 40 family as an array alternate. The default build, every existing
+  build's files and the record schema are unchanged.
+- **Also found (orchestrator's note):** the one-ring 3 x 40 at seed 61 passes with the projector at `[4, 0, 0]` (oblique 3 of 6) and fails at
+  the bottom centre (2 of 6); margins moved by up to 1.1 dB a seed (mean +0.1 to +0.2 dB). The 3 x 32 runs in both jobs used
+  `[4, 0, 0]`, the position before D-321. The planner gives `large_submerged` +3.1 dB on the one-ring 3 x 40 where the measured hulls
+  fail: optimistic for hulls, as D-260 found for the 3 x 32.
+- **Open for the owner:** D-293's sea-state-5 "met" rests on one seed; over five seeds the shipped alternate fails at seed 62.
+  Its wording is not changed here.

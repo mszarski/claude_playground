@@ -1130,6 +1130,7 @@ def write_report(D, reqs, out_md):
     import reference_plan
     L.extend(reference_plan.staged_plan())
     L.extend(reference_plan.row_modules())
+    L.extend(reference_plan.array_alternates())
     L.extend(stacked_rows(D))
     L.extend(reference_plan.projector_options())
     L.extend(reference_plan.depth_and_targets())

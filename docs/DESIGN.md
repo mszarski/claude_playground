@@ -140,11 +140,12 @@ pulls the elevation by tenths of a degree, and **no reported sigma contains that
 
 ### Row modules: one row design, and the test AUV's exception
 
-A row module is a named row: 32 hydrophones at one spacing, their harness, four boards. A build names its module and says how many are stacked (`array.module`, `array.rows`,
-`array.heights_m`). Two are shipped (`configs/builds/modules/`); the owner's decision: "treat auv special case and have static array the longer row".
+A row module is a named row: its hydrophones at one spacing, their harness, its boards. A build names its module and says how many are stacked (`array.module`, `array.rows`,
+`array.heights_m`). 3 are shipped (`configs/builds/modules/`); the owner's decision: "treat auv special case and have static array the longer row"; `long_3p6m` is the row of the 3 x 40 candidates only (docs/tasks/FACE_3X40_STUDY.md).
 
 | Module | Hydrophones, spacing | Length | Used by | Spacing in wavelengths at the band centre |
 | --- | --- | --- | --- | --- |
+| `long_3p6m` | 40 at 9 cm | 3.51 m | `popoto_face_3x40`, `popoto_face_3x40_2ring`, `popoto_face_3x40_4ring`, `popoto_face_3x40_8k`, `popoto_face_3x40_ss5` | 0.30 |
 | `long_4p8m` | 32 at 15 cm | 4.65 m | `popoto_face_1x32`, `popoto_face_2x32`, `popoto_face_3x32`, `popoto_face_3x32_ss5`, `popoto_static_2x32`, `popoto_static_3x32` | 0.50 |
 | `testauv_short` | 32 at 9 cm | 2.79 m | `popoto_testauv_1x32` | 0.30 |
 
@@ -165,6 +166,19 @@ A row module is a named row: 32 hydrophones at one spacing, their harness, four 
 - On the test AUV itself the prototype also uses a 0.1 s pulse (10 dB less processing gain) for short-range trials; its own reach is in the plan's table above.
 
 Kept as trade-space rows only, not as builds (the owner: "Keep at 32"): 1 x 64 at 0.109 m: beam 2.2°, row gain 16.7 dB, reach 12.2 / 5.1 km; 1 x 96 at 0.073 m: beam 2.2°, row gain 16.7 dB, reach 12.2 / 5.1 km; 2 x 48 at 0.146 m: beam 2.2°, row gain 16.7 dB and +2.5 dB for the rows at the detector, reach 13.5 / 5.7 km (`trade_space.fixed_channels` of the study).
+
+### Array alternate: the 3 x 40 face (3.6 m rows)
+
+The default stays `popoto_face_3x32` (3 x 32 at 0.15 m, 4.8 m rows). The 3 x 40 family (40 at 0.09 m, 3.6 m rows; the owner: "i think we can only do 3.6 basically") is a named alternate with its source options, documented and tested beside it (`docs/tasks/FACE_3X40_STUDY.md`). Free field: one row's SNR at 12 km on the +25 dB target less what the build's detector needs (`buildspec.performance`; ours).
+
+| Build | Rows x hydrophones, pitch | Band, pulse, rms level | Beam at band centre (unshaded) | Row gain vs sea noise (10 log N) | Free-field margin at 12 km | Measured at the deep site, sea state 3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `popoto_face_3x32` (default) | 3 x 32, 15 cm | 4-6 kHz, 2 s, 197 dB | 3.17° | 15.1 (15.1) dB | +5.8 dB | `3x32_1ring_197` (5 seeds): closing 27/30, oblique 30/30, crossing 30/30, ship 30/30, point 30/30, 0 false; `3x32_2ring_203` (5 seeds): closing 30/30, oblique 30/30, crossing 30/30, ship 30/30, point 30/30, 0 false |
+| `popoto_face_3x40` | 3 x 40, 9 cm | 4-6 kHz, 2 s, 197 dB | 4.23° | 13.8 (16.0) dB | +4.6 dB | `3x40_1ring_197` (5 seeds): closing 19/30, oblique 20/30, crossing 24/30, ship 30/30, point 30/30, 0 false |
+| `popoto_face_3x40_2ring` | 3 x 40, 9 cm | 4-6 kHz, 2 s, 203 dB | 4.23° | 13.8 (16.0) dB | +10.6 dB | `3x40_2ring_203` (5 seeds): closing 30/30, oblique 30/30, crossing 29/30, ship 30/30, point 30/30, 0 false |
+| `popoto_face_3x40_4ring` | 3 x 40, 9 cm | 5-8 kHz, 2 s, 210 dB | 3.25° | 15.0 (16.0) dB | +17.1 dB | `3x40_4ring_210` (5 seeds): closing 30/30, oblique 30/30, crossing 30/30, ship 30/30, point 30/30, 0 false |
+| `popoto_face_3x40_8k` | 3 x 40, 9 cm | 7-9 kHz, 2 s, 197 dB | 2.64° | 15.8 (16.0) dB | +2.6 dB | `3x40_8k_1ring_197` (5 seeds): closing 1/30, oblique 0/30, crossing 6/30, ship 0/30, point 25/30, 0 false; `3x40_8k_2ring_203` (5 seeds): closing 30/30, oblique 30/30, crossing 20/30, ship 30/30, point 30/30, 0 false |
+| `popoto_face_3x40_ss5` | 3 x 40, 9 cm | 4-6 kHz, 4 s, 203 dB | 4.23° | 13.8 (16.0) dB | +13.7 dB | `3x40_ss5_4s_203` (5 seeds): closing 10/30, oblique 7/30, crossing 26/30, ship 30/30, point 29/30, 0 false |
 
 ### The long-range Popoto array as a staged build: one row, then stacked rows (elevation and depth)
 
