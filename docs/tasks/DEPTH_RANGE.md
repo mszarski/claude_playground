@@ -11,6 +11,9 @@ tables below); test `tests/python/test_depth_range_sweep.py`; GPU job `GPUSONAR_
 
 ## DR.1 What failed, is dishonest, uncertain or not run (read first)
 
+**Superseded in part by DR.10 (sonar-gjtk, 2026-12-03):** the deployed face's profile is now labelled a climatology and
+carries a climatological spread; the deployed chain is measured in three waters there.
+
 ### What the 12 km pre-mission profile figure assumed (added 2026-12-03)
 
 The figure quoted for the face builds' anchored `pre_mission` profile (12 km median `|dz|` `148.8 -> 16.4 m`, sigma `±2479 ->
@@ -423,3 +426,95 @@ Full 90-case GPU re-measurement (`hfm2`, 3 pings x 2 seeds = 540 pings per engin
        - `100 m, 30 m, R = 8000 m, z = 4 m`: **`42.6 +- 2.5 m` (`0/6` honest, `6` wrong `"submerged"` calls) -> `5.9 +- 2.5 m` (`6/6` honest, `"surface" 6 (0)`, `0` wrong calls)**.
   2. **Secondary bounce-arrival guard (`is_secondary_multipath_arrival`, F4):** When an earlier primary detection at the same bearing explains a separated secondary detection `8` to `400 m` behind it via its surface/bottom bounce delay (`2 z_own z_1 / R`), `multipath_depth` withholds with `reason = "secondary_arrival"` and `LiveChain` inflates `depth_sigma_m` (`depth_unresolved_sigma_m`) by the unfolded separation span: `deep, 225 m, R = 2000 m, z = 300 m` ghost dishonesty **`2 -> 0`** (`ghost_dishonest` across all 90 `hfm2` cases **`4 -> 2`**, total `mp_dishonest` **`47 -> 30`**, total `mp_honest` **`255 -> 264`**, total stacked-row `honest` **`448 -> 452`**, `dishonest` **`70 -> 66`**; `deep, 30 m, R = 1700 m, z = 60 m` stacked rows **`2/4 -> 6/0` honest** at `73.2 +- 8.4 m`).
 
+## DR.10 The deployed profile's uncertainty: provenance, the own-ship check, three waters (sonar-gjtk, 2026-12-03)
+
+The owner: "seems like we need scenario where we have information and also where we dont right? but maybe the uncertainty
+does need to be fixed"; "agree do that, make sure cpu/cuda/metal all work"; "yes vehicle has SVS and CT sensors, but its not
+clear that we can go 12km away and dive right... we can dive where we are maybe." Every number here is ours (the sweep or the
+ray code), with the command; the derivation is `docs/PHYSICS_NOTES.md` Sec. 46. **A default result moves** (the two face
+deployment files); approved in principle, shown to the owner before merge.
+
+### What got worse, what is still wide or not run (read first)
+
+1. **Wider depth sigmas and fewer calls on every deployed long-range face build** (`popoto_vehicle_elevation`, `_ss5`). On
+   the 12 cases below (16 stacked-row depths) the median stated sigma goes from 51.6 to 97.4 m (per depth 1.3 to 6.4 times,
+   median 1.9) and the calls from 8 "submerged" (3 of them wrong: the ship) and 8 undecided to 1 "submerged" (right) and 15
+   undecided: **four right "submerged" calls are lost** (60 m at 1.7 km from 30 m; 60 m at 1 km in 100 m of water, twice;
+   300 m at 3 km), with the three wrong ones. The multipath-timing sigma's median goes from 28.0 to 76.0 m.
+2. **Water the profile describes is not "tight" with a cast's sigma of 1.5 to 2.5 m/s**: 39 to 140 m of stated sigma on these
+   cases (Bellhop), a median 1.7 times narrower than in the climatology's case (0.77 to 2.9; wider on one geometry, 60 m at 1 km
+   in 100 m of water, 48.7 against 37.9 m, where the Bellhop water also reads the depth poorly: 1.9 and 2.7 m for 60 m, honest
+   at 1.2 sigma). The cast's own sigma decides this: before this change the chain gave 60 m at 1.7 km from 30 m with that sigma
+   and the prior's cap (the ray code, `docs/PHYSICS_NOTES.md` Sec. 46).
+3. **The climatological spread (6 / 7 / 7 / 7 / 4 m/s) is ours and unconfirmed**: chosen to cover this sweep's water, not
+   read from an atlas. The decorrelation length (10 km) and the check's thresholds (3 and 6 sigma) are ours.
+4. **At 12 km a measured cast cannot be judged here**: in the water the face's profile describes, a 150 m target at 12 km from
+   225 m is in the profile's shadow (no direct path); the only arrival is 115 m late and is not the target's direct echo.
+5. The timing stage takes the widened sigma and the cap but not the full tilt; through a climatology that is not anchored
+   it now gives no depth (`profile_unanchored`).
+6. Not run: the 90-case grid (`GPUSONAR_JOB=depthrange`) with the deployed chain; the 2 s hyperbolic sweep (the 12 cases use
+   the 1 s linear sweep, as the tests do); a measured profile in 100 m of water beyond the three cases below; Metal (no Mac).
+
+### Before -> after, the 12 sweep cases, worst first
+
+Cases: those of `tests/python/test_depth_range_sweep.py` (1 s linear sweep, seed 1). Before: `tools/depth_range_sweep.py
+--deployed` as package 7 ran it (no own-ship sound speed in the records, so the profile was never anchored; the climatology
+with 2.0 / 2.5 / 1.5 / 0.8 / 0.5 m/s), reproduced to the digit. After: (ii) `--water-kind climatology` (isovelocity water, the
+build as shipped, the sensor reading 1500 m/s), (i) `--water-kind measured` (Bellhop through the profile, told it is a cast:
+`GPUSONAR_BELLHOP`), (iii) `--water-kind none` (the gradient prior), and the shipped build with `--no-svs`. Honest: T / **F**;
+W: withheld (with the reason). Both engines: the last column is the largest difference between them on the row (depth or
+sigma, m); the calls and honesty are the same on every ping.
+
+| Case (range, target, own depth, water) | Ping | Before: rows depth +- sigma, honest, call | Before: timing | After (ii) climatology water: rows | (ii) timing | After (i) measured water (Bellhop): rows | (i) timing | After (iii) no profile: rows | (iii) timing | No own-ship reading, after: rows | timing | max abs(py - cpp) depth/sigma, m |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| timing_3000_4_own225: 3000 m, 4 m, own 225 m, deep | 1 | 258.8 +- 38.4 **F** submerged | 238.3 +- 10.0 **F** | 126.6 +- 244.4 T undecided | W (single_arrival) | 0.6 +- 122.3 T undecided | W (single_arrival) | 45.6 +- 291.9 T undecided | W (below_search_floor) | 258.8 +- 182.8 T undecided | W (profile_unanchored) | 0.001 |
+| timing_2000_4_own225: 2000 m, 4 m, own 225 m, deep | 1 | 124.7 +- 54.5 **F** submerged | W (single_arrival) | 61.7 +- 88.1 T undecided | W (below_search_floor) | 3.7 +- 70.2 T undecided | W (below_search_floor) | 19.8 +- 67.1 T undecided | W (below_search_floor) | 124.7 +- 191.6 T undecided | W (profile_unanchored) | 0.001 |
+| timing_1700_4_own225: 1700 m, 4 m, own 225 m, deep | 1 | 88.3 +- 40.7 **F** submerged | W (single_arrival) | 43.8 +- 112.6 T undecided | W (below_search_floor) | 1.2 +- 39.1 T undecided | W (single_arrival) | 15.5 +- 48.6 T undecided | W (below_search_floor) | 88.3 +- 74.6 T undecided | W (profile_unanchored) | 0.001 |
+| F3b_3000_300_own225: 3000 m, 300 m, own 225 m, deep | 1 | 344.7 +- 100.1 T submerged | 410.2 +- 28.0 **F** | 451.7 +- 366.7 T undecided | 387.2 +- 104.1 T | 302.3 +- 139.9 T submerged | 299.8 +- 41.7 T | 248.6 +- 150.3 T undecided | 270.9 +- 85.6 T | 344.7 +- 351.9 T undecided | W (profile_unanchored) | 0.001 |
+| F4_ghost_2000_300_own225: 2000 m, 300 m, own 225 m, deep | 1 | 320.1 +- 70.6 T submerged | 350.7 +- 14.5 **F** | 368.1 +- 147.4 T submerged | 338.0 +- 48.0 T | 302.2 +- 73.0 T submerged | 300.0 +- 18.8 T | 277.5 +- 67.0 T submerged | 286.6 +- 40.6 T | 320.1 +- 186.5 T undecided | W (profile_unanchored) | 0.000 |
+| quick: 1700 m, 60 m, own 30 m, deep | 1 | 125.9 +- 56.6 T submerged | 81.6 +- 43.4 T | 97.0 +- 103.1 T undecided | W (shadow) | 50.4 +- 95.3 T undecided | 60.1 +- 34.1 T | 57.5 +- 48.9 T undecided | 49.4 +- 30.7 T | 125.9 +- 179.9 T undecided | W (profile_unanchored) | 0.000 |
+| shallow_1000_60: 1000 m, 60 m, own 30 m, 100 m | 1 | 74.7 +- 20.7 T submerged |  | 67.3 +- 37.9 T undecided |  | 1.9 +- 48.7 T undecided |  | 56.4 +- 17.2 T submerged |  | 74.7 +- 65.4 T undecided |  | 0.000 |
+| shallow_1000_60: 1000 m, 60 m, own 30 m, 100 m | 2 | 75.4 +- 20.5 T submerged |  | 68.0 +- 37.5 T undecided |  | 2.7 +- 48.8 T undecided |  | 57.0 +- 17.1 T submerged |  | 75.4 +- 64.9 T undecided |  | 0.000 |
+| shallow_1700_60: 1700 m, 60 m, own 30 m, 100 m | 1 | 80.7 +- 40.7 T undecided |  | 94.8 +- 108.1 T undecided |  | 9.9 +- 65.9 T undecided |  | 56.0 +- 49.1 T undecided |  | 80.7 +- 131.8 T undecided |  | 0.000 |
+| shallow_1700_60: 1700 m, 60 m, own 30 m, 100 m | 2 | 75.7 +- 35.5 T undecided |  | 99.1 +- 99.6 T undecided |  | 16.4 +- 88.2 T undecided |  | 60.4 +- 49.1 T undecided |  | 75.7 +- 113.8 T undecided |  | 0.002 |
+| F3a_2000_4_water100: 2000 m, 4 m, own 30 m, 100 m | 1 | 29.9 +- 72.6 T undecided | 50.3 +- 44.6 T | 42.5 +- 94.4 T undecided | W (shadow) | 66.2 +- 46.4 T undecided | 3.9 +- 8.3 T | 15.3 +- 73.3 T undecided | 3.7 +- 5.0 T | 29.9 +- 218.3 T undecided | W (profile_unanchored) | 0.000 |
+| shallow_1700_4: 1700 m, 4 m, own 30 m, 100 m | 1 | 18.9 +- 60.5 T undecided |  | 31.0 +- 85.2 T undecided |  | 3.0 +- 63.0 T undecided |  | 13.9 +- 58.4 T undecided |  | 18.9 +- 160.6 T undecided |  | 0.000 |
+| shallow_1700_4: 1700 m, 4 m, own 30 m, 100 m | 2 | 18.9 +- 60.4 T undecided |  | 31.0 +- 85.1 T undecided |  | 2.8 +- 63.0 T undecided |  | 13.9 +- 58.4 T undecided |  | 18.9 +- 160.4 T undecided |  | 0.000 |
+| shoulder_1700_30: 1700 m, 30 m, own 30 m, deep | 1 | 21.6 +- 48.7 T undecided |  | 33.4 +- 95.3 T undecided |  | 8.1 +- 45.6 T undecided |  | 11.9 +- 48.5 T undecided |  | 21.6 +- 156.6 T undecided |  | 0.000 |
+| shoulder_1700_30: 1700 m, 30 m, own 30 m, deep | 2 | 21.2 +- 48.6 T undecided |  | 33.1 +- 95.3 T undecided |  | 10.4 +- 49.6 T undecided |  | 12.2 +- 48.5 T undecided |  | 21.2 +- 156.4 T undecided |  | 0.000 |
+| timing_2000_30_own30: 2000 m, 30 m, own 30 m, deep | 1 | 41.8 +- 68.2 T undecided | W (below_search_floor) | 45.7 +- 128.3 T undecided | W (shadow) | 10.8 +- 75.7 T undecided | W (single_arrival) | 6.6 +- 67.5 T undecided | W (below_search_floor) | 41.8 +- 219.2 T undecided | W (profile_unanchored) | 0.000 |
+
+- before (deployed, no own-ship reading, 2.5 m/s claimed): cpp rows 13/3/0/0; cpp timing 2/3/3/0; python rows 13/3/0/0; python timing 2/3/3/0
+- after (ii) climatology: cpp rows 16/0/0/0; cpp timing 2/0/6/0; python rows 16/0/0/0; python timing 2/0/6/0
+- after (i) measured: cpp rows 16/0/0/0; cpp timing 4/0/4/0; python rows 16/0/0/0; python timing 4/0/4/0
+- after (iii) none: cpp rows 16/0/0/0; cpp timing 4/0/4/0; python rows 16/0/0/0; python timing 4/0/4/0
+- after, no own-ship reading: cpp rows 16/0/0/0; cpp timing 0/0/8/0; python rows 16/0/0/0; python timing 0/0/8/0
+
+**Why it was dishonest, and the fix** (`docs/PHYSICS_NOTES.md` Sec. 46): the sweep's records carried no own-ship sound speed,
+so the profile was never tied to the vehicle (half the error: the ray code alone gives 92.0 / 126.7 / 259.5 m for the ship
+unanchored, 47.5 / 63.5 / 127.9 m anchored); the climatology claimed a cast's sigma, 4 to 6 times smaller than its error (the
+rule, given the true error, reproduces the error to 5 to 25 %); and the prior's cap (0.05 /s) and the linear sensitivity
+under-state a steep thermocline and a long path. Now: `sound_speed.source: climatology` with the spread (refused below 3 m/s);
+the cap is the prior plus the profile's own steepest departure; the full tilt counts; a measured cast's sigma grows with
+distance from it; the own-ship sound speed is checked.
+
+**The own-ship check in these waters:** (ii) consistent everywhere (8.4 m/s at 225 m, 9.4 m/s at 30 m, within 1.2 and 1.4 of
+the spread): one point at the vehicle does not reveal the 14 m/s at 600 m. Had the profile claimed a cast's sigma, the same
+misfits are 5.7 and 4.1 sigma: flagged and widened (`test_both_engines_flag_a_profile_the_own_ship_sensor_contradicts`). (i)
+consistent (misfit 0). Without the reading: `unmeasured`, and no timing depth through the unanchored climatology.
+
+**The cast's reach** (`tools/depth_range_sweep.py --cast-growth`, Bellhop, 150 m target, vehicle at 225 m, both engines
+equal): refraction sigma with no growth / the cast at the vehicle / the cast 10 km away: 18.1 / 28.7 / 69.0 m at 1.7 km
+(depth 152.2 m), 248 / 439 / 702 m at 5 km (depth 220.2 m); at 12 km no direct path (item 4).
+
+**Backends.** The ladder, the ray arcs, the depth sigma and the timing stage's rays are host code (`libs/live/src/
+environment.cpp`, `raytrace.cpp`, `chain.cpp` `bend`, `multipath_rays.cpp`, `coverage.cpp` `water_profile`); no CUDA kernel or
+Metal shader holds a profile or a sigma (no `.cu`, `.metal` or `.mm` file names them). On CUDA and Metal the device forms the
+rows' elevation map (`estimate_elevation(..., opt_.backend, ...)`) and the same host code turns it into a depth after. CPU:
+built and run here. CUDA: the affected test files and the C++ suites on an L4 (below). Metal: **not run**; the Metal text checks
+and host-emulation tests pass (`tests/python/test_metal_backend.py`, the `MetalShaders` GoogleTest suite). A Mac run must show
+the face chain's depth and sigma with `backend: metal` equal to the host's on these cases.
+
+Tests: `tests/python/test_depth_range_sweep.py` (the three waters, the cast's reach, the timing rule; the measured ones need
+`GPUSONAR_BELLHOP`), `tests/python/test_profile_ladder.py` (the floor, the check, the cast's correlation; both engines),
+`tests/python/test_buildspec.py` (`sound_speed.source`), `Ladder.ProvenanceFloorCastDistanceAndOwnShipCheck`.

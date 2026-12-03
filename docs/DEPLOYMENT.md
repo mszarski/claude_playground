@@ -414,6 +414,29 @@ targets at 20 and 120 m:
   study the error stayed within two reported sigmas in all cases with the true or the fully
   built profile, and in 5 of 8 at 3 km for the rungs that extrapolate.
 
+### Where the profile came from, and the own-ship check (sonar-gjtk)
+
+**What got worse first:** the face deployment files (`popoto_vehicle_elevation.yaml`, `_ss5`) now state wider depth sigmas
+and more "undecided" depths: their climatology carries its climatological spread (6 / 7 / 7 / 7 / 4 m/s, ours, unconfirmed)
+instead of a cast's accuracy (2.0 / 2.5 / 1.5 / 0.8 / 0.5 m/s), and the sigma takes the profile's own steepness and the
+full tilt (`docs/PHYSICS_NOTES.md` Sec. 46; numbers in `docs/tasks/DEPTH_RANGE.md` DR.10). Before, in water the climatology
+did not describe, they stated confidently wrong depths (a ship 4 m deep as 88 to 259 m, "submerged").
+
+A build says where its profile came from (`sound_speed.source`, into `chain.elevation.profile.supplied.source`):
+
+| `source` | What it is | Its sigma |
+| --- | --- | --- |
+| `measured` | a cast by this vehicle on this mission (`cast_position_m`, `cast_time_s` optional; else where the vehicle was when the chain started) | as given at the cast, growing toward `climatology_sigma_m_s` with distance from it (`decorrelation_m`, 10 km, ours) |
+| `climatology` | a forecast, an atlas, a climatology (the shipped `temperate_climatology.yaml`) | its spread; refused under `min_climatology_sigma_m_s` (3 m/s, ours) |
+| `none` | no profile | the gradient prior (as `rung: gradient_prior`) |
+
+The vehicle measures the sound speed where it is (its sound-velocity sensor, sent by navigation) and can dive where it is to
+measure a profile; it cannot measure the water 12 km away. So the shipped files also check the profile against the sensor
+(`svs_check`): a misfit beyond 3 of its sigma is flagged in the report line (`profile.svs_check: widened`) and widens the
+profile's sigma; beyond 6 the profile is dropped for that ping (`fallback`, the gradient prior). A dive where the vehicle is
+gives a `measured` profile there (set `source: measured` with the cast); its depths far away are then stated with the
+climatology's spread, not the cast's.
+
 ### Compute at the boards' full rate: two options
 
 Measured here on 4 CPU threads of a shared machine with a load average of 9 to 17 while it
