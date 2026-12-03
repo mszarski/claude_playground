@@ -204,8 +204,8 @@ def array_alternates() -> list:
         meas = "—"
         if M:
             got = [(k, v) for k, v in M["variants"].items() if v["build"] == name]
-            meas = "; ".join((f"{v['case']}: not run" if v["status"] != "run" else
-                              f"{v['case']}: " + ", ".join(f"{t} {x['detected']}/{x['pings']}" for t, x in v["targets"].items()) + f", {v['false_detections']} false")
+            meas = "; ".join((f"`{k}`: not run" if v["status"] != "run" else
+                              f"`{k}` ({len(v['seeds'])} seeds): " + ", ".join(f"{t} {x['detected']}/{x['pings']}" for t, x in v["targets"].items()) + f", {v['false_detections']} false")
                              for k, v in got) or "not run"
         L.append(f"| `{name}`{' (default)' if name == REQUIREMENT_BUILD else ''} | {b['rows']} x {b['per_row']}, {b['pitch_m'] * 100:g} cm | {b['band_hz'][0] / 1e3:g}-{b['band_hz'][1] / 1e3:g} kHz, "
                  f"{b['pulse_s']:g} s, {b['source_level_db_rms']:g} dB | {c['beamwidth_unshaded_deg']:.2f}° | {c['directivity_isotropic_db']:.1f} ({c['gain_independent_noise_db']:.1f}) dB | "

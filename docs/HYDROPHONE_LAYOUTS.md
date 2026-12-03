@@ -56,11 +56,11 @@ There are **45** YAML files under `configs/sonars/`: **33** base sonar configura
 | `popoto_static_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 3.17° x 7.0° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_long_range_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 7.0° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_long_range_3row_ss5` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 4 s | 3.17° x 7.0° | ±41.8° | `[4, 0, 0]` | 203 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3x40` | `flank` | 120 | 3 | 90.0 mm (`0.36`) | 3.51 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 4.23° x 7.0° | ±90° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3x40_2ring` | `flank` | 120 | 3 | 90.0 mm (`0.36`) | 3.51 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 4.23° x 7.0° | ±90° | `[4, 0, 0]` | 203 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3x40_4ring` | `flank` | 120 | 3 | 90.0 mm (`0.48`) | 3.51 m x 1.50 m | 5–8 kHz (6.5 kHz) | HFM, 2 s | 3.25° x 5.4° | ±90° | `[4, 0, 0]` | 210 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3x40_8k` | `flank` | 120 | 3 | 90.0 mm (`0.54`) | 3.51 m x 1.50 m | 7–9 kHz (8 kHz) | HFM, 2 s | 2.64° x 4.4° | ±58.4° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3x40_ss5` | `flank` | 120 | 3 | 90.0 mm (`0.36`) | 3.51 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 4 s | 4.23° x 7.0° | ±90° | `[4, 0, 0]` | 203 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3x40` | `flank` | 120 | 3 | 90.0 mm (`0.36`) | 3.51 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 4.23° x 7.0° | ±90° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3x40_2ring` | `flank` | 120 | 3 | 90.0 mm (`0.36`) | 3.51 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 4.23° x 7.0° | ±90° | `[0, 0, 1]` | 203 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3x40_4ring` | `flank` | 120 | 3 | 90.0 mm (`0.48`) | 3.51 m x 1.50 m | 5–8 kHz (6.5 kHz) | HFM, 2 s | 3.25° x 5.4° | ±90° | `[0, 0, 1]` | 210 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3x40_8k` | `flank` | 120 | 3 | 90.0 mm (`0.54`) | 3.51 m x 1.50 m | 7–9 kHz (8 kHz) | HFM, 2 s | 2.64° x 4.4° | ±58.4° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3x40_ss5` | `flank` | 120 | 3 | 90.0 mm (`0.36`) | 3.51 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 4 s | 4.23° x 7.0° | ±90° | `[0, 0, 1]` | 203 dB | 102.4 kHz, 24b |
 
 ### 3.1 Rehearsal Variants with Simulated Free-Running Board Clocks (`*_clocks.yaml`)
 

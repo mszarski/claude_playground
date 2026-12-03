@@ -125,6 +125,8 @@ def build_numbers(name: str, sites: bool = True) -> dict:
         "ping_interval_s": d["ping_interval_s"], "duty": d["pulse_s"] / d["ping_interval_s"],
         "rate_channel_bit_s": d["rate_channel_bit_s"], "rate_total_bit_s": d["rate_total_bit_s"], "record_bytes_per_hour": d["record_bytes_per_hour"],
         "deployed_sector_deg": sector,
+        "projector_m": d["projector_m"],
+        "direct": {k: d["direct"][k] for k in ("nearest_m", "level_db", "over_full_scale_db", "over_full_scale_farthest_db", "hydrophones_overloaded")},
         "per_frequency": {f"{f:g}": row_numbers(n, pitch, f, sector) for f in sorted(set(FREQS_HZ + [f_lo, fc, f_hi]))},
         "band": {k: row_numbers(n, pitch, f, sector) for k, f in (("low", f_lo), ("centre", fc), ("high", f_hi))},
         "absorption": {k: absorption(f) for k, f in (("low", f_lo), ("centre", fc), ("high", f_hi))},
@@ -168,7 +170,7 @@ def site_margins(spec: dict, d: dict) -> dict:
 
 
 def study(names=None, sites: bool = True) -> dict:
-    names = names or [BASELINE] + CANDIDATES
+    names = names or [BASELINE, "popoto_face_3x32_ss5"] + CANDIDATES
     return {"what": "tools/face3x40_study.py: engineering numbers and planner margins of the 3 x 40 candidates beside the default 3 x 32 (ours)",
             "baseline": BASELINE, "sound_speed_m_s": C, "range_m": RANGE_M,
             "builds": {n: build_numbers(n, sites) for n in names}}
@@ -184,6 +186,9 @@ VARIANTS = {
     "3x40_2ring_203": ("popoto_face_3x40_2ring", "ss3_baseline", "3 x 40, 4-6 kHz 2 s HFM, two stacked T170 rings, 203 dB"),
     "3x40_8k_1ring_197": ("popoto_face_3x40_8k", "ss3_baseline", "3 x 40, 7-9 kHz 2 s HFM, one T170 ring, 197 dB (level above 8 kHz unconfirmed)"),
     "3x40_8k_2ring_203": ("popoto_face_3x40_8k", "ss3_hfm2p203", "3 x 40, 7-9 kHz 2 s HFM (sampled), two T170 rings, 203 dB (level above 8 kHz unconfirmed)"),
+    "3x32_2ring_203": ("popoto_face_3x32", "ss3_hfm2p203", "3 x 32, 4-6 kHz 2 s HFM (sampled), two T170 rings, 203 dB (the 3 x 32 with the two-ring source)"),
+    "3x32_ss5_4s_203": ("popoto_face_3x32_ss5", "ss5_baseline", "3 x 32, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5 (the shipped sea-state-5 alternate)"),
+    "3x40_ss5_4s_203": ("popoto_face_3x40_ss5", "ss5_baseline", "3 x 40, 4-6 kHz 4 s HFM, two T170 rings, 203 dB, at sea state 5"),
 }
 SCENE = "popoto_12km_deep_sea_state_5"
 SCENE_SEED = 61
@@ -196,7 +201,7 @@ def _seed_of(stem: str, case: str) -> int:
     return SCENE_SEED if not rest else int(rest[2:])
 
 
-def measured(folder, job: str | None = None, tree: str | None = None, seeds=(SCENE_SEED, 62, 63)) -> dict:
+def measured(folder, job: str | None = None, tree: str | None = None, seeds=(SCENE_SEED, 62, 63), note: str | None = None) -> dict:
     """The deep12 JSONs of a builds run (<folder>/builds/<build>/deep12_<case>[_s<seed>].json) reduced as tools/deep12_eval.py
     reduces its own (deep12_eval.measured: C++ engine; detected pings, mean margin over the detected pings, tracked, class; the
     Python engine's margins where it ran), with the target-free pings' false detections at the default budget. A variant or seed
@@ -242,22 +247,25 @@ def measured(folder, job: str | None = None, tree: str | None = None, seeds=(SCE
         fa = [runs[f"{key}/s{sd}"] for sd in done]
         table[key] = {"what": what, "build": build, "case": case, "status": "run", "seeds": done, "targets": per,
                       "false_detections": sum(x["false_detections"] or 0 for x in fa), "background_pings": sum(x["background_pings"] or 0 for x in fa),
-                      "accepted_first_seed": all(2 * r["detected"] >= r["pings"] for r in mine if r["seed"] == done[0])}
+                      "accepted_first_seed": all(2 * r["detected"] >= r["pings"] for r in mine if r["seed"] == done[0]),
+                      "accepted_by_seed": {str(sd): all(2 * r["detected"] >= r["pings"] for r in mine if r["seed"] == sd) for sd in done},
+                      "false_detections_by_seed": {str(sd): runs[f"{key}/s{sd}"]["false_detections"] for sd in done}}
     out = {"what": "tools/face3x40_study.py --measured: the 3 x 40 candidates and the 3 x 32 control at the deep site at 12 km, sea state 3, "
                    "through the simulator and the live chain (ours; one scene; illustrative site; assumed target strengths)",
-           "scene": SCENE, "sea_state": 3, "job": job, "tree": tree, "seeds_planned": list(seeds),
+           "scene": SCENE, "sea_state": "3 (the ss5_* variants: 5)", "job": job, "tree": tree, "note": note, "seeds_planned": list(seeds),
            "pings_per_run": 6, "target_free_pings_per_run": 4, "engines": "C++ (and Python on ss3_baseline)",
            "variants": table, "runs": runs, "rows": rows, "not_run": not_run}
     out["control"] = control_check(rows)
+    out["control_ss5"] = control_check(rows, "3x32_ss5_4s_203", "candidate_ss5_hfm4p203")
     return out
 
 
-def control_check(rows) -> dict:
+def control_check(rows, variant: str = "3x32_1ring_197", case: str = "ss3_baseline") -> dict:
     """The control (3 x 32, scene seed) against the committed docs/tasks/doppler_deep12_eval.json ss3_baseline: the same detected
     pings, the mean margins within CONTROL_TOLERANCE_DB. Its result is `reproduced`."""
     ref = json.loads((ROOT / "docs" / "tasks" / "doppler_deep12_eval.json").read_text())
-    want = {r["target"]: r for r in ref["rows"] if r["case"] == "ss3_baseline"}
-    got = {r["target"]: r for r in rows if r["variant"] == "3x32_1ring_197" and r["seed"] == SCENE_SEED}
+    want = {r["target"]: r for r in ref["rows"] if r["case"] == {"candidate_ss5_hfm4p203": "ss5_hfm4p203"}.get(case, case)}
+    got = {r["target"]: r for r in rows if r["variant"] == variant and r["seed"] == SCENE_SEED}
     if not got:
         return {"reproduced": None, "why": "control not run"}
     per = {}
@@ -267,8 +275,102 @@ def control_check(rows) -> dict:
         per[label] = {"committed_detected": w["measured_detected"], "detected": g["detected"], "committed_margin_db": w["measured_margin_db"],
                       "margin_db": g["margin_db"], "difference_db": diff}
     ok = all(p["committed_detected"] == p["detected"] and (p["difference_db"] is None or abs(p["difference_db"]) <= CONTROL_TOLERANCE_DB) for p in per.values())
-    return {"reproduced": ok, "tolerance_db": CONTROL_TOLERANCE_DB, "against": "docs/tasks/doppler_deep12_eval.json ss3_baseline (D-262, job 6b0a8a7854072e8b716cb7a8)",
+    against = ("docs/tasks/doppler_deep12_eval.json ss3_baseline (D-262, job 6b0a8a7854072e8b716cb7a8)" if case == "ss3_baseline" else
+               "docs/tasks/doppler_deep12_eval.json ss5_hfm4p203 (D-260's candidate_ss5_hfm4p203, sampled; the build sends the analytic sweep)")
+    return {"reproduced": ok, "tolerance_db": CONTROL_TOLERANCE_DB, "against": against,
             "targets": per}
+
+
+DOC = ROOT / "docs" / "tasks" / "FACE_3X40_STUDY.md"
+STUDY_JSON = ROOT / "docs" / "tasks" / "face3x40_study.json"
+MEASURED_JSON = ROOT / "docs" / "tasks" / "face3x40_deep12_eval.json"
+BEGIN, END = "<!-- generated by tools/face3x40_study.py --doc from the committed JSON: do not edit -->", "<!-- end of generated -->"
+FAMILY = {"popoto_face_3x32": "3 x 32", "popoto_face_3x32_ss5": "3 x 32", "popoto_face_3x40": "3 x 40", "popoto_face_3x40_2ring": "3 x 40",
+          "popoto_face_3x40_4ring": "3 x 40", "popoto_face_3x40_8k": "3 x 40", "popoto_face_3x40_ss5": "3 x 40"}
+
+
+def _f(v, fmt="{:+.2f}"):
+    return "—" if v is None else fmt.format(v)
+
+
+def doc_tables(S: dict, M: dict) -> str:
+    """The generated part of docs/tasks/FACE_3X40_STUDY.md: every number in it is read from the two committed JSONs."""
+    B = S["builds"]
+    L = [BEGIN, "", "#### Table 1. The two array options side by side (ours; `docs/tasks/face3x40_study.json`)", "",
+         "| | 3 x 32 (default) | 3 x 40 (alternate) |", "| --- | --- | --- |"]
+    a, b = B["popoto_face_3x32"], B["popoto_face_3x40"]
+    rows = [("Row: hydrophones x pitch, length", lambda x: f"{x['per_row']} x {x['pitch_m']:g} m, {x['row_length_m']:.2f} m"),
+            ("Channels, boards", lambda x: f"{x['channels']}, {x['boards']}"),
+            ("Data rate, all channels", lambda x: f"{x['rate_total_bit_s'] / 1e6:.1f} Mbit/s"),
+            ("Beam -3 dB at 5 kHz, unshaded / Hann", lambda x: f"{x['per_frequency']['5000']['beamwidth_unshaded_deg']:.2f} / {x['per_frequency']['5000']['beamwidth_hann_deg']:.2f} deg"),
+            ("Beam -3 dB at 8 kHz, unshaded / Hann", lambda x: f"{x['per_frequency']['8000']['beamwidth_unshaded_deg']:.2f} / {x['per_frequency']['8000']['beamwidth_hann_deg']:.2f} deg"),
+            ("pitch / lambda at 6 / 8 / 9 kHz", lambda x: " / ".join(f"{x['per_frequency'][f]['pitch_over_wavelength']:.2f}" for f in ("6000", "8000", "9000"))),
+            ("Grating-lobe-free steering at 6 / 8 / 9 kHz", lambda x: " / ".join(f"{x['per_frequency'][f]['grating_free_steering_deg']:.1f}" for f in ("6000", "8000", "9000")) + " deg"),
+            ("Row gain vs isotropic noise at 5 kHz (10 log10 N)", lambda x: f"{x['per_frequency']['5000']['directivity_isotropic_db']:.2f} ({x['per_frequency']['5000']['gain_independent_noise_db']:.2f}) dB"),
+            ("Free-field margin at 12 km, 4-6 kHz 197 dB, +25 dB target", lambda x: f"{x['planner_free_field']['margin_ship_12km_db']:+.2f} dB")]
+    for label, fn in rows:
+        L.append(f"| {label} | {fn(a)} | {fn(b)} |")
+    L += ["", "#### Table 2. Every build: band, source, planner (ours; `docs/tasks/face3x40_study.json`)", "",
+          "| Build | Family | Band, pulse | Source (rms, model) | Beam at centre, unshaded | Grating-free at top of band | Absorption at centre | Free-field margin 12 km | Deep site ss3 / ss4 / ss5, `large_submerged` | Same, `ship` |",
+          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for n, x in B.items():
+        c, hi = x["band"]["centre"], x["band"]["high"]
+        sites = x.get("planner_sites") or {}
+
+        def deep(cls):
+            out = []
+            for ss in (3, 4, 5):
+                k = next((k for k in sites if k.startswith(f"deep_no_bottom_return__ss{ss}__")), None)
+                out.append(_f((sites.get(k) or {}).get(cls, {}).get("margin_db") if k else None, "{:+.1f}"))
+            return " / ".join(out)
+        L.append(f"| `{n}` | {FAMILY.get(n, '')} | {x['band_hz'][0] / 1e3:g}-{x['band_hz'][1] / 1e3:g} kHz, {x['pulse_s']:g} s | {x['source_level_db_rms']:g} dB, {x['projector_model']} | "
+                 f"{c['beamwidth_unshaded_deg']:.2f} deg | {hi['grating_free_steering_deg']:.1f} deg | {x['absorption']['centre']['db_per_km']:.3f} dB/km | "
+                 f"{x['planner_free_field']['margin_ship_12km_db']:+.2f} dB | {deep('large_submerged')} dB | {deep('ship')} dB |")
+    sites_all = sorted({k for x in B.values() for k in (x.get("planner_sites") or {}) if not k.startswith("deep_no_bottom_return__")})
+    if sites_all:
+        L += ["", "#### Table 3. The planner at each illustrative site: recommended own depth's margin at 12 km, `large_submerged` / `ship` (ours; `depthplan.plan`)", "",
+              "| Site | " + " | ".join(f"`{n}`" for n in B) + " |", "| --- |" + " --- |" * len(B)]
+        for site in sites_all:
+            cells = []
+            for n, x in B.items():
+                p = (x.get("planner_sites") or {}).get(site) or {}
+                cells.append(f"{_f((p.get('large_submerged') or {}).get('margin_db'), '{:+.1f}')} / {_f((p.get('ship') or {}).get('margin_db'), '{:+.1f}')}")
+            L.append(f"| `{site}` | " + " | ".join(cells) + " |")
+    L += ["", "#### Table 5. The projector's direct sound at the hydrophones (`buildspec.describe`: a point source, which overstates it for a "
+          "vertical-axis ring stack below the rows by an amount not recorded; ours)", "",
+          "| Build | Projector (body m: along, out, down) | Nearest hydrophone | Level there (rms) | Over full scale, nearest / farthest | Inputs overloaded |",
+          "| --- | --- | --- | --- | --- | --- |"]
+    for n, x in B.items():
+        dd = x["direct"]
+        L.append(f"| `{n}` | {x['projector_m']} | {dd['nearest_m']:.3f} m | {dd['level_db']:.1f} dB | {dd['over_full_scale_db']:+.1f} / {dd['over_full_scale_farthest_db']:+.1f} dB | "
+                 f"{dd['hydrophones_overloaded']} of {x['channels']} |")
+    L += ["", f"#### Table 4. Measured at the deep site at 12 km through the simulator and the live chain (ours; `{MEASURED_JSON.relative_to(ROOT)}`, job "
+          f"`{M['job']}`, tree `{M['tree']}`, seeds {', '.join(str(s) for s in M['seeds_planned'])}, {M['pings_per_run']} pings and {M['target_free_pings_per_run']} target-free pings a seed)", "",
+          "Hits are detected pings out of pings over all seeds; the margin is the mean over the detected pings (dB over the chain's threshold); "
+          "false: false detections on the target-free pings at the default budget (1e-3 a ping), over all seeds.", "",
+          "| Variant | Build, case | Seeds | closing | oblique | crossing | ship | point | False | Every target on half its pings, every seed |",
+          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for k, v in M["variants"].items():
+        if v["status"] != "run":
+            L.append(f"| `{k}` | `{v['build']}`, `{v['case']}` | not run | — | — | — | — | — | — | — |")
+            continue
+        t = v["targets"]
+        cells = [f"{t[x]['detected']}/{t[x]['pings']}, {_f(t[x]['margin_db'])}" for x in TARGETS]
+        held = all(v["accepted_by_seed"].values())
+        L.append(f"| `{k}` | `{v['build']}`, `{v['case']}` | {len(v['seeds'])} | " + " | ".join(cells) +
+                 f" | {v['false_detections']} in {v['background_pings']} | {'yes' if held else 'no'} |")
+    c = M["control"]
+    L += ["", f"Control: the 3 x 32 at the scene's seed against the committed `docs/tasks/doppler_deep12_eval.json` ss3_baseline: "
+          f"{'reproduced' if c.get('reproduced') else 'NOT reproduced'} (same detected pings; largest margin difference "
+          f"{max(abs(p['difference_db'] or 0.0) for p in c['targets'].values()):.2g} dB, tolerance {c['tolerance_db']:g} dB)." if c.get("targets") else "Control: not run.", "", END]
+    return "\n".join(L)
+
+
+def write_doc(S: dict, M: dict) -> None:
+    text = DOC.read_text()
+    head, rest = text.split(BEGIN, 1)
+    tail = rest.split(END, 1)[1]
+    DOC.write_text(head + doc_tables(S, M) + tail)
 
 
 def markdown(S: dict) -> str:
@@ -288,13 +390,20 @@ def main(argv=None) -> int:
     ap.add_argument("--markdown", action="store_true")
     ap.add_argument("--no-sites", action="store_true", help="skip the per-site depth plans (the slow part)")
     ap.add_argument("--builds", nargs="*")
+    ap.add_argument("--doc", action="store_true", help="rewrite the generated tables of docs/tasks/FACE_3X40_STUDY.md from the committed JSONs")
     ap.add_argument("--measured", metavar="DIR", help="reduce a deep12 builds run (the job's upload folder) instead; with --json")
     ap.add_argument("--job", help="--measured: the Hugging Face job id(s) the folder came from")
     ap.add_argument("--tree", help="--measured: the tree (commit) the job ran")
+    ap.add_argument("--seeds", type=int, nargs="*", default=[SCENE_SEED, 62, 63], help="--measured: the seeds the job ran (61 is the scene's own)")
+    ap.add_argument("--note", help="--measured: what the reader must know about the run (e.g. the projector's place it used)")
     a = ap.parse_args(argv)
+    if a.doc:
+        write_doc(json.loads(STUDY_JSON.read_text()), json.loads(MEASURED_JSON.read_text()))
+        print("wrote", DOC.relative_to(ROOT))
+        return 0
     if a.measured:
         sys.path.insert(0, str(ROOT / "tools"))
-        M = measured(a.measured, a.job, a.tree)
+        M = measured(a.measured, a.job, a.tree, tuple(a.seeds), a.note)
         if a.json:
             Path(a.json).write_text(json.dumps(M, indent=1) + "\n")
         for k, v in M["variants"].items():
