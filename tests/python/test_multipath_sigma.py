@@ -91,6 +91,59 @@ def test_a_reading_no_echo_gives_is_not_claimed_and_no_water_depth_is_said():
     assert known["bottom"] and "assumed" not in known["members"] and '"depth_multipath_limited": false' in known["members"]
 
 
+# The deployed chain's own arguments for the ship 4 m deep at 1.7 km from 225 m (tests/python/test_depth_range_sweep.py
+# THREE_WATERS[0], climatology water; captured 2026-12-03 by wrapping core.elevation_multipath_limit): the climatology
+# anchored at the vehicle (a knot at its depth), the slant range, the elevation, its sigma, the reported depth, the range and
+# aperture resolutions, first arrival 8 dB, 3 sigma, 2 bounces, 500 m.
+SHIP_PROFILE_DEPTH = [0.0, 37.56666666666686, 50.0, 68.75, 87.5, 106.25, 125.0, 143.75, 162.5, 181.25, 200.0, 212.53333333333342,
+                      225.06666666666686, 243.81666666666686, 262.56666666666683, 281.31666666666683, 300.06666666666683, 318.81666666666683,
+                      337.56666666666683, 356.31666666666683, 375.06666666666683, 393.81666666666683, 412.56666666666683, 468.81666666666683,
+                      525.0666666666668, 600.0, 637.5666666666668, 1000.0]
+SHIP_PROFILE_SPEED = [1510.0928011183423, 1509.6166824226964, 1509.549401256771, 1507.829449387626, 1506.3076603087065, 1505.0130817983925,
+                      1503.9393964466356, 1503.0284159368844, 1502.1645009021972, 1501.1868896471753, 1499.9210060688547, 1500.0718581299936,
+                      1500.0, 1499.461047571974, 1498.4532940560487, 1497.10278650626, 1495.579300805753, 1494.052562238199, 1492.6557890665936,
+                      1491.4666870373671, 1490.5075683323898, 1489.7591404450238, 1489.1795157560298, 1488.010350915879, 1487.1268098349713,
+                      1486.0000313534742, 1486.5635022611668, 1492.0]
+SHIP_ARGS = [0.0, 225.06666666666686, 1699.9127927519653, 0.13251598800132147, 0.0034908424704777766, 44.18836530253433, 0.375,
+             0.19999999999999998, True, 8.0, 3.0, 2, 500.0]
+SHIP_INPUTS = {"slant range": 2, "elevation": 3, "sigma": 4, "reported depth": 5}
+
+
+def ship_term(**rel):
+    args = list(SHIP_ARGS)
+    for name, r in rel.items():
+        args[SHIP_INPUTS[name.replace("_", " ")]] *= 1.0 + r
+    return core.elevation_multipath_limit(SHIP_PROFILE_DEPTH, SHIP_PROFILE_SPEED, *args)["extra"]
+
+
+@pytest.mark.parametrize("name", list(SHIP_INPUTS))
+def test_the_term_is_continuous_in_its_inputs(name):
+    """sonar-winu: the term is an integral over target depth, so it moves continuously with the slant range, the elevation, its
+    sigma and the reported depth. Before the fix it did not: 96.855 m here, 90.103 m with the range 1e-5 (17 mm) shorter,
+    93.491 m with it 1e-4 longer (8.8 % in one 1e-5 step of a fine scan of the range, 3.7 % of the sigma). Three causes,
+    found by instrumenting it: the fan's level ray (an odd ray count) stalled on the knot at the vehicle; the fan's ray
+    count and the count of depths were rounded up, so every ray and every depth moved when they stepped; and the depths
+    were summed where the stage's choice of clump changes between two of them.
+    Bounds (measured after the fix): within +-1e-3 of the deployed arguments a 1e-5 step moves the term by 0.023 % at most
+    and a 1e-4 change by 0.23 %; over +-1.5 % in 1e-4 steps its own slope moves it by up to 0.34 % a step (the range: 66 to
+    119 m), so more than 0.6 % there is a jump, not the slope. Before: 8.8 % (range) and 3.7 % (sigma) in one 1e-5 step,
+    3.5 % for a 1e-4 change of the range, 4.3 % (elevation) and 5.0 % (sigma) in one 1e-4 step of the wide scan. The
+    reported depth only moves the mean the spread is taken about: smooth before and after."""
+    fine = np.array([ship_term(**{name.replace(" ", "_"): r}) for r in np.linspace(-1e-3, 1e-3, 201)])
+    assert np.max(np.abs(np.diff(fine)) / fine[:-1]) < 1e-3, name
+    base = ship_term()
+    for r in (-1e-4, 1e-4):
+        assert abs(ship_term(**{name.replace(" ", "_"): r}) / base - 1.0) < 0.01, name
+    wide = np.array([ship_term(**{name.replace(" ", "_"): r}) for r in np.linspace(-1.5e-2, 1.5e-2, 301)])
+    assert np.max(np.abs(np.diff(wide)) / wide[:-1]) < 6e-3, name
+
+
+def test_the_ship_s_term_is_the_integral_it_was_meant_to_be():
+    """The value itself (sonar-winu, before -> after): 96.855 -> 93.940 m (the fix changes how the integral over depth is
+    taken, not what is integrated)."""
+    assert ship_term() == pytest.approx(93.940, abs=0.01)
+
+
 def generator():
     sys.path.insert(0, str(ROOT / "tools"))
     spec = importlib.util.spec_from_file_location("build_from_spec", ROOT / "tools" / "build_from_spec.py")

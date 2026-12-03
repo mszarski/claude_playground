@@ -16,6 +16,10 @@
 #        GPUSONAR_SHARD=I/N tools/gpu_job.sh    run shard I of N of the test files only (tools/test_shards.py), so the
 #                                               suite can run as N jobs at once; the C++ suites run in shard 1; the
 #                                               suite has passed when every shard has
+#        GPUSONAR_ONLY="<test files>" tools/gpu_job.sh  after the build, run only these pytest files (space separated;
+#                                               instead of the suite or a shard), with GPUSONAR_ONLY_ARGS appended (e.g. -s
+#                                               to keep the tests' printed lines) and, when GPUSONAR_ONLY_CTEST names a ctest
+#                                               regex, only those C++ suites first; for checking one package on the device
 #        GPUSONAR_HSB=1 tools/gpu_job.sh        also build Holoscan Sensor Bridge 2.7.0 (emulator, Linux receiver, Python;
 #                                               implies GPUSONAR_HOLOSCAN_CPP=1) for tests/python/test_hsb.py; where raw
 #                                               sockets are refused it sets HSB_UDP_PATCH=1 HSB_EMULATOR_UDP_SOCKET=1 itself
@@ -245,6 +249,18 @@ if [ "${GPUSONAR_JOB:-tests}" = "motion" ]; then
   status=0
   PYTHONPATH=python python3 -m pytest -q -rs tests/python/test_motion.py tests/python/test_motion_delays.py || status=$?
   PYTHONPATH=python python3 tools/motion_study.py timing || status=$?
+  exit "$status"
+fi
+if [ -n "${GPUSONAR_ONLY:-}" ]; then
+  # A few files only (and, if asked, a few C++ suites), for checking one package on the device.
+  status=0
+  if [ -n "${GPUSONAR_ONLY_CTEST:-}" ]; then
+    echo "=== ctest -R ${GPUSONAR_ONLY_CTEST} ==="
+    ctest --test-dir build --output-on-failure -E pytest -R "$GPUSONAR_ONLY_CTEST" || status=$?
+  fi
+  echo "=== pytest ${GPUSONAR_ONLY} ==="
+  # shellcheck disable=SC2086
+  PYTHONPATH=python${PYTHONPATH:+:$PYTHONPATH} python3 -m pytest -q -rs --durations=0 --durations-min=0.5 $GPUSONAR_ONLY ${GPUSONAR_ONLY_ARGS:-} "$@" || status=$?
   exit "$status"
 fi
 # GPUSONAR_SHARD=I/N: this job runs shard I of N of the test files (tools/test_shards.py: every file in exactly one

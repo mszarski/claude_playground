@@ -46,6 +46,23 @@ def test_trace_and_ray_depth_are_the_reference(name):
         assert elevation.ray_depth(own, angle, slant, d, c, water, method="arcs") == ours    # and the elevation module's
 
 
+def test_a_ray_launched_a_hair_above_level_from_a_knot_gets_there():
+    """sonar-winu: the sound speed falls with depth on both sides of a knot at the vehicle (the anchored climatology puts a
+    knot there). A ray launched up by less than ~1e-8 rad turns on that knot. Before the fix the stepper nudged it up again
+    after the turn and it turned there until max_steps (ok False), in both implementations; the multipath sigma's fan
+    launched such a ray whenever its ray count was odd, and the term jumped by up to 9 % with the last digits of the range.
+    Now it goes on down, as a level ray does, within the turn's own offset (1e-9 rad over 1.7 km)."""
+    d, c = [0.0, 212.5, 225.0, 245.0, 1000.0], [1510.0, 1500.07, 1500.0, 1499.46, 1486.0]
+    prof = raytrace.Profile(d, c, 0.0)
+    level = core.ray_trace(d, c, 0.0, 225.0, 0.0, 1700.0)
+    assert level["ok"]
+    for launch in (-1e-9, -1e-12, -1e-15, -1e-300):
+        q, p = core.ray_trace(d, c, 0.0, 225.0, launch, 1700.0), raytrace.trace(prof, 225.0, launch, 1700.0)
+        assert q["ok"] and p.ok and q["turns"] == p.turns == 1, (launch, q)
+        assert q["z"] == pytest.approx(level["z"], abs=1e-4) and q["time"] == pytest.approx(level["time"], abs=1e-9)
+        assert q["z"] == pytest.approx(p.z, abs=1e-6) and q["time"] == pytest.approx(p.time, abs=1e-9)
+
+
 def test_eigenrays_are_the_reference_and_far_faster():
     d, c, water, own = PROFILES["strong thermocline"]
     prof = raytrace.Profile(d, c, water)

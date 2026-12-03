@@ -109,6 +109,14 @@ def test_the_deployed_switch_exists_and_the_default_chain_is_unchanged(monkeypat
     assert seen == [False, True]
 
 
+def test_the_gpu_job_can_run_a_few_files():
+    """sonar-winu: GPUSONAR_ONLY runs the named files only (and GPUSONAR_ONLY_CTEST the named C++ suites), said in --help."""
+    job = (ROOT / "tools" / "gpu_job.sh").read_text()
+    assert 'if [ -n "${GPUSONAR_ONLY:-}" ]; then' in job and "$GPUSONAR_ONLY ${GPUSONAR_ONLY_ARGS:-}" in job
+    assert job.index('if [ -n "${GPUSONAR_ONLY:-}" ]; then') < job.index('shard_files="tests/python"')
+    assert "GPUSONAR_ONLY=" in job.split("set -euo pipefail")[0] and "GPUSONAR_ONLY_CTEST" in job.split("set -euo pipefail")[0]
+
+
 def test_honesty_counts_tell_withheld_from_honest():
     case = {"cpp": {"pings": [
         {"detected": True, "rows": drs.judge(58.0, 5.0, 60.0), "timing": drs.judge(None, None, 60.0), "multipath_reason": "below_search_floor"},
@@ -252,16 +260,18 @@ def _water_case(kind, range_m, target_z, own_z, water, pings, ts_db, multipath):
                         ts_db=ts_db, engines=("python", "cpp"), multipath=multipath, water_kind=kind)
 
 
-MULTIPATH_TERM_JITTER = 0.10       # relative; see _sigma_equal
+MULTIPATH_TERM_JITTER = 0.01       # relative; see _sigma_equal
 
 
 def _sigma_equal(p, q, tol):
     """The depth sigma of two runs of one ping (two engines, or host and CUDA). The angle's and the bending's parts agree to
-    `tol`. The term for echoes sharing the range cell (multipath_term_m, libs/live elevation_multipath.cpp) is not a
-    continuous function of the slant range: on THREE_WATERS[0] it is 96.855 m, and 90.103 m with the range 1e-5 smaller
-    (17 mm), 93.491 m with it 1e-4 larger (measured on the host, 2026-12-03, calling core.elevation_multipath_limit with
-    the chain's own arguments). The CUDA build's maps move the range by that much, so the term is compared to 10 %.
-    This is weaker than the 0.01 m this comparison had before the suite of 2026-12-03 (D-324)."""
+    `tol`. The term for echoes sharing the range cell (multipath_term_m, libs/live elevation_multipath.cpp) is compared to
+    MULTIPATH_TERM_JITTER of itself. History: D-324 loosened this to 10 % because the term was not a continuous function of
+    the slant range (on THREE_WATERS[0] 96.855 m, and 90.103 m with the range 1e-5 smaller); the CUDA build's
+    single-precision maps move the inputs by that much. sonar-winu made it continuous (a 1e-4 relative change of the range,
+    the elevation or its sigma moves it by at most 0.23 % there, and by at most 0.34 % in a 1e-4 step anywhere within
+    +-1.5 %: tests/python/test_multipath_sigma.py::test_the_term_is_continuous_in_its_inputs); 1 % leaves room for inputs
+    that differ by a few 1e-4. Still looser than the 0.01 m this comparison had before the suite of 2026-12-03."""
     a, b = float(p["depth_sigma_m"]), float(q["depth_sigma_m"])
     ta, tb = float(p.get("multipath_term_m") or 0.0), float(q.get("multipath_term_m") or 0.0)
     if not ta and not tb:
@@ -368,6 +378,9 @@ def test_the_deployed_depth_and_sigma_are_the_same_on_cuda_as_on_the_host(kind):
     for engine in ("python", "cpp"):
         for a, b in zip(host[engine]["pings"], dev[engine]["pings"]):
             assert a["detected"] and b["detected"]
+            for name, p in (("host", a), ("cuda", b)):            # what each engine and backend hands the depth sigma (-s; sonar-winu)
+                print(f"\n{kind} {engine} {name}: range error {p['first_range_error_m']!r} m, elevation {p['elevation_deg']!r} deg, "
+                      f"depth {p['depth_m']!r} m, sigma {p['depth_sigma_m']!r} m, term {p.get('multipath_term_m')!r} m")
             assert b["depth_m"] == pytest.approx(a["depth_m"], abs=10 * drs.ENGINE_TOLERANCE_M), engine
             assert _sigma_equal(b, a, 10 * drs.ENGINE_TOLERANCE_M), (engine, b["depth_sigma_m"], a["depth_sigma_m"])
             assert (b["rows"]["honest"], b["rows"]["call"]) == (a["rows"]["honest"], a["rows"]["call"])
