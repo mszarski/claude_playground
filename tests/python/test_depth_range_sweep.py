@@ -331,3 +331,23 @@ def test_without_the_own_ship_reading_the_climatology_gives_no_timing_depth(case
         p = got[engine]["pings"][0]
         assert p["multipath_depth_m"] is None and p["multipath_reason"] == "profile_unanchored", (engine, p.get("multipath_reason"))
         assert p["profile"]["svs_check"] == "unmeasured"
+
+
+@pytest.mark.skipif(not __import__("gpusonar").core.cuda_available(), reason="no CUDA device: the CUDA path runs in the GPU job")
+@pytest.mark.parametrize("kind", ["climatology", "none"])
+def test_the_deployed_depth_and_sigma_are_the_same_on_cuda_as_on_the_host(kind):
+    """The profile, the ray arcs and the depth sigma are host code on every backend (sonar-gjtk: no kernel holds a profile);
+    the device forms the rows' elevation map. So the deployed chain's depth, sigma, honesty and call on CUDA are the host's,
+    to the single-precision maps' millimetres (ENGINE_TOLERANCE_M x 10), both engines."""
+    case = THREE_WATERS[0]
+    host = _water_case(kind, *case)
+    rng, z, own, water, pings, ts, mp = case
+    dev = drs.run_case(drs.bs.load(drs.SPEC), range_m=rng, target_z=z, own_z=own, water=water, waveform="lfm1", seed=1, pings=pings, ts_db=ts,
+                       engines=("python", "cpp"), multipath=mp, water_kind=kind, backend="cuda")
+    for engine in ("python", "cpp"):
+        for a, b in zip(host[engine]["pings"], dev[engine]["pings"]):
+            assert a["detected"] and b["detected"]
+            assert b["depth_m"] == pytest.approx(a["depth_m"], abs=10 * drs.ENGINE_TOLERANCE_M), engine
+            assert b["depth_sigma_m"] == pytest.approx(a["depth_sigma_m"], abs=10 * drs.ENGINE_TOLERANCE_M), engine
+            assert (b["rows"]["honest"], b["rows"]["call"]) == (a["rows"]["honest"], a["rows"]["call"])
+            assert b.get("multipath_reason") == a.get("multipath_reason")
