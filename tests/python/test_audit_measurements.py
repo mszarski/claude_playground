@@ -1,0 +1,98 @@
+"""The measurements behind POP-3's headline claims (issue sonar-esy9, docs/tasks/AUDIT_MEASUREMENTS.md): the opt-in switches
+of the tools that make them, in their quick host forms (they measure nothing), and that the document's numbers are the
+committed JSON's.
+
+- tools/detector_search_factor.py --at-default --scene SCENE --builds BUILD: a deployed build's false detections on a
+  scene's target-free pings through the build's deployed chain;
+- tools/doppler_bank_eval.py --chain-build BUILD: the build's deployed chain (its hull scale, bearings, elevation), the
+  records given the vehicle's navigation, each target ping's depth and sigma;
+- tools/doppler_gpu_runs.sh deep12 with GPUSONAR_DOPPLER_DEEP12_CHAIN=build and GPUSONAR_DOPPLER_DEEP12_ARMS.
+Without the switches each tool does what it did (tests/python/test_doppler_gpu_job.py, test_detector.py)."""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+
+import pytest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import doppler_bank_eval  # noqa: E402
+import detector_search_factor  # noqa: E402
+
+QUICK_SETS = ["fidelity=free_field", "reverberation=[]", "time_spread={}"]      # as the deep12 sub-run's quick form
+
+
+def test_the_bank_eval_chain_build_is_the_deployment_files_chain():
+    """--chain-build: the build's deployed chain (bearings -60 to 60, its elevation, the hull scale) less sync and coverage,
+    engine and backend as asked; --chain-set lays over it (the hull scale off); a budget is merged into the build's cfar,
+    not put in its place. Without it the chain is the defaults, as before."""
+    old = (doppler_bank_eval.CHAIN_BUILD, list(doppler_bank_eval.CHAIN_SETS))
+    try:
+        doppler_bank_eval.CHAIN_BUILD, doppler_bank_eval.CHAIN_SETS = None, []
+        assert doppler_bank_eval.chain_config("cpp", False, 3.0) == {"engine": "cpp", "backend": doppler_bank_eval.BACKEND}
+        doppler_bank_eval.CHAIN_BUILD = "popoto_face_3x32"
+        cfg = doppler_bank_eval.chain_config("cpp", False, 3.0)
+        assert cfg["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5} and cfg["bearings_deg"] == [-60.0, 60.0, 0.5]
+        assert cfg["elevation"]["profile"]["supplied"]["source"] == "climatology" and cfg["engine"] == "cpp"
+        assert "sync" not in cfg and "coverage" not in cfg
+        assert doppler_bank_eval.chain_config("cpp", False, 3.0, 3.0)["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5, "false_alarms_per_ping": 3.0}
+        doppler_bank_eval.CHAIN_SETS = ["cfar.hull_span_m=0.0"]
+        assert doppler_bank_eval.chain_config("cpp", False, 3.0)["cfar"]["hull_span_m"] == 0.0
+        deployed = json.dumps(doppler_bank_eval.build_chain("popoto_face_3x32_ss5"))
+        assert '"hull_span_m": 100.0' in deployed
+    finally:
+        doppler_bank_eval.CHAIN_BUILD, doppler_bank_eval.CHAIN_SETS = old
+
+
+def test_the_one_sided_poisson_bound():
+    """None seen in N pings: the 95 % one-sided upper bound on the rate is -ln(0.05) / N, about 3 / N."""
+    assert detector_search_factor.poisson_upper_one_sided(0) == pytest.approx(2.9957, abs=1e-4)
+    assert detector_search_factor.poisson_upper_one_sided(1) == pytest.approx(4.7439, abs=1e-4)
+
+
+def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_form(tmp_path):
+    """--at-default --scene --builds, quick (free field, no boundary reverberation, 2 target-free pings in batches of one):
+    the build's sonar and deployed chain, the batches' seeds and times, both counts (as deployed and with a 0 dB floor) with
+    their intervals, the JSON written. It measures nothing."""
+    store = tmp_path / "fa.json"
+    got = detector_search_factor.at_default_scene("popoto_12km_deep_sea_state_5", ["popoto_face_3x32"], 2, 30000, backend="host",
+                                                  sets=QUICK_SETS + ["environment.sea_state=3"], batch=1, log=lambda *_: None,
+                                                  store=store)["popoto_face_3x32"]
+    assert json.loads(store.read_text())["popoto_face_3x32"]["pings"] == 2
+    assert got["sonar"] == "popoto_long_range_3row" and got["channels"] == 96 and got["pings"] == 2 and got["batches"] == 2
+    assert got["seeds"] == [30000, 30001] and got["chain"]["cfar"]["hull_span_m"] == 100.0 and got["budget"] == 1e-3
+    assert got["window_m"][0] == pytest.approx(11300.0, abs=5.0) and got["window_m"][1] == pytest.approx(12700.0, abs=5.0)
+    assert got["found"] <= got["found_floor_0db"] and sum(got["pings_by_count"].values()) == 2
+    assert got["rate_upper_95_one_sided"] >= got["per_ping"] and got["rate_95"][0] <= got["per_ping"] <= got["rate_95"][1]
+    assert len(got["thresholds_db"]) == 3                       # the hull scale is the detector's third test
+    assert not got["stopped_early"]
+
+
+def test_the_deep12_sub_run_with_the_deployed_chain_and_arms_in_its_quick_host_form(tmp_path):
+    """GPUSONAR_DOPPLER_DEEP12_CHAIN=build and GPUSONAR_DOPPLER_DEEP12_ARMS (opt-in, sonar-esy9): the build's deployed chain
+    in place of `elevation={}`; each case once an arm with its arguments, its JSON under builds/<build>/<arm>/; two arms with
+    the same --set list share the cached records; an arm <build>/<name> runs for that build only; each target ping carries its
+    depth. It measures nothing."""
+    out = tmp_path / "doppler"
+    env = dict(os.environ, GPUSONAR_DOPPLER_RUNS="deep12", GPUSONAR_DOPPLER_QUICK="1", GPUSONAR_DOPPLER_BACKEND="host", OMP_NUM_THREADS="1",
+               PYTHON=sys.executable, GPUSONAR_DOPPLER_DEEP12_CASES="ss3_baseline", GPUSONAR_DOPPLER_DEEP12_BUILDS="popoto_face_3x32",
+               GPUSONAR_DOPPLER_DEEP12_SEEDS="62", GPUSONAR_DOPPLER_DEEP12_CHAIN="build",
+               GPUSONAR_DOPPLER_DEEP12_ARMS="hull|nohull:--chain-set cfar.hull_span_m=0.0 --engines cpp|popoto_face_3x40/other:--engines cpp")
+    env.pop("GPUSONAR_UPLOAD_REPO", None)
+    got = subprocess.run(["bash", str(ROOT / "tools" / "doppler_gpu_runs.sh"), str(out)], cwd=ROOT, env=env, capture_output=True, text=True,
+                         timeout=1500)
+    assert got.returncode == 0, got.stdout[-4000:] + got.stderr[-2000:]
+    assert got.stdout.count("=== doppler deep12: exit 0") == 2 and "elevation={}" not in got.stdout
+    folder = out / "builds" / "popoto_face_3x32"
+    on, off = (json.loads((folder / arm / "deep12_ss3_baseline_s62.json").read_text()) for arm in ("hull", "nohull"))
+    for res in (on, off):
+        assert res["chain_build"] == "popoto_face_3x32" and "seed=62" in res["set"] and res["own_depth_m"] == 225.0
+        ping = res["engines"]["cpp"]["off"]["targets"]["oblique"]["pings"][0]
+        assert {"depth_m", "depth_sigma_m", "true_depth_m"} <= set(ping) and ping["true_depth_m"] == 50.0
+    assert "chain_set" not in on and off["chain_set"] == ["cfar.hull_span_m=0.0"]
+    assert set(on["engines"]) == {"python", "cpp"} and set(off["engines"]) == {"cpp"}
+    assert len(list((out / "cache").glob("*.h5"))) == 2                 # scene and background, simulated once for both arms
+    assert not (folder / "other").exists()                              # an arm named <build>/<name> runs for that build only

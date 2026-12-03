@@ -7,6 +7,8 @@
     tools/detector_search_factor.py --at-default [--maps long_range,flank,static] [--rows 1,2,3] [--pings 100000]
                                     [--backend auto] [--workers 4] [--max-seconds S] [--seed 20000] [--json FILE]
     tools/detector_search_factor.py --replay AT_DEFAULT.json [--seed 20000] [--json FILE]
+    tools/detector_search_factor.py --at-default --scene SCENE --builds BUILD[,BUILD] [--set KEY=VALUE ...] [--pings 3000]
+                                    [--batch 20] [--backend auto] [--max-seconds S] [--seed 30000] [--json FILE]
 
 The detector (libs/live detector.hpp) turns a budget of false detections per ping into a threshold for each of its
 tests by counting the independent tests its map holds. The map is sampled finer than a range resolution and a
@@ -48,6 +50,25 @@ tests (`--replay`), the single sample ran 0.64 to 0.70 of its share (pooled 0.67
 and the detector's statistic on the GPU with --backend cuda), at the default budget, on a hundred thousand noise-only
 pings of each map and row count (DEFAULT_MAPS: D-134's map and a second one), with an exact 95 % Poisson interval for
 false detections a ping over the budget. tools/gpu_job.sh runs it on a GPU (GPUSONAR_JOB=falsealarm).
+
+How `--at-default` differs from a deployed long-range build (issue sonar-esy9, the audit of 2026-12-03), said plainly: its
+pings are white Gaussian noise on every hydrophone (no ambient-noise spectrum, no surface or bubble reverberation, no sea
+state); its window is 0.8 km at 0.9 to 1.7 km; its chain is the defaults with bearings -60 to 60 degrees and `elevation: {}`,
+WITHOUT the build's `cfar` (the hull scale `hull_span_m: 100.0` that every long-range build deploys, a third test of the
+detector), its `elevation` settings or its profile; and it counts below the chain's 9 dB floor too (`min_snr_db: 0`). It
+measures the detector's constants, not a deployed build at a site.
+
+`--at-default --scene SCENE --builds BUILD,...` (opt-in, sonar-esy9) counts a deployed build at a site instead: the scene's
+target-free pings (configs/scenarios/SCENE.yaml with its targets removed, as tools/doppler_bank_eval.py's background;
+`--set KEY=VALUE` changes the scene first, e.g. `--set environment.sea_state=3`; the scene's sonar replaced by the build's
+generated sonar), simulated `--batch` pings at a time (batch k with seed `--seed` + k, its pings later in time than the
+batch before), on `--backend` (the simulator's and the chain's), through the build's DEPLOYED chain (doppler_bank_eval.
+build_chain: the deployment file's chain less `sync` and `coverage`; engine cpp) at the default budget. Every detection
+is a false one. Two counts: the chain as deployed (its 9 dB floor) and the detector's own (the same chain with
+`min_snr_db: 0`). Each with the exact 95 % Poisson interval of the rate (Garwood, two-sided) and the one-sided 95 % upper
+bound (about 3 / N a ping when none is seen). The budget is per ping of the window the record holds: the scene's window
+(1.4 km at the deep 12 km scenes), not the build's deployed window, whose thresholds the plan sets for its own extent. The
+JSON is written after every batch; `--max-seconds` stops a build early (said in the result).
 """
 import argparse
 import json
@@ -326,6 +347,90 @@ def at_default(maps, rows_list, pings: int, seed: int, backend: str = "auto", bu
     return out
 
 
+def poisson_upper_one_sided(n: int, level: float = 0.95) -> float:
+    """One-sided upper bound on the mean of a Poisson count n (n = 0: -ln(1 - level), about 3)."""
+    from scipy.stats import chi2
+    return float(0.5 * chi2.ppf(level, 2 * n + 2))
+
+
+def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "auto", sets=(), batch: int = 20,
+                     max_seconds: float | None = None, log=say, store: Path | None = None) -> dict:
+    """A deployed build's false detections at a site: the scene's target-free pings through the build's deployed chain
+    (module docstring). Returns {build: result}."""
+    import copy
+    import warnings
+    sys.path.insert(0, str(ROOT / "tools"))
+    import doppler_bank_eval
+    import doppler_tone_eval
+    from gpusonar import buildspec as bs
+    from gpusonar.config import load_scenario_config
+    from gpusonar.sim.simulator import run_scenario
+    sim_backend = doppler_tone_eval.sim_backend("host" if backend == "host" else "cuda" if backend == "cuda" else "host")
+    out = {}
+    for build in builds:
+        sonar_name = bs.names(bs.load(build))["sonar"]
+        base = doppler_tone_eval.apply_sets(load_scenario_config(scene, expand=False), list(sets) + [f"sonar={sonar_name}"])
+        base.pop("_sets", None)
+        base["scene"] = []
+        interval = float(base.get("pings", {}).get("interval", 1.0))
+        start = int(base.get("pings", {}).get("start_ns", 1_700_000_000_000_000_000))
+        chain_cfg = dict(doppler_bank_eval.build_chain(build), engine="cpp", backend=backend)
+        floor_cfg = dict(copy.deepcopy(chain_cfg), min_snr_db=0.0)
+        t0 = time.time()
+        done, found, found0, per_ping, detections, k = 0, 0, 0, {}, [], 0
+        res = {}
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with LiveChain(chain_cfg) as chain, LiveChain(floor_cfg) as chain0:
+                while done < pings:
+                    n = min(batch, pings - done)
+                    cfg = copy.deepcopy(base)
+                    cfg["seed"] = int(seed) + k
+                    cfg["pings"] = dict(cfg.get("pings", {}), count=n, start_ns=start + int(round(done * interval * 1e9)))
+                    records = run_scenario(cfg, backend=sim_backend).records
+                    for i, rec in enumerate(records):
+                        dets = chain.process(rec.copy())["detections"]
+                        dets0 = chain0.process(rec)["detections"]
+                        found += len(dets)
+                        found0 += len(dets0)
+                        per_ping[len(dets)] = per_ping.get(len(dets), 0) + 1
+                        for d in dets0:
+                            detections.append({"ping": done + i, "seed": int(seed) + k, "range_m": d.get("range_m"), "bearing_deg": d.get("bearing_deg"),
+                                               "snr_db": d.get("snr_db"), "extent_m": d.get("extent_m"), "reported": any(
+                                                   abs(e.get("range_m", 0.0) - d.get("range_m", 0.0)) < 1e-6 and abs(e.get("bearing_deg", 0.0) - d.get("bearing_deg", 0.0)) < 1e-6 for e in dets)})
+                    done += len(records)
+                    k += 1
+                    thresholds = [sc["threshold_db"] for sc in chain.detector["scales"]]
+                    lo, hi = poisson_interval(found)
+                    lo0, hi0 = poisson_interval(found0)
+                    w = records[0].samples
+                    res = {"scene": scene, "build": build, "sonar": sonar_name, "set": list(sets), "pings": done, "asked": pings, "batches": k,
+                           "batch": batch, "seeds": [int(seed), int(seed) + k - 1], "backend": backend, "budget": DEFAULT_BUDGET,
+                           "chain": {key: chain_cfg[key] for key in chain_cfg if key not in ("engine", "backend")},
+                           "window_m": [float(w.start_time * records[0].environment.sound_speed / 2.0),
+                                        float((w.start_time + w.n_samples / w.sample_rate) * records[0].environment.sound_speed / 2.0)],
+                           "channels": int(w.n_channels), "thresholds_db": thresholds,
+                           "found": found, "per_ping": found / done, "rate_95": [lo / done, hi / done],
+                           "rate_upper_95_one_sided": poisson_upper_one_sided(found) / done,
+                           "found_floor_0db": found0, "per_ping_floor_0db": found0 / done, "rate_95_floor_0db": [lo0 / done, hi0 / done],
+                           "rate_upper_95_one_sided_floor_0db": poisson_upper_one_sided(found0) / done,
+                           "pings_by_count": {str(c): v for c, v in sorted(per_ping.items())}, "seconds": round(time.time() - t0, 1),
+                           "stopped_early": False, "detections": detections}
+                    if store is not None:
+                        out[build] = res
+                        store.write_text(json.dumps(out, indent=1, default=float) + "\n")
+                    log(f"{build} at {scene}: {done} target-free pings, {found} false detections (floor 0 dB: {found0}), "
+                        f"rate <= {res['rate_upper_95_one_sided']:.2e} a ping (95 %, one-sided); {(time.time() - t0) / done:.2f} s a ping")
+                    if max_seconds is not None and time.time() - t0 > max_seconds and done < pings:
+                        res["stopped_early"] = True
+                        log(f"{build}: stopped after {max_seconds:g} s at {done} pings of {pings}")
+                        break
+        out[build] = res
+        if store is not None:
+            store.write_text(json.dumps(out, indent=1, default=float) + "\n")
+    return out
+
+
 def default_seed(seed: int, name: str, rows: int) -> int:
     """The seed of the noise streams of one map and row count in `at_default`."""
     return seed + 1000 * rows + 100000 * list(DEFAULT_MAPS).index(name)
@@ -407,6 +512,10 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=4, help="--at-default: threads drawing the noise")
     ap.add_argument("--max-seconds", type=float, default=None, help="--at-default: stop each map and row count after this long")
     ap.add_argument("--replay", default=None, help="the JSON of an --at-default run (same --seed): each test alone on its pings, on the host")
+    ap.add_argument("--scene", default=None, help="--at-default: a scene's target-free pings through deployed builds (--builds) instead of white noise")
+    ap.add_argument("--builds", default=None, help="--at-default --scene: builds (configs/builds), comma separated")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="--at-default --scene: change the scene first")
+    ap.add_argument("--batch", type=int, default=20, help="--at-default --scene: pings simulated at a time")
     args = ap.parse_args(argv)
     rows = [int(r) for r in args.rows.split(",") if r]
     store = Path(args.json) if args.json else None
@@ -414,6 +523,11 @@ def main(argv=None) -> int:
         got = replay(json.loads(Path(args.replay).read_text()), 20000 if args.seed is None else args.seed)
         if store is not None:
             store.write_text(json.dumps(got, indent=1, default=float) + "\n")
+    elif args.at_default and args.scene:
+        if not args.builds:
+            ap.error("--scene needs --builds")
+        at_default_scene(args.scene, [b for b in args.builds.split(",") if b], args.pings or 3000, 30000 if args.seed is None else args.seed,
+                         args.backend, args.set, args.batch, args.max_seconds, store=store)
     elif args.at_default:
         at_default([m for m in args.maps.split(",") if m], rows, args.pings or 100000, 20000 if args.seed is None else args.seed, args.backend,
                    args.budget, args.workers, args.max_seconds, store=store)
