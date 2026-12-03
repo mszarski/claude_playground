@@ -1,0 +1,37 @@
+# 3-D forward-obstacle avoidance scenario for `fls_330k_3d` (`ours`):
+# An AUV at z = 12.0 m moving ahead at 2.5 m/s in 24.0 m of water (`free_field` so CPU
+# verification runs without Bellhop) approaches three obstacles aligned on the dead-ahead
+# horizontal bearing (0.0 deg) at nearly identical slant range (~45 m: 44.80 m, 45.00 m,
+# 45.20 m, all inside one 0.40 m FLS range cell) on ping 0:
+#   1. `surface_craft`: moving surface craft/buoy at z = 0.5 m (elevation -14.87 deg,
+#      horizontal ground range 43.30 m -> +1.50 m slant-range bias on a 1-row FLS),
+#      closing and crossing starboard at [-1.5, 1.0, 0.0] m/s;
+#   2. `midwater_mine`: static moored mine/AUV hazard at z = 12.0 m (elevation 0.00 deg,
+#      horizontal ground range 45.00 m);
+#   3. `seabed_boulder`: proud seabed boulder/wreck highlight at z = 23.5 m (elevation
+#      +14.74 deg, horizontal ground range 43.71 m -> +1.49 m slant-range bias).
+# On a 1-row 2-D FLS, all three collapse into a single unresolved (range, bearing) cell;
+# `fls_330k_3d` resolves all three via both `image_fls3d` / `disambiguate_fls3d` and
+# electronic vertical beam steering (`steer_vertical_subaperture` at -15, 0, +15 deg).
+name: fls_330k_3d_avoidance
+sonar: fls_330k_3d
+fidelity: free_field
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [15.0, 65.0]}}
+environment: {base: coastal_12c_sand, water_depth_m: 24.0, absorption: francois_garrison}
+platform:
+  position: [0.0, 0.0, 12.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.5, 0.0, 0.0]
+pings: {count: 4, interval: 0.5}
+scene:
+  - {type: points, label: surface_craft, positions: [[43.30, 0.0, 0.5]],
+     velocity: [-1.5, 1.0, 0.0], target_strength_db: 2.0}
+  - {type: points, label: midwater_mine, positions: [[45.00, 0.0, 12.0]],
+     velocity: [0.0, 0.0, 0.0], target_strength_db: -2.0}
+  - {type: points, label: seabed_boulder, positions: [[43.71, 0.0, 23.5]],
+     velocity: [0.0, 0.0, 0.0], target_strength_db: 2.0}
+receiver:
+  noise_rms: 1.0e-5
+  adc: false
+seed: 3303

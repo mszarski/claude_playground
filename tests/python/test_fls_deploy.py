@@ -32,7 +32,7 @@ core = gs.core
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / "configs" / "deploy"
 EXE = ROOT / "build" / "bin" / "sonar_live"
-FLS_FILES = {"fls_120k", "fls_170k", "fls_300k", "fls_330k", "fls_400k", "fls_750k", "l12_5d", "p4_2v"}
+FLS_FILES = {"fls_120k", "fls_170k", "fls_300k", "fls_330k", "fls_330k_3d", "fls_400k", "fls_750k", "l12_5d", "p4_2v"}
 GALLERY_FILES = ("fls_120k", "fls_170k", "fls_330k")      # the transit sonars: the gallery's settings
 STRIP = ("processing_seconds",)
 

@@ -1,0 +1,39 @@
+# The 330 kHz 2-D planar steerable-elevation forward-looking sonar (configs/sonars/fls_330k_3d.yaml) through the live chain:
+#   tools/sonar_live.py configs/deploy/fls_330k_3d.yaml --replay RECORDING.h5      (or --scenario fls_330k_3d_avoidance)
+# Electronically steered 1 x 64 virtual staves from `gpusonar.fls3d.steer_vertical_subaperture` (or the full planar
+# record) feed directly into both Python and C++ `LiveChain` engines under `look: boresight` (`D-253`, `D-255`).
+# All values below are ours (unmeasured on hardware): 0.40 m target-sized cells (~21 range resolutions of c / 2B =
+# 18.75 mm over 40 kHz) and 0.5-degree horizontal bearing steps (0.27 of lambda / D = 1.85 degrees over 64 x 2.2 mm),
+# with CFAR windows sized to run without derivation warnings on both the 150 m full window and 50 m avoidance windows.
+
+source:
+  type: container                # no front end is chosen for this sonar (its receive block is unconfirmed): recordings
+  path: /data/sonar/fls_330k_3d.h5
+  sonar: fls_330k_3d
+
+chain:
+  look: boresight
+  bearings_deg: [-60.0, 60.0, 0.5]   # 120-degree horizontal sector in 0.5-degree steps (241 beams; ours)
+  range_cell_m: 0.40                 # ~21 range resolutions of 18.75 mm: boat/buoy/mine highlight scale (ours)
+  cell_statistic: mean               # cell mean power against CA-CFAR threshold (matching fls_330k.yaml)
+  cfar: {pfa: 1.0e-7, guard_m: 3.2, train_m: 12.0}   # 8 guard + 30 training cells per side (30.4 m span fits >= 50 m windows; ours)
+  min_snr_db: 13.0
+  tracker:
+    range_sigma: 1.2             # m: three range cells (ours)
+    bearing_sigma_deg: 0.5       # 0.27 of the 1.85-degree horizontal beam (ours)
+    confirm_hits: 3
+    max_misses: 2
+    initial_speed_sigma: 5.0     # m/s: harbour craft and AUV obstacle-avoidance speeds (ours)
+    process_noise: 0.3
+  classify:
+    min_speed: 0.5               # m/s
+    static_speed: 0.5
+    max_fit_rms: 2.0             # m; scaled for the 150 m FLS window (ours)
+    max_step_fraction: 0.65      # Q64 (sonar-ya9s): demote stationary clutter hops to uncertain
+    detections: {min_mover_cells: 4}   # Q65 (sonar-w3fq): reject <= 3-cell clutter false movers
+    multipath: null              # no 800 m excess-range echo grouping inside the 150 m FLS window
+
+output:
+  report: /data/sonar/fls_330k_3d_%Y%m%d_%H%M%S.jsonl
+
+unconfirmed: [source]

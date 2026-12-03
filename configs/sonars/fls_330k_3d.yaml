@@ -1,0 +1,65 @@
+# 330 kHz 2-D planar steerable-elevation forward-looking sonar (`ours`, unbuilt design):
+# 16 vertical rows x 64 horizontal staves = 1024 receive channels across the bow, 40 kHz
+# LFM band (310-350 kHz, c / 2B = 1.875 cm range resolution), 2.2 mm pitch in both axes
+# (d < lambda_c / 2 = 2.273 mm at 330 kHz; grating-lobe-free out to +-71.5 degrees even at
+# f_stop = 350 kHz, well beyond +-25 degree vertical steering), and 30-degree element/TX
+# vertical field of view so electronic vertical steering scans -20 to +15 degrees while
+# 3-D volumetric backprojection resolves (range, azimuth, elevation) in a single ping.
+name: fls_330k_3d
+mode: fls
+nominal_sound_speed: 1500.0
+
+fov:
+  horizontal_deg: 120.0
+  vertical_deg: 30.0
+  tilt_up_deg: 0.0
+
+array:
+  layout: stacked_lines
+  count: 64
+  pitch: 0.0022                  # m (ours); 64 x 2.2 mm = 0.1408 m horizontal aperture (1.85 deg FWHM)
+  axis: [0.0, 1.0, 0.0]          # athwartships (port to starboard)
+  boresight: [1.0, 0.0, 0.0]     # forward
+  rows:                          # 16 rows at 2.2 mm vertical pitch (0.0352 m vertical aperture, ~6.5 deg rect / ~10 deg Hamming FWHM)
+    - {up: 0.0165}
+    - {up: 0.0143}
+    - {up: 0.0121}
+    - {up: 0.0099}
+    - {up: 0.0077}
+    - {up: 0.0055}
+    - {up: 0.0033}
+    - {up: 0.0011}
+    - {up: -0.0011}
+    - {up: -0.0033}
+    - {up: -0.0055}
+    - {up: -0.0077}
+    - {up: -0.0099}
+    - {up: -0.0121}
+    - {up: -0.0143}
+    - {up: -0.0165}
+
+transmit:
+  kind: point                    # wide-sector forward projector insonifying 120 x 30 degrees (ours)
+  lever_arm: [0.0, 0.0, 0.05]
+  waveform:
+    type: lfm
+    f_start: 310.0e+3
+    f_stop: 350.0e+3             # 330 kHz centre, 40 kHz LFM sweep (ours): c / 2B = 1.875 cm
+    duration: 2.0e-3             # s (ours)
+    window_alpha: 0.1
+    source_level_db_rms: 210.0   # dB re 1 uPa at 1 m, RMS; design value (ours)
+
+receive:
+  kind: real
+  sample_rate: 1.5e+6            # Hz (ours); > 2 x 350 kHz before baseband conversion
+  adc_bits: 16
+  adc_full_scale: 1.0            # V (ours)
+  sensitivity_db: -190.0         # dB re 1 V/uPa (ours)
+  gain_db: 20.0
+  window: {range: [2.0, 150.0]}
+
+unconfirmed:
+  - array                        # 16 x 64 planar grid, 2.2 mm pitches and element patterns are design values (ours)
+  - transmit                     # projector lever arm, band, pulse and source level are design values (ours)
+  - receive                      # front end not chosen (ours)
+  - fov                          # 120 x 30 degree sector and mounting tilt are design values (ours)
