@@ -54,11 +54,32 @@ Opt-in throughout: no shipped scene, record or default result changes.
    a target the bending is small (x²g/(2c) is 3 mm across 3 m at g = 1 s⁻¹: ours, the closed form
    above), so the plan is: the curved path sets each facet's arrival time, amplitude and incidence
    direction at the target; the bounces and shadow rays among the target's own facets stay straight in
-   that local frame, through the same BVH. A shadow cast by something far from the target (the seabed's
-   relief, a quay) along a curved path is not covered by that and is stated as a limit unless the
-   measurement shows it matters. Likewise the point-scatterer scenes, reverberation, the moving
+   that local frame, through the same BVH.
+   Likewise the point-scatterer scenes, reverberation, the moving
    platform, and the host, CUDA and Metal synthesis backends: each has an isovelocity-equals-today test.
-5. **Measurement.** For each scene: target position error and peak loss when the profile is ignored
+5. **Full realism, not a first-order patch** (the owner, 2026-12-03: "max realism"; the surface and seabed
+   models already in the tree are the important part and must all act along the curved paths).
+   - **Boundaries see the true angles.** Every surface and seabed model takes its grazing angle, and its
+     reflection or scattering strength, from the curved ray where it meets the boundary, not from the
+     straight line: the rough-surface coherent loss and bubble laws, the fluid, elastic and layered
+     bottom reflection, the perturbation, Kirchhoff, small-slope and composite bottom scattering, and
+     penetration into the sediment for the buried scenes.
+   - **Reverberation along curved paths.** Surface, bottom and volume reverberation are integrated over
+     the patches the curved rays insonify, with their travel times and spreading; a shadow zone has no
+     direct-path reverberation, and a duct concentrates it.
+   - **Shadows and occlusion along curved paths**, including those cast far from the target (seabed
+     relief, a quay, a hull): the visibility test walks the curved ray in segments through the scene's
+     BVH and bed, so nothing is lit through a straight line the sound did not take.
+   - **Multipath**: surface and bottom bounces, and their combinations to the order the image-source
+     tier keeps today, each as a curved path with its own boundary interaction.
+   - **Amplitude**: spreading from the ray tube (focusing and caustics near a turning depth handled as
+     Bellhop's Gaussian beams do, and compared with it), absorption integrated along the path with the
+     local temperature, salinity and depth.
+   - **The moving platform and Doppler** use the launch and arrival directions of the curved path.
+   - Each item has its isovelocity-equals-today test and, where Bellhop computes the same quantity, a
+     comparison with it. Where the tree has no model today (range-dependent water, internal waves and
+     horizontal refraction at these frequencies) the limit is stated, as under "Not in this package".
+6. **Measurement.** For each scene: target position error and peak loss when the profile is ignored
    (today's chain) against corrected, worst first; the shadow-zone boundary against the ray code.
 
 ## Oracles and tests
