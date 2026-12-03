@@ -319,36 +319,104 @@ def arrow(ax, a, b):
     ax.add_patch(FancyArrowPatch(a, b, arrowstyle="-|>", mutation_scale=11, lw=1.2, color=MUTED, shrinkA=2, shrinkB=2))
 
 
-def draw_system(path):
-    fig, ax = plt.subplots(figsize=(13.5, 6.2))
+def live_chain_stages(deploy: str = "popoto_vehicle_elevation") -> dict:
+    """The live chain's stages in the order LiveChain.process runs them (python/gpusonar/live.py; libs/live the same),
+    read from live.DEFAULTS and one deployment file: {"default": [...], "opt_in": [...]}, each a label.
+    A stage is default when DEFAULTS or the deployment file turns it on; opt-in when it is off unless configured."""
+    import yaml
+    from gpusonar import doppler as _doppler
+    from gpusonar import live as _live
+
+    d = _live.DEFAULTS
+    chain = (yaml.safe_load((ROOT / "configs" / "deploy" / f"{deploy}.yaml").read_text(encoding="utf-8")) or {}).get("chain") or {}
+    on = lambda key: chain.get(key, d.get(key)) is not None  # noqa: E731
+    bf = chain.get("beamformer", d["beamformer"])
+    stats = chain.get("cell_statistic", d["cell_statistic"])
+    stages = ["Record the raw ping\n(pose from navigation)"]
+    if on("decimate"):
+        stages.append("Decimate to baseband\n(boards synchronised)")
+    elif on("sync"):
+        stages.append("Synchronise boards\n(shared reference)")
+    if on("blanking"):
+        stages.append("Blank the transmit\nand recovery")
+    stages += ["Baseband, pulse\ncompression (cuFFT)",
+               f"Beamform:\n{bf}" + ("\n(per row, summed)" if on("elevation") else ""),
+               f"Detect: {stats}\nCFAR, cluster"]
+    if on("elevation"):
+        stages.append("Elevation and depth\n(stacked rows)")
+    stages += ["Track", "Classify, group\nechoes", "Report: one JSON\nline a ping (UDP)"]
+    opt = []
+    if not on("decimate"):
+        opt.append("decimate (early baseband)")
+    if not on("blanking"):
+        opt.append("blanking")
+    if chain.get("doppler", d["doppler"]).get("mode", _doppler.DEFAULTS["mode"]) == "off":
+        opt.append("Doppler bank / tone")
+    opt += [f"beamformer: {o}" for o in ("farfield", "mvdr") if o != bf]
+    if chain.get("doa", d["doa"]) == "map":
+        opt.append("doa: sbl (engine cpp)")
+    if not on("grating_veto"):
+        opt.append("grating-lobe veto")
+    if not on("elevation"):
+        opt.append("elevation and depth (stacked rows)")
+    return {"default": stages, "opt_in": opt, "deploy": deploy}
+
+
+def draw_system(path, deploy: str = "popoto_vehicle_elevation"):
+    st = live_chain_stages(deploy)
+    fig, ax = plt.subplots(figsize=(13.5, 7.0))
     ax.set_xlim(0, 14.4)
-    ax.set_ylim(0, 6.2)
+    ax.set_ylim(0, 7.0)
     ax.axis("off")
     ax.grid(False)
     srcs = ["Simulator\n(scenarios)", "Container file\n(.h5 replay)", "WAV + sidecar\n(Popoto boards)",
             "Ultrasound rig\n(NVIDIA reference)", "Flank / Popoto\nboard stream (UDP)"]
     for i, t in enumerate(srcs):
-        box(ax, (0.2, 5.0 - i * 1.15), 2.3, 0.85, t, color=AQUA)
-        arrow(ax, (2.5, 5.42 - i * 1.15), (3.3, 3.1))
-    box(ax, (3.3, 2.55), 1.7, 1.1, "Ping record\n(one format)", color=INK)
-    stages = [("Condition\nbaseband, pulse\ncompression (cuFFT)", 5.5), ("Synchronise\ncalibrate\n(multi-board)", 7.4),
-              ("Motion\nestimation\n(SAS, Ceres)", 9.3)]
-    arrow(ax, (5.0, 3.1), (5.5, 3.1))
-    for (t, x), nxt in zip(stages, [7.4, 9.3, None]):
-        box(ax, (x, 2.45), 1.6, 1.3, t, color=BLUE, fs=8.5)
-        if nxt:
-            arrow(ax, (x + 1.6, 3.1), (nxt, 3.1))
-    box(ax, (11.2, 4.3), 2.1, 1.2, "Backprojection kernel\n(host / CUDA)\nfan, stripmap, volume,\nrange x bearing", color=ORANGE, fs=8.5)
-    box(ax, (11.2, 2.5), 2.1, 1.1, "Far-field beamformer\nMVDR (flank, Popoto)", color=ORANGE, fs=8.5)
-    box(ax, (11.2, 0.6), 2.1, 1.2, "Detect (CFAR)\ncluster, track\ndisplay, GeoTIFF", color=YELLOW, text_color=INK, fs=8.5)
-    arrow(ax, (10.9, 3.4), (11.2, 4.6))
-    arrow(ax, (10.9, 3.0), (11.2, 3.0))
-    ax.add_patch(FancyArrowPatch((13.3, 4.9), (13.3, 1.2), arrowstyle="-|>", mutation_scale=11, lw=1.2, color=MUTED,
-                                 connectionstyle="arc3,rad=-0.55"))
-    arrow(ax, (12.25, 2.5), (12.25, 1.8))
-    ax.text(0.2, 6.0, "Sources", color=MUTED, fontsize=10)
-    ax.text(5.5, 4.0, "Stages (each a library function and a Holoscan operator)", color=MUTED, fontsize=10)
-    ax.text(3.3, 1.9, "configs/sonars/*.yaml describe the array,\ntransmit and sampling of every record", color=MUTED, fontsize=8.5)
+        box(ax, (0.2, 5.75 - i * 0.98), 2.0, 0.78, t, color=AQUA, fs=8.2)
+        arrow(ax, (2.2, 6.14 - i * 0.98), (2.6, 3.7))
+    box(ax, (2.6, 3.15), 1.3, 1.1, "Ping record\n(one format)", color=INK, fs=8.5)
+    ax.text(0.2, 6.65, "Sources", color=MUTED, fontsize=10)
+    ax.text(4.3, 6.65, f"Live chain, default stages in order (sonar_live; Python and C++ engines; deployment `{st['deploy']}`)",
+            color=MUTED, fontsize=9.5)
+    # Default stages: two rows, left to right then right to left
+    default = st["default"]
+    n_top = (len(default) + 1) // 2
+    w, h, gap = 1.75, 1.05, 0.22
+    xs_top = [4.3 + i * (w + gap) for i in range(n_top)]
+    pos = [(x, 5.25) for x in xs_top] + [(xs_top[n_top - 1 - i], 3.6) for i in range(len(default) - n_top)]
+    for i, (t, (x, y)) in enumerate(zip(default, pos)):
+        colour = ORANGE if t.startswith("Beamform") else (YELLOW if t.startswith(("Detect", "Track", "Classify", "Report")) else BLUE)
+        box(ax, (x, y), w, h, t, color=colour, text_color=INK if colour == YELLOW else "white", fs=7.8)
+        if i + 1 < len(default):
+            nx, ny = pos[i + 1]
+            if ny == y:
+                arrow(ax, (x + w, y + h / 2) if nx > x else (x, y + h / 2), (nx, ny + h / 2) if nx > x else (nx + w, ny + h / 2))
+            else:
+                arrow(ax, (x + w / 2, y), (nx + w / 2, ny + h))
+    arrow(ax, (3.9, 3.9), (4.3, 5.6))
+    # Opt-in stages
+    ax.text(4.3, 3.05, "Opt-in (off unless the configuration turns them on):", color=MUTED, fontsize=9)
+    opt = st["opt_in"]
+    for i, t in enumerate(opt):
+        r, cidx = divmod(i, 4)
+        x, y = 4.3 + cidx * 2.45, 2.35 - r * 0.6
+        ax.add_patch(FancyBboxPatch((x, y), 2.3, 0.45, boxstyle="round,pad=0.02,rounding_size=0.06", fc="none", ec=MUTED, lw=1.0, ls="--"))
+        ax.text(x + 1.15, y + 0.225, t, ha="center", va="center", fontsize=7.8, color=INK)
+    # Imaging path (sonar_run / recon), not the live chain
+    yb = 0.25
+    ax.text(0.2, yb + 0.95, "Imaging (FLS, SAS; recon, sonar_run), not the live chain:", color=MUTED, fontsize=9)
+    img = [("Baseband, pulse\ncompression", BLUE), ("SAS motion estimation\n(opt-in build, Ceres)", BLUE),
+           ("Backprojection kernel\nfan, stripmap, volume", ORANGE), ("Image, display,\nGeoTIFF", YELLOW)]
+    for i, (t, colour) in enumerate(img):
+        x = 0.2 + i * 2.6
+        if i == 1:
+            ax.add_patch(FancyBboxPatch((x, yb), 2.2, 0.75, boxstyle="round,pad=0.02,rounding_size=0.08", fc="none", ec=BLUE, lw=1.1, ls="--"))
+            ax.text(x + 1.1, yb + 0.375, t, ha="center", va="center", fontsize=7.8, color=INK)
+        else:
+            box(ax, (x, yb), 2.2, 0.75, t, color=colour, text_color=INK if colour == YELLOW else "white", fs=7.8)
+        if i:
+            arrow(ax, (x - 0.4, yb + 0.375), (x, yb + 0.375))
+    ax.text(10.8, yb + 0.1, "configs/sonars/*.yaml describe the array,\ntransmit and sampling of every record", color=MUTED, fontsize=8)
     fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
 
