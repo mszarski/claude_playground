@@ -143,8 +143,9 @@ def row_modules() -> list:
     S = _json("popoto_elevation_study.json")
     mods = bs.modules()
     L = ["### Row modules: one row design, and the test AUV's exception\n"]
-    L.append("A row module is a named row: 32 hydrophones at one spacing, their harness, four boards. A build names its module and says how many are stacked (`array.module`, `array.rows`,\n"
-             "`array.heights_m`). Two are shipped (`configs/builds/modules/`); the owner's decision: \"treat auv special case and have static array the longer row\".\n")
+    L.append("A row module is a named row: its hydrophones at one spacing, their harness, its boards. A build names its module and says how many are stacked (`array.module`, `array.rows`,\n"
+             f"`array.heights_m`). {len(mods)} are shipped (`configs/builds/modules/`); the owner's decision: \"treat auv special case and have static array the longer row\""
+             + ("; `long_3p6m` is the row of the 3 x 40 candidates only (docs/tasks/FACE_3X40_STUDY.md)" if "long_3p6m" in mods else "") + ".\n")
     L.append("| Module | Hydrophones, spacing | Length | Used by | Spacing in wavelengths at the band centre |\n| --- | --- | --- | --- | --- |")
     lam = 1500.0 / 5000.0
     for name, m in mods.items():

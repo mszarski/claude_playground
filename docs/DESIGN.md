@@ -140,11 +140,12 @@ pulls the elevation by tenths of a degree, and **no reported sigma contains that
 
 ### Row modules: one row design, and the test AUV's exception
 
-A row module is a named row: 32 hydrophones at one spacing, their harness, four boards. A build names its module and says how many are stacked (`array.module`, `array.rows`,
-`array.heights_m`). Two are shipped (`configs/builds/modules/`); the owner's decision: "treat auv special case and have static array the longer row".
+A row module is a named row: its hydrophones at one spacing, their harness, its boards. A build names its module and says how many are stacked (`array.module`, `array.rows`,
+`array.heights_m`). 3 are shipped (`configs/builds/modules/`); the owner's decision: "treat auv special case and have static array the longer row"; `long_3p6m` is the row of the 3 x 40 candidates only (docs/tasks/FACE_3X40_STUDY.md).
 
 | Module | Hydrophones, spacing | Length | Used by | Spacing in wavelengths at the band centre |
 | --- | --- | --- | --- | --- |
+| `long_3p6m` | 40 at 9 cm | 3.51 m | `popoto_face_3x40`, `popoto_face_3x40_2ring`, `popoto_face_3x40_4ring`, `popoto_face_3x40_8k`, `popoto_face_3x40_ss5` | 0.30 |
 | `long_4p8m` | 32 at 15 cm | 4.65 m | `popoto_face_1x32`, `popoto_face_2x32`, `popoto_face_3x32`, `popoto_face_3x32_ss5`, `popoto_static_2x32`, `popoto_static_3x32` | 0.50 |
 | `testauv_short` | 32 at 9 cm | 2.79 m | `popoto_testauv_1x32` | 0.30 |
 

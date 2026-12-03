@@ -365,6 +365,42 @@ def test_the_deep12_sub_run_in_its_quick_host_form(tmp_path):
     assert len(list((out / "cache").glob("*.h5"))) == 2 * 5                     # five plain cases, scene and background each: the bank made none
 
 
+def test_the_deep12_sub_run_names_builds_and_seeds_in_its_quick_host_form(tmp_path):
+    """GPUSONAR_DOPPLER_DEEP12_BUILDS / _SEEDS (opt-in, issue sonar-qr88): each case once a build, the scene's sonar replaced by the
+    build's generated sonar, its JSON under builds/<build>/ (never the deep12_<case>.json the default run writes), each seed again
+    with --set seed=<seed>, every build at one seed before the next; <build>:<case>+<case> gives a build its own cases; an unknown
+    build fails the sub-run without stopping the others. Without the variables the sub-run is
+    as before (test_the_deep12_sub_run_in_its_quick_host_form). It measures nothing."""
+    out = tmp_path / "doppler"
+    env = dict(os.environ, GPUSONAR_DOPPLER_RUNS="deep12", GPUSONAR_DOPPLER_QUICK="1", GPUSONAR_DOPPLER_BACKEND="host", OMP_NUM_THREADS="1",
+               PYTHON=sys.executable, GPUSONAR_DOPPLER_DEEP12_CASES="ss3_baseline,ss3_hfm2p203",
+               GPUSONAR_DOPPLER_DEEP12_BUILDS="popoto_face_3x40_4ring,no_such_build,popoto_face_3x40_8k:ss3_hfm2p203",
+               GPUSONAR_DOPPLER_DEEP12_SEEDS="scene,62")
+    env.pop("GPUSONAR_UPLOAD_REPO", None)
+    got = subprocess.run(["bash", str(ROOT / "tools" / "doppler_gpu_runs.sh"), str(out)], cwd=ROOT, env=env, capture_output=True, text=True,
+                         timeout=1500)
+    assert got.returncode == 2, got.stdout[-4000:] + got.stderr[-2000:]           # the unknown build, and only it
+    assert "deep12: unknown build no_such_build" in got.stdout and got.stdout.count("=== doppler deep12: exit 0") == 6
+    assert list(out.glob("deep12_*.json")) == []
+    calls = [line for line in got.stdout.splitlines() if line.startswith("=== doppler deep12 (limit")]
+    assert ["seed=62" in c for c in calls] == [False] * 3 + [True] * 3           # every build at the first seed before the next seed
+    assert sorted(p.name for p in (out / "builds" / "popoto_face_3x40_8k").glob("*.json")) == ["deep12_ss3_hfm2p203.json", "deep12_ss3_hfm2p203_s62.json"]
+    eight = json.loads((out / "builds" / "popoto_face_3x40_8k" / "deep12_ss3_hfm2p203.json").read_text())
+    assert (eight["transmit"]["f_start"], eight["transmit"]["f_stop"], eight["transmit"]["type"]) == (7000.0, 9000.0, "Arbitrary")
+    assert "sonar_overrides.transmit.waveform.source_level_db_rms=203.0" in eight["set"]
+    folder = out / "builds" / "popoto_face_3x40_4ring"
+    assert sorted(p.name for p in folder.glob("*.json")) == ["deep12_ss3_baseline.json", "deep12_ss3_baseline_s62.json",
+                                                            "deep12_ss3_hfm2p203.json", "deep12_ss3_hfm2p203_s62.json"]
+    for name in ("ss3_baseline", "ss3_baseline_s62", "ss3_hfm2p203"):
+        res = json.loads((folder / f"deep12_{name}.json").read_text())
+        assert res["channels"] == 120 and "sonar=popoto_long_range_3x40_4ring" in res["set"], name
+        assert ("seed=62" in res["set"]) == name.endswith("_s62"), name
+        assert (res["transmit"]["f_start"], res["transmit"]["f_stop"], res["transmit"]["duration"]) == (5000.0, 8000.0, 2.0), name
+        assert set(res["engines"]) == ({"python", "cpp"} if name.startswith("ss3_baseline") else {"cpp"}), name
+    base = json.loads((folder / "deep12_ss3_baseline.json").read_text())
+    assert base["transmit"]["type"] == "Hfm" and base["transmit"]["source_level_db_peak"] == pytest.approx(210.0 + 10 * np.log10(2.0), abs=0.01)
+
+
 # --- the regen sub-run: the outputs D-251 made stale (issue sonar-rar0) -----------------------------------------------------
 
 import regen_stale  # noqa: E402
