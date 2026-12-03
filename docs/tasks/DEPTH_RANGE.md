@@ -511,7 +511,7 @@ equal): refraction sigma with no growth / the cast at the vehicle / the cast 10 
 environment.cpp`, `raytrace.cpp`, `chain.cpp` `bend`, `multipath_rays.cpp`, `coverage.cpp` `water_profile`); no CUDA kernel or
 Metal shader holds a profile or a sigma (no `.cu`, `.metal` or `.mm` file names them). On CUDA and Metal the device forms the
 rows' elevation map (`estimate_elevation(..., opt_.backend, ...)`) and the same host code turns it into a depth after. CPU:
-built and run here. CUDA: the affected test files and the C++ suites on an L4 (below). Metal: **not run**; the Metal text checks
+built and run here. CUDA: Hugging Face L4 job `6b115f4fee94d665b6feb0dd` on `03f3e89` (CUDA build, Bellhop and the other oracles built and required): the C++ suites pass (one CUDA-build skip, `SlabAllocator.DeviceBackendNeedsCudaBuild`) and the twelve affected test files pass, 439 passed, 2 skipped (`test_nvus_scanner`: no reference module; `test_state_documents`: not a git checkout), among them `test_the_deployed_depth_and_sigma_are_the_same_on_cuda_as_on_the_host` (the deployed depth, sigma, honesty and call on CUDA equal the host's, both engines). Metal: **not run**; the Metal text checks
 and host-emulation tests pass (`tests/python/test_metal_backend.py`, the `MetalShaders` GoogleTest suite). A Mac run must show
 the face chain's depth and sigma with `backend: metal` equal to the host's on these cases.
 
