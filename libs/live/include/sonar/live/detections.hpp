@@ -109,13 +109,20 @@ struct Track {
 };
 
 /// How detections are shared out among tracks on each ping (D-141; python/gpusonar/detect.py).
-/// Confirmed tracks always choose before tentative ones. Likelihood: the gated (track,
+/// Confirmed tracks always choose before tentative ones under Likelihood and InOrder. Likelihood: the gated (track,
 /// detection) pairs most probable first, by d^2 + ln|S|, each track and detection used once;
 /// ties go to the earlier track, then the earlier detection. InOrder: the rule before D-141,
 /// each track in turn takes its nearest gated detection by d^2.
-enum class Association { Likelihood, InOrder };
-/// "likelihood" or "in_order"; throws std::invalid_argument for anything else.
+/// Jpda (opt-in, sonar-tlc): Joint Probabilistic Data Association across connected components of
+/// the validation matrix, followed by Gaussian mixture moment-matching Kalman updates.
+/// Sources: Fortmann, T. E., Bar-Shalom, Y. & Scheffe, M. (1983), "Sonar tracking of multiple targets
+/// using joint probabilistic data association," IEEE J. Ocean. Eng. OE-8(3), 173-184 (via secondary);
+/// Bar-Shalom, Y., Willett, P. K. & Tian, X. (2011), Tracking and Data Fusion: A Handbook of Algorithms,
+/// YBS Publishing (via secondary).
+enum class Association { Likelihood, InOrder, Jpda };
+/// "likelihood", "in_order" or "jpda"; throws std::invalid_argument for anything else.
 Association parse_association(const std::string& name);
+const char* association_name(Association mode);
 
 /// D5 (opt-in): Off, as before; Update: after its position update a track takes a detection's range rate (when
 /// Detection::range_rate_sigma and the platform are finite) as a second, scalar extended Kalman update; UpdateAndGate:
@@ -142,6 +149,11 @@ struct TrackerOptions {
   Association association = Association::Likelihood;
   RangeRate range_rate = RangeRate::Off;  ///< D5, opt-in
   double hull_span_m = 0.0;               ///< opt-in hull glint radial tolerance (sonar-2bjq; 0, default: off)
+  double jpda_pd = 0.90;                  ///< opt-in JPDA detection probability P_D in (0, 1) (sonar-tlc)
+  double jpda_clutter_density = 1.0e-5;   ///< opt-in JPDA spatial false-alarm/multipath density lambda_c in m^-2 (sonar-tlc)
+  /// Opt-in SNR-adaptive bearing uncertainty (sonar-tlc, ours; false, default: off): scales bearing_sigma when
+  /// Detection::snr_db is finite as max(0.25 * sigma0, sigma0 / sqrt(max(snr_lin / 10, 0.25))).
+  bool bearing_sigma_snr = false;
 };
 
 /// The range interval a ping's map actually observes in a mixed-window stream (short-range mode, D-269). Inactive by

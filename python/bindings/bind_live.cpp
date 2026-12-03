@@ -49,7 +49,7 @@ py::dict tracker_tap_dict(const live::TrackerTap& tap, const live::TrackerOption
   py::dict d;
   d["time_s"] = tap.time;
   d["gate"] = o.gate;
-  d["association"] = o.association == live::Association::Likelihood ? "likelihood" : "in_order";
+  d["association"] = live::association_name(o.association);
   py::list before, pairs, took, missed, dropped, born, now, after;
   for (const auto& b : tap.before) {
     py::dict x;
@@ -748,16 +748,20 @@ void bind_live(py::module_& m) {
   py::class_<live::Tracker>(m, "LiveTracker")
       .def(py::init([](double process_noise, double range_sigma, double bearing_sigma, double gate, std::int64_t confirm_hits,
                        std::int64_t max_misses, double initial_speed_sigma, const std::string& association, const std::string& range_rate,
-                       double hull_span_m) {
+                       double hull_span_m, double jpda_pd, double jpda_clutter_density, bool bearing_sigma_snr) {
              live::TrackerOptions o{process_noise, range_sigma, bearing_sigma, gate, confirm_hits, max_misses, initial_speed_sigma};
              o.association = live::parse_association(association);
              o.range_rate = live::parse_range_rate(range_rate);
              o.hull_span_m = hull_span_m;
+             o.jpda_pd = jpda_pd;
+             o.jpda_clutter_density = jpda_clutter_density;
+             o.bearing_sigma_snr = bearing_sigma_snr;
              return live::Tracker(o);
            }),
            py::arg("process_noise") = 0.05, py::arg("range_sigma") = 2.0, py::arg("bearing_sigma") = 0.017453292519943295,
            py::arg("gate") = 4.0, py::arg("confirm_hits") = 3, py::arg("max_misses") = 3, py::arg("initial_speed_sigma") = 10.0,
-           py::arg("association") = "likelihood", py::arg("range_rate") = "off", py::arg("hull_span_m") = 0.0)
+           py::arg("association") = "likelihood", py::arg("range_rate") = "off", py::arg("hull_span_m") = 0.0,
+           py::arg("jpda_pd") = 0.90, py::arg("jpda_clutter_density") = 1.0e-5, py::arg("bearing_sigma_snr") = false)
       .def("update",
            [](live::Tracker& t, double time, const std::vector<std::tuple<double, double, double, std::int64_t>>& dets,
               const std::optional<std::vector<std::optional<double>>>& times,
@@ -1618,6 +1622,22 @@ void bind_live(py::module_& m) {
           if (!(std::isfinite(s) && s >= 0.0)) throw py::value_error("tracker_range_rate_nav_sigma_m_s: m/s, finite, zero or more");
           o.tracker_range_rate_nav_sigma = s;
         }
+        if (kw.contains("tracker_jpda_pd")) {
+          if (py::isinstance<py::bool_>(kw["tracker_jpda_pd"])) throw py::value_error("tracker_jpda_pd: in (0, 1)");
+          const double pd = kw["tracker_jpda_pd"].cast<double>();
+          if (!(std::isfinite(pd) && pd > 0.0 && pd < 1.0)) throw py::value_error("tracker_jpda_pd: in (0, 1)");
+          o.tracker.jpda_pd = pd;
+        }
+        if (kw.contains("tracker_jpda_clutter_density")) {
+          if (py::isinstance<py::bool_>(kw["tracker_jpda_clutter_density"])) throw py::value_error("tracker_jpda_clutter_density: positive finite number");
+          const double lc = kw["tracker_jpda_clutter_density"].cast<double>();
+          if (!(std::isfinite(lc) && lc > 0.0)) throw py::value_error("tracker_jpda_clutter_density: positive finite number");
+          o.tracker.jpda_clutter_density = lc;
+        }
+        if (kw.contains("tracker_bearing_sigma_snr")) {
+          if (!py::isinstance<py::bool_>(kw["tracker_bearing_sigma_snr"])) throw py::value_error("tracker_bearing_sigma_snr: true or false");
+          o.tracker.bearing_sigma_snr = kw["tracker_bearing_sigma_snr"].cast<bool>();
+        }
         if (kw.contains("sbl_max_sources")) o.sbl.max_sources = kw["sbl_max_sources"].cast<std::int32_t>();
         if (kw.contains("gate_fft")) o.gate_fft = kw["gate_fft"].cast<std::int64_t>();
         if (kw.contains("multipath")) o.classify.multipath = kw["multipath"].cast<bool>();
@@ -1726,6 +1746,38 @@ void bind_live(py::module_& m) {
           number(b, "taper_s", o.blanking.taper_s);
           if (b.contains("mode")) o.blanking.zero = b["mode"].cast<std::string>() != "ignore";
           b.refuse_unread("LiveChainCpp: blanking.");
+        }
+        if (kw.contains("grating_veto") && !kw["grating_veto"].is_none()) {
+          if (py::isinstance<py::bool_>(kw["grating_veto"])) {
+            o.grating_veto.enabled = kw["grating_veto"].cast<bool>();
+          } else if (py::isinstance<py::dict>(kw["grating_veto"])) {
+            const Keys g(kw["grating_veto"].cast<py::dict>());
+            o.grating_veto.enabled = true;
+            if (g.contains("enabled") && !g["enabled"].is_none()) {
+              if (!py::isinstance<py::bool_>(g["enabled"])) throw py::value_error("grating_veto.enabled: true or false");
+              o.grating_veto.enabled = g["enabled"].cast<bool>();
+            }
+            if (g.contains("min_ratio_db") && !g["min_ratio_db"].is_none()) {
+              if (py::isinstance<py::bool_>(g["min_ratio_db"])) throw py::value_error("grating_veto.min_ratio_db: a finite number");
+              o.grating_veto.min_ratio_db = g["min_ratio_db"].cast<double>();
+            }
+            if (g.contains("min_bandwidth_hz") && !g["min_bandwidth_hz"].is_none()) {
+              if (py::isinstance<py::bool_>(g["min_bandwidth_hz"])) throw py::value_error("grating_veto.min_bandwidth_hz: a finite number >= 0");
+              o.grating_veto.min_bandwidth_hz = g["min_bandwidth_hz"].cast<double>();
+            }
+            if (g.contains("gate_samples") && !g["gate_samples"].is_none()) {
+              if (py::isinstance<py::bool_>(g["gate_samples"])) throw py::value_error("grating_veto.gate_samples: 8 or more");
+              o.grating_veto.gate_samples = g["gate_samples"].cast<std::int64_t>();
+            }
+            g.refuse_unread("LiveChainCpp: grating_veto.");
+          } else {
+            throw py::value_error("grating_veto: true, false or {enabled, min_ratio_db, min_bandwidth_hz, gate_samples}");
+          }
+        }
+        get("grating_veto_min_ratio_db", o.grating_veto.min_ratio_db);
+        get("grating_veto_min_bandwidth_hz", o.grating_veto.min_bandwidth_hz);
+        if (kw.contains("grating_veto_gate_samples") && !kw["grating_veto_gate_samples"].is_none()) {
+          o.grating_veto.gate_samples = kw["grating_veto_gate_samples"].cast<std::int64_t>();
         }
         if (kw.contains("multipath_depth") && !kw["multipath_depth"].is_none()) {   // hook: flat {member: number}, as key=value
           o.multipath_depth.enabled = true;

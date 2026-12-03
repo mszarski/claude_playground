@@ -2087,3 +2087,93 @@ def test_live_tracker_classify_parity_on_hop_guard_and_wall_bed_ghosts():
         assert by_id[4].kind == ("mover" if step_frac == 0.0 else "uncertain")
 
 
+def test_jpda_bearing_sigma_snr_and_grating_veto_round_trip_and_match_python(pings):
+    """sonar-tlc & sonar-68e: association='jpda', bearing_sigma_snr=True, and grating_veto round-trip cleanly through
+    cpp_chain_options, LiveChainCpp.options(), program_options, and live_options_from_text, and both engines agree."""
+    from gpusonar import live
+
+    cfg = dict(
+        CHAIN,
+        tracker=dict(
+            CHAIN["tracker"],
+            association="jpda",
+            jpda_pd=0.88,
+            jpda_clutter_density=2.5e-5,
+            bearing_sigma_snr=True,
+        ),
+        grating_veto={"min_ratio_db": -7.5, "min_bandwidth_hz": 400.0, "gate_samples": 64},
+    )
+    cpp_opts = live.cpp_chain_options(cfg)
+    bound = json.loads(core.LiveChainCpp(cpp_opts).options())
+    prog = live.program_options(cfg)
+    from_text = json.loads(core.live_options_from_text("\n".join(f"{k}={v}" for k, v in prog.items())))
+    for key in (
+        "tracker_association",
+        "tracker_jpda_pd",
+        "tracker_jpda_clutter_density",
+        "tracker_bearing_sigma_snr",
+        "grating_veto",
+        "grating_veto_min_ratio_db",
+        "grating_veto_min_bandwidth_hz",
+        "grating_veto_gate_samples",
+    ):
+        assert key in bound and key in from_text
+        if isinstance(bound[key], float):
+            assert bound[key] == pytest.approx(from_text[key], rel=1e-9)
+        else:
+            assert bound[key] == from_text[key]
+
+    py_rep, py_taps = _chain_with_taps("python", copies(pings), {"chain": ["tracker"]})
+    with LiveChain(dict(cfg, engine="python"), taps={"chain": ["tracker"]}) as py_chain:
+        want = [py_chain.process(r) for r in copies(pings)]
+        want_tap = py_chain.chain_taps["tracker"]
+    with LiveChain(dict(cfg, engine="cpp"), taps={"chain": ["tracker"]}) as cpp_chain:
+        got = [cpp_chain.process(r) for r in copies(pings)]
+        got_tap = cpp_chain.chain_taps["tracker"]
+    _ = py_rep, py_taps
+    _same_tracker_tap(want_tap, got_tap)
+    for w, g in zip(want, got):
+        assert "grating_vetoed" in w and w["grating_vetoed"] == g["grating_vetoed"]
+        assert len(w["detections"]) == len(g["detections"])
+        assert [(t["id"], t["kind"]) for t in w["tracks"]] == [(t["id"], t["kind"]) for t in g["tracks"]]
+        for tw, tg in zip(w["tracks"], g["tracks"]):
+            assert tw["x"] == pytest.approx(tg["x"], abs=0.05) and tw["y"] == pytest.approx(tg["y"], abs=0.05)
+
+
+@needs_exe
+def test_program_runs_jpda_and_grating_veto_like_the_python_chain(pings, tmp_path):
+    """build/bin/sonar_live accepts tracker_association=jpda, tracker_bearing_sigma_snr=1, and grating_veto_* CLI options
+    and matches the Python chain's detections, grating_vetoed counts, and tracks."""
+    from gpusonar import live
+
+    cfg = dict(
+        CHAIN,
+        tracker=dict(
+            CHAIN["tracker"],
+            association="jpda",
+            jpda_pd=0.90,
+            jpda_clutter_density=1.0e-5,
+            bearing_sigma_snr=True,
+        ),
+        grating_veto={"min_ratio_db": -8.0, "min_bandwidth_hz": 500.0, "gate_samples": 64},
+    )
+    with LiveChain(dict(cfg, engine="python"), recording=str(tmp_path / "rec.h5")) as chain:
+        want = chain.run(copies(pings))
+    flat = live.program_options(cfg)
+    assert flat["tracker_association"] == "jpda" and flat["tracker_bearing_sigma_snr"] == 1 and flat["grating_veto"] == 1
+    out = subprocess.run(
+        [str(EXE), "--replay", str(tmp_path / "rec.h5"), *[f"{k}={v}" for k, v in flat.items()]],
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert out.returncode == 0, out.stderr
+    got = [json.loads(line) for line in out.stdout.splitlines()]
+    assert len(got) == len(want)
+    for w, g in zip(want, got):
+        assert w["grating_vetoed"] == g["grating_vetoed"]
+        assert len(w["detections"]) == len(g["detections"])
+        assert [(t["id"], t["kind"]) for t in w["tracks"]] == [(t["id"], t["kind"]) for t in g["tracks"]]
+
+
+

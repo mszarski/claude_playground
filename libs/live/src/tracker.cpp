@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include <Eigen/Dense>
 
@@ -20,6 +21,14 @@ using H24 = Eigen::Matrix<double, 2, 4>;
 
 V2 xy(const Detection& d) { return {d.range * std::sin(d.bearing), d.range * std::cos(d.bearing)}; }
 
+// Opt-in SNR-adaptive bearing uncertainty (sonar-tlc, ours): scales bearing_sigma when d.snr_db is finite so high-SNR
+// direct arrivals carry tighter bearing gates than weak late multipath arrivals; bit-identical when off.
+double effective_bearing_sigma(const Detection& d, const TrackerOptions& o) {
+  if (!o.bearing_sigma_snr || !std::isfinite(d.snr_db)) return o.bearing_sigma;
+  const double snr_lin = std::pow(10.0, d.snr_db / 10.0);
+  return std::max(0.25 * o.bearing_sigma, o.bearing_sigma / std::sqrt(std::max(snr_lin / 10.0, 0.25)));
+}
+
 // Polar measurement noise rotated into Cartesian.
 M2 measurement_cov(const Detection& d, const TrackerOptions& o) {
   const double s = std::sin(d.bearing), c = std::cos(d.bearing);
@@ -28,8 +37,9 @@ M2 measurement_cov(const Detection& d, const TrackerOptions& o) {
   M2 p = M2::Zero();
   double rs = std::isfinite(d.range_sigma) ? d.range_sigma : o.range_sigma;   // a tone's coarse range (D3); NaN: as before
   if (o.hull_span_m > 0.0) rs = std::hypot(rs, 0.5 * o.hull_span_m);
+  const double bs = effective_bearing_sigma(d, o);
   p(0, 0) = rs * rs;
-  p(1, 1) = o.bearing_sigma * o.bearing_sigma;
+  p(1, 1) = bs * bs;
   return j * p * j.transpose();
 }
 
@@ -51,12 +61,13 @@ M2 pair_measurement_cov(const Track& t, const Detection& d, const V4& pr_x, cons
   const double var_rdot = std::max(0.0, ux * ux * pr_p(2, 2) + 2.0 * ux * uy * pr_p(2, 3) + uy * uy * pr_p(3, 3));
   double rs = std::isfinite(d.range_sigma) ? d.range_sigma : o.range_sigma;
   if (o.hull_span_m > 0.0) rs = std::hypot(rs, 0.5 * o.hull_span_m);
+  const double bs = effective_bearing_sigma(d, o);
   const double s = std::sin(d.bearing), c = std::cos(d.bearing);
   M2 j;
   j << s, d.range * c, c, -d.range * s;
   M2 p = M2::Zero();
   p(0, 0) = rs * rs + dk * dk * (rdot * rdot + var_rdot);
-  p(1, 1) = o.bearing_sigma * o.bearing_sigma;
+  p(1, 1) = bs * bs;
   return j * p * j.transpose();
 }
 
@@ -96,6 +107,12 @@ Tracker::Tracker(const TrackerOptions& options) : opt_(options) {
   if (!(std::isfinite(opt_.hull_span_m) && opt_.hull_span_m >= 0.0)) {
     throw std::invalid_argument("tracker hull_span_m must be finite and >= 0");
   }
+  if (!(std::isfinite(opt_.jpda_pd) && opt_.jpda_pd > 0.0 && opt_.jpda_pd < 1.0)) {
+    throw std::invalid_argument("tracker jpda_pd must be finite and in (0, 1)");
+  }
+  if (!(std::isfinite(opt_.jpda_clutter_density) && opt_.jpda_clutter_density > 0.0)) {
+    throw std::invalid_argument("tracker jpda_clutter_density must be finite and > 0");
+  }
 }
 
 RangeRate parse_range_rate(const std::string& name) {
@@ -116,7 +133,16 @@ const char* range_rate_name(RangeRate mode) {
 Association parse_association(const std::string& name) {
   if (name == "likelihood") return Association::Likelihood;
   if (name == "in_order") return Association::InOrder;
-  throw std::invalid_argument("tracker association '" + name + "': one of likelihood, in_order");
+  if (name == "jpda") return Association::Jpda;
+  throw std::invalid_argument("tracker association '" + name + "': one of likelihood, in_order, jpda");
+}
+
+const char* association_name(Association mode) {
+  switch (mode) {
+    case Association::InOrder: return "in_order";
+    case Association::Jpda: return "jpda";
+    default: return "likelihood";
+  }
 }
 
 namespace {
@@ -300,6 +326,7 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
     compared.push_back(q);
   };
   std::vector<std::size_t> unused;
+  std::vector<char> state_updated(tracks_.size(), 0);
   if (opt_.association == Association::Likelihood) {
     // Most probable gated pairs first, confirmed tracks before tentative ones (D-141).
     struct Pair {
@@ -337,6 +364,7 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
         const auto j = static_cast<std::size_t>(taken[ti]);
         const Prior pr = predicted(ti, when[j]);
         took_index[ti] = static_cast<std::ptrdiff_t>(j);
+        state_updated[ti] = 1;
         take(tracks_[ti], detections[j], j, pr, when[j]);
       } else {
         on_no_detection(ti);
@@ -344,6 +372,224 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
     }
     for (std::size_t j = 0; j < detections.size(); ++j) {
       if (!used[j]) unused.push_back(j);
+    }
+  } else if (opt_.association == Association::Jpda) {
+    // Joint Probabilistic Data Association (sonar-tlc):
+    // Fortmann, Bar-Shalom & Scheffe (1983), IEEE J. Ocean. Eng. OE-8(3), 173-184 (via secondary);
+    // Bar-Shalom, Willett & Tian (2011), Tracking and Data Fusion: A Handbook of Algorithms (via secondary).
+    constexpr double kTwoPi = 6.28318530717958647692;
+    const double ratio_scale = opt_.jpda_pd / ((1.0 - opt_.jpda_pd) * opt_.jpda_clutter_density * kTwoPi);
+    std::vector<std::vector<std::pair<std::size_t, double>>> adj_t(tracks_.size());
+    std::vector<std::vector<std::size_t>> adj_d(detections.size());
+    for (std::size_t ti = 0; ti < tracks_.size(); ++ti) {
+      const Track& t = tracks_[ti];
+      for (std::size_t j = 0; j < detections.size(); ++j) {
+        const Detection& d = detections[j];
+        const Prior& pr = predicted(ti, when[j]);
+        const M2 s = h * pr.p * h.transpose() + pair_measurement_cov(t, d, pr.x, pr.p, opt_);
+        const V2 y = xy(d) - h * pr.x;
+        const double det_s = s.determinant();
+        const double d2 = y.dot(s.inverse() * y);
+        const double cost = d2 + std::log(det_s);
+        const double d2r = rate_gate ? rate_d2(pr.x, pr.p, d) : std::numeric_limits<double>::quiet_NaN();
+        if (tap) record(ti, j, d2, cost, pr, s, d2r);
+        if (d2 < opt_.gate * opt_.gate && !vetoes(d2r) && det_s > 0.0) {
+          const double ell = ratio_scale * std::exp(-0.5 * d2) / std::sqrt(det_s);
+          adj_t[ti].emplace_back(j, ell);
+          adj_d[j].push_back(ti);
+        }
+      }
+    }
+    std::vector<char> vis_t(tracks_.size(), 0), vis_d(detections.size(), 0);
+    std::vector<std::vector<std::pair<std::size_t, double>>> beta_t(tracks_.size());
+    std::vector<double> beta_t0(tracks_.size(), 1.0);
+    std::vector<double> det_claim(detections.size(), 0.0);
+    for (std::size_t ti0 = 0; ti0 < tracks_.size(); ++ti0) {
+      if (vis_t[ti0] || adj_t[ti0].empty()) continue;
+      std::vector<std::size_t> comp_tracks, comp_dets;
+      std::vector<std::size_t> q_t{ti0};
+      vis_t[ti0] = 1;
+      for (std::size_t qi = 0; qi < q_t.size(); ++qi) {
+        const std::size_t ti = q_t[qi];
+        comp_tracks.push_back(ti);
+        for (const auto& [j, _] : adj_t[ti]) {
+          if (!vis_d[j]) {
+            vis_d[j] = 1;
+            comp_dets.push_back(j);
+            for (std::size_t tj : adj_d[j]) {
+              if (!vis_t[tj]) {
+                vis_t[tj] = 1;
+                q_t.push_back(tj);
+              }
+            }
+          }
+        }
+      }
+      std::sort(comp_tracks.begin(), comp_tracks.end());
+      std::sort(comp_dets.begin(), comp_dets.end());
+      const std::size_t K = comp_tracks.size(), D = comp_dets.size();
+      std::vector<double> ell(K * D, 0.0);
+      for (std::size_t a = 0; a < K; ++a) {
+        for (const auto& [j, w] : adj_t[comp_tracks[a]]) {
+          const auto it = std::lower_bound(comp_dets.begin(), comp_dets.end(), j);
+          if (it != comp_dets.end() && *it == j) {
+            ell[a * D + static_cast<std::size_t>(it - comp_dets.begin())] = w;
+          }
+        }
+      }
+      if (K <= 8) {
+        // Exact sum over all feasible joint association events Theta via track-subset DP: O(D * K * 2^K).
+        const std::size_t n_masks = static_cast<std::size_t>(1U) << K;
+        std::vector<double> fwd((D + 1) * n_masks, 0.0);
+        fwd[0] = 1.0;
+        for (std::size_t b = 0; b < D; ++b) {
+          const double* cur = fwd.data() + b * n_masks;
+          double* nxt = fwd.data() + (b + 1) * n_masks;
+          std::copy(cur, cur + n_masks, nxt);
+          for (std::size_t a = 0; a < K; ++a) {
+            const double w = ell[a * D + b];
+            if (!(w > 0.0)) continue;
+            const std::size_t bit = static_cast<std::size_t>(1U) << a;
+            for (std::size_t mask = 0; mask < n_masks; ++mask) {
+              if ((mask & bit) == 0 && cur[mask] > 0.0) nxt[mask | bit] += cur[mask] * w;
+            }
+          }
+        }
+        std::vector<double> bwd((D + 1) * n_masks, 1.0);
+        for (std::size_t b = D; b-- > 0;) {
+          const double* nxt = bwd.data() + (b + 1) * n_masks;
+          double* cur = bwd.data() + b * n_masks;
+          std::copy(nxt, nxt + n_masks, cur);
+          for (std::size_t a = 0; a < K; ++a) {
+            const double w = ell[a * D + b];
+            if (!(w > 0.0)) continue;
+            const std::size_t bit = static_cast<std::size_t>(1U) << a;
+            for (std::size_t mask = 0; mask < n_masks; ++mask) {
+              if ((mask & bit) == 0) cur[mask] += w * nxt[mask | bit];
+            }
+          }
+        }
+        const double z_total = std::max(bwd[0], 1e-300);
+        for (std::size_t a = 0; a < K; ++a) {
+          const std::size_t ti = comp_tracks[a];
+          const std::size_t bit = static_cast<std::size_t>(1U) << a;
+          double sum_b = 0.0;
+          for (std::size_t b = 0; b < D; ++b) {
+            const double w = ell[a * D + b];
+            if (!(w > 0.0)) continue;
+            const double* f_row = fwd.data() + b * n_masks;
+            const double* b_row = bwd.data() + (b + 1) * n_masks;
+            double zab = 0.0;
+            for (std::size_t mask = 0; mask < n_masks; ++mask) {
+              if ((mask & bit) == 0) zab += f_row[mask] * b_row[mask | bit];
+            }
+            const double beta = std::clamp((w * zab) / z_total, 0.0, 1.0);
+            beta_t[ti].emplace_back(comp_dets[b], beta);
+            det_claim[comp_dets[b]] += beta;
+            sum_b += beta;
+          }
+          beta_t0[ti] = std::max(0.0, 1.0 - sum_b);
+        }
+      } else {
+        // Giant component (> 8 tracks): 20 deterministic Sinkhorn / SPA marginal iterations in O(K * D) (ours).
+        std::vector<double> nu(K * D, 1.0), mu(K * D, 0.0);
+        for (int iter = 0; iter < 20; ++iter) {
+          for (std::size_t a = 0; a < K; ++a) {
+            double sa = 1.0;
+            for (std::size_t b = 0; b < D; ++b) {
+              if (ell[a * D + b] > 0.0) sa += ell[a * D + b] * nu[a * D + b];
+            }
+            for (std::size_t b = 0; b < D; ++b) {
+              const double w = ell[a * D + b];
+              if (w > 0.0) mu[a * D + b] = w / std::max(sa - w * nu[a * D + b], 1.0);
+            }
+          }
+          for (std::size_t b = 0; b < D; ++b) {
+            double cb = 1.0;
+            for (std::size_t a = 0; a < K; ++a) {
+              if (ell[a * D + b] > 0.0) cb += mu[a * D + b];
+            }
+            for (std::size_t a = 0; a < K; ++a) {
+              if (ell[a * D + b] > 0.0) nu[a * D + b] = 1.0 / std::max(cb - mu[a * D + b], 1.0);
+            }
+          }
+        }
+        for (std::size_t a = 0; a < K; ++a) {
+          const std::size_t ti = comp_tracks[a];
+          double sa = 1.0;
+          for (std::size_t b = 0; b < D; ++b) {
+            if (ell[a * D + b] > 0.0) sa += ell[a * D + b] * nu[a * D + b];
+          }
+          double sum_b = 0.0;
+          for (std::size_t b = 0; b < D; ++b) {
+            const double w = ell[a * D + b];
+            if (!(w > 0.0)) continue;
+            const double beta = std::clamp((w * nu[a * D + b]) / sa, 0.0, 1.0);
+            beta_t[ti].emplace_back(comp_dets[b], beta);
+            det_claim[comp_dets[b]] += beta;
+            sum_b += beta;
+          }
+          beta_t0[ti] = std::max(0.0, 1.0 - sum_b);
+        }
+      }
+    }
+    for (std::size_t ti = 0; ti < tracks_.size(); ++ti) {
+      const double assoc_prob = 1.0 - beta_t0[ti];
+      if (!beta_t[ti].empty() && assoc_prob >= 0.25) {
+        std::size_t j_best = beta_t[ti][0].first;
+        double beta_best = beta_t[ti][0].second;
+        for (const auto& [j, b] : beta_t[ti]) {
+          if (b > beta_best) {
+            beta_best = b;
+            j_best = j;
+          }
+        }
+        Track& t = tracks_[ti];
+        const Prior pr = predicted(ti, when[j_best]);
+        M2 r_rep = M2::Zero();
+        for (const auto& [j, b] : beta_t[ti]) {
+          r_rep += (b / assoc_prob) * pair_measurement_cov(t, detections[j], pr.x, pr.p, opt_);
+        }
+        const M2 s_rep = h * pr.p * h.transpose() + r_rep;
+        const Eigen::Matrix<double, 4, 2> k_gain = pr.p * h.transpose() * s_rep.inverse();
+        const M4 p_c = (M4::Identity() - k_gain * h) * pr.p;
+        V2 nu_bar = V2::Zero();
+        M2 spread = M2::Zero();
+        for (const auto& [j, b] : beta_t[ti]) {
+          const V2 nu_j = xy(detections[j]) - h * pr.x;
+          nu_bar += b * nu_j;
+          spread += b * (nu_j * nu_j.transpose());
+        }
+        spread -= nu_bar * nu_bar.transpose();
+        Eigen::Map<V4> x(t.state);
+        Eigen::Map<M4> p(t.cov);
+        x = pr.x + k_gain * nu_bar;
+        const M4 p_upd = beta_t0[ti] * pr.p + assoc_prob * p_c + k_gain * spread * k_gain.transpose();
+        p = 0.5 * (p_upd + p_upd.transpose());
+        t.depth_var = pr.depth_var;
+        t.time = when[j_best] < t.time ? t.time : when[j_best];
+        state_updated[ti] = 1;
+        if (beta_t0[ti] <= 0.5) {
+          const Detection& d_best = detections[j_best];
+          took_index[ti] = static_cast<std::ptrdiff_t>(j_best);
+          took[ti] = xy(d_best);
+          take_rate(t, d_best, j_best);
+          ++t.hits;
+          t.snr.push_back(d_best.snr_db);
+          t.cells.push_back(d_best.cells);
+          take_depth(t, d_best);
+          note_rd_coupling(t, d_best);
+          t.misses = 0;
+          t.confirmed = t.confirmed || t.hits >= opt_.confirm_hits;
+        } else {
+          on_no_detection(ti);
+        }
+      } else {
+        on_no_detection(ti);
+      }
+    }
+    for (std::size_t j = 0; j < detections.size(); ++j) {
+      if (det_claim[j] < 0.25) unused.push_back(j);
     }
   } else {
     unused.resize(detections.size());
@@ -378,12 +624,13 @@ std::vector<const Track*> Tracker::update(double time, const std::vector<Detecti
       unused.erase(unused.begin() + best);
       const Prior pr = predicted(ti, when[j]);
       took_index[ti] = static_cast<std::ptrdiff_t>(j);
+      state_updated[ti] = 1;
       take(t, detections[j], j, pr, when[j]);
     }
   }
   for (std::size_t ti = 0; ti < tracks_.size(); ++ti) {
     Track& t = tracks_[ti];
-    if (took_index[ti] < 0 && t.time < time) {
+    if (!state_updated[ti] && took_index[ti] < 0 && t.time < time) {
       // It took nothing this ping: where it is at the ping. A track that already holds at a later time (its last
       // detection at transmit + R/c after this ping's transmit: a ping interval shorter than R/c) stays where it is, so
       // a track never moves back in time.
