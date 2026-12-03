@@ -138,3 +138,44 @@ def test_live_chain_diagram_marks_gpu_stages_as_the_code_and_the_benchmark_have_
     for name in ("architecture/live_chain.png", "architecture/deployment_build.png"):
         assert name in text and (ROOT / "docs" / name).exists()
     assert [e for _, _, e, _, _ in arch.LIVE_STAGES].count("cpp") == 1              # doa: sbl runs the C++ engine
+
+
+def test_wave1_feeds_meshes_oracles_dlpack_and_cuda_graph_documented_and_wired():
+    """Wave 1/2 ocean feeds, 3-D meshes, N-layer/shear wave oracles, DLPack, and CUDA Graph appear in STAGES & ARCHITECTURE.md."""
+    stage_names = {stage for _, stage, _, _, _, _ in arch.STAGES}
+    stage_notes = {note for _, _, _, _, _, note in arch.STAGES}
+    assert any("Ocean & seabed feeds" in s for s in stage_names)
+    assert any("3-D triangle meshes" in s for s in stage_names)
+    assert any("wave oracles" in s for s in stage_names)
+    assert any("analog filter" in s for s in stage_names)
+    assert any("DLPack views" in s for s in stage_names)
+    assert any("layered (U,W)" in n for n in stage_notes)
+    assert any("bounce, scooter, krakenc" in n for n in stage_notes)
+
+    # Zero-copy DLPack & opt-in CUDA Graph bindings must exist in code as documented.
+    assert hasattr(gs.core.SampleBuffer, "__dlpack__") and hasattr(gs.core.SampleBuffer, "__dlpack_device__")
+    assert hasattr(gs.core.BackprojectSession, "samples_dlpack")
+    assert "cuda_graph" in gs.core.backproject.__doc__
+    chain = LiveChain()
+    assert chain.cfg["cuda_graph"] is False
+    assert hasattr(chain, "fine_power_dlpack")
+    chain.close()
+
+    arch_md = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    for token in (
+        "environment_feeds.py",
+        "fetch_environment.py",
+        "cast_anchor_local",
+        "mesh_targets.py",
+        "MeshBVH",
+        "layered_reflection",
+        "scooter.exe",
+        "bounce.exe",
+        "analog_filter",
+        "__dlpack__",
+        "samples_dlpack",
+        "fine_power_dlpack",
+        "cuda_graph",
+    ):
+        assert token in arch_md, f"missing {token!r} in docs/ARCHITECTURE.md"
+

@@ -16,14 +16,15 @@ nothing has run on a vehicle, the boards, real data, or native macOS hardware ye
 ## Read first
 
 1. `docs/handoff/README.md`: reading orders, current state, risks, what waits on the owner.
-   `docs/FUTURE_WORK.md`: complete takeover roadmap — applied owner recommendations (`D-291`–`D-297`), completed
-   software packages, all 13 open acoustic/3-D extensions, and hardware/Metal/real-data bring-up.
+   `docs/FUTURE_WORK.md`: complete takeover roadmap — applied owner recommendations (`D-291`–`D-303`), completed
+   software & physics packages, all 10 remaining open acoustic/3-D extensions (of 13), and hardware/Metal/real-data bring-up.
 2. `docs/HANDOFF.md`, all of it. Sections 2 (rules), 3 (build and test on this machine) and 11 (how to
    work here) are binding. Then `docs/handoff/SOFTWARE.md` (and `docs/METAL.md`), `TESTS.md`, `SIMULATION.md`,
    `HARDWARE.md`, `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
 3. Visual & system overviews: `docs/ARCHITECTURE.md` (how simulation and real chains work end to end),
-   `docs/HYDROPHONE_LAYOUTS.md` (all 25 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
-   `docs/SCENARIO_ATLAS.md` (all 102 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
+   `docs/POPOTO_PHYSICS_PRIMER.md` (wave-to-beam Popoto physics primer),
+   `docs/HYDROPHONE_LAYOUTS.md` (all 27 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
+   `docs/SCENARIO_ATLAS.md` (all 108 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
 4. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
    `docs/DECISIONS.md`: why. It is append-only: later entries amend earlier ones; add a new entry or a
    pointer, never rewrite an old one. Before changing a file, `grep -n "<file or key>" docs/DECISIONS.md`.
@@ -31,7 +32,7 @@ nothing has run on a vehicle, the boards, real data, or native macOS hardware ye
    `docs/tasks/VEHICLE_ADAPTERS.md`, `docs/tasks/REAL_DATA.md`, `docs/tasks/PROPAGATION_3D.md`,
    `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/` and Section 7 of
    `docs/ASSUMPTIONS_AND_REFERENCES.md`).
-6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md` and `docs/REFERENCES.md`, with status words
+6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md`, `docs/PHYSICS_NOTES.md` (Secs. 1–41), and `docs/REFERENCES.md`, with status words
    `confirmed` (read in the source), `via secondary`, `ours`, `unconfirmed`. Every change names its source
    in those words.
 
@@ -54,7 +55,7 @@ under `docs/` and check the decision that last moved it. Current counts and timi
 - GPL/LGPL code is used only as a separate test oracle or a separately run tool, never linked or copied
   into the core. As used now: Bellhop (GPL-3) is the `eigenray` tier's program and Bellhop3D (GPL-3) the
   opt-in `eigenray3d` tier's (approved by the owner 2026-11-26), both run as separate processes;
-  KRAKEN (GPL-3) is a test oracle run as a separate process; PyRAM (BSD-3) is a test oracle imported by
+  KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, and optional `bellhopcxx` (all GPL-3) are test oracles run as separate processes; PyRAM (BSD-3) is a test oracle imported by
   `tests/python` only. Record every open-source decision in `docs/OPEN_SOURCE.md`.
 - Unconfirmed hardware facts live in config, not code.
 - Do not invent a number a paper reports.
@@ -98,7 +99,7 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
 - GPU: the full GPU suite runs through `tools/gpu_job.sh` in the GPU job (`docs/handoff/TESTS.md`; launch
   mechanics in `docs/HANDOFF.md` section 4) and is run before every merge. `bash tools/gpu_job.sh --help`
   lists its switches and job modes (`GPUSONAR_JOB=benchmark|gallery|elevbench|liveablate|benchall|clseval|falsealarm|doppler|depthrange|motion`).
-- Oracles: `tools/build_oracles.sh <out-dir>` builds Bellhop, Bellhop3D and KRAKEN (needs `gfortran`) and
+- Oracles: `tools/build_oracles.sh <out-dir>` builds Bellhop, Bellhop3D, KRAKEN (`kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`), and `Scooter/scooter.exe` (needs `gfortran`) and
   prints the `export` line as its last line.
 
 | Variable | What it enables |

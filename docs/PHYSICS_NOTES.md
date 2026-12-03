@@ -4871,3 +4871,386 @@ For `x > 1`:
    `4 %`; and on `24` simulated noise-only pings holds empirical false alarms to `2.125` vs `2.20` (`budget = 2.5`).
    Measured gains: **`+3.43 / +3.41 dB`** on `100 m` closing/oblique hulls at `4.8 km` and **`+2.63 dB`** (`+6.85 ->
    +9.48 dB`, `0` background false alarms) on 96-channel Bellhop `popoto_12km_deep` on CUDA (`D-288`).
+
+---
+
+## 37. Non-singular homogeneous `(U, W)` N-layer fluid-sediment reflection, J&R `(13.26)` / `(M.36)–(M.47)` stratified scattering & elastic `W_pp / W_ps` transmission (`sonar-3k1`, `sonar-hpzg`) [CONFIRMED J&R & Olson-Jackson recursion; VIA SECONDARY Brekhovskikh & Lysanov; OURS homogeneous `(U, W)` rationalisation & slab integral]
+
+Code: `libs/core/include/sonar/core/reflection.hpp` (`layered_reflection`, `FluidLayer`),
+`libs/sim/src/paths.cpp`, `libs/sim/src/penetration.cpp` (`elastic_transmission_potentials`,
+`elastic_transmitted_fluxes`, `penetrate`), `python/gpusonar/sim/bottom.py` (`layered_reflection`,
+`_perturbation_factor(..., layers=...)`, `_layered_volume_stockhausen`),
+`python/gpusonar/sim/propagation.py` (`layered_reflection`, `SedimentProvider(elastic_shear=True)`),
+`python/gpusonar/sim/penetration.py` (`elastic_transmission_potentials`, `elastic_transmitted_fluxes`),
+`python/gpusonar/sim/bellhop.py`, `python/gpusonar/sim/bellhop3d.py` (`.brc` `Bottom Opt 'F'` / `'F~'`,
+inline `bottom` shear), `python/gpusonar/depthplan.py`. Tests: `tests/python/test_layered_and_elastic_bottom.py`,
+`tests/python/test_elastic_bottom.py`, `tests/python/test_elastic_live.py`, `tests/python/test_wave_oracles.py`,
+`tests/cpp/test_sim_paths.cpp`.
+
+**Limits and scope first.**
+- **Fluid stack over fluid or elastic basement:** the finite layers `j = 1, ..., N` are isotropic viscoelastic fluids
+  (`FluidLayer`: thickness `d_j >= 0`, speed `c_j`, density `rho_j`, loss `delta_j` or `dB/wavelength`); per J&R p. 341
+  (`confirmed`), an elastic top layer with non-zero shear is **never** approximated as a thin fluid layer. Shear enters
+  through the terminating basement (`shear_speed > 0`, J&R eqs. `9.34–9.40`) or single-interface elastic reflection /
+  transmission; passing `shear_speed > 0` to a shear-ignoring mode emits an explicit `UserWarning`.
+- **`APL-UW TR 9407` boundary:** the unpublished `TR 9407` smooth regime interpolation remains permanently unimplemented
+  because `TR 9407` is distribution-limited and never fetched or read; only open-literature formulations (`Olson & Jackson
+  2020`, `J&R 2007`, `Brekhovskikh & Lysanov 2003`) are used.
+
+### 37.1 Non-singular homogeneous `(U, W)` N-layer input-impedance recursion
+
+In J&R's `exp(-i omega t)` harmonic convention (`n_j = (c_w / c_j)(1 + i delta_j)`, `m_j = rho_j / rho_w`, vertical
+dimensionless slowness `p_j = sqrt(n_j^2 - cos^2 theta)` with `Im(p_j) >= 0`, `Re(p_j) >= 0`), a naive impedance
+quotient `Z_j = rho_j c_w / p_j` blows up as `1 / 0` whenever `p_j -> 0` at the critical grazing angle of layer `j` or
+the basement (`theta = arccos(c_w / c_j)` in the lossless limit). Instead, `layered_reflection` represents the normalised
+input impedance at the top of each interface in **projective homogeneous coordinates** `Z_in = U / W` (`ours`, rationalising
+`Olson & Jackson 2020`, `arXiv:2009.12420` `confirmed` and `Brekhovskikh & Lysanov 2003` §2.4 `via secondary`):
+
+1. **Basement initialisation (`z = z_N`):**
+   - *Fluid half-space (`shear_speed == 0`, J&R `8.49–8.53`, `confirmed`):*
+     ```
+     U_base = m_b,     W_base = p_b = sqrt(n_b^2 - cos^2 theta)
+     ```
+   - *Elastic solid half-space (`shear_speed > 0`, J&R `9.34–9.40`, `confirmed`):* with compressional `n_p, p_p` and shear
+     `n_t = (c_w / c_t)(1 + i delta_t)`, `p_t = sqrt(n_t^2 - cos^2 theta)`, `cos(2 theta_t) = 1 - 2 cos^2 theta / n_t^2`:
+     ```
+     U_base = m_b [cos^2(2 theta_t) p_t + (4 cos^2 theta / n_t^4) p_t^2 p_p],     W_base = p_p p_t
+     ```
+     which remains finite at both compressional (`p_p = 0`) and shear (`p_t = 0`) critical angles.
+
+2. **Upward layer recursion (`j = N, N - 1, ..., 1`):** let `E_j = exp(2 i k_w p_j d_j)`. Because `Im(p_j) >= 0` and
+   `d_j >= 0`, **`|E_j| <= 1` unconditionally**, preventing overflow for arbitrarily thick or evanescent slabs (`d_j -> inf`
+   drives `E_j -> 0` smoothly). Writing the interface reflection from `Z_below = U / W` as
+   `r_N = m_j W - p_j U` and `r_D = m_j W + p_j U`:
+   ```
+   U_next = m_j (r_D + r_N E_j)
+   W_next = p_j (r_D - r_N E_j)
+   ```
+   Rescaling `(U_next, W_next)` by `1 / max(|U_next|, |W_next|)` at each interface keeps floating-point magnitudes `O(1)`
+   for any `N`.
+
+3. **Water-interface reflection and `D-272` `exp(+i omega t)` handoff:** with `p_w = sin theta`:
+   ```
+   R_-(theta) = (p_w U - W) / (p_w U + W),     R_+(theta) = conj(R_-(theta))   [default exp_plus_iwt]
+   ```
+   Verified in `test_layered_and_elastic_bottom.py` and `test_wave_oracles.py`: zero-thickness collapse (`d_j = 1e-9 m` matches half-space
+   to `< 1e-8`), quarter-wave transformer `m_1 = sqrt(m_b)` at normal incidence (`|R| < 1e-15`), lossless unitarity (`|R| = 1`
+   below basement critical angle to `< 1e-14`), C++/Python parity `< 1e-14`, and external `Kraken/bounce.exe` parity `< 1e-5`
+   lossless / `2.1e-6` with attenuation. For `eigenray` and `eigenray3d`, `sim/bellhop.py` and `sim/bellhop3d.py` emit
+   `Bellhop` `.brc` reflection tables (`Bottom Opt 'F'` / `'F~'`, `brc_angles = 1801` over `[0°, 90°]`, format `theta_deg |R|
+   phase_deg` in `Bellhop`'s `-arg(R_-)` phase sign).
+
+### 37.2 Layered rough-interface perturbation (`J&R 13.26`) & Stockhausen stratified volume scattering (`J&R M.36–M.47`)
+
+- **Rough surficial interface over a layered stack (`_perturbation_factor(..., layers=...)`, J&R eq. `13.26`, Moe & Jackson
+  1994, `confirmed`):** replaces the half-space reflection coefficient `V_ww` in the first-order Bragg perturbation factor by
+  the full stack's `V_layered(theta)` while evaluating the surficial jump factor `(1 - kappa_1)` and density ratio `a_rho,1`
+  from top layer `j = 1`:
+  ```
+  |f_pert|^2 = k_w^4 |[ (1 - 1 / a_rho,1) cos theta_i cos theta_s cos phi_s + 1 - kappa_1 / a_rho,1 ]
+                      (1 + V_layered(theta_i)) (1 + V_layered(theta_s)) / 2|^2
+  ```
+- **Stratified Stockhausen volume scattering (`_layered_volume_stockhausen`, J&R App. M eqs. `M.36–M.47`, `confirmed`;
+  bounded slab integral `_exp_slab_integral`, `ours`):** downward transmission `T_1..j` and local reflection `R_j` through
+  layers `1..N` weight each layer's isotropic volume cross-section `sigma_v,j = sigma_2,j alpha_p,j` (`dB/m` converted to
+  `m^-1`) by four two-way upward/downward slab terms (`|1|^2`, `|R_j|^2`, and cross-terms when coherent) integrated across
+  `d_j` via `(1 - exp(-gamma d_j)) / gamma` (Taylor-guarded for `|gamma d_j| < 1e-6`), collapsing to half-space J&R `(14.8)`
+  to `< 1e-11` as `d_1 -> inf` or when layers match the basement.
+
+### 37.3 Fluid-elastic compressional `W_pp(theta)` & SV shear `W_ps(theta)` transmission (`J&R 9.41–9.42`)
+
+For a buried target beneath a shear-supporting seabed (`SedimentProvider(..., elastic_shear=True)`, `sonar-hpzg`), J&R eqs.
+`(9.41)–(9.42)` (`confirmed`; `Brekhovskikh & Lysanov 2003` §4.2 `via secondary`) give the displacement-potential
+transmission coefficients in `exp(-i omega t)`. Clearing critical-angle impedance poles (`ours`, rationalised denominator
+`Delta = m sin theta [cos^2(2 theta_t) s + (1 - cos^2(2 theta_t)) p] + p s`, where `p = sqrt(n_p^2 - cos^2 theta)`,
+`s = sqrt(n_t^2 - cos^2 theta)`, `cos(2 theta_t) = 1 - 2 cos^2 theta / n_t^2`):
+
+```
+W_pp,-(theta) = -2 m sin theta cos(2 theta_t) s / Delta
+W_ps,-(theta) = -4 m sin theta cos theta p s / (n_t^2 Delta)
+```
+
+Conjugated to `exp(+i omega t)` under `D-272` (`W_+ = conj(W_-)`), the lossless normal energy-flux fractions (`elastic_transmitted_fluxes`):
+
+```
+F_p(theta) = m (Re(p) / sin theta) |W_pp(theta)|^2,     F_s(theta) = m (Re(s) / sin theta) |W_ps(theta)|^2
+```
+
+satisfy exact energy conservation **`|R(theta)|^2 + F_p(theta) + F_s(theta) = 1` to `< 1e-13`** across `(0, pi/2)` (above P
+critical, between P and SV critical where `F_p = 0` and SV carries `1 - |R|^2`, and below SV critical where `|R| = 1`),
+and collapse smoothly (`|W_ps| -> 0`, `W_pp ->` fluid `T_p`) as `c_t -> 0`.
+
+---
+
+## 38. Singularity-free planar-triangle Kirchhoff (`PO`) integral, 30-bit Morton `MeshBVH` shadows & 2/3-bounce ray-tube `SBR` (`sonar-vfxf`) [CONFIRMED Lavia Eq. 1; VIA SECONDARY Gordon 1975, Ling-Chou-Lee 1989, Knott Eqs. 6.26/6.32, Möller-Trumbore, Lauterbach; OURS symmetric `sinc` + Taylor, heap `MeshBVH` & scalar acoustic `SBR`]
+
+Code: `python/gpusonar/sim/mesh_targets.py` (`triangle_phase_integral`, `TriangleMesh`, `MeshBVH`, `MeshShape`),
+`python/gpusonar/sim/scene.py` (`type: mesh`, `cast_shadow`), `python/gpusonar/sim/simulator.py`. Tests:
+`tests/python/test_mesh_kirchhoff_sbr.py`.
+
+**Limits and approximations first.**
+- **High-frequency Kirchhoff tangent-plane regime:** 1-bounce `PO` and exit-aperture `SBR` assume `k L >> 1` on lit rigid
+  facets (`hat(n) . hat(u)_inc < 0` and `hat(n) . hat(u)_scat > 0`), neglecting edge-diffraction Keller/UTD fringes, creeping
+  waves, and elastic shell resonances (`targets.py` carries separate analytic sphere/cylinder primitives).
+- **Collimated plane-wave SBR tubes:** `sbr_bounces >= 2` traces parallel ray tubes seeded at lit facet centroids along the
+  incident sonar-to-target unit vector `hat(d)_inc` and places multi-bounce virtual scatterers along `-hat(d)_inc` at half
+  the accumulated bounce path length `x_c + (L_bounce / 2) hat(d)_inc`, which is exact in the far field (`R >> D^2 / lambda`)
+  and approximate in the deep Fresnel zone.
+- **Hard geometric seabed shadow (`cast_shadow: true`):** `MeshBVH.any_hit` zeros point-cloud seabed scatterers whose centroid
+  ray from the sonar intersects the target mesh (`t in (eps, R - eps)`), omitting knife-edge Fresnel diffraction into the
+  penumbra (`~sqrt(lambda r_shadow)`).
+
+### 38.1 Singularity-free planar-triangle phase integral (`triangle_phase_integral`)
+
+Under Lavia, Gonzalez & Blanc (2018) eq. `(1)` (`arXiv:1805.06945v2`, `confirmed`) conjugated to `exp(+i omega t)`
+(`FLAT_PHASE = +1j`), the bistatic Kirchhoff scattering amplitude of a lit rigid triangle `Delta` with outward unit normal
+`hat(n)`, area `A`, centroid `x_c`, and momentum-transfer wavevector `q = k (hat(u)_scat - hat(u)_inc)` (`q = -2 k hat(d)` in
+monostatic backscatter, where `hat(d)` points from sonar to facet) is:
+
+```
+f_Delta(hat(u)_inc, hat(u)_scat) = (+i / (4 pi)) [q . hat(n) / 2] I_Delta(q),
+I_Delta(q) = integral_Delta exp(+i q . (x - x_c)) dS
+```
+
+Direct evaluation of Gordon's (1975, *IEEE Trans. AP* 23(5), 690–694, `via secondary`) contour formula divides by edge
+projections `q . (v_a - v_b)` and suffers catastrophic `0 / 0` cancellation whenever `q` is normal to the facet (`q_tan -> 0`,
+broadside specular flash) or perpendicular to any single edge (`phi_a -> phi_b`). Writing vertex phases relative to the
+centroid `phi_m = q . (v_m - x_c)` (`m in {0, 1, 2}`, `phi_0 + phi_1 + phi_2 = 0`), mapping `Delta` onto the reference simplex
+`u >= 0, v >= 0, u + v <= 1`, and pairing edges symmetrically with unnormalised `sinc_u(z) = sin(z) / z` (`ours`):
+
+1. **Exact closed-form branch (`max(|phi_0 - phi_2|, |phi_1 - phi_2|) > 10^-2`):** when `|phi_1 - phi_0| > 10^-3`, define
+   for `m in {0, 1}`:
+   ```
+   E_m = exp[+i (phi_m + phi_2) / 2] sinc_u[(phi_m - phi_2) / 2],
+   I_Delta(q) = 2 A i (E_1 - E_0) / (phi_1 - phi_0)
+   ```
+   By cyclic permutation of `(v_0, v_1, v_2)` so the two best-separated vertex phases occupy slots `(0, 1)` when one pair
+   degenerates (`|phi_1 - phi_0| <= 10^-3`), the remaining denominator has magnitude `>= (3 / 2) |phi_max| > 1.5e-2` and never
+   cancels.
+2. **Broadside Taylor branch (`max(|phi_0 - phi_2|, |phi_1 - phi_2|) <= 10^-2`):** using `phi_0 + phi_1 + phi_2 = 0`, the
+   exact simplex moments give (`ours`, truncation error `< |phi|^5 / 720 < 1.4e-13`):
+   ```
+   S_2 = phi_0^2 + phi_1^2 + phi_2^2,     S_3 = phi_0^3 + phi_1^3 + phi_2^3 = 3 phi_0 phi_1 phi_2,     S_4 = phi_0^4 + phi_1^4 + phi_2^4
+   I_Delta(q) / A = (1 - S_2 / 24 + S_4 / 1440) + i (-S_3 / 180)
+   ```
+   At broadside (`q_tan = 0`), `I_Delta = A` and `|f_Delta| = A / lambda` (`|f| = a b / lambda` on a two-triangle `a x b`
+   rectangular plate). Across random oblique, single-edge-degenerate, and near-broadside wavevectors, `triangle_phase_integral`
+   agrees with high-order 2-D barycentric quadrature to `< 1e-12` relative error.
+
+### 38.2 30-bit Morton `MeshBVH` & 2/3-bounce collimated ray-tube `SBR`
+
+- **30-bit Morton LBVH (`MeshBVH`):** quantises triangle centroids inside the mesh AABB onto `[0, 1023]^3`, interleaves three
+  10-bit coordinates into a 30-bit Morton code (`_expand_bits_10`, `Lauterbach et al. 2009` `via secondary`), sorts triangles
+  along the space-filling Z-curve, and builds a contiguous binary heap of parent/leaf AABBs (`ours`). Vectorised wavefront
+  traversal + Möller & Trumbore (1997, `via secondary`) ray-triangle tests match brute-force intersection on `1,000 / 1,000`
+  random rays (`0` hit/miss mismatches, `< 1e-12` hit-distance difference).
+- **2- and 3-bounce ray-tube `SBR` (`sbr_bounces >= 2`):** following Ling, Chou & Lee (1989, `via secondary`) adapted to
+  rigid scalar acoustics (`R = +1` boundary condition, `ours`), each lit triangle `j` (`-hat(d)_inc . hat(n)_j > 0`) launches
+  `S^2` (`sbr_subdiv^2`) sub-tubes of projected cross-sectional area `A_tube = A_j (-hat(d)_inc . hat(n)_j) / S^2` and
+  effective side `w_eff = sqrt(A_tube)`. Specular reflection (`hat(d)' = hat(d) - 2 (hat(d) . hat(n)) hat(n)`) advances each
+  tube to the closest hit in `MeshBVH` up to `M <= sbr_bounces` bounces, accumulating internal path `L_int`. Exiting at hit
+  point `p_last` after `m >= 2` bounces (`hat(n)_last . (-hat(d)_inc) > 0`), the exit Kirchhoff aperture contributes:
+  ```
+  f_tube = (+i / (2 lambda)) A_tube [1 + (-hat(d)_inc) . (-hat(d)_last)] sinc_u(|q_perp| w_eff / 2)
+           exp[+i k (p_last - x_c) . (-hat(d)_inc)]
+  ```
+  at virtual range offset `L_bounce = L_int + (p_1 - x_c) . hat(d)_inc + (p_last - x_c) . hat(d)_inc` (compensating for the
+  two-way echo synthesiser's `exp(-i 2 k r_v)` delay). Verified in `test_mesh_kirchhoff_sbr.py`: at `45°` azimuth on a `90°`
+  `a x b` dihedral (`q_perp = 0`, `hat(d)_last = -hat(d)_inc`), `sum A_tube = sqrt(2) a b` reproduces Knott, Shaeffer & Tuley
+  eq. `(6.26)` **`|f| = sqrt(2) a b / lambda`** (`+29.0 dB` over single-bounce PO); at `(45°, acos(sqrt(2/3)))` bore-axis on
+  a `90°` square trihedral (`m = 3`), it reproduces eq. `(6.32)` within `< 1.5 dB` (`+25 dB` over PO).
+
+---
+
+## 39. `TEOS-10` 75-term specific-volume sound speed, `WOA23`/`GEBCO`/`CRUST1.0` feeds & smooth `cast_anchor_local` live CTD blending (`sonar-cbu9`, `sonar-mhu8`) [CONFIRMED Roquet et al. 2015 / IOC TEOS-10, Saunders 1981 & CRUST1.0; VIA SECONDARY Hamilton 1980 & UNESCO 1983; OURS adiabatic CT quadrature & `cast_anchor_local` blending]
+
+Code: `python/gpusonar/environment_feeds.py`, `python/gpusonar/environment.py`, `tools/fetch_environment.py`,
+`configs/sediments.yaml` (`crust1_oceanic_basalt`, `crust1_continental_basement`). Tests:
+`tests/python/test_environment_feeds.py`.
+
+**Limits and operational guards first.**
+- **Practical-to-Absolute Salinity approximation when geographic `delta S_A` atlas is absent:** without McDougall et al.
+  (2012)'s global silicate/nitrate anomaly grid, `absolute_salinity_from_sp` applies the standard IAPSO Reference-Composition
+  scale `S_A = (35.16504 / 35) S_P` (`confirmed` TEOS-10 Reference Salinity, neglecting `<= 0.025 g/kg` abyssal North Pacific
+  `delta S_A`, `< 0.03 m/s` sound-speed shift).
+- **In-situ `t` (`ITS-90`) -> Conservative Temperature `Theta` conversion (`conservative_temperature_from_t`):** integrates
+  Maxwell's adiabatic lapse `-(partial v_75 / partial Theta)_{S_A, p}` by 8-point Gauss-Legendre quadrature (`ours`) onto the
+  UNESCO 1983 (`Gill 1982` App. 3, `via secondary`) zero-pressure enthalpy divided by `c_p^0 = 3991.86795711963 J/(kg K)`
+  (`confirmed` TEOS-10 constant), matching full Gibbs `gsw_CT_from_t` within `4e-4 deg C` (`< 2e-3 m/s` in `c`; when `Theta`
+  and `S_A` are given directly, `sound_speed_teos10_poly_sa_ct` matches GSW to **`6.8e-13 m/s`**).
+- **CTD cast staleness & distance refusal:** `load_ctd_cast` refuses or flags `stale=True` whenever Haversine distance exceeds
+  `max_distance_km` (`default 100.0 km`) or `|t_obs - t_ref|` exceeds `max_days` (`default 7.0 d`), so `resolve_ssp_ladder`
+  falls back cleanly along `cast -> forecast -> woa23`.
+
+### 39.1 Saunders (1981) depth-pressure & `TEOS-10` 75-term specific-volume sound speed
+
+1. **Latitude-aware depth-pressure conversion (`Saunders 1981`, *J. Phys. Oceanogr.* 11, 573–574, `confirmed`):** for
+   `z >= 0` (m, positive down) and latitude `phi`:
+   ```
+   c_1(phi) = (5.92 + 5.25 sin^2 phi) x 10^-3,     c_2 = 2.21 x 10^-6 dbar^-1
+   z(p) = (1 - c_1) p - c_2 p^2   <=>   p(z) = [(1 - c_1) - sqrt((1 - c_1)^2 - 4 c_2 z)] / (2 c_2)
+   ```
+2. **75-term polynomial `v_75(S_A, Theta, p)` (`Roquet et al. 2015`, *Ocean Modelling* 90, 29–43; `IOC, SCOR & IAPSO 2010`
+   *TEOS-10 Manual* App. K, Table K.1, `confirmed`):** with reduced coordinates
+   `s = sqrt((S_A + 24) / S_Au)` (`S_Au = 40 x 35.16504 / 35 g/kg`), `tau = Theta / 40 deg C`, `pi = p / 10^4 dbar`:
+   ```
+   v_75(S_A, Theta, p) = sum_{(i, j, k)} v_{i,j,k} s^i tau^j pi^k     [m^3 / kg]
+   ```
+   Because `Theta` and `S_A` are exact material invariants of an adiabatic, isohaline acoustic compression, isentropic
+   compressibility is `kappa_s = -(1 / v) (partial v / partial P)_{S_A, Theta}` with `P = 10^4 p_dbar = 10^8 pi` (Pa), giving:
+   ```
+   (partial v_75 / partial P)_{S_A, Theta} = 10^-8 (partial v_75 / partial pi)_{S_A, Theta},
+   c(S_A, Theta, p) = v_75 / sqrt(-(partial v_75 / partial P)_{S_A, Theta})
+                    = 10^4 v_75 / sqrt(-(partial v_75 / partial pi)_{S_A, Theta})     [m / s]
+   ```
+   Checked on all 6 official TEOS-10 / GSW Table K.1 verification vectors (`S_A in {0, 30, 35} g/kg`, `Theta in {0, 20} deg C`,
+   `p in {0, 1000, 5000} dbar`): maximum absolute discrepancy **`6.8e-13 m/s`**.
+
+### 39.2 Smooth `cast_anchor_local` live AUV dive CTD blending (`sonar-mhu8`)
+
+When an AUV dives over a partial depth interval `[z_min, z_max]` (`z_max < H_water`) while recording hull CTD sound speeds,
+splicing the cast raw onto a background `WOA23` or forecast profile `c_bg(z)` creates step discontinuities at `z_min` and
+`z_max`, introducing spurious vertical refraction gradients `dc/dz` and false acoustic ducts in `raytrace.cpp` and `Bellhop`.
+`blend_live_cast_into_profile(background, cast_depths_m, cast_speeds_m_s, decay_m=75.0)` (`ours`, extending `Q72` `D-276`
+single-depth anchoring to finite cast intervals) computes the boundary anomalies
+`Delta c_top = c_cast(z_min) - c_bg(z_min)` and `Delta c_bot = c_cast(z_max) - c_bg(z_max)` and forms:
+
+```
+              { c_bg(z) + Delta c_top exp(-(z_min - z) / L_z),     z < z_min
+c_blend(z) =  { c_cast(z)   (bin-averaged + anomaly-interpolated), z_min <= z <= z_max
+              { c_bg(z) + Delta c_bot exp(-(z - z_max) / L_z),     z > z_max
+```
+
+with `L_z = decay_m`. Continuity at both dive boundaries (`c_blend(z_min^-) = c_cast(z_min)`, `c_blend(z_max^+) = c_cast(z_max)`)
+is exact, the anomaly relaxes monotonically to `c_bg(z)` at abyssal depths `z >> z_max + L_z`, and `method` is recorded as
+`"cast_anchor_local"`.
+
+---
+
+## 40. Analog front-end filter dispersion (`Butterworth` / `Chebyshev-I` / `Bessel`), Popoto `4–6 kHz` HFM RC sensitivity & quadrature I/Q IRR (`sonar-vfxf`) [VIA SECONDARY Thomson 1949, Butterworth/Chebyshev prototypes & Razavi / Valkama IRR; OURS Popoto HFM / 3-row Vernier RC sensitivity]
+
+Code: `python/gpusonar/sim/receiver.py` (`apply_analog_filter`, `analog_filter_group_delay_s`,
+`popoto_hfm_filter_sensitivity`, `iq_image_rejection_db`, `apply_iq_impairments`). Tests:
+`tests/python/test_receiver_analog_filter.py`.
+
+**Limits and hardware context first.**
+- **Default is ideal flat passband:** `receive.analog_filter` and `receive.impairments` are opt-in (`None` by default so
+  existing scenarios are bit-identical). They quantify hardware sensitivity ahead of physical Popoto board bench tests (`Q2,
+  Q3, Q4, Q74`: the PMM6081 capture board specifies `10–100 kHz`, whereas the long-range flank array operates an octave lower
+  at **`4–6 kHz`**).
+- **Linear time-invariant SOS + static memoryless I/Q:** `apply_analog_filter` synthesises bilinear-warped digital SOS stages
+  (`scipy.signal.butter`, `cheby1`, `bessel` after `Thomson 1949`, `via secondary`); `apply_iq_impairments` models frequency-independent
+  gain/phase mismatch (`frequency-selective I/Q skew` is not modelled).
+
+### 40.1 Group-delay dispersion & Popoto `4–6 kHz` HFM / 3-row Vernier RC-tolerance sensitivity
+
+A causal analog filter `H_c(i 2 pi f) = |H_c(f)| exp(+i psi(f))` introduces frequency-dependent group delay:
+
+```
+tau_g(f) = -(1 / (2 pi)) d psi(f) / d f
+```
+
+evaluated via `scipy.signal.sosfreqz` phase derivatives (`analog_filter_group_delay_s`). On Popoto's `2 s`, `4–6 kHz` HFM sweep
+(`f_c = 5 kHz`, `B = 2 kHz`), an aggressive AC-coupling / pre-select high-pass corner near `f_hp ~ 3.5–4.0 kHz` (if present on
+a `10–100 kHz`-rated front end) acts in two ways (`popoto_hfm_filter_sensitivity`, `ours`):
+
+1. **Amplitude droop & matched-filter range walk:** `|H_c(4 kHz)| < |H_c(6 kHz)|` attenuates the early `4 kHz` portion of the
+   `2 s` sweep (`droop_4khz_db`), while non-constant `tau_g(f)` across `4–6 kHz` shifts and broadens the uncompensated matched-filter
+   peak (`peak_loss_db`, `range_bias_m = (c / 2) Delta tau_peak`; Bessel `norm="delay"` minimizes `max |tau_g(f) - tau_g(f_c)|`
+   compared with Chebyshev-I ripple).
+2. **Board-to-board RC component tolerance on 3-row Vernier elevation:** passive RC tolerances `epsilon_RC = Delta(R C) / (R C)`
+   shift board `r`'s cutoff to `f_c,r = f_c / (1 + epsilon_r)` (`channel_cutoff_scale`). Near cutoff, differential phase slope
+   `Delta psi_r(f_0) approx (partial psi / partial ln f_c) epsilon_r` between the three 32-element rows at `z_r = [-0.75, -0.20,
+   +0.75] m` (`L_z = 1.50 m` vertical aperture) biases the steered elevation angle by:
+   ```
+   Delta theta_elev approx (c / (2 pi f_0 L_z)) (psi_top(f_0) - psi_bot(f_0))
+   ```
+   At `R = 12 km`, even a `0.05 deg` inter-board phase-induced elevation bias shifts geometric depth `R sin(Delta theta)` by
+   `~10.5 m`, quantifying why row-to-row phase calibration (`calibrate.py`) must run in the `4–6 kHz` operating band if the
+   board's input corner lies above `~1 kHz`.
+
+### 40.2 Quadrature I/Q gain/phase imbalance & image-rejection ratio (`IRR`)
+
+Let relative I/Q linear amplitude ratio be `g = 10^(Delta G_dB / 20)` (`iq_gain_imbalance_db`) and quadrature phase error be
+`Delta phi` (`iq_phase_imbalance_deg`). Symmetrically splitting gain `(g_I, g_Q) = (sqrt(g), 1 / sqrt(g))` and phase `+-Delta phi / 2`
+between the in-phase and quadrature branches yields the wide-sense linear baseband transformation (`Razavi` 2nd ed. §4.4 eq.
+`4.35`; `Valkama, Renfors & Koivunen 2001`, *IEEE Trans. Circuits Syst. II* 48(10), 961–969, `via secondary`; real-passband
+analytic Hilbert lift `ours`):
+
+```
+z'(t) = [K_1 z(t) + K_2 conj(z(t))] exp(+i [phi_LO + phi_pn(t)]) + z_DC,
+K_1 = (1 / 2) [g_I exp(+i Delta phi / 2) + g_Q exp(-i Delta phi / 2)],
+K_2 = (1 / 2) [g_I exp(-i Delta phi / 2) - g_Q exp(+i Delta phi / 2)]
+```
+
+where `phi_pn(t)` is white Gaussian sample phase noise (`phase_noise_deg_rms`) and `phi_LO` is per-ping oscillator phase offset
+(`lo_phase_error_deg_rms`). A pure complex tone `z(t) = exp(+i 2 pi f_m t)` produces desired tone `K_1` at `+f_m` and mirror
+ghost `K_2` at `-f_m`, with exact image-rejection ratio (`iq_image_rejection_db`):
+
+```
+IRR = |K_1|^2 / |K_2|^2 = (1 + g^2 + 2 g cos(Delta phi)) / (1 + g^2 - 2 g cos(Delta phi)),
+IRR_dB = 10 log10(IRR)
+```
+
+(`0.5 dB` gain + `3 deg` phase imbalance gives `IRR = 28.1 dB`, verified by FFT tone-to-image measurement to `< 0.05 dB` in
+`test_receiver_analog_filter.py`).
+
+---
+
+## 41. `scooter.exe` `.grn` cylindrical Hankel wavenumber quadrature & `1/B` pulse-gated broadband wave-model transmission loss (`sonar-3k1`, `sonar-hpzg`) [VIA SECONDARY Jensen et al. 2011 Ch. 4 & Abraham 2019 §3.2.4.2; OURS `H_0^(2)` quadrature & multi-frequency LFM synthesis]
+
+Code: `tools/build_oracles.sh`, `tests/python/test_wave_oracles.py` (`read_scooter_grn`, `scooter_tl_from_green`,
+`broadband_gated_tl_db`).
+
+**Purpose and copyleft boundary.** Ray and image-source providers (`ImageSourceProvider`, `BellhopProvider`) neglect evanescent
+tunneling and modal branch-cut interference unless checked against full-wave solutions of the Helmholtz equation. All Acoustics
+Toolbox binaries (`Kraken/bounce.exe`, `Kraken/krakenc.exe` + `KrakenField/field.exe`, `Scooter/scooter.exe`) are `GPL-3.0` and
+run strictly as **separate child processes** (`tools/build_oracles.sh`), communicating solely through temporary `.env`, `.brc`,
+`.shd`, and `.grn` files (`docs/OPEN_SOURCE.md` Secs. 1, 3.6, 3.15).
+
+### 41.1 Cylindrical outgoing Hankel transform of `scooter.exe` `.grn` spectra
+
+`scooter.exe` solves the depth-separated boundary-value problem directly at discrete real horizontal wavenumbers `k_m` (`m = 1,
+..., N_k`, spacing `Delta k`) shifted into the complex plane by stabilising attenuation `alpha_k = Atten >= 0` (`PlotType =
+'green   '` in `ReadHeader` binary `.grn` layout), writing `G(z_r; k_c,m)` at `k_c,m = k_m + i alpha_k` (`Jensen, Kuperman,
+Porter & Schmidt 2011`, *Computational Ocean Acoustics* 2nd ed., Ch. 4, `via secondary`). Under `scooter.exe`'s `exp(+i omega t)`
+Fourier convention, an outgoing cylindrical wave decays with range when `Im(k_c) > 0` via the **second-kind Hankel function**
+`H_0^(2)(k_c r) ~ sqrt(2 / (pi k_c r)) exp(-i (k_c r - pi / 4))`, giving the exact cylindrical Sommerfeld-Hankel integral
+(`scooter_tl_from_green`, `ours`, avoiding `fieldsco.exe`'s asymptotic high-`k r` approximation):
+
+```
+p(r, z_r) = (1 / 2) integral_0^inf G(z_r; k_c) k_c H_0^(2)(k_c r) d k_r
+         approx (Delta k / 2) sum_{m=1}^{N_k} w_m G(z_r; k_c,m) k_c,m H_0^(2)(k_c,m r),
+TL_dB(r, z_r) = -20 log10 |4 pi p(r, z_r)|
+```
+
+with trapezoidal endpoint weights `w_m`. On a free-field point source (`500 Hz`, `r = 200 m`), `scooter_tl_from_green` matches
+`20 log10 R` (`46.021 dB`) to **`< 0.05 dB`**; on a 2-layer sand-over-rock waveguide (`1 kHz`, `r = 400 m`), `scooter.exe`,
+`krakenc.exe` + `field.exe`, and `layered_reflection`-backed `ImageSourceProvider` agree within `< 0.5 dB` (`< 1.0 dB` bound).
+
+### 41.2 `1/B` pulse-gated broadband transmission loss (`Abraham 2019` §3.2.4.2)
+
+Narrowband CW transmission loss oscillates wildly (`10–30 dB` deep interference nulls) wherever direct, surface, and seabed
+arrivals cross in phase, masking subtle amplitude errors or exaggerating benign phase differences. Following Abraham (2019,
+*Underwater Acoustic Signal Processing*, Springer, §3.2.4.2, `via secondary`), a broadband sonar of bandwidth `B` (`[f_1, f_2]`)
+resolves arrivals separated by more than `Delta tau_res = 1 / B`. Synthesising the complex transfer function `H(f_n)` across an
+`N_f`-point uniform grid (`f_n = f_1 + n Delta f`, `Delta f = 1 / T_win` so `T_win = (N_f - 1) / B` exceeds the multipath delay
+spread without wrap-around, `ours`) and inverse-transforming the Hann-tapered unit-energy band `W_n` (`sum |W_n|^2 = N_f`)
+yields the band-limited channel impulse response:
+
+```
+h(t_q) = (1 / N_f) sum_{n=0}^{N_f - 1} W_n H(f_n) exp(+i 2 pi (f_n - f_1) t_q)
+```
+
+Gating `|h(t)|^2` over a window `[t_peak - w, t_peak + w]` (`w = gate_half_s >= 1 / B`, e.g. `4 ms` on a `1.8–2.2 kHz`,
+`B = 400 Hz` pulse where direct vs surface arrival separation at `r = 500 m, H = 120 m, z_s = 30 m, z_r = 40 m` is `4.77 ms >
+1 / B = 2.5 ms`) isolates the direct arrival's integrated pulse energy by Parseval's theorem (`broadband_gated_tl_db`, `ours`):
+
+```
+E_gate = sum_{|t_q - t_peak| <= w} |h(t_q)|^2 / (sum_n |W_n|^2 / N_f^2),
+TL_gated,dB = -10 log10(E_gate)
+```
+
+Verified in `test_wave_oracles.py`: against `ImageSourceProvider`'s gated direct-arrival energy (`53.997 dB`), `scooter.exe`
+agrees to **`0.008 dB`** and `PyRAM` parabolic equation (`pyram 1.3.0`) agrees to **`0.010 dB`** (both more than an order of
+magnitude inside the `< 0.1 dB` acceptance gate).

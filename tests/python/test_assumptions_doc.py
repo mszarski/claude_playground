@@ -229,6 +229,31 @@ def test_conformance_hfm_and_hull_detector_cross_references(doc_text: str) -> No
     notes = PHYSICS_NOTES_PATH.read_text(encoding="utf-8")
     assert "## 35. Analytic hyperbolic FM" in notes
     assert "## 36. Aspect-free top-K disjoint sub-block order-statistic tail" in notes
+    assert "## 37. Non-singular homogeneous `(U, W)` N-layer fluid-sediment reflection" in notes
+    assert "## 38. Singularity-free planar-triangle Kirchhoff (`PO`) integral" in notes
+    assert "## 39. `TEOS-10` 75-term specific-volume sound speed" in notes
+    assert "## 40. Analog front-end filter dispersion" in notes
+    assert "## 41. `scooter.exe` `.grn` cylindrical Hankel wavenumber quadrature" in notes
+
+    for wave_tok in (
+        "TEOS-10",
+        "Saunders (1981)",
+        "CRUST1.0",
+        "cast_anchor_local",
+        "layered_reflection",
+        "triangle_phase_integral",
+        "MeshBVH",
+        "popoto_hfm_filter_sensitivity",
+        "scooter.exe",
+        "bounce.exe",
+        "dlpack_abi.hpp",
+        "cuda_graph.hpp",
+        "NVIDIA/cuRF",
+    ):
+        assert wave_tok in doc_text, f"Missing Wave 1/2 token `{wave_tok}` in {DOC_PATH.name}"
+    for ref_tok in ("Roquet", "Saunders", "CRUST1.0", "Gordon", "Ling, Chou and Lee", "DLPack", "NVIDIA/cuRF"):
+        assert ref_tok in refs, f"Missing Wave 1/2 reference `{ref_tok}` in {REFS_PATH.name}"
+
 
 
 def test_bucket3_acoustic_and_3d_frontier_complete(doc_text: str) -> None:

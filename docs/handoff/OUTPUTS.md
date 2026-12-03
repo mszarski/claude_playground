@@ -1,6 +1,6 @@
 # What the system produces today
 
-Part of the handoff set ([README](README.md); open-work roadmap in [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md)). This page shows the outputs as they stand through decisions D-291 to D-297 (2026-12-01: full 57-file CUDA gallery regenerated in `D-297` on `a10g-large` job `6b0fcd1c54072e8b7177212e`, reproducing every printed target/track/dB figure of `D-279`'s L4 gallery; **all 102 of 102 scenarios** rendered across geometry, 2-D, formed-beam-sector 3-D (`D-297`, `sonar-08sh`) and interactive WebGL views in [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md); hydrophone layouts, physical lobes and formed sector beam banks (`docs/layouts/formed_beams_3d.png`) in [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md); assumptions and Section 7 mathematical specifications in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md); and L4/A10G measurements through `D-297`): the gallery pictures, the scene pages, 3-D beam layouts and chain views (section 1.11), the headline numbers with their sources, what a
+Part of the handoff set ([README](README.md); open-work roadmap in [`docs/FUTURE_WORK.md`](../FUTURE_WORK.md)). This page shows the outputs as they stand through decisions D-291 to D-303 (2026-12-02: full 57-file CUDA gallery regenerated in `D-297` on `a10g-large` job `6b0fcd1c54072e8b7177212e`, reproducing every printed target/track/dB figure of `D-279`'s L4 gallery; **all 108 of 108 scenarios** — including the 6 new 3-D triangle-mesh Kirchhoff `PO` + `SBR` + `MeshBVH` shipwreck/harbour scenarios across `sas_minsas120`, `sas_uhf_600k`, and `fls_120k/330k/400k/750k` (`sonar-vfxf`) — rendered across geometry, 2-D, formed-beam-sector 3-D (`D-297`, `sonar-08sh`) and interactive WebGL views in [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md); hydrophone layouts across all **27 base sonars**, physical lobes and formed sector beam banks (`docs/layouts/formed_beams_3d.png`) in [`docs/HYDROPHONE_LAYOUTS.md`](../HYDROPHONE_LAYOUTS.md); Popoto physics primer in [`docs/POPOTO_PHYSICS_PRIMER.md`](../POPOTO_PHYSICS_PRIMER.md); assumptions and Section 7 mathematical specifications in [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md); and L4/A10G measurements through `D-303`): the gallery pictures, the scene pages, 3-D beam layouts and chain views (section 1.11), the headline numbers with their sources, what a
 live-chain report looks like, and how to make each of them again.
 
 **Everything on this page is simulated.** No picture, track or timing here comes from a
@@ -47,7 +47,7 @@ entry of `docs/figures/gallery.json` per scene.
   tracks 6 -> 3) and `popoto_12km` 1.1 -> 0.3 m (`uncertain` 1 -> 0).
 - **Earlier galleries (D-262 and D-253), worse first:** in D-262 (`4720050`, 2 s HFM under `legacy_d36`) vs D-253,
   `popoto_env_winter_sand_200m` moved 2.8 -> 9.3 m, `popoto_env_deep_silt_1000m` confirmed tracks 3 -> 2 (nearest track
-  301 -> 305 m off, 304.3 m in D-273), `popoto_12km` 2.1 -> 1.1 m (`uncertain` 0 -> 1), `popoto_env_gravel_30m` 10.0 ->
+  301 -> 305 m off, 304.3 m in D-273), `popoto_12km` 1.1 -> 0.3 m (`uncertain` 0 -> 1), `popoto_env_gravel_30m` 10.0 ->
   8.4 m (tracks 2 -> 3). In D-253 (`082dd21`, per-frequency reverberation Doppler) vs D-179, `fls_170k_traffic` gained
   one mover not on a moving object (movers 3 -> 4; explained by D-259, `sonar-4pon` closed: a wake track, 5 of 8
   full-size seeds under the default law and 3 of 8 under `doppler: centre`, `sonar-ya9s`), `popoto_env_gravel_30m`
@@ -59,8 +59,8 @@ entry of `docs/figures/gallery.json` per scene.
   `detect.cfar`, `detect.cluster` and the tracker directly). It is **not** the live chain
   of `python/gpusonar/live.py` and `libs/live`, though it shares their detector, tracker
   and classifier code. A number from the gallery is not a number from the deployed chain.
-- Scenes are clouds of point scatterers on object surfaces (D-41): highlights, shadows,
-  layover and speckle, not specular glints, diffraction or resonances.
+- The 26 gallery scenes use clouds of point scatterers on object surfaces (D-41: highlights, shadows,
+  layover and speckle, not diffraction or structural resonances), while the 6 new mesh scenes (`sonar-vfxf`, `sim/mesh_targets.py`) add exact planar-triangle Kirchhoff `PO`, 2/3-bounce `SBR` corner returns, and `MeshBVH` target-cast seabed shadows.
 - Scene descriptions, geometry and the longer reading of each picture are in
   [`docs/SCENARIOS.md`](../SCENARIOS.md), which quotes the same run.
 
