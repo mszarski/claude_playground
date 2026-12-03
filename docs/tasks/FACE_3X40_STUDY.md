@@ -159,8 +159,8 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
 
 | Build | Family | Band, pulse | Source (rms, model) | Beam at centre, unshaded | Grating-free at top of band | Absorption at centre | Free-field margin 12 km | Deep site ss3 / ss4 / ss5, `large_submerged` | Same, `ship` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | 3 x 32 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 3.17 deg | 41.8 deg | 0.314 dB/km | +5.81 dB | +5.3 / -1.0 / -4.1 dB | +6.3 / +1.1 / -3.2 dB |
-| `popoto_face_3x32_ss5` | 3 x 32 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 3.17 deg | 41.8 deg | 0.314 dB/km | +14.84 dB | +14.3 / +8.0 / +4.9 dB | +15.3 / +10.1 / +5.8 dB |
+| `popoto_face_3x32` | 3 x 32 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 3.17 deg | 41.8 deg | 0.314 dB/km | +5.81 dB | +4.3 / -1.0 / -4.1 dB | +6.2 / +1.1 / -3.2 dB |
+| `popoto_face_3x32_ss5` | 3 x 32 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 3.17 deg | 41.8 deg | 0.314 dB/km | +14.84 dB | +13.4 / +8.0 / +4.9 dB | +15.3 / +10.1 / +5.8 dB |
 | `popoto_face_3x40` | 3 x 40 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 4.23 deg | 90.0 deg | 0.314 dB/km | +4.63 dB | +3.1 / -2.2 / -5.3 dB | +5.0 / -0.1 / -4.4 dB |
 | `popoto_face_3x40_2ring` | 3 x 40 | 4-6 kHz, 2 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +10.63 dB | +9.1 / +3.8 / +0.7 dB | +11.0 / +5.9 / +1.6 dB |
 | `popoto_face_3x40_4ring` | 3 x 40 | 5-8 kHz, 2 s | 210 dB, 4 x Neptune T170 (vertical stack) | 3.25 deg | 90.0 deg | 0.452 dB/km | +17.15 dB | +14.4 / +10.3 / +7.2 dB | +17.0 / +11.8 / +7.8 dB |
@@ -171,9 +171,9 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
 
 | Site | `popoto_face_3x32` | `popoto_face_3x32_ss5` | `popoto_face_3x40` | `popoto_face_3x40_2ring` | `popoto_face_3x40_4ring` | `popoto_face_3x40_8k` | `popoto_face_3x40_ss5` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `deep_no_bottom_return` | +11.4 / +11.8 | +20.4 / +20.8 | +9.2 / +10.5 | +15.2 / +16.5 | +21.1 / +22.9 | +4.8 / +8.5 | +18.3 / +19.5 |
+| `deep_no_bottom_return` | +10.4 / +11.7 | +19.4 / +20.7 | +9.2 / +10.5 | +15.2 / +16.5 | +21.1 / +22.9 | +4.8 / +8.5 | +18.3 / +19.5 |
 | `deep_no_bottom_return_sea_state_5` | -4.1 / -3.2 | +4.9 / +5.8 | -5.3 / -4.4 | +0.7 / +1.6 | +7.2 / +7.8 | -7.3 / -6.9 | +3.7 / +4.7 |
-| `shelf_100m_sand` | +18.9 / +22.9 | +21.9 / +25.9 | +15.5 / +21.2 | +17.9 / +23.6 | +20.7 / +22.6 | +14.2 / +17.5 | +18.5 / +24.2 |
+| `shelf_100m_sand` | +16.7 / +22.4 | +19.7 / +25.4 | +15.5 / +21.2 | +17.9 / +23.6 | +20.7 / +22.6 | +14.2 / +17.5 | +18.5 / +24.2 |
 | `slope_1000m_silt_profile` | +13.2 / +12.9 | +20.9 / +20.4 | +12.1 / +11.8 | +17.4 / +17.0 | +22.8 / +25.9 | +10.0 / +14.8 | +19.8 / +19.2 |
 | `summer_60m_mud_profile` | +0.7 / -93.2 | +9.7 / -84.2 | -0.5 / -94.4 | +5.5 / -88.4 | +9.8 / -81.9 | -5.7 / -96.4 | +8.6 / -85.3 |
 | `winter_200m_sand_profile` | +12.4 / +34.1 | +14.4 / +36.2 | +11.2 / +33.0 | +12.9 / +34.7 | +14.1 / +43.0 | +7.4 / +38.4 | +13.2 / +35.1 |
@@ -182,8 +182,8 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
 
 | Build | Projector (body m: along, out, down) | Nearest hydrophone | Level there (rms) | Over full scale, nearest / farthest | Inputs overloaded |
 | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | [4.0, 0.0, 0.0] | 1.687 m | 192.5 dB | +22.1 / +10.6 dB | 96 of 96 |
-| `popoto_face_3x32_ss5` | [4.0, 0.0, 0.0] | 1.687 m | 198.5 dB | +28.1 / +16.6 dB | 96 of 96 |
+| `popoto_face_3x32` | [0.0, 0.0, 1.0] | 0.261 m | 208.7 dB | +38.3 / +17.4 dB | 96 of 96 |
+| `popoto_face_3x32_ss5` | [0.0, 0.0, 1.0] | 0.261 m | 214.7 dB | +44.3 / +23.4 dB | 96 of 96 |
 | `popoto_face_3x40` | [0.0, 0.0, 1.0] | 0.254 m | 208.9 dB | +38.6 / +18.8 dB | 120 of 120 |
 | `popoto_face_3x40_2ring` | [0.0, 0.0, 1.0] | 0.254 m | 214.9 dB | +44.6 / +24.8 dB | 120 of 120 |
 | `popoto_face_3x40_4ring` | [0.0, 0.0, 1.0] | 0.254 m | 221.9 dB | +51.6 / +31.8 dB | 120 of 120 |

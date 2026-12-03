@@ -38,15 +38,15 @@
    "record_bytes_per_hour": 126604524169.01408,
    "deployed_sector_deg": 60.0,
    "projector_m": [
-    4.0,
     0.0,
-    0.0
+    0.0,
+    1.0
    ],
    "direct": {
-    "nearest_m": 1.6868980407837342,
-    "level_db": 192.45822332347734,
-    "over_full_scale_db": 22.135713133351537,
-    "over_full_scale_farthest_db": 10.595640452813987,
+    "nearest_m": 0.26100766272276377,
+    "level_db": 208.66693484715302,
+    "over_full_scale_db": 38.34442465702721,
+    "over_full_scale_farthest_db": 17.399617208689584,
     "hydrophones_overloaded": 96
    },
    "per_frequency": {
@@ -246,13 +246,13 @@
    "planner_sites": {
     "deep_no_bottom_return": {
      "large_submerged": {
-      "margin_db": 11.363644711564401,
-      "own_depth_m": 245.0,
+      "margin_db": 10.392840687936928,
+      "own_depth_m": 130.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 11.76250372962211,
+      "margin_db": 11.683275217122006,
       "own_depth_m": 225.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "noise"
@@ -260,13 +260,13 @@
     },
     "deep_no_bottom_return_sea_state_5": {
      "large_submerged": {
-      "margin_db": -4.1044978842432815,
+      "margin_db": -4.101617433688158,
       "own_depth_m": 395.0,
       "free_field_margin_db": -4.043031276283685,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": -3.1997837802546822,
+      "margin_db": -3.1841053021869197,
       "own_depth_m": 225.0,
       "free_field_margin_db": -4.043031276283685,
       "limited_by": "noise"
@@ -274,13 +274,13 @@
     },
     "shelf_100m_sand": {
      "large_submerged": {
-      "margin_db": 18.939918457614016,
-      "own_depth_m": 5.0,
+      "margin_db": 16.707767426531657,
+      "own_depth_m": 33.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 22.867241552480525,
+      "margin_db": 22.413971951467143,
       "own_depth_m": 5.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "noise"
@@ -288,13 +288,13 @@
     },
     "slope_1000m_silt_profile": {
      "large_submerged": {
-      "margin_db": 13.245928493954704,
+      "margin_db": 13.24743717786107,
       "own_depth_m": 80.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 12.934925375611687,
+      "margin_db": 12.936659517730543,
       "own_depth_m": 55.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "noise"
@@ -302,13 +302,13 @@
     },
     "winter_200m_sand_profile": {
      "large_submerged": {
-      "margin_db": 12.384563869024834,
+      "margin_db": 12.383585208058573,
       "own_depth_m": 109.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "reverberation"
      },
      "ship": {
-      "margin_db": 34.124227445734235,
+      "margin_db": 34.12954150200049,
       "own_depth_m": 5.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "reverberation"
@@ -316,7 +316,7 @@
     },
     "summer_60m_mud_profile": {
      "large_submerged": {
-      "margin_db": 0.6968056861133256,
+      "margin_db": 0.6968722504183624,
       "own_depth_m": 38.0,
       "free_field_margin_db": 5.8076555173327336,
       "limited_by": "noise"
@@ -330,13 +330,13 @@
     },
     "deep_no_bottom_return__ss3__apl_1994": {
      "large_submerged": {
-      "margin_db": 5.309839361099613,
-      "own_depth_m": 445.0,
+      "margin_db": 4.320007190394218,
+      "own_depth_m": 325.0,
       "free_field_margin_db": 2.8779132416102584,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 6.272062269194812,
+      "margin_db": 6.22384682892627,
       "own_depth_m": 225.0,
       "free_field_margin_db": 2.8779132416102584,
       "limited_by": "noise"
@@ -344,13 +344,13 @@
     },
     "deep_no_bottom_return__ss4__apl_1994": {
      "large_submerged": {
-      "margin_db": -1.0043477787195059,
+      "margin_db": -1.0047857752721416,
       "own_depth_m": 450.0,
       "free_field_margin_db": -0.8995285533365944,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 1.0537255400025671,
+      "margin_db": 1.0760416953053884,
       "own_depth_m": 225.0,
       "free_field_margin_db": -0.8995285533365944,
       "limited_by": "noise"
@@ -358,13 +358,13 @@
     },
     "deep_no_bottom_return__ss5__apl_1994": {
      "large_submerged": {
-      "margin_db": -4.1044978842432815,
+      "margin_db": -4.101617433688158,
       "own_depth_m": 395.0,
       "free_field_margin_db": -4.043031276283685,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": -3.1997837802546822,
+      "margin_db": -3.1841053021869197,
       "own_depth_m": 225.0,
       "free_field_margin_db": -4.043031276283685,
       "limited_by": "noise"
@@ -406,15 +406,15 @@
    "record_bytes_per_hour": 114508550522.293,
    "deployed_sector_deg": 60.0,
    "projector_m": [
-    4.0,
     0.0,
-    0.0
+    0.0,
+    1.0
    ],
    "direct": {
-    "nearest_m": 1.6868980407837342,
-    "level_db": 198.45822332347734,
-    "over_full_scale_db": 28.135713133351533,
-    "over_full_scale_farthest_db": 16.59564045281399,
+    "nearest_m": 0.26100766272276377,
+    "level_db": 214.66693484715302,
+    "over_full_scale_db": 44.34442465702722,
+    "over_full_scale_farthest_db": 23.399617208689584,
     "hydrophones_overloaded": 96
    },
    "per_frequency": {
@@ -614,13 +614,13 @@
    "planner_sites": {
     "deep_no_bottom_return": {
      "large_submerged": {
-      "margin_db": 20.399219316522696,
-      "own_depth_m": 245.0,
+      "margin_db": 19.428752295938423,
+      "own_depth_m": 130.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 20.798151672770025,
+      "margin_db": 20.718921403270727,
       "own_depth_m": 225.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "noise"
@@ -628,13 +628,13 @@
     },
     "deep_no_bottom_return_sea_state_5": {
      "large_submerged": {
-      "margin_db": 4.906398854105872,
+      "margin_db": 4.909220213465426,
       "own_depth_m": 395.0,
       "free_field_margin_db": 4.993018809222129,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 5.827242230039454,
+      "margin_db": 5.842885044434977,
       "own_depth_m": 225.0,
       "free_field_margin_db": 4.993018809222129,
       "limited_by": "noise"
@@ -642,13 +642,13 @@
     },
     "shelf_100m_sand": {
      "large_submerged": {
-      "margin_db": 21.933989266552572,
-      "own_depth_m": 5.0,
+      "margin_db": 19.68749039274384,
+      "own_depth_m": 33.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "reverberation"
      },
      "ship": {
-      "margin_db": 25.86131236141909,
+      "margin_db": 25.4045989049149,
       "own_depth_m": 5.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "reverberation"
@@ -656,13 +656,13 @@
     },
     "slope_1000m_silt_profile": {
      "large_submerged": {
-      "margin_db": 20.91999862311544,
+      "margin_db": 20.92877840806799,
       "own_depth_m": 80.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 20.369838740541667,
+      "margin_db": 20.379390468447973,
       "own_depth_m": 55.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "noise"
@@ -670,13 +670,13 @@
     },
     "winter_200m_sand_profile": {
      "large_submerged": {
-      "margin_db": 14.41631146822533,
+      "margin_db": 14.414759461913981,
       "own_depth_m": 109.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "reverberation"
      },
      "ship": {
-      "margin_db": 36.21075852983308,
+      "margin_db": 36.2192965177431,
       "own_depth_m": 5.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "reverberation"
@@ -684,7 +684,7 @@
     },
     "summer_60m_mud_profile": {
      "large_submerged": {
-      "margin_db": 9.731759525277893,
+      "margin_db": 9.732289036364984,
       "own_depth_m": 38.0,
       "free_field_margin_db": 14.843705602838549,
       "limited_by": "noise"
@@ -698,13 +698,13 @@
     },
     "deep_no_bottom_return__ss3__apl_1994": {
      "large_submerged": {
-      "margin_db": 14.339775906988692,
-      "own_depth_m": 445.0,
+      "margin_db": 13.352804917511207,
+      "own_depth_m": 325.0,
       "free_field_margin_db": 11.913963327116074,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 15.30652168856033,
+      "margin_db": 15.258299436128688,
       "own_depth_m": 225.0,
       "free_field_margin_db": 11.913963327116074,
       "limited_by": "noise"
@@ -712,13 +712,13 @@
     },
     "deep_no_bottom_return__ss4__apl_1994": {
      "large_submerged": {
-      "margin_db": 8.01354410105703,
+      "margin_db": 8.013070666991924,
       "own_depth_m": 450.0,
       "free_field_margin_db": 8.136521532169219,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 10.0848103987335,
+      "margin_db": 10.107106099807586,
       "own_depth_m": 225.0,
       "free_field_margin_db": 8.136521532169219,
       "limited_by": "noise"
@@ -726,13 +726,13 @@
     },
     "deep_no_bottom_return__ss5__apl_1994": {
      "large_submerged": {
-      "margin_db": 4.906398854105872,
+      "margin_db": 4.909220213465426,
       "own_depth_m": 395.0,
       "free_field_margin_db": 4.993018809222129,
       "limited_by": "noise"
      },
      "ship": {
-      "margin_db": 5.827242230039454,
+      "margin_db": 5.842885044434977,
       "own_depth_m": 225.0,
       "free_field_margin_db": 4.993018809222129,
       "limited_by": "noise"
