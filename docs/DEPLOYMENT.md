@@ -281,7 +281,9 @@ spec, then `tools/build_from_spec.py --write-shipped`. `REFERENCE_DESIGN.md` is 
 
 ### The projector's direct sound and the first usable range
 
-At every placeholder position the projector overloads the nearest inputs (21 to 22 dB over full scale on the face,
+At every position stated the projector overloads the nearest inputs (on the face, with the projector at the bottom centre since
+D-321: +26.7 dB with one row, +38.3 dB with two or three, +44.3 dB on the sea-state-5 alternate, up to +51.6 dB on the 3 x 40
+four-ring alternate; point-source figures, ours, which overstate a vertical-axis ring; 21 to 22 dB at the former placeholder;
 37 to 38 dB on the test AUV and the static frame, with the source level as an rms level, D-102;
 `docs/handoff/hardware_builds.json`, `direct_sound.over_full_scale_db`; `DESIGN.md` Sec. 3 has the table and the
 options). Until
