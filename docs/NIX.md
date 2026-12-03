@@ -1,0 +1,117 @@
+# Reproducible Multi-Architecture Nix Flake (`flake.nix`)
+
+## Verification Status & Limitations
+
+- **Verification status (`docs/REFERENCES.md` status words):**
+  - **Audited and verified in this Linux container (`confirmed` / `ours`):**
+    - The `nix` / `nix-instantiate` CLI is **not installed** in the Ubuntu 24.04 development container where this flake was written. Live `nix build` / `nix flake check` store evaluation is therefore **`unconfirmed`** here and ready to run on any Linux or macOS machine with Nix (`>= 2.18` with `experimental-features = nix-command flakes`).
+    - Every CMake cache variable (`SONAR_ENABLE_CUDA`, `SONAR_ENABLE_METAL`, `SONAR_BUILD_TESTS`, `SONAR_BUILD_PYTHON`, `SONAR_BUILD_HOLOSCAN`, `SONAR_ALLOW_SUITESPARSE`, `SONAR_CERES_DIR`), build artifact path (`bin/sonar_live`, `libs/*/libsonar_*.a`, `python/gpusonar/_gpusonar*.so`), and `gpusonar.config.config_dir()` lookup (`Path(__file__).resolve().parents[2] / "configs"`) was audited 1-for-1 against `CMakeLists.txt`, `libs/*/CMakeLists.txt`, `python/bindings/CMakeLists.txt`, and `python/gpusonar/config.py` (`confirmed`).
+    - `Acoustics-Toolbox` commit `8b4682bd719d5d17f5a1c798039d6be8235e3859` (2025-10-08) NAR SHA-256 (`sha256-MuRERPZJDoB6BrUfJBquwIShv3ZPOBvaM0Xbk7Pvjco=`) was computed directly from the clean `git archive` tree of `/home/antigravity/at`, and portable `gfortran -O3 -ffree-line-length-none -std=gnu -fallow-argument-mismatch` compilation was verified first-hand across all eight executables (`bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `bounce.exe`, `scooter.exe`, `field.exe`, `field3d.exe`) (`ours`).
+    - `PyRAM` `1.3.0` universal wheel SHA-256 (`sha256-aJ0BbB0yTEkE7bMnJK+gAQAlOklK1yEH3JQux8flgBk=`) was verified directly from PyPI release metadata (`pypi.org/pypi/pyram/1.3.0/json`, `confirmed`).
+    - Lexical, delimiter/interpolation balance, license-firewall, CMake-flag parity, and `tools/build_oracles.sh --portable` checks run in `tests/python/test_nix_flake.py` (`ours`; automatically upgrades to `nix-instantiate --parse` whenever Nix is on `PATH`).
+  - **Hardware / store evaluation still `unconfirmed`:**
+    - First `nix flake lock` / `nix build` run on `x86_64-linux`, `aarch64-linux` (Jetson AGX Orin / Grace Hopper), and `aarch64-darwin` (Apple Silicon `M1`–`M4` Metal 3).
+
+---
+
+## Supported Systems & Flake Outputs
+
+`flake.nix` depends **only** on `nixpkgs` (no external `flake-utils` input) and targets three architectures:
+
+| System | Default `packages.<system>.default` Backend | Optional CUDA Output (`.#gpusonar-cuda`) |
+| --- | --- | --- |
+| `x86_64-linux` | OpenMP C++20 host + Python `gpusonar` (`SONAR_ENABLE_CUDA=OFF`, `SONAR_ENABLE_METAL=OFF`) | Yes (`SONAR_ENABLE_CUDA=ON`, `sm_80;86;87;89;90`) |
+| `aarch64-linux` | OpenMP C++20 host + Python `gpusonar` (`SONAR_ENABLE_CUDA=OFF`, `SONAR_ENABLE_METAL=OFF`) | Yes (`SONAR_ENABLE_CUDA=ON`, Jetson Orin `sm_87`, Grace Hopper `sm_90`) |
+| `aarch64-darwin` | Apple Metal 3 + `Accelerate` `vDSP` + `libomp` (`SONAR_ENABLE_METAL=ON`, `SONAR_ENABLE_CUDA=OFF`) | Not applicable (macOS) |
+
+### Packages (`packages.<system>.*`)
+
+| Attribute | Source File | License | Contents |
+| --- | --- | --- | --- |
+| `default` / `gpusonar` | `nix/gpusonar.nix` | Permissive (`BSD-3` / `MIT` / `Apache-2.0` / header-only `MPL-2.0`) | `$out/bin/sonar_live`, `$out/lib/libsonar_*.a`, `$out/include/sonar/`, `$out/share/gpusonar/configs`, and `$out/lib/python3.X/site-packages/gpusonar` (pure `.py` + `_gpusonar*.so`) |
+| `gpusonar-cuda` *(Linux)* | `nix/gpusonar.nix` | Permissive core + NVIDIA CUDA redistributables | Same layout compiled with `nvcc`, `libcufft`, `libcurand`, `libcublas` for `CMAKE_CUDA_ARCHITECTURES=80;86;87;89;90` |
+| `ceres-bsd` | `nix/ceres-bsd.nix` | `BSD-3-Clause` | `ceres-solver` built strictly with `-DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON` |
+| `acoustics-toolbox` | `nix/acoustics-toolbox.nix` | `GPL-3.0-or-later` *(separate-process tools only)* | `$out/bin/{bellhop,bellhop3d,kraken,krakenc,bounce,scooter,field,field3d}.exe` pinned at `8b4682bd719d5d17f5a1c798039d6be8235e3859` |
+| `pyram` | `nix/pyram.nix` | `BSD-3-Clause` *(test-only oracle)* | `PyRAM` `1.3.0` parabolic-equation solver (`numpy`, `scipy`, `numba`) |
+
+---
+
+## Quick Start Commands
+
+Generate `flake.lock` once on a machine with Nix enabled (`experimental-features = nix-command flakes`):
+
+```bash
+nix flake lock
+```
+
+### 1. Build Pure Default Package (OpenMP on Linux, Metal 3 on Apple Silicon)
+
+```bash
+nix build .#gpusonar
+./result/bin/sonar_live --help
+```
+
+### 2. Pure Permissive Development Shell (No Copyleft Tools)
+
+```bash
+nix develop
+cmake -S . -B build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DSONAR_CERES_DIR="$SONAR_CERES_DIR" \
+  -DSONAR_ALLOW_SUITESPARSE=OFF
+cmake --build build -j2
+ctest --test-dir build -E pytest --output-on-failure
+```
+
+### 3. Development Shell with External Acoustic Oracles (`Bellhop`, `Bellhop3D`, `KRAKEN`, `PyRAM`)
+
+`devShells.<system>.with-oracles` places the separate-process `acoustics-toolbox` binaries on `PATH`, installs `pyram` `1.3.0` into the shell Python environment, and exports `GPUSONAR_BELLHOP`, `GPUSONAR_BELLHOP3D`, `GPUSONAR_KRAKEN_DIR`, and `SONAR_PORTABLE_ORACLES=1`:
+
+```bash
+nix develop .#with-oracles
+GPUSONAR_REQUIRE_ORACLES=1 OMP_NUM_THREADS=1 \
+  pytest tests/python/test_wave_oracles.py tests/python/test_ram_crosscheck.py -q -p no:cacheprovider
+```
+
+### 4. NVIDIA CUDA Build & Development Shell (`x86_64-linux` & `aarch64-linux`)
+
+```bash
+# Build CUDA-enabled C++ & Python package (A100 sm_80, A10G sm_86, Orin sm_87, L4 sm_89, Hopper sm_90)
+nix build .#gpusonar-cuda
+
+# Enter CUDA development shell
+nix develop .#cuda
+```
+
+### 5. Portable Non-Nix Oracle Script (`tools/build_oracles.sh --portable`)
+
+Outside Nix (for example inside multi-architecture container images or shared CI runners where `-march=native` would emit non-portable AVX-512 or Apple M2 instructions), pass `--portable` or set `SONAR_PORTABLE_ORACLES=1` (`NIX_BUILD_TOP` also activates this automatically):
+
+```bash
+tools/build_oracles.sh --portable /opt/acoustics-toolbox
+```
+
+---
+
+## Platform-Specific Notes
+
+### Apple Silicon (`aarch64-darwin` — Metal 3 + Accelerate)
+
+- `nix/gpusonar.nix` configures `-DSONAR_ENABLE_METAL=ON -DSONAR_ENABLE_CUDA=OFF`, links `llvmPackages.openmp` (`-DOpenMP_ROOT=${llvmPackages.openmp}`), and pulls `Metal`, `Foundation`, and `Accelerate` frameworks (`docs/METAL.md`).
+- **macOS Nix sandbox & GPU access:** Apple's `sandbox-exec` profile used during pure `nix build` on macOS restricts IOKit user-client connections to the physical GPU on some macOS configurations. `test_metal` and `test_metal_backend.py` check `metal_available()` and still verify `ds_float` 48-bit precision and MSL shader structure when hardware device creation is sandboxed; run `ctest --test-dir build -R Metal` inside `nix develop` to execute full hardware Metal compute parity against `Backend::Host`.
+
+### ARM64 Linux (`aarch64-linux` — Jetson AGX Orin & Grace Hopper)
+
+- `CMAKE_CUDA_ARCHITECTURES` includes `87` (Jetson AGX Orin / Orin NX Ampere iGPU) and `90` (NVIDIA Grace Hopper GH200) alongside `80`, `86`, and `89`.
+- **Host kernel driver (`libcuda.so.1`):** Pure Nix store binaries link against `libcudart`, `libcufft`, `libcurand`, and `libcublas` from `nixpkgs`, while the user-mode driver library `libcuda.so.1` is supplied at runtime by the host OS (NixOS `hardware.nvidia.package`, `nvidia-container-toolkit` `/run/opengl-driver/lib`, or `nixGL` on Ubuntu/JetPack hosts).
+
+---
+
+## License Firewalls & Why Holoscan Is Excluded from Pure Derivations
+
+1. **SuiteSparse firewall (`nix/ceres-bsd.nix`):**
+   Standard Linux/nixpkgs `ceres-solver` builds link GPL-2.0+ `SuiteSparse` (`CHOLMOD/Supernodal`, `SPQR`). `nix/ceres-bsd.nix` overrides `ceres-solver` with explicit SuiteSparse-free `buildInputs` and `-DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON`, while `nix/gpusonar.nix` passes `-DSONAR_ALLOW_SUITESPARSE=OFF` (`docs/OPEN_SOURCE.md` Sec. 3.8).
+2. **GPL-3.0+ oracle firewall (`nix/acoustics-toolbox.nix`):**
+   `acoustics-toolbox` (`meta.license = lib.licenses.gpl3Plus`) is **never** passed to `nix/gpusonar.nix` and never enters the Nix store closure of `packages.<system>.default` or `packages.<system>.gpusonar-cuda`. It is wired solely into `devShells.<system>.with-oracles` as separate child-process executables (`AGENTS.md`).
+3. **Why NVIDIA Holoscan stays outside the pure Nix derivation (`-DSONAR_BUILD_HOLOSCAN=OFF`):**
+   As documented in `docs/OPEN_SOURCE.md` Sec. 3.1, Holoscan SDK (4.6 on CUDA 12 / 5.0 breaking redesign on CUDA 13) and Holoscan Sensor Bridge ship binary/apt/wheel artifacts tied to specific Ubuntu glibc versions, CMake `>= 3.30` / `>= 4.0`, and L4T/JetPack kernel-bypass NIC drivers, and are unavailable on `aarch64-darwin`. Keeping `-DSONAR_BUILD_HOLOSCAN=OFF` ensures `flake.nix` builds reproducibly from source across all three target architectures; Holoscan C++ and Sensor Bridge workflows continue to run through `GPUSONAR_HOLOSCAN_CPP=1` / `GPUSONAR_HSB=1 tools/gpu_job.sh`.
