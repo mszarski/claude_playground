@@ -373,14 +373,138 @@
       "id": "POP-3",
       "requirement": "Frequency and source level that take the Popoto array to 12 km, for `large_submerged` first and `ship` second (the owner, 2026-11-26: \"Large submerged mostly but also Large Ship is what we care about\")",
       "set_in": "configs/sonars/popoto_long_range.yaml: transmit.waveform, array (sized by tools/popoto_range_study.py)",
-      "value": "5 kHz, 197 dB, 32 hydrophones a row, 2 s hyperbolic sweep (D-256: the owner's baseline waveform since 2026-11-28, plain matched filter + `cfar.hull_span_m: 100.0`, Q67; blind inside c T / 2 = 1.50 km). **Accepted requirement scope (Q51, Q52, Q55, Q62, Q67, Q68)**: single-ping `P_d >= 0.5` at `false_alarms_per_ping <= 0.001` for `large_submerged` and `ship` (+25 dB reference classes) at 12 km in **non-shadow waters up to sea state 3 (6.9 m/s wind)** on the baseline `popoto_face_3x32` (2 s, 197 dB HFM + `cfar.hull_span_m: 100.0`) and **up to sea state 5 (12.6 m/s wind)** on the alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, backed by an `unconfirmed` `2 x Massa TR-1075D` phased source array); downward-refracting thermocline shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive surface-layer reach and remain printed below. **Free field** (spherical spreading, no site), `large_submerged` and `ship` at the low end of their assumed strengths (+25 and +25 dB, the budget's ship-sized target): 17.6 dB in one row at 12 km, against what the chain's own detector needs of one row for a detection probability of 0.5 on one ping: 1 row: needs 15.8 dB, margin +1.8 dB, detection probability 0.93; 2 rows: needs 13.3 dB, margin +4.4 dB, detection probability 1.00; 3 rows: needs 11.8 dB, margin +5.8 dB, detection probability 1.00 (study: 198 dB at 4.2 kHz for 15.8 dB in one row); held by the recommended three rows, and by one row alone. **At the 6 illustrative sites** of the depth plan (three rows, own depth planned; `docs/design/popoto_depth_planner.json`; ours, illustrative): `large_submerged` held at 5 of 6, not at `deep_no_bottom_return_sea_state_5` (-4.1 dB); `ship` held at 4 of 6, not at `deep_no_bottom_return_sea_state_5` (-3.2 dB), `summer_60m_mud_profile` (-93.2 dB). Per site: *The 12 km design point*. **By sea state (the owner, 2026-11-27: \"Make it sea state 5 but have that as an alternate and the baseline is sea state 3 (i.e. for testing and prototyping, so the first design end to end can be ss3)\"; D-255)**: the **baseline** (`popoto_face_3x32`, the shipped transmitter, 2 s 197 dB, a hyperbolic sweep with the plain filter since D-256 and `cfar.hull_span_m: 100.0` since Q67) holds both classes at 12 km at the deep site with the apl_1994 bubble law up to sea state 3 (6.9 m/s wind: `large_submerged` +5.3 dB, `ship` +6.3 dB; at sea state 4, 9.8 m/s wind: `large_submerged` -1.0 dB, `ship` +1.1 dB); the **alternate** for sea state 5 (12.6 m/s wind, `popoto_face_3x32_ss5`, the same face with 4 s 203 dB hyperbolic sweep, Q68 / D-260, backed by an `unconfirmed` `2 x Massa TR-1075D` phased source array) holds both at sea state 5 (`large_submerged` +4.9 dB, `ship` +5.8 dB, its own plan at `deep_no_bottom_return_sea_state_5`), each for an echo with no radial speed (`docs/design/popoto_trade_study.md` sections 0 and 0a; ours, illustrative sites, assumed target strengths). **Measured** through the simulator and both chain engines at that site (`docs/tasks/doppler_deep12_eval.json`, `docs/tasks/DOPPLER.md` \"Deep site at 12 km\"; ours, one seed, 6 pings; held: detected on half the pings or more): the planner's margins hold for an unresolved, non-moving target (the +25 dB point), not for the class's hull whose five highlights resolve in range; the baseline at sea state 3 (6.9 m/s wind) holds every target (`closing` 6 of 6, `oblique` 6 of 6, `crossing` 6 of 6, `ship` 6 of 6, `point` 6 of 6), the two resolved hulls by +1.28 / +0.73 dB (closing / oblique; one seed: **thin**); the alternate (4 s 203 dB hyperbolic, plain filter) at sea state 5 (12.6 m/s wind) holds every target (`closing` 5 of 6, `oblique` 4 of 6, `crossing` 6 of 6, `ship` 6 of 6, `point` 6 of 6), the two resolved hulls by +1.22 / +0.56 dB (closing / oblique; one seed: **thin**) [measured as `ss5_hfm4p203`, the same transmission, before the default moved] (plus +2.1 to +2.8 dB on the resolved hulls with `cfar.hull_span_m: 100.0`, D-257); the former 4 s at 200 dB linear placeholder **fails** for `closing` 0 of 6, `oblique` 0 of 6, `ship` 0 of 6; passes `crossing` 4 of 6, `point` 5 of 6; sea state 4 (9.8 m/s wind) is not held by the baseline (covered by the sea-state-5 alternate). **Candidates measured** (opt-in cases, `docs/tasks/DOPPLER.md` DM.5 and DM.6; D-256 baseline `ss3_hfm2`, Q68 / D-260 alternate `ss5_hfm4_203`): candidate baseline: hyperbolic 2 s, 197 dB (200 dB a ping), plain filter, at sea state 3: every target held, the resolved hulls by +1.3 / +0.7 dB (closing / oblique; one seed); candidate baseline: hyperbolic 1 s, 200 dB (200 dB a ping), plain filter, at sea state 3: every target held, the resolved hulls by +1.2 / +0.7 dB (closing / oblique; one seed); candidate baseline: linear 2 s, 197 dB (200 dB a ping) with the bank, at sea state 3: every target held, the resolved hulls by +0.8 / +0.2 dB (closing / oblique; one seed); the hyperbolic 2 s, 197 dB candidate at sea state 4: **fails** for `closing` 0 of 6, `oblique` 0 of 6; passes `crossing` 3 of 6, `ship` 6 of 6, `point` 5 of 6; candidate alternate: hyperbolic 4 s, 203 dB (209 dB a ping), plain filter, at sea state 5: every target held, the resolved hulls by +1.2 / +0.6 dB (closing / oblique; one seed); candidate alternate: hyperbolic 8 s, 200 dB (209 dB a ping), plain filter, at sea state 5: **fails** for `oblique` 2 of 6; passes `closing` 5 of 6, `crossing` 5 of 6, `ship` 6 of 6, `point` 6 of 6; upper bracket: hyperbolic 8 s, 203 dB (212 dB a ping), plain filter, at sea state 5: every target held, the resolved hulls by +2.6 / +2.4 dB (closing / oblique; one seed). Site data still open: the specific operating area's measured profile, noise and bottom backscatter (illustrative sites are tabulated below; `summer_60m_mud_profile`'s thermocline shadow on a near-surface ship is outside no-dive surface-layer reach, Q55).",
+      "value": "5 kHz, 197 dB, 32 hydrophones a row, 2 s hyperbolic sweep (D-256: the owner's baseline waveform since 2026-11-28, plain matched filter + `cfar.hull_span_m: 100.0`, Q67; blind inside c T / 2 = 1.50 km). **Accepted requirement scope (Q51, Q52, Q55, Q62, Q67, Q68)**: single-ping `P_d >= 0.5` at `false_alarms_per_ping <= 0.001` for `large_submerged` and `ship` (+25 dB reference classes) at 12 km in **non-shadow waters up to sea state 3 (6.9 m/s wind)** on the baseline `popoto_face_3x32` (2 s, 197 dB HFM + `cfar.hull_span_m: 100.0`) and **up to sea state 5 (12.6 m/s wind)** on the alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)); downward-refracting thermocline shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive surface-layer reach and remain printed below. **Free field** (spherical spreading, no site), `large_submerged` and `ship` at the low end of their assumed strengths (+25 and +25 dB, the budget's ship-sized target): 17.6 dB in one row at 12 km, against what the chain's own detector needs of one row for a detection probability of 0.5 on one ping: 1 row: needs 15.8 dB, margin +1.8 dB, detection probability 0.93; 2 rows: needs 13.3 dB, margin +4.4 dB, detection probability 1.00; 3 rows: needs 11.8 dB, margin +5.8 dB, detection probability 1.00 (study: 198 dB at 4.2 kHz for 15.8 dB in one row); held by the recommended three rows, and by one row alone. **At the 6 illustrative sites** of the depth plan (three rows, own depth planned; `docs/design/popoto_depth_planner.json`; ours, illustrative): `large_submerged` held at 5 of 6, not at `deep_no_bottom_return_sea_state_5` (-4.1 dB); `ship` held at 4 of 6, not at `deep_no_bottom_return_sea_state_5` (-3.2 dB), `summer_60m_mud_profile` (-93.2 dB). Per site: *The 12 km design point*. **By sea state (the owner, 2026-11-27: \"Make it sea state 5 but have that as an alternate and the baseline is sea state 3 (i.e. for testing and prototyping, so the first design end to end can be ss3)\"; D-255)**: the **baseline** (`popoto_face_3x32`, the shipped transmitter, 2 s 197 dB, a hyperbolic sweep with the plain filter since D-256 and `cfar.hull_span_m: 100.0` since Q67) holds both classes at 12 km at the deep site with the apl_1994 bubble law up to sea state 3 (6.9 m/s wind: `large_submerged` +5.3 dB, `ship` +6.3 dB; at sea state 4, 9.8 m/s wind: `large_submerged` -1.0 dB, `ship` +1.1 dB); the **alternate** for sea state 5 (12.6 m/s wind, `popoto_face_3x32_ss5`, the same face with 4 s 203 dB hyperbolic sweep, Q68 / D-260, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)) holds both at sea state 5 (`large_submerged` +4.9 dB, `ship` +5.8 dB, its own plan at `deep_no_bottom_return_sea_state_5`), each for an echo with no radial speed (`docs/design/popoto_trade_study.md` sections 0 and 0a; ours, illustrative sites, assumed target strengths). **Measured** through the simulator and both chain engines at that site (`docs/tasks/doppler_deep12_eval.json`, `docs/tasks/DOPPLER.md` \"Deep site at 12 km\"; ours, one seed, 6 pings; held: detected on half the pings or more): the planner's margins hold for an unresolved, non-moving target (the +25 dB point), not for the class's hull whose five highlights resolve in range; the baseline at sea state 3 (6.9 m/s wind) holds every target (`closing` 6 of 6, `oblique` 6 of 6, `crossing` 6 of 6, `ship` 6 of 6, `point` 6 of 6), the two resolved hulls by +1.28 / +0.73 dB (closing / oblique; one seed: **thin**); the alternate (4 s 203 dB hyperbolic, plain filter) at sea state 5 (12.6 m/s wind) holds every target (`closing` 5 of 6, `oblique` 4 of 6, `crossing` 6 of 6, `ship` 6 of 6, `point` 6 of 6), the two resolved hulls by +1.22 / +0.56 dB (closing / oblique; one seed: **thin**) [measured as `ss5_hfm4p203`, the same transmission, before the default moved] (D-293 reports +2.1 to +3.4 dB on resolved 100 m hulls with `cfar.hull_span_m: 100.0`, detector D-288; `doppler_deep12_eval.json` holds no sea-state-5 case run with it); the former 4 s at 200 dB linear placeholder **fails** for `closing` 0 of 6, `oblique` 0 of 6, `ship` 0 of 6; passes `crossing` 4 of 6, `point` 5 of 6; sea state 4 (9.8 m/s wind) is not held by the baseline (covered by the sea-state-5 alternate). **Candidates measured** (opt-in cases, `docs/tasks/DOPPLER.md` DM.5 and DM.6; D-256 baseline `ss3_hfm2`, Q68 / D-260 alternate `ss5_hfm4_203`): candidate baseline: hyperbolic 2 s, 197 dB (200 dB a ping), plain filter, at sea state 3: every target held, the resolved hulls by +1.3 / +0.7 dB (closing / oblique; one seed); candidate baseline: hyperbolic 1 s, 200 dB (200 dB a ping), plain filter, at sea state 3: every target held, the resolved hulls by +1.2 / +0.7 dB (closing / oblique; one seed); candidate baseline: linear 2 s, 197 dB (200 dB a ping) with the bank, at sea state 3: every target held, the resolved hulls by +0.8 / +0.2 dB (closing / oblique; one seed); the hyperbolic 2 s, 197 dB candidate at sea state 4: **fails** for `closing` 0 of 6, `oblique` 0 of 6; passes `crossing` 3 of 6, `ship` 6 of 6, `point` 5 of 6; candidate alternate: hyperbolic 4 s, 203 dB (209 dB a ping), plain filter, at sea state 5: every target held, the resolved hulls by +1.2 / +0.6 dB (closing / oblique; one seed); candidate alternate: hyperbolic 8 s, 200 dB (209 dB a ping), plain filter, at sea state 5: **fails** for `oblique` 2 of 6; passes `closing` 5 of 6, `crossing` 5 of 6, `ship` 6 of 6, `point` 6 of 6; upper bracket: hyperbolic 8 s, 203 dB (212 dB a ping), plain filter, at sea state 5: every target held, the resolved hulls by +2.6 / +2.4 dB (closing / oblique; one seed). Site data still open: the specific operating area's measured profile, noise and bottom backscatter (illustrative sites are tabulated below; `summer_60m_mud_profile`'s thermocline shadow on a near-surface ship is outside no-dive surface-layer reach, Q55).",
       "met": true,
       "classes": [
         "large_submerged",
         "ship"
       ],
       "status": "met",
-      "met_text": "yes (within accepted non-shadow scope): free field: yes, both classes (three rows; one row: yes); baseline (`popoto_face_3x32`, 2 s 197 dB, `cfar.hull_span_m: 100.0`) up to sea state 3 (6.9 m/s wind) at the deep site: planner yes, measured holds every target (`closing` 6 of 6, `oblique` 6 of 6, `crossing` 6 of 6, `ship` 6 of 6, `point` 6 of 6), the two resolved hulls by +1.28 / +0.73 dB (closing / oblique; one seed: **thin**); sea state 4 (9.8 m/s wind): not held by baseline (use alternate); illustrative sites: the baseline **not** at `deep_no_bottom_return_sea_state_5`, `summer_60m_mud_profile` (4 of 6 held by both classes); alternate (`popoto_face_3x32_ss5`, 4 s 203 dB hyperbolic, `2 x Massa TR-1075D` `unconfirmed`) at sea state 5 (12.6 m/s wind): planner yes, holding `deep_no_bottom_return_sea_state_5`, measured holds every target (`closing` 5 of 6, `oblique` 4 of 6, `crossing` 6 of 6, `ship` 6 of 6, `point` 6 of 6), the two resolved hulls by +1.22 / +0.56 dB (closing / oblique; one seed: **thin**) [measured as `ss5_hfm4p203`, the same transmission, before the default moved]; thermocline shadow outside no-dive surface-layer reach (Q55), not held by either design: `summer_60m_mud_profile` (-93.2 dB); per site: *The 12 km design point*"
+      "evidence": {
+        "measured": {
+          "baseline": {
+            "case": "ss3_baseline",
+            "scene": "popoto_12km_deep",
+            "seeds": 1,
+            "hits": {
+              "closing": [
+                6,
+                6
+              ],
+              "oblique": [
+                6,
+                6
+              ],
+              "crossing": [
+                6,
+                6
+              ],
+              "ship": [
+                6,
+                6
+              ],
+              "point": [
+                6,
+                6
+              ]
+            },
+            "target_free_pings": 4,
+            "false_detections": 0,
+            "own_depth_m": 225.0
+          },
+          "alternate": {
+            "case": "ss5_hfm4p203",
+            "scene": "popoto_12km_deep_sea_state_5",
+            "seeds": 1,
+            "hits": {
+              "closing": [
+                5,
+                6
+              ],
+              "oblique": [
+                4,
+                6
+              ],
+              "crossing": [
+                6,
+                6
+              ],
+              "ship": [
+                6,
+                6
+              ],
+              "point": [
+                6,
+                6
+              ]
+            },
+            "target_free_pings": 4,
+            "false_detections": 0,
+            "own_depth_m": 225.0
+          }
+        },
+        "excluded": {
+          "summer_60m_mud_profile": "the summer thermocline bends rays down onto lossy mud, so a near-surface `ship` lies in a shadow zone; outside no-dive surface-layer reach by the owner's scope (Q55)"
+        },
+        "sites": {
+          "deep_no_bottom_return_sea_state_5": {
+            "baseline_own_depth_m": {
+              "large_submerged": 395.0,
+              "ship": 225.0
+            },
+            "one_depth_for_both": "not run",
+            "alternate_own_depth_m": {
+              "large_submerged": 395.0,
+              "ship": 225.0
+            }
+          },
+          "summer_60m_mud_profile": {
+            "baseline_own_depth_m": {
+              "large_submerged": 38.0,
+              "ship": 5.0
+            },
+            "one_depth_for_both": "not run",
+            "alternate_own_depth_m": null
+          },
+          "deep_no_bottom_return": {
+            "baseline_own_depth_m": {
+              "large_submerged": 245.0,
+              "ship": 225.0
+            },
+            "one_depth_for_both": "not run",
+            "alternate_own_depth_m": null
+          },
+          "winter_200m_sand_profile": {
+            "baseline_own_depth_m": {
+              "large_submerged": 109.0,
+              "ship": 5.0
+            },
+            "one_depth_for_both": "not run",
+            "alternate_own_depth_m": null
+          },
+          "slope_1000m_silt_profile": {
+            "baseline_own_depth_m": {
+              "large_submerged": 80.0,
+              "ship": 55.0
+            },
+            "one_depth_for_both": "not run",
+            "alternate_own_depth_m": null
+          },
+          "shelf_100m_sand": {
+            "baseline_own_depth_m": {
+              "large_submerged": 5.0,
+              "ship": 5.0
+            },
+            "one_depth_for_both": "the same depth",
+            "alternate_own_depth_m": null
+          }
+        },
+        "measured_sites_only": [
+          "deep_no_bottom_return",
+          "deep_no_bottom_return_sea_state_5"
+        ]
+      },
+      "met_text": "yes (within accepted non-shadow scope): **Evidence behind \"met\", and what was not measured**: measured through the simulator and both chain engines (`docs/tasks/doppler_deep12_eval.json`, D-260; ours) at the two deep sites only, baseline case `ss3_baseline` (scene `popoto_12km_deep`): 1 seed, `closing` 6 of 6 pings, `oblique` 6 of 6 pings, `crossing` 6 of 6 pings, `ship` 6 of 6 pings, `point` 6 of 6 pings; 0 false detections in 4 target-free pings; own depth 225 m for every target (one depth for both classes: run); alternate case `ss5_hfm4p203` (scene `popoto_12km_deep_sea_state_5`): 1 seed, `closing` 5 of 6 pings, `oblique` 4 of 6 pings, `crossing` 6 of 6 pings, `ship` 6 of 6 pings, `point` 6 of 6 pings; 0 false detections in 4 target-free pings; own depth 225 m for every target (one depth for both classes: run). Excluded from scope: `summer_60m_mud_profile` (the summer thermocline bends rays down onto lossy mud, so a near-surface `ship` lies in a shadow zone; outside no-dive surface-layer reach by the owner's scope (Q55)). The per-site table is the planner's (`docs/design/popoto_depth_planner.json`; the four shallower sites are not measured through the chain), and it holds each class at that class's own recommended own depth (baseline, then alternate where planned): `deep_no_bottom_return_sea_state_5`: `large_submerged` at 395 m, `ship` at 225 m (one depth for both classes: not run); alternate `large_submerged` at 395 m, `ship` at 225 m (one depth for both classes: not run); `summer_60m_mud_profile`: `large_submerged` at 38 m, `ship` at 5 m (one depth for both classes: not run); `deep_no_bottom_return`: `large_submerged` at 245 m, `ship` at 225 m (one depth for both classes: not run); `winter_200m_sand_profile`: `large_submerged` at 109 m, `ship` at 5 m (one depth for both classes: not run); `slope_1000m_silt_profile`: `large_submerged` at 80 m, `ship` at 55 m (one depth for both classes: not run); `shelf_100m_sand`: `large_submerged` at 5 m, `ship` at 5 m (one depth for both classes: the same depth). A false-alarm rate of 1e-3 a ping cannot be shown by 4 target-free pings: with none seen, the 95 % upper bound on the rate is about 3 / N a ping, so about 3000 pings are needed; one seed gives no spread. free field: yes, both classes (three rows; one row: yes); baseline (`popoto_face_3x32`, 2 s 197 dB, `cfar.hull_span_m: 100.0`) up to sea state 3 (6.9 m/s wind) at the deep site: planner yes, measured holds every target (`closing` 6 of 6, `oblique` 6 of 6, `crossing` 6 of 6, `ship` 6 of 6, `point` 6 of 6), the two resolved hulls by +1.28 / +0.73 dB (closing / oblique; one seed: **thin**); sea state 4 (9.8 m/s wind): not held by baseline (use alternate); illustrative sites: the baseline **not** at `deep_no_bottom_return_sea_state_5`, `summer_60m_mud_profile` (4 of 6 held by both classes); alternate (`popoto_face_3x32_ss5`, 4 s 203 dB hyperbolic, `2 x Neptune T170 (vertical stack)`, 203 dB at 19.1 % duty `unconfirmed`) at sea state 5 (12.6 m/s wind): planner yes, holding `deep_no_bottom_return_sea_state_5`, measured holds every target (`closing` 5 of 6, `oblique` 4 of 6, `crossing` 6 of 6, `ship` 6 of 6, `point` 6 of 6), the two resolved hulls by +1.22 / +0.56 dB (closing / oblique; one seed: **thin**) [measured as `ss5_hfm4p203`, the same transmission, before the default moved]; thermocline shadow outside no-dive surface-layer reach (Q55), not held by either design: `summer_60m_mud_profile` (-93.2 dB); per site: *The 12 km design point*"
     },
     {
       "id": "POP-4",

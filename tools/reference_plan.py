@@ -333,7 +333,8 @@ REQUIREMENT_SEA_STATE_OWNER = ("2026-11-27", "Make it sea state 5 but have that 
                                "prototyping, so the first design end to end can be ss3)")
 # Baseline: 2 s at 197 dB HFM (D-256) + cfar.hull_span_m: 100.0 (the detector D-288; the default since D-293, owner approval Q67).
 # Alternate: upgraded from the former 4 s at 200 dB LFM placeholder to the measured working 4 s at 203 dB HFM (Q68, D-260
-# `candidate_ss5_hfm4p203`), backed by an unconfirmed `2 x Massa TR-1075D` phased source array.
+# `candidate_ss5_hfm4p203`); its source a vertical stack of two Neptune T170 rings (the owner, 2026-12-03; it replaced an unconfirmed
+# `2 x Massa TR-1075D` side-by-side pair). The baseline's projector: one Neptune T170 ring.
 REQUIREMENT_DESIGNS = {"baseline": {"build": "popoto_face_3x32", "option": "2 s 197 dB", "sea_state": 3},
                        "alternate": {"build": "popoto_face_3x32_ss5", "option": "4 s 203 dB", "sea_state": 5}}
 SEA_STATE_SITE = "deep_no_bottom_return_sea_state_5"        # the illustrative site the alternate is for
@@ -355,7 +356,7 @@ def requirement_scope_text() -> str:
             f"`false_alarms_per_ping <= {det['false_alarms_per_ping']:g}` for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
             f"(+25 dB reference classes) at 12 km in **non-shadow waters up to sea state 3 ({w3:g} m/s wind)** on the baseline "
             f"`popoto_face_3x32` (2 s, 197 dB HFM + `cfar.hull_span_m: 100.0`) and **up to sea state 5 ({w5:g} m/s wind)** on the "
-            f"alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, backed by an `unconfirmed` `2 x Massa TR-1075D` phased source array); "
+            f"alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)); "
             "downward-refracting thermocline shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive "
             "surface-layer reach and remain printed below.")
 
@@ -563,7 +564,7 @@ def designs_text(X: dict) -> str:
             f"(`{b['build']}`, the shipped transmitter, {b['option']}, a hyperbolic sweep with the plain filter since D-256 and `cfar.hull_span_m: 100.0` since Q67) "
             f"holds both classes at 12 km at the deep site with the {b['bubble_law']} bubble law up to sea state {b['sea_state']} ({wb:g} m/s wind: "
             f"{m(b)}; at sea state {b['sea_state'] + 1}, {wb_nxt:g} m/s wind: {m(b, 'next_sea_state_margins_db')}); the **alternate** for sea state {a['sea_state']} ({wa:g} m/s wind, "
-            f"`{a['build']}`, the same face with {a['option']} hyperbolic sweep, Q68 / D-260, backed by an `unconfirmed` `2 x Massa TR-1075D` phased source array) "
+            f"`{a['build']}`, the same face with {a['option']} hyperbolic sweep, Q68 / D-260, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)) "
             f"holds both at sea state {a['sea_state']} ({m(a)}, its own plan at `{SEA_STATE_SITE}`), "
             "each for an echo with no radial speed (`docs/design/popoto_trade_study.md` sections 0 and 0a; ours, illustrative sites, assumed target strengths)."
             + (" **Measured** through the simulator and both chain engines at that site (`docs/tasks/doppler_deep12_eval.json`, `docs/tasks/DOPPLER.md` \"Deep site at 12 km\"; "

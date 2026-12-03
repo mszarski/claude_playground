@@ -75,6 +75,48 @@ def test_quick_case_both_engines(tmp_path):
     assert py["depth_sigma_m"] == pytest.approx(cpp["depth_sigma_m"], abs=drs.ENGINE_TOLERANCE_M)
     for key in ("rows", "rows_deployed", "sigma_deployed_m", "multipath_reason", "timing"):
         assert key in cpp
+    # The default sweep (stripped chain) as it is today, counted so a withheld depth cannot pass for an honest one
+    # (audit 2026-12-03 item 2): one ping, both depths stated and honest.
+    data = json.loads(out.read_text())
+    assert "deployed_chain" not in case and "without its cfar block" in data["chain"]
+    for engine in ("python", "cpp"):
+        assert data["honesty_counts"][engine] == {"rows": {"honest": 1, "dishonest": 0, "withheld": 0, "missed": 0},
+                                                  "timing": {"honest": 1, "dishonest": 0, "withheld": 0, "missed": 0}}
+
+
+def test_the_deployed_switch_exists_and_the_default_chain_is_unchanged(monkeypatch, tmp_path):
+    """`chain_for(..., deployed=True)` / `--deployed` keep the build's `cfar` (hull scale, D-293) and sound-speed profile;
+    the default is the chain every committed sweep and test used (b60f4b5): no `cfar`, isovelocity, the water told."""
+    spec = drs.bs.load(drs.SPEC)
+    built = drs.bs.chain_config(spec, sync=False)
+    for water in (None, 100.0):
+        for mp in (False, True):
+            default = drs.chain_for(spec, water, mp)
+            assert default == drs.chain_for(spec, water, mp, deployed=False)
+            assert "cfar" not in default and "coverage" not in default
+            e = default["elevation"]
+            assert (e["ssp"], e["profile"], e["gradient_per_s"], e["gradient_sigma_per_s"], e["water_depth"]) == (None, None, None, 0.0, water)
+            dep = drs.chain_for(spec, water, mp, deployed=True)
+            assert dep["cfar"] == built["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5}
+            assert {k: v for k, v in dep["elevation"].items() if k != "water_depth"} == {
+                k: v for k, v in built["elevation"].items() if k not in ("water_depth", "sector_from_depth")}
+            assert dep["elevation"]["water_depth"] == water and ("multipath_depth" in dep) == mp
+    seen = []
+    monkeypatch.setattr(drs, "run_case", lambda spec, **kw: seen.append(kw["deployed"]) or {"skipped": "stub", **{
+        k: kw[k] for k in ("range_m", "waveform")}, "target_depth_m": kw["target_z"], "own_depth_m": kw["own_z"], "water_depth_m": kw["water"]})
+    assert drs.main(["--quick", "--json", str(tmp_path / "a.json")]) == 0
+    assert drs.main(["--quick", "--deployed", "--json", str(tmp_path / "b.json")]) == 0
+    assert seen == [False, True]
+
+
+def test_honesty_counts_tell_withheld_from_honest():
+    case = {"cpp": {"pings": [
+        {"detected": True, "rows": drs.judge(58.0, 5.0, 60.0), "timing": drs.judge(None, None, 60.0), "multipath_reason": "below_search_floor"},
+        {"detected": True, "rows": drs.judge(3.0, 4.0, 60.0)},
+        {"detected": False}]}}
+    got = drs.honesty_counts([case, {"skipped": "blind"}])
+    assert got == {"rows": {"honest": 1, "dishonest": 1, "withheld": 0, "missed": 1},
+                   "timing": {"honest": 0, "dishonest": 0, "withheld": 2, "missed": 1}}     # the stage ran on the case: every ping counts
 
 
 def test_the_gpu_job_has_the_mode():
@@ -139,6 +181,11 @@ def test_multipath_timing_is_honest_above_its_search_floor(range_m, target_z, ow
     assert py.get("multipath_depth_m") == (pytest.approx(cpp["multipath_depth_m"], abs=drs.ENGINE_TOLERANCE_M) if cpp.get("multipath_depth_m") is not None else None)
     assert py.get("multipath_reason") == cpp.get("multipath_reason") == "below_search_floor"
     assert cpp["timing"]["honest"] is not False, (cpp.get("multipath_depth_m"), cpp.get("multipath_sigma_m"))
+    # `honest is not False` passes a WITHHELD depth (D-268 removed the strict xfails): what this case gives is said here,
+    # counted (audit 2026-12-03): the timing depth is withheld, not honest; the stacked rows state an honest depth.
+    for engine in ("python", "cpp"):
+        assert drs.honesty_counts([case], engine) == {"rows": {"honest": 1, "dishonest": 0, "withheld": 0, "missed": 0},
+                                                      "timing": {"honest": 0, "dishonest": 0, "withheld": 1, "missed": 0}}, engine
 
 
 def test_multipath_timing_shallow_bottom_grid_and_steep_three_row_steering():

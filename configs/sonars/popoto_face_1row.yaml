@@ -26,7 +26,7 @@ hardware:
     position_m: [0.0, 0.0, 0.0]
     cable_slack_m: 0.5
   sync: {scheme: shared_reference, elevation_error_deg: 0.05, reference_level_v: 0.002}
-  projector: {blanking_after_s: 0.05}
+  projector: {model: Neptune T170, blanking_after_s: 0.05}
   navigation: {unit: SPRINT-Nav, adapter: json_udp}
   sound_speed: {rung: gradient_prior}
   water_depth: {source: navigation}

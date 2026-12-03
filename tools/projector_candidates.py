@@ -82,7 +82,17 @@ CANDIDATES = [
      "pattern": "toroid", "beam": "omni +/-2 dB around the axis; toroidal, nulls on the axis (patterns at 4 and 6 kHz)", "efficiency": None,
      "depth_m": math.inf, "depth_words": "Operating Depth Unlimited", "size": "ring 191 mm outside, 121 mm inside diameter, 85 mm high", "mass": "4.7 kg air / 2.6 kg water with 10 m of cable",
      "area_m2": math.pi * 0.085 * (0.191 + 0.121) + 0.5 * math.pi * (0.191 ** 2 - 0.121 ** 2), "cav": (None, 750.0, None, 10.0),
-     "convention": "drive in V rms; level convention not stated", "pulse_max": "not stated", "note": "'750 Vrms (Minimum 10m depth)' is on the PDF, not on the web page"},
+     "convention": "drive in V rms; level convention not stated", "pulse_max": "not stated", "note": "'750 Vrms (Minimum 10m depth)' is on the PDF, not on the web page",
+     # The owner, 2026-12-03 (sonar-4yxg): "keep the current design and use that projector, lets do a one ring baseline and a 2 ring
+     # option", the projector the "neptune t170", a "ventral projector at the bottom of the 2m face"; earlier "could do 197-210 db".
+     # The figures above are the sheet as read on 2026-11-18 (projector_selection.md Sec. 7; status via secondary: no copy kept).
+     # A re-fetch on 2026-12-03 was refused (HTTP 403), so nothing here was re-checked. Capacitance: '68,000 pF' in the search summary
+     # of the sheet, 68 nF above: the same value.
+     "chosen": {"by": "the owner, 2026-12-03", "words": "keep the current design and use that projector, lets do a one ring baseline and a 2 ring option",
+                "baseline": "1 x Neptune T170 (popoto_face_3x32 and the other 2 s 197 dB face builds)",
+                "alternate": "2 x Neptune T170 (vertical stack) (popoto_face_3x32_ss5)",
+                "mounting": "ventral, at the bottom of the 2 m face; ring axes vertical, rings stacked (the owner's words; position unconfirmed)",
+                "owner_range": "the owner: 'could do 197-210 db' (a statement, not a design value; 210 dB would take four rings by 20 log10 N)"}},
     {"model": "GeoSpectrum M27-450", "type": "free-flooded ring", "url": GEO + "SP-M27-450-R0.pdf",
      "where": "pp. 1-2: characteristics table; Figures 1 (TVR), 2 (admittance), 3 (beam), 4 (dimensions)", "resonance": "4250 Hz", "band": "curve 2.5-6.5 kHz", "tvr": (136.0, 135.0, 134.0),
      "tvr_sheet": "138 dB re 1 uPa/V at 1 m at resonance", "drive": [(600.0, None)], "g_ms": (0.35, 0.12, 0.2), "b_ms": (1.8, 2.0, 2.5), "impedance": "60 nF",
@@ -129,12 +139,44 @@ CANDIDATES = [
 # least 0.184 m apart. The mounting axis (the pair along the face is assumed) and the spacing are `unconfirmed`. Nothing in
 # the simulator or the chain reads this field: the simulated sea-state-5 result assumed 203 dB in every direction from a
 # point; `pair_array_factor_db` gives what an in-phase pair loses off its broadside along its axis.
+# 2026-12-03 (the owner, sonar-4yxg): the sea-state-5 alternate's candidate source is now `2 x Neptune T170 (vertical stack)`;
+# the `2 x Massa TR-1075D` pair is kept below as a SUPERSEDED candidate (history; its off-axis figures were for a side-by-side
+# pair and do not apply to the stack).
 SOURCE_ARRAYS = [
+    {"model": "2 x Neptune T170 (vertical stack)", "unit_model": "Neptune T170", "units": 2, "status": "unconfirmed",
+     "spacing_m": 0.15, "coherent_gain_db": 20.0 * math.log10(2), "axis": "vertical: ring axes vertical, rings stacked (the owner's 'ventral', unconfirmed)",
+     "superseded": False,
+     "what": "two Neptune T170 free-flooded rings driven in phase, stacked on a common vertical axis at the bottom of the 2 m face, "
+             "0.15 m centre to centre (half a wavelength at 5 kHz, ours, unconfirmed; the sheet's 85 mm ring height bounds it from below)",
+     "note": "the owner's choice (2026-12-03) for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, 19.1 % "
+             "duty). By the sheet as read (via secondary): 140 + 20 log10(750) = 197.5 dB per ring at 6 kHz at 750 V rms (rated 10 % "
+             "duty), 192.5 / 196.5 / 197.5 dB at 4 / 5 / 6 kHz; two in phase: +6.0 dB on the horizontal = 198.5 / 202.5 / 203.5 dB. "
+             "19.1 % duty is nearly twice the 10 % rating and the sheet states nothing between 10 % (750 V) and 100 % (250 V): "
+             "203 dB at 19.1 % is unconfirmed; at constant average power (ours, an estimate) 750 sqrt(10 / 19.1) = 543 V rms gives "
+             "195.7 / 199.7 / 200.7 dB for the pair. The stack's pattern is uniform in bearing (the rings' axes are vertical) and narrows "
+             "only in elevation: at 0.15 m, -0.2 / -0.3 / -0.5 dB at 10 deg and -1.8 / -3.0 / -4.6 dB at 30 deg at 4 / 5 / 6 kHz (array "
+             "factor of two points on the axis, c = 1500 m/s; each ring's own vertical pattern, nulls on its axis, not modelled). "
+             "Mutual coupling, spacing, drive above 10 % duty and the 4 s pulse are unconfirmed; the simulation models the source as a "
+             "point of 203 dB in every direction"},
+    {"model": "4 x Neptune T170 (vertical stack)", "unit_model": "Neptune T170", "units": 4, "status": "unconfirmed",
+     "spacing_m": 0.15, "coherent_gain_db": 20.0 * math.log10(4), "axis": "vertical: ring axes vertical, rings stacked (unconfirmed)",
+     "superseded": False, "owner_level_db": 210.0, "owner_band_hz": [5000.0, 8000.0],
+     "owner_words": "lets do 4 ring stack 210db 5-8khz (the owner, 2026-12-03; for a new 3 x 40 face candidate build, not the shipped builds)",
+     "what": "four Neptune T170 free-flooded rings driven in phase on a common vertical axis, 0.15 m centre to centre (unconfirmed, as the "
+             "two-ring stack)",
+     "note": "the owner's 2026-12-03 option for a new candidate build (3 x 40 face): 140 + 20 log10(750) + 20 log10(4) = 197.5 + 12.0 = "
+             "209.5 dB at the 6 kHz resonance at the 10 % duty rating (ours, via secondary sheet); the owner's stated 210 dB is the "
+             "owner's value, 0.5 dB above this arithmetic. The sheet as read gives the TVR at 4 / 5 / 6 kHz only (135 / 139 / 140): "
+             "levels at 6.5-8 kHz are not on record here (unconfirmed). Elevation pattern (4-point array factor, c = 1500 m/s; each "
+             "ring's own pattern not modelled): -1.7 / -3.0 / -4.7 dB at 10 deg and -7.8 / -17.6 / -20.3 dB at 20 deg at 5 / 6.5 / 8 "
+             "kHz, a null at 30 deg at 5 kHz. Mutual coupling, spacing, duty above 10 % and the amplifier are unconfirmed"},
     {"model": "2 x Massa TR-1075D", "unit_model": "Massa TR-1075D", "units": 2, "status": "unconfirmed",
+     "superseded": True, "superseded_by": "2 x Neptune T170 (vertical stack) (the owner, 2026-12-03)",
      "spacing_m": 0.19, "coherent_gain_db": 20.0 * math.log10(2), "axis": "along the face (assumed; unconfirmed)",
      "what": "two Massa TR-1075D pistons driven in phase (parallel or one step-up stage each), 0.19 m apart centre to centre "
              "(the 184 mm square flanges allow no closer; 0.63 wavelength at 5 kHz)",
-     "note": "unconfirmed source-array candidate for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, "
+     "note": "SUPERSEDED 2026-12-03 by `2 x Neptune T170 (vertical stack)` (the owner's choice); kept as history. Was the "
+             "unconfirmed source-array candidate for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, "
              "19.1 % duty; Q68, D-260): each unit runs at 197.0 dB rms (inside its 30 % duty rating) and is cavitation-free below "
              "18 m per unit by Massa's statement scaled with static pressure; mutual coupling, the mounting axis, the 0.19 m spacing "
              "and 4 s pulse duration are unconfirmed. The +6.0 dB is on the pair's broadside only: along its axis an in-phase pair "
@@ -149,6 +191,57 @@ def pair_array_factor_db(spacing_m: float, frequency_hz: float, angle_deg: float
     its axis, against broadside (dB): 20 log10 |cos(pi d f sin(angle) / c)|. Array factor only (no element pattern, no coupling)."""
     a = abs(math.cos(math.pi * spacing_m * frequency_hz * math.sin(math.radians(angle_deg)) / c))
     return 20.0 * math.log10(max(a, 1e-12))
+
+
+def stack_array_factor_db(spacing_m: float, frequency_hz: float, elevation_deg: float, units: int = 2, c: float = 1500.0) -> float:
+    """Level of `units` point sources in phase on a VERTICAL axis, `spacing_m` apart, at `elevation_deg` above or below the
+    horizontal, against the horizontal (dB): 20 log10 |sin(N x) / (N sin x)| with x = pi d f sin(elevation) / c (for N = 2 this is
+    `pair_array_factor_db`'s cos x). The same in every bearing. Array factor only: each ring's own vertical pattern (toroidal,
+    nulls on its axis), mutual coupling and the mount are not modelled."""
+    x = math.pi * spacing_m * frequency_hz * math.sin(math.radians(elevation_deg)) / c
+    if abs(math.sin(x)) < 1e-12:
+        return 0.0
+    a = abs(math.sin(units * x) / (units * math.sin(x)))
+    return 20.0 * math.log10(max(a, 1e-12))
+
+
+STACK_ELEVATIONS_DEG = (0.0, 2.0, 5.0, 10.0, 20.0, 30.0)
+FOUR_RING_F = (5000.0, 6500.0, 8000.0)          # the owner's 4-ring band, 5-8 kHz (2026-12-03)
+
+
+def duty_derated_volts(volts: float, duty_rated: float, duty: float) -> float:
+    """Drive that keeps the average electrical power of `volts` at `duty_rated` when the duty is `duty` (V sqrt(d0 / d)); an
+    estimate (ours): no sheet here states how the rated drive falls between its duty points."""
+    return volts * math.sqrt(duty_rated / duty) if duty > duty_rated else volts
+
+
+def t170_design(d_base: dict, d_alt: dict, spacing_m: float = 0.15) -> dict:
+    """The owner's 2026-12-03 projector: one Neptune T170 ring for the baseline build `d_base`, a vertical stack of two in phase for
+    the alternate `d_alt`. Levels from the sheet as read (CANDIDATES, via secondary); arithmetic ours."""
+    t = next(c for c in CANDIDATES if c["model"] == "Neptune T170")
+    (v_hi, d_hi), (v_lo, d_lo) = t["drive"]
+    tvr_res = 140.0                                                       # the sheet's single figure, at its 6 kHz resonance
+    one_res = tvr_res + 20.0 * math.log10(v_hi)                           # 197.5 dB
+    gain2 = 20.0 * math.log10(2.0)
+    out = {"unit": t["model"], "chosen": t["chosen"], "sheet_status": "via secondary (the sheet as read 2026-11-18; re-fetch refused 2026-12-03)",
+           "tvr_db": list(t["tvr"]), "rated_drive": [[v_hi, d_hi], [v_lo, d_lo]],
+           "one_ring_at_resonance_db": one_res, "one_ring_at_rated_db": [x + 20.0 * math.log10(v_hi) for x in t["tvr"]],
+           "two_ring_gain_db": gain2, "two_rings_at_resonance_db": one_res + gain2,
+           "four_rings_at_resonance_db": one_res + 20.0 * math.log10(4.0), "stack_spacing_m": spacing_m, "stack_spacing_status": "unconfirmed (ours: half a wavelength at 5 kHz; >= 0.085 m ring height)"}
+    for key, d, n in (("baseline", d_base, 1), ("alternate", d_alt, 2)):
+        duty = float(d["pulse_s"] / d["ping_interval_s"])
+        v = duty_derated_volts(v_hi, d_hi, duty)
+        g = 20.0 * math.log10(n)
+        out[key] = {"build_level_db": float(d["source_level_db"]), "units": n, "duty": duty, "over_rated_duty": duty > d_hi,
+                    "at_750v_db": [x + 20.0 * math.log10(v_hi) + g for x in t["tvr"]],
+                    "derated_volts": v, "derated_db": [x + 20.0 * math.log10(v) + g for x in t["tvr"]],
+                    "derated_status": "estimate (ours): constant average power; the sheet gives only 750 V at 10 % and 250 V at 100 %"}
+    out["stack_loss_db"] = {f"{f:g}": {f"{e:g}": stack_array_factor_db(spacing_m, f, e) for e in STACK_ELEVATIONS_DEG} for f in F}
+    out["four_ring_stack"] = {"owner_level_db": 210.0, "owner_band_hz": [5000.0, 8000.0], "owner_words": "lets do 4 ring stack 210db 5-8khz",
+                              "at_resonance_db": one_res + 20.0 * math.log10(4.0), "owner_minus_arithmetic_db": 210.0 - (one_res + 20.0 * math.log10(4.0)),
+                              "stack_loss_db": {f"{f:g}": {f"{e:g}": stack_array_factor_db(spacing_m, f, e, units=4) for e in STACK_ELEVATIONS_DEG}
+                                                for f in FOUR_RING_F}}
+    return out
 
 
 II = "https://instrumentsinc.com/amplifier-and-sensor-specs"
@@ -301,6 +394,7 @@ def evaluate_source_array(sa: dict, by_model: dict, d: dict, depth_required: flo
         "unit_model": sa["unit_model"],
         "units": int(sa["units"]),
         "status": sa["status"],
+        "superseded": bool(sa.get("superseded", False)),
         "spacing_m": float(sa["spacing_m"]),
         "coherent_gain_db": gain,
         "per_unit_level_db": unit_sl,
@@ -362,12 +456,12 @@ def main():
         ud = sr["per_unit_drive"]
         upow = f"; {f3(ud['volt_amperes'], '{:.0f}')} VA each" if "volt_amperes" in ud else ""
         sa_rows.append([
-            f"{sr['model']} ({sr['status']})",
+            f"{sr['model']} ({sr['status']}" + ("; superseded" if sr["superseded"] else "") + ")",
             f3(sr["level_at_rated_db"]),
             "**yes**" if sr["meets_level_across_band"] else f"no, {sr['short_by_db']:.1f} dB short",
             f"{sr['per_unit_level_db']:.1f} dB ({f3(ud['volts_rms'], '{:.0f}')} V{upow}" + ("" if ud["within_rating"] else ", over rating") + ")",
             f"{sr['least_depth_for_level_maker_m']:.0f} m" if sr.get("least_depth_for_level_maker_m") is not None else "—",
-            f"{sr['depth_rating_m']:g} m" + (": ok" if sr["depth_ok"] else ": **fails**"),
+            ("unlimited" if math.isinf(sr["depth_rating_m"]) else f"{sr['depth_rating_m']:g} m") + (": ok" if sr["depth_ok"] else ": **fails**"),
             sa["note"],
         ])
     pr.table(["Source array", "Combined level at rated drive, 4 / 5 / 6 kHz (dB)", f"Meets {sl:g} dB across band",
@@ -401,10 +495,25 @@ def main():
                          (f"{n * min(sup) * pulse / interval:.0f}–{n * max(sup) * pulse / interval:.0f} Wh") if sup[0] else "—"])
             chains.append({"projector": name, "units": n, "amplifier": x["model"], "level_db": got, "per_frequency": pf_, "transformer": ch["transformer"]})
     pr.table(["Projector", "Amplifier", "Level at 4 / 5 / 6 kHz (dB)", "Volts at the projector", "Volt-amperes each", "Step-up transformer needed", "From the supply in the pulse", "Per hour of pinging"], rows)
+    t170 = t170_design(buildspec.derive(buildspec.load(ROOT / "configs" / "builds" / "popoto_face_3x32.yaml")),
+                       buildspec.derive(buildspec.load(ROOT / "configs" / "builds" / "popoto_face_3x32_ss5.yaml")))
+    print("**The owner's projector (2026-12-03): Neptune T170, one ring on the baseline, two stacked in phase on the alternate** "
+          "(sheet as read, via secondary; arithmetic ours):\n")
+    pr.table(["Build", "Units", "Duty (rated 10 %)", "Level at 750 V, 4 / 5 / 6 kHz (dB)", "Constant-power drive (estimate)", "Level at that drive (dB)"],
+             [[k, t170[k]["units"], f"{100 * t170[k]['duty']:.1f} %" + (" (over)" if t170[k]["over_rated_duty"] else ""), f3(t170[k]["at_750v_db"]),
+               f"{t170[k]['derated_volts']:.0f} V", f3(t170[k]["derated_db"])] for k in ("baseline", "alternate")])
+    print(f"**Two-ring vertical stack, array factor against the horizontal (dB), spacing {t170['stack_spacing_m']:g} m (unconfirmed)**:\n")
+    pr.table(["Frequency"] + [f"{e:g} deg" for e in STACK_ELEVATIONS_DEG],
+             [[f"{float(f) / 1e3:g} kHz"] + [f"{v:.2f}" for v in row.values()] for f, row in t170["stack_loss_db"].items()])
+    fr = t170["four_ring_stack"]
+    print(f"**Four-ring vertical stack** (the owner: \"{fr['owner_words']}\"; {fr['at_resonance_db']:.1f} dB at resonance by 20 log10 N, the owner's "
+          f"{fr['owner_level_db']:g} dB {fr['owner_minus_arithmetic_db']:+.1f} dB above it), array factor against the horizontal (dB):\n")
+    pr.table(["Frequency"] + [f"{e:g} deg" for e in STACK_ELEVATIONS_DEG],
+             [[f"{float(f) / 1e3:g} kHz"] + [("null" if v < -100.0 else f"{v:.2f}") for v in row.values()] for f, row in fr["stack_loss_db"].items()])
     if not a.no_json:
         dest = ROOT / "docs" / "design" / "projector_candidates.json"
         dest.write_text(json.dumps({"build": a.build, "source_level_db": sl, "duty": duty, "depth_required_m": a.depth_required,
-                                    "amplifiers": AMPLIFIERS, "chains": chains, "source_arrays": sa_res,
+                                    "amplifiers": AMPLIFIERS, "chains": chains, "source_arrays": sa_res, "t170_design": t170,
                                     "candidates": [{**{k: (None if isinstance(v, float) and math.isinf(v) else v) for k, v in c.items()}, "computed": r} for c, r in zip(CANDIDATES, res)]},
                                    indent=1, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o)))
         print(f"wrote {dest.relative_to(ROOT)}", file=sys.stderr)

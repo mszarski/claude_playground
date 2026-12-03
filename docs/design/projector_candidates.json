@@ -831,8 +831,499 @@
     }
    ],
    "transformer": true
+  },
+  {
+   "projector": "Massa TR-1075D",
+   "units": 2,
+   "amplifier": "Instruments Inc. L2",
+   "level_db": [
+    197.02059991327963,
+    197.02059991327963,
+    197.02059991327963
+   ],
+   "per_frequency": [
+    {
+     "level_db": 191.0,
+     "volts": 149.6235656094433,
+     "watts": 79.95432637744065,
+     "va": 79.95432637744065,
+     "supply_w": null
+    },
+    {
+     "level_db": 191.0,
+     "volts": 167.88040181225605,
+     "watts": 72.26622900678089,
+     "va": 72.26622900678089,
+     "supply_w": null
+    },
+    {
+     "level_db": 191.0,
+     "volts": 133.3521432163324,
+     "watts": 84.67997190661536,
+     "va": 84.67997190661536,
+     "supply_w": null
+    }
+   ],
+   "transformer": true
+  },
+  {
+   "projector": "Massa TR-1075D",
+   "units": 2,
+   "amplifier": "Instruments Inc. L6",
+   "level_db": [
+    197.02059991327963,
+    197.02059991327963,
+    197.02059991327963
+   ],
+   "per_frequency": [
+    {
+     "level_db": 191.0,
+     "volts": 149.6235656094433,
+     "watts": 79.95432637744065,
+     "va": 79.95432637744065,
+     "supply_w": null
+    },
+    {
+     "level_db": 191.0,
+     "volts": 167.88040181225605,
+     "watts": 72.26622900678089,
+     "va": 72.26622900678089,
+     "supply_w": null
+    },
+    {
+     "level_db": 191.0,
+     "volts": 133.3521432163324,
+     "watts": 84.67997190661536,
+     "va": 84.67997190661536,
+     "supply_w": null
+    }
+   ],
+   "transformer": true
+  },
+  {
+   "projector": "Massa TR-1075D",
+   "units": 2,
+   "amplifier": "Neptune PA1",
+   "level_db": [
+    197.02059991327963,
+    197.02059991327963,
+    197.02059991327963
+   ],
+   "per_frequency": [
+    {
+     "level_db": 191.0,
+     "volts": 149.6235656094433,
+     "watts": 79.95432637744065,
+     "va": 79.95432637744065,
+     "supply_w": null
+    },
+    {
+     "level_db": 191.0,
+     "volts": 167.88040181225605,
+     "watts": 72.26622900678089,
+     "va": 72.26622900678089,
+     "supply_w": null
+    },
+    {
+     "level_db": 191.0,
+     "volts": 133.3521432163324,
+     "watts": 84.67997190661536,
+     "va": 84.67997190661536,
+     "supply_w": null
+    }
+   ],
+   "transformer": true
+  },
+  {
+   "projector": "Massa TR-1075D",
+   "units": 2,
+   "amplifier": "Benthowave BII5062",
+   "level_db": [
+    197.02059991327963,
+    197.02059991327963,
+    197.02059991327963
+   ],
+   "per_frequency": [
+    {
+     "level_db": 191.0,
+     "volts": 149.6235656094433,
+     "watts": 79.95432637744065,
+     "va": 79.95432637744065,
+     "supply_w": 124.92863496475101
+    },
+    {
+     "level_db": 191.0,
+     "volts": 167.88040181225605,
+     "watts": 72.26622900678089,
+     "va": 72.26622900678089,
+     "supply_w": 112.91598282309513
+    },
+    {
+     "level_db": 191.0,
+     "volts": 133.3521432163324,
+     "watts": 84.67997190661536,
+     "va": 84.67997190661536,
+     "supply_w": 132.3124561040865
+    }
+   ],
+   "transformer": true
+  },
+  {
+   "projector": "Massa TR-1075D",
+   "units": 2,
+   "amplifier": "Benthowave BII5160",
+   "level_db": [
+    197.02059991327963,
+    197.02059991327963,
+    197.02059991327963
+   ],
+   "per_frequency": [
+    {
+     "level_db": 191.0,
+     "volts": 149.6235656094433,
+     "watts": 79.95432637744065,
+     "va": 79.95432637744065,
+     "supply_w": 124.92863496475101
+    },
+    {
+     "level_db": 191.0,
+     "volts": 167.88040181225605,
+     "watts": 72.26622900678089,
+     "va": 72.26622900678089,
+     "supply_w": 112.91598282309513
+    },
+    {
+     "level_db": 191.0,
+     "volts": 133.3521432163324,
+     "watts": 84.67997190661536,
+     "va": 84.67997190661536,
+     "supply_w": 132.3124561040865
+    }
+   ],
+   "transformer": false
+  },
+  {
+   "projector": "Massa TR-1075D",
+   "units": 2,
+   "amplifier": "AE Techron 7224",
+   "level_db": [
+    197.02059991327963,
+    197.02059991327963,
+    197.02059991327963
+   ],
+   "per_frequency": [
+    {
+     "level_db": 191.0,
+     "volts": 149.6235656094433,
+     "watts": 79.95432637744065,
+     "va": 79.95432637744065,
+     "supply_w": null
+    },
+    {
+     "level_db": 191.0,
+     "volts": 167.88040181225605,
+     "watts": 72.26622900678089,
+     "va": 72.26622900678089,
+     "supply_w": null
+    },
+    {
+     "level_db": 191.0,
+     "volts": 133.3521432163324,
+     "watts": 84.67997190661536,
+     "va": 84.67997190661536,
+     "supply_w": null
+    }
+   ],
+   "transformer": true
+  },
+  {
+   "projector": "Massa TR-1075D",
+   "units": 2,
+   "amplifier": "AE Techron 8504",
+   "level_db": [
+    197.02059991327963,
+    197.02059991327963,
+    197.02059991327963
+   ],
+   "per_frequency": [
+    {
+     "level_db": 191.0,
+     "volts": 149.6235656094433,
+     "watts": 79.95432637744065,
+     "va": 79.95432637744065,
+     "supply_w": 94.0639133852243
+    },
+    {
+     "level_db": 191.0,
+     "volts": 167.88040181225605,
+     "watts": 72.26622900678089,
+     "va": 72.26622900678089,
+     "supply_w": 85.01909294915399
+    },
+    {
+     "level_db": 191.0,
+     "volts": 133.3521432163324,
+     "watts": 84.67997190661536,
+     "va": 84.67997190661536,
+     "supply_w": 99.62349636072396
+    }
+   ],
+   "transformer": false
   }
  ],
+ "source_arrays": [
+  {
+   "model": "2 x Neptune T170 (vertical stack)",
+   "unit_model": "Neptune T170",
+   "units": 2,
+   "status": "unconfirmed",
+   "superseded": false,
+   "spacing_m": 0.15,
+   "coherent_gain_db": 6.020599913279624,
+   "per_unit_level_db": 190.97940008672037,
+   "level_at_rated_db": [
+    188.97940008672037,
+    192.97940008672037,
+    193.97940008672037
+   ],
+   "meets_level_across_band": false,
+   "short_by_db": 8.020599913279625,
+   "per_unit_drive": {
+    "volts_rms": [
+     629.4627058970837,
+     397.16411736214064,
+     353.97289219206897
+    ],
+    "within_rating": false,
+    "watts": [
+     277.3563086806949,
+     173.51326973205303,
+     150.35617008818167
+    ],
+    "volt_amperes": [
+     765.234293759546,
+     312.8054954961655,
+     231.03589909271366
+    ]
+   },
+   "least_depth_for_level_maker_m": 0.0,
+   "depth_rating_m": Infinity,
+   "depth_ok": true,
+   "what": "two Neptune T170 free-flooded rings driven in phase, stacked on a common vertical axis at the bottom of the 2 m face, 0.15 m centre to centre (half a wavelength at 5 kHz, ours, unconfirmed; the sheet's 85 mm ring height bounds it from below)",
+   "note": "the owner's choice (2026-12-03) for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, 19.1 % duty). By the sheet as read (via secondary): 140 + 20 log10(750) = 197.5 dB per ring at 6 kHz at 750 V rms (rated 10 % duty), 192.5 / 196.5 / 197.5 dB at 4 / 5 / 6 kHz; two in phase: +6.0 dB on the horizontal = 198.5 / 202.5 / 203.5 dB. 19.1 % duty is nearly twice the 10 % rating and the sheet states nothing between 10 % (750 V) and 100 % (250 V): 203 dB at 19.1 % is unconfirmed; at constant average power (ours, an estimate) 750 sqrt(10 / 19.1) = 543 V rms gives 195.7 / 199.7 / 200.7 dB for the pair. The stack's pattern is uniform in bearing (the rings' axes are vertical) and narrows only in elevation: at 0.15 m, -0.2 / -0.3 / -0.5 dB at 10 deg and -1.8 / -3.0 / -4.6 dB at 30 deg at 4 / 5 / 6 kHz (array factor of two points on the axis, c = 1500 m/s; each ring's own vertical pattern, nulls on its axis, not modelled). Mutual coupling, spacing, drive above 10 % duty and the 4 s pulse are unconfirmed; the simulation models the source as a point of 203 dB in every direction"
+  },
+  {
+   "model": "4 x Neptune T170 (vertical stack)",
+   "unit_model": "Neptune T170",
+   "units": 4,
+   "status": "unconfirmed",
+   "superseded": false,
+   "spacing_m": 0.15,
+   "coherent_gain_db": 12.041199826559248,
+   "per_unit_level_db": 184.95880017344075,
+   "level_at_rated_db": [
+    195.0,
+    199.0,
+    200.0
+   ],
+   "meets_level_across_band": false,
+   "short_by_db": 2.0,
+   "per_unit_drive": {
+    "volts_rms": [
+     314.73135294854177,
+     198.5820586810703,
+     176.98644609603446
+    ],
+    "within_rating": false,
+    "watts": [
+     69.3390771701737,
+     43.37831743301325,
+     37.58904252204541
+    ],
+    "volt_amperes": [
+     191.30857343988643,
+     78.20137387404137,
+     57.7589747731784
+    ]
+   },
+   "least_depth_for_level_maker_m": 0.0,
+   "depth_rating_m": Infinity,
+   "depth_ok": true,
+   "what": "four Neptune T170 free-flooded rings driven in phase on a common vertical axis, 0.15 m centre to centre (unconfirmed, as the two-ring stack)",
+   "note": "the owner's 2026-12-03 option for a new candidate build (3 x 40 face): 140 + 20 log10(750) + 20 log10(4) = 197.5 + 12.0 = 209.5 dB at the 6 kHz resonance at the 10 % duty rating (ours, via secondary sheet); the owner's stated 210 dB is the owner's value, 0.5 dB above this arithmetic. The sheet as read gives the TVR at 4 / 5 / 6 kHz only (135 / 139 / 140): levels at 6.5-8 kHz are not on record here (unconfirmed). Elevation pattern (4-point array factor, c = 1500 m/s; each ring's own pattern not modelled): -1.7 / -3.0 / -4.7 dB at 10 deg and -7.8 / -17.6 / -20.3 dB at 20 deg at 5 / 6.5 / 8 kHz, a null at 30 deg at 5 kHz. Mutual coupling, spacing, duty above 10 % and the amplifier are unconfirmed"
+  },
+  {
+   "model": "2 x Massa TR-1075D",
+   "unit_model": "Massa TR-1075D",
+   "units": 2,
+   "status": "unconfirmed",
+   "superseded": true,
+   "spacing_m": 0.19,
+   "coherent_gain_db": 6.020599913279624,
+   "per_unit_level_db": 190.97940008672037,
+   "level_at_rated_db": [
+    207.9921802267018,
+    208.4312459835446,
+    207.7427928606188
+   ],
+   "meets_level_across_band": true,
+   "short_by_db": 0.0,
+   "per_unit_drive": {
+    "volts_rms": [
+     149.26913094589798,
+     167.48271957891376,
+     133.0362529899404
+    ],
+    "within_rating": true,
+    "volt_amperes": [
+     79.57597661908441,
+     71.92425989115144,
+     84.27926004573061
+    ]
+   },
+   "least_depth_for_level_maker_m": 3.9094206281389323,
+   "depth_rating_m": 600.0,
+   "depth_ok": true,
+   "what": "two Massa TR-1075D pistons driven in phase (parallel or one step-up stage each), 0.19 m apart centre to centre (the 184 mm square flanges allow no closer; 0.63 wavelength at 5 kHz)",
+   "note": "SUPERSEDED 2026-12-03 by `2 x Neptune T170 (vertical stack)` (the owner's choice); kept as history. Was the unconfirmed source-array candidate for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, 19.1 % duty; Q68, D-260): each unit runs at 197.0 dB rms (inside its 30 % duty rating) and is cavitation-free below 18 m per unit by Massa's statement scaled with static pressure; mutual coupling, the mounting axis, the 0.19 m spacing and 4 s pulse duration are unconfirmed. The +6.0 dB is on the pair's broadside only: along its axis an in-phase pair 0.19 m apart is down -3.1 / -5.3 / -8.7 dB at +/-30 deg and -14.4 / -16.4 / -6.4 dB at +/-60 deg at 4 / 5 / 6 kHz (array factor only, c = 1500 m/s; each piston's own beam, 80 deg conical by the sheet, comes on top); the simulated sea-state-5 result assumed 203 dB in every direction"
+  }
+ ],
+ "t170_design": {
+  "unit": "Neptune T170",
+  "chosen": {
+   "by": "the owner, 2026-12-03",
+   "words": "keep the current design and use that projector, lets do a one ring baseline and a 2 ring option",
+   "baseline": "1 x Neptune T170 (popoto_face_3x32 and the other 2 s 197 dB face builds)",
+   "alternate": "2 x Neptune T170 (vertical stack) (popoto_face_3x32_ss5)",
+   "mounting": "ventral, at the bottom of the 2 m face; ring axes vertical, rings stacked (the owner's words; position unconfirmed)",
+   "owner_range": "the owner: 'could do 197-210 db' (a statement, not a design value; 210 dB would take four rings by 20 log10 N)"
+  },
+  "sheet_status": "via secondary (the sheet as read 2026-11-18; re-fetch refused 2026-12-03)",
+  "tvr_db": [
+   135.0,
+   139.0,
+   140.0
+  ],
+  "rated_drive": [
+   [
+    750.0,
+    0.1
+   ],
+   [
+    250.0,
+    1.0
+   ]
+  ],
+  "one_ring_at_resonance_db": 197.501225267834,
+  "one_ring_at_rated_db": [
+   192.501225267834,
+   196.501225267834,
+   197.501225267834
+  ],
+  "two_ring_gain_db": 6.020599913279624,
+  "two_rings_at_resonance_db": 203.52182518111363,
+  "four_rings_at_resonance_db": 209.54242509439325,
+  "stack_spacing_m": 0.15,
+  "stack_spacing_status": "unconfirmed (ours: half a wavelength at 5 kHz; >= 0.085 m ring height)",
+  "baseline": {
+   "build_level_db": 197.0,
+   "units": 1,
+   "duty": 0.1056338028169014,
+   "over_rated_duty": true,
+   "at_750v_db": [
+    192.501225267834,
+    196.501225267834,
+    197.501225267834
+   ],
+   "derated_volts": 729.7259759663212,
+   "derated_db": [
+    192.26319612110774,
+    196.26319612110774,
+    197.26319612110774
+   ],
+   "derated_status": "estimate (ours): constant average power; the sheet gives only 750 V at 10 % and 250 V at 100 %"
+  },
+  "alternate": {
+   "build_level_db": 203.0,
+   "units": 2,
+   "duty": 0.19108280254777069,
+   "over_rated_duty": true,
+   "at_750v_db": [
+    198.52182518111363,
+    202.52182518111363,
+    203.52182518111363
+   ],
+   "derated_volts": 542.5633603552676,
+   "derated_db": [
+    195.70960915800936,
+    199.70960915800936,
+    200.70960915800936
+   ],
+   "derated_status": "estimate (ours): constant average power; the sheet gives only 750 V at 10 % and 250 V at 100 %"
+  },
+  "stack_loss_db": {
+   "4000": {
+    "0": 0.0,
+    "2": -0.008355676797758508,
+    "5": -0.05219948534847494,
+    "10": -0.20845944100235486,
+    "20": -0.82823396330657,
+    "30": -1.840847108280048
+   },
+   "5000": {
+    "0": 0.0,
+    "2": -0.013058101471239826,
+    "5": -0.08165398905563372,
+    "10": -0.3272086066815042,
+    "20": -1.3188992618257733,
+    "30": -3.0102999566398116
+   },
+   "6000": {
+    "0": 0.0,
+    "2": -0.01880781617708226,
+    "5": -0.1177448358771653,
+    "10": -0.4738473254602169,
+    "20": -1.9459729574985254,
+    "30": -4.615626294099315
+   }
+  },
+  "four_ring_stack": {
+   "owner_level_db": 210.0,
+   "owner_band_hz": [
+    5000.0,
+    8000.0
+   ],
+   "owner_words": "lets do 4 ring stack 210db 5-8khz",
+   "at_resonance_db": 209.54242509439325,
+   "owner_minus_arithmetic_db": 0.45757490560674796,
+   "stack_loss_db": {
+    "5000": {
+     "0": 0.0,
+     "2": -0.06536926883630356,
+     "5": -0.41139931532348045,
+     "10": -1.6893955047156428,
+     "20": -7.763429593692557,
+     "30": -240.0
+    },
+    "6500": {
+     "0": 0.0,
+     "2": -0.1106047312297239,
+     "5": -0.7005771397377858,
+     "10": -2.954354553657309,
+     "20": -17.551769904249074,
+     "30": -12.497362667059864
+    },
+    "8000": {
+     "0": 0.0,
+     "2": -0.16779403542124133,
+     "5": -1.0716996599537292,
+     "10": -4.695442212817074,
+     "20": -20.30922239116391,
+     "30": -12.041199826559243
+    }
+   }
+  }
+ },
  "candidates": [
   {
    "model": "Neptune T335",
@@ -1419,6 +1910,14 @@
    "convention": "drive in V rms; level convention not stated",
    "pulse_max": "not stated",
    "note": "'750 Vrms (Minimum 10m depth)' is on the PDF, not on the web page",
+   "chosen": {
+    "by": "the owner, 2026-12-03",
+    "words": "keep the current design and use that projector, lets do a one ring baseline and a 2 ring option",
+    "baseline": "1 x Neptune T170 (popoto_face_3x32 and the other 2 s 197 dB face builds)",
+    "alternate": "2 x Neptune T170 (vertical stack) (popoto_face_3x32_ss5)",
+    "mounting": "ventral, at the bottom of the 2 m face; ring axes vertical, rings stacked (the owner's words; position unconfirmed)",
+    "owner_range": "the owner: 'could do 197-210 db' (a statement, not a design value; 210 dB would take four rings by 20 log10 N)"
+   },
    "computed": {
     "model": "Neptune T170",
     "type": "free-flooded ring",

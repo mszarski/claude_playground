@@ -237,8 +237,9 @@ def test_resolved_5_highlight_hull_gains_over_2_5_db_and_detects_where_default_m
     pts = hull_points((0.0, 4800.0), heading_deg=heading_deg, length_m=100.0, n_hi=5)
     pt1 = [[0.0, 4800.0, 0.0]]
 
-    # Part A: at +14.5 dB per highlight, compare 5-highlight hull with hull_span_m = 100.0 against both the single-highlight
-    # baseline (D-260's one-highlight reference: >= +3.0 dB gain) and the lucky max of 5 unmerged highlights.
+    # Part A: at +14.5 dB per highlight, compare 5-highlight hull with hull_span_m = 100.0 against both one highlight of the
+    # same TS (D-260's one-highlight reference; a fifth of the hull's echo energy, so not a like-for-like gain) and the lucky
+    # max of the same 5 highlights unmerged (hull_span_m = 0.0: the detector's gain on the same echo).
     margins_1hi, margins_off, margins_on = [], [], []
     for s in range(5):
         r1 = sim_ping(sonar_far, [(pt1, 14.5)], seed=700 + 10 * int(heading_deg) + s, sequence=s, dt_s=12.0)
@@ -258,9 +259,15 @@ def test_resolved_5_highlight_hull_gains_over_2_5_db_and_detects_where_default_m
         margins_1hi.append(max(d["snr_db"] for d in d_1) - thr_off)
         margins_off.append(max(d["snr_db"] for d in d_off) - thr_off)
         margins_on.append(max(d["snr_db"] for d in d_on) - thr_on)
-    gain_vs_1hi = float(np.mean(margins_on) - np.mean(margins_1hi))
+    # NOT the detector's gain: the 5-highlight target carries 5 times (+7.0 dB) the echo energy of the 1-highlight one at
+    # the same TS per highlight, so this difference is mostly that energy, not what hull_span_m adds (D-288 quoted its mean,
+    # +3.43 / +3.41 dB, as "gain over single-highlight"; audit 2026-12-03 item 3). The detector's own gain on the same target
+    # is `gain_vs_max5` below (hull_span_m 100 against 0 on the same 5-highlight echo). Value unchanged.
+    margin_5hi_on_minus_1hi_off_at_one_fifth_energy = float(np.mean(margins_on) - np.mean(margins_1hi))
     gain_vs_max5 = float(np.mean(margins_on) - np.mean(margins_off))
-    assert gain_vs_1hi >= 3.0, f"{label}: expected >= +3.0 dB over single highlight, got {gain_vs_1hi:+.2f} dB"
+    assert margin_5hi_on_minus_1hi_off_at_one_fifth_energy >= 3.0, (
+        f"{label}: expected the 5-highlight hull (hull_span_m 100) >= +3.0 dB over one highlight of the same TS (a fifth of its "
+        f"energy, hull_span_m 0), got {margin_5hi_on_minus_1hi_off_at_one_fifth_energy:+.2f} dB")
     assert gain_vs_max5 >= 2.3, f"{label}: expected >= +2.3 dB over 5-highlight max, got {gain_vs_max5:+.2f} dB"
 
     # Part B: near threshold (+6.2 dB per highlight, 9 m/s hull), default fails to confirm a mover track while hull_span_m = 100.0 holds it.

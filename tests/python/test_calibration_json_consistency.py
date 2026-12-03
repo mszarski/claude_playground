@@ -130,7 +130,8 @@ def _same(a, b, path=()):
 @pytest.mark.parametrize("name", ["open_fls_multifreq_oculus_aris", "open_sas_insas_picmus"])
 def test_yaml_twin_holds_the_same_data(name):
     """For these two the YAML is the same result in YAML form."""
-    _same(_load(name), yaml.safe_load((CAL / f"{name}.yaml").read_text(encoding="utf-8")))
+    data = {k: v for k, v in _load(name).items() if not str(k).startswith("notes_")}   # dated notes on what the
+    _same(data, yaml.safe_load((CAL / f"{name}.yaml").read_text(encoding="utf-8")))     # numbers show are JSON-only
 
 
 def test_hydrophone_yaml_overrides_are_the_json_fits():
@@ -225,7 +226,7 @@ def test_document_before_after_equals_json(label, pattern, json_name, before, af
 
 def test_no_before_after_figure_is_left_unchecked():
     text = "\n".join(_executed_rows())
-    quoted = re.findall(r"`[\d.]+ -> [\d.]+(?: dB)?`", text)
+    quoted = set(re.findall(r"`[\d.]+ -> [\d.]+(?: dB)?`", text))     # distinct: a figure may be repeated in a caveat
     assert len(quoted) == len(FIGURES), f"the table quotes {len(quoted)} before -> after figures, {len(FIGURES)} are checked"
 
 

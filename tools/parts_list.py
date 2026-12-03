@@ -280,8 +280,10 @@ def findings(d: dict) -> list[str]:
         "**Synchronisation accuracy.** The plan asks \"about 1.5 µs at 35 kHz, or 5 µs at 10 kHz, for clean beams\"; stacked rows 1.5 m apart ask 0.87 µs between rows for 0.05° of elevation, tighter than either.",
         "**Hydrophones.** The plan's −208 dBV re 1 µPa is the AS-1 reference hydrophone's figure; the files use it as the sensitivity of every array hydrophone. The plan's integrated array has a preamp and "
         "band-pass filter at each element \"driving differential pairs\"; the PMM6081's inputs are \"single-ended\" with their own 43 dB preamp, and the files assume passive hydrophones straight into them.",
-        "**Projector.** The plan's Popoto transmit chain (PMT-28, \"20–35 kHz\", \"190 dB\") cannot serve this band; the files assume 197 dB at 4–6 kHz from a projector nobody has chosen, "
-        "against the plan's \"underwater speaker\" first and \"free-flooded ring or flextensional projector with a 1–2 kW amplifier\" second.",
+        "**Projector.** The plan's Popoto transmit chain (PMT-28, \"20–35 kHz\", \"190 dB\") cannot serve this band; the files assume 197 dB at 4–6 kHz, "
+        "against the plan's \"underwater speaker\" first and \"free-flooded ring or flextensional projector with a 1–2 kW amplifier\" second. Since 2026-12-03 the owner names a "
+        "free-flooded ring, one Neptune T170 (two stacked on the sea-state-5 alternate); by its sheet as read (via secondary) one ring gives 197.5 dB at 6 kHz at 750 V and 10 % duty "
+        "but 192.5 / 196.5 dB at 4 / 5 kHz, and no amplifier is chosen.",
         "**Streaming.** The files take the boards' samples as UDP blocks in real time. The plan documents recording to .wav files (\"recordstart writes .wav files\") and says the trial "
         "\"doesn't prove ... live streaming\". The `wav_watch` source covers the file route.",
     ]
