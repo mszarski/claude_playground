@@ -35,7 +35,7 @@ named). Planner and engineering numbers: `docs/tasks/face3x40_study.json` (Table
    seed 62 (oblique 2 of 6).
 4. **Direct sound** with the projector at the bottom centre of the face (Table 5): 208.9 / 214.9 / 221.9 dB at the nearest
    hydrophone 0.254 m away for one / two / four rings, 38.6 / 44.6 / 51.6 dB over the inputs' full scale, all 120 inputs overloaded
-   (the 3 x 32 with its placeholder [4, 0, 0]: 192.5 dB, +22.1 dB). A point-source figure: it overstates a vertical-axis ring stack
+   (the 3 x 32, at the same place since D-321: 208.7 dB, +38.3 dB; at the placeholder [4, 0, 0] its 12 km runs used: 192.5 dB, +22.1 dB). A point-source figure: it overstates a vertical-axis ring stack
    below the rows by an amount not recorded.
 5. **The source levels are the owner's, flat across each sweep; the T170 sheet does not back them** at the low end of 4-6 kHz (one
    ring 192.5 dB at 4 kHz) nor anything above 6 kHz; 210 dB is 0.5 dB above four rings' resonance figure (209.5 dB). Every result

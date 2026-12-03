@@ -176,7 +176,8 @@ def test_the_projector_sits_at_the_bottom_centre_of_the_face_and_its_direct_soun
     """The owner, 2026-12-03: "projector is at the bottom centre of the face": the 3 x 40 builds put the transmit lever arm 1.0 m below
     the face's centre on the along-face centre line (exact offset unconfirmed); 0.25 m under the lowest row, the nearest hydrophone
     0.254 m away. The direct sound there (buildspec.describe, a point source: it overstates it for a vertical-axis ring below the rows
-    by an amount not recorded) and its excess over the inputs' full scale. The default 3 x 32 keeps its placeholder [4, 0, 0]."""
+    by an amount not recorded) and its excess over the inputs' full scale. The default 3 x 32 sits there too since D-321 (it was the
+    placeholder [4, 0, 0] when the 12 km runs were made)."""
     want = {"popoto_face_3x40": (208.9, 38.6), "popoto_face_3x40_2ring": (214.9, 44.6), "popoto_face_3x40_4ring": (221.9, 51.6)}
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -186,4 +187,4 @@ def test_the_projector_sits_at_the_bottom_centre_of_the_face_and_its_direct_soun
             assert d["direct"]["nearest_m"] == pytest.approx(np.hypot(0.25, 0.045), abs=1e-3), name
             assert d["direct"]["level_db"] == pytest.approx(level, abs=0.05) and d["direct"]["over_full_scale_db"] == pytest.approx(over, abs=0.05), name
             assert d["direct"]["hydrophones_overloaded"] == 120, name
-        assert bs.derive(bs.load("popoto_face_3x32"))["projector_m"] == [4.0, 0.0, 0.0]
+        assert bs.derive(bs.load("popoto_face_3x32"))["projector_m"] == [0.0, 0.0, 1.0]
