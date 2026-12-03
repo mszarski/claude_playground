@@ -1,0 +1,47 @@
+# Ultra-high-frequency inspection synthetic aperture sonar, 600 kHz, 100 kHz LFM:
+# sub-centimetre range (c / 2B = 0.75 cm before windowing) and centimetre along-track
+# resolution (aperture_width / 2 = 1.0 cm) over an 8 to 90 m slant-range swath (`ours`,
+# unmeasured design configuration paired 1-to-1 with `sas_minsas120` at half the wavelength
+# and element pitch so identical 1.088 m stave length and 0.544 m/ping advance apply).
+name: sas_uhf_600k
+mode: sas
+nominal_sound_speed: 1500.0
+
+array:
+  layout: uniform_line
+  count: 96
+  pitch: 0.0113333               # m (ours); 96 x 1.133 cm = 1.088 m stave, matching sas_minsas120's half-array
+                                 # 0.544 m/ping phase-centre advance; grating lobes near 12.7 deg sit in the
+                                 # two-way RX element x TX projector nulls (~-50 dB suppression)
+  axis: [1, 0, 0]                # along track
+  boresight: [0, 0.9659258, 0.2588190]   # starboard, 15 degrees below horizontal (ours)
+  element_width: 0.011           # m (ours); along track, no wider than the pitch (~12.0 deg FWHM at 600 kHz)
+  element_height: 0.008          # m (ours); sets the elevation beam (~15.9 deg FWHM at 600 kHz)
+
+transmit:
+  kind: point
+  lever_arm: [0, 0, 0]
+  boresight: [0, 0.9659258, 0.2588190]
+  aperture_width: 0.020          # m (ours); along-track resolution D_tx / 2 = 1.0 cm (~6.6 deg TX FWHM)
+  aperture_height: 0.008         # m (ours)
+  waveform:
+    type: lfm
+    f_start: 550.0e+3
+    f_stop: 650.0e+3             # 100 kHz bandwidth (ours): c / 2B = 0.75 cm slant-range resolution
+    duration: 4.0e-3             # s (ours)
+    window_alpha: 0.1
+    source_level_db_rms: 214.0   # dB re 1 uPa at 1 m, RMS; design value (ours)
+
+receive:
+  kind: real
+  sample_rate: 2.5e+6            # Hz (ours); > 2 x 650 kHz before baseband conversion
+  adc_bits: 16
+  adc_full_scale: 1.0
+  sensitivity_db: -190.0
+  gain_db: 24.0
+  window: {range: [8.0, 90.0]}
+
+unconfirmed:
+  - array                        # element count, pitch and sizes are design values (ours), not built
+  - transmit                     # projector aperture, band, pulse and source level are design values (ours)
+  - receive                      # front-end sampling and gain are design values (ours)

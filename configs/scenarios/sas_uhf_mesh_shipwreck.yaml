@@ -1,0 +1,35 @@
+# Ultra-high-frequency stripmap SAS pass (`sas_uhf_600k`, 600 kHz, 100 kHz LFM, 1.0 x 0.75 cm resolution)
+# over the identical 18 m x 4.5 m x 3.0 m shipwreck, two proud Manta mines, and 3-bounce trihedral
+# calibration corner as `sas_minsas_mesh_shipwreck`, enabling a 1-to-1 comparison between 330 kHz
+# MINSAS-class (`2.1 x 1.9 cm`) and 600 kHz UHF (`1.0 x 0.75 cm`) synthetic aperture imaging of hull
+# strakes, 90-degree SBR corner seams, and acoustic shadow silhouettes (`ours`).
+name: sas_uhf_mesh_shipwreck
+sonar: sas_uhf_600k
+fidelity: free_field
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 150.0e+3, window: {range: [35.0, 72.0]}}
+  transmit: {waveform: {duration: 2.5e-3}}
+environment: {base: coastal_10c, absorption: francois_garrison}
+platform:
+  speed: 2.176                   # 0.544 m per ping: half the 1.088 m 96-element stave
+  legs:
+    - {start: [2.6, 0.0, -16.0], heading_deg: 0.0, pings: 64}
+pings: {interval: 0.25}
+scene:
+  - {type: seafloor, label: seabed, x_range: [4.0, 36.0], y_range: [34.0, 68.0], density: 420.0, lambert_mu_db: -26.0}
+  - {type: mesh, label: wreck_hull, shape: ship_hull, origin: [20.0, 44.0, 0.0], heading_deg: 2.5,
+     length_m: 18.0, beam_m: 4.5, depth_m: 3.0, deckhouse: true, cargo_hold: true, mast: true,
+     n_stations: 28, n_waterlines: 10, reference: keel, reflection: 0.85,
+     max_edge_m: 0.75, sbr_bounces: 2, sbr_max_edge_m: 0.20, cast_shadow: true}
+  - {type: mesh, label: manta_mine_fore, shape: manta_mine, origin: [29.0, 39.2, 0.0],
+     radius_bottom_m: 0.50, radius_top_m: 0.32, height_m: 0.48, n_azimuth: 32,
+     reflection: 0.85, max_edge_m: 0.16, sbr_bounces: 2, cast_shadow: true}
+  - {type: mesh, label: manta_mine_aft, shape: manta_mine, origin: [10.0, 40.5, 0.0],
+     radius_bottom_m: 0.50, radius_top_m: 0.32, height_m: 0.48, n_azimuth: 32,
+     reflection: 0.85, max_edge_m: 0.16, sbr_bounces: 2, cast_shadow: true}
+  - {type: mesh, label: calibration_trihedral, shape: trihedral, origin: [32.2, 41.5, -0.09],
+     edge_m: 0.16, boresight: [0.0, -0.933, -0.360], reflection: 0.45, max_edge_m: 0.06,
+     sbr_bounces: 3, cast_shadow: true}
+synthesis: {beam_floor_db: -40.0}
+receiver: {noise_rms: 0.0, adc: false}
+seed: 601
