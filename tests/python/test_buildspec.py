@@ -560,7 +560,11 @@ def test_q72_pre_mission_anchored_profile_spec_validates_and_generates_for_both_
             "anchor_local": True,
             "anchor_decay_m": 75.0,
             "sample_sigma_m_s": 0.2,
+            "source": "climatology",                    # sonar-gjtk: a climatology, its spread, checked against the own-ship sensor
+            "svs_check": True,
         }
+        assert shipped["sound_speed"]["source"] == ref_prof["source"] == "climatology"
+        assert min(ref_prof["sigma_profile_m_s"]) >= 3.0  # the chain refuses a climatology under its 3 m/s floor
         assert "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)" in dep["unconfirmed"]
         assert {"chain.elevation.ssp", "chain.elevation.profile.supplied.sigma_profile_m_s",
                 "chain.elevation.profile.supplied.anchor_local", "chain.elevation.profile.supplied.anchor_decay_m",
@@ -825,3 +829,43 @@ def test_sonar_vjq_navigation_lever_arms_and_mount_rpy_validate_and_flow_to_depl
 
 
 
+
+
+def test_sound_speed_source_says_where_the_profile_came_from():
+    """sonar-gjtk: `sound_speed.source` (measured / climatology / none) into the chain; a climatology under its floor is an
+    error of the spec, a measured cast needs the spread it grows toward, `none` is the gradient prior exactly, and the
+    own-ship check is on by default with `pre_mission` and a source (off when asked)."""
+    base = copy.deepcopy(bs.load("popoto_face_3x32"))
+    ss = base["sound_speed"]
+    assert ss["rung"] == "pre_mission" and ss["source"] == "climatology"
+    # none: the chain is the gradient prior's, the same as the rung gradient_prior with the same numbers
+    none = copy.deepcopy(base)
+    none["sound_speed"]["source"] = "none"
+    prior = copy.deepcopy(base)
+    prior["sound_speed"] = {k: v for k, v in ss.items() if k in ("nominal_m_s", "gradient_per_s", "gradient_sigma_per_s")}
+    prior["sound_speed"]["rung"] = "gradient_prior"
+    assert bs.chain_config(none)["elevation"] == bs.chain_config(prior)["elevation"]
+    assert "profile" not in bs.chain_config(none)["elevation"] and bs.chain_config(none)["elevation"]["gradient_per_s"] == 0.017
+    # climatology with a cast's sigma: refused by validate (the chain's own floor)
+    tight = copy.deepcopy(base)
+    tight["sound_speed"]["sigma_profile_m_s"] = [2.0, 2.5, 1.5, 0.8, 0.5]
+    assert any(i.where == "sound_speed.source" and i.level == "error" and "below min_climatology_sigma_m_s" in i.message for i in bs.validate(tight))
+    # measured: the cast's sigma, the spread it grows toward, where and when; its chain block carries them
+    cast = copy.deepcopy(tight)
+    cast["sound_speed"]["source"] = "measured"
+    assert any(i.where == "sound_speed.source" and i.level == "error" and "climatology_sigma_m_s" in i.message for i in bs.validate(cast))
+    cast["sound_speed"].update(climatology_sigma_m_s=[6.0, 7.0, 7.0, 7.0, 4.0], cast_position_m=[10.0, 20.0], cast_time_s=5.0, decorrelation_m=8000.0)
+    assert not [i for i in bs.validate(cast) if i.level == "error"]
+    sup = bs.chain_config(cast)["elevation"]["profile"]["supplied"]
+    assert sup["source"] == "measured" and sup["climatology_sigma_m_s"] == [6.0, 7.0, 7.0, 7.0, 4.0]
+    assert sup["cast_position_m"] == [10.0, 20.0] and sup["cast_time_s"] == 5.0 and sup["decorrelation_m"] == 8000.0 and sup["svs_check"] is True
+    off = copy.deepcopy(base)
+    off["sound_speed"]["svs_check"] = False
+    assert "svs_check" not in bs.chain_config(off)["elevation"]["profile"]["supplied"]
+    # pre_mission without a source: a warning (the sigma taken as given, as before), not an error
+    bare = copy.deepcopy(base)
+    bare["sound_speed"].pop("source")
+    issues = bs.validate(bare)
+    assert any(i.where == "sound_speed.source" and i.level == "warning" for i in issues)
+    assert not [i for i in issues if i.level == "error"]
+    assert "source" not in bs.chain_config(bare)["elevation"]["profile"]["supplied"]

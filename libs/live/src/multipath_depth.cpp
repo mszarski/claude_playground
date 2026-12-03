@@ -820,10 +820,18 @@ MultipathEstimate multipath_detection(const PingRecord& record, const Vec3d& ori
   MultipathGeometry g = multipath_geometry(record, origin, range, o, first_range, extent);
   est.reason = "merged";
   if (!(g.array_depth > 0.0) || !(g.projector_depth > 0.0)) return est;
+  if (o.rays && profile != nullptr && !profile->withhold.empty()) {   // the water is not known well enough to time a depth in
+    est.reason = profile->withhold;
+    if (used != nullptr) *used = g;
+    return est;
+  }
   if (o.rays) {
     MultipathProfile water;
     if (profile != nullptr && !profile->depth.empty()) {
       water = *profile;
+      if (!water.sigma_far.empty()) {                  // a measured cast, this far along the path (environment.hpp sigma_at_range)
+        water.sigma = sigma_at_range(water.sigma, water.sigma_far, water.cast_distance, water.decorrelation, g.range);
+      }
     } else {                                           // nothing known: isovelocity at the vehicle's sound speed, the prior as its error
       water.depth = {0.0, 1.0};
       water.speed = {g.sound_speed, g.sound_speed};

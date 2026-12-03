@@ -55,7 +55,11 @@
 //   elevation_profile_cast elevation_profile_cast_anchor_local (0 | 1) elevation_profile_cast_anchor_decay_m
 //   elevation_profile_supplied_sigma elevation_profile_supplied_sigma_profile (comma-separated > 0)
 //   elevation_profile_supplied_anchor_local (0 | 1) elevation_profile_supplied_anchor_decay_m
-//   elevation_profile_supplied_sample_sigma elevation_profile_family (isothermal | mixed_layer)
+//   elevation_profile_supplied_sample_sigma elevation_profile_supplied_source (measured | climatology)
+//   elevation_profile_supplied_climatology_sigma (comma-separated) elevation_profile_supplied_min_climatology_sigma
+//   elevation_profile_supplied_cast_position (x,y) elevation_profile_supplied_cast_time elevation_profile_supplied_decorrelation_m
+//   elevation_profile_supplied_svs_check (0 | 1) elevation_profile_supplied_svs_flag_sigmas elevation_profile_supplied_svs_fallback_sigmas
+//   elevation_profile_family (isothermal | mixed_layer)
 //   elevation_profile_family_gradient elevation_profile_layer_depth elevation_profile_thermocline_gradient
 //   elevation_profile_thermocline_thickness elevation_profile_family_sigma
 //   the program itself (docs/DEPLOYMENT.md, "Keys a new sonar must review"): bind (address the sockets listen on)

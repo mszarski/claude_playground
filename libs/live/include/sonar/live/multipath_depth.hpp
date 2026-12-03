@@ -109,6 +109,12 @@ struct MultipathProfile {
   double gradient_sigma = 0.0;         ///< 1/s: the prior that caps sigma away from the vehicle (environment.hpp)
   std::string rung;                    ///< for the report
   std::vector<std::vector<double>> ensemble;   ///< speeds of further profiles on the same knots, all consistent with what is known
+  /// A measured cast (environment.hpp LadderProfile): the sigma grows toward sigma_far with the detection's range (sigma_at_range).
+  std::vector<double> sigma_far;
+  double cast_distance = 0.0, decorrelation = 0.0;
+  /// Non-empty: no timing depth through this water, and why (water_profile: "profile_unanchored", a climatology not tied to
+  /// the own-ship sound speed this ping; the timing stage then stated a ship 4 m deep as 238.3 +- 15.3 m, sonar-gjtk).
+  std::string withhold;
 };
 
 class RayPattern;
