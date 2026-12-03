@@ -64,7 +64,8 @@
 #                                              sensitivity one a site), merged by --merge, then --report; GPUSONAR_GIT_HEAD
 #                                              stamps the tree, GPUSONAR_TRADESTUDY_PROCS (nproc), _TIMEOUT (150m, a part's);
 #                                              parts, logs and popoto_trade_study.{json,md} uploaded to GPUSONAR_UPLOAD_PATH,
-#                                              default tradestudy
+#                                              default tradestudy; it needs no GPU: a cpu flavor with
+#                                              SONAR_CMAKE_ARGS=-DSONAR_ENABLE_CUDA=OFF
 #        GPUSONAR_JOB=motion tools/gpu_job.sh  (with GPUSONAR_CERES=1) the motion-estimation tests
 #                                               (tests/python/test_motion*.py), then tools/motion_study.py timing
 #                                               (delay estimation: NumPy, C++ host, CUDA); log only, nothing uploaded
@@ -73,7 +74,7 @@
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0;; esac
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv
+nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv || echo "no GPU visible (a CPU flavor: build with SONAR_CMAKE_ARGS=-DSONAR_ENABLE_CUDA=OFF)"
 apt-get update -qq
 apt-get install -y -qq cmake ninja-build g++ git python3-dev python3-pip python3-venv \
     libhdf5-dev libeigen3-dev libgtest-dev libgmock-dev libomp-dev > /dev/null
