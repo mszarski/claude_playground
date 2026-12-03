@@ -2,7 +2,8 @@
 # 32 hydrophones at half-wavelength spacing for 5 kHz (4.8 m), a 4-6 kHz HYPERBOLIC sweep of 2 s from a separate projector
 # at 197 dB rms (about 420 W acoustic if omnidirectional, for twice as long as the former 1 s pulse: 200 dB re 1 uPa^2 s at
 # 1 m a ping). The boards sample at 102.4 kHz and are AC-coupled far below this band, so only the hydrophones, the
-# projector and its amplifier change.
+# projector and its amplifier change. The projector (the owner, 2026-12-03): one Neptune T170 ring, ventral, at the bottom of
+# the face (unconfirmed position; `lever_arm` below is not moved: it sets the simulated transmit geometry).
 #
 # The waveform is the owner's decision of 2026-11-28 (D-256), promoted to first-class analytic `type: hfm`
 # (`WaveformType.Hfm = 4`, schema 1.1.0, sonar-o6tv): a hyperbolic sweep of 2 s at the shipped level, plain matched filter,
@@ -28,5 +29,5 @@ transmit:
     source_level_db_rms: 197.0       # dB re 1 uPa at 1 m, RMS: sized as 13 dB in one row at 12 km with spherical spreading, plus 2 dB (for the former 1 s pulse; the 2 s pulse carries 3 dB more energy). What the chain's detector needs of that SNR is not typed: docs/DESIGN.md, the 12 km design point
 
 unconfirmed:
-  - transmit                     # no projector chosen; 197 dB at 5 kHz for 2 s is a large, heavy source. By the sheets as read (via secondary): the Massa TR-1075D gives it (201.7 dB at its 30 % rating, 10.6 % duty needed), the TR-1075A with 0.1 dB to spare at 6 kHz, the Neptune T335 not (10 % duty rating); no sheet states the longest pulse at that drive
+  - transmit                     # projector named by the owner 2026-12-03: one Neptune T170 free-flooded ring ("a one ring baseline"; the Sea State 5 alternate stacks two). By its sheet as read (via secondary): 140 + 20 log10(750) = 197.5 dB at 6 kHz at 750 V rms, rated 10 % duty (10.6 % needed: just over); 192.5 / 196.5 dB at 4 / 5 kHz by the TVR curve as read, short of 197 dB there; no amplifier chosen; nothing measured. Before 2026-12-03, by the sheets as read: the Massa TR-1075D gives 197 dB (201.7 dB at its 30 % rating), the TR-1075A with 0.1 dB to spare at 6 kHz, the Neptune T335 not (10 % duty rating); no sheet states the longest pulse at that drive
   - array.pitch

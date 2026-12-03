@@ -159,13 +159,14 @@ def test_no_long_range_scene_puts_a_target_inside_its_pulse():
 
 def test_the_alternate_transmits_four_second_hfm_at_203_db_with_unconfirmed_source_array():
     """Q68 (D-260): the sea-state-5 alternate upgrades from the former 4 s 200 dB LFM placeholder to 4.0 s analytic HFM at
-    203.0 dB rms, backed by an `unconfirmed` `2 x Massa TR-1075D` source array (`projector.model` stays null)."""
+    203.0 dB rms. Its source: until 2026-12-03 an `unconfirmed` `2 x Massa TR-1075D` pair (`projector.model` null); since then the
+    owner's vertical stack of two Neptune T170 rings (`projector.model` names it; 203 dB at 19.1 % duty `unconfirmed`)."""
     spec = bs.load("popoto_face_3x32_ss5")
     assert spec["projector"]["waveform"] == {"type": "hfm", "duration_s": 4.0, "window_alpha": 0.1}
-    assert spec["projector"]["source_level_db_rms"] == 203.0 and spec["projector"]["model"] is None
+    assert spec["projector"]["source_level_db_rms"] == 203.0 and spec["projector"]["model"] == "2 x Neptune T170 (vertical stack)"
     text = (ROOT / "configs" / "builds" / "popoto_face_3x32_ss5.yaml").read_text()
-    assert "2 x Massa TR-1075D" in text and "unconfirmed" in text
-    assert "2 x Massa TR-1075D" in (ROOT / "docs" / "DESIGN.md").read_text()
+    assert "2 x Neptune T170 (vertical stack)" in text and "unconfirmed" in text and "2 x Massa TR-1075D" in text
+    assert "2 x Neptune T170 (vertical stack)" in (ROOT / "docs" / "DESIGN.md").read_text()
 
 
 # --- the deep-site acceptance reads the baseline from its own config -------------------------------------------------

@@ -233,7 +233,9 @@ def test_parts_list_quotes_the_plan_and_invents_nothing():
     d = bs.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
     rows = {r["key"]: r for r in parts_list.parts(d)}
     assert rows["boards"]["qty"] == 12 and rows["boards"]["status"] == "chosen" and rows["hydrophones"]["qty"] == 96
-    assert rows["projector"]["status"] == "specified, not chosen" and rows["input_protection"]["status"] == "unconfirmed"
+    # the projector is named by the owner since 2026-12-03 (one Neptune T170 ring); the amplifier is not
+    assert rows["projector"]["status"] == "chosen" and "Neptune T170" in rows["projector"]["item"] and rows["input_protection"]["status"] == "unconfirmed"
+    assert rows["amplifier"]["status"] == "specified, not chosen"
     assert "22 dB over" in rows["input_protection"]["requirement"] and "0.87 µs" in rows["boards"]["requirement"]
     assert "to be supplied" in rows["navigation"]["requirement"] and "SPRINT-Nav" in rows["navigation"]["requirement"]
     assert "pending" in rows["compute"]["requirement"] or "popoto_stage2.json" in rows["compute"]["requirement"]
