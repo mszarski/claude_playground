@@ -33,7 +33,7 @@ There are **35** YAML files under `configs/sonars/`: **28** base sonar configura
 | `fls_750k` | `fls` | 64 | 1 | 1.00 mm (`0.57`) | 63.0 mm | 650–850 kHz (750 kHz) | LFM, 0.5 ms | 1.59° x 10.2° | ±49.9° | `[0, 0, 0.03]` | uncal. | 3 MHz, 12b |
 | `fls_400k` | `fls` | 256 | 1 | 1.75 mm (`0.50`) | 0.45 m | 370–430 kHz (400 kHz) | LFM, 2 ms | 0.42° x 20.0° | ±83.4° | `[0, 0, 0.06]` | 210 dB | 2 MHz, 16b |
 | `fls_330k` | `fls` | 128 | 1 | 2.20 mm (`0.51`) | 0.28 m | 315–345 kHz (330 kHz) | LFM, 10 ms | 0.82° x 5.0° | ±77.5° | `[0, 0, 0.1]` | 210 dB | 1.5 MHz, 16b |
-| `fls_330k_3d` | `fls` | 1024 | 16 | 2.20 mm (`0.51`) | 0.14 m x 33.0 mm | 310–350 kHz (330 kHz) | LFM, 2 ms | 1.64° x 7.0° | ±71.5° | `[0, 0, 0.05]` | 210 dB | 1.5 MHz, 16b |
+| `fls_330k_3d` | `fls` | 1024 | 16 | 2.20 mm (`0.51`) | 0.14 m x 33.0 mm | 310–350 kHz (330 kHz) | LFM, 2 ms | 1.64° x 6.6° | ±71.5° | `[0, 0, 0.05]` | 210 dB | 1.5 MHz, 16b |
 | `fls_300k` | `fls` | 128 | 1 | 2.50 mm (`0.55`) | 0.32 m | 270–330 kHz (300 kHz) | LFM, 1 ms | 0.79° x 12.7° | ±54.9° | `[0, 0, 0.05]` | uncal. | 1.25 MHz, 16b |
 | `fls_170k` | `fls` | 128 | 1 | 4.20 mm (`0.50`) | 0.53 m | 160–180 kHz (170 kHz) | LFM, 20 ms | 0.83° x 5.0° | ±79.8° | `[0, 0, 0.1]` | 210 dB | 750 kHz, 16b |
 | `fls_120k` | `fls` | 128 | 1 | 6.00 mm (`0.52`) | 0.76 m | 110–130 kHz (120 kHz) | LFM, 10 ms | 0.83° x 20.0° | ±67.4° | `[0, 0, 0.1]` | 210 dB | 500 kHz, 16b |
@@ -51,11 +51,11 @@ There are **35** YAML files under `configs/sonars/`: **28** base sonar configura
 | `popoto_testauv_1row` | `flank` | 32 | 1 | 90.0 mm (`0.36`) | 2.79 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 5.29° x omni | ±90° | `[0, 0, 0.3]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_long_range` | `flank` | 32 | 1 | 0.15 m (`0.60`) | 4.65 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x omni | ±41.8° | `[0, 0, 1.5]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_face_1row` | `flank` | 32 | 1 | 0.15 m (`0.60`) | 4.65 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x omni | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_static_2row` | `flank` | 64 | 2 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 3.17° x 10.2° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_2row` | `flank` | 64 | 2 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 10.2° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_static_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 3.17° x 10.2° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 10.2° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3row_ss5` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 4 s | 3.17° x 10.2° | ±41.8° | `[4, 0, 0]` | 203 dB | 102.4 kHz, 24b |
+| `popoto_static_2row` | `flank` | 64 | 2 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 3.17° x 5.7° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_long_range_2row` | `flank` | 64 | 2 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 5.7° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_static_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 3.17° x 7.0° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 7.0° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3row_ss5` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 4 s | 3.17° x 7.0° | ±41.8° | `[4, 0, 0]` | 203 dB | 102.4 kHz, 24b |
 
 ### 3.1 Rehearsal Variants with Simulated Free-Running Board Clocks (`*_clocks.yaml`)
 
@@ -138,7 +138,7 @@ Channels run aft-to-forward (`-2.325 m` to `+2.325 m` along `+x`) within each ro
 
 ### 7.2 How Formed Receive Beam Banks Cover Targets (`formed_beams_3d.png`)
 
-Digital beamforming forms **all sector beams simultaneously** from the same multi-channel `PingRecord` on every ping (e.g., `241` beams across `[-60, +60] deg` in `0.5 deg` steps on Popoto and FLS — nothing scans mechanically, and adjacent `0.5 deg` beams overlap by `> 90 %` with zero blind gaps). On `3x32` stacked arrays, Stage 1 forms `241` wide-elevation (`180 deg`) azimuth fans per row and sums their powers incoherently (`0` vertical blind spots), and Stage 2 coherently steers `121` elevation beams (`[-30, +30] deg` in `0.5 deg` steps, `10.2 deg` / `+-1,070 m` at `12 km` FWHM) on each detection to measure target depth:
+Digital beamforming forms **all sector beams simultaneously** from the same multi-channel `PingRecord` on every ping (e.g., `241` beams across `[-60, +60] deg` in `0.5 deg` steps on Popoto and FLS — nothing scans mechanically, and adjacent `0.5 deg` beams overlap by `> 90 %` with zero blind gaps). On `3x32` stacked arrays, Stage 1 forms `241` wide-elevation (`180 deg`) azimuth fans per row and sums their powers incoherently (`0` vertical blind spots), and Stage 2 coherently steers `121` elevation beams (`[-30, +30] deg` in `0.5 deg` steps; `7.0 deg` FWHM, `+-739 m` at `12 km`, from the rows' array factor at `5 kHz`; narrowband, a repeat stands near `+-37 deg` only `0.4 dB` down) on each detection to measure target depth:
 
 ![Simultaneous formed receive beam banks across Popoto 1x32, 3x32, FLS, and SAS](layouts/formed_beams_3d.png)
 

@@ -85,6 +85,22 @@ STAGES = [
 ]
 
 
+def lfm_doppler_loss_db(v: float, bw_hz: float, dur_s: float, c: float = 1500.0, alpha: float = 0.1) -> float:
+    """Peak gain (dB, <= 0) of a plain matched filter on a linear sweep (Tukey alpha) echoed by a target closing at
+    v m/s: the two-way time compression 1 + 2v/c leaves the quadratic phase pi (4 v / c) B T u^2, u = t/T in
+    [-1/2, 1/2] (the sweep rate scales by (1 + 2v/c)^2); the best linear-phase (range) offset is searched. Ours,
+    checked against the direct time-scaled simulation (tools/popoto_physics_diagrams.matched_filter_doppler_response)."""
+    u = np.linspace(-0.5, 0.5, 801)
+    w = np.ones_like(u)
+    edge = np.abs(u) > 0.5 * (1.0 - alpha)
+    w[edge] = 0.5 * (1.0 + np.cos(np.pi * (np.abs(u[edge]) - 0.5 * (1.0 - alpha)) / (0.5 * alpha)))
+    w /= np.sum(w)
+    quad = np.pi * (4.0 * float(v) / float(c)) * bw_hz * dur_s * u ** 2
+    df = np.linspace(-1.5, 1.5, 601) * (4.0 * abs(float(v)) / float(c)) * bw_hz
+    resp = np.abs(np.exp(1j * (quad[None, :] + 2.0 * np.pi * df[:, None] * dur_s * u[None, :])) @ w)
+    return float(20.0 * np.log10(np.max(resp) + 1e-12))
+
+
 def box(ax, xy, w, h, text, color=BLUE, text_color="white", fs=8.5, ec="none", lw=0.8, pad=0.02, weight="normal"):
     ax.add_patch(FancyBboxPatch(xy, w, h, boxstyle=f"round,pad={pad},rounding_size=0.08",
                                 fc=color, ec=ec, lw=lw))
@@ -778,19 +794,7 @@ def draw_how_it_works(path):
     ax2.set_facecolor("white")
     vr = np.linspace(0.0, 8.0, 321)
     c_w, bw_hz, dur_s, f_stop = 1500.0, 2000.0, 2.0, 6000.0
-    u = np.linspace(-0.5, 0.5, 401)
-    alpha = 0.1
-    w_tuk = np.ones_like(u)
-    edge = np.abs(u) > 0.5 * (1.0 - alpha)
-    w_tuk[edge] = 0.5 * (1.0 + np.cos(np.pi * (np.abs(u[edge]) - 0.5 * (1.0 - alpha)) / (0.5 * alpha)))
-    w_tuk /= np.sum(w_tuk)
-    df_grid = np.linspace(-12.0, 12.0, 121)[:, None]
-    lfm_loss_db = np.zeros_like(vr)
-    for k_idx, v in enumerate(vr):
-        quad = 2.0 * np.pi * (bw_hz * dur_s * (2.0 * v / c_w)) * (u[None, :] ** 2) * 0.5
-        lin = 2.0 * np.pi * df_grid * dur_s * u[None, :]
-        resp = np.abs(np.sum(w_tuk[None, :] * np.exp(1j * (quad + lin)), axis=1))
-        lfm_loss_db[k_idx] = 20.0 * np.log10(np.max(resp) + 1e-12)
+    lfm_loss_db = np.array([lfm_doppler_loss_db(v, bw_hz, dur_s, c_w) for v in vr])
 
     hfm_loss_db = -0.018 * vr
     step_vr = c_w / (2.0 * bw_hz * dur_s)
@@ -806,7 +810,7 @@ def draw_how_it_works(path):
     ax2.set_xlabel("Target radial speed |r_dot| (m/s)", fontsize=8.5)
     ax2.set_ylabel("Matched-filter peak gain (dB)", fontsize=8.5, color=INK)
     ax2.set_xlim(0, 8.0)
-    ax2.set_ylim(-16.5, 1.5)
+    ax2.set_ylim(min(-16.5, float(lfm_loss_db.min()) - 1.0), 1.5)
     ax2.grid(True, color=GRID, lw=0.7, alpha=0.7)
 
     ax2_r = ax2.twinx()

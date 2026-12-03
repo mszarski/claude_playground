@@ -468,7 +468,7 @@ def _save_4panel_figure(
     ax.set_ylabel("Time from 23:40:00 UTC (s)")
     ax.set_title(
         f"2. Real SWellEx-96 MVDR BTR (P/S margin {cal_n.port_starboard_margin_db:+.2f} dB; "
-        f"HLA-S focus {cal_s_foc.mvdr_bearing_deg:+.0f}°)",
+        f"HLA-S near-field focus peak {cal_s_foc.mvdr_bearing_deg:+.0f}°: a focused-scan peak, not a resolved bearing)",
         loc="left", fontsize=10.5, fontweight="bold",
     )
     ax.legend(loc="upper left", fontsize=8, frameon=True, framealpha=0.92)
@@ -478,7 +478,7 @@ def _save_4panel_figure(
     ax.semilogx(cal_n.frequencies_hz, cal_n.ambient_psd_db, color="#1f77b4", lw=1.3, alpha=0.85,
                 label=f"Real 27-ch ambient ({cal_n.spectral_level_db_1khz:.1f} dB@1k, {cal_n.spectral_slope_db_per_decade:+.1f} dB/dec)")
     ax.semilogx(cal_32.frequencies_hz, cal_32.ambient_psd_db, color="#ff7f0e", lw=1.1, alpha=0.75,
-                label=f"Real 32-ch slice ({cal_32.spectral_level_db_1khz:.1f} dB@1k)")
+                label=f"Real 32-ch (27 N + 5 S, not contiguous; {cal_32.spectral_level_db_1khz:.1f} dB@1k)")
     ax.semilogx(cal_sim.frequencies_hz, cal_sim.ambient_psd_db, color="#2ca02c", lw=1.5, ls="--",
                 label=f"Calibrated 32-ch gpusonar ({cal_sim.spectral_level_db_1khz:.1f} dB@1k)")
     ax.set_xlabel("Frequency (Hz)")
