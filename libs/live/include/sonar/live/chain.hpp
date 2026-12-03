@@ -50,6 +50,17 @@ struct BlankingOptions {
   double until(const PingRecord& record) const { return record.transmit.waveform.duration + recovery_s; }
 };
 
+/// Opt-in sub-band split grating-lobe veto (sonar-68e):
+/// Array spatial aliasing places a grating lobe at sin(theta_g(f)) = sin(theta_0) -/+ c / (f d), which shifts with
+/// frequency f, whereas a true target mainlobe at theta_0 is non-dispersive across frequency (Urick 1983 Ch. 3,
+/// confirmed; Van Trees 2002 Optimum Array Processing Ch. 2, confirmed; sub-band consistency test ours).
+struct GratingVetoOptions {
+  bool enabled = false;             ///< off by default (bit-identical when false)
+  double min_ratio_db = -8.0;       ///< minimum 10 log10(P_lo / P_hi) dB to retain a candidate detection
+  double min_bandwidth_hz = 500.0;  ///< minimum sweep bandwidth |f_stop - f_start| (Hz) required to run the test
+  std::int64_t gate_samples = 64;   ///< minimum range-gate FFT length (samples, rounded up to power of 2)
+};
+
 /// The sweep range-Doppler coupling correction (sonar-fyj, sonar-o6tv; gpusonar.live `range_doppler`). Full (default on
 /// LFM and HFM sweeps when neither Doppler bank nor tone path is active): each detection's range gets
 /// sweep_range_doppler_factor x the ownship's closing speed along its line of sight, and each track's reported position
@@ -189,6 +200,7 @@ struct ChainOptions {
   Backend backend = Backend::Host;
   int device = 0;
   bool cuda_graph = false;           ///< opt-in steady-state CUDA Graph capture/replay on Backend::Cuda
+  GratingVetoOptions grating_veto;   ///< opt-in sub-band split grating-lobe veto (sonar-68e); off by default
 };
 
 /// The range estimate a chain with these options uses: `range_estimate` when given, else `first` for
@@ -263,6 +275,8 @@ struct Report {
   double profile_lo = 0.0, profile_hi = 0.0;
   bool report_cuda_graph = false;          ///< true when cuda_graph is enabled on the chain
   std::uint64_t cuda_graph_launches = 0;   ///< cumulative CUDA Graph launches so far (emitted only when report_cuda_graph)
+  bool report_grating_veto = false;        ///< true when grating_veto.enabled is true on the chain (emitted only then)
+  std::int64_t grating_vetoed = 0;         ///< detections vetoed by sub-band grating-lobe consistency on this ping
   std::string extra{};       ///< further JSON members of the report line from opt-in stages, verbatim
   std::string json() const;  ///< one line, the same fields as the Python chain's report
   /// The line as UDP datagrams of at most `max_bytes`: the line itself when it fits. Otherwise several

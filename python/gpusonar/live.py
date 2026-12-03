@@ -37,6 +37,8 @@ DEFAULTS = {
     "sync": None,                              # several boards: {sonar: popoto_4x7} or {reference: {...}}, see sync.py
     "blanking": None,                          # {recovery_s, taper_s, mode: zero | ignore}: the projector's own sound overloads the
                                                # inputs for the pulse and their recovery after it: blank that, report no nearer
+    "grating_veto": None,                      # opt-in sub-band split grating-lobe veto (sonar-68e; Urick 1983 Ch. 3, Van Trees
+                                               # 2002 Ch. 2, confirmed; consistency test ours): True or {min_ratio_db, min_bandwidth_hz, gate_samples}
     "decimate": None,                          # {} or {output_rate: ..., ...}: band-select and decimate a raw ping to complex
                                                # baseband first, boards synchronised in the same stage (libs/live decimate.hpp)
     "beamformer": "backprojection",            # the kernel; or "farfield" / "mvdr" (flank.py, the C++ beamformers). All three run
@@ -107,7 +109,8 @@ DEFAULTS = {
             "max_gates": 24, "min_contrast_db": 8.0, "max_iterations": 20, "tolerance": 0.01},
     "tracker": {"range_sigma": None, "bearing_sigma_deg": None, "confirm_hits": 3, "max_misses": 2,
                 "initial_speed_sigma": 8.0, "process_noise": 0.05,
-                "association": "likelihood",      # or "in_order", the rule before D-141 (gpusonar/detect.py, Tracker)
+                "association": "likelihood",      # or "in_order" (before D-141), or "jpda" (opt-in, sonar-tlc; Fortmann et al. 1983, Bar-Shalom et al. 2011, via secondary)
+                "jpda_pd": 0.90, "jpda_clutter_density": 1.0e-5, "bearing_sigma_snr": False,
                 # s: on a ping whose transmit time does not increase over the ping before (a source without timestamps)
                 # the tracker's clock advances by this (sonar-4bs). None: off; such pings are counted (pings_without_time)
                 "ping_interval_s": None,
@@ -504,6 +507,8 @@ def check_choices(cfg: dict) -> None:
         raise ValueError("chain.doppler: tone is not made for the elevation option yet (a tone detection's coarse range has no elevation "
                          "search; libs/live LiveChain refuses it too)")
     check_range_rate(cfg.get("tracker") or {})
+    check_tracker_jpda(cfg.get("tracker") or {})
+    grating_veto_options(cfg.get("grating_veto"))
     estimate = (cfg.get("cfar") or {}).get("range_estimate")
     if estimate is not None and estimate not in RANGE_ESTIMATES:
         raise ValueError(f"chain.cfar.range_estimate: {estimate!r} ({' or '.join(RANGE_ESTIMATES)})")
@@ -533,6 +538,49 @@ def check_choices(cfg: dict) -> None:
 
 
 RANGE_RATE_FROM = ("tone", "any")        # chain.tracker.range_rate_from (D5); libs/live the same words
+GRATING_VETO_KEYS = ("enabled", "min_ratio_db", "min_bandwidth_hz", "gate_samples")
+
+
+def check_tracker_jpda(t: dict) -> None:
+    """chain.tracker association, jpda_pd, jpda_clutter_density and bearing_sigma_snr (sonar-tlc), refused as libs/live refuses them."""
+    assoc = t.get("association", "likelihood")
+    if assoc not in detect.ASSOCIATIONS:
+        raise ValueError(f"chain.tracker.association: {assoc!r} (one of {', '.join(detect.ASSOCIATIONS)})")
+    pd = t.get("jpda_pd", 0.90)
+    if isinstance(pd, bool) or not (isinstance(pd, (int, float, np.number)) and np.isfinite(float(pd)) and 0.0 < float(pd) < 1.0):
+        raise ValueError(f"chain.tracker.jpda_pd: {pd!r} (in (0, 1))")
+    lc = t.get("jpda_clutter_density", 1.0e-5)
+    if isinstance(lc, bool) or not (isinstance(lc, (int, float, np.number)) and np.isfinite(float(lc)) and float(lc) > 0.0):
+        raise ValueError(f"chain.tracker.jpda_clutter_density: {lc!r} (positive finite number)")
+    bs = t.get("bearing_sigma_snr", False)
+    if not isinstance(bs, (bool, np.bool_)):
+        raise ValueError(f"chain.tracker.bearing_sigma_snr: {bs!r} (expected true or false)")
+
+
+def grating_veto_options(grating_veto) -> dict | None:
+    """`chain.grating_veto` checked (sonar-68e): None/False (off) or {min_ratio_db, min_bandwidth_hz, gate_samples}."""
+    if grating_veto is None or grating_veto is False:
+        return None
+    if grating_veto is True:
+        return {"min_ratio_db": -8.0, "min_bandwidth_hz": 500.0, "gate_samples": 64}
+    if not isinstance(grating_veto, dict):
+        raise ValueError("chain.grating_veto: true, false or {enabled, min_ratio_db, min_bandwidth_hz, gate_samples}")
+    _refuse_unknown(grating_veto, GRATING_VETO_KEYS, "chain.grating_veto.")
+    enabled = grating_veto.get("enabled", True)
+    if not isinstance(enabled, (bool, np.bool_)):
+        raise ValueError(f"chain.grating_veto.enabled: {enabled!r} (true or false)")
+    min_ratio_db = grating_veto.get("min_ratio_db", -8.0)
+    if isinstance(min_ratio_db, bool) or not (isinstance(min_ratio_db, (int, float, np.number)) and np.isfinite(float(min_ratio_db))):
+        raise ValueError(f"chain.grating_veto.min_ratio_db: {min_ratio_db!r} (a finite number)")
+    min_bw = grating_veto.get("min_bandwidth_hz", 500.0)
+    if isinstance(min_bw, bool) or not (isinstance(min_bw, (int, float, np.number)) and np.isfinite(float(min_bw)) and float(min_bw) >= 0.0):
+        raise ValueError(f"chain.grating_veto.min_bandwidth_hz: {min_bw!r} (a finite number >= 0)")
+    gate_samples = grating_veto.get("gate_samples", 64)
+    if isinstance(gate_samples, bool) or not (isinstance(gate_samples, (int, np.integer)) and int(gate_samples) >= 8):
+        raise ValueError(f"chain.grating_veto.gate_samples: {gate_samples!r} (whole number, 8 or more)")
+    if not bool(enabled):
+        return None
+    return {"min_ratio_db": float(min_ratio_db), "min_bandwidth_hz": float(min_bw), "gate_samples": int(gate_samples)}
 
 
 def check_range_rate(t: dict) -> None:
@@ -597,6 +645,8 @@ def check_keys(cfg: dict) -> None:
         _refuse_unknown(cfg["classify"]["multipath"], DEFAULTS["classify"]["multipath"], "chain.classify.multipath.")
     if isinstance(cfg.get("sync"), dict):
         _refuse_unknown(cfg["sync"], SECTION_KEYS["sync"], "chain.sync.")
+    if isinstance(cfg.get("grating_veto"), dict):
+        _refuse_unknown(cfg["grating_veto"], GRATING_VETO_KEYS, "chain.grating_veto.")
     e = cfg.get("elevation")
     if isinstance(e, dict):
         _refuse_unknown(e, EL, "chain.elevation.")
@@ -665,6 +715,9 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
          "tracker_confirm_hits": int(t["confirm_hits"]), "tracker_max_misses": int(t["max_misses"]),
          "tracker_initial_speed_sigma": t["initial_speed_sigma"], "tracker_process_noise": t["process_noise"],
          "tracker_association": t["association"],
+         **({"tracker_jpda_pd": float(t["jpda_pd"]), "tracker_jpda_clutter_density": float(t["jpda_clutter_density"])}
+            if t["association"] == "jpda" or float(t["jpda_pd"]) != 0.90 or float(t["jpda_clutter_density"]) != 1.0e-5 else {}),
+         **({"tracker_bearing_sigma_snr": True} if bool(t["bearing_sigma_snr"]) else {}),
          **({"tracker_ping_interval_s": check_ping_interval(t["ping_interval_s"])} if t["ping_interval_s"] is not None else {}),
          # D5 (opt-in): said only when on, so every other line is as before
          **({"tracker_range_rate": t["range_rate"], "tracker_range_rate_from": t["range_rate_from"],
@@ -710,6 +763,8 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
         o["decimate"] = decimate_options(cfg["decimate"])
     if cfg.get("blanking") is not None:
         o["blanking"] = blanking_options(cfg["blanking"])
+    if grating_veto_options(cfg.get("grating_veto")) is not None:
+        o["grating_veto"] = grating_veto_options(cfg["grating_veto"])
     if cfg.get("multipath_depth") is not None:          # hook: depth from multipath timing (multipath_depth.py)
         from .multipath_depth import cpp_options as multipath_options
         o["multipath_depth"] = multipath_options(cfg["multipath_depth"])
@@ -923,6 +978,7 @@ def program_options(chain: dict | None, record=None, deploy: dict | None = None)
     out["cell_statistic"] = "peak" if o.pop("cell_peak", False) else ("multiscale" if multiscale else "mean")
     el = o.pop("elevation", None)
     blanking = o.pop("blanking", None)
+    grating_veto = o.pop("grating_veto", None)
     dec = o.pop("decimate", None)
     out.update(o)
     if el is not None:
@@ -946,6 +1002,9 @@ def program_options(chain: dict | None, record=None, deploy: dict | None = None)
     if blanking is not None:
         out["blanking"] = 1
         out.update({f"blanking_{k}": v for k, v in blanking.items()})
+    if grating_veto is not None:
+        out["grating_veto"] = 1
+        out.update({f"grating_veto_{k}": v for k, v in grating_veto.items()})
     # Decimate first: in the receiver (source.decimate: the recording holds decimated pings) or in the chain
     # (chain.decimate: the recording holds raw pings).
     streaming = decimate_options(src.get("decimate"))
@@ -1533,6 +1592,7 @@ class LiveChain:
         self._ladder = None                    # the sound-speed ladder (elevation.profile), Python engine
         self._decimate = decimate_options(self.cfg.get("decimate"))
         self._blanking = blanking_options(self.cfg.get("blanking"))
+        self._grating_veto = grating_veto_options(self.cfg.get("grating_veto"))
         self._blank_range = None               # m: nothing nearer is reported (blanking on), this ping
         if self.cfg.get("elevation") is not None:
             from .elevation import DEFAULTS as EL
@@ -1910,9 +1970,134 @@ class LiveChain:
                                       initial_speed_sigma=t["initial_speed_sigma"], process_noise=t["process_noise"],
                                       depth_process_noise=(self._elevation or {}).get("depth_process_noise", 0.5),
                                       association=t["association"], range_rate=t["range_rate"],
-                                      hull_span_m=float(cfg["cfar"]["hull_span_m"]))
+                                      hull_span_m=float(cfg["cfar"]["hull_span_m"]),
+                                      jpda_pd=float(t["jpda_pd"]),
+                                      jpda_clutter_density=float(t["jpda_clutter_density"]),
+                                      bearing_sigma_snr=bool(t["bearing_sigma_snr"]))
         self.tracker.tap = "tracker" in self._chain_taps             # opt-in, read only
         self.resolved = json.loads(d["json"])
+
+    def _apply_grating_veto(self, record, hits: list, rows, subs) -> tuple[list, int]:
+        """Opt-in sub-band split grating-lobe veto (sonar-68e):
+        Urick (1983) Ch. 3 & Van Trees (2002) Optimum Array Processing Ch. 2 (confirmed: array spatial aliasing places a
+        grating lobe at sin(theta_g(f)) = sin(theta_0) -/+ c / (f d), shifting with frequency f whereas a true target
+        mainlobe at theta_0 is non-dispersive across frequency; sub-band consistency test ours). libs/live chain.cpp
+        apply_grating_veto the same."""
+        gv = self._grating_veto
+        if gv is None or not hits:
+            return hits, 0
+        w = record.transmit.waveform
+        if w.type not in (core.WaveformType.Lfm, core.WaveformType.Hfm):
+            return hits, 0
+        f_lo = float(min(w.f_start, w.f_stop))
+        f_hi = float(max(w.f_start, w.f_stop))
+        band = f_hi - f_lo
+        if not (band >= gv["min_bandwidth_hz"]):
+            return hits, 0
+        s = record.samples
+        if not s.is_complex() or s.n_channels < 2 or s.n_samples < 8:
+            return hits, 0
+        c = float(record.environment.sound_speed)
+        if not (np.isfinite(c) and c > 0.0):
+            return hits, 0
+
+        from .recon import fls as _fls
+        if rows is not None and subs is not None:
+            row_recs = subs
+        else:
+            tol = self._row_tolerance if getattr(self, "_row_tolerance", None) is not None else core.live_row_tolerance(record)
+            min_el = int((self._elevation or {}).get("min_row_elements", 3))
+            lines = core.live_find_rows(record, float(tol), min_el)
+            if len(lines) >= 2:
+                from . import elevation
+                row_recs = elevation.row_records(record, lines)
+            else:
+                row_recs = [record]
+
+        win_name = "hann" if (self.cfg["window"] == "hann" and self.cfg["beamformer"] != "mvdr") else "rect"
+        geoms = []
+        max_length = 0.0
+        for sub in row_recs:
+            origin, forward, across, _ = _fls.array_frame(sub)
+            positions = np.asarray(sub.rx_positions(), dtype=np.float64)
+            weights = _fls.aperture_weights(sub, win_name).astype(np.float64)
+            u = (positions - origin) @ across
+            max_length = max(max_length, max(0.0, float(np.max(u) - np.min(u))))
+            geoms.append((sub, origin, forward, across, positions, weights))
+
+        want = float(s.sample_rate) * (2.0 * max_length / c + 8.0 / band)
+        n_fft = 16
+        while n_fft < gv["gate_samples"] or float(n_fft) < want:
+            n_fft *= 2
+
+        hann_win = (0.5 - 0.5 * np.cos(2.0 * np.pi * (np.arange(n_fft, dtype=np.float64) + 0.5) / float(n_fft))).astype(np.float32)
+        f_mid = 0.5 * (f_lo + f_hi)
+        lo_idx, lo_freq, hi_idx, hi_freq = [], [], [], []
+        half_n = (n_fft + 1) // 2
+        for k in range(n_fft):
+            signed_k = k if k < half_n else k - n_fft
+            fk = float(s.center_frequency) + float(signed_k) * float(s.sample_rate) / float(n_fft)
+            if f_lo <= fk <= f_mid and fk > 0.0:
+                lo_idx.append(k)
+                lo_freq.append(fk)
+            elif f_mid < fk <= f_hi and fk > 0.0:
+                hi_idx.append(k)
+                hi_freq.append(fk)
+        if not lo_idx or not hi_idx:
+            return hits, 0
+        lo_idx_arr = np.asarray(lo_idx, dtype=np.int64)
+        hi_idx_arr = np.asarray(hi_idx, dtype=np.int64)
+        lo_freq_arr = np.asarray(lo_freq, dtype=np.float64)
+        hi_freq_arr = np.asarray(hi_freq, dtype=np.float64)
+
+        spherical = self.cfg["beamformer"] == "backprojection"
+        kept = []
+        vetoed = 0
+        for det in hits:
+            r_det = float(det.centroid_range) if np.isfinite(det.centroid_range) else float(det.range)
+            two_way = 2.0 * r_det / c
+            pos_f = (two_way - float(s.start_time)) * float(s.sample_rate)
+            centre = int(np.floor(pos_f + 0.5)) if pos_f >= 0.0 else int(np.ceil(pos_f - 0.5))
+            first = centre - n_fft // 2
+
+            sum_lo = 0.0
+            sum_hi = 0.0
+            for sub, origin, forward, across, positions, weights in geoms:
+                rs = sub.samples
+                arr = rs.array
+                n_ch, n_samp = arr.shape
+                seg = np.zeros((n_ch, n_fft), dtype=np.complex64)
+                s_lo = max(0, first)
+                s_hi = min(n_samp, first + n_fft)
+                if s_hi > s_lo:
+                    w_lo = s_lo - first
+                    w_hi = s_hi - first
+                    seg[:, w_lo:w_hi] = arr[:, s_lo:s_hi] * hann_win[None, w_lo:w_hi]
+                spec = np.fft.fft(seg, axis=1).astype(np.complex64).astype(np.complex128)
+                x_lo = spec[:, lo_idx_arr]
+                x_hi = spec[:, hi_idx_arr]
+
+                direction = forward * np.cos(det.bearing) + across * np.sin(det.bearing)
+                if spherical:
+                    q = origin + direction * r_det
+                    tau = (r_det - np.linalg.norm(q[None, :] - positions, axis=1)) / c
+                else:
+                    tau = ((positions - origin) @ direction) / c
+                steer_lo = weights[:, None] * np.exp(-2j * np.pi * tau[:, None] * lo_freq_arr[None, :])
+                steer_hi = weights[:, None] * np.exp(-2j * np.pi * tau[:, None] * hi_freq_arr[None, :])
+                y_lo = np.sum(x_lo * steer_lo, axis=0)
+                y_hi = np.sum(x_hi * steer_hi, axis=0)
+                sum_lo += float(np.sum(np.abs(y_lo) ** 2))
+                sum_hi += float(np.sum(np.abs(y_hi) ** 2))
+
+            p_lo = sum_lo / float(len(lo_freq_arr))
+            p_hi = sum_hi / float(len(hi_freq_arr))
+            ratio_db = 10.0 * float(np.log10((p_lo + 1e-300) / (p_hi + 1e-300)))
+            if ratio_db < gv["min_ratio_db"]:
+                vetoed += 1
+            else:
+                kept.append(det)
+        return kept, vetoed
 
     def _fine_map(self, record, grid_start=None, row_slot: int = 0, use_graph: bool = False):
         """Power over bearing x fine range for one line of hydrophones, the fine ranges and
@@ -1983,7 +2168,7 @@ class LiveChain:
         if fine is None:
             # A ping whose pulse is the tone alone (D3): no map of the sweep path is made (a tone's zero-Doppler map is its
             # reverberation at c T / 2); its detections are the tone path's alone.
-            hits, power, ranges, background_map = [], None, None, None
+            hits, power, ranges, background_map, grating_vetoed = [], None, None, None, 0
         else:
             n = fine.shape[1] // k * k
             peak = cfg["cell_statistic"] == "peak"
@@ -2082,6 +2267,7 @@ class LiveChain:
                 lo = 0.5 * c * (t_open + float(self._reference["lead"]) + burst)
                 hi = 0.5 * c * (t_close - float(self._reference["tail"]) - pulse - burst)
                 hits = [h for h in hits if lo < _at(h) < hi]
+            hits, grating_vetoed = self._apply_grating_veto(record, hits, rows, subs)
             if tap:
                 tap.arrays("beamform", power=power.astype(np.float32), ranges=ranges, bearings=self.bearings)
         tone = getattr(self, "_tone", None)
@@ -2562,6 +2748,8 @@ class LiveChain:
             report.update(json.loads("{" + self._coverage.update(record, tuple(float(v) for v in origin), rays_bottom, rays_water) + "}"))
         if cfg.get("cuda_graph"):
             report["cuda_graph_launches"] = self.cuda_graph_launches
+        if self._grating_veto is not None:
+            report["grating_vetoed"] = int(grating_vetoed)
         report = finite_or_null(report)           # null where libs/live writes null: a non-finite snr_db, for one
         if self._chain_taps:
             self.chain_taps = {"tracker": self.tracker.last_tap if self.tracker is not None else None,

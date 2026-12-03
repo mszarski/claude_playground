@@ -588,7 +588,7 @@ class Track:
     rd_max: float = float("nan")
 
 
-ASSOCIATIONS = ("likelihood", "in_order")
+ASSOCIATIONS = ("likelihood", "in_order", "jpda")
 
 # The tracker's opt-in tap (Tracker.tap; libs/live Tracker::set_tap, the same members): per update
 #   time_s, gate, association; before [{id, hits, misses, confirmed}] (the tracks entering the update);
@@ -672,24 +672,41 @@ class Tracker:
     D-141: each track in turn takes its nearest gated detection by d^2, so a track earlier
     in the list can take a detection that fits a later track better. That let new tracks
     climbing a boat's wake take the hull's detection from the hull's own track.
-    Sources: docs/REFERENCES.md Sec. 12.3 (the association rule is ours)."""
+    `jpda` (opt-in, sonar-tlc): Joint Probabilistic Data Association across connected
+    components of the bipartite validation matrix, followed by Gaussian mixture moment-matching
+    Kalman updates.
+    Sources: docs/REFERENCES.md Sec. 12.3; Fortmann, T. E., Bar-Shalom, Y. & Scheffe, M. (1983),
+    "Sonar tracking of multiple targets using joint probabilistic data association," IEEE J. Ocean.
+    Eng. OE-8(3), 173-184 (via secondary); Bar-Shalom, Y., Willett, P. K. & Tian, X. (2011),
+    Tracking and Data Fusion: A Handbook of Algorithms, YBS Publishing (via secondary)."""
 
     def __init__(self, process_noise: float = 0.05, range_sigma: float = 2.0,
                  bearing_sigma: float = np.radians(1.0), gate: float = 4.0, confirm_hits: int = 3,
                  max_misses: int = 3, initial_speed_sigma: float = 10.0, depth_process_noise: float = 0.5,
-                 association: str = "likelihood", range_rate: str = "off", hull_span_m: float = 0.0):
+                 association: str = "likelihood", range_rate: str = "off", hull_span_m: float = 0.0,
+                 jpda_pd: float = 0.90, jpda_clutter_density: float = 1.0e-5,
+                 bearing_sigma_snr: bool = False):
         if association not in ASSOCIATIONS:
             raise ValueError(f"tracker association {association!r}: one of {ASSOCIATIONS}")
         if range_rate not in RANGE_RATE:
             raise ValueError(f"tracker range_rate {range_rate!r}: one of {RANGE_RATE}")
         if isinstance(hull_span_m, bool) or not (isinstance(hull_span_m, (int, float, np.number)) and np.isfinite(float(hull_span_m)) and float(hull_span_m) >= 0.0):
             raise ValueError(f"tracker hull_span_m {hull_span_m!r}: must be finite and >= 0")
+        if isinstance(jpda_pd, bool) or not (isinstance(jpda_pd, (int, float, np.number)) and np.isfinite(float(jpda_pd)) and 0.0 < float(jpda_pd) < 1.0):
+            raise ValueError(f"tracker jpda_pd {jpda_pd!r}: must be finite and in (0, 1)")
+        if isinstance(jpda_clutter_density, bool) or not (isinstance(jpda_clutter_density, (int, float, np.number)) and np.isfinite(float(jpda_clutter_density)) and float(jpda_clutter_density) > 0.0):
+            raise ValueError(f"tracker jpda_clutter_density {jpda_clutter_density!r}: must be finite and > 0")
+        if not isinstance(bearing_sigma_snr, (bool, np.bool_)):
+            raise ValueError(f"tracker bearing_sigma_snr {bearing_sigma_snr!r}: expected true or false")
         self.association = association
         # D5 (opt-in): "update": after its position update a track takes a detection's range rate (rate_usable) as a
         # second, scalar Kalman update (sequential: the noises are independent; rate_model); "update_and_gate": also a
         # pair whose rate is gate sigmas or more from the track's predicted rate is no candidate. "off": as before.
         self.range_rate = range_rate
         self.hull_span_m = float(hull_span_m)
+        self.jpda_pd = float(jpda_pd)
+        self.jpda_clutter_density = float(jpda_clutter_density)
+        self.bearing_sigma_snr = bool(bearing_sigma_snr)
         self.q = process_noise
         self.depth_q = depth_process_noise     # m per sqrt(s)
         self.range_sigma = range_sigma
@@ -701,6 +718,7 @@ class Tracker:
         self.tracks: list[Track] = []
         self._next_id = 1
         self._took: dict = {}
+        self._state_updated: set[int] = set()
         # Opt-in tap (docs/tasks/VISUALIZATION.md section 15, V6): with `tap` True each update leaves what it did in
         # `last_tap` (`TRACKER_TAP`); it only reads, so the tracks are bit-identical with it on or off. libs/live
         # Tracker::set_tap / last_tap the same.
@@ -710,6 +728,13 @@ class Tracker:
         self._tap_rate: list | None = None
         self._took_detection = None
 
+    def _effective_bearing_sigma(self, d: Detection) -> float:
+        # Opt-in SNR-adaptive bearing uncertainty (sonar-tlc, ours); bit-identical when off.
+        if not self.bearing_sigma_snr or not np.isfinite(d.snr_db):
+            return self.bearing_sigma
+        snr_lin = 10.0 ** (float(d.snr_db) / 10.0)
+        return max(0.25 * self.bearing_sigma, self.bearing_sigma / float(np.sqrt(max(snr_lin / 10.0, 0.25))))
+
     def _measurement_cov(self, d: Detection) -> np.ndarray:
         # Polar measurement noise rotated into Cartesian.
         s, c = np.sin(d.bearing), np.cos(d.bearing)
@@ -718,7 +743,8 @@ class Tracker:
         rs = rs if np.isfinite(rs) else self.range_sigma      # a tone's coarse range (D3); NaN: as before
         if self.hull_span_m > 0.0:
             rs = float(np.hypot(rs, 0.5 * self.hull_span_m))
-        return j @ np.diag([rs**2, self.bearing_sigma**2]) @ j.T
+        bs = self._effective_bearing_sigma(d)
+        return j @ np.diag([rs**2, bs**2]) @ j.T
 
     def _pair_measurement_cov(self, t: Track, d: Detection, pr_x: np.ndarray, pr_p: np.ndarray) -> np.ndarray:
         # D-269: radial variance inflated for the deterministic pulse-transition step (d.rd_coupling - t.last_rd_coupling) * rdot
@@ -742,9 +768,10 @@ class Tracker:
         rs = float(rs) if np.isfinite(rs) else self.range_sigma
         if self.hull_span_m > 0.0:
             rs = float(np.hypot(rs, 0.5 * self.hull_span_m))
+        bs = self._effective_bearing_sigma(d)
         s, c = np.sin(d.bearing), np.cos(d.bearing)
         j = np.array([[s, d.range * c], [c, -d.range * s]])
-        return j @ np.diag([rs**2 + dk**2 * (rdot**2 + var_rdot), self.bearing_sigma**2]) @ j.T
+        return j @ np.diag([rs**2 + dk**2 * (rdot**2 + var_rdot), bs**2]) @ j.T
 
     @staticmethod
     def _note_rd_coupling(t: Track, d: Detection) -> None:
@@ -827,6 +854,7 @@ class Tracker:
             self.tracks[ti].misses += 1
 
         self._took = {}                              # track id -> the position of the detection it took this ping
+        self._state_updated = set()
         tap = None
         if self.tap:
             tap = {"time_s": float(time), "gate": float(self.gate), "association": self.association,
@@ -836,10 +864,12 @@ class Tracker:
         self._took_detection = None
         if self.association == "likelihood":
             unused = self._associate_by_likelihood(detections, whens, h, predicted, on_no_detection)
+        elif self.association == "jpda":
+            unused = self._associate_jpda(detections, whens, h, predicted, on_no_detection)
         else:
             unused = self._associate_in_order(detections, whens, h, predicted, on_no_detection)
         for ti, t in enumerate(self.tracks):
-            if t.id not in self._took_index and t.time < time:  # took nothing this ping: where it is at the ping, never earlier
+            if t.id not in self._took_index and t.id not in self._state_updated and t.time < time:  # took nothing this ping: where it is at the ping, never earlier
                 t.state, t.cov, t.depth_var = predicted(ti, time)
                 t.time = time
             t.history.append((t.time, float(t.state[0]), float(t.state[1])))
@@ -1019,3 +1049,184 @@ class Tracker:
             unused.remove(best)
             self._take(t, detections[best], h, predicted(ti, whens[best]), whens[best])
         return unused
+
+    def _associate_jpda(self, detections: list[Detection], whens: list[float], h: np.ndarray, predicted,
+                        on_no_detection) -> list[int]:
+        """Joint Probabilistic Data Association (sonar-tlc):
+        Fortmann, T. E., Bar-Shalom, Y. & Scheffe, M. (1983), IEEE J. Ocean. Eng. OE-8(3), 173-184 (via secondary);
+        Bar-Shalom, Y., Willett, P. K. & Tian, X. (2011), Tracking and Data Fusion: A Handbook of Algorithms,
+        YBS Publishing (via secondary). libs/live tracker.cpp the same."""
+        ratio_scale = self.jpda_pd / ((1.0 - self.jpda_pd) * self.jpda_clutter_density * (2.0 * np.pi))
+        adj_t: list[list[tuple[int, float]]] = [[] for _ in range(len(self.tracks))]
+        adj_d: list[list[int]] = [[] for _ in range(len(detections))]
+        for ti, t in enumerate(self.tracks):
+            for j, d in enumerate(detections):
+                x, p, _ = predicted(ti, whens[j])
+                s = h @ p @ h.T + self._pair_measurement_cov(t, d, x, p)
+                y = d.xy() - h @ x
+                det_s = float(np.linalg.det(s))
+                d2 = float(y @ np.linalg.solve(s, y))
+                cost = d2 + float(np.log(det_s)) if det_s > 0.0 else float("nan")
+                rd2 = self._rate_d2(x, p, d) if self.range_rate == "update_and_gate" else float("nan")
+                if self._tap_pairs is not None:          # the tap: reads only
+                    self._tap_pairs.append((t.id, j, d2, cost, x, s, rd2))
+                if d2 < self.gate**2 and not self._rate_vetoes(rd2) and det_s > 0.0:
+                    ell = ratio_scale * float(np.exp(-0.5 * d2)) / float(np.sqrt(det_s))
+                    adj_t[ti].append((j, ell))
+                    adj_d[j].append(ti)
+
+        vis_t = [False] * len(self.tracks)
+        vis_d = [False] * len(detections)
+        beta_t: list[list[tuple[int, float]]] = [[] for _ in range(len(self.tracks))]
+        beta_t0 = [1.0] * len(self.tracks)
+        det_claim = [0.0] * len(detections)
+        for ti0 in range(len(self.tracks)):
+            if vis_t[ti0] or not adj_t[ti0]:
+                continue
+            comp_tracks: list[int] = []
+            comp_dets: list[int] = []
+            q_t = [ti0]
+            vis_t[ti0] = True
+            qi = 0
+            while qi < len(q_t):
+                ti = q_t[qi]
+                qi += 1
+                comp_tracks.append(ti)
+                for j, _ in adj_t[ti]:
+                    if not vis_d[j]:
+                        vis_d[j] = True
+                        comp_dets.append(j)
+                        for tj in adj_d[j]:
+                            if not vis_t[tj]:
+                                vis_t[tj] = True
+                                q_t.append(tj)
+            comp_tracks.sort()
+            comp_dets.sort()
+            K, D = len(comp_tracks), len(comp_dets)
+            det_pos = {j: b for b, j in enumerate(comp_dets)}
+            ell = np.zeros((K, D), dtype=float)
+            for a, ti in enumerate(comp_tracks):
+                for j, w in adj_t[ti]:
+                    b = det_pos.get(j)
+                    if b is not None:
+                        ell[a, b] = w
+            if K <= 8:
+                # Exact sum over all feasible joint association events Theta via track-subset DP: O(D * K * 2^K).
+                n_masks = 1 << K
+                masks = np.arange(n_masks, dtype=np.int64)
+                fwd = np.zeros((D + 1, n_masks), dtype=float)
+                fwd[0, 0] = 1.0
+                for b in range(D):
+                    cur = fwd[b]
+                    nxt = cur.copy()
+                    for a in range(K):
+                        w = float(ell[a, b])
+                        if not (w > 0.0):
+                            continue
+                        bit = 1 << a
+                        idx = masks[(masks & bit) == 0]
+                        nxt[idx | bit] += cur[idx] * w
+                    fwd[b + 1] = nxt
+                bwd = np.ones((D + 1, n_masks), dtype=float)
+                for b in range(D - 1, -1, -1):
+                    nxt = bwd[b + 1]
+                    cur = nxt.copy()
+                    for a in range(K):
+                        w = float(ell[a, b])
+                        if not (w > 0.0):
+                            continue
+                        bit = 1 << a
+                        idx = masks[(masks & bit) == 0]
+                        cur[idx] += w * nxt[idx | bit]
+                    bwd[b] = cur
+                z_total = max(float(bwd[0, 0]), 1e-300)
+                for a, ti in enumerate(comp_tracks):
+                    bit = 1 << a
+                    idx = masks[(masks & bit) == 0]
+                    sum_b = 0.0
+                    for b in range(D):
+                        w = float(ell[a, b])
+                        if not (w > 0.0):
+                            continue
+                        zab = float(np.dot(fwd[b, idx], bwd[b + 1, idx | bit]))
+                        beta = float(np.clip((w * zab) / z_total, 0.0, 1.0))
+                        beta_t[ti].append((comp_dets[b], beta))
+                        det_claim[comp_dets[b]] += beta
+                        sum_b += beta
+                    beta_t0[ti] = max(0.0, 1.0 - sum_b)
+            else:
+                # Giant component (> 8 tracks): 20 deterministic Sinkhorn / SPA marginal iterations in O(K * D) (ours).
+                nu = np.ones((K, D), dtype=float)
+                mu = np.zeros((K, D), dtype=float)
+                pos = ell > 0.0
+                for _ in range(20):
+                    for a in range(K):
+                        sa = 1.0 + float(np.sum(ell[a, pos[a]] * nu[a, pos[a]]))
+                        for b in range(D):
+                            w = float(ell[a, b])
+                            if w > 0.0:
+                                mu[a, b] = w / max(sa - w * float(nu[a, b]), 1.0)
+                    for b in range(D):
+                        cb = 1.0 + float(np.sum(mu[pos[:, b], b]))
+                        for a in range(K):
+                            if ell[a, b] > 0.0:
+                                nu[a, b] = 1.0 / max(cb - float(mu[a, b]), 1.0)
+                for a, ti in enumerate(comp_tracks):
+                    sa = 1.0 + float(np.sum(ell[a, pos[a]] * nu[a, pos[a]]))
+                    sum_b = 0.0
+                    for b in range(D):
+                        w = float(ell[a, b])
+                        if not (w > 0.0):
+                            continue
+                        beta = float(np.clip((w * float(nu[a, b])) / sa, 0.0, 1.0))
+                        beta_t[ti].append((comp_dets[b], beta))
+                        det_claim[comp_dets[b]] += beta
+                        sum_b += beta
+                    beta_t0[ti] = max(0.0, 1.0 - sum_b)
+
+        self._took_index = {}
+        for ti, t in enumerate(self.tracks):
+            assoc_prob = 1.0 - beta_t0[ti]
+            if beta_t[ti] and assoc_prob >= 0.25:
+                j_best, beta_best = beta_t[ti][0]
+                for j, b in beta_t[ti]:
+                    if b > beta_best:
+                        j_best, beta_best = j, b
+                pr_x, pr_p, pr_dvar = predicted(ti, whens[j_best])
+                r_rep = np.zeros((2, 2), dtype=float)
+                for j, b in beta_t[ti]:
+                    r_rep += (b / assoc_prob) * self._pair_measurement_cov(t, detections[j], pr_x, pr_p)
+                s_rep = h @ pr_p @ h.T + r_rep
+                k_gain = pr_p @ h.T @ np.linalg.inv(s_rep)
+                p_c = (np.eye(4) - k_gain @ h) @ pr_p
+                nu_bar = np.zeros(2, dtype=float)
+                spread = np.zeros((2, 2), dtype=float)
+                for j, b in beta_t[ti]:
+                    nu_j = detections[j].xy() - h @ pr_x
+                    nu_bar += b * nu_j
+                    spread += b * np.outer(nu_j, nu_j)
+                spread -= np.outer(nu_bar, nu_bar)
+                t.state = pr_x + k_gain @ nu_bar
+                p_upd = beta_t0[ti] * pr_p + assoc_prob * p_c + k_gain @ spread @ k_gain.T
+                t.cov = 0.5 * (p_upd + p_upd.T)
+                t.depth_var = pr_dvar
+                t.time = self._not_before(t, whens[j_best])
+                self._state_updated.add(t.id)
+                if beta_t0[ti] <= 0.5:
+                    d_best = detections[j_best]
+                    z_best = d_best.xy()
+                    self._took_index[t.id] = j_best
+                    self._took[t.id] = z_best
+                    self._take_rate(t, d_best, j_best)
+                    t.hits += 1
+                    t.snr.append(d_best.snr_db)
+                    t.cells.append(int(d_best.cells))
+                    self._take_depth(t, d_best)
+                    self._note_rd_coupling(t, d_best)
+                    t.misses = 0
+                    t.confirmed = t.confirmed or t.hits >= self.confirm_hits
+                else:
+                    on_no_detection(ti)
+            else:
+                on_no_detection(ti)
+        return [j for j in range(len(detections)) if det_claim[j] < 0.25]

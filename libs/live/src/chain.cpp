@@ -18,6 +18,7 @@
 #include "sonar/live/doppler_batched.hpp"
 #include "sonar/live/live_metal.hpp"
 #include "sonar/dsp/baseband.hpp"
+#include "sonar/dsp/fft.hpp"
 #include "sonar/dsp/pulse_compression.hpp"
 #include "sonar/recon/backproject.hpp"
 
@@ -377,6 +378,15 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.beamformer != "backprojection" && opt_.beamformer != "farfield" && opt_.beamformer != "mvdr") {
     throw std::invalid_argument("LiveChain: beamformer '" + opt_.beamformer + "' (backprojection, farfield or mvdr)");
   }
+  if (!std::isfinite(opt_.grating_veto.min_ratio_db)) {
+    throw std::invalid_argument("LiveChain: grating_veto min_ratio_db must be finite");
+  }
+  if (!(std::isfinite(opt_.grating_veto.min_bandwidth_hz) && opt_.grating_veto.min_bandwidth_hz >= 0.0)) {
+    throw std::invalid_argument("LiveChain: grating_veto min_bandwidth_hz must be finite and >= 0");
+  }
+  if (opt_.grating_veto.gate_samples < 8) {
+    throw std::invalid_argument("LiveChain: grating_veto gate_samples: 8 or more");
+  }
   if (opt_.cuda_graph) {
     if (opt_.backend != Backend::Cuda) {
       throw std::invalid_argument("LiveChain: cuda_graph requires backend cuda");
@@ -395,6 +405,158 @@ LiveChain::LiveChain(const ChainOptions& options)
                              "use backend auto to run on the host when there is none");
   }
 }
+
+namespace {
+
+// Opt-in sub-band split grating-lobe veto (sonar-68e):
+// Urick (1983) Ch. 3 & Van Trees (2002) Optimum Array Processing Ch. 2 (confirmed: array spatial aliasing places a
+// grating lobe at sin(theta_g(f)) = sin(theta_0) -/+ c / (f d), shifting with frequency f whereas a true target
+// mainlobe at theta_0 is non-dispersive across frequency; sub-band consistency test ours).
+std::int64_t apply_grating_veto(const PingRecord& record, const ChainOptions& opt,
+                                const std::vector<std::vector<std::int64_t>>& stacked_rows,
+                                std::vector<Detection>& hits) {
+  if (!opt.grating_veto.enabled || hits.empty()) return 0;
+  const Waveform& w = record.transmit.waveform;
+  if (w.type != WaveformType::Lfm && w.type != WaveformType::Hfm) return 0;
+  const double f_lo = std::min(w.f_start, w.f_stop);
+  const double f_hi = std::max(w.f_start, w.f_stop);
+  const double band = f_hi - f_lo;
+  if (!(band >= opt.grating_veto.min_bandwidth_hz)) return 0;
+  const Samples& s = record.samples;
+  if (!s.is_complex() || s.n_channels < 2 || s.n_samples < 8) return 0;
+  const double c = record.environment.sound_speed;
+  if (!(c > 0.0 && std::isfinite(c))) return 0;
+
+  const std::vector<std::vector<std::int64_t>> lines =
+      !stacked_rows.empty() ? stacked_rows
+                            : find_rows(record, row_tolerance(record, opt.elevation.row_tolerance_m), opt.elevation.min_row_elements);
+  std::vector<PingRecord> owned_subs;
+  std::vector<const PingRecord*> subs;
+  if (lines.size() >= 2) {
+    owned_subs.reserve(lines.size());
+    for (const auto& r : lines) owned_subs.push_back(row_record(record, r));
+    for (const auto& sub : owned_subs) subs.push_back(&sub);
+  } else {
+    subs.push_back(&record);
+  }
+
+  struct RowGeom {
+    const PingRecord* rec;
+    ArrayAxes axes;
+    std::vector<float> weights;
+  };
+  std::vector<RowGeom> geoms;
+  geoms.reserve(subs.size());
+  const std::string win_name = (opt.hann && opt.beamformer != "mvdr") ? "hann" : "rect";
+  double max_length = 0.0;
+  for (const PingRecord* sub : subs) {
+    RowGeom g{sub, array_axes(*sub), aperture_weights(*sub, win_name)};
+    double u_min = 1e300, u_max = -1e300;
+    for (const Vec3d& p : g.axes.positions) {
+      const double u = dot(p - g.axes.origin, g.axes.across);
+      u_min = std::min(u_min, u);
+      u_max = std::max(u_max, u);
+    }
+    max_length = std::max(max_length, std::max(0.0, u_max - u_min));
+    geoms.push_back(std::move(g));
+  }
+
+  const double want = s.sample_rate * (2.0 * max_length / c + 8.0 / band);
+  std::int64_t n_fft = 16;
+  while (n_fft < opt.grating_veto.gate_samples || static_cast<double>(n_fft) < want) n_fft *= 2;
+
+  constexpr double kPi = 3.14159265358979323846;
+  std::vector<float> hann_win(static_cast<std::size_t>(n_fft));
+  for (std::int64_t k = 0; k < n_fft; ++k) {
+    hann_win[static_cast<std::size_t>(k)] =
+        static_cast<float>(0.5 - 0.5 * std::cos(2.0 * kPi * (static_cast<double>(k) + 0.5) / static_cast<double>(n_fft)));
+  }
+
+  const double f_mid = 0.5 * (f_lo + f_hi);
+  std::vector<std::pair<std::int64_t, double>> lo_bins, hi_bins;
+  for (std::int64_t k = 0; k < n_fft; ++k) {
+    const std::int64_t signed_k = k < (n_fft + 1) / 2 ? k : k - n_fft;
+    const double fk = s.center_frequency + static_cast<double>(signed_k) * s.sample_rate / static_cast<double>(n_fft);
+    if (fk >= f_lo && fk <= f_mid && fk > 0.0) {
+      lo_bins.emplace_back(k, fk);
+    } else if (fk > f_mid && fk <= f_hi && fk > 0.0) {
+      hi_bins.emplace_back(k, fk);
+    }
+  }
+  if (lo_bins.empty() || hi_bins.empty()) return 0;
+
+  const bool spherical = opt.beamformer == "backprojection";
+  std::vector<Detection> kept;
+  kept.reserve(hits.size());
+  std::int64_t vetoed = 0;
+  std::vector<std::complex<float>> work(static_cast<std::size_t>(n_fft));
+
+  for (const Detection& det : hits) {
+    const double r_det = std::isfinite(det.centroid_range) ? det.centroid_range : det.range;
+    const double two_way = 2.0 * r_det / c;
+    const auto centre = static_cast<std::int64_t>(std::llround((two_way - s.start_time) * s.sample_rate));
+    const std::int64_t first = centre - n_fft / 2;
+
+    double sum_lo = 0.0, sum_hi = 0.0;
+    for (const RowGeom& g : geoms) {
+      const Samples& rs = g.rec->samples;
+      const auto n_ch = static_cast<std::size_t>(rs.n_channels);
+      std::vector<std::complex<double>> x_lo(lo_bins.size() * n_ch), x_hi(hi_bins.size() * n_ch);
+      for (std::size_t ch = 0; ch < n_ch; ++ch) {
+        std::fill(work.begin(), work.end(), std::complex<float>{0.0F, 0.0F});
+        const std::complex<float>* chan = rs.channel_complex(static_cast<std::int64_t>(ch));
+        for (std::int64_t k = 0; k < n_fft; ++k) {
+          const std::int64_t idx = first + k;
+          if (idx >= 0 && idx < rs.n_samples) {
+            work[static_cast<std::size_t>(k)] = chan[idx] * hann_win[static_cast<std::size_t>(k)];
+          }
+        }
+        dsp::fft(work.data(), work.size(), false);
+        for (std::size_t bi = 0; bi < lo_bins.size(); ++bi) {
+          x_lo[bi * n_ch + ch] = std::complex<double>(work[static_cast<std::size_t>(lo_bins[bi].first)]);
+        }
+        for (std::size_t bi = 0; bi < hi_bins.size(); ++bi) {
+          x_hi[bi * n_ch + ch] = std::complex<double>(work[static_cast<std::size_t>(hi_bins[bi].first)]);
+        }
+      }
+      const Vec3d dir = g.axes.forward * std::cos(det.bearing) + g.axes.across * std::sin(det.bearing);
+      const Vec3d q = g.axes.origin + dir * r_det;
+      std::vector<double> tau(n_ch);
+      for (std::size_t ch = 0; ch < n_ch; ++ch) {
+        tau[ch] = spherical ? (r_det - norm(q - g.axes.positions[ch])) / c
+                            : dot(dir, g.axes.positions[ch] - g.axes.origin) / c;
+      }
+      for (std::size_t bi = 0; bi < lo_bins.size(); ++bi) {
+        const double fk = lo_bins[bi].second;
+        std::complex<double> acc{0.0, 0.0};
+        for (std::size_t ch = 0; ch < n_ch; ++ch) {
+          acc += static_cast<double>(g.weights[ch]) * x_lo[bi * n_ch + ch] * std::polar(1.0, -2.0 * kPi * fk * tau[ch]);
+        }
+        sum_lo += std::norm(acc);
+      }
+      for (std::size_t bi = 0; bi < hi_bins.size(); ++bi) {
+        const double fk = hi_bins[bi].second;
+        std::complex<double> acc{0.0, 0.0};
+        for (std::size_t ch = 0; ch < n_ch; ++ch) {
+          acc += static_cast<double>(g.weights[ch]) * x_hi[bi * n_ch + ch] * std::polar(1.0, -2.0 * kPi * fk * tau[ch]);
+        }
+        sum_hi += std::norm(acc);
+      }
+    }
+    const double p_lo = sum_lo / static_cast<double>(lo_bins.size());
+    const double p_hi = sum_hi / static_cast<double>(hi_bins.size());
+    const double ratio_db = 10.0 * std::log10((p_lo + 1e-300) / (p_hi + 1e-300));
+    if (ratio_db < opt.grating_veto.min_ratio_db) {
+      ++vetoed;
+    } else {
+      kept.push_back(det);
+    }
+  }
+  hits = std::move(kept);
+  return vetoed;
+}
+
+}  // namespace
 
 // Zero-copy borrowed DLPack v1.0 (`confirmed`) view of the latest ping's fine power map
 // (inspired by NVIDIA/cuRF v0.1.0 `include/curf/tensor.h`, Apache-2.0, `confirmed`; `ours`
@@ -965,6 +1127,7 @@ Report LiveChain::process(PingRecord& record) {
     }
     hits = std::move(resolved);
   }
+  rep.grating_vetoed = apply_grating_veto(record, opt_, rows, hits);
   }   // --- the sweep path ---
   if (tone_.plan.on) {
     // D3: the tone path's detections join the sweep's (doppler.hpp merge_tone). On a ping whose pulse is the tone alone
@@ -1508,6 +1671,7 @@ Report LiveChain::process(PingRecord& record) {
   rep.ownship = f.origin;
   rep.report_cuda_graph = opt_.cuda_graph;
   rep.cuda_graph_launches = cuda_graph_launches_;
+  rep.report_grating_veto = opt_.grating_veto.enabled;
   rep.processing_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
   return rep;
 }
@@ -1613,6 +1777,7 @@ std::string Report::json_part(std::size_t det_first, std::size_t det_last, std::
   }
   if (sbl_fallback) s << ", \"sbl_fallback\": true";
   if (report_cuda_graph) s << ", \"cuda_graph_launches\": " << cuda_graph_launches;
+  if (report_grating_veto) s << ", \"grating_vetoed\": " << grating_vetoed;
   if (!extra.empty()) s << ", " << extra;
   s << ", \"processing_seconds\": " << processing_seconds;
   if (parts > 0) s << ", \"part\": [" << part << ", " << parts << "]";

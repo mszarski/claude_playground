@@ -447,6 +447,29 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
     if (!(std::isfinite(s) && s >= 0.0)) throw std::invalid_argument("tracker_range_rate_nav_sigma_m_s: m/s, finite, zero or more, got '" + value + "'");
     c.tracker_range_rate_nav_sigma = s;
   }
+  else if (is("tracker_jpda_pd")) {
+    const double pd = v();
+    if (!(std::isfinite(pd) && pd > 0.0 && pd < 1.0)) throw std::invalid_argument("tracker_jpda_pd: in (0, 1), got '" + value + "'");
+    c.tracker.jpda_pd = pd;
+  }
+  else if (is("tracker_jpda_clutter_density")) {
+    const double lc = v();
+    if (!(std::isfinite(lc) && lc > 0.0)) throw std::invalid_argument("tracker_jpda_clutter_density: positive finite number, got '" + value + "'");
+    c.tracker.jpda_clutter_density = lc;
+  }
+  else if (is("tracker_bearing_sigma_snr")) c.tracker.bearing_sigma_snr = on();
+  else if (is("grating_veto")) c.grating_veto.enabled = on();
+  else if (is("grating_veto_min_ratio_db")) {
+    const double r = v();
+    if (!std::isfinite(r)) refuse(key, value, "a finite number");
+    c.grating_veto.min_ratio_db = r;
+  }
+  else if (is("grating_veto_min_bandwidth_hz")) c.grating_veto.min_bandwidth_hz = option_nonnegative(key, value);
+  else if (is("grating_veto_gate_samples")) {
+    const std::int64_t gs = i();
+    if (gs < 8) throw std::invalid_argument("grating_veto_gate_samples: 8 or more, got '" + value + "'");
+    c.grating_veto.gate_samples = gs;
+  }
   else if (is("classify_min_speed")) c.classify.min_speed = c.classify.static_speed = v();
   else if (is("classify_static_speed")) c.classify.static_speed = v();   // after classify_min_speed, which sets both
   else if (is("classify_max_fit_rms")) c.classify.max_fit_rms = v();
@@ -628,8 +651,13 @@ std::string options_json(const ChainOptions& c) {
   const TrackerOptions& t = c.tracker;
   j.num("tracker_process_noise", t.process_noise).num("tracker_range_sigma", t.range_sigma).num("tracker_bearing_sigma_deg", t.bearing_sigma / kDeg)
       .integer("tracker_confirm_hits", t.confirm_hits).integer("tracker_max_misses", t.max_misses).num("tracker_initial_speed_sigma", t.initial_speed_sigma)
-      .text("tracker_association", t.association == Association::InOrder ? "in_order" : "likelihood")
+      .text("tracker_association", association_name(t.association))
       .num("tracker_ping_interval_s", c.tracker_ping_interval_s);
+  if (t.association == Association::Jpda || t.jpda_pd != TrackerOptions{}.jpda_pd ||
+      t.jpda_clutter_density != TrackerOptions{}.jpda_clutter_density) {
+    j.num("tracker_jpda_pd", t.jpda_pd).num("tracker_jpda_clutter_density", t.jpda_clutter_density);
+  }
+  if (t.bearing_sigma_snr) j.flag("tracker_bearing_sigma_snr", t.bearing_sigma_snr);
   // D5: written only when on, so that every line before D5 is the one it was.
   if (t.range_rate != RangeRate::Off) {
     j.text("tracker_range_rate", range_rate_name(t.range_rate)).text("tracker_range_rate_from", c.tracker_range_rate_tone_only ? "tone" : "any")
@@ -688,6 +716,13 @@ std::string options_json(const ChainOptions& c) {
   j.list("dead_channels", c.dead_channels).num("sound_speed", c.sound_speed);
   j.flag("blanking", c.blanking.enabled).num("blanking_recovery_s", c.blanking.recovery_s).num("blanking_taper_s", c.blanking.taper_s)
       .text("blanking_mode", c.blanking.zero ? "zero" : "ignore");
+  const GratingVetoOptions& gv = c.grating_veto;
+  if (gv.enabled || gv.min_ratio_db != GratingVetoOptions{}.min_ratio_db ||
+      gv.min_bandwidth_hz != GratingVetoOptions{}.min_bandwidth_hz ||
+      gv.gate_samples != GratingVetoOptions{}.gate_samples) {
+    j.flag("grating_veto", gv.enabled).num("grating_veto_min_ratio_db", gv.min_ratio_db)
+        .num("grating_veto_min_bandwidth_hz", gv.min_bandwidth_hz).integer("grating_veto_gate_samples", gv.gate_samples);
+  }
   const DecimateOptions& m = c.decimate;
   j.flag("decimate", m.enabled).flag("decimate_streaming", c.decimate_streaming).num("decimate_f_low", m.f_low).num("decimate_f_high", m.f_high)
       .num("decimate_band_margin", m.band_margin).num("decimate_output_rate", m.output_rate).num("decimate_oversample", m.oversample)
