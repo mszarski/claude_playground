@@ -1,0 +1,353 @@
+{
+  "schema": "gpusonar.open_sas_calibration/1.0",
+  "runtime": {
+    "total_wall_s": 70.05815984398942,
+    "peak_rss_mb": 349.8515625,
+    "omp_num_threads": 1
+  },
+  "part1_fkt231024_insas": {
+    "dataset": "Schmidt Ocean FKt231024 S0609 TempusFugit InSAS + 25 cm DEM (Zenodo 17393662, CC BY 4.0)",
+    "b25cm_meta": {
+      "shape": [
+        3317,
+        4788
+      ],
+      "dtype": "float32",
+      "nodata": 3.4028234663852886e+38,
+      "crs": "EPSG:32616",
+      "resolution_m": [
+        0.25,
+        0.25
+      ]
+    },
+    "i3cm_meta": {
+      "shape": [
+        27627,
+        39889
+      ],
+      "dtype": "float32",
+      "nodata": 3.4028234663852886e+38,
+      "crs": "EPSG:32616",
+      "resolution_m": [
+        0.03000000000000035,
+        0.029999999999999957
+      ]
+    },
+    "rois": {
+      "flat_sediment": {
+        "window_coords": {
+          "dem_row_col": [
+            1792,
+            2512
+          ],
+          "i3cm_row_col": [
+            15149,
+            20228
+          ],
+          "utm_easting_northing_ul": [
+            619757.625,
+            85157.375
+          ],
+          "size_px": [
+            512,
+            512
+          ]
+        },
+        "bathymetry_dem": {
+          "relief_m": 1.68505859375,
+          "std_m": 0.23889587819576263,
+          "mean_slope": 0.3747105598449707,
+          "min_elev_m": -2607.22998046875,
+          "max_elev_m": -2605.544921875
+        },
+        "insas_db_quantiles": {
+          "p05": -9.397582054138184,
+          "p50": -1.4516841173171997,
+          "drop_med_minus_p05_db": 7.945897936820984,
+          "dark_8x8_fraction": 0.002685546875
+        },
+        "sas_calibration": {
+          "scintillation_index": 1.1320867925764597,
+          "cell_area_m2": 0.005491391404421968,
+          "cell_area_cm2": 54.91391404421968,
+          "scatterers_per_cell": 15.141559280745504,
+          "fully_developed": false,
+          "density_per_m2": 2757.3265436065426,
+          "shadow_below_seabed_db": -9.313747109955944,
+          "bare_fraction": 0.48,
+          "blocks": 100,
+          "shadow_clipped": false
+        },
+        "acf_2d": {
+          "fwhm_y_cm": 8.470462670540842,
+          "fwhm_x_cm": 5.885387172633323,
+          "cell_area_cm2": 56.48675045298595
+        }
+      },
+      "rough_volcanic": {
+        "window_coords": {
+          "dem_row_col": [
+            1920,
+            3296
+          ],
+          "i3cm_row_col": [
+            16215,
+            26761
+          ],
+          "utm_easting_northing_ul": [
+            619953.625,
+            85125.375
+          ],
+          "size_px": [
+            512,
+            512
+          ]
+        },
+        "bathymetry_dem": {
+          "relief_m": 41.1630859375,
+          "std_m": 12.710662841796875,
+          "mean_slope": 3.1732707023620605,
+          "min_elev_m": -2607.718994140625,
+          "max_elev_m": -2566.555908203125
+        },
+        "insas_db_quantiles": {
+          "p05": -0.43778157234191895,
+          "p50": 7.39949893951416,
+          "drop_med_minus_p05_db": 7.837280511856079,
+          "dark_8x8_fraction": 0.00732421875
+        },
+        "sas_calibration": {
+          "scintillation_index": 0.6394182381988237,
+          "cell_area_m2": 0.003472743462587579,
+          "cell_area_cm2": 34.72743462587579,
+          "scatterers_per_cell": null,
+          "fully_developed": true,
+          "density_per_m2": 5759.135454565879,
+          "shadow_below_seabed_db": -7.47347494282355,
+          "bare_fraction": 0.25,
+          "blocks": 100,
+          "shadow_clipped": false
+        },
+        "acf_2d": {
+          "fwhm_y_cm": 6.499955057434387,
+          "fwhm_x_cm": 4.696308661165693,
+          "cell_area_cm2": 34.58847440337928
+        }
+      },
+      "ridge_shadow": {
+        "window_coords": {
+          "dem_row_col": [
+            1456,
+            2368
+          ],
+          "i3cm_row_col": [
+            12349,
+            19028
+          ],
+          "utm_easting_northing_ul": [
+            619721.625,
+            85241.375
+          ],
+          "size_px": [
+            512,
+            512
+          ]
+        },
+        "bathymetry_dem": {
+          "relief_m": 4.071044921875,
+          "std_m": 0.5400410294532776,
+          "mean_slope": 0.5817108154296875,
+          "min_elev_m": -2608.258056640625,
+          "max_elev_m": -2604.18701171875
+        },
+        "insas_db_quantiles": {
+          "p05": -16.835716247558594,
+          "p50": -1.5251773595809937,
+          "drop_med_minus_p05_db": 15.3105388879776,
+          "dark_8x8_fraction": 0.1396484375
+        },
+        "sas_calibration": {
+          "scintillation_index": 7.476914945310686,
+          "cell_area_m2": 0.01013450236762285,
+          "cell_area_cm2": 101.34502367622851,
+          "scatterers_per_cell": 0.30878898625155,
+          "fully_developed": false,
+          "density_per_m2": 30.469082254897096,
+          "shadow_below_seabed_db": -23.54395764019042,
+          "bare_fraction": 0.16,
+          "blocks": 100,
+          "shadow_clipped": false
+        },
+        "acf_2d": {
+          "fwhm_y_cm": 13.230660212892467,
+          "fwhm_x_cm": 7.400578204069866,
+          "cell_area_cm2": 110.94598461132526
+        }
+      }
+    },
+    "recommended_overrides": {
+      "seafloor": {
+        "label": "fkt231024_insas_seabed",
+        "density": 2757.3265436065426
+      },
+      "shadow_below_seabed_db": -23.54395764019042
+    },
+    "sas_minsas120_comparison": {
+      "roi_m": [
+        12.0,
+        12.0
+      ],
+      "pixel_m": [
+        0.03,
+        0.03
+      ],
+      "pings": 12,
+      "uncalibrated_sim": {
+        "density_per_m2": 18.0,
+        "sim_s": 0.5720984430226963,
+        "bp_s": 1.2732677549938671,
+        "scintillation_index": 29.072238816865802,
+        "cell_area_cm2": 22.205762407101446,
+        "acf_fwhm_y_cm": 4.07169216267707,
+        "acf_fwhm_x_cm": 4.81311604098946,
+        "shadow_below_seabed_db": -16.946467040426995,
+        "amp_pdf_ks_vs_real_flat": 0.3095269775390625,
+        "db_pdf_ks_vs_real_shadow": 0.1340490577334449
+      },
+      "calibrated_flat_sim": {
+        "density_per_m2": 900.0,
+        "sim_s": 17.216099521989236,
+        "bp_s": 1.0091478090034798,
+        "noise_rms_added": 0.00010717361950240514,
+        "scintillation_index": 2.687327840329477,
+        "cell_area_cm2": 39.16344360490129,
+        "acf_fwhm_y_cm": 5.796733515259224,
+        "acf_fwhm_x_cm": 5.962564855580055,
+        "shadow_below_seabed_db": -9.31705890540927,
+        "amp_pdf_ks_vs_real_flat": 0.13764476231166295
+      },
+      "calibrated_shadow_sim": {
+        "density_per_m2": 900.0,
+        "sim_s": 16.89498230800382,
+        "bp_s": 1.0332816260051914,
+        "noise_rms_added": 2.6641590954610067e-05,
+        "scintillation_index": 5.294179360777472,
+        "cell_area_cm2": 82.78319093416339,
+        "acf_fwhm_y_cm": 8.274780143611464,
+        "acf_fwhm_x_cm": 8.82919845473458,
+        "shadow_below_seabed_db": -19.488111198524848,
+        "db_pdf_ks_vs_real_shadow": 0.027749466668991814
+      }
+    }
+  },
+  "part2_picmus_experimental": {
+    "dataset": "PICMUS experimental (zeahub/picmus, L11-4v 128-ch water phantom)",
+    "n_channels": 128,
+    "n_angles_total": 75,
+    "n_angles_compounded": 11,
+    "sound_speed_m_s": 1540.0,
+    "center_frequency_hz": 5208000.0,
+    "sampling_frequency_hz": 5208000.0,
+    "wavelength_mm": 0.2956989247311828,
+    "grid_spacing_mm": {
+      "dx": 0.098566308243727,
+      "dz": 0.07392473118279612
+    },
+    "recon_time_s": {
+      "contrast_speckle": 10.526677315006964,
+      "resolution_distorsion": 10.59489200700773
+    },
+    "cyst_centers_mm": [
+      [
+        0.56,
+        14.61
+      ],
+      [
+        0.47,
+        42.78
+      ]
+    ],
+    "cyst_cnr_db": [
+      5.6,
+      8.1
+    ],
+    "cyst_cnr_mean_db": 6.85,
+    "speckle_calibration": {
+      "scintillation_index": 1.1494422444850008,
+      "cell_area_mm2": 0.22233635240012134,
+      "scatterers_per_cell": 13.383096639723824,
+      "fully_developed": false,
+      "density_per_m2": 60193020.59808606,
+      "shadow_below_seabed_db": -20.31995243220517,
+      "bare_fraction": 0.19791666666666666,
+      "acf_fwhm_mm": {
+        "axial": 0.4238149291879478,
+        "lateral": 0.4294570708915115
+      }
+    },
+    "wire_targets_mm": [
+      [
+        -0.52,
+        9.51
+      ],
+      [
+        -0.42,
+        18.68
+      ],
+      [
+        -0.42,
+        27.92
+      ],
+      [
+        -10.47,
+        37.45
+      ],
+      [
+        -0.22,
+        37.53
+      ],
+      [
+        9.73,
+        37.53
+      ],
+      [
+        -0.13,
+        46.99
+      ]
+    ],
+    "wire_fwhm_6db_mm": {
+      "axial_mean": 0.5702764976958533,
+      "lateral_mean": 0.5164144686189011,
+      "per_point": [
+        [
+          0.5744315177154942,
+          0.48198683737764125
+        ],
+        [
+          0.5308038075092547,
+          0.47234710063008833
+        ],
+        [
+          0.5526176626123736,
+          0.47234710063008833
+        ],
+        [
+          0.5671602326811254,
+          0.5591047313580635
+        ],
+        [
+          0.5817028027498665,
+          0.5205457843678523
+        ],
+        [
+          0.5889740877842442,
+          0.5783842048531689
+        ],
+        [
+          0.5962453728186148,
+          0.5301855211154045
+        ]
+      ]
+    }
+  }
+}
