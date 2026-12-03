@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""End-to-end Wave 5 calibration on real 27/32/55-channel SWellEx-96 horizontal arrays.
+"""End-to-end Wave 5 calibration on the real SWellEx-96 horizontal arrays: HLA North (27 channels) and HLA South (28),
+and two sets made from them (a 32-element set and all 55).
 
 Downloads (or reuses cached files in `--work-dir`) the public SWellEx-96 Event S5 archive
 (`positions_hlanorth.txt`, `positions_hlasouth.txt`, `ctds.tar.gz`, `gps.tar.gz`, and the
@@ -9,14 +10,16 @@ first ~90 s streamed from `J1312340.hla.north.sio.gz` & `J1312340.hla.south.sio.
    (`gps/Sproul/MicroMariner/05-10-96.txt`, +01:03 UTC offset);
 2. Passive BTR (`DAS` + `MVDR`), Event S5 tonal comb tracking, rank-1 directional projection,
    ambient noise PSD, and pairwise `sinc(2fd/c)` spatial coherence across:
-   - 27-ch `HLA North` (351 baselines, far-field ~2.9 km),
-   - 28-ch `HLA South` (378 baselines, near-field ~500 m spherical wavefront focus),
-   - 32-ch contiguous horizontal slice (27 North + 5 South, 496 baselines),
+   - 27-ch `HLA North` (351 baselines; source ~2.9 km away, inside the near field 2L^2/lambda ~23 km at ~300 Hz),
+   - 28-ch `HLA South` (378 baselines; plane-wave and a 500 m range focus; the GPS puts the source at 427 m),
+   - a 32-element set: the 27 North elements plus the first 5 South elements, about 2.97 km away (496 baselines);
+     NOT a contiguous array: two groups far apart, so its "bearing" is not one array's,
    - 55-ch combined `HLA North + HLA South` (1,485 baselines);
-3. Matched 32-ch `gpusonar` passive simulation validation (`popoto_long_range` + explicit 32-el
-   array + real CTD SSP + calibrated Wenz noise + `ship_signature` + Event S5 tonals);
+3. Matched 32-ch `gpusonar` passive simulation (`popoto_long_range` + explicit 32-el array + real CTD SSP + Wenz
+   noise whose wind and shipping were CHOSEN to match the real 1 kHz level, so that agreement is set, not found; the
+   real spectral slope and band-centre level are not matched) + `ship_signature` + Event S5 tonals;
 4. Active 32-ch `flank_32` `calibrate_flank_beamspace` `[range, bearing]` reverberation +
-   azimuthal clutter anisotropy check.
+   azimuthal clutter anisotropy check: SYNTHETIC (a known offset injected into a simulated scene), not real data.
 
 Writes derived JSON, YAML-1.1 scenario overrides, and a 4-panel diagnostic figure without
 ever committing raw `.sio.gz` data (`--cleanup` removes `--work-dir`).
@@ -257,7 +260,9 @@ def _run_matched_32ch_passive_sim(ctd: dict, cal_n, gps_mid_n: dict) -> tuple[di
     from gpusonar.simcal_array import calibrate_passive_array_btr
 
     el_pos = _make_curved_32ch_positions()
-    # Match Wenz sea-state + shipping spectrum to SWellEx-96 1 kHz level (~70.9 dB) & isotropic coherence.
+    # Wenz wind 12 m/s and shipping 0.9 are CHOSEN so the simulated 1 kHz level lands on the real one (~70.9 dB): the
+    # 70.90 vs 69.88 dB agreement is tuned in here, not a prediction. The real slope (-19.52 dB/decade) and band-centre
+    # level (87.43 dB) are not matched by this noise (-6.28 dB/decade, 75.19 dB; docs/calibration/open_array_32plus_swellex96.json).
     tones = [
         {"frequency": round(float(t["frequency_hz"]), 2), "level_db": 158.0}
         for t in (cal_n.detected_tones or [])[:8]

@@ -11,6 +11,35 @@ tables below); test `tests/python/test_depth_range_sweep.py`; GPU job `GPUSONAR_
 
 ## DR.1 What failed, is dishonest, uncertain or not run (read first)
 
+### What the 12 km pre-mission profile figure assumed (added 2026-12-03)
+
+The figure quoted for the face builds' anchored `pre_mission` profile (12 km median `|dz|` `148.8 -> 16.4 m`, sigma `±2479 ->
+±70 m`, `9/24` submerged targets separated; D-281, D-293) was reproduced on 2026-12-03 by `tools/refraction_depth_study.py`
+(`q72_study`, without Bellhop: 40 cases at 12 km, 4 waters x own depths 50 and 225 m x targets at 4, 30, 60, 150, 300 m in
+1000 m of water). It is a best case, for three reasons read in the tool:
+
+1. **The "true" ocean is the climatology lightly perturbed** (`q72_perturbed_profiles`): +3 m/s surface warming decaying
+   over 80 m; the thermocline 15 m deeper with a 25 % steeper gradient, or 15 m shallower with a 25 % weaker one; a 2.2 m/s
+   mode-1 anomaly. The profile handed to the chain is that climatology, so it is close to the truth by construction.
+2. **The depth is computed from the true ray's own launch angle** (`ray_depth_arcs(z_own, angle, ...)` with the angle of the
+   true path): no stacked-row angle is measured, and the angle's noise enters only the sigma, not the estimate.
+3. **The uncertainty studied is not the one shipped.** Studied: `sigma_profile_m_s` 2.0 / 2.5 / 2.5 / 0.4 / 0.4 / 0.4 m/s at
+   0 / 50 / 200 / 250 / 600 / 1000 m, `sample_sigma_m_s` 0.1. Shipped in `popoto_face_3x32` and `_ss5`
+   (`configs/builds/profiles/temperate_climatology.yaml`): 2.0 / 2.5 / 1.5 / 0.8 / 0.5 m/s at 0 / 50 / 200 / 600 / 1000 m,
+   `sample_sigma_m_s` 0.2.
+
+**Where the supplied profile is wrong: the builds' own coverage site.** The face builds' `operation.coverage` site is
+`shelf_100m_sand`, 100 m of uniform water. The climatology handed to the chain has a gradient of (1492 − 1509) / 150 =
+−0.113 /s between 50 and 200 m where that water has none. Straight arithmetic for a ray bent by a wrong gradient g over
+range r: Δz = |g| r² / (2c) = 0.113 × 1700² / (2 × 1500) = **109 m at 1.7 km** (the audit's estimate). Through the anchored
+profile as shipped (anchoring flattens it near the vehicle) the chain's own ray-arc depth (`core.ray_depth_arcs`, own depth
+30 m, true depth from the straight ray in 1500 m/s water, 100 m of water) is off by **+28.6 / +11.2 / +15.7 / −6.6 m** for
+targets at 10 / 30 / 60 / 90 m at 1.7 km, with reported refraction sigmas of 34 / 43 / 49 / 25 m (unanchored, scalar 2.5 m/s:
++19.1 / +19.1 / +39.1 / −26.3 m). So the audit's 109 m is a straight-arithmetic bound that
+assumes the thermocline gradient along the whole path; the chain's own ray arcs give 7 to 29 m here, each inside the sigma the
+chain reports. The error is real either way. The profile choice in the configs is unchanged; the configs say this beside it.
+
+
 F1. **The face's stacked-row depth is dishonest in 100 m of water from 1 to 2 km.** With the attitude known at the echo (as
    navigation will send it) the deployed chain, told the water, states a wrong depth with a small sigma on 22 of the 28
    depths it gave at 1, 1.7 and 2 km (own depth 30 m): 70.4 +- 3.5 m for a 60 m target at 1 km; 83.9 +- 11.6 m for 30 m at

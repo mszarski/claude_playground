@@ -218,7 +218,7 @@ def requirements(D: dict) -> list:
     at12 = "; ".join(f"{p['detection']['rows']} row{'s' if p['detection']['rows'] > 1 else ''}: needs {p['detection']['threshold_db']:.1f} dB, margin {p['margin_db']['ship']['12000.0']:+.1f} dB, "
                      f"detection probability {p['detection_probability']['ship']['12000.0']:.2f}" for p in face.values())
     # POP-3: for large_submerged first and ship second (the owner, 2026-11-26; D-235), under the accepted scope (Q51, Q52, Q55,
-    # Q62, Q67, Q68): single-ping Pd >= 0.5 at false_alarms_per_ping <= 2.5 in non-shadow waters up to sea state 3 (6.9 m/s wind)
+    # Q62, Q67, Q68): single-ping Pd >= 0.5 at false_alarms_per_ping <= 1e-3 (deployed) in non-shadow waters up to sea state 3 (6.9 m/s wind)
     # on baseline popoto_face_3x32 (2 s, 197 dB HFM + hull_span_m: 100.0) and up to sea state 5 (12.6 m/s wind) on alternate
     # popoto_face_3x32_ss5 (4 s, 203 dB HFM); thermocline shadow zones (`summer_60m_mud_profile` ship) are outside no-dive reach.
     sys.path.insert(0, str(ROOT / "tools"))
@@ -256,7 +256,7 @@ def requirements(D: dict) -> list:
         alt_ok = (all(v >= 0.0 for v in Dz["alternate"]["margins_db"].values())
                   and (Dz["alternate"].get("measured") is None or bool(Dz["alternate"]["measured"].get("accepted"))))
         scope_ok = design_ok and base_ok and alt_ok and not bad
-        met_text = (("yes (within accepted non-shadow scope): " if scope_ok else "")
+        met_text = (("yes (within accepted non-shadow scope): " + rp.pop3_evidence_text(X) + " " if scope_ok else "")
                     + (f"free field: yes, both classes (three rows; one row: {'yes' if one_row >= 0.0 else 'no'}); " if design_ok else "free field: **NO**; ")
                     + f"baseline (`{Dz['baseline']['build']}`, {Dz['baseline']['option']}, `cfar.hull_span_m: 100.0`) up to sea state {Dz['baseline']['sea_state']} ({wb:g} m/s wind) at the deep site: planner "
                     + ("yes" if all(v >= 0.0 for v in Dz["baseline"]["margins_db"].values()) else "**no**")
@@ -277,6 +277,8 @@ def requirements(D: dict) -> list:
     add("POP-3", "Frequency and source level that take the Popoto array to 12 km, for " + rp.requirement_classes_text(),
         "configs/sonars/popoto_long_range.yaml: transmit.waveform, array (sized by tools/popoto_range_study.py)", value, design_ok)
     out[-1].update({"classes": cls if X else ["ship"], "status": status})
+    if X:
+        out[-1]["evidence"] = rp.pop3_evidence(X)
     if met_text:
         out[-1]["met_text"] = met_text
     envs = sorted(n for n in list_configs("scenarios") if n.startswith("popoto_env_"))

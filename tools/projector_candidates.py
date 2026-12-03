@@ -124,15 +124,31 @@ CANDIDATES = [
 # Coherent multi-unit source arrays backed by CANDIDATES (status: unconfirmed; mutual coupling, wet-end phasing network,
 # and 4 s pulse duration at rated drive are unconfirmed RFQ items). On-axis source level gains 20 log10 N over one unit's
 # level when N units are driven in phase at half-wavelength spacing (tools/projector_requirements.py; D-260, Q68).
+# spacing_m: 0.19 m centre to centre (the owner approved this value, 2026-12-03). It was 0.15 m (half a wavelength at 5 kHz),
+# which the units cannot have: the TR-1075 sheet gives a 7.25 in (184 mm) square flange, so two units side by side are at
+# least 0.184 m apart. The mounting axis (the pair along the face is assumed) and the spacing are `unconfirmed`. Nothing in
+# the simulator or the chain reads this field: the simulated sea-state-5 result assumed 203 dB in every direction from a
+# point; `pair_array_factor_db` gives what an in-phase pair loses off its broadside along its axis.
 SOURCE_ARRAYS = [
     {"model": "2 x Massa TR-1075D", "unit_model": "Massa TR-1075D", "units": 2, "status": "unconfirmed",
-     "spacing_m": 0.15, "coherent_gain_db": 20.0 * math.log10(2),
-     "what": "two Massa TR-1075D pistons driven in phase (parallel or one step-up stage each), half a wavelength apart (0.15 m at 5 kHz)",
+     "spacing_m": 0.19, "coherent_gain_db": 20.0 * math.log10(2), "axis": "along the face (assumed; unconfirmed)",
+     "what": "two Massa TR-1075D pistons driven in phase (parallel or one step-up stage each), 0.19 m apart centre to centre "
+             "(the 184 mm square flanges allow no closer; 0.63 wavelength at 5 kHz)",
      "note": "unconfirmed source-array candidate for the sea-state-5 alternate (`popoto_face_3x32_ss5`, 4.0 s HFM at 203.0 dB rms, "
              "19.1 % duty; Q68, D-260): each unit runs at 197.0 dB rms (inside its 30 % duty rating) and is cavitation-free below "
-             "18 m per unit by Massa's statement scaled with static pressure; mutual coupling, sector narrowing along the pair's "
-             "axis (about +/-30 deg at -3 dB) and 4 s pulse duration are unconfirmed"},
+             "18 m per unit by Massa's statement scaled with static pressure; mutual coupling, the mounting axis, the 0.19 m spacing "
+             "and 4 s pulse duration are unconfirmed. The +6.0 dB is on the pair's broadside only: along its axis an in-phase pair "
+             "0.19 m apart is down -3.1 / -5.3 / -8.7 dB at +/-30 deg and -14.4 / -16.4 / -6.4 dB at +/-60 deg at 4 / 5 / 6 kHz "
+             "(array factor only, c = 1500 m/s; each piston's own beam, 80 deg conical by the sheet, comes on top); the simulated "
+             "sea-state-5 result assumed 203 dB in every direction"},
 ]
+
+
+def pair_array_factor_db(spacing_m: float, frequency_hz: float, angle_deg: float, c: float = 1500.0) -> float:
+    """Level of an in-phase pair of point sources `spacing_m` apart at `angle_deg` from its broadside, in the plane that holds
+    its axis, against broadside (dB): 20 log10 |cos(pi d f sin(angle) / c)|. Array factor only (no element pattern, no coupling)."""
+    a = abs(math.cos(math.pi * spacing_m * frequency_hz * math.sin(math.radians(angle_deg)) / c))
+    return 20.0 * math.log10(max(a, 1e-12))
 
 
 II = "https://instrumentsinc.com/amplifier-and-sensor-specs"
