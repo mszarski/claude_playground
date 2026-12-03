@@ -47,9 +47,10 @@ def test_projector_label_reads_build_specs_and_source_array(layouts):
     for build, prefix in (("popoto_face_3x32", ""), ("popoto_face_3x32_ss5", "SS5 alt: ")):
         p = yaml.safe_load((ROOT / "configs" / "builds" / f"{build}.yaml").read_text(encoding="utf-8"))["projector"]
         level, dur = float(p["source_level_db_rms"]), float(p["waveform"]["duration_s"])
-        assert f"{prefix}{level:.0f} dB rms ({dur:g} s HFM)" in label
+        model = f"{p['model']}, " if p.get("model") else ""
+        assert f"{prefix}{model}{level:.0f} dB rms ({dur:g} s HFM)" in label
     # The SS5 alternate the audit names: 203 dB rms, 4 s HFM.
-    assert "SS5 alt: 203 dB rms (4 s HFM)" in label
+    assert "203 dB rms (4 s HFM)" in label.split("SS5 alt: ", 1)[1]
     # Spacing is whatever tools/projector_candidates.py holds (being changed elsewhere): read, never hard-coded.
     sa = layouts._source_array_for("popoto_face_3x32_ss5")
     assert sa is not None
@@ -242,3 +243,10 @@ def test_watermark_figure_redraws_from_json_with_one_way_axis():
     assert "--plot-from-json" in src
     assert "replayed one-way channel" in src
     assert "Harbour bottom (20 m)" not in src
+
+
+def test_open_array_labels_do_not_overstate():
+    src = (TOOLS / "calibrate_open_arrays_32plus.py").read_text(encoding="utf-8")
+    assert "27 N + 5 S, not contiguous" in src
+    assert "not a resolved bearing" in src
+    assert "Real 32-ch slice (" not in src

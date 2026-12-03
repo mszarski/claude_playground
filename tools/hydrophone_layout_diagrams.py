@@ -807,12 +807,17 @@ def projector_label(tx, face_build: str = "popoto_face_3x32", ss5_build: str = "
     def one(build):
         p = _build_projector(build)
         w = p["waveform"]
-        return f"{float(p['source_level_db_rms']):.0f} dB rms ({float(w['duration_s']):g} s {_SWEEP_WORDS.get(str(w['type']).lower(), str(w['type']))})"
+        model = f"{p['model']}, " if p.get("model") else ""
+        return f"{model}{float(p['source_level_db_rms']):.0f} dB rms ({float(w['duration_s']):g} s {_SWEEP_WORDS.get(str(w['type']).lower(), str(w['type']))})"
 
     lines = ["TX projector", f"[{tx[0]:g}, {tx[1]:g}, {tx[2]:g}] m", one(face_build), f"SS5 alt: {one(ss5_build)}"]
+    p5 = _build_projector(ss5_build)
     sa = _source_array_for(ss5_build)
-    if sa is not None:
-        lines.append(f"({int(sa['units'])} units {float(sa['spacing_m']):.2f} m apart, {sa['status']})")
+    units = p5.get("units", sa.get("units") if sa else None)
+    spacing = p5.get("spacing_m", sa.get("spacing_m") if sa else None)
+    if units is not None and spacing is not None:
+        status = p5.get("status", sa.get("status") if sa else "unconfirmed")
+        lines.append(f"({int(units)} units {float(spacing):.2f} m apart, {status})")
     return "\n".join(lines)
 
 def draw_popoto_and_flank(summaries: dict[str, dict], out_path: Path) -> Path:
