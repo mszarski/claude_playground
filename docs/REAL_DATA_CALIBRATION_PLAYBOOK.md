@@ -264,3 +264,30 @@ scattering strengths (`offset_db`) and stationary noise (`level_db`). They **can
 6. **Unlogged platform motion on under-way recordings**: a WAV sidecar carries a single static
    `pose`; under-way recordings with turn/pitch manoeuvres require per-ping poses stamped in
    an `.h5` container (`docs/tasks/REAL_DATA.md` Sec. 2.2).
+
+
+---
+
+## 5. `16–64+` Channel Flank Arrays (`flank`) & Repeatable Open-Data Reference Scripts (`D-313`)
+
+When a horizontal flank or bottom array has enough elements (`16–64+` channels, such as `popoto_long_range` `1×32` / `3×32` or `SWellEx-96` `27`-ch `HLA North` / `55`-ch dual `HLA`) to form narrow horizontal beams, calibrate in **`[range, bearing]` beam space** in addition to element space:
+
+```bash
+# Active 16..64+ ch beam-space reverberation + noise + azimuthal clutter anisotropy fit:
+PYTHONPATH=python python3 tools/calibrate_sim.py flank \
+  --log /path/to/flank_pings.h5 --scenario configs/scenarios/popoto_12km.yaml \
+  --n-beams 61 --fov-deg 120 --out /tmp/flank_overrides.yaml --plot /tmp/flank_fit.png
+```
+
+For passive `16–64+` channel arrays (`.sio`, `.sio.gz`, `.wav`, or `.h5`), call `gpusonar.simcal.calibrate_passive_array_btr(...)` (`python/gpusonar/simcal_array.py`), which forms conventional `DAS` and diagonally-loaded `MVDR` Bearing-Time Records (with optional spherical near-field `range_focus_m`), tracks narrowband tonal combs, projects out rank-$K$ ship interferers, and fits ambient noise PSD + pairwise $\operatorname{sinc}(2fd_{ij}/c)$ coherence across all $\binom{M}{2}$ baselines.
+
+### Repeatable End-to-End Real Open-Data Reference Runs
+
+To reproduce our four real-data calibration benchmarks from scratch on any machine with internet access (each script downloads into `/tmp/open_data_cal/...` and cleans up raw files automatically with `--cleanup`):
+
+```bash
+PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/calibrate_open_arrays_32plus.py --fetch-and-run --cleanup
+PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/calibrate_open_4hydrophone.py   --fetch-and-run --cleanup
+PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/calibrate_open_fls.py           --fetch-and-run --cleanup
+PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/calibrate_open_sas.py           --fetch-and-run --cleanup
+```

@@ -1,8 +1,8 @@
 # Task Plan: End-to-End Real Open-Data Calibration (`4`-ch, `27–55`-ch `HLA`, Multi-Frequency `FLS`, and `SAS`)
 
-**Epic (`bd`):** `sonar-izl7`  
-**Work Packages (`bd`):** `sonar-4h5q` (`W5-1`), `sonar-t6rm` (`W5-2`), `sonar-jyob` (`W5-3`), `sonar-eohx` (`W5-4`)  
-**Created:** 2026-12-03 on `claude/gpu-sonar-suite-u289p5` (after `D-312`)
+**Epic (`bd`):** `sonar-izl7` (**Completed in `D-313`**)  
+**Work Packages (`bd`):** `sonar-4h5q` (`W5-1`, `da2d786`), `sonar-t6rm` (`W5-2`, `b1f57ab`), `sonar-jyob` (`W5-3`, `791002d`), `sonar-eohx` (`W5-4`, `8c85515`)  
+**Completed:** 2026-12-03 on `claude/gpu-sonar-suite-u289p5` (`D-313`)
 
 ---
 

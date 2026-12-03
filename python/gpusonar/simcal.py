@@ -2949,3 +2949,22 @@ def from_display_db(grey: np.ndarray, db_min: float, db_max: float, grey_max: fl
     Pixels at either end of the scale were clipped and are wrong by an unknown amount."""
     g = np.asarray(grey, dtype=float)
     return 10.0 ** ((db_min + (db_max - db_min) * g / grey_max) / 10.0)
+
+
+_SIMCAL_ARRAY_EXPORTS = {
+    "FlankBeamspaceCalibrationResult",
+    "PassiveArrayBtrCalibrationResult",
+    "calibrate_flank_beamspace",
+    "calibrate_passive_array_btr",
+    "read_sio_array",
+}
+
+
+def __getattr__(name: str):
+    if name in _SIMCAL_ARRAY_EXPORTS:
+        from . import simcal_array
+
+        return getattr(simcal_array, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+

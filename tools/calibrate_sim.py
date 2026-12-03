@@ -116,13 +116,25 @@ def main(argv=None):
     h.add_argument("--noise-model-out", default=None, help="write fitted NoiseModel .h5 in --passive mode")
     h.add_argument("--out-diagnostics", default=None, help="write diagnostics JSON")
 
+    fl = sub.add_parser("flank", help="calibrate 16..64+ ch horizontal flank array in [range, bearing] beam space")
+    fl.add_argument("--log", required=True, help="HDF5 ping record container")
+    fl.add_argument("--scenario", required=True)
+    fl.add_argument("--channels", default=None, help="comma-separated channel subset")
+    fl.add_argument("--n-beams", type=int, default=61)
+    fl.add_argument("--fov-deg", type=float, default=120.0)
+    fl.add_argument("--bins", type=int, default=48)
+    fl.add_argument("--pings", type=int, default=2, help="simulated pings per basis contribution")
+    fl.add_argument("--levels", choices=["absolute", "relative"], default="absolute")
+    fl.add_argument("--anchor", default="noise")
+    fl.add_argument("--out-diagnostics", default=None, help="write diagnostics JSON")
+
     s = sub.add_parser("sas", help="calibrate SAS texture and shadow depth from an image")
     s.add_argument("--image", required=True)
     s.add_argument("--pixel", type=float, nargs="+", required=True, help="metres: one number, or along and across track")
     s.add_argument("--display-db", type=float, nargs=2, metavar=("MIN", "MAX"))
     s.add_argument("--block", type=int, default=48)
 
-    for p in (f, h, s):
+    for p in (f, h, fl, s):
         p.add_argument("--out", "--out-overrides", dest="out", default=None, help="output scenario overrides YAML")
         p.add_argument("--plot", default=None, help="output diagnostic fit plot PNG")
     args = ap.parse_args(argv)
@@ -137,6 +149,25 @@ def main(argv=None):
         cal = simcal.calibrate_sas_image(image, args.pixel[0] if len(args.pixel) == 1 else tuple(args.pixel), block=args.block)
         print(cal.report())
         over = cal.overrides()
+    elif args.mode == "flank":
+        cal = simcal.calibrate_flank_beamspace(
+            args.log,
+            args.scenario,
+            n_beams=args.n_beams,
+            fov_deg=args.fov_deg,
+            bins=args.bins,
+            pings=args.pings,
+            levels=args.levels,
+            anchor=args.anchor,
+            channels=args.channels,
+        )
+        print(cal.report())
+        over = cal.overrides()
+        if args.plot:
+            _plot_range_fit(cal, f"{args.scenario}: {cal.n_channels}-ch flank beam-space calibration ({cal.levels})", args.plot)
+        if args.out_diagnostics:
+            Path(args.out_diagnostics).write_text(json.dumps(cal.diagnostics, indent=2), encoding="utf-8")
+            print(f"diagnostics written to {args.out_diagnostics}")
     elif args.mode == "hydrophones":
         src_path = args.log or args.wav or args.sidecar
         if not src_path:
