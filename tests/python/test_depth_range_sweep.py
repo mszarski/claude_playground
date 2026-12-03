@@ -252,10 +252,28 @@ def _water_case(kind, range_m, target_z, own_z, water, pings, ts_db, multipath):
                         ts_db=ts_db, engines=("python", "cpp"), multipath=multipath, water_kind=kind)
 
 
+MULTIPATH_TERM_JITTER = 0.10       # relative; see _sigma_equal
+
+
+def _sigma_equal(p, q, tol):
+    """The depth sigma of two runs of one ping (two engines, or host and CUDA). The angle's and the bending's parts agree to
+    `tol`. The term for echoes sharing the range cell (multipath_term_m, libs/live elevation_multipath.cpp) is not a
+    continuous function of the slant range: on THREE_WATERS[0] it is 96.855 m, and 90.103 m with the range 1e-5 smaller
+    (17 mm), 93.491 m with it 1e-4 larger (measured on the host, 2026-12-03, calling core.elevation_multipath_limit with
+    the chain's own arguments). The CUDA build's maps move the range by that much, so the term is compared to 10 %.
+    This is weaker than the 0.01 m this comparison had before the suite of 2026-12-03 (D-324)."""
+    a, b = float(p["depth_sigma_m"]), float(q["depth_sigma_m"])
+    ta, tb = float(p.get("multipath_term_m") or 0.0), float(q.get("multipath_term_m") or 0.0)
+    if not ta and not tb:
+        return a == pytest.approx(b, abs=tol)
+    rest = lambda s_, t_: float(np.sqrt(max(s_ * s_ - t_ * t_, 0.0)))  # noqa: E731
+    return rest(a, ta) == pytest.approx(rest(b, tb), abs=max(tol, 1e-3 * a)) and ta == pytest.approx(tb, rel=MULTIPATH_TERM_JITTER)
+
+
 def _honest_and_equal(case, target_z):
     for p, q in zip(case["python"]["pings"], case["cpp"]["pings"]):
         assert p["detected"] and q["detected"]
-        assert p["depth_m"] == pytest.approx(q["depth_m"], abs=drs.ENGINE_TOLERANCE_M) and p["depth_sigma_m"] == pytest.approx(q["depth_sigma_m"], abs=drs.ENGINE_TOLERANCE_M)
+        assert p["depth_m"] == pytest.approx(q["depth_m"], abs=drs.ENGINE_TOLERANCE_M) and _sigma_equal(p, q, drs.ENGINE_TOLERANCE_M), (p["depth_sigma_m"], q["depth_sigma_m"])
         assert q["rows"]["honest"] is True, (q["depth_m"], q["depth_sigma_m"])
         assert q["rows"]["call_right"] is not False, q["rows"]
         if "timing" in q:
@@ -351,6 +369,6 @@ def test_the_deployed_depth_and_sigma_are_the_same_on_cuda_as_on_the_host(kind):
         for a, b in zip(host[engine]["pings"], dev[engine]["pings"]):
             assert a["detected"] and b["detected"]
             assert b["depth_m"] == pytest.approx(a["depth_m"], abs=10 * drs.ENGINE_TOLERANCE_M), engine
-            assert b["depth_sigma_m"] == pytest.approx(a["depth_sigma_m"], abs=10 * drs.ENGINE_TOLERANCE_M), engine
+            assert _sigma_equal(b, a, 10 * drs.ENGINE_TOLERANCE_M), (engine, b["depth_sigma_m"], a["depth_sigma_m"])
             assert (b["rows"]["honest"], b["rows"]["call"]) == (a["rows"]["honest"], a["rows"]["call"])
             assert b.get("multipath_reason") == a.get("multipath_reason")

@@ -315,7 +315,9 @@ def test_plan_recommends_the_first_lobe_for_the_ship_and_shows_the_loss_at_ten_m
     i = int(np.argmin(np.abs(own - rec["own_depth_m"])))
     zt = np.array(ship["target_depths_used_m"])
     eq, _ = bs.budget(d)
-    want = float(lloyd.two_way(F_LO, F_HI, own[i], zt, 12000.0, depthplan.surface_of(env), n_f=129)["peak_db"].min()) + float(eq.snr(12000.0)) + 25.0 - P["threshold_db"]
+    # the transmit leg from the projector, below the array's centre (D-321: bottom centre of the face, 1.0 m down)
+    assert P["projector_below_array_m"] == 1.0
+    want = float(lloyd.two_way(F_LO, F_HI, own[i], zt, 12000.0, depthplan.surface_of(env), n_f=129, projector_below_m=P["projector_below_array_m"])["peak_db"].min()) + float(eq.snr(12000.0)) + 25.0 - P["threshold_db"]
     assert at[i] == pytest.approx(want, abs=1e-3)
     # the threshold is the three-row face's own detector's (11.6 dB of one row's SNR for a detection probability of 0.5), not a typed 13 dB at a summed map
     assert P["threshold_db"] == pytest.approx(bs.detection(d)["threshold_db"]) == pytest.approx(11.6, abs=0.3) and P["detection"]["rows"] == 3

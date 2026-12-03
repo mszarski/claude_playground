@@ -25,6 +25,21 @@ def tool():
     return mod
 
 
+def _committed_projector(monkeypatch):
+    """The committed study (docs/design/popoto_trade_study.json) was run with the projector at the array's centre depth,
+    body [4, 0, 0]; D-321 moved it to the bottom centre of the face, [0, 0, 1.0], and the study has not been run again
+    (D-323). A test that compares a fresh figure with the committed one computes at the committed position; the
+    shipped position's planner figures are held by test_lloyd.py."""
+    load = bs.load
+
+    def at_committed(name, *a, **k):
+        spec = load(name, *a, **k)
+        if isinstance(spec.get("projector"), dict) and "position_m" in spec["projector"]:
+            spec["projector"]["position_m"] = [4.0, 0.0, 0.0]
+        return spec
+    monkeypatch.setattr(bs, "load", at_committed)
+
+
 def test_a_variant_changes_only_what_it_names_and_no_shipped_file():
     t = tool()
     before = (ROOT / "configs" / "builds" / "popoto_face_2x32.yaml").read_bytes()
@@ -116,10 +131,11 @@ def test_transmit_options_and_their_costs_are_their_formulas():
     assert not k3["projector"]["single_units"] and k3["projector"]["words"].startswith("no source identified")
 
 
-def test_transmit_grid_moves_by_energy_where_noise_limits_and_agrees_with_the_planner():
+def test_transmit_grid_moves_by_energy_where_noise_limits_and_agrees_with_the_planner(monkeypatch):
     """The deep site at sea state 4 with the bubble law, three options (under a minute): the shipped column is the existing study's
     figure; noise-limited margins move by the level step and by 10 log10 of the pulse ratio (plus the detector's threshold change
     for the shorter window); two cells against depthplan.plan and buildspec.performance called directly."""
+    _committed_projector(monkeypatch)
     t = tool()
     spec = bs.load("popoto_face_3x32")
     sites, classes = bs.environments_of(spec), bs.target_classes_of(spec, range_m=12000.0)
@@ -275,11 +291,12 @@ def test_the_report_states_what_was_measured_and_no_longer_says_not_run():
     assert "**Not run.** No transmit option other than the 1 s linear sweep (shipped until D-256)" in old and "UNRESOLVED" not in old
 
 
-def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path):
+def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path, monkeypatch):
     """sonar-b1p0: `--plan-by reach` (and `reach_optimal_summary`) picks the own depth that holds the class out to the
     greatest range instead of maximising margin at 12 km, extending both deep-water sea-state-5 `ship` reach and
     reverberation-limited `xl_auv` reach on `shelf_100m_sand` (~5 km at 5 m -> 8 km at 13 m), while leaving default
     `--plan-by margin` outputs and schema untouched."""
+    _committed_projector(monkeypatch)
     t = tool()
     R_committed = json.loads(COMMITTED.read_text())
     assert "plan_by" not in R_committed and "plan_by" not in R_committed["grid"]

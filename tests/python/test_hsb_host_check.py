@@ -123,7 +123,7 @@ def test_seconds_of_stream_follow_the_builds_files():
     """The stream a Popoto build sends through the loopback, from hardware_builds.json and the frame format: samples
     plus one frame header a frame (the identity test_hsb.py holds for the trials), and what a buffer holds of it."""
     got = {r["channels"]: r for r in rates()}
-    assert sorted(got) == sorted({b["channels"] for b in BUILDS}) == [32, 64, 96]
+    assert sorted(got) == sorted({b["channels"] for b in BUILDS}) == [32, 64, 96, 120]          # 120: the 3 x 40 alternate (D-322)
     for b in BUILDS:
         row = got[b["channels"]]
         assert b["build"] in row["builds"]
@@ -162,7 +162,7 @@ def test_json_shape():
         assert set(i) == {"item", "found", "wanted", "verdict", "blocking", "fix", "note"}
         assert i["verdict"] in (hc.OK, hc.NOT_AS_ASKED, hc.UNKNOWN, hc.INFO)
     assert back["socket_buffer"]["asked"] == hc.GUIDE_RMEM_MAX and back["socket_buffer"]["granted"] == 425984
-    assert [s["channels"] for s in back["socket_buffer"]["seconds_of_stream"]] == [32, 64, 96]
+    assert [s["channels"] for s in back["socket_buffer"]["seconds_of_stream"]] == [32, 64, 96, 120]
 
 
 @pytest.mark.parametrize("argv", [["--receiver-core", "-1"], ["--socket-buffer", "0"], ["--no-such-option"]])
