@@ -679,16 +679,20 @@ def measure_rows(range_m: float = 2560.0, own_depth: float = 65.0, target_depth:
     for the two outer rows (the 2x32 build's heights) and all three. Bound A is 0 dB, bound B 10 log10(rows)."""
     t_start = time.time()
     from gpusonar.sim import run_scenario
+    # The sweep the measurement was made with (FORMER: 1 s linear, the grid's), stated: the three-row sonar sends the 2 s hyperbolic
+    # sweep since D-256, which row_beams' replica (doppler_study.replica: CW and linear only) does not build.
+    wave = {"transmit": {"waveform": {"type": FORMER["waveform"], "source": None, "duration": float(FORMER["pulse_s"])}}}
     point = [{"type": "points", "label": "xl_auv", "positions": [[0.0, float(range_m), float(target_depth)]], "target_strength_db": 5.0, "velocity": [0.0, 0.0, 0.0]}]
     t0 = time.time()
-    tgt = run_scenario(shelf_scenario("popoto_long_range_3row", range_m, own_depth, point, reverb=False, noise=False, pings=1, seed=61, half_window=half_window)).records[0]
+    tgt = run_scenario(shelf_scenario("popoto_long_range_3row", range_m, own_depth, point, reverb=False, noise=False, pings=1, seed=61, half_window=half_window,
+                                      overrides=wave)).records[0]
     zt, heights, fs, s0 = row_beams(tgt)
     t_tgt = time.time() - t0
     k = int(np.argmax(np.sum(np.abs(zt) ** 2, axis=0)))
     a = zt[:, k]
     t0 = time.time()
     recs = run_scenario(shelf_scenario("popoto_long_range_3row", range_m, own_depth, [], reverb=True, noise=False, pings=pings, seed=62, half_window=half_window,
-                                       n_elevation=n_elevation)).records
+                                       n_elevation=n_elevation, overrides=wave)).records
     t_rev = time.time() - t0
     half = int(round(0.05 * fs))
     Y = []
@@ -701,6 +705,7 @@ def measure_rows(range_m: float = 2560.0, own_depth: float = 65.0, target_depth:
     R = (Y @ Y.conj().T) / Y.shape[1]
     G = rows_gain_curve()
     out = {"what": measure_rows.__doc__.strip().split("\n\n")[0].replace("\n", " "), "range_m": range_m, "own_depth_m": own_depth, "target_depth_m": target_depth,
+           "waveform": f"{FORMER['pulse_s']:g} s {FORMER['waveform']}, stated (the sonar's own is the 2 s hyperbolic sweep since D-256)",
            "reverberation_generator": (f"bistatic, {n_elevation} bins of arrival elevation ({180.0 / n_elevation:g} degrees each)" if n_elevation else "monostatic (the scenario's default)"),
            "heights_m": heights, "pings_reverberation": pings, "samples_used": int(Y.shape[1]), "target_peak_delay_s": float(s0 + k / fs),
            "simulate_seconds": {"target": round(t_tgt, 1), "reverberation": round(t_rev, 1)},

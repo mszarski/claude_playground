@@ -373,3 +373,21 @@ def test_merge_joins_parts_run_site_by_site_and_replaces_whole_sections(tmp_path
     assert R["sensitivity"]["results"] == {s0: {"lambert": 1}, s1: {"lambert": 2}} and R["sensitivity"]["seconds"] == 7.0
     assert R["transmit"] == {"new": True} and R["coverage"] == {"kept": True} and R["what"] == "base"
     assert R["git_head_when_run"] == "abc1234" and R["classes"] == [{"name": "ship"}]
+
+
+def test_measure_rows_states_the_linear_sweep_it_was_measured_with(monkeypatch):
+    """--measure-rows failed since D-256 (the three-row sonar sends the 2 s hyperbolic sweep, which row_beams' replica does not
+    build): both its simulations now state the former 1 s linear sweep, the one the stored measurement was made with."""
+    t = tool()
+    seen = []
+
+    class Stop(Exception):
+        pass
+
+    def scenario(*a, **k):
+        seen.append(k.get("overrides"))
+        raise Stop
+    monkeypatch.setattr(t, "shelf_scenario", scenario)
+    with pytest.raises(Stop):
+        t.measure_rows()
+    assert seen == [{"transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}}]
