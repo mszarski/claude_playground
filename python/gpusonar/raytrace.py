@@ -103,6 +103,7 @@ def trace(profile: Profile, z0: float, launch: float, r_end: float, max_steps: i
         down = s > 0.0
         i = profile.layer(z, down)
         g, z_lo, z_hi, c_lo, c_hi = g_all[i], d[i], d[i + 1], c[i], c[i + 1]
+        reach = True
         if g == 0.0:
             zb = z_hi if down else z_lo
             dr = abs(zb - z) * (p * c_lo) / abs(s)
@@ -141,7 +142,9 @@ def trace(profile: Profile, z0: float, launch: float, r_end: float, max_steps: i
         if path is not None:
             path.append((r, z, t))
         if s == 0.0:                                     # grazing a boundary exactly: nudge back into the water
-            s = 1e-12 if z <= 0.0 else -1e-12
+            # turning exactly on a knot inside the water: on in the direction the turn sends it (sonar-winu; before, an
+            # upward ray turning on a knot was nudged up again and turned there until max_steps)
+            s = 1e-12 if (z <= 0.0 or (0.0 < z < profile.bottom and not down and not reach)) else -1e-12
     return Ray(z, float("nan"), s, ns, nb, turns, False)
 
 

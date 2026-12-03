@@ -186,7 +186,11 @@ RayEnd RayStepper::to(double r_end, int max_bounces, std::int64_t max_steps) {
       ++nb_;
     }
     if (s_ == 0.0) {
-      s_ = z_ <= 0.0 ? 1e-12 : -1e-12;   // grazing a boundary exactly: nudge back into the water
+      // Grazing a boundary exactly: nudge back into the water. Turning exactly on a knot inside the water (a ray launched
+      // within ~1e-8 rad of level from a knot): on in the direction the turn sends it. Before sonar-winu an upward ray that
+      // turned on a knot was nudged up again and turned there until max_steps (ok = false).
+      const bool inner = z_ > 0.0 && z_ < prof_->bottom;
+      s_ = inner && !down && !reach ? 1e-12 : (z_ <= 0.0 ? 1e-12 : -1e-12);
       atanh_s_ = s_;
       have_atanh_ = true;
     }
