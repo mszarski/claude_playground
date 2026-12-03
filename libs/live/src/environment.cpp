@@ -409,6 +409,7 @@ LadderProfile SoundSpeedLadder::evaluate(std::int64_t time_ns, double x, double 
       // assumed gradient, the full tilt as well as its linear part, and a measured cast's growth with distance.
       auto provenance = [&]() {
         if (opt_.supplied_source.empty()) return;
+        out.source = opt_.supplied_source;
         out.nonlinear = true;
         double departure = 0.0;
         for (std::size_t k = 0; k + 1 < out.depth.size(); ++k) {
@@ -448,6 +449,7 @@ LadderProfile SoundSpeedLadder::evaluate(std::int64_t time_ns, double x, double 
         return out;
       }
       const double lz = opt_.supplied_anchor_decay_m;
+      out.anchored = true;
       out.depth = anchored_knots(supplied_depth, own, lz);
       const double dc = sound - interp(supplied_depth, supplied_speed, own);
       const double widen = opt_.extrapolation_sigma_per_s > 0.0 ? opt_.extrapolation_sigma_per_s : std::abs(gradient_sigma);

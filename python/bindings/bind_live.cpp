@@ -480,6 +480,8 @@ py::dict ladder_dict(const live::LadderProfile& p) {
   d["check"] = p.check;
   d["misfit"] = p.misfit;
   d["misfit_sigma"] = p.misfit_sigma;
+  d["source"] = p.source;
+  d["anchored"] = p.anchored;
   return d;
 }
 
@@ -626,6 +628,8 @@ void bind_live(py::module_& m) {
           if (l.contains("sigma_far")) lp.sigma_far = l["sigma_far"].cast<std::vector<double>>();
           if (l.contains("cast_distance")) lp.cast_distance = l["cast_distance"].cast<double>();
           if (l.contains("decorrelation")) lp.decorrelation = l["decorrelation"].cast<double>();
+          if (l.contains("source")) lp.source = l["source"].cast<std::string>();
+          if (l.contains("anchored")) lp.anchored = l["anchored"].cast<bool>();
         }
         const live::MultipathProfile w = live::water_profile(po, ladder.is_none() ? nullptr : &lp, ssp_depth, ssp_speed, use_gradient, gradient,
                                                              gradient_sigma, own_depth, sound_speed, water_depth);
@@ -639,6 +643,7 @@ void bind_live(py::module_& m) {
         d["sigma_far"] = w.sigma_far;
         d["cast_distance"] = w.cast_distance;
         d["decorrelation"] = w.decorrelation;
+        d["withhold"] = w.withhold;
         return d;
       },
       py::arg("profile"), py::arg("ladder"), py::arg("ssp_depth"), py::arg("ssp_speed"), py::arg("use_gradient"), py::arg("gradient"),

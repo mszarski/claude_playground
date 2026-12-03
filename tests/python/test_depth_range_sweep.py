@@ -316,3 +316,18 @@ def test_a_cast_s_sigma_grows_with_range_and_with_distance_from_the_cast():
             assert by[r][k]["cpp"]["rows"]["honest"] is True
     assert by[5000.0]["cast_here"]["cpp"]["refraction_sigma_m"] > by[1700.0]["cast_here"]["cpp"]["refraction_sigma_m"]
     assert by[12000.0]["cast_here"]["cpp"] is None
+
+
+@pytest.mark.parametrize("case", [THREE_WATERS[2], THREE_WATERS[3]])
+def test_without_the_own_ship_reading_the_climatology_gives_no_timing_depth(case):
+    """The shipped build in isovelocity water with no own-ship sound speed in the records (the climatology then cannot be
+    anchored): the stacked rows stay honest, and the timing stage gives no depth (`profile_unanchored`). Before that rule,
+    with the spread and cap of sonar-gjtk alone, it stated the ship 4 m deep at 3 km as 238.3 +- 15.3 m."""
+    rng, z, own, water, pings, ts, mp = case
+    got = drs.run_case(drs.bs.load(drs.SPEC), range_m=rng, target_z=z, own_z=own, water=water, waveform="lfm1", seed=1, pings=pings, ts_db=ts,
+                       engines=("python", "cpp"), multipath=mp, deployed=True, svs=False)
+    _honest_and_equal(got, z)
+    for engine in ("python", "cpp"):
+        p = got[engine]["pings"][0]
+        assert p["multipath_depth_m"] is None and p["multipath_reason"] == "profile_unanchored", (engine, p.get("multipath_reason"))
+        assert p["profile"]["svs_check"] == "unmeasured"

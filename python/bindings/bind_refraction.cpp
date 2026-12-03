@@ -38,6 +38,7 @@ live::MultipathProfile multipath_profile(const py::dict& d) {
   if (d.contains("sigma_far") && !d["sigma_far"].is_none()) p.sigma_far = d["sigma_far"].cast<std::vector<double>>();
   if (d.contains("cast_distance")) p.cast_distance = d["cast_distance"].cast<double>();
   if (d.contains("decorrelation")) p.decorrelation = d["decorrelation"].cast<double>();
+  if (d.contains("withhold")) p.withhold = d["withhold"].cast<std::string>();
   return p;
 }
 

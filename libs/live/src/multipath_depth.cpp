@@ -820,6 +820,11 @@ MultipathEstimate multipath_detection(const PingRecord& record, const Vec3d& ori
   MultipathGeometry g = multipath_geometry(record, origin, range, o, first_range, extent);
   est.reason = "merged";
   if (!(g.array_depth > 0.0) || !(g.projector_depth > 0.0)) return est;
+  if (o.rays && profile != nullptr && !profile->withhold.empty()) {   // the water is not known well enough to time a depth in
+    est.reason = profile->withhold;
+    if (used != nullptr) *used = g;
+    return est;
+  }
   if (o.rays) {
     MultipathProfile water;
     if (profile != nullptr && !profile->depth.empty()) {

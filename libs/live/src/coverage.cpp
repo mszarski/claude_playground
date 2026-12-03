@@ -549,6 +549,7 @@ MultipathProfile water_profile(const ProfileOptions& po, const LadderProfile* la
   w.sigma_far = base.sigma_far;
   w.cast_distance = base.cast_distance;
   w.decorrelation = base.decorrelation;
+  if (base.source == "climatology" && !base.anchored) w.withhold = "profile_unanchored";
   if (w.depth.empty()) {
     const double bottom = std::max({std::isfinite(water) ? water : 0.0, own, 0.0}) + 10000.0;
     w.depth = {0.0, bottom};

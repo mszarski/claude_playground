@@ -179,6 +179,8 @@ struct LadderProfile {
   std::vector<double> sigma_far;            ///< m/s at the knots: what a measured cast's sigma grows toward with distance (empty: none)
   double cast_distance = 0.0;               ///< m: the vehicle from the cast, horizontally
   double decorrelation = 0.0;               ///< m: supplied_decorrelation_m
+  std::string source;                       ///< supplied_source ("" none given)
+  bool anchored = false;                    ///< the supplied profile was tied to the own-ship sound speed this ping
   // The own-ship sound-speed check (supplied_svs_check):
   std::string check;                        ///< "" off; "consistent", "widened", "fallback" (the supplied rung not used), "unmeasured"
   double misfit = kNaN;                     ///< m/s: measured minus profile at the vehicle's depth
