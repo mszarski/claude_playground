@@ -495,6 +495,8 @@ file under `docs/` is derived. Licences marked "metadata" were read from the ins
    `docs/figures/calibration/open_fls_multifreq_oculus_aris.png`); no frame of the data set is. **Unresolved: whether
    the ShareAlike and NonCommercial terms reach these derived statistics and the figure** (and so the repository, if it
    is ever licensed or used commercially). This is the owner's call, not ours; nothing here decides it.
+   **Owner's ruling, 2026-12-03:** "no the derived statistics arent bound by NC". The NonCommercial term is taken
+   not to reach the committed derived statistics and figure. The ShareAlike term was not ruled on and stays open.
 2. **FFI Watermark: licence unresolved.** The archive carries no licence text and its user manual could not be
    reached (3.13); it is a free download from `www.ffi.no`. Derived curves and statistics **are** committed
    (`docs/figures/channel_validation_watermark.{md,png}`, the Watermark parts of
