@@ -6916,3 +6916,30 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
   fail: optimistic for hulls, as D-260 found for the 3 x 32.
 - **Open for the owner:** D-293's sea-state-5 "met" rests on one seed; over five seeds the shipped alternate fails at seed 62.
   Its wording is not changed here.
+
+### D-323 Overview and handoff documents describe both face options, the T170 projector and the profile's provenance (`sonar-p7e8`)
+
+2026-12-03. Ours; every number is taken from a committed JSON. No default, config value or result moved. Adds to D-321's list of
+tests changed for the projector's position.
+
+- **Worse or uncertain first:**
+  - Four more tests were written for the projector at `[4, 0, 0]` and D-321's "Held by" did not name them. Changed, said plainly:
+    `test_deep12_eval::test_the_predictions_were_written_before_the_run_and_are_the_tools` now runs the tool at the position the
+    predictions were written with (at the bottom centre the planner's figures differ by 0.053 to 0.090 dB; at `[4, 0, 0]` by
+    4.4e-5 dB, D-319): it no longer says the file is what the shipped build gives today. `test_elevation` expects the projector
+    under the lowest row. `test_multipath_sigma` pins the uncorrected two-row reading `[28, 26, 30]` m (was `[20, 10, 9]`); the
+    rest of it holds unchanged. `test_depth_range_sweep` compares a refraction sigma across engines to 1e-4 of itself (0.0102 m on
+    526 m), looser than 0.01 m for large sigmas.
+  - Still drawn with the projector at `[4, 0, 0]`: `docs/design/build_face_*_{hardware,timing}.png` and the atlas's scene figures
+    (their captions say so). The layout figures under `docs/layouts/` were redrawn with D-322's merge.
+  - The `+2.1..2.8 dB` in `docs/RESULTS.md` has no source and is withdrawn; the sourced figures are +2.1..+3.4 dB (D-293) and
+    +2.68 / +2.37 dB (D-319).
+  - `python/gpusonar/environment_feeds.py` still writes "(confirmed)" for TEOS-10 Appendix K in a runtime provenance string
+    (comments corrected to Roquet 2015 via secondary; the string is behaviour and was left).
+  - 3 x 32 planner margins in `docs/tasks/face3x40_study.json` recomputed at the bottom centre: deep site sea state 3
+    `large_submerged` +5.3 -> +4.3 dB (as D-321), `shelf_100m_sand` +18.9 -> +16.7 dB.
+- **Changed:** `README.md`, `docs/ARCHITECTURE.md`, `docs/POPOTO_PHYSICS_PRIMER.md`, `docs/SCENARIO_ATLAS.md`, `docs/HANDOFF.md`,
+  `docs/handoff/{README,HARDWARE,SOFTWARE,SIMULATION,EXAMPLES}.md`, `docs/FUTURE_WORK.md`, `docs/STATUS.md` (open questions 76 to 79),
+  `docs/DEPLOYMENT.md`; `docs/HYDROPHONE_LAYOUTS.md` regenerated; `docs/handoff/hardware_builds.json` gains the five 3 x 40 builds
+  (the existing seven unchanged); comment-only corrections (RANDI form, FLS -3 dB width 1.64 deg, D-319's hull figures).
+- **Held by:** `tests/python/test_both_options_docs.py` (38 cases).
