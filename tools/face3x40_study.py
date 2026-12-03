@@ -174,6 +174,103 @@ def study(names=None, sites: bool = True) -> dict:
             "builds": {n: build_numbers(n, sites) for n in names}}
 
 
+# --- the measurement: the deep site at 12 km through the real chain (tools/doppler_gpu_runs.sh deep12 with builds) -----------
+
+# (build, deep12 case): what each variant of the study is. `ss3_baseline` on a build is that build's own transmission.
+VARIANTS = {
+    "3x32_1ring_197": ("popoto_face_3x32", "ss3_baseline", "3 x 32 at 0.15 m (4.8 m), 4-6 kHz 2 s HFM, 197 dB (the default; control)"),
+    "3x40_1ring_197": ("popoto_face_3x40", "ss3_baseline", "3 x 40 at 0.09 m (3.6 m), 4-6 kHz 2 s HFM, one T170 ring, 197 dB"),
+    "3x40_4ring_210": ("popoto_face_3x40_4ring", "ss3_baseline", "3 x 40, 5-8 kHz 2 s HFM, four stacked T170 rings, 210 dB"),
+    "3x40_2ring_203": ("popoto_face_3x40_2ring", "ss3_baseline", "3 x 40, 4-6 kHz 2 s HFM, two stacked T170 rings, 203 dB"),
+    "3x40_8k_1ring_197": ("popoto_face_3x40_8k", "ss3_baseline", "3 x 40, 7-9 kHz 2 s HFM, one T170 ring, 197 dB (level above 8 kHz unconfirmed)"),
+    "3x40_8k_2ring_203": ("popoto_face_3x40_8k", "ss3_hfm2p203", "3 x 40, 7-9 kHz 2 s HFM (sampled), two T170 rings, 203 dB (level above 8 kHz unconfirmed)"),
+}
+SCENE = "popoto_12km_deep_sea_state_5"
+SCENE_SEED = 61
+TARGETS = ("closing", "oblique", "crossing", "ship", "point")
+CONTROL_TOLERANCE_DB = 0.2     # D-260: regenerated parts "within 0.2 dB"; detections must be the same pings
+
+
+def _seed_of(stem: str, case: str) -> int:
+    rest = stem[len(f"deep12_{case}"):]
+    return SCENE_SEED if not rest else int(rest[2:])
+
+
+def measured(folder, job: str | None = None, tree: str | None = None, seeds=(SCENE_SEED, 62, 63)) -> dict:
+    """The deep12 JSONs of a builds run (<folder>/builds/<build>/deep12_<case>[_s<seed>].json) reduced as tools/deep12_eval.py
+    reduces its own (deep12_eval.measured: C++ engine; detected pings, mean margin over the detected pings, tracked, class; the
+    Python engine's margins where it ran), with the target-free pings' false detections at the default budget. A variant or seed
+    with no JSON is listed under `not_run`, never estimated. The control (the default 3 x 32) is set against the committed
+    docs/tasks/doppler_deep12_eval.json ss3_baseline."""
+    import deep12_eval
+    folder = Path(folder)
+    rows, not_run, runs = [], [], {}
+    for key, (build, case, what) in VARIANTS.items():
+        for seed in seeds:
+            name = f"deep12_{case}" + ("" if seed == SCENE_SEED else f"_s{seed}")
+            path = folder / "builds" / build / f"{name}.json"
+            if not path.exists():
+                not_run.append({"variant": key, "build": build, "case": case, "seed": seed})
+                continue
+            res = json.loads(path.read_text())
+            m = deep12_eval.measured(res, False)
+            bg = (res.get("background") or {}).get("default") or {}
+            runs[f"{key}/s{seed}"] = {"variant": key, "build": build, "case": case, "seed": seed, "pings": res["pings"], "channels": res["channels"],
+                                      "transmit": res.get("transmit"), "set": res.get("set"), "background_pings": bg.get("pings"),
+                                      "false_detections": bg.get("off"), "false_detections_at_3_a_ping": ((res.get("background") or {}).get("3.0") or {}).get("off")}
+            for label in TARGETS:
+                x = m[label]
+                rows.append({"variant": key, "build": build, "case": case, "seed": seed, "target": label, "detected": x["detected"], "pings": x["pings"],
+                             "margin_db": x["margin_db"], "margin_pings_db": x["margin_pings_db"], "tracked": x["tracked"], "kind": x["kind"],
+                             "threshold_db": x["threshold_db"], "engines_max_difference_db": x.get("engines_max_difference_db"),
+                             "engines_same_detections": x.get("engines_same_detections")})
+    table = {}
+    for key, (build, case, what) in VARIANTS.items():
+        mine = [r for r in rows if r["variant"] == key]
+        if not mine:
+            table[key] = {"what": what, "build": build, "case": case, "status": "not run"}
+            continue
+        done = sorted({r["seed"] for r in mine})
+        per = {}
+        for label in TARGETS:
+            rs = [r for r in mine if r["target"] == label]
+            margins = [r["margin_db"] for r in rs if r["margin_db"] is not None]
+            per[label] = {"detected": sum(r["detected"] for r in rs), "pings": sum(r["pings"] for r in rs),
+                          "margin_db": float(np.mean(margins)) if margins else None,
+                          "margin_db_by_seed": {str(r["seed"]): r["margin_db"] for r in rs},
+                          "detected_by_seed": {str(r["seed"]): r["detected"] for r in rs}}
+        fa = [runs[f"{key}/s{sd}"] for sd in done]
+        table[key] = {"what": what, "build": build, "case": case, "status": "run", "seeds": done, "targets": per,
+                      "false_detections": sum(x["false_detections"] or 0 for x in fa), "background_pings": sum(x["background_pings"] or 0 for x in fa),
+                      "accepted_first_seed": all(2 * r["detected"] >= r["pings"] for r in mine if r["seed"] == done[0])}
+    out = {"what": "tools/face3x40_study.py --measured: the 3 x 40 candidates and the 3 x 32 control at the deep site at 12 km, sea state 3, "
+                   "through the simulator and the live chain (ours; one scene; illustrative site; assumed target strengths)",
+           "scene": SCENE, "sea_state": 3, "job": job, "tree": tree, "seeds_planned": list(seeds),
+           "pings_per_run": 6, "target_free_pings_per_run": 4, "engines": "C++ (and Python on ss3_baseline)",
+           "variants": table, "runs": runs, "rows": rows, "not_run": not_run}
+    out["control"] = control_check(rows)
+    return out
+
+
+def control_check(rows) -> dict:
+    """The control (3 x 32, scene seed) against the committed docs/tasks/doppler_deep12_eval.json ss3_baseline: the same detected
+    pings, the mean margins within CONTROL_TOLERANCE_DB. Its result is `reproduced`."""
+    ref = json.loads((ROOT / "docs" / "tasks" / "doppler_deep12_eval.json").read_text())
+    want = {r["target"]: r for r in ref["rows"] if r["case"] == "ss3_baseline"}
+    got = {r["target"]: r for r in rows if r["variant"] == "3x32_1ring_197" and r["seed"] == SCENE_SEED}
+    if not got:
+        return {"reproduced": None, "why": "control not run"}
+    per = {}
+    for label in TARGETS:
+        w, g = want[label], got[label]
+        diff = None if (w["measured_margin_db"] is None or g["margin_db"] is None) else g["margin_db"] - w["measured_margin_db"]
+        per[label] = {"committed_detected": w["measured_detected"], "detected": g["detected"], "committed_margin_db": w["measured_margin_db"],
+                      "margin_db": g["margin_db"], "difference_db": diff}
+    ok = all(p["committed_detected"] == p["detected"] and (p["difference_db"] is None or abs(p["difference_db"]) <= CONTROL_TOLERANCE_DB) for p in per.values())
+    return {"reproduced": ok, "tolerance_db": CONTROL_TOLERANCE_DB, "against": "docs/tasks/doppler_deep12_eval.json ss3_baseline (D-262, job 6b0a8a7854072e8b716cb7a8)",
+            "targets": per}
+
+
 def markdown(S: dict) -> str:
     B = S["builds"]
     L = ["| Build | Band | SL dB | Beam -3 dB at centre, unshaded / Hann | DI isotropic / 10 log N | Free-field ship margin 12 km |",
@@ -191,7 +288,20 @@ def main(argv=None) -> int:
     ap.add_argument("--markdown", action="store_true")
     ap.add_argument("--no-sites", action="store_true", help="skip the per-site depth plans (the slow part)")
     ap.add_argument("--builds", nargs="*")
+    ap.add_argument("--measured", metavar="DIR", help="reduce a deep12 builds run (the job's upload folder) instead; with --json")
+    ap.add_argument("--job", help="--measured: the Hugging Face job id(s) the folder came from")
+    ap.add_argument("--tree", help="--measured: the tree (commit) the job ran")
     a = ap.parse_args(argv)
+    if a.measured:
+        sys.path.insert(0, str(ROOT / "tools"))
+        M = measured(a.measured, a.job, a.tree)
+        if a.json:
+            Path(a.json).write_text(json.dumps(M, indent=1) + "\n")
+        for k, v in M["variants"].items():
+            print(k, v["status"], {t: (x["detected"], x["pings"], None if x["margin_db"] is None else round(x["margin_db"], 2)) for t, x in (v.get("targets") or {}).items()},
+                  v.get("false_detections"))
+        print("control:", M["control"].get("reproduced"))
+        return 0
     S = study(a.builds, sites=not a.no_sites)
     if a.json:
         Path(a.json).write_text(json.dumps(S, indent=1) + "\n")

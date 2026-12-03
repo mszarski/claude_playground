@@ -32,10 +32,12 @@ core = gs.core
 ROOT = Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / "configs" / "deploy"
 SAND = {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}
+# The 3 x 40 face's alternates (sonar-qr88; the owner, 2026-12-03: "leave both options documented and tested"): generated like the 3 x 32 face's.
+FACE_3X40 = {"popoto_vehicle_3x40", "popoto_vehicle_3x40_2ring", "popoto_vehicle_3x40_4ring", "popoto_vehicle_3x40_8k", "popoto_vehicle_3x40_ss5"}
 STACKED = {"popoto_static_2row", "popoto_static_3row", "popoto_face_2row", "popoto_vehicle_elevation", "popoto_elevation_rehearsal",
-           "popoto_vehicle_elevation_ss5"}       # the last: the alternate design for sea state 5 (D-255)
+           "popoto_vehicle_elevation_ss5"} | FACE_3X40       # popoto_vehicle_elevation_ss5: the alternate design for sea state 5 (D-255)
 WITH_COVERAGE = {"popoto_face_1row", "popoto_face_2row", "popoto_vehicle_elevation", "popoto_vehicle", "popoto_elevation_rehearsal",
-                 "popoto_vehicle_elevation_ss5"}
+                 "popoto_vehicle_elevation_ss5"} | FACE_3X40
 
 
 def deployed() -> dict:
@@ -250,7 +252,7 @@ def test_long_range_popoto_deployments_enable_hull_span_cfar_by_default():
     `popoto_vehicle_elevation`, `popoto_vehicle_elevation_ss5`) set `chain.cfar: {hull_span_m: 100.0, hull_highlights: 5}`,
     while short-range static/test-AUV and rehearsal deployments omit it."""
     files = deployed()
-    long_popoto = {"popoto_face_1row", "popoto_face_2row", "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"}
+    long_popoto = {"popoto_face_1row", "popoto_face_2row", "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"} | FACE_3X40
     for name, cfg in files.items():
         if not name.startswith("popoto_"):
             continue
@@ -269,7 +271,7 @@ def test_dynamic_popoto_deployments_carry_placeholder_nav_lever_arms_flagged_unc
 
     files = deployed()
     shipped = {"popoto_static_2row", "popoto_static_3row", "popoto_testauv_1row", "popoto_face_1row", "popoto_face_2row",
-               "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"}
+               "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"} | FACE_3X40
     for name in shipped:
         cfg = files[name]
         assert cfg["nav"]["lever_arm_m"] == [0.0, 0.0, 0.0], name
@@ -287,7 +289,7 @@ def test_full_face_deployments_enable_pre_mission_anchored_ssp_flagged_unconfirm
     anchored SSP (`anchor_local: true`, `anchor_decay_m: 75.0`, `sample_sigma_m_s: 0.2`) and flag the illustrative
     climatology profile in `unconfirmed`."""
     files = deployed()
-    for name in ("popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"):
+    for name in ("popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5", *sorted(FACE_3X40)):
         cfg = files[name]
         el = cfg["chain"]["elevation"]
         assert el["gradient_per_s"] is None and isinstance(el["ssp"], dict)

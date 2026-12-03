@@ -148,3 +148,25 @@ def test_the_planner_free_field_margins(numbers):
     assert m["popoto_face_3x40"] == pytest.approx(4.63, abs=0.02)          # worse by the row's 1.2 dB of gain against isotropic noise
     assert m["popoto_face_3x40_4ring"] == pytest.approx(17.15, abs=0.02)
     assert m["popoto_face_3x40_8k"] == pytest.approx(2.59, abs=0.02)
+
+
+@pytest.mark.parametrize("sonar", ["popoto_long_range_3row", "popoto_long_range_3x40"])
+def test_both_families_through_both_live_chain_engines_on_one_short_case(tmp_path, sonar):
+    """One free-field ping of the 12 km deep scene on each array family (3 x 32 and 3 x 40) through the Python and the C++ live
+    chain, as the deep12 runner calls them (rows added in power, `elevation={}`): the same detections, margins equal to 1e-4 dB."""
+    import doppler_bank_eval
+    out = tmp_path / "one.json"
+    rc = doppler_bank_eval.main(["popoto_12km_deep_sea_state_5", "--pings", "1", "--background", "0", "--engines", "python", "cpp", "--off-only",
+                                 "--truth-at", "reflection", "--gate-range-m", "250", "--chain-set", "elevation={}",
+                                 "--set", "fidelity=free_field", "--set", "reverberation=[]", "--set", "time_spread={}",
+                                 "--set", f"sonar={sonar}", "--set", "environment.sea_state=3", "--json", str(out)])
+    assert rc in (0, None)
+    import json
+    import deep12_eval
+    res = json.loads(out.read_text())
+    assert res["channels"] == (96 if sonar.endswith("3row") else 120)
+    m = deep12_eval.measured(res, False)
+    assert sum(x["detected"] for x in m.values()) >= 3                       # the free-field ping sees most of the five targets
+    for label, x in m.items():
+        assert x["engines_same_detections"], label
+        assert x["engines_max_difference_db"] is None or x["engines_max_difference_db"] < 1e-4, label

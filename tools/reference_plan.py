@@ -181,6 +181,44 @@ def row_modules() -> list:
     return L
 
 
+# The 3 x 40 face (3.6 m rows) as a NAMED ALTERNATE array beside the default 3 x 32 (the owner, 2026-12-03: "leave both options
+# documented and tested so we dont have to run again"; sonar-qr88). The default stays popoto_face_3x32 (REQUIREMENT_BUILD).
+ARRAY_ALTERNATES = ("popoto_face_3x40", "popoto_face_3x40_2ring", "popoto_face_3x40_4ring", "popoto_face_3x40_8k", "popoto_face_3x40_ss5")
+
+
+def array_alternates() -> list:
+    """Both array options side by side: the default 3 x 32 and the 3 x 40 family with its source options (tools/face3x40_study.py:
+    the row's numbers and the planner's free-field 12 km margin; the measured deep-site acceptance from
+    docs/tasks/face3x40_deep12_eval.json when it exists). The full account: docs/tasks/FACE_3X40_STUDY.md."""
+    import face3x40_study as F
+    M = _json_tasks("face3x40_deep12_eval.json")
+    L = ["### Array alternate: the 3 x 40 face (3.6 m rows)\n",
+         f"The default stays `{REQUIREMENT_BUILD}` (3 x 32 at 0.15 m, 4.8 m rows). The 3 x 40 family (40 at 0.09 m, 3.6 m rows; the owner: \"i think we can only do 3.6 "
+         "basically\") is a named alternate with its source options, documented and tested beside it (`docs/tasks/FACE_3X40_STUDY.md`). "
+         "Free field: one row's SNR at 12 km on the +25 dB target less what the build's detector needs (`buildspec.performance`; ours).\n",
+         "| Build | Rows x hydrophones, pitch | Band, pulse, rms level | Beam at band centre (unshaded) | Row gain vs sea noise (10 log N) | Free-field margin at 12 km | Measured at the deep site, sea state 3 |",
+         "| --- | --- | --- | --- | --- | --- | --- |"]
+    for name in (REQUIREMENT_BUILD,) + ARRAY_ALTERNATES:
+        b = F.build_numbers(name, sites=False)
+        c = b["band"]["centre"]
+        meas = "—"
+        if M:
+            got = [(k, v) for k, v in M["variants"].items() if v["build"] == name]
+            meas = "; ".join((f"{v['case']}: not run" if v["status"] != "run" else
+                              f"{v['case']}: " + ", ".join(f"{t} {x['detected']}/{x['pings']}" for t, x in v["targets"].items()) + f", {v['false_detections']} false")
+                             for k, v in got) or "not run"
+        L.append(f"| `{name}`{' (default)' if name == REQUIREMENT_BUILD else ''} | {b['rows']} x {b['per_row']}, {b['pitch_m'] * 100:g} cm | {b['band_hz'][0] / 1e3:g}-{b['band_hz'][1] / 1e3:g} kHz, "
+                 f"{b['pulse_s']:g} s, {b['source_level_db_rms']:g} dB | {c['beamwidth_unshaded_deg']:.2f}° | {c['directivity_isotropic_db']:.1f} ({c['gain_independent_noise_db']:.1f}) dB | "
+                 f"{b['planner_free_field']['margin_ship_12km_db']:+.1f} dB | {meas} |")
+    L.append("")
+    return L
+
+
+def _json_tasks(name):
+    p = ROOT / "docs" / "tasks" / name
+    return json.loads(p.read_text()) if p.exists() else None
+
+
 def projector_options() -> list:
     from gpusonar import live
     B = _json("popoto_elevation_bench.json")
