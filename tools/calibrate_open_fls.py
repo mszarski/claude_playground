@@ -3,7 +3,7 @@
 Zenodo `10830407`) and SoundMetrics ARIS Explorer 3000 (`3.0 MHz`, Zenodo `15101686`).
 
 Usage:
-    PATH="/home/antigravity/venv/bin:$PATH" PYTHONPATH=python OMP_NUM_THREADS=1 \\
+    PYTHONPATH=python OMP_NUM_THREADS=1 \\
         python3 tools/calibrate_open_fls.py --work-dir /tmp/open_data_cal/w5_fls
     python3 tools/calibrate_open_fls.py --fetch-and-run --work-dir /tmp/open_data_cal/w5_fls --cleanup
 """

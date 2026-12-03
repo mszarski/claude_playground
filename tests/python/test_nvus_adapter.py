@@ -18,7 +18,21 @@ from gpusonar.sim import Scene, make_pose, simulate_ping
 from gpusonar.sonar import SonarModel
 from gpusonar.sources import nvus
 
-REFERENCE = pathlib.Path(os.environ.get("GPUSONAR_NVUS_DIR", "/home/user/nvidia-holoscan/holoscan-ultrasound-imaging"))
+def _default_reference() -> pathlib.Path:
+    """The default clone path: `nvidia-holoscan/holoscan-ultrasound-imaging` beside the main checkout (the directory
+    holding the git common dir, so a worktree finds the same clone). Was a fixed machine path before sonar-6wai."""
+    import subprocess
+    root = pathlib.Path(__file__).resolve().parents[2]
+    try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=root,
+                                capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        common = ""
+    checkout = pathlib.Path(common).parent if common else root
+    return checkout.parent / "nvidia-holoscan" / "holoscan-ultrasound-imaging"
+
+
+REFERENCE = pathlib.Path(os.environ.get("GPUSONAR_NVUS_DIR") or _default_reference())
 
 
 def test_documented_layout_one_sample():

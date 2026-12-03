@@ -16,7 +16,7 @@
      spectral slope, PSD RMS residual, coherence model fit, and all 6 pairwise coherences.
 
 Usage:
-    PATH="/home/antigravity/venv/bin:$PATH" PYTHONPATH=python OMP_NUM_THREADS=1 \\
+    PYTHONPATH=python OMP_NUM_THREADS=1 \\
         python3 tools/calibrate_open_4hydrophone.py --fetch-and-run --work-dir /tmp/open_data_cal/w5_h4
 """
 
