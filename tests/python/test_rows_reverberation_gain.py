@@ -80,12 +80,8 @@ def test_incoherent_is_the_detectors_own_rows_gain():
 def shelf3_shipped():
     """The 3 x 32 face as shipped (D-256: the 2 s hyperbolic sweep), the default plan and "none": what
     docs/design/popoto_depth_planner.json holds."""
-    spec = bs.load("popoto_face_3x32")
-    # The committed files these tests compare with (popoto_depth_planner.json, popoto_trade_study.json) were run with the
-    # projector at body [4, 0, 0]; D-321 moved it to [0, 0, 1.0] and they are not run again (D-323). At the shipped position the
-    # +5 dB class's plan over the shelf is own depth 33 m, reach 1.78 km (was 5 m, 4.90 km): L4 suite of ab04ce5, 2026-12-03.
-    spec["projector"]["position_m"] = [4.0, 0.0, 0.0]
-    d = bs.derive(spec)
+    spec = bs.load("popoto_face_3x32")          # as shipped: the projector at the bottom centre of the face (D-321); the
+    d = bs.derive(spec)                         # committed files were run again there (popoto_depth_planner.json, 2026-12-03)
     env = next(e for e in bs.environments_of(spec) if e["name"] == SHELF)
     classes = bs.target_classes_of(spec, range_m=12000.0)
     cache = {}
