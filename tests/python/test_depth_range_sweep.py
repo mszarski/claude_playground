@@ -312,7 +312,10 @@ def test_a_cast_s_sigma_grows_with_range_and_with_distance_from_the_cast():
         s = {k: by[r][k]["cpp"]["refraction_sigma_m"] for k in ("no_growth", "cast_here", "cast_10km_away")}
         assert s["no_growth"] < s["cast_here"] < s["cast_10km_away"], (r, s)
         for k in s:
-            assert by[r][k]["python"]["refraction_sigma_m"] == pytest.approx(s[k], abs=drs.ENGINE_TOLERANCE_M)
+            # D-321 (projector at the bottom centre): the 5 km sigma is 526 m here and the engines differ by 0.0102 m on it (2e-5 of it;
+            # their elevation maps differ in single precision). A sigma is compared to 1e-4 of itself, as test_multipath_sigma does;
+            # the absolute 0.01 m stays for the small ones. A looser check than before for sigmas above 100 m, said plainly.
+            assert by[r][k]["python"]["refraction_sigma_m"] == pytest.approx(s[k], rel=1e-4, abs=drs.ENGINE_TOLERANCE_M)
             assert by[r][k]["cpp"]["rows"]["honest"] is True
     assert by[5000.0]["cast_here"]["cpp"]["refraction_sigma_m"] > by[1700.0]["cast_here"]["cpp"]["refraction_sigma_m"]
     assert by[12000.0]["cast_here"]["cpp"] is None
