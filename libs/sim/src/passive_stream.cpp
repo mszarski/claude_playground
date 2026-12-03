@@ -1,0 +1,531 @@
+#include "sonar/sim/passive_stream.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <stdexcept>
+#include <vector>
+
+#include "pocketfft_hdronly.h"
+#include "sonar/core/directivity.hpp"
+#include "sonar/sim/synth.hpp"
+
+namespace sonar::sim {
+namespace {
+
+using Cd = std::complex<double>;
+constexpr double kPi = 3.14159265358979323846;
+constexpr int kKaiserSteps = 1024;
+
+double bessel_i0(double x) {
+  const double u = 0.25 * x * x;
+  double term = 1.0;
+  double total = 1.0;
+  for (int k = 1; k <= 48; ++k) {
+    term *= u / (static_cast<double>(k) * static_cast<double>(k));
+    total += term;
+    if (term <= 1e-17 * total) break;
+  }
+  return total;
+}
+
+std::vector<double> make_kaiser_table(int taps, double beta) {
+  const int n_grid = (taps * kKaiserSteps) / 2 + 1;
+  std::vector<double> table(static_cast<std::size_t>(n_grid), 1.0);
+  const double denom = bessel_i0(beta);
+  const double half = 0.5 * static_cast<double>(taps);
+  for (int i = 0; i < n_grid; ++i) {
+    const double g = half * static_cast<double>(i) / static_cast<double>(n_grid - 1);
+    const double r = g / half;
+    const double arg = std::max(1.0 - r * r, 0.0);
+    table[static_cast<std::size_t>(i)] = bessel_i0(beta * std::sqrt(arg)) / denom;
+  }
+  return table;
+}
+
+inline void retarded_delay_one(const Vec3d& p, const Vec3d& w, const Vec3d& rx_p, const Vec3d& rx_v, double t,
+                               double c, double& s_out, Vec3d& dir_out) {
+  const Vec3d a = p + w * t - rx_p - rx_v * t;
+  const double aw = dot(a, w);
+  const double kk = c * c - dot(w, w);
+  const double s = (-aw + std::sqrt(aw * aw + kk * dot(a, a))) / kk;
+  const Vec3d d = a - w * s;
+  s_out = s;
+  dir_out = d * (1.0 / std::max(c * s, 1e-12));
+}
+
+double knot_phase_error_for_ray(const PassivePath& path, const std::vector<SynthElement>& rx,
+                                const std::vector<double>& knots, double start_time, double fs, double c,
+                                double f_top) {
+  const auto n_ch = static_cast<std::int64_t>(rx.size());
+  const auto n_knots = static_cast<std::int64_t>(knots.size());
+  if (n_knots < 3 || n_ch == 0) return 0.0;
+  double max_d2 = 0.0;
+  for (std::int64_t ch = 0; ch < n_ch; ++ch) {
+    const SynthElement& el = rx[static_cast<std::size_t>(ch)];
+    const double inv_rate = 1.0 / (fs * (1.0 + el.clock_drift));
+    double s_prev2 = 0.0;
+    double s_prev1 = 0.0;
+    Vec3d dir_unused{};
+    for (std::int64_t j = 0; j < n_knots; ++j) {
+      const double t = start_time + el.clock_offset + knots[static_cast<std::size_t>(j)] * inv_rate;
+      double s_cur = 0.0;
+      retarded_delay_one(path.p, path.velocity, el.position, el.velocity, t, c, s_cur, dir_unused);
+      if (j >= 2) {
+        max_d2 = std::max(max_d2, std::abs(s_cur - 2.0 * s_prev1 + s_prev2));
+      }
+      s_prev2 = s_prev1;
+      s_prev1 = s_cur;
+    }
+  }
+  return 2.0 * kPi * f_top * max_d2 / 8.0;
+}
+
+struct KnotPlan {
+  std::vector<double> knots;
+  double interval_used = 0.0;
+  double worst_phase_rad = 0.0;
+  double f_top_hz = 0.0;
+};
+
+KnotPlan build_knot_plan(const PingRecord& record, const std::vector<SynthElement>& rx,
+                         const std::vector<PassivePath>& paths, const PassiveStreamOptions& options) {
+  const Samples& smp = record.samples;
+  const bool baseband = smp.kind == SampleKind::ComplexBaseband;
+  const double fs = smp.sample_rate;
+  const double start = smp.start_time;
+  const std::int64_t n = smp.n_samples;
+  const double fc = smp.center_frequency;
+  const double c = record.environment.sound_speed;
+  if (!(options.knot_interval > 0.0) || !std::isfinite(options.knot_interval)) {
+    throw std::invalid_argument("passive_stream: knot_interval must be positive");
+  }
+  if (!(fs > 0.0) || !(c > 0.0) || !std::isfinite(c)) {
+    throw std::invalid_argument("passive_stream: sample_rate and sound_speed must be positive");
+  }
+  const double f_top = options.f_top > 0.0 ? options.f_top : (baseband ? (fc + 0.5 * fs) : 0.5 * fs);
+  double interval = options.knot_interval;
+  double worst = 0.0;
+  std::vector<double> knots;
+  for (int it = 0; it < 12; ++it) {
+    const std::int64_t n_knots =
+        std::max<std::int64_t>(static_cast<std::int64_t>(std::ceil(static_cast<double>(n) / fs / interval)) + 1, 2);
+    knots.resize(static_cast<std::size_t>(n_knots));
+    if (n <= 1) {
+      std::fill(knots.begin(), knots.end(), 0.0);
+    } else {
+      for (std::int64_t j = 0; j < n_knots; ++j) {
+        knots[static_cast<std::size_t>(j)] =
+            static_cast<double>(j) * static_cast<double>(n - 1) / static_cast<double>(n_knots - 1);
+      }
+      knots.back() = static_cast<double>(n - 1);
+    }
+    worst = 0.0;
+    for (const PassivePath& path : paths) {
+      worst = std::max(worst, knot_phase_error_for_ray(path, rx, knots, start, fs, c, f_top));
+    }
+    if (!options.auto_knot_interval || worst <= options.knot_phase_tolerance || n_knots >= n) {
+      break;
+    }
+    interval *= 0.5;
+  }
+  return {std::move(knots), interval, worst, f_top};
+}
+
+bool any_directional(const std::vector<SynthElement>& rx) {
+  for (const SynthElement& e : rx) {
+    if ((e.beamwidth_az == e.beamwidth_az) || (e.beamwidth_el == e.beamwidth_el)) return true;
+  }
+  return false;
+}
+
+struct RayKnots {
+  std::vector<double> delay;     ///< [n_ch * n_knots]
+  std::vector<double> gain;      ///< [n_ch * n_knots] (1 / (c * delay) or 1.0)
+  std::vector<double> gain_pat;  ///< [n_ch * n_knots] (gain * pattern(ratio=1))
+  std::vector<Vec3d> direction;  ///< [n_ch * n_knots]
+  double mean_range = 0.0;
+};
+
+RayKnots evaluate_ray_knots(const PassivePath& path, const std::vector<SynthElement>& rx,
+                            const std::vector<double>& knots, double start_time, double fs, double c, bool spreading) {
+  const auto n_ch = static_cast<std::int64_t>(rx.size());
+  const auto n_knots = static_cast<std::int64_t>(knots.size());
+  const auto total = static_cast<std::size_t>(n_ch * n_knots);
+  RayKnots rk;
+  rk.delay.resize(total);
+  rk.gain.resize(total);
+  rk.gain_pat.resize(total);
+  rk.direction.resize(total);
+
+#if defined(_OPENMP)
+#pragma omp parallel for schedule(static)
+#endif
+  for (std::int64_t ch = 0; ch < n_ch; ++ch) {
+    const SynthElement& el = rx[static_cast<std::size_t>(ch)];
+    const double inv_rate = 1.0 / (fs * (1.0 + el.clock_drift));
+    const auto base = static_cast<std::size_t>(ch * n_knots);
+    for (std::int64_t j = 0; j < n_knots; ++j) {
+      const auto idx = base + static_cast<std::size_t>(j);
+      const double t = start_time + el.clock_offset + knots[static_cast<std::size_t>(j)] * inv_rate;
+      double s_val = 0.0;
+      Vec3d dir{};
+      retarded_delay_one(path.p, path.velocity, el.position, el.velocity, t, c, s_val, dir);
+      const double g = spreading ? (1.0 / std::max(c * s_val, 1e-9)) : 1.0;
+      const double pat = directivity(el.axes, el.beamwidth_az, el.beamwidth_el, dir, 1.0);
+      rk.delay[idx] = s_val;
+      rk.gain[idx] = g;
+      rk.gain_pat[idx] = g * pat;
+      rk.direction[idx] = dir;
+    }
+  }
+
+  double sum_range = 0.0;
+  for (std::size_t i = 0; i < total; ++i) sum_range += c * rk.delay[i];
+  rk.mean_range = total > 0 ? (sum_range / static_cast<double>(total)) : 0.0;
+  return rk;
+}
+
+}  // namespace
+
+PassiveStreamResult synthesize_passive_tones(const PingRecord& record,
+                                             const std::vector<PassivePath>& paths,
+                                             const std::vector<PassiveTone>& tones,
+                                             const PassiveStreamOptions& options,
+                                             double* out_real,
+                                             std::complex<double>* out_complex) {
+  const Samples& smp = record.samples;
+  const bool baseband = smp.kind == SampleKind::ComplexBaseband;
+  if (smp.kind == SampleKind::ComplexAnalytic) {
+    throw std::invalid_argument("synthesize_passive_tones: analytic output is not supported");
+  }
+  if (baseband ? (out_complex == nullptr) : (out_real == nullptr)) {
+    throw std::invalid_argument("synthesize_passive_tones: output buffer does not match sample kind");
+  }
+  const std::vector<SynthElement> rx = elements_from_record(record);
+  const KnotPlan plan = build_knot_plan(record, rx, paths, options);
+  PassiveStreamResult result{plan.interval_used, plan.worst_phase_rad, plan.f_top_hz};
+  if (smp.n_samples <= 0 || rx.empty() || paths.empty() || tones.empty()) return result;
+
+  const double fs = smp.sample_rate;
+  const double start = smp.start_time;
+  const std::int64_t n = smp.n_samples;
+  const double fc = smp.center_frequency;
+  const double c = record.environment.sound_speed;
+  const bool directional = any_directional(rx) && (fc > 0.0);
+
+  // Keep only in-band tones (matching sources.py lines 395-398).
+  std::vector<PassiveTone> active;
+  active.reserve(tones.size());
+  for (const PassiveTone& tone : tones) {
+    if (baseband && std::abs(tone.frequency - fc) >= 0.5 * fs) continue;
+    if (!baseband && tone.frequency >= 0.5 * fs) continue;
+    active.push_back(tone);
+  }
+  if (active.empty()) return result;
+
+  const auto n_ch = static_cast<std::int64_t>(rx.size());
+  const auto n_knots = static_cast<std::int64_t>(plan.knots.size());
+
+  for (const PassivePath& path : paths) {
+    const RayKnots rk = evaluate_ray_knots(path, rx, plan.knots, start, fs, c, options.spreading);
+    std::vector<double> tone_scale(active.size());
+    for (std::size_t m = 0; m < active.size(); ++m) {
+      const double loss = std::pow(10.0, -active[m].absorption_db_per_m * rk.mean_range / 20.0);
+      tone_scale[m] = active[m].peak_amplitude * loss;
+    }
+
+#if defined(_OPENMP)
+#pragma omp parallel for schedule(static)
+#endif
+    for (std::int64_t ch = 0; ch < n_ch; ++ch) {
+      const SynthElement& el = rx[static_cast<std::size_t>(ch)];
+      const double inv_rate = 1.0 / (fs * (1.0 + el.clock_drift));
+      const auto kbase = static_cast<std::size_t>(ch * n_knots);
+      const double* delay_k = rk.delay.data() + kbase;
+      const double* gain_pat_k = rk.gain_pat.data() + kbase;
+
+      // Per-tone knot gains when elements are directional (frequency-scaled directivity).
+      std::vector<double> dir_gain;
+      if (directional) {
+        dir_gain.resize(active.size() * static_cast<std::size_t>(n_knots));
+        for (std::size_t m = 0; m < active.size(); ++m) {
+          const double ratio = active[m].frequency / fc;
+          for (std::int64_t j = 0; j < n_knots; ++j) {
+            const auto jj = static_cast<std::size_t>(j);
+            const double pat = directivity(el.axes, el.beamwidth_az, el.beamwidth_el, rk.direction[kbase + jj], ratio);
+            dir_gain[m * static_cast<std::size_t>(n_knots) + jj] = rk.gain[kbase + jj] * pat;
+          }
+        }
+      }
+
+      std::int64_t j_cur = 0;
+      const auto row_offset = static_cast<std::size_t>(ch * n);
+      for (std::int64_t i = 0; i < n; ++i) {
+        const auto x = static_cast<double>(i);
+        while (j_cur + 2 < n_knots && x > plan.knots[static_cast<std::size_t>(j_cur + 1)]) ++j_cur;
+        const auto j0 = static_cast<std::size_t>(j_cur);
+        const double span = n > 1 ? (plan.knots[j0 + 1] - plan.knots[j0]) : 0.0;
+        const double alpha = span > 0.0 ? (x - plan.knots[j0]) / span : 0.0;
+
+        const double delay = delay_k[j0] + alpha * (delay_k[j0 + 1] - delay_k[j0]);
+        const double gain_base = gain_pat_k[j0] + alpha * (gain_pat_k[j0 + 1] - gain_pat_k[j0]);
+        const double t_true = start + el.clock_offset + x * inv_rate;
+        const double u = t_true - delay;
+        const double t_nom = start + x / fs;
+
+        if (baseband) {
+          Cd total{0.0, 0.0};
+          for (std::size_t m = 0; m < active.size(); ++m) {
+            double g_tone = gain_base;
+            if (directional) {
+              const double* dg = dir_gain.data() + m * static_cast<std::size_t>(n_knots);
+              g_tone = dg[j0] + alpha * (dg[j0 + 1] - dg[j0]);
+            }
+            const double cycles =
+                active[m].frequency * (options.time_zero + u) + active[m].phase / (2.0 * kPi) - fc * t_nom;
+            const double ang = 2.0 * kPi * (cycles - std::floor(cycles));
+            total += (tone_scale[m] * g_tone) * Cd(std::cos(ang), std::sin(ang));
+          }
+          out_complex[row_offset + static_cast<std::size_t>(i)] += path.amplitude * total;
+        } else if (options.analytic_tones) {
+          Cd total{0.0, 0.0};
+          for (std::size_t m = 0; m < active.size(); ++m) {
+            double g_tone = gain_base;
+            if (directional) {
+              const double* dg = dir_gain.data() + m * static_cast<std::size_t>(n_knots);
+              g_tone = dg[j0] + alpha * (dg[j0 + 1] - dg[j0]);
+            }
+            const double cycles = active[m].frequency * (options.time_zero + u) + active[m].phase / (2.0 * kPi);
+            const double ang = 2.0 * kPi * (cycles - std::floor(cycles));
+            total += (tone_scale[m] * g_tone) * Cd(std::cos(ang), std::sin(ang));
+          }
+          out_real[row_offset + static_cast<std::size_t>(i)] += (path.amplitude * total).real();
+        } else {
+          double total = 0.0;
+          for (std::size_t m = 0; m < active.size(); ++m) {
+            double g_tone = gain_base;
+            if (directional) {
+              const double* dg = dir_gain.data() + m * static_cast<std::size_t>(n_knots);
+              g_tone = dg[j0] + alpha * (dg[j0 + 1] - dg[j0]);
+            }
+            const double cycles = active[m].frequency * (options.time_zero + u) + active[m].phase / (2.0 * kPi);
+            const double ang = 2.0 * kPi * (cycles - std::floor(cycles));
+            total += (tone_scale[m] * g_tone) * std::cos(ang);
+          }
+          out_real[row_offset + static_cast<std::size_t>(i)] += path.amplitude.real() * total;
+        }
+      }
+    }
+  }
+  return result;
+}
+
+PassiveStreamResult synthesize_passive_stream(const PingRecord& record,
+                                              const std::vector<PassivePath>& paths,
+                                              const std::complex<double>* series,
+                                              std::int64_t series_len,
+                                              bool series_is_complex,
+                                              double series_rate,
+                                              double series_first,
+                                              double series_carrier,
+                                              const double* absorption_db_per_m,
+                                              const PassiveStreamOptions& options,
+                                              double* out_real,
+                                              std::complex<double>* out_complex) {
+  const Samples& smp = record.samples;
+  const bool baseband = smp.kind == SampleKind::ComplexBaseband;
+  if (smp.kind == SampleKind::ComplexAnalytic) {
+    throw std::invalid_argument("synthesize_passive_stream: analytic output is not supported");
+  }
+  if (baseband ? (out_complex == nullptr) : (out_real == nullptr)) {
+    throw std::invalid_argument("synthesize_passive_stream: output buffer does not match sample kind");
+  }
+  if (options.interp_taps < 2 || (options.interp_taps % 2) != 0) {
+    throw std::invalid_argument("synthesize_passive_stream: interp_taps must be an even number, at least 2");
+  }
+  const std::vector<SynthElement> rx = elements_from_record(record);
+  const KnotPlan plan = build_knot_plan(record, rx, paths, options);
+  PassiveStreamResult result{plan.interval_used, plan.worst_phase_rad, plan.f_top_hz};
+  if (smp.n_samples <= 0 || rx.empty() || paths.empty() || series == nullptr || series_len <= 0) {
+    return result;
+  }
+  if (!(series_rate > 0.0) || !std::isfinite(series_rate)) {
+    throw std::invalid_argument("synthesize_passive_stream: series_rate must be positive");
+  }
+
+  const double fs = smp.sample_rate;
+  const double start = smp.start_time;
+  const std::int64_t n = smp.n_samples;
+  const double fc = smp.center_frequency;
+  const double c = record.environment.sound_speed;
+  const int taps = options.interp_taps;
+  const int half_taps = taps / 2;
+  const bool kaiser = options.use_kaiser;
+  const std::vector<double> kaiser_table = kaiser ? make_kaiser_table(taps, options.interp_beta) : std::vector<double>{};
+  const int kaiser_max_idx = kaiser ? static_cast<int>(kaiser_table.size()) - 2 : 0;
+  const double half_taps_d = 0.5 * static_cast<double>(taps);
+
+  bool has_absorption = false;
+  if (absorption_db_per_m != nullptr) {
+    for (std::int64_t m = 0; m < series_len; ++m) {
+      if (absorption_db_per_m[m] != 0.0) {
+        has_absorption = true;
+        break;
+      }
+    }
+  }
+
+  const auto m_size = static_cast<std::size_t>(series_len);
+  const pocketfft::shape_t fft_shape{m_size};
+  const pocketfft::stride_t fft_stride{static_cast<std::ptrdiff_t>(sizeof(Cd))};
+  std::vector<Cd> spectrum;
+  if (has_absorption) {
+    spectrum.assign(series, series + m_size);
+    pocketfft::c2c(fft_shape, fft_stride, fft_stride, {0}, true, spectrum.data(), spectrum.data(), 1.0);
+  }
+
+  std::vector<Cd> shaped_c;
+  std::vector<double> shaped_r;
+  if (!has_absorption) {
+    if (series_is_complex) {
+      shaped_c.assign(series, series + m_size);
+    } else {
+      shaped_r.resize(m_size);
+      for (std::size_t m = 0; m < m_size; ++m) shaped_r[m] = series[m].real();
+    }
+  } else {
+    shaped_c.resize(m_size);
+    if (!series_is_complex) shaped_r.resize(m_size);
+  }
+
+  const auto n_ch = static_cast<std::int64_t>(rx.size());
+  const auto n_knots = static_cast<std::int64_t>(plan.knots.size());
+
+  auto tap_weight = [&](double z, double sin_pi_frac, int k) -> double {
+    const double az = std::abs(z);
+    if (az > half_taps_d) return 0.0;
+    double sinc = 0.0;
+    if (az < 1e-4) {
+      const double pz = kPi * z;
+      sinc = 1.0 - pz * pz / 6.0;
+    } else {
+      const double num = (k & 1) != 0 ? -sin_pi_frac : sin_pi_frac;
+      sinc = num / (kPi * z);
+    }
+    if (!kaiser) {
+      const double cs = std::cos(kPi * z / static_cast<double>(taps));
+      return cs * cs * sinc;
+    }
+    const double x = std::min(az, half_taps_d) * static_cast<double>(kKaiserSteps);
+    const int ti = std::min(static_cast<int>(x), kaiser_max_idx);
+    const double tf = x - static_cast<double>(ti);
+    const double win = (1.0 - tf) * kaiser_table[static_cast<std::size_t>(ti)] +
+                       tf * kaiser_table[static_cast<std::size_t>(ti + 1)];
+    return win * sinc;
+  };
+
+  for (const PassivePath& path : paths) {
+    const RayKnots rk = evaluate_ray_knots(path, rx, plan.knots, start, fs, c, options.spreading);
+
+    if (has_absorption) {
+      for (std::size_t m = 0; m < m_size; ++m) {
+        shaped_c[m] = spectrum[m] * std::pow(10.0, -absorption_db_per_m[m] * rk.mean_range / 20.0);
+      }
+      pocketfft::c2c(fft_shape, fft_stride, fft_stride, {0}, false, shaped_c.data(), shaped_c.data(),
+                     1.0 / static_cast<double>(series_len));
+      if (!series_is_complex) {
+        for (std::size_t m = 0; m < m_size; ++m) shaped_r[m] = shaped_c[m].real();
+      }
+    }
+
+    const Cd* sc_ptr = series_is_complex ? shaped_c.data() : nullptr;
+    const double* sr_ptr = series_is_complex ? nullptr : shaped_r.data();
+
+#if defined(_OPENMP)
+#pragma omp parallel for schedule(static)
+#endif
+    for (std::int64_t ch = 0; ch < n_ch; ++ch) {
+      const SynthElement& el = rx[static_cast<std::size_t>(ch)];
+      const double inv_rate = 1.0 / (fs * (1.0 + el.clock_drift));
+      const auto kbase = static_cast<std::size_t>(ch * n_knots);
+      const double* delay_k = rk.delay.data() + kbase;
+      const double* gain_pat_k = rk.gain_pat.data() + kbase;
+
+      std::int64_t j_cur = 0;
+      const auto row_offset = static_cast<std::size_t>(ch * n);
+      for (std::int64_t i = 0; i < n; ++i) {
+        const auto x = static_cast<double>(i);
+        while (j_cur + 2 < n_knots && x > plan.knots[static_cast<std::size_t>(j_cur + 1)]) ++j_cur;
+        const auto j0 = static_cast<std::size_t>(j_cur);
+        const double span = n > 1 ? (plan.knots[j0 + 1] - plan.knots[j0]) : 0.0;
+        const double alpha = span > 0.0 ? (x - plan.knots[j0]) / span : 0.0;
+
+        const double delay = delay_k[j0] + alpha * (delay_k[j0 + 1] - delay_k[j0]);
+        const double gain = gain_pat_k[j0] + alpha * (gain_pat_k[j0 + 1] - gain_pat_k[j0]);
+        const double t_true = start + el.clock_offset + x * inv_rate;
+        const double u = t_true - delay;
+
+        const double pos = (u - series_first) * series_rate;
+        const double n0_d = std::floor(pos);
+        const double frac = pos - n0_d;
+        const auto n0 = static_cast<std::int64_t>(n0_d);
+        const double sin_pi_frac = std::sin(kPi * frac);
+        const bool interior = (n0 - (half_taps - 1) >= 0) && (n0 + half_taps < series_len);
+
+        Cd val{0.0, 0.0};
+        if (series_is_complex) {
+          if (interior) {
+            for (int k = -half_taps; k < half_taps; ++k) {
+              const double w = tap_weight(frac + static_cast<double>(k), sin_pi_frac, k);
+              val += w * sc_ptr[static_cast<std::size_t>(n0 - k)];
+            }
+          } else {
+            for (int k = -half_taps; k < half_taps; ++k) {
+              const std::int64_t idx = n0 - k;
+              if (idx >= 0 && idx < series_len) {
+                const double w = tap_weight(frac + static_cast<double>(k), sin_pi_frac, k);
+                val += w * sc_ptr[static_cast<std::size_t>(idx)];
+              }
+            }
+          }
+        } else {
+          double val_r = 0.0;
+          if (interior) {
+            for (int k = -half_taps; k < half_taps; ++k) {
+              const double w = tap_weight(frac + static_cast<double>(k), sin_pi_frac, k);
+              val_r += w * sr_ptr[static_cast<std::size_t>(n0 - k)];
+            }
+          } else {
+            for (int k = -half_taps; k < half_taps; ++k) {
+              const std::int64_t idx = n0 - k;
+              if (idx >= 0 && idx < series_len) {
+                const double w = tap_weight(frac + static_cast<double>(k), sin_pi_frac, k);
+                val_r += w * sr_ptr[static_cast<std::size_t>(idx)];
+              }
+            }
+          }
+          val = Cd{val_r, 0.0};
+        }
+
+        if (baseband) {
+          const double t_nom = start + x / fs;
+          const double cycles = series_carrier * u - fc * t_nom;
+          const double ang = 2.0 * kPi * (cycles - std::floor(cycles));
+          const Cd rot{std::cos(ang), std::sin(ang)};
+          out_complex[row_offset + static_cast<std::size_t>(i)] += path.amplitude * (gain * (val * rot));
+        } else if (series_carrier != 0.0) {
+          const double cycles = series_carrier * u;
+          const double ang = 2.0 * kPi * (cycles - std::floor(cycles));
+          const Cd rot{std::cos(ang), std::sin(ang)};
+          out_real[row_offset + static_cast<std::size_t>(i)] += (path.amplitude * (gain * (val * rot))).real();
+        } else {
+          out_real[row_offset + static_cast<std::size_t>(i)] += (path.amplitude * (gain * val)).real();
+        }
+      }
+    }
+  }
+  return result;
+}
+
+}  // namespace sonar::sim

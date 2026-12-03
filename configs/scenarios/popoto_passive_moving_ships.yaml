@@ -1,0 +1,89 @@
+# Passive moving-ship demonstration on the three-row Popoto flank face (`popoto_long_range_3row`,
+# generated from `configs/builds/popoto_face_3x32.yaml`: 3 x 32 = 96 hydrophones).
+#
+# Four consecutive 4.0 s passive listening captures (`pings: {count: 4, interval: 4.0, transmit: false}`,
+# 16.0 s continuous baseband stream across 4-6 kHz) hear two moving vessels through direct and
+# surface-reflected paths (`image_source`, `deep_no_bottom_return`) in Wenz sea-state ambient noise:
+#   - `freighter` (14.0 kts, 140.0 m merchant hull, 4-bladed propeller at 120.0 RPM -> 2.0 Hz shaft,
+#     8.0 Hz blade-pass rate, machinery 4th harmonic at 4.4e+3 Hz) closing near -22.0 deg cone bearing;
+#   - `patrol_vessel` (18.0 kts, 65.0 m fast patrol craft, 5-bladed propeller at 150.0 RPM -> 2.5 Hz
+#     shaft, 12.5 Hz blade-pass rate, machinery 4th harmonic at 4.8e+3 Hz) closing near +26.0 deg.
+#
+# Sources & status words (`gpusonar/sim/sources.py`):
+#   - Broadband cavitation spectrum: Wales & Heitmeyer (2002), JASA 111(3), 1211-1231 (`via secondary`),
+#     high-frequency asymptotic slope continued across 200 Hz - 20 kHz (`ours` above 1.2 kHz);
+#   - Speed & length cavitation offset: Ross (1976) / Urick (1983) Ch. 10 (`via secondary`);
+#   - Propeller blade-passage DEMON envelope & machinery harmonics: `ours`.
+name: popoto_passive_moving_ships
+sonar: popoto_long_range_3row
+fidelity: image_source
+sonar_overrides:
+  receive:
+    kind: baseband
+    sample_rate: 8.0e+3
+    window:
+      range: [0.0, 1500.0]
+environment:
+  base: deep_no_bottom_return
+  sound_speed_m_s: 1500.0
+  temperature_c: 12.0
+  salinity_psu: 35.0
+  reference_depth_m: 50.0
+  shipping: 0.5
+  absorption: ainslie_mccolm
+  overrides:
+    sound_speed_m_s: "1500 m/s aligns the 4.0 s passive receive window with pings.interval; 12 C / 35 PSU feed absorption"
+propagation:
+  surface_z: 0.0
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 80.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [1.5, 0.0, 0.0]
+pings:
+  count: 4
+  interval: 4.0
+  transmit: false
+scene: []
+sources:
+  - label: freighter
+    origin: [-1311.1, 3245.2, 6.0]
+    velocity: [4.0, -6.0, 0.0]
+    signal:
+      type: ship_signature
+      speed_kts: 14.0
+      length_m: 140.0
+      shaft_rpm: 120.0
+      n_blades: 4
+      demon_depth: 0.38
+      demon_harmonics: [1.0, 0.35]
+      shaft_asymmetry: 0.14
+      cavitation_band: [200.0, 20.0e+3]
+      machinery:
+        fundamental_hz: 1.1e+3
+        harmonics_db: [132.0, 128.0, 124.0, 148.0]
+  - label: patrol_vessel
+    origin: [1315.1, 2696.3, 4.0]
+    velocity: [-2.56, -8.9, 0.0]
+    signal:
+      type: ship_signature
+      speed_kts: 18.0
+      length_m: 65.0
+      shaft_rpm: 150.0
+      n_blades: 5
+      demon_depth: 0.36
+      demon_harmonics: [1.0, 0.35]
+      shaft_asymmetry: 0.14
+      cavitation_band: [200.0, 20.0e+3]
+      machinery:
+        fundamental_hz: 1.2e+3
+        harmonics_db: [130.0, 126.0, 122.0, 147.0]
+receiver:
+  adc: false
+  ambient_noise: {model: wenz, coherence: independent, spectrum: flat}
+seed: 73
+unconfirmed:
+  - platform
+  - sonar_overrides
+  - sources
+  - pings

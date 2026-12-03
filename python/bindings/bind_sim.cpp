@@ -4,9 +4,12 @@
 #include <pybind11/stl.h>
 
 #include <algorithm>
+#include <iomanip>
+#include <sstream>
 #include <string>
 
 #include "sonar/core/reflection.hpp"
+#include "sonar/sim/passive_stream.hpp"
 #include "sonar/sim/penetration.hpp"
 #include "sonar/sim/synth.hpp"
 #include "vec_caster.hpp"
@@ -94,6 +97,75 @@ std::vector<sim::SynthPath> make_paths(const ArrD& q, const ArrD& p, const ArrC&
     path.amp_im = static_cast<float>(amp(i).imag());
   }
   return paths;
+}
+
+std::vector<sim::PassivePath> make_passive_paths(const ArrD& p, const ArrC& amplitude, const py::object& velocity) {
+  if (p.ndim() != 2 || p.shape(1) != 3) throw std::invalid_argument("p must have shape [n_paths, 3]");
+  const py::ssize_t n = p.shape(0);
+  if (amplitude.ndim() != 1 || amplitude.shape(0) != n) {
+    throw std::invalid_argument("amplitude must have shape [n_paths]");
+  }
+  const bool has_v = !velocity.is_none();
+  ArrD v;
+  if (has_v) {
+    v = ArrD::ensure(velocity);
+    if (!v) throw std::invalid_argument("velocity must be convertible to a float64 array [n_paths, 3]");
+    require_n3(v, n, "velocity");
+  }
+  auto amp = amplitude.unchecked<1>();
+  std::vector<sim::PassivePath> out(static_cast<std::size_t>(n));
+  for (py::ssize_t i = 0; i < n; ++i) {
+    auto& path = out[static_cast<std::size_t>(i)];
+    path.p = row3(p, i);
+    if (has_v) path.velocity = row3(v, i);
+    path.amplitude = amp(i);
+  }
+  return out;
+}
+
+sim::PassiveStreamOptions parse_passive_options(const py::object& knot_interval, double f_top, bool spreading,
+                                                double time_zero, bool analytic_tones, int interp_taps,
+                                                const py::object& interp_beta) {
+  sim::PassiveStreamOptions opt;
+  if (knot_interval.is_none()) {
+    opt.knot_interval = 4.0e-3;
+    opt.auto_knot_interval = false;
+  } else if (py::isinstance<py::str>(knot_interval)) {
+    if (knot_interval.cast<std::string>() != "auto") {
+      throw std::invalid_argument("stream.knot_interval must be seconds or 'auto'");
+    }
+    opt.knot_interval = 4.0e-3;
+    opt.auto_knot_interval = true;
+  } else {
+    opt.knot_interval = knot_interval.cast<double>();
+    if (!(opt.knot_interval > 0.0)) throw std::invalid_argument("stream.knot_interval must be positive");
+    opt.auto_knot_interval = false;
+  }
+  opt.f_top = f_top;
+  opt.spreading = spreading;
+  opt.time_zero = time_zero;
+  opt.analytic_tones = analytic_tones;
+  opt.interp_taps = interp_taps;
+  if (interp_beta.is_none()) {
+    opt.use_kaiser = false;
+    opt.interp_beta = 0.0;
+  } else {
+    opt.use_kaiser = true;
+    opt.interp_beta = interp_beta.cast<double>();
+  }
+  return opt;
+}
+
+void warn_passive_knot_phase(const sim::PassiveStreamResult& res, double limit_rad) {
+  if (res.worst_phase_error_rad > limit_rad) {
+    std::ostringstream msg;
+    msg << "one-way source: reading the delay linearly between knots " << std::setprecision(3)
+        << (res.knot_interval_used * 1.0e3) << " ms apart leaves up to " << std::setprecision(2)
+        << res.worst_phase_error_rad << " rad at " << std::fixed << std::setprecision(0) << res.f_top_hz
+        << " Hz for this geometry (a fast pass close to the array); set the source's `stream: {knot_interval: auto}` "
+           "or a shorter interval";
+    if (PyErr_WarnEx(PyExc_RuntimeWarning, msg.str().c_str(), 2) != 0) throw py::error_already_set();
+  }
 }
 
 }  // namespace
@@ -291,6 +363,111 @@ void bind_sim(py::module_& m) {
       py::arg("water_density") = 1.0, py::arg("shear_speed") = 0.0, py::arg("shear_attenuation") = 0.0,
       py::arg("legacy_phase") = false,
       "Non-singular ratio W_pp(theta) / V_wp^fluid(theta) for elastic P-wave sediment penetration.");
+  m.def(
+      "synthesize_passive_tones",
+      [](const PingRecord& record, const ArrD& p, const ArrC& amplitude, const py::object& velocity,
+         const py::sequence& tones_obj, double time_zero, bool spreading, const py::object& knot_interval,
+         double f_top, bool analytic_tones) -> py::array {
+        const auto paths = make_passive_paths(p, amplitude, velocity);
+        const sim::PassiveStreamOptions opt = parse_passive_options(
+            knot_interval, f_top, spreading, time_zero, analytic_tones, 16, py::float_(12.0));
+        std::vector<sim::PassiveTone> tones;
+        tones.reserve(tones_obj.size());
+        for (const py::handle item : tones_obj) {
+          const auto seq = item.cast<py::sequence>();
+          if (seq.size() != 3 && seq.size() != 4) {
+            throw std::invalid_argument("tones entries must have 3 or 4 values (frequency, peak, phase[, absorption_db_per_m])");
+          }
+          sim::PassiveTone t;
+          t.frequency = seq[0].cast<double>();
+          t.peak_amplitude = seq[1].cast<double>();
+          t.phase = seq[2].cast<double>();
+          t.absorption_db_per_m = seq.size() == 4 ? seq[3].cast<double>() : 0.0;
+          tones.push_back(t);
+        }
+        const auto n_ch = static_cast<py::ssize_t>(record.samples.n_channels);
+        const auto n_smp = static_cast<py::ssize_t>(record.samples.n_samples);
+        const bool baseband = record.samples.kind == SampleKind::ComplexBaseband;
+        sim::PassiveStreamResult res;
+        if (baseband) {
+          py::array_t<cd> out({n_ch, n_smp});
+          std::fill_n(out.mutable_data(), static_cast<std::size_t>(n_ch * n_smp), cd{0.0, 0.0});
+          {
+            py::gil_scoped_release release;
+            res = sim::synthesize_passive_tones(record, paths, tones, opt, nullptr, out.mutable_data());
+          }
+          warn_passive_knot_phase(res, opt.knot_phase_limit);
+          return out;
+        }
+        py::array_t<double> out({n_ch, n_smp});
+        std::fill_n(out.mutable_data(), static_cast<std::size_t>(n_ch * n_smp), 0.0);
+        {
+          py::gil_scoped_release release;
+          res = sim::synthesize_passive_tones(record, paths, tones, opt, out.mutable_data(), nullptr);
+        }
+        warn_passive_knot_phase(res, opt.knot_phase_limit);
+        return out;
+      },
+      py::arg("record"), py::arg("p"), py::arg("amplitude"), py::arg("velocity") = py::none(),
+      py::arg("tones"), py::arg("time_zero") = 0.0, py::arg("spreading") = true,
+      py::arg("knot_interval") = py::none(), py::arg("f_top") = 0.0, py::arg("analytic_tones") = false,
+      "C++20/OpenMP one-way synthesis of narrowband passive tones across all (ray, channel) pairs.");
+  m.def(
+      "synthesize_passive_stream",
+      [](const PingRecord& record, const ArrD& p, const ArrC& amplitude, const py::object& velocity,
+         const py::array& series_obj, double series_rate, double series_first, double series_carrier,
+         const py::object& absorption_db_per_m, int interp_taps, const py::object& interp_beta,
+         bool spreading, const py::object& knot_interval, double f_top) -> py::array {
+        if (series_obj.ndim() != 1) throw std::invalid_argument("series must be a 1-D array");
+        const bool series_is_complex = series_obj.dtype().kind() == 'c';
+        const ArrC series = ArrC::ensure(series_obj);
+        if (!series) throw std::invalid_argument("series must be convertible to a 1-D numeric array");
+        const auto m_len = static_cast<std::int64_t>(series.size());
+        ArrD abs_arr;
+        const double* abs_ptr = nullptr;
+        if (!absorption_db_per_m.is_none()) {
+          abs_arr = ArrD::ensure(absorption_db_per_m);
+          if (!abs_arr || abs_arr.ndim() != 1 || static_cast<std::int64_t>(abs_arr.size()) != m_len) {
+            throw std::invalid_argument("absorption_db_per_m must be a 1-D float64 array of len(series)");
+          }
+          abs_ptr = abs_arr.data();
+        }
+        const auto paths = make_passive_paths(p, amplitude, velocity);
+        const sim::PassiveStreamOptions opt = parse_passive_options(
+            knot_interval, f_top, spreading, 0.0, false, interp_taps, interp_beta);
+        const auto n_ch = static_cast<py::ssize_t>(record.samples.n_channels);
+        const auto n_smp = static_cast<py::ssize_t>(record.samples.n_samples);
+        const bool baseband = record.samples.kind == SampleKind::ComplexBaseband;
+        sim::PassiveStreamResult res;
+        if (baseband) {
+          py::array_t<cd> out({n_ch, n_smp});
+          std::fill_n(out.mutable_data(), static_cast<std::size_t>(n_ch * n_smp), cd{0.0, 0.0});
+          {
+            py::gil_scoped_release release;
+            res = sim::synthesize_passive_stream(record, paths, series.data(), m_len, series_is_complex,
+                                                 series_rate, series_first, series_carrier, abs_ptr, opt,
+                                                 nullptr, out.mutable_data());
+          }
+          warn_passive_knot_phase(res, opt.knot_phase_limit);
+          return out;
+        }
+        py::array_t<double> out({n_ch, n_smp});
+        std::fill_n(out.mutable_data(), static_cast<std::size_t>(n_ch * n_smp), 0.0);
+        {
+          py::gil_scoped_release release;
+          res = sim::synthesize_passive_stream(record, paths, series.data(), m_len, series_is_complex,
+                                               series_rate, series_first, series_carrier, abs_ptr, opt,
+                                               out.mutable_data(), nullptr);
+        }
+        warn_passive_knot_phase(res, opt.knot_phase_limit);
+        return out;
+      },
+      py::arg("record"), py::arg("p"), py::arg("amplitude"), py::arg("velocity") = py::none(),
+      py::arg("series"), py::arg("series_rate"), py::arg("series_first") = 0.0,
+      py::arg("series_carrier") = 0.0, py::arg("absorption_db_per_m") = py::none(),
+      py::arg("interp_taps") = 16, py::arg("interp_beta") = 12.0, py::arg("spreading") = true,
+      py::arg("knot_interval") = py::none(), py::arg("f_top") = 0.0,
+      "C++20/OpenMP one-way synthesis of a continuous passive emission-time series across all (ray, channel) pairs.");
   m.attr("SYNTH_ARRIVAL_PASSES") = std::make_pair(sim::SynthParams{}.arrival_passes_out,
                                                   sim::SynthParams{}.arrival_passes_back);
   m.attr("SYNTH_SAMPLED_ARRIVAL_PASSES") = sim::kSampledArrivalPasses;

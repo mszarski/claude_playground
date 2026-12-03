@@ -28,6 +28,24 @@ Signals (levels re 1 uPa at 1 m; they become sample units through the sonar's
   file       samples from a .wav/.npy/.h5 file (`path`, `dataset`, `sample_rate`): `level_db`
              (the rms source level the file's rms is scaled to) or `scale`, `start` (scenario
              time of the first sample), `loop`.
+  ship_signature
+             parametric merchant/patrol vessel radiator combining:
+             - Wales, S. C. & Heitmeyer, R. M. (2002), "An ensemble source spectra model for
+               merchant ship-radiated noise," J. Acoust. Soc. Am. 111(3), 1211-1231 (`via secondary`):
+               S_WH(f) = 230.0 - 10 log10(f^3.594) + 10 log10((1 + (f / 340.0)^2)^0.917)
+               dB re 1 uPa^2/Hz at 1 m (high-frequency asymptotic slope -17.6 dB/decade ~ -5.3 dB/octave
+               continued cleanly across 30 Hz - 50 kHz, `ours` above 1.2 kHz);
+             - Ross, D. (1976) Mechanics of Underwater Noise / Urick, R. J. (1983) Principles of
+               Underwater Sound 3rd ed. Ch. 10 (`via secondary`) cavitation speed & length offset
+               relative to `(speed_ref_kts=12.0, length_ref_m=100.0)`:
+               delta_SL(V, L) = 60 log10(V / V_ref) + 20 log10(L / L_ref) + level_offset_db;
+             - propeller cavitation DEMON blade-rate envelope modulation (`ours`, physical
+               propeller-blade passage model): non-negative envelope E(u) normalized by rms(E)
+               at shaft rate `shaft_rpm / 60` (`shaft_asymmetry`, default 0.12) and blade-pass
+               harmonics `h * n_blades * f_shaft` (`demon_depth`, default 0.35; `demon_harmonics`,
+               default `[1.0, 0.35]`), band-limited to `cavitation_band` (default `[200.0, 20.0e+3]` Hz);
+             - optional narrowband `machinery` (`{fundamental_hz, harmonics_db, ...}`) and/or
+               `tonals` harmonics summed coherently with continuous phase across multi-ping captures.
 
 Propagation is one way through the scenario's eigenray provider (free field, image source,
 sediment, Bellhop, and the time-spread wrapper with its taps, angle and Doppler spreading):
@@ -47,12 +65,12 @@ What runs where:
              spreading is 1, and its absorption is put back at the centre frequency. Exact:
              tested against the closed forms and against the streaming synthesiser.
              A sampled waveform the kernel cannot take falls back to NumPy as echoes do.
-  noise, tonals, file
-             a streaming synthesiser in NumPy (this file; no C++ or CUDA version): the
-             retarded time in closed form on a coarse time grid per (ray, channel), linear in
-             between; tonals evaluated analytically at their emission time; sampled signals
-             read with the windowed-sinc interpolator of sim/waveform.py. Both `engine`
-             settings use it (the eigenrays under it come from the selected engine).
+  noise, tonals, file, ship_signature
+             the streaming synthesiser: C++20/OpenMP (`libs/sim/src/passive_stream.cpp`,
+             `engine="cpp"`, the default when compiled) or the NumPy reference in this file
+             (`engine="numpy"`): retarded time in closed form on a coarse time grid per
+             (ray, channel), linear in between; tonals evaluated analytically at their emission
+             time; sampled signals read with the windowed-sinc interpolator of sim/waveform.py.
 
 The sonar's own projector heard directly (`transmit.direct_path`, `direct_arrival` at the end
 of this file) is such a pulse from the projector's position; see docs/PHYSICS_NOTES.md Sec. 22.
@@ -74,10 +92,17 @@ import numpy as np
 from .. import _gpusonar as core
 from .. import acoustics
 from .. import environment as site
+from . import engine as _engine
 from . import waveform as wf_mod
 from .targets import HighlightTarget
 
-SIGNAL_TYPES = ("noise", "tonals", "waveform", "file")
+SIGNAL_TYPES = ("noise", "tonals", "waveform", "file", "ship_signature")
+SHIP_SIGNATURE_KEYS = {
+    "type", "speed_kts", "length_m", "speed_ref_kts", "length_ref_m", "level_offset_db",
+    "shaft_rpm", "n_blades", "demon_depth", "demon_harmonics", "shaft_asymmetry",
+    "shaft_phase_deg", "demon_phases_deg", "cavitation_band", "machinery", "tonals",
+}
+MACHINERY_KEYS = {"fundamental_hz", "fundamental", "harmonics_db", "phases_deg", "lines"}
 KERNEL_LEG = 1.0                # m: the constant first leg of the kernel's path for a one-way pulse
 # The streaming synthesiser solves the retarded time exactly every KNOT_INTERVAL seconds of
 # the record and interpolates the delay linearly between those knots. With straight-line
@@ -109,8 +134,9 @@ class Source:
 
 
 def build_sources(cfg, rng: np.random.Generator | None = None) -> list:
-    """`Source`s from a scenario's `sources:` list. Random phases of tonals are drawn here,
-    once, so that a tone is one continuous signal over all the pings of a run."""
+    """`Source`s from a scenario's `sources:` list. Random phases of tonals and ship-signature
+    DEMON/machinery harmonics are drawn here, once, so each line and blade-rate envelope is one
+    continuous signal over all the pings of a run."""
     rng = rng or np.random.default_rng(0)
     out = []
     for i, item in enumerate(cfg or []):
@@ -132,6 +158,8 @@ def build_sources(cfg, rng: np.random.Generator | None = None) -> list:
             sig["type"] = kind
             if kind == "tonals":
                 sig["_lines"] = _tonal_lines(sig, rng)
+            elif kind == "ship_signature":
+                _prepare_ship_signature(sig, rng)
             prepared.append(sig)
         stream = dict(item.get("stream") or {})
         unknown = set(stream) - {"knot_interval", "oversample"}
@@ -168,6 +196,93 @@ def _tonal_lines(sig: dict, rng) -> list:
     if not lines:
         raise ValueError("a tonal source needs `lines` or a `family`")
     return lines
+
+
+def _machinery_lines(machinery: dict, rng) -> list:
+    """[(frequency Hz, peak amplitude in uPa at 1 m, phase rad)] of narrowband machinery harmonics.
+    Levels in `harmonics_db` and `lines[].level_db` are RMS dB re 1 uPa at 1 m."""
+    if not isinstance(machinery, dict):
+        raise ValueError("ship_signature `machinery` must be a mapping")
+    unknown = set(machinery) - MACHINERY_KEYS
+    if unknown:
+        raise ValueError(f"ship_signature `machinery`: unknown keys {sorted(unknown)}")
+    lines = []
+    f0_raw = machinery.get("fundamental_hz", machinery.get("fundamental"))
+    harmonics_db = machinery.get("harmonics_db")
+    if harmonics_db is not None:
+        if f0_raw is None or not float(f0_raw) > 0.0:
+            raise ValueError("ship_signature `machinery.fundamental_hz` must be positive when `harmonics_db` is given")
+        f0 = float(f0_raw)
+        phases_deg = machinery.get("phases_deg")
+        if isinstance(harmonics_db, dict):
+            for h_key, db_val in harmonics_db.items():
+                h_num = float(h_key)
+                if not h_num > 0.0:
+                    raise ValueError("ship_signature `machinery.harmonics_db` harmonic numbers must be positive")
+                ph = float(rng.uniform(0.0, 2.0 * np.pi))
+                lines.append((h_num * f0, np.sqrt(2.0) * 10.0 ** (float(db_val) / 20.0), ph))
+        else:
+            for idx, entry in enumerate(harmonics_db):
+                if entry is None:
+                    continue
+                if isinstance(entry, (list, tuple)):
+                    h_num, db_val = float(entry[0]), float(entry[1])
+                    ph_deg = entry[2] if len(entry) > 2 else (phases_deg[idx] if phases_deg is not None and idx < len(phases_deg) else None)
+                else:
+                    h_num, db_val = float(idx + 1), float(entry)
+                    ph_deg = phases_deg[idx] if phases_deg is not None and idx < len(phases_deg) else None
+                if not h_num > 0.0:
+                    raise ValueError("ship_signature `machinery.harmonics_db` harmonic numbers must be positive")
+                ph = np.radians(float(ph_deg)) if ph_deg is not None else float(rng.uniform(0.0, 2.0 * np.pi))
+                lines.append((h_num * f0, np.sqrt(2.0) * 10.0 ** (db_val / 20.0), ph))
+    for line in machinery.get("lines") or []:
+        ph = np.radians(float(line["phase_deg"])) if line.get("phase_deg") is not None else float(rng.uniform(0.0, 2.0 * np.pi))
+        lines.append((float(line["frequency"]), np.sqrt(2.0) * 10.0 ** (float(line["level_db"]) / 20.0), ph))
+    return lines
+
+
+def _prepare_ship_signature(sig: dict, rng) -> None:
+    """Validate a `ship_signature` mapping and draw persistent multi-ping DEMON and machinery phases."""
+    unknown = {k for k in sig if not k.startswith("_")} - SHIP_SIGNATURE_KEYS
+    if unknown:
+        raise ValueError(f"ship_signature: unknown keys {sorted(unknown)}")
+    speed_kts = float(sig.get("speed_kts", 12.0))
+    length_m = float(sig.get("length_m", 120.0))
+    speed_ref_kts = float(sig.get("speed_ref_kts", 12.0))
+    length_ref_m = float(sig.get("length_ref_m", 100.0))
+    if not (speed_kts > 0.0 and length_m > 0.0 and speed_ref_kts > 0.0 and length_ref_m > 0.0):
+        raise ValueError("ship_signature: speed_kts, length_m, speed_ref_kts and length_ref_m must be positive")
+    shaft_rpm = float(sig.get("shaft_rpm", 120.0))
+    n_blades = int(sig.get("n_blades", 4))
+    demon_depth = float(sig.get("demon_depth", 0.35))
+    shaft_asymmetry = float(sig.get("shaft_asymmetry", 0.12))
+    if shaft_rpm < 0.0 or n_blades < 1 or demon_depth < 0.0 or shaft_asymmetry < 0.0:
+        raise ValueError("ship_signature: shaft_rpm, demon_depth and shaft_asymmetry must be >= 0, and n_blades >= 1")
+    band = sig.get("cavitation_band", (200.0, 20.0e+3))
+    if len(band) != 2 or not (0.0 <= float(band[0]) < float(band[1])):
+        raise ValueError("ship_signature: cavitation_band must be [f_lo, f_hi] with 0 <= f_lo < f_hi")
+    harmonics = [float(v) for v in sig.get("demon_harmonics", (1.0, 0.35))]
+    psi0 = (np.radians(float(sig["shaft_phase_deg"]))
+            if sig.get("shaft_phase_deg") is not None else float(rng.uniform(0.0, 2.0 * np.pi)))
+    given_phases = sig.get("demon_phases_deg")
+    if given_phases is not None and len(given_phases) != len(harmonics):
+        raise ValueError("ship_signature: demon_phases_deg must match len(demon_harmonics)")
+    psi_h = [
+        np.radians(float(given_phases[k])) if (given_phases is not None and given_phases[k] is not None)
+        else float(rng.uniform(0.0, 2.0 * np.pi))
+        for k in range(len(harmonics))
+    ]
+    sig["_demon_phases"] = (psi0, tuple(psi_h))
+    lines = []
+    if sig.get("machinery") is not None:
+        lines.extend(_machinery_lines(sig["machinery"], rng))
+    if sig.get("tonals") is not None:
+        tonals_cfg = sig["tonals"]
+        if isinstance(tonals_cfg, dict):
+            lines.extend(_tonal_lines(tonals_cfg, rng))
+        else:
+            lines.extend(_tonal_lines({"lines": list(tonals_cfg)}, rng))
+    sig["_machinery_lines"] = lines
 
 
 # --- paths ----------------------------------------------------------------------------------
@@ -315,6 +430,112 @@ def _file_series(sig: dict, state: dict, carrier: float, lo: float, hi: float, s
             series = np.real(np.fft.ifft(np.where((np.abs(f) > lo) & (np.abs(f) < hi), spectrum, 0.0)))
         state[key] = (series, float(rate))
     return state[key]
+
+
+def wales_heitmeyer_spectrum_db(f):
+    """Ensemble merchant-ship source spectrum level S_WH(f), dB re 1 uPa^2/Hz at 1 m.
+
+    Wales, S. C. & Heitmeyer, R. M. (2002), "An ensemble source spectra model for merchant
+    ship-radiated noise," J. Acoust. Soc. Am. 111(3), 1211-1231 (`via secondary`):
+        S_WH(f) = 230.0 - 10 log10(f^3.594) + 10 log10((1 + (f / 340.0)^2)^0.917)
+    High-frequency asymptotic slope is -17.6 dB/decade (~ -5.298 dB/octave), continued across
+    30 Hz - 50 kHz (`ours` above 1.2 kHz).
+    """
+    scalar = np.ndim(f) == 0
+    fa = np.maximum(np.asarray(f, dtype=float), 1e-3)
+    out = 230.0 - 35.94 * np.log10(fa) + 9.17 * np.log10(1.0 + (fa / 340.0) ** 2)
+    return float(out) if scalar else out
+
+
+def ross_cavitation_offset_db(speed_kts: float = 12.0, length_m: float = 120.0, *,
+                              speed_ref_kts: float = 12.0, length_ref_m: float = 100.0,
+                              level_offset_db: float = 0.0) -> float:
+    """Speed and vessel-length cavitation offset (dB) relative to `(speed_ref_kts, length_ref_m)`.
+
+    Ross, D. (1976) Mechanics of Underwater Noise / Urick, R. J. (1983) Principles of
+    Underwater Sound 3rd ed. Ch. 10 (`via secondary`):
+        delta_SL(V, L) = 60 log10(V / V_ref) + 20 log10(L / L_ref) + level_offset_db.
+    """
+    if not (speed_kts > 0.0 and length_m > 0.0 and speed_ref_kts > 0.0 and length_ref_m > 0.0):
+        raise ValueError("ross_cavitation_offset_db: speed_kts, length_m, speed_ref_kts and length_ref_m must be positive")
+    return float(60.0 * np.log10(float(speed_kts) / float(speed_ref_kts))
+                 + 20.0 * np.log10(float(length_m) / float(length_ref_m))
+                 + float(level_offset_db))
+
+
+def ship_cavitation_psd_db(sig: dict):
+    """f (Hz) -> ship cavitation spectrum level, dB re 1 uPa^2/Hz at 1 m (-inf outside `cavitation_band`)."""
+    offset = ross_cavitation_offset_db(
+        float(sig.get("speed_kts", 12.0)),
+        float(sig.get("length_m", 120.0)),
+        speed_ref_kts=float(sig.get("speed_ref_kts", 12.0)),
+        length_ref_m=float(sig.get("length_ref_m", 100.0)),
+        level_offset_db=float(sig.get("level_offset_db", 0.0)),
+    )
+    band = sig.get("cavitation_band", (200.0, 20.0e+3))
+    f_lo, f_hi = float(band[0]), float(band[1])
+
+    def psd(f):
+        fa = np.asarray(f, dtype=float)
+        inside = (fa >= f_lo) & (fa <= f_hi)
+        return np.where(inside, wales_heitmeyer_spectrum_db(np.where(inside, fa, 340.0)) + offset, -np.inf)
+
+    return psd
+
+
+def propeller_demon_envelope(u, shaft_hz: float, n_blades: int, *, demon_depth: float = 0.35,
+                             demon_harmonics=(1.0, 0.35), shaft_asymmetry: float = 0.12,
+                             shaft_phase: float = 0.0, harmonic_phases=()) -> np.ndarray:
+    """Normalized non-negative propeller cavitation DEMON envelope E(u) / rms(E) (`ours`):
+        E(u) = max(0.0, 1.0 + a_shaft cos(2 pi f_shaft u + psi_0)
+                        + sum_{h=1}^H m_h cos(2 pi h N_blades f_shaft u + psi_h)),
+    with m_h = demon_depth * demon_harmonics[h - 1], divided by exact single-period rms(E) so
+    broadband radiated acoustic power equals the unmodulated Wales-Heitmeyer + Ross level.
+    """
+    u = np.asarray(u, dtype=float)
+    harmonics = [float(v) for v in demon_harmonics]
+    if not (shaft_hz > 0.0) or (shaft_asymmetry == 0.0 and (demon_depth == 0.0 or not any(harmonics))):
+        return np.ones_like(u)
+    phases = list(harmonic_phases) + [0.0] * max(0, len(harmonics) - len(harmonic_phases))
+    # Exact asymptotic RMS over one full shaft revolution [0, 2*pi), independent of window edges.
+    theta_ref = np.linspace(0.0, 2.0 * np.pi, 4096, endpoint=False)
+    e_ref = 1.0 + float(shaft_asymmetry) * np.cos(theta_ref + float(shaft_phase))
+    for h_idx, weight in enumerate(harmonics):
+        m_h = float(demon_depth) * weight
+        if m_h != 0.0:
+            e_ref = e_ref + m_h * np.cos((h_idx + 1) * int(n_blades) * theta_ref + float(phases[h_idx]))
+    e_ref = np.maximum(0.0, e_ref)
+    rms_e = float(np.sqrt(np.mean(e_ref * e_ref)))
+    if not rms_e > 0.0:
+        return np.zeros_like(u)
+
+    cyc_shaft = float(shaft_hz) * u
+    theta = 2.0 * np.pi * (cyc_shaft - np.floor(cyc_shaft))
+    env = 1.0 + float(shaft_asymmetry) * np.cos(theta + float(shaft_phase))
+    for h_idx, weight in enumerate(harmonics):
+        m_h = float(demon_depth) * weight
+        if m_h != 0.0:
+            cyc_b = ((h_idx + 1) * int(n_blades) * float(shaft_hz)) * u
+            env = env + m_h * np.cos(2.0 * np.pi * (cyc_b - np.floor(cyc_b)) + float(phases[h_idx]))
+    return np.maximum(0.0, env) / rms_e
+
+
+def _ship_cavitation_series(n: int, rate: float, first: float, scenario_time: float, sig: dict,
+                            carrier: float, lo: float, hi: float, sens_db: float, rng) -> np.ndarray:
+    """DEMON-modulated Wales-Heitmeyer + Ross cavitation series in emission time."""
+    w_cav = _noise_series(n, rate, ship_cavitation_psd_db(sig), carrier, lo, hi, sens_db, rng)
+    shaft_hz = float(sig.get("shaft_rpm", 120.0)) / 60.0
+    psi0, psi_h = sig.get("_demon_phases", (0.0, ()))
+    u_abs = float(scenario_time) + (float(first) + np.arange(n, dtype=float) / float(rate))
+    env = propeller_demon_envelope(
+        u_abs, shaft_hz, int(sig.get("n_blades", 4)),
+        demon_depth=float(sig.get("demon_depth", 0.35)),
+        demon_harmonics=sig.get("demon_harmonics", (1.0, 0.35)),
+        shaft_asymmetry=float(sig.get("shaft_asymmetry", 0.12)),
+        shaft_phase=psi0,
+        harmonic_phases=psi_h,
+    )
+    return w_cav * env
 
 
 # --- the streaming synthesiser ---------------------------------------------------------------
@@ -569,6 +790,60 @@ def _pulse(record, sonar, source, sig, provider, env, absorption_model, scenario
 
 # --- entry point -----------------------------------------------------------------------------
 
+def _run_passive_tones(record, paths, env_abs, c: float, tones: list, scenario_time: float,
+                       spreading: bool, analytic_tones: bool, knot_interval, f_top: float,
+                       chosen_engine: str) -> np.ndarray:
+    """Dispatch narrowband passive tones to the C++20/OpenMP kernel or the NumPy reference."""
+    if chosen_engine == "cpp":
+        p_all, amp_all, w_all = paths
+        tones_cpp = [
+            (float(f), float(a), float(ph), float(env_abs(np.array([f]))[0]))
+            for f, a, ph in tones
+        ]
+        return np.asarray(
+            _engine.call(
+                "synthesize_passive_tones",
+                record, p_all, amp_all, w_all, tones_cpp,
+                time_zero=float(scenario_time),
+                spreading=bool(spreading),
+                knot_interval=knot_interval,
+                f_top=float(f_top),
+                analytic_tones=bool(analytic_tones),
+            )
+        )
+    stream_kw = dict(knot_interval=knot_interval, f_top=f_top)
+    if analytic_tones:
+        return _stream_analytic_tones(record, paths, env_abs, c, tones, scenario_time, spreading, **stream_kw)
+    return _stream(record, paths, env_abs, c, tones=tones, time_zero=scenario_time, spreading=spreading, **stream_kw)
+
+
+def _run_passive_series(record, paths, env_abs, c: float, series: np.ndarray, rate: float, first: float,
+                        carrier: float, spreading: bool, knot_interval, f_top: float,
+                        chosen_engine: str) -> np.ndarray:
+    """Dispatch a continuous emission-time series to the C++20/OpenMP kernel or the NumPy reference."""
+    if chosen_engine == "cpp":
+        p_all, amp_all, w_all = paths
+        f_series = np.abs(np.fft.fftfreq(len(series), 1.0 / rate) + carrier)
+        abs_db = np.asarray(env_abs(f_series), dtype=float)
+        return np.asarray(
+            _engine.call(
+                "synthesize_passive_stream",
+                record, p_all, amp_all, w_all, series,
+                series_rate=float(rate),
+                series_first=float(first),
+                series_carrier=float(carrier),
+                absorption_db_per_m=abs_db if np.any(abs_db != 0.0) else None,
+                interp_taps=int(wf_mod.DEFAULT_TAPS),
+                interp_beta=wf_mod.DEFAULT_BETA,
+                spreading=bool(spreading),
+                knot_interval=knot_interval,
+                f_top=float(f_top),
+            )
+        )
+    return _stream(record, paths, env_abs, c, series=series, series_rate=rate, series_first=first,
+                   series_carrier=carrier, spreading=spreading, knot_interval=knot_interval, f_top=f_top)
+
+
 def add_sources(record, sonar, sources, provider, *, environment: dict, absorption_model: str = "francois_garrison",
                 scenario_time: float = 0.0, rng: np.random.Generator | None = None, backend=None,
                 engine: str | None = None, spreading: bool = True, acceleration=(0.0, 0.0, 0.0)) -> None:
@@ -591,6 +866,7 @@ def add_sources(record, sonar, sources, provider, *, environment: dict, absorpti
         return np.asarray(acoustics.absorption(np.maximum(np.asarray(f, dtype=float), 1.0), *site.water(env), absorption_model), dtype=float) * np.ones(np.shape(f))
 
     rx_ref = np.asarray(record.rx_positions(), dtype=float).mean(axis=0)
+    chosen_stream_engine = None
     added = None
     for source in sources:
         position, velocity = source.at(scenario_time)
@@ -602,10 +878,13 @@ def add_sources(record, sonar, sources, provider, *, environment: dict, absorpti
                 if part is not None:
                     added = part if added is None else added + part
                 continue
+            if chosen_stream_engine is None:
+                chosen_stream_engine = _engine.resolve(engine)
             if paths is None:
                 paths = one_way_paths(provider, rx_ref, position, velocity)
             if len(paths[0]) == 0:
                 continue
+            _engine.ran("passive_sources", chosen_stream_engine)
             reach = float(np.max(np.linalg.norm(paths[0] - rx_ref, axis=1))) / c
             speed = float(np.max(np.linalg.norm(paths[2], axis=1))) + float(np.linalg.norm(record.geometry.rx_pose.velocity))
             margin = (wf_mod.DEFAULT_TAPS + 4) / fs + (reach + n / fs + abs(start)) * speed / c + 0.01
@@ -614,46 +893,60 @@ def add_sources(record, sonar, sources, provider, *, environment: dict, absorpti
             # as an analytic envelope so the phase can be applied.
             analytic = baseband or bool(np.any(np.abs(np.imag(paths[1])) > 1e-12 * np.abs(paths[1])))
             carrier = fc if baseband else (0.25 * fs if analytic else 0.0)
+            knot_interval = source.stream.get("knot_interval")
             if kind == "tonals":
                 tones = [(f, a * 10.0 ** (sens / 20.0), ph) for f, a, ph in sig["_lines"]]
                 in_band = [f for f, _, _ in tones if lo < f < hi]
-                stream_kw = dict(knot_interval=source.stream.get("knot_interval"), f_top=max(in_band) if in_band else hi)
-                if analytic and not baseband:
-                    part = _stream_analytic_tones(record, paths, env_abs, c, tones, scenario_time, spreading, **stream_kw)
-                else:
-                    part = _stream(record, paths, env_abs, c, tones=tones, time_zero=scenario_time, spreading=spreading,
-                                   **stream_kw)
+                f_top = max(in_band) if in_band else hi
+                part = _run_passive_tones(record, paths, env_abs, c, tones, scenario_time, spreading,
+                                          analytic and not baseband, knot_interval, f_top, chosen_stream_engine)
                 added = part if added is None else added + part
                 continue
-            else:
+            if kind == "ship_signature":
+                if "_demon_phases" not in sig:
+                    _prepare_ship_signature(sig, rng)
                 rate = float(source.stream.get("oversample", STREAM_OVERSAMPLE)) * fs
-                if kind == "noise":
-                    m = int(np.ceil((u_last - u_first) * rate)) + 1
-                    series = _noise_series(m, rate, _noise_psd(sig), carrier, lo, hi, sens, rng)
-                    first = u_first
-                else:
-                    data, rate = _file_series(sig, source.state, carrier, lo, hi, sens)
-                    t0 = float(sig.get("start", 0.0)) - scenario_time            # record time of the file's first sample
-                    i0 = int(np.floor((u_first - t0) * rate))
-                    i1 = int(np.ceil((u_last - t0) * rate)) + 1
-                    take = np.arange(i0, i1)
-                    if sig.get("loop"):
-                        series = data[np.mod(take, len(data))]
-                        if carrier:
-                            # The envelope's carrier phase runs on with the file's own time.
-                            wraps = np.floor_divide(take, len(data))
-                            series = series * np.exp(-2j * np.pi * carrier * wraps * len(data) / rate)
-                    else:
-                        inside = (take >= 0) & (take < len(data))
-                        series = np.where(inside, data[np.clip(take, 0, len(data) - 1)], 0.0)
-                    first = t0 + i0 / rate
+                m = int(np.ceil((u_last - u_first) * rate)) + 1
+                series = _ship_cavitation_series(m, rate, u_first, scenario_time, sig, carrier, lo, hi, sens, rng)
+                part = _run_passive_series(record, paths, env_abs, c, series, rate, u_first, carrier,
+                                           spreading, knot_interval, hi, chosen_stream_engine)
+                mach_lines = sig.get("_machinery_lines") or []
+                if mach_lines:
+                    tones = [(f, a * 10.0 ** (sens / 20.0), ph) for f, a, ph in mach_lines]
+                    in_band = [f for f, _, _ in tones if lo < f < hi]
+                    f_top_t = max(in_band) if in_band else hi
+                    part_t = _run_passive_tones(record, paths, env_abs, c, tones, scenario_time, spreading,
+                                                analytic and not baseband, knot_interval, f_top_t, chosen_stream_engine)
+                    part = part + part_t
+                added = part if added is None else added + part
+                continue
+            rate = float(source.stream.get("oversample", STREAM_OVERSAMPLE)) * fs
+            if kind == "noise":
+                m = int(np.ceil((u_last - u_first) * rate)) + 1
+                series = _noise_series(m, rate, _noise_psd(sig), carrier, lo, hi, sens, rng)
+                first = u_first
+            else:
+                data, rate = _file_series(sig, source.state, carrier, lo, hi, sens)
+                t0 = float(sig.get("start", 0.0)) - scenario_time            # record time of the file's first sample
+                i0 = int(np.floor((u_first - t0) * rate))
+                i1 = int(np.ceil((u_last - t0) * rate)) + 1
+                take = np.arange(i0, i1)
+                if sig.get("loop"):
+                    series = data[np.mod(take, len(data))]
                     if carrier:
-                        # The envelope is about the carrier in the file's time; `_stream` wants record time.
-                        cyc = carrier * t0
-                        series = series * np.exp(-2j * np.pi * (cyc - np.floor(cyc)))
-                part = _stream(record, paths, env_abs, c, series=series, series_rate=rate, series_first=first,
-                               series_carrier=carrier, spreading=spreading,
-                               knot_interval=source.stream.get("knot_interval"), f_top=hi)
+                        # The envelope's carrier phase runs on with the file's own time.
+                        wraps = np.floor_divide(take, len(data))
+                        series = series * np.exp(-2j * np.pi * carrier * wraps * len(data) / rate)
+                else:
+                    inside = (take >= 0) & (take < len(data))
+                    series = np.where(inside, data[np.clip(take, 0, len(data) - 1)], 0.0)
+                first = t0 + i0 / rate
+                if carrier:
+                    # The envelope is about the carrier in the file's time; `_stream` wants record time.
+                    cyc = carrier * t0
+                    series = series * np.exp(-2j * np.pi * (cyc - np.floor(cyc)))
+            part = _run_passive_series(record, paths, env_abs, c, series, rate, first, carrier,
+                                       spreading, knot_interval, hi, chosen_stream_engine)
             added = part if added is None else added + part
     if added is not None and getattr(provider, "basin", None) is not None:
         added = provider.basin.one_way(record, added, scenario_time)      # `basin_reverberation` (sim/basin.py): the sources' late tail
