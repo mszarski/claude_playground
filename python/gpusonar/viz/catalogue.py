@@ -23,11 +23,12 @@ FAMILIES = [
         "pool_fls_l12_5d", "pool_fls_p4_2v", "harbour_fls_750k", "seafloor_objects_fls", "fls_120k_transit",
         "fls_170k_transit", "fls_330k_transit", "fls_120k_cluttered_seabed", "fls_120k_rough_surface",
         "fls_170k_traffic", "fls_glints_on_sediment", "fls_highlight_target_aspect", "fls_120k_quay_multipath",
-        "pool_fls_p4_2v_walls")),
+        "pool_fls_p4_2v_walls", "fls_120k_mesh_shipwreck", "fls_330k_mesh_shipwreck", "fls_400k_mesh_shipwreck",
+        "fls_750k_mesh_harbour_hull")),
     ("Synthetic aperture sonar and buried objects", "sas", (
         "wreck_sas", "minefield_sas", "sas_minsas_survey", "sas_minsas_boulder_field", "sas_minsas_rocky_ripples",
         "sas_minsas_speckle", "rail_objects", "rail_cylinder_glint", "buried_cylinder", "buried_objects",
-        "sas_auv_multipath", "sas_auv_multipath_free")),
+        "sas_auv_multipath", "sas_auv_multipath_free", "sas_minsas_mesh_shipwreck", "sas_uhf_mesh_shipwreck")),
     ("Flank array, 32 hydrophones", "flank", (
         "flank_target_1km", "flank_target_5km", "flank_target_10km", "flank_seamount_3d", "flank_patrol",
         "flank_patrol_doppler", "flank_patrol_doppler_underway", "flank_patrol_doppler_tone", "flank_sst_shallow",
@@ -83,6 +84,9 @@ QUICK_DENSITY = {
     "rail_objects": 0.1, "sas_minsas_survey": 0.5, "sas_minsas_boulder_field": 0.5, "sas_minsas_rocky_ripples": 0.5,
     "sas_minsas_speckle": 0.02, "pool_fls_p4_2v_walls": 0.1,
     "fls_120k_quay_multipath": 0.1,          # not in the gallery: ours (one ping takes 2 min on this CPU unthinned)
+    "sas_minsas_mesh_shipwreck": 0.15, "sas_uhf_mesh_shipwreck": 0.1,
+    "fls_120k_mesh_shipwreck": 0.2, "fls_330k_mesh_shipwreck": 0.2,
+    "fls_400k_mesh_shipwreck": 0.2, "fls_750k_mesh_harbour_hull": 0.2,
 }
 
 

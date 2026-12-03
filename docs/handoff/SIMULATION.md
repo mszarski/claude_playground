@@ -201,14 +201,15 @@ checked in closed form: compressed peak minus (SL − 2TL + TS) is 0.004 dB in f
 
 ## 4. The scenario catalogue
 
-`configs/scenarios/` holds **102 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
+`configs/scenarios/` holds **108 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
 (`fls_120k_quay_multipath`, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sas_auv_multipath_free`), `flank_seamount_3d` (added 2026-11-26 with the `eigenray3d` tier)
 the nine 3-D scenes and twins of `sonar-d7sw` (2026-11-26; flank table below), `asiaex_dahl_2004` (D-217) and the four Doppler
 scenes of D-231 (`flank_patrol_doppler`, `flank_patrol_doppler_underway`, `popoto_far_mover_doppler`, `popoto_12km_doppler`)
 and `flank_patrol_doppler_tone` (D-237), and the two 12 km large-submerged scenes of D-243
 (`popoto_12km_large_submerged`, `popoto_12km_large_submerged_tone`), and the two deep-site scenes of issue `sonar-rctz`
-(`popoto_12km_deep`, `popoto_12km_deep_sea_state_5`), and the two scenes of the short-range mode (`popoto_short_range_mode`,
-`popoto_elevation_short_range`; `docs/design/short_range_mode.md`). `docs/SCENARIOS.md` lists all 102.
+(`popoto_12km_deep`, `popoto_12km_deep_sea_state_5`), the two scenes of the short-range mode (`popoto_short_range_mode`,
+`popoto_elevation_short_range`; `docs/design/short_range_mode.md`), and the six 3-D mesh Kirchhoff/SBR shipwreck and harbour scenes of `sonar-rwst`
+(`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`, `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`, `fls_750k_mesh_harbour_hull`). `docs/SCENARIOS.md` lists all 108.
 `tools/scenario_view.py` makes a scene page for any scenario (rays, bounces, beams, the models in force, the
 signal's parts) and a 3-D page with sound (D-248; `docs/tasks/VISUALIZATION.md` sections 12 to 14); it reads
 the simulator and changes nothing in it (the opt-in taps leave records bit-identical). Four scenes have no rays
@@ -240,7 +241,7 @@ at the `eigenray` tier needs Bellhop.
 | `rail_points` | `sas_rail` | free | rail SAS past points, 151 stop-and-go pings | `sas` | not recorded |
 | `rail_position_errors` | (base `rail_points`) | free | the carriage a fraction of a millimetre off; shows `base:` | `scene_objects` | not recorded |
 
-### Forward-looking sonar (14)
+### Forward-looking sonar (18)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -258,8 +259,12 @@ at the `eigenray` tier needs Bellhop.
 | `fls_highlight_target_aspect` | `fls_120k` | free | a five-highlight target, strength against aspect | `scene_targets` | not recorded |
 | `fls_120k_quay_multipath` | `fls_120k` | image (tilted bed, a `{point, normal}` wall) | a quay wall and a bed sloping 5 degrees across the look; a moored sphere's ghosts via the wall and the bed; 6 pings | `multipath_scenes` | sphere alone, one ping: 10 s on the CPU (measured here) |
 | `pool_fls_p4_2v_walls` | `p4_2v` | image (three `{point, normal}` walls, no surface or floor) | a 4 m lane: ghost floats in the side walls | `multipath_scenes` | 0.1 of the densities: 35 s on the CPU (measured here) |
+| `fls_120k_mesh_shipwreck` | `fls_120k` | free | 18 m `ship_hull` mesh (`po_sbr`, 2-bounce SBR, `cast_shadow`) + `manta_mine` on sand, 12 approach pings | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.20 s BP |
+| `fls_330k_mesh_shipwreck` | `fls_330k` | free | the same wreck at 330 kHz plus a tilted 90° `dihedral`, 12 approach pings | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.18 s BP |
+| `fls_400k_mesh_shipwreck` | `fls_400k` | free | 400 kHz inspection FLS (`0.43°` az, `1.25 cm` range) over the wreck + 3-bounce `trihedral`, 12 pings | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.44 s BP |
+| `fls_750k_mesh_harbour_hull` | `fls_750k` | free | 750 kHz close-in harbour `ship_hull` + 90° `dihedral` quay corner + pilings, 12 pings | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.22 s BP |
 
-### Synthetic aperture sonar and buried objects (12)
+### Synthetic aperture sonar and buried objects (14)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -275,6 +280,8 @@ at the `eigenray` tier needs Bellhop.
 | `buried_objects` | `subbottom` | sediment (`penetration: fluid`, D-212; its gallery figure regenerated after D-240, cylinder over clutter 21.12 -> 20.32 dB) | cylinder and sphere under a rough interface; raster of 625 positions | gallery; `realistic_scenes`, `sediment_penetration` | CPU 109 s; L4 20.1 s (`gallery.json`, job 6b08c12b54072e8b71683be9; 19.5 s before) |
 | `sas_auv_multipath` | `sas_auv` | image (flat, medium sand, energy rule: 3 bounces) | surface and bottom multipath of targets 1, 3 and 8 m above the bed; 90 pings | `multipath_scenes` | CPU 48 s to simulate with half the seabed (measured here) |
 | `sas_auv_multipath_free` | `sas_auv` | free | its free-field twin | `multipath_scenes` | CPU 10 s with half the seabed (measured here) |
+| `sas_minsas_mesh_shipwreck` | `sas_minsas120` | free | 18 m `ship_hull` mesh (`po_sbr`, `cast_shadow`) + two `manta_mine`s + 16 cm `trihedral`, 64 pings (`1.50 cm` px) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.66 s BP |
+| `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | free | 600 kHz / 100 kHz BW ultra-high-res twin (`0.75 cm` px, 14.8M pixels) over the same wreck, mines & `trihedral` | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 3.91 s BP |
 
 ### Flank array, 32 hydrophones, 6 to 10 kHz (19)
 
