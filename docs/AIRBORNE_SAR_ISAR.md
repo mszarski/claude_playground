@@ -1,6 +1,6 @@
 # Airborne Linear Stripmap SAR (`imSAR` Class) & Linear Inverse SAR (`ISAR`)
 
-This note documents how `gpusonar` simulates and focuses airborne single-polarization X/Ku-band linear stripmap synthetic aperture radar (`SAR`, compact UAV `imSAR` geometry) and linear translational inverse SAR (`ISAR`) using the **unmodified** C++20 / CUDA / Metal kernels (`SynthKernel`, `pulse_compress`, and `BpKernel`), via the opt-in helper module `python/gpusonar/airborne_sar.py` and the ~55-line end-to-end script `examples/airborne_sar_isar.py`.
+This note documents how `gpusonar` simulates and focuses airborne single-polarization X/Ku-band linear stripmap synthetic aperture radar (`SAR`, compact UAV `imSAR` geometry) and linear translational inverse SAR (`ISAR`) using the **unmodified** C++20 / CUDA kernels (`SynthKernel`, `pulse_compress`, and `BpKernel`; the Metal versions exist as source but have never been compiled by Apple's Metal toolchain or run, and their `ds_float` arithmetic is tested only as C++ on the host, `docs/METAL.md`; nothing in this note ran on Metal), via the opt-in helper module `python/gpusonar/airborne_sar.py` and the ~55-line end-to-end script `examples/airborne_sar_isar.py`.
 
 ---
 
@@ -20,7 +20,7 @@ Coherent X-band backprojection (`f_c = 9.6–10.0 GHz`, $\lambda \approx 3.0\tex
 | --- | --- | --- |
 | Echo synthesis (`libs/sim/include/sonar/sim/synth_kernel.hpp`, lines `13–32`, `150–155`) | 4-pass arrival-time solver & `cyc - std::floor(cyc)` in **IEEE-754 `double`** (`53` bits) on CPU & CUDA | `ULP_64(6.7e4) = 1.45e-11 cycles` (`5.2e-9 deg`, `ours`) |
 | Backprojection CPU & CUDA (`libs/recon/include/sonar/recon/backproject_kernel.hpp`, lines `81–123`) | 3-pass `reference_delay`, `(tau - start_time) * sample_rate`, and `cyc = carrier * tau; phase0 = float(cyc - floor(cyc))` in **IEEE-754 `double`** | `1.45e-11 cycles` before `float32` sin/cos (`~1e-7 cycles` after `float32` cast, `ours`) |
-| Backprojection Apple Silicon Metal 3 (`libs/core/include/sonar/core/ds_float.hpp`, `docs/METAL.md`) | **48-bit double-single `ds_float`** (`two_sum` + hardware FMA `two_prod`, `ds_frac_cycles`) | `< 1e-8 cycles` (`< 1e-5 cycles` up to `8e7` cycles, `docs/METAL.md`, `ours`) |
+| Backprojection Apple Silicon Metal 3 (`libs/core/include/sonar/core/ds_float.hpp`, `docs/METAL.md`) | **48-bit double-single `ds_float`** (`two_sum` + hardware FMA `two_prod`, `ds_frac_cycles`) | `< 1e-8 cycles` (`< 1e-5 cycles` up to `8e7` cycles), measured by running `ds_float.hpp` as C++ on an x86 host against `double`, not on an Apple GPU (`docs/METAL.md`, `ours`) |
 
 Verified in `tests/python/test_airborne_sar_isar.py`: displacing a point scatterer at `R = 1000 m`, `f_c = 10.0 GHz` by $\Delta R = \lambda / 8 = 3.746\text{ mm}$ along slant range rotates the focused complex `sas_image` pixel phase by `-89.96 deg` against the exact plane-wave `-90.00 deg` (`0.04 deg` aperture-cosine difference across the finite azimuth beam).
 
