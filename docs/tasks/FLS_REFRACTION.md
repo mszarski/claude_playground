@@ -2,8 +2,9 @@
 
 Written 2026-12-03 at the owner's request. Nothing here is built yet. Issue `sonar-xp9i`.
 
-**The owner, 2026-12-03: go ahead, FLS first; SAS probably does not matter, so the SAS items below wait
-until the FLS measurements say otherwise.** Work order: (1) the Python reference provider, its oracles,
+**The owner, 2026-12-03: go ahead, FLS first; SAS probably does not matter but is supported in the same
+work ("might as well support it while we are at it"): the provider and the imaging correction are not
+FLS-only, and SAS gets its scene, its tests and its measurement after the FLS ones.** Work order: (1) the Python reference provider, its oracles,
 the FLS scenes and the measurement of what ignoring the profile costs; (2) the C++ engine, CUDA and Metal
 synthesis, and the imaging correction.
 
