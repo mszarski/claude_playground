@@ -111,13 +111,16 @@ navigation:
 sound_speed:                     # D-281, owner approval Q71/Q72: pre-mission profile ladder anchored to live own-ship sound speed (`configs/builds/profiles/temperate_climatology.yaml`)
   nominal_m_s: 1500.0
   rung: pre_mission
+  source: climatology            # as popoto_face_3x32 (D-324; the owner, 2026-12-03): a climatology, not a cast by this vehicle
   profile:
     depth: [0.0, 50.0, 200.0, 600.0, 1000.0]
     speed: [1510.0, 1509.0, 1492.0, 1486.0, 1492.0]
-  sigma_profile_m_s: [2.0, 2.5, 1.5, 0.8, 0.5]
+  # The climatological spread, as popoto_face_3x32 (ours, UNCONFIRMED; docs/PHYSICS_NOTES.md Sec. 46). Before: 2.0 / 2.5 / 1.5 / 0.8 / 0.5 m/s.
+  sigma_profile_m_s: [6.0, 7.0, 7.0, 7.0, 4.0]
   anchor_local: true
   anchor_decay_m: 75.0
   sample_sigma_m_s: 0.2
+  svs_check: true                # the own-ship sound speed against the profile at the vehicle's depth (thresholds 3 / 6 sigma, ours)
   gradient_per_s: 0.017          # fallback prior when no profile applies (`submerged` no-profile check)
   gradient_sigma_per_s: 0.05
 
@@ -166,3 +169,4 @@ targets: reference_classes        # configs/builds/targets/reference_classes.yam
 environments: illustrative        # configs/builds/environments/illustrative.yaml
 unconfirmed:
   - "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)"
+  - "sound_speed.sigma_profile_m_s (climatological spread chosen to cover the isovelocity water of the depth sweep; ours, sonar-gjtk)"

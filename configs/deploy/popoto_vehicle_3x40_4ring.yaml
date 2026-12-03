@@ -29,10 +29,12 @@ chain:
     gradient_sigma_per_s: 0.05
     profile:
       supplied:
-        sigma_profile_m_s: [2.0, 2.5, 1.5, 0.8, 0.5]
+        sigma_profile_m_s: [6.0, 7.0, 7.0, 7.0, 4.0]
         anchor_local: true
         anchor_decay_m: 75.0
         sample_sigma_m_s: 0.2
+        source: climatology
+        svs_check: true
   coverage:
     classes:
     - name: ship
@@ -67,5 +69,7 @@ output:
   taps: {dir: /data/sonar/taps, pings: 2}
 unconfirmed: [chain.sync, nav.lever_arm_m, nav.mount_rpy_deg, chain.elevation.roll_sigma_deg, chain.elevation.attitude_rate_sigma_deg_s, chain.elevation.water_depth_sigma_m,
   chain.elevation.gradient_sigma_per_s, chain.elevation.ssp, chain.elevation.profile.supplied.sigma_profile_m_s, chain.elevation.profile.supplied.anchor_local, chain.elevation.profile.supplied.anchor_decay_m,
-  chain.elevation.profile.supplied.sample_sigma_m_s, chain.coverage.water_depth_m, chain.coverage.bottom, chain.coverage.surface, chain.coverage.reverberation, chain.coverage.classes,
-  chain.coverage.budget, sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)]
+  chain.elevation.profile.supplied.sample_sigma_m_s, chain.elevation.profile.supplied.source, chain.elevation.profile.supplied.svs_check, chain.coverage.water_depth_m,
+  chain.coverage.bottom, chain.coverage.surface, chain.coverage.reverberation, chain.coverage.classes, chain.coverage.budget, sound_speed.profile (illustrative climatology
+    placeholder awaiting operational feed Q71/Q72), 'sound_speed.sigma_profile_m_s (climatological spread chosen to cover the isovelocity water of the depth sweep;
+    ours, sonar-gjtk)']

@@ -2271,11 +2271,11 @@ opt-in, D-265) and the leading-edge range default (question 69; `pulse` default 
 73. **Can the projector and its drive board send 2 s and 0.25 s pulses in turn?** *(software & `GSFB` `FLAG_TEMPLATE` streaming done in D-291/D-293; vendor bench confirmation open in `sonar-ybfw`):* `short_range` stays `enabled: false` until vendor bench-testing confirms ping-to-ping switching.
 74. **The receiver's recovery time after a transmission** *(placeholder `projector.blanking_after_s: 0.05` `unconfirmed` set in D-293; bench measurement open in `sonar-ybfw`).*
 75. **Is 82 % of the long mode's update rate acceptable?** *(accepted as `short_range.every: 1` (`81.6 %`) in `popoto_face_*.yaml` with `enabled: false` in D-293; `every: 3` keeps `93.0 %`).*
-76. **Reword D-293's sea-state-5 "met" to the five-seed result?** (D-322) `popoto_face_3x32_ss5` held sea
+76. *(Answered yes by the owner, 2026-12-03; D-325: the five-seed result is printed beside POP-3's "met" in `docs/DESIGN.md`.)* **Reword D-293's sea-state-5 "met" to the five-seed result?** (D-322) `popoto_face_3x32_ss5` held sea
     state 5 on one seed (D-260: closing 5/6, oblique 4/6). Over seeds 61 to 65 it holds closing on 21 of 30 and
     oblique on 19 of 30 pings and fails the acceptance at seed 62 (`docs/tasks/face3x40_deep12_eval.json`). POP-3's
     "met" for sea state 5 rests on the one seed; D-322 left the wording as it is.
-77. **Give the 3 x 40 builds the 3 x 32's profile labelling?** (`sonar-gjtk`, on branch `auditfix-batch`) The 3 x 32
+77. *(Answered yes by the owner, 2026-12-03; D-325: done.)* **Give the 3 x 40 builds the 3 x 32's profile labelling?** (`sonar-gjtk`, on branch `auditfix-batch`) The 3 x 32
     face builds state `sound_speed.source: climatology` with the climatological spread 6 / 7 / 7 / 7 / 4 m/s and the
     own-ship check; the five `popoto_face_3x40*` builds carry the old cast sigma 2.0 / 2.5 / 1.5 / 0.8 / 0.5 m/s with
     no `source` (their validator warns). Labelling them moves their deployed depth sigmas as DR.10 measured for the 3 x 32.
@@ -2285,7 +2285,7 @@ opt-in, D-265) and the leading-edge range default (question 69; `pulse` default 
     18.9 s) and 19.1 % (4 s every 20.9 s) against the 10 % rating; the vertical pattern of one ring and of stacks of
     two and four (the direct sound on the rows above it); stack spacing and mutual coupling; cavitation at 210 dB and
     the minimum depth of a stack; the amplifier and drive voltage for one, two and four rings.
-79. **Take the profile package to the main branch?** (`sonar-gjtk`, `docs/tasks/DEPTH_RANGE.md` DR.10) A default
+79. *(Answered yes by the owner, 2026-12-03: "Wider depth sigmas is fine."; D-324.)* **Take the profile package to the main branch?** (`sonar-gjtk`, `docs/tasks/DEPTH_RANGE.md` DR.10) A default
     result moves: the deployed face's depth sigmas widen (median 51.6 -> 97.4 m on the 12 sweep cases) and four right
     "submerged" calls are lost with the three wrong ones. Metal was not run.
 

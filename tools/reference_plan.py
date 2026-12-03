@@ -528,7 +528,21 @@ def pop3_evidence_text(X: dict) -> str:
             f"shallower sites are not measured through the chain), and it holds each class at that class's own recommended own depth "
             f"(baseline, then alternate where planned): {per_site}. "
             "A false-alarm rate of 1e-3 a ping cannot be shown by 4 target-free pings: with none seen, the 95 % upper bound on the rate "
-            "is about 3 / N a ping, so about 3000 pings are needed; one seed gives no spread.")
+            "is about 3 / N a ping, so about 3000 pings are needed; one seed gives no spread." + alternate_five_seeds_text())
+
+
+def alternate_five_seeds_text() -> str:
+    """The sea-state-5 alternate over five seeds (docs/tasks/face3x40_deep12_eval.json, variant 3x32_ss5_4s_203; D-322), said
+    beside POP-3's "met" since D-325 (the owner, 2026-12-03): the "met" for sea state 5 rests on D-260's one seed."""
+    path = ROOT / "docs" / "tasks" / "face3x40_deep12_eval.json"
+    v = (json.loads(path.read_text()).get("variants") or {}).get("3x32_ss5_4s_203") if path.exists() else None
+    if not v:
+        return ""
+    hits = ", ".join(f"`{lb}` {t['detected']} of {t['pings']} pings" for lb, t in v["targets"].items() if lb in ("closing", "oblique"))
+    failed = [str(k) for k, ok in v["accepted_by_seed"].items() if not ok]
+    return (f" **Sea state 5 on the alternate, over {len(v['seeds'])} seeds** (`docs/tasks/face3x40_deep12_eval.json`, D-322; ours): {hits}; "
+            + (f"the acceptance (every target on half its pings) fails at seed {', '.join(failed)}" if failed else "the acceptance holds at every seed")
+            + ". The \"met\" for sea state 5 rests on D-260's one seed (D-325).")
 
 
 def sweep_word(d: dict) -> str:

@@ -6979,3 +6979,26 @@ length and the two thresholds are ours and unconfirmed.
   from own depth 5 m, reach 4.90 km to own depth 33 m, reach 1.78 km.
 - **Held by:** `tests/python/test_depth_range_sweep.py` (the three waters, host and CUDA), `tests/python/test_profile_ladder.py`,
   `Ladder.ProvenanceFloorCastDistanceAndOwnShipCheck`, `tests/python/test_live_cpp.py`.
+
+### D-325 The 3 x 40 builds carry the profile's provenance; the five-seed result stands beside the sea-state-5 "met" (`sonar-gjtk`, `sonar-qr88`)
+
+2026-12-03. The owner, the same day: "Agree with your recommendations on those two questions" (open questions 76 and 77). Ours
+otherwise. Amends D-293 (the sea-state-5 "met") and D-322 (the 3 x 40 builds' `sound_speed`) by pointer; neither is rewritten.
+
+- **Worse or uncertain first:**
+  - D-293's "met" for sea state 5 on `popoto_face_3x32_ss5` rests on one seed (D-260: closing 5 of 6, oblique 4 of 6). Over
+    seeds 61 to 65 the build holds `closing` on 21 of 30 and `oblique` on 19 of 30 pings and fails the acceptance (every target
+    on half its pings) at seed 62 (`docs/tasks/face3x40_deep12_eval.json`, variant `3x32_ss5_4s_203`; D-322). POP-3's status
+    word is not changed; `docs/DESIGN.md` now prints this beside it (`tools/reference_plan.py alternate_five_seeds_text`).
+  - The five `popoto_face_3x40*` builds' deployed depth sigmas widen as the 3 x 32's did (D-324): `sound_speed.source:
+    climatology`, `sigma_profile_m_s` 6 / 7 / 7 / 7 / 4 m/s (was 2.0 / 2.5 / 1.5 / 0.8 / 0.5), `svs_check: true`. Their depth
+    figures were not measured: DR.10 ran the 3 x 32 only. `docs/tasks/face3x40_study.json` was not run again (it holds
+    detections and margins, not depths).
+  - The pre-run 12 km predictions stay as written, at the old projector position (D-323). A second test now ties them to
+    the build as shipped: the planner at the bottom-centre position gives the file's margins to 0.1 dB and the same verdicts.
+- **Changed:** `configs/builds/popoto_face_3x40{,_2ring,_4ring,_8k,_ss5}.yaml` and their generated `configs/deploy/popoto_vehicle_3x40*.yaml`
+  (`tools/build_from_spec.py --write-shipped`; `--check-shipped` passes); `tools/reference_plan.py`; `docs/DESIGN.md` regenerated;
+  `docs/STATUS.md` open questions 76, 77 and 79 marked answered.
+- **Held by:** `tests/python/test_pop3_evidence.py::test_the_alternates_five_seeds_are_said_beside_met`,
+  `tests/python/test_deep12_eval.py::test_the_shipped_position_moves_the_predictions_by_less_than_a_tenth_of_a_decibel`,
+  `tests/python/test_face3x40.py`, `tests/python/test_buildspec.py`.

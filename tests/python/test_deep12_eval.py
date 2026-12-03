@@ -162,6 +162,18 @@ def test_the_predictions_were_written_before_the_run_and_are_the_tools(monkeypat
     assert by["ss3_hfm2"]["single_listed_projector"] and not by["ss5_hfm8p200"]["single_listed_projector"] and not by["ss5_hfm4p203"]["single_listed_projector"]
 
 
+def test_the_shipped_position_moves_the_predictions_by_less_than_a_tenth_of_a_decibel():
+    """The link the test above gave up: the planner run for the build as shipped today (projector at the bottom centre, D-321)
+    gives the pre-run file's margins to 0.1 dB (0.053 to 0.090 dB measured, D-323) and the same verdicts."""
+    got = json.loads((ROOT / "docs" / "tasks" / "deep12_round3_predictions.json").read_text())
+    moved = []
+    for c in got["cases"]:
+        now = deep12_eval.prediction(c["case"])
+        moved.append(abs(c["point_predicted_margin_db"] - now["point_predicted_margin_db"]))
+        assert c["bracket_verdict_resolved_hulls"] == now["bracket_verdict_resolved_hulls"], c["case"]
+    assert 0.01 < max(moved) < 0.1, moved
+
+
 def test_the_candidates_are_merged_with_their_predictions_beside_the_verdicts():
     """The L4 run of DM.5's cases (job 6b0a19496c5d61fff18a650c): each candidate carries the prediction written before it ran; where
     the bracket said held or not held, the measurement agrees (DM.6)."""
