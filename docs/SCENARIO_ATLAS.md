@@ -1,15 +1,15 @@
-# Scenario Visual Atlas (All 108 Scenarios)
+# Scenario Visual Atlas (All 112 Scenarios)
 
-Complete visual catalogue of all **108** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
+Complete visual catalogue of all **112** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
 
 ## Four visual artefacts per scenario
 
 | Artefact | Path | Generator | What it shows |
 | --- | --- | --- | --- |
-| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`108 / 108`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`). |
-| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`108 / 108`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
-| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`108 / 108`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
-| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`108 / 108`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
+| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`112 / 112`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`). |
+| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`112 / 112`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
+| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`112 / 112`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
+| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`112 / 112`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
 
 ## 3-D Kirchhoff/SBR Triangle-Mesh Shipwreck & Multi-Band Showcase (`sonar-rwst`)
 
@@ -25,12 +25,12 @@ Rendered on NVIDIA A10G CUDA (`a10g-large`, Hugging Face job `6b10aaf52568543f63
 ## Families
 
 1. [Point targets (`point_targets`, 14 scenarios)](#1-point-targets)
-2. [Forward-looking sonar (`fls`, 18 scenarios)](#2-forward-looking-sonar)
+2. [Forward-looking sonar (`fls`, 20 scenarios)](#2-forward-looking-sonar)
 3. [Synthetic aperture sonar and buried objects (`sas`, 14 scenarios)](#3-synthetic-aperture-sonar-and-buried-objects)
 4. [Flank array, 32 hydrophones (`flank`, 19 scenarios)](#4-flank-array-32-hydrophones)
 5. [TR 0702 validation and ASIAEX (`validation`, 5 scenarios)](#5-tr-0702-validation-and-asiaex)
 6. [Popoto 27.5 kHz and the first long-range design (`popoto`, 5 scenarios)](#6-popoto-275-khz-and-the-first-long-range-design)
-7. [The 12 km design (`design_12km`, 14 scenarios)](#7-the-12-km-design)
+7. [The 12 km design (`design_12km`, 16 scenarios)](#7-the-12-km-design)
 8. [Stacked rows (`rows`, 5 scenarios)](#8-stacked-rows)
 9. [Staged builds (`staged`, 5 scenarios)](#9-staged-builds)
 10. [Direct sound and overload (`direct`, 3 scenarios)](#10-direct-sound-and-overload)
@@ -232,6 +232,8 @@ Rail SAS past point targets with the P4-2v stepped along a motorised rail.
 | [`fls_330k_mesh_shipwreck`](#fls_330k_mesh_shipwreck) | `fls_330k` (fls, 128 ch, 315–345 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_330k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_330k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_330k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_330k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_330k_mesh_shipwreck.png) |
 | [`fls_400k_mesh_shipwreck`](#fls_400k_mesh_shipwreck) | `fls_400k` (fls, 256 ch, 370–430 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_400k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_400k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_400k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_400k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_400k_mesh_shipwreck.png) |
 | [`fls_750k_mesh_harbour_hull`](#fls_750k_mesh_harbour_hull) | `fls_750k` (fls, 64 ch, 650–850 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_750k_mesh_harbour_hull.png) · [3-D](figures/scenes/fls_750k_mesh_harbour_hull_3d.png) · [Page](figures/scenes/fls_750k_mesh_harbour_hull.png) · [WebGL](figures/scenes/fls_750k_mesh_harbour_hull.html) · [Showcase](figures/mesh_showcase/fls_750k_mesh_harbour_hull.png) |
+| [`fls_170k_ship_wake_curtain`](#fls_170k_ship_wake_curtain) | `fls_170k` (fls, 128 ch, 160–180 kHz) | `free_field` | 4 | depth 40 m, crossing wake curtain + 2 buoys | [Geometry](scenarios/fls_170k_ship_wake_curtain.png) · [3-D](figures/scenes/fls_170k_ship_wake_curtain_3d.png) · [Page](figures/scenes/fls_170k_ship_wake_curtain.png) · [WebGL](figures/scenes/fls_170k_ship_wake_curtain.html) |
+| [`fls_330k_3d_avoidance`](#fls_330k_3d_avoidance) | `fls_330k_3d` (fls, 1024 ch, 310–350 kHz) | `free_field` | 4 | depth 24 m, surface/midwater/seabed triad | [Geometry](scenarios/fls_330k_3d_avoidance.png) · [3-D](figures/scenes/fls_330k_3d_avoidance_3d.png) · [Page](figures/scenes/fls_330k_3d_avoidance.png) · [WebGL](figures/scenes/fls_330k_3d_avoidance.html) |
 
 ### `pool_fls_l12_5d`
 
@@ -430,6 +432,28 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![fls_750k_mesh_harbour_hull geometry](scenarios/fls_750k_mesh_harbour_hull.png)](scenarios/fls_750k_mesh_harbour_hull.png) | [![fls_750k_mesh_harbour_hull 3-D scene and beam](figures/scenes/fls_750k_mesh_harbour_hull_3d.png)](figures/scenes/fls_750k_mesh_harbour_hull_3d.png) | [![fls_750k_mesh_harbour_hull 2-D rays and signal](figures/scenes/fls_750k_mesh_harbour_hull.png)](figures/scenes/fls_750k_mesh_harbour_hull.png) |
+
+### `fls_170k_ship_wake_curtain`
+
+170 kHz forward-looking sonar encountering a crossing vessel trailing a 3-D aerated microbubble `ShipWake` (`Hall 1989` / `Trevorrow et al. 1994` / `Medwin & Clay 1998`): volumetric wake backscatter plus `60.6 dB` two-way excess bubble wake-curtain attenuation on a target behind the wake (`sonar-jgln`; `ours`).
+
+- **Sonar:** `fls_170k` (fls, 128 ch, 160–180 kHz) · **Tier:** `free_field` · **Pings:** 4 · **Scene:** depth 40 m, crossing vessel + `ShipWake` + shadowed & clear reference targets
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_170k_ship_wake_curtain.html) · [2-D Geometry PNG](scenarios/fls_170k_ship_wake_curtain.png) · [3-D Scene & Beam PNG](figures/scenes/fls_170k_ship_wake_curtain_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_170k_ship_wake_curtain.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_170k_ship_wake_curtain geometry](scenarios/fls_170k_ship_wake_curtain.png)](scenarios/fls_170k_ship_wake_curtain.png) | [![fls_170k_ship_wake_curtain 3-D scene and beam](figures/scenes/fls_170k_ship_wake_curtain_3d.png)](figures/scenes/fls_170k_ship_wake_curtain_3d.png) | [![fls_170k_ship_wake_curtain 2-D rays and signal](figures/scenes/fls_170k_ship_wake_curtain.png)](figures/scenes/fls_170k_ship_wake_curtain.png) |
+
+### `fls_330k_3d_avoidance`
+
+Steerable-elevation 3-D forward-looking sonar (`fls_330k_3d`, `16 × 64` = `1024 ch`, `2.20 mm` pitch) approaching three co-bearing (`0°`), equal-slant-range (`~45 m`) obstacles — a moving surface craft (`z = 0.5 m`), a mid-water mine (`z = 12.0 m`), and a proud seabed boulder (`z = 23.5 m`) — disambiguating all three vertically while removing `+h^2/2R` slant-range bias (`sonar-8n59`, `sonar-m1r`; `ours`).
+
+- **Sonar:** `fls_330k_3d` (fls, 1024 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 4 · **Scene:** depth 24 m, 3 co-bearing vertical triad targets
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_330k_3d_avoidance.html) · [2-D Geometry PNG](scenarios/fls_330k_3d_avoidance.png) · [3-D Scene & Beam PNG](figures/scenes/fls_330k_3d_avoidance_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_330k_3d_avoidance.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_330k_3d_avoidance geometry](scenarios/fls_330k_3d_avoidance.png)](scenarios/fls_330k_3d_avoidance.png) | [![fls_330k_3d_avoidance 3-D scene and beam](figures/scenes/fls_330k_3d_avoidance_3d.png)](figures/scenes/fls_330k_3d_avoidance_3d.png) | [![fls_330k_3d_avoidance 2-D rays and signal](figures/scenes/fls_330k_3d_avoidance.png)](figures/scenes/fls_330k_3d_avoidance.png) |
 
 ## 3. Synthetic aperture sonar and buried objects
 
@@ -985,6 +1009,8 @@ Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water.
 | [`popoto_env_gravel_30m`](#popoto_env_gravel_30m) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 30 m, 1 scene item | [Geometry](scenarios/popoto_env_gravel_30m.png) · [3-D](figures/scenes/popoto_env_gravel_30m_3d.png) · [Page](figures/scenes/popoto_env_gravel_30m.png) · [WebGL](figures/scenes/popoto_env_gravel_30m.html) · [Gallery](figures/popoto_env_gravel_30m.png) |
 | [`popoto_env_deep_silt_1000m`](#popoto_env_deep_silt_1000m) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 1000 m, 1 scene item | [Geometry](scenarios/popoto_env_deep_silt_1000m.png) · [3-D](figures/scenes/popoto_env_deep_silt_1000m_3d.png) · [Page](figures/scenes/popoto_env_deep_silt_1000m.png) · [WebGL](figures/scenes/popoto_env_deep_silt_1000m.html) · [Gallery](figures/popoto_env_deep_silt_1000m.png) |
 | [`popoto_short_range_mode`](#popoto_short_range_mode) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `free_field` | 10 (alt. short) | free field, 3 scene items | [Geometry](scenarios/popoto_short_range_mode.png) · [3-D](figures/scenes/popoto_short_range_mode_3d.png) · [Page](figures/scenes/popoto_short_range_mode.png) · [WebGL](figures/scenes/popoto_short_range_mode.html) |
+| [`popoto_12km_ocean_front`](#popoto_12km_ocean_front) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 4 | depth 160 m, 2.5-D NE ocean front + GM internal waves | [Geometry](scenarios/popoto_12km_ocean_front.png) · [3-D](figures/scenes/popoto_12km_ocean_front_3d.png) · [Page](figures/scenes/popoto_12km_ocean_front.png) · [WebGL](figures/scenes/popoto_12km_ocean_front.html) |
+| [`popoto_passive_moving_ships`](#popoto_passive_moving_ships) | `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) | `free_field` (passive) | 4 | passive (`transmit: false`), 2 moving ship radiators | [Geometry](scenarios/popoto_passive_moving_ships.png) · [3-D](figures/scenes/popoto_passive_moving_ships_3d.png) · [Page](figures/scenes/popoto_passive_moving_ships.png) · [WebGL](figures/scenes/popoto_passive_moving_ships.html) |
 
 ### `popoto_12km`
 
@@ -1139,6 +1165,28 @@ The short-range mode (opt-in; `docs/design/short_range_mode.md`): the shipped 2 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![popoto_short_range_mode geometry](scenarios/popoto_short_range_mode.png)](scenarios/popoto_short_range_mode.png) | [![popoto_short_range_mode 3-D scene and beam](figures/scenes/popoto_short_range_mode_3d.png)](figures/scenes/popoto_short_range_mode_3d.png) | [![popoto_short_range_mode 2-D rays and signal](figures/scenes/popoto_short_range_mode.png)](figures/scenes/popoto_short_range_mode.png) |
+
+### `popoto_12km_ocean_front`
+
+12 km Popoto long-range design across a 2.5-D North-East shelf-break ocean thermal front (`OceanFront`) with stochastic Garrett–Munk internal-wave sound-speed perturbations (`InternalWaveField`), routing per-bearing `.ssp` sections into `BellhopProvider` (`sonar-pup`; `ours`).
+
+- **Sonar:** `popoto_long_range` (flank, 32 ch, 4–6 kHz) · **Tier:** `eigenray` (`front` + `internal_waves`) · **Pings:** 4 · **Scene:** depth 160 m, 2 targets (across front & clear reference bearing)
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_12km_ocean_front.html) · [2-D Geometry PNG](scenarios/popoto_12km_ocean_front.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_12km_ocean_front_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_12km_ocean_front.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_12km_ocean_front geometry](scenarios/popoto_12km_ocean_front.png)](scenarios/popoto_12km_ocean_front.png) | [![popoto_12km_ocean_front 3-D scene and beam](figures/scenes/popoto_12km_ocean_front_3d.png)](figures/scenes/popoto_12km_ocean_front_3d.png) | [![popoto_12km_ocean_front 2-D rays and signal](figures/scenes/popoto_12km_ocean_front.png)](figures/scenes/popoto_12km_ocean_front.png) |
+
+### `popoto_passive_moving_ships`
+
+96-channel stacked-row passive listening (`popoto_long_range_3row`, `transmit: false`) against two closing vessels (`freighter`: `4` blades @ `120 RPM`, `8.0 Hz` BPF; `patrol_vessel`: `5` blades @ `150 RPM`, `12.5 Hz` BPF) radiating `Wales–Heitmeyer` (2002) + `Ross` (1976) cavitation spectra, `DEMON` blade-rate envelopes, and machinery harmonics (`sonar-b2yu`; `ours`).
+
+- **Sonar:** `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `free_field` (passive `sources:`) · **Pings:** 4 · **Scene:** 2 moving `ship_signature` radiators
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_passive_moving_ships.html) · [2-D Geometry PNG](scenarios/popoto_passive_moving_ships.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_passive_moving_ships_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_passive_moving_ships.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_passive_moving_ships geometry](scenarios/popoto_passive_moving_ships.png)](scenarios/popoto_passive_moving_ships.png) | [![popoto_passive_moving_ships 3-D scene and beam](figures/scenes/popoto_passive_moving_ships_3d.png)](figures/scenes/popoto_passive_moving_ships_3d.png) | [![popoto_passive_moving_ships 2-D rays and signal](figures/scenes/popoto_passive_moving_ships.png)](figures/scenes/popoto_passive_moving_ships.png) |
 
 ## 8. Stacked rows
 

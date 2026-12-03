@@ -24,7 +24,7 @@ FAMILIES = [
         "fls_170k_transit", "fls_330k_transit", "fls_120k_cluttered_seabed", "fls_120k_rough_surface",
         "fls_170k_traffic", "fls_glints_on_sediment", "fls_highlight_target_aspect", "fls_120k_quay_multipath",
         "pool_fls_p4_2v_walls", "fls_120k_mesh_shipwreck", "fls_330k_mesh_shipwreck", "fls_400k_mesh_shipwreck",
-        "fls_750k_mesh_harbour_hull")),
+        "fls_750k_mesh_harbour_hull", "fls_170k_ship_wake_curtain", "fls_330k_3d_avoidance")),
     ("Synthetic aperture sonar and buried objects", "sas", (
         "wreck_sas", "minefield_sas", "sas_minsas_survey", "sas_minsas_boulder_field", "sas_minsas_rocky_ripples",
         "sas_minsas_speckle", "rail_objects", "rail_cylinder_glint", "buried_cylinder", "buried_objects",
@@ -43,7 +43,7 @@ FAMILIES = [
         "popoto_12km", "popoto_12km_2row", "popoto_12km_3row", "popoto_12km_doppler", "popoto_12km_two_ships",
         "popoto_12km_large_submerged", "popoto_12km_large_submerged_tone", "popoto_12km_deep", "popoto_12km_deep_sea_state_5",
         "popoto_env_winter_sand_200m", "popoto_env_summer_mud_60m", "popoto_env_gravel_30m",
-        "popoto_env_deep_silt_1000m", "popoto_short_range_mode")),
+        "popoto_env_deep_silt_1000m", "popoto_short_range_mode", "popoto_12km_ocean_front", "popoto_passive_moving_ships")),
     ("Stacked rows", "rows", (
         "popoto_elevation_free", "popoto_elevation_shallow", "popoto_elevation_rehearsal", "popoto_face_2row_shallow",
         "popoto_elevation_short_range")),
@@ -87,6 +87,7 @@ QUICK_DENSITY = {
     "sas_minsas_mesh_shipwreck": 0.15, "sas_uhf_mesh_shipwreck": 0.1,
     "fls_120k_mesh_shipwreck": 0.2, "fls_330k_mesh_shipwreck": 0.2,
     "fls_400k_mesh_shipwreck": 0.2, "fls_750k_mesh_harbour_hull": 0.2,
+    "fls_170k_ship_wake_curtain": 0.25,
 }
 
 

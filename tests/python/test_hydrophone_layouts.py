@@ -60,7 +60,7 @@ def test_every_sonar_yaml_is_covered_and_matches_sonar_model():
     all_stems = sorted(p.stem for p in (ROOT / "configs" / "sonars").glob("*.yaml"))
     base_names, clock_names = hld.discover_sonars()
     assert sorted(base_names + clock_names) == all_stems
-    assert len(base_names) == 27 and len(clock_names) >= 7
+    assert len(base_names) == 28 and len(clock_names) >= 7
     assert all(not s.endswith("_clocks") for s in base_names)
     assert all(s.endswith("_clocks") for s in clock_names)
 
@@ -169,7 +169,7 @@ def test_interactive_3d_viewer_html_is_compact_offline_and_embeds_exact_coordina
     html_path = ROOT / "docs" / "layouts" / "beams_3d_viewer.html"
     assert html_path.exists()
     raw = html_path.read_bytes()
-    assert 20_000 < len(raw) < 80_000, f"Expected compact offline viewer < 80 KB, got {len(raw)} bytes"
+    assert 20_000 < len(raw) < 130_000, f"Expected compact offline viewer < 130 KB, got {len(raw)} bytes"
     text = raw.decode("utf-8")
     assert "http://" not in text and "https://" not in text  # 100% offline, zero external fetches
 

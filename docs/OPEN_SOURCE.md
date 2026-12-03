@@ -461,6 +461,10 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    Raw NetCDF4 / `.asc` / GDAC archives are **never committed or redistributed** in this repository (`python/gpusonar/environment_feeds.py`
    reads user-supplied local files offline by default, and `tools/fetch_environment.py` performs network downloads only when
    explicitly passed `--live`).
+6. **Multi-architecture Nix flake (`flake.nix`, `nix/*.nix`, `docs/NIX.md`, `sonar-6wzk`):**
+   - `nix/ceres-bsd.nix` overrides `ceres-solver` with `-DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON` (`BSD-3-Clause`), matching `-DSONAR_ALLOW_SUITESPARSE=OFF`.
+   - `nix/acoustics-toolbox.nix` (`GPL-3.0-or-later`, pinned `8b4682bd719d5d17f5a1c798039d6be8235e3859`) is a standalone separate-process CLI derivation that is **never** referenced in `nix/gpusonar.nix`'s `buildInputs` (`tests/python/test_nix_flake.py` enforces this firewall); it is placed on `PATH` only in the opt-in `devShells.<system>.with-oracles` shell.
+   - `nix/pyram.nix` packages `PyRAM 1.3.0` (`BSD-3-Clause`) for test-only PE cross-checks.
 
 ## 4. ASASIN coverage map
 

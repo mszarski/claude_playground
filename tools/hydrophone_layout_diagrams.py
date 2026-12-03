@@ -346,7 +346,7 @@ def fwhm_deg_1d(angles_deg: np.ndarray, db_vals: np.ndarray, center_deg: float =
 # --- Figure 1: Overview of all base sonars -----------------------------------------------------------
 
 def ordered_base_sonars(summaries: dict[str, dict]) -> list[tuple[str, list[dict]]]:
-    fls_order = ["l12_5d", "p4_2v", "fls_750k", "fls_400k", "fls_330k", "fls_300k", "fls_170k", "fls_120k"]
+    fls_order = ["l12_5d", "p4_2v", "fls_750k", "fls_400k", "fls_330k", "fls_330k_3d", "fls_300k", "fls_170k", "fls_120k"]
     sas_order = ["sas_rail", "sas_uhf_600k", "sas_minsas120", "sas_auv", "subbottom"]
     flank_pref = [
         "popoto_8", "popoto_array", "popoto_8_low", "popoto_4x7", "popoto_4x8", "flank_32",
@@ -493,7 +493,7 @@ def draw_overview(summaries: dict[str, dict], out_path: Path) -> Path:
 # --- Figure 2: Forward-Looking Sonar (FLS) arrays ----------------------------------------------------
 
 def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
-    fls_names = ["l12_5d", "p4_2v", "fls_750k", "fls_400k", "fls_330k", "fls_300k", "fls_170k", "fls_120k"]
+    fls_names = ["l12_5d", "p4_2v", "fls_750k", "fls_400k", "fls_330k", "fls_330k_3d", "fls_300k", "fls_170k", "fls_120k"]
     items = [summaries[k] for k in fls_names if k in summaries]
 
     with plt.rc_context(RC):

@@ -201,15 +201,16 @@ checked in closed form: compressed peak minus (SL − 2TL + TS) is 0.004 dB in f
 
 ## 4. The scenario catalogue
 
-`configs/scenarios/` holds **108 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
+`configs/scenarios/` holds **112 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
 (`fls_120k_quay_multipath`, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sas_auv_multipath_free`), `flank_seamount_3d` (added 2026-11-26 with the `eigenray3d` tier)
 the nine 3-D scenes and twins of `sonar-d7sw` (2026-11-26; flank table below), `asiaex_dahl_2004` (D-217) and the four Doppler
 scenes of D-231 (`flank_patrol_doppler`, `flank_patrol_doppler_underway`, `popoto_far_mover_doppler`, `popoto_12km_doppler`)
 and `flank_patrol_doppler_tone` (D-237), and the two 12 km large-submerged scenes of D-243
 (`popoto_12km_large_submerged`, `popoto_12km_large_submerged_tone`), and the two deep-site scenes of issue `sonar-rctz`
 (`popoto_12km_deep`, `popoto_12km_deep_sea_state_5`), the two scenes of the short-range mode (`popoto_short_range_mode`,
-`popoto_elevation_short_range`; `docs/design/short_range_mode.md`), and the six 3-D mesh Kirchhoff/SBR shipwreck and harbour scenes of `sonar-rwst`
-(`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`, `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`, `fls_750k_mesh_harbour_hull`). `docs/SCENARIOS.md` lists all 108.
+`popoto_elevation_short_range`; `docs/design/short_range_mode.md`), the six 3-D mesh Kirchhoff/SBR shipwreck and harbour scenes of `sonar-rwst`
+(`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`, `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`, `fls_750k_mesh_harbour_hull`), and the four Wave 3 scenes
+(`fls_330k_3d_avoidance`, `fls_170k_ship_wake_curtain`, `popoto_12km_ocean_front`, `popoto_passive_moving_ships`). `docs/SCENARIOS.md` lists all 112.
 `tools/scenario_view.py` makes a scene page for any scenario (rays, bounces, beams, the models in force, the
 signal's parts) and a 3-D page with sound (D-248; `docs/tasks/VISUALIZATION.md` sections 12 to 14); it reads
 the simulator and changes nothing in it (the opt-in taps leave records bit-identical). Four scenes have no rays
@@ -241,7 +242,7 @@ at the `eigenray` tier needs Bellhop.
 | `rail_points` | `sas_rail` | free | rail SAS past points, 151 stop-and-go pings | `sas` | not recorded |
 | `rail_position_errors` | (base `rail_points`) | free | the carriage a fraction of a millimetre off; shows `base:` | `scene_objects` | not recorded |
 
-### Forward-looking sonar (18)
+### Forward-looking sonar (20)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -263,6 +264,8 @@ at the `eigenray` tier needs Bellhop.
 | `fls_330k_mesh_shipwreck` | `fls_330k` | free | the same wreck at 330 kHz plus a tilted 90° `dihedral`, 12 approach pings | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.18 s BP |
 | `fls_400k_mesh_shipwreck` | `fls_400k` | free | 400 kHz inspection FLS (`0.43°` az, `1.25 cm` range) over the wreck + 3-bounce `trihedral`, 12 pings | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.44 s BP |
 | `fls_750k_mesh_harbour_hull` | `fls_750k` | free | 750 kHz close-in harbour `ship_hull` + 90° `dihedral` quay corner + pilings, 12 pings | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.22 s BP |
+| `fls_170k_ship_wake_curtain` | `fls_170k` | free | crossing vessel with 3-D aerated microbubble `ShipWake` (`Hall 1989` / `Medwin & Clay 1998`): volumetric wake backscatter + `60.6 dB` two-way acoustic wake-curtain shadowing (`sonar-jgln`) | `wakes_and_fronts` | seconds |
+| `fls_330k_3d_avoidance` | `fls_330k_3d` | free | `16 x 64` steerable-elevation 3-D FLS disambiguating co-bearing, equal-slant-range `surface`, `midwater` and `seabed` obstacles while removing `+h^2/2R` slant bias (`sonar-8n59`, `sonar-m1r`) | `fls3d` | seconds |
 
 ### Synthetic aperture sonar and buried objects (14)
 
@@ -319,7 +322,7 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 | `popoto_far_mover` | `popoto_array` | eigenray | a ship-sized mover at 6 km, ownship at 1.5 m/s, six pings | gallery; `realistic_scenes` | CPU 4 min; L4 25.5 s |
 | `popoto_far_mover_doppler` | `popoto_array` | eigenray | `popoto_far_mover` with the train of `flank_patrol_doppler`; noise-limited, so the tone keeps its margin (47.9 dB with the bank; D-231) | `doppler_scenes`; `doppler_study.py` | as above |
 
-### The 12 km design (14)
+### The 12 km design (16)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -336,6 +339,8 @@ The first four's parameters are ours and marked `unconfirmed` in the files: TR 0
 | `popoto_env_gravel_30m` | `popoto_long_range` | eigenray | 3 km in 30 m over gravel; 14 % of arrival energy cut at the cap | gallery; `study_resume` | CPU 2 min; L4 78.1 s with the 2 s pulse (31.8 s before) |
 | `popoto_env_deep_silt_1000m` | `popoto_long_range` | eigenray | 10 km in 1000 m over silt | gallery | CPU 59 s; L4 18.9 s with the 2 s pulse (11.7 s before) |
 | `popoto_short_range_mode` | `popoto_long_range` with `short_range` | free | the short-range mode (opt-in; `docs/design/short_range_mode.md`): the 2 s hyperbolic sweep alternating with the same sweep cut to 0.25 s; a ship at 12 km, a still object at 800 m (inside the long pulse's 1.5 km blind range) and a mover opening through 1.5 km; ten pings | `short_range_mode` | simulation 10 s for ten pings, each chain 70 s (measured here, one thread) |
+| `popoto_12km_ocean_front` | `popoto_long_range` | eigenray (`front` + `internal_waves`) | 12 km across a 2.5-D NE shelf-break thermal front with Garrett–Munk internal waves (`sonar-pup`: per-bearing `.ssp` sections) | `wakes_and_fronts` | seconds |
+| `popoto_passive_moving_ships` | `popoto_long_range_3row` | free (`transmit: false`, `ship_signature`) | passive listening (`96 ch`): two closing ships (`4`-blade `120 RPM` freighter & `5`-blade `150 RPM` patrol vessel) with `Wales–Heitmeyer` + `Ross` cavitation, `DEMON` blade-rate envelopes, and machinery harmonics (`sonar-b2yu`) | `passive_ship_signature` | ~4 s (`engine=cpp`) |
 
 ### Stacked rows: elevation and depth (5)
 

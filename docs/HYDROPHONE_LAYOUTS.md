@@ -22,7 +22,7 @@ All element positions (`SonarModel.positions`, record `geometry/rx_lever_arm`) a
 
 ## 3. Master Comparison of All Base Sonars in `configs/sonars/`
 
-There are **34** YAML files under `configs/sonars/`: **27** base sonar configurations and **7** `*_clocks.yaml` board-clock rehearsal variants.
+There are **35** YAML files under `configs/sonars/`: **28** base sonar configurations and **7** `*_clocks.yaml` board-clock rehearsal variants.
 
 ![Overview of all base sonar configurations](layouts/overview_all_sonars.png)
 
@@ -33,6 +33,7 @@ There are **34** YAML files under `configs/sonars/`: **27** base sonar configura
 | `fls_750k` | `fls` | 64 | 1 | 1.00 mm (`0.57`) | 63.0 mm | 650–850 kHz (750 kHz) | LFM, 0.5 ms | 1.59° x 10.2° | ±49.9° | `[0, 0, 0.03]` | uncal. | 3 MHz, 12b |
 | `fls_400k` | `fls` | 256 | 1 | 1.75 mm (`0.50`) | 0.45 m | 370–430 kHz (400 kHz) | LFM, 2 ms | 0.42° x 20.0° | ±83.4° | `[0, 0, 0.06]` | 210 dB | 2 MHz, 16b |
 | `fls_330k` | `fls` | 128 | 1 | 2.20 mm (`0.51`) | 0.28 m | 315–345 kHz (330 kHz) | LFM, 10 ms | 0.82° x 5.0° | ±77.5° | `[0, 0, 0.1]` | 210 dB | 1.5 MHz, 16b |
+| `fls_330k_3d` | `fls` | 1024 | 16 | 2.20 mm (`0.51`) | 0.14 m x 33.0 mm | 310–350 kHz (330 kHz) | LFM, 2 ms | 1.64° x 7.0° | ±71.5° | `[0, 0, 0.05]` | 210 dB | 1.5 MHz, 16b |
 | `fls_300k` | `fls` | 128 | 1 | 2.50 mm (`0.55`) | 0.32 m | 270–330 kHz (300 kHz) | LFM, 1 ms | 0.79° x 12.7° | ±54.9° | `[0, 0, 0.05]` | uncal. | 1.25 MHz, 16b |
 | `fls_170k` | `fls` | 128 | 1 | 4.20 mm (`0.50`) | 0.53 m | 160–180 kHz (170 kHz) | LFM, 20 ms | 0.83° x 5.0° | ±79.8° | `[0, 0, 0.1]` | 210 dB | 750 kHz, 16b |
 | `fls_120k` | `fls` | 128 | 1 | 6.00 mm (`0.52`) | 0.76 m | 110–130 kHz (120 kHz) | LFM, 10 ms | 0.83° x 20.0° | ±67.4° | `[0, 0, 0.1]` | 210 dB | 500 kHz, 16b |
@@ -154,7 +155,7 @@ Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, 
 ### 7.5 Interactive Offline 3-D WebGL Beam Explorer (`beams_3d_viewer.html`)
 
 - **Interactive Explorer:** [layouts/beams_3d_viewer.html](layouts/beams_3d_viewer.html) (self-contained offline HTML/WebGL1 application, `< 80 KB`, zero network dependencies; works directly via `file://` or any static HTTP server).
-- **Capabilities:** Live selection of all `27` base sonars in `configs/sonars/`, pattern mode (`RX array`, `Two-way TX x RX`, `TX projector`), continuous frequency slider (`f_start` to `f_stop`) plus `Band-averaged` wideband quadrature (`1/f^2`-weighted for HFM), azimuth steering (`-60..+60 deg`), elevation steering (`-45..+45 deg`), `Hann` / `Uniform` shading, dynamic range (`-20` to `-50 dB`), `-3 dB` 3-D contour overlay, board-coloured 3-D hydrophone & projector markers, and live `-3 dB` azimuth/elevation FWHM readout.
+- **Capabilities:** Live selection of all `28` base sonars in `configs/sonars/`, pattern mode (`RX array`, `Two-way TX x RX`, `TX projector`), continuous frequency slider (`f_start` to `f_stop`) plus `Band-averaged` wideband quadrature (`1/f^2`-weighted for HFM), azimuth steering (`-60..+60 deg`), elevation steering (`-45..+45 deg`), `Hann` / `Uniform` shading, dynamic range (`-20` to `-50 dB`), `-3 dB` 3-D contour overlay, board-coloured 3-D hydrophone & projector markers, and live `-3 dB` azimuth/elevation FWHM readout.
 
 ## 8. Unconfirmed Hardware Flags Register Across `configs/sonars/`
 
@@ -165,6 +166,7 @@ Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, 
 | `fls_750k` | `array`, `transmit`, `receive` |
 | `fls_400k` | `array`, `transmit`, `fov`, `receive` |
 | `fls_330k` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive` |
+| `fls_330k_3d` | `array`, `transmit`, `receive`, `fov` |
 | `fls_300k` | `array`, `transmit`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.tvg` |
 | `fls_170k` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive` |
 | `fls_120k` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive` |
