@@ -37,7 +37,7 @@ bound to their configured repositories"). The list of repositories was read from
 organisation's web page instead (two pages, 44 public repositories, through the page-reading
 tool, which returns a model-written extraction of the page, not the raw HTML). Repositories
 were then cloned anonymously with `git clone --depth 1` into
-`/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/orgarl/`.
+`<scratch>/orgarl/`.
 Licences were read from the LICENSE file in each tree. Nothing cloned was executed.
 
 ### 1.2 Repositories cloned and read

@@ -6,10 +6,11 @@
 //   https://github.com/dmlc/dlpack, Apache License 2.0): `confirmed`. Guarded by
 //   `DLPACK_DLPACK_H_` so translation units that also include `<dlpack/dlpack.h>` see one
 //   definition.
-// - Architectural pattern of lightweight non-owning / borrowed zero-allocation `DLTensor`
-//   views over device/host buffers inspired by `NVIDIA/cuRF` v0.1.0 (`include/curf/tensor.h`,
-//   Apache License 2.0, `confirmed`); `sonar::DeviceTensorView` and `samples_dlpack_view`
-//   with `std::shared_ptr<void>` deleter lifetime safety are `ours` (clean-room implementation).
+// - `sonar::DeviceTensorView` and `samples_dlpack_view` (borrowed, zero-allocation `DLTensor`
+//   views over device/host buffers, kept alive by a `std::shared_ptr<void>` deleter) are our
+//   design (`ours`). A related idea is in `NVIDIA/cuRF` v0.1.0 (Apache License 2.0), which was
+//   read at README / architecture-document level only (docs/OPEN_SOURCE.md 3.15); whether any
+//   of its source files was opened is not recorded. No cuRF code is copied.
 #pragma once
 
 #include <cstddef>

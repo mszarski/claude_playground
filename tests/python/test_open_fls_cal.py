@@ -266,6 +266,8 @@ def test_aris_hdf5_contrast_analysis(tmp_path):
 
 
 def test_cli_help_and_committed_artifacts():
+    """Checks committed artefacts, not code: apart from the tool's `--help` exit, every bound reads the committed
+    JSON/YAML/PNG of a past run on downloaded data; a change to the calibration code cannot make them fail."""
     proc = subprocess.run(
         [sys.executable, str(TOOL_PATH), "--help"],
         cwd=str(ROOT),

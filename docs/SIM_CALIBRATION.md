@@ -45,11 +45,12 @@ Sec. 0).
 **Vendor binary logs and display/TVG inversion.**
 - `read_oculus_frames(path)` parses Blueprint Subsea `.oculus` logs (`oculusId == 0x4f53`
   synchronization, `OculusSimplePingResult` `msgId == 0x23` v1 and v2 polar `uint8`/`uint16`/`uint32`
-  frames, `int16 * 0.01 deg` bearings; clean-room from UW-APL `liboculus` `BSD-3` packet
-  specification, `via secondary`).
+  frames, `int16 * 0.01 deg` bearings; our own parser of the packet layout as described for UW-APL `liboculus` `BSD-3`,
+  `via secondary`; what of `liboculus` was opened is not recorded in the tree: provenance not recorded).
 - `read_aris_frames(path)` parses SoundMetrics `ARIS` `.aris` logs (`0x00534c46` = `"FLS\0"`
   1024-byte `DFH` header, 1024-byte frame headers, `48/64/96/128`-beam `uint8` dB polar samples;
-  clean-room from SoundMetrics public ARIS SDK specification, `via secondary`).
+  our own parser of the layout in the SoundMetrics public ARIS SDK specification, `via secondary`; what of the SDK was
+  opened is not recorded in the tree: provenance not recorded).
 - `observe_tvg_corrected_frames` inverts 8-bit/16-bit display dB curves (`--input-scale
   uint8_db --display-db-span SPAN`) and firmware-applied receiver TVG
   $X \log_{10} r + 2\alpha r$ (`--undo-tvg-spreading X --undo-tvg-alpha-db-per-m A`) before

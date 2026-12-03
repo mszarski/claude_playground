@@ -3,7 +3,7 @@ estimates an array's channel errors).
 
 Four kinds of real data, four paths:
 
-1. Forward-looking sonar log (`calibrate_fls`, plus clean-room vendor readers
+1. Forward-looking sonar log (`calibrate_fls`, plus our own vendor-format readers
    `read_oculus_frames` and `read_aris_frames`, display/TVG inversion
    `observe_tvg_corrected_frames`, and first-bottom-return geometry check
    `check_fls_bottom_onset`). A real log's background is the sum of what each boundary
@@ -179,7 +179,7 @@ class VendorFlsFrames:
 
 
 def read_oculus_frames(path, max_frames: int | None = None) -> VendorFlsFrames:
-    """Clean-room binary parser for Blueprint Subsea Oculus `.oculus` logs (pure `struct` + `numpy`).
+    """Our binary parser for Blueprint Subsea Oculus `.oculus` logs (pure `struct` + `numpy`).
 
     Synchronises on little-endian `oculusId == 0x4f53` across raw UDP captures or ViewPoint
     `.oculus` file wrappers and decodes `messageSimplePingResult` (`msgId & 0xff == 0x23`)
@@ -188,8 +188,9 @@ def read_oculus_frames(path, max_frames: int | None = None) -> VendorFlsFrames:
     `flags & 0x04` is set). Converts vendor amplitude (and optional gamma curve) to linear
     power `[frame, range, bearing]` plus `r_edges_m`.
 
-    Source: Blueprint Subsea Oculus public network protocol / UW-APL `liboculus` (`BSD-3`,
-    `include/liboculus/Oculus.h`; `via secondary`). Zero external code copied.
+    Source of the layout: Blueprint Subsea Oculus public network protocol as described for UW-APL
+    `liboculus` (`BSD-3`; `via secondary`). Whether liboculus's own header was opened is not recorded
+    (provenance not recorded); no liboculus code is copied or linked.
     """
     data = Path(path).read_bytes()
     n_bytes = len(data)
@@ -375,7 +376,7 @@ def read_aris_frames(
     display_db_span: float = 80.0,
     fov_deg: float = 28.0,
 ) -> VendorFlsFrames:
-    """Clean-room binary parser for SoundMetrics ARIS `.aris` logs (pure `struct` + `numpy`).
+    """Our binary parser for SoundMetrics ARIS `.aris` logs (pure `struct` + `numpy`).
 
     Parses the 1024-byte `DFH` file header (`magic == 0x00534c46` = `"FLS\\0"`), followed by
     1024-byte per-frame headers and `[n_samples, n_beams]` `uint8` dB-mapped polar samples
@@ -383,7 +384,7 @@ def read_aris_frames(
     and inverting the 8-bit dB mapping back to linear power `[frame, range, bearing]`.
 
     Source: SoundMetrics public ARIS file format SDK specification (`ArisFileHeader` /
-    `ArisFrameHeader`; `via secondary`). Zero external code copied.
+    `ArisFrameHeader`; `via secondary`). No SoundMetrics SDK code is copied or linked.
     """
     if display_db_span <= 0.0:
         raise ValueError("display_db_span must be positive")

@@ -45,21 +45,43 @@ class Bellhop3DError(RuntimeError):
 
 
 def find_bellhop3d() -> str | None:
-    path = os.environ.get("GPUSONAR_BELLHOP3D")
-    if path:
-        if os.path.exists(path):
-            return path
-        found = shutil.which(path)
-        if found:
-            return found
+    """Path of the Bellhop3D executable, or None.
+
+    GPUSONAR_BELLHOP3D when it exists; else GPUSONAR_BELLHOP itself when it names `bellhopcxx` (one program for 2-D and
+    3-D, named by the user); else `bellhop3d.exe` beside GPUSONAR_BELLHOP; else `bellhop3d.exe` or `bellhop3d` on PATH;
+    else `bellhopcxx` on PATH. As for Bellhop (sim/bellhop.py, sonar-6wai): a program on PATH in place of a missing
+    GPUSONAR_BELLHOP3D, or a `bellhopcxx` the user did not name, is a fallback, warned once and refused under
+    GPUSONAR_BELLHOP_NO_FALLBACK=1.
+    """
+    from .bellhop import find_configured, is_bellhopcxx, no_fallback, warn_fallback
+    found, configured = find_configured("GPUSONAR_BELLHOP3D")
+    if found:
+        return found
+    if configured and no_fallback():
+        return None
+    why = f"GPUSONAR_BELLHOP3D={os.environ.get('GPUSONAR_BELLHOP3D')} was not found" if configured else None
     bh = os.environ.get("GPUSONAR_BELLHOP", "")
     if bh:
-        if os.path.exists(bh) and os.path.basename(bh).lower().startswith("bellhopcxx"):
+        if os.path.exists(bh) and is_bellhopcxx(bh):
+            if why:
+                warn_fallback("Bellhop3D", bh, why + "; using GPUSONAR_BELLHOP")
             return bh
         beside = os.path.join(os.path.dirname(bh or "."), "bellhop3d.exe")
         if os.path.exists(beside):
+            if why:
+                warn_fallback("Bellhop3D", beside, why + "; using the one beside GPUSONAR_BELLHOP")
             return beside
-    return shutil.which("bellhop3d.exe") or shutil.which("bellhop3d") or shutil.which("bellhopcxx")
+    native = shutil.which("bellhop3d.exe") or shutil.which("bellhop3d")
+    if native:
+        if why:
+            warn_fallback("Bellhop3D", native, why)
+        return native
+    if no_fallback():
+        return None
+    cxx = shutil.which("bellhopcxx")
+    if cxx:
+        warn_fallback("Bellhop3D", cxx, (why or "no bellhop3d.exe or bellhop3d found") + "; bellhopcxx is a separate GPL-3 program")
+    return cxx
 
 
 def _vector(values, scale=1.0, fmt="{:.6f}") -> str:
@@ -447,7 +469,8 @@ class Bellhop3DProvider(EigenrayProvider):
         self.sound_speed = env.speed_at(0.0)
         self.arrivals_used, self.truncation, self.dropped_energy = None, None, 0.0
         self.energy_correction_db = 0.0
-        self.runs = []                                   # per Bellhop3D run: receivers, seconds, bytes
+        self.runs = []                                   # per Bellhop3D run: receivers, seconds, bytes, program
+        self.program = None                              # path of the Bellhop3D program last run (sonar-6wai)
         self._cache: dict = {}
 
     # -- nodes ---------------------------------------------------------------------------------------------------
@@ -482,6 +505,7 @@ class Bellhop3DProvider(EigenrayProvider):
         exe = find_bellhop3d()
         if exe is None:
             raise Bellhop3DError("Bellhop3D is not installed: set GPUSONAR_BELLHOP3D to bellhop3d.exe")
+        self.program = exe
         bearings = th * self.bearing_step
         centre = float(np.degrees(np.angle(np.mean(np.exp(1j * np.radians(bearings))))))
         spread = float(np.max(np.abs(np.angle(np.exp(1j * np.radians(bearings - centre)))))) * 180.0 / np.pi if len(th) > 1 else 0.0
@@ -523,7 +547,7 @@ class Bellhop3DProvider(EigenrayProvider):
                 if run_type == "a":
                     path = os.path.join(tmp, "run.arr")
                     out["a"] = read_arrivals3d(path, reflection_phase=self.reflection_phase)
-                    self.runs.append(dict(receivers=n, seconds=time.time() - t0, bytes=os.path.getsize(path)))
+                    self.runs.append(dict(receivers=n, seconds=time.time() - t0, bytes=os.path.getsize(path), program=exe))
                 else:
                     out["I"] = _read_tl(os.path.join(tmp, "run.shd"))
                     self.runs[-1]["seconds_tl"] = time.time() - t0

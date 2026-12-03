@@ -76,6 +76,9 @@ def _write_synthetic_sio(path: Path, data_ch_time: np.ndarray, *, fs_hz: float =
 
 
 def test_committed_swellex96_artefacts_valid_and_physically_consistent():
+    """Checks committed artefacts, not code: the bounds read the committed JSON/YAML/PNG of a past run of the calibration
+    tool on downloaded data. Only the last step runs code (the committed YAML still loads as a SonarModel); a change to
+    the calibration code itself cannot make the numerical checks fail."""
     assert CAL_JSON.is_file(), f"missing {CAL_JSON}"
     assert CAL_YAML.is_file(), f"missing {CAL_YAML}"
     assert CAL_PNG.is_file(), f"missing {CAL_PNG}"

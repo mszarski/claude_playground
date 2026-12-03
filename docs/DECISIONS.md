@@ -6709,3 +6709,150 @@ cross-check: ours (`docs/PHYSICS_NOTES.md` Sec. 34, `tools/reflection_phase_stud
   2. **Monostatic `EK80` Split-Beam + `4/16`-ch `Watermark` & `UACR` (`sonar-t6rm`):** `ek80_cal_target.raw` (`185–255 kHz` LFM, `3` sectors) detects the `8.47 m` calibration sphere (`55.9 dB` SNR, `0.987–0.995` sector coherence) and cuts range-profile RMS **`23.82 -> 5.89 dB`** (`ek80_polarfront.raw` **`8.26 -> 4.17 dB`**); `Watermark BCH1` (`4` ch, `33–37 kHz`) **`6.59 -> 2.53 dB`**; `Watermark KAU1` (`4.2–6.0 kHz` Popoto HFM) **`4.43 -> 3.13 dB`** (`4` ch) and **`3.25 -> 1.91 dB`** (`16` ch); `UACR SPACE'08` (`4` ch) **`3.90 -> 1.91 dB`**; `UACR` `4`-ch passive noise **`0.28 dB`** (`blue_noise`, `0.097` `sinc` coherence RMS) and **`1.21 dB`** (`purple_noise_1`).
   3. **4-Frequency Panned `Oculus` + `ARIS` `FLS` (`sonar-jyob`):** `Oculus` range-profile RMS drops **`8.05 -> 2.89 dB`** (`750 kHz`), **`7.48 -> 5.31 dB`** (`1.2 MHz`), **`5.62 -> 1.43 dB`** (`2.1 MHz`), and **`7.79 -> 2.87 dB`** (`3.0 MHz`), reproducing `10.5 cm` target cross-range broadening (`0.091 m @ 3.0 MHz` $\to$ `0.191 m @ 750 kHz`, `0.233 m @ 36 deg` pan); `ARIS 3.0 MHz` tank/turntable `MeshBVH` highlight-to-shadow improves **`15.9 -> 27.8 dB`**.
   4. **Real `3 cm` `InSAS` + `25 cm` DEM & Experimental `128`-ch `PICMUS` (`sonar-eohx`):** `FKt231024` flat `SI = 1.132`, `cell = 54.9 cm^2`, ridge shadow `-23.54 dB`; calibrated `sas_minsas120` over the real `25 cm` DEM cuts amplitude KS distance **`0.310 -> 0.138` (`-55 %`)** (`shadow = -19.49 dB`, `KS = 0.028`); experimental `128`-ch `PICMUS` `BpKernel` achieves `CNR = 6.85 dB`, `SI = 1.149`, and `0.570 x 0.516 mm` wire `-6 dB` FWHM.
+
+### D-314 Audit of D-268..D-313 and the state documents brought into line (`sonar-142m`)
+
+2026-12-03. Ours. A read-only audit of the branch at `f3fa3bd` (five parts: rules, state documents, design and hardware, physics and new
+features, tests and code) and a full GPU suite on that tree. The owner on the audit's approval findings: "assume everything that was done i
+told the agent to do (I did)"; on the calibration data: "I saw the other agent download the real calibration data so all those numbers are
+real". The corrections are D-314 to D-320. No default, config value or result moved in D-314 to D-319.
+
+- **Worse or uncertain first:**
+  1. The "4016 passed" suite figure stated since D-312 was two runs on two trees added together (`a799976`, which failed, and a partial
+     job on `1a83dae`). It is withdrawn. Seven commits after `1a83dae` had no full suite until the one below.
+  2. Full GPU suite on `f3fa3bd` (L4, three shards, jobs `6b112511219d723235d62ae3`, `6b112511219d723235d62ae5`,
+     `6b1125122568543f63def945`): 4045 passed, 47 skipped, 4 xfailed, 0 failed; all three jobs exit 0. The first shard's log does not print
+     the GoogleTest pass count; their result is taken from the job's exit code.
+  3. The tracker export lacked 18 issues cited in documents and showed 4 as open that documents call closed (`sonar-3k1`, `sonar-hpzg`,
+     `sonar-mhu8`, `sonar-pup`).
+  4. Metal has never been compiled. "Verified on Linux CI" meant host C++ emulation of `ds_float` and a text check of the shader files.
+  5. The provenance of the `DeviceTensorView` design (cuRF) and of the Oculus and ARIS parsers is not recorded; "clean-room" is withdrawn
+     for them.
+- **Changed:** counts (112 scenarios, 28 base sonars, 7 build specs, 18 deploy files of which 9 FLS) held by
+  `tests/python/test_state_documents.py`; the real-data sentence separates public open data (D-313) from the owner's own data, the vehicle
+  and the boards; `docs/CONFIGURATION.md` names every live-chain default; `docs/RESULTS.md` covers D-298 to D-313;
+  `docs/design/derived.json` regenerated (margins -0.1 dB from the hull scale already deployed since D-293; no config changed);
+  `docs/handoff/HARDWARE.md` prose matches the builds; machine paths removed.
+- **Amends:** D-291: there is no C++ `HsbSourceOp` or `hsb_source.cpp`; the Python `HsbLiveApp` alone clamps the pages. D-296: the Metal
+  files are `synth_metal`, `reverb_metal`, `pulse_compression_metal`, `backproject_metal`, `cfar_metal`, `live_metal`. STATUS and TESTS
+  cited suite commits `c7a4783` and `8e906c2`, which are not in this repository (they correspond to `e8d8383` and the code of `7fede84`).
+
+### D-315 Physics statements corrected in the primer, notes and Metal documents (`sonar-0zyu`)
+
+2026-12-03. Ours; recomputed from first principles and the repository's functions. Held by `tests/python/test_primer_numbers.py`.
+
+- **What was wrong:**
+  1. Vertical -3 dB width of the three-row face: 10.2 deg was a continuous-aperture rule; the rows' array factor gives 7.0 deg
+     (1,470 m at 12 km; two rows 5.7 deg). At 5 kHz narrowband a repeat stands near +-37 deg only 0.4 dB down; -4.2 dB holds only coherent
+     over 4-6 kHz inside +-30 deg.
+  2. The 12 km depth result 148.8 -> 16.4 m (D-276/D-293) used the true launch angle and travel time and a pre-mission profile built from
+     the truth's own base: it measures the profile's share of the error, not the face's depth accuracy.
+  3. D-296's float32 argument used 28-30 kHz for Popoto and the wrong ULP for SAS/FLS. One rounding costs at most about 0.006 cycles in
+     every shipped regime; `ds_float` is a precaution against accumulated error that was never measured.
+  4. Absorption at 10 C, 5 kHz: 0.29 -> 0.32 dB/km (worked SNRs 16.1 -> 15.7 and 15.5 -> 14.9 dB); caustic peak intensity +1.7 -> +3.3
+     dB/decade; real-correlator cost of a caustic rotation 2-3 -> 0.14 dB, sign +i under exp(+i w t) (Bellhop `influence.f90`, D-272);
+     shadow-zone numbers replaced by ray-trace and Bellhop results (direct paths stop near 1.1 km; 28-31 dB one-way excess at 6.5 km);
+     duct angle 2.4 -> 2.0 deg for an ownship at 25 m; FLS 330 kHz -3 dB width 1.64 deg (1.85 deg is the first-null figure).
+  5. PHYSICS_NOTES: Kirchhoff prefactor and Taylor coefficient misprinted (code right); Sec. 41 described tests that do not exist;
+     Hankel-decay statement wrong; ship speed/length form is RANDI's (via secondary), not Ross's; the 75-term polynomial is Roquet et al.
+     2015's, not the 2010 TEOS-10 Manual's.
+- **Could not be checked (no open source reached):** Gordon 1975, Valkama 2001, the RANDI report, Roquet 2015: marked `unconfirmed`.
+- **Amends:** D-296 "verified in CI" -> host-tested and text-checked only. D-299 attribution -> Roquet et al. 2015. D-301 header
+  "Confirmed ... Moller & Trumbore" -> via secondary. D-305 "Ross 1976" -> RANDI form, via secondary.
+
+### D-316 Claims printed beside their evidence (`sonar-wi5t`)
+
+2026-12-03. Ours. Statuses are unchanged (POP-3 met within the accepted scope; the sea state 5 alternate stands).
+
+- **Worse or uncertain first:**
+  1. POP-3 "met" rests on 1 seed, 6 pings a target and 4 target-free pings a case, at the two deep sites, own depth 225 m. One depth for
+     both classes was run only where the planner already gives the same depth. Showing 1e-3 false alarms a ping needs about 3000
+     target-free pings.
+  2. The `hull_span_m: 100.0` default (detector D-288, default D-293) was not run on the sea state 3 or 5 acceptance cases; it merges
+     contacts within 100 m on a beam and widens the tracker's radial sigma 15 -> 52.2 m.
+  3. The 16.4 m depth figure is a best case (see D-315). In the builds' 100 m uniform-water site the profile gives 7-29 m errors through
+     the chain's ray code, inside their sigmas; 109 m is a straight-arithmetic bound. D-319 measures the deployed chain.
+  4. Real-data calibration (D-310, D-311, D-313): the numbers stand, their reading is corrected. SWellEx: 27/28 channels; the "32-channel"
+     set is 27 North + 5 South about 2.97 km apart; every array is inside its near field; the 1 kHz noise agreement is tuned in (slope
+     -19.52 measured against -6.28 simulated dB/decade); HLA South's -137 deg focus peak is 43.5 deg from the GPS bearing. Watermark/UACR
+     are one-way soundings. The EK80 fit misses the sphere peak. FLS: real widths 0.521/0.189/0.119/0.032 m against simulated
+     0.191/0.171/0.134/0.091 m. ARIS: 36.6 dB real against 27.8 dB simulated. InSAS scintillation index 1.13 against 2.69. PICMUS is
+     ultrasound. Each JSON carries `notes_2026_12_03`.
+- **Amends:** D-293: the sea state 5 ping interval is 20.93 s, not 36.93 s; the hull default is D-288/D-293, not D-257. D-283: a 1.0.0
+  reader does not reject 1.1.0 files (it checks the major version only and does not validate `waveform_type`). D-292: the hop rule
+  demotes wake-hop movers; D-297 still keeps one false mover.
+
+### D-317 Figure generators corrected and figures re-rendered (`sonar-h943`)
+
+2026-12-03. Ours. Labels are now computed by functions held by `tests/python/test_figure_labels.py`.
+
+- **Worse or uncertain first:**
+  1. The mesh SAS "shadow" medians in the committed showcase figures and documents (-17.2 / -5.8 dB) measured the lit deck. The metric box
+     moved; quick-mode before -> after: -9.8 -> -28.1 dB (MinSAS), -3.9 -> -33.7 dB (UHF). Full-resolution figures wait on a GPU run and
+     still print the old numbers.
+  2. The Oculus and SWellEx calibration figures cannot be redrawn without the raw data; only their generators' wording is fixed.
+  3. The audit was wrong on the Oculus legend (best log of each band, in the JSON) and on the InSAS cell (two cell definitions).
+- **Corrected:** stacked-row elevation width 7.0 / 5.7 deg; build timing axes read c t / 2 (1.5 km, 3.0 km on the 4 s build); the system
+  diagram draws the default chain with opt-in stages dashed; line-array 3-D labels give no elevation width (all 112 scene figures);
+  LFM Doppler loss -16.3 dB at 6 m/s in `how_it_works.png` (was the 3 m/s value); primer figures 02-05, 07, 08; the projector label reads
+  model, level, pulse and waveform from the build.
+
+### D-318 Bellhop program choice, licence record, provenance wording, calibration tests (`sonar-6wai`)
+
+2026-12-03. Ours.
+
+- **Uncertain first:** the project has no licence (`nix/gpusonar.nix` claimed four that belong to dependencies; it now claims none);
+  the FFI Watermark licence is unresolved while derived curves are committed; the calibration FLS JSON holds non-standard `-Infinity`;
+  `nix build` has never been run.
+- **Owner's ruling (2026-12-03):** "no the derived statistics arent bound by NC" (the ARIS data set, CC BY-NC-SA 4.0). ShareAlike was
+  not ruled on.
+- **Changed:** a Bellhop fallback (`bellhopcxx`, GPL-3, separate process; or a PATH program in place of a missing configured one) warns
+  once, is recorded on the provider (`program`), and is refused under `GPUSONAR_BELLHOP_NO_FALLBACK=1`; a configured existing program is
+  used as before. `docs/OPEN_SOURCE.md` 3.16 lists every third-party program, vendored file, library and data set behind committed files.
+  The Metal shader tests are named as text checks. New tests: `test_bellhop_program_choice.py`, `test_calibration_json_consistency.py`.
+
+### D-319 Test record corrected; the depth sweep measured on the deployed chain (`sonar-gzul`)
+
+2026-12-03. Ours. Amends D-272, D-273, D-288 and D-297. No default, config or result moved.
+
+- **Worse first:**
+  1. D-272's "No tolerance was loosened" and D-273's "without weakening any tolerance" are wrong. Loosened between `d120c44` and
+     `f3fa3bd`, owner-approved and not reverted: `test_reverb_budget` stationary 1.0 -> 2.2 dB, rms 0.8 -> 1.6 dB (now 1.81 / 1.33 dB);
+     `test_multipath_sigma` term < 41.0 -> < 42.0 m (now 41.01 m); `test_refraction_rays` elevation > 25 -> > 15 deg with an assertion
+     removed; `test_elevation` path assertion removed; `test_design` margin tolerance 1e-9 -> 0.05 dB (agreement now 1.3e-4);
+     `test_deep12_eval` 1e-6 -> 1e-4 (drift now 4.4e-5); `test_alternate_design` least-energy test deleted; `test_depth_range_sweep`
+     timing cases accept a withheld depth (now counted as withheld, not honest).
+  2. `tools/depth_range_sweep.py` did not run the deployed chain: it removes `cfar` and tells the chain isovelocity water. With the new
+     opt-in `--deployed`, on the sweep's 12 cases: stacked-row depths 14 honest / 3 dishonest (stripped: 17 / 0); timing depths 2 honest /
+     3 dishonest / 3 withheld (stripped: 4 / 0 / 4). A ship at 4 m reads 88.3 +- 40.7, 124.7 +- 54.5 and 258.8 +- 38.4 m and is called
+     "submerged". The cause is the deployed climatology profile against the simulated isovelocity water (up to 14 m/s off; stated sigma
+     0.5-2.5 m/s); with only `cfar` kept, the cases checked are honest. Follow-up: `sonar-gjtk`.
+  3. D-288's "+3.43 / +3.41 dB over single-highlight" is mostly echo energy (five highlights carry five times the energy). On the same
+     echo the hull scale gains +2.68 / +2.37 dB and costs a point target 0.09 dB.
+- **Owner's ruling on the classifier minimum speed:** "use 1.0". Both engines' chain default was already 1.0 (the audit was wrong); the
+  bare classifier function defaults to 0.5 in both engines and is unchanged. Held by `test_classify_defaults.py`.
+- **Changed tests, said plainly:** `test_software_diagrams` width tolerance 8 -> 30 px with box-row counts added (it failed on this
+  machine's fonts). Restored: the LFM range-Doppler factor check (`test_lfm_range_doppler_restored.py`).
+
+### D-320 The projector is named: Neptune T170 rings (`sonar-4yxg`)
+
+2026-12-03. The owner: "keep the current design and use that projector, lets do a one ring baseline and a 2 ring option"; of the T170,
+"could do 197-210 db"; "lets do 4 ring stack 210db 5-8khz" (for the new 3 x 40 build, `sonar-qr88`). Sheet figures via secondary (read
+2026-11-18; the re-fetch on 2026-12-03 was refused).
+
+- **Uncertain first:**
+  1. One ring gives 140 + 20 log10(750) = 197.5 dB only at its 6 kHz resonance: 192.5 / 196.5 dB at 4 / 5 kHz (sensitivity read off the
+     plot, +-1 dB). 197.0 dB is not reached across 4-6 kHz. Two rings at 750 V: 198.5 / 202.5 / 203.5 dB.
+  2. Duty: the baseline's 10.6 % is just over the ring's 10 % rating; the alternate's 19.1 % is nearly twice it, so 203 dB there is
+     unconfirmed (constant-power estimate, ours: 543 V, 195.7 / 199.7 / 200.7 dB).
+  3. Four rings: 209.5 dB at resonance by 20 log10 N; the owner's 210 dB is 0.5 dB above that; no level at 6.5-8 kHz is on record.
+  4. No amplifier is chosen; minimum depth 10 m at 750 V for one ring; cavitation at 210 dB, stack spacing (0.15 m, ours) and mutual
+     coupling are unconfirmed; nothing is measured.
+  5. The simulation models a point source of the stated level in every direction. A vertical stack loses nothing in bearing; in elevation
+     two rings lose under 0.1 dB within 5 deg and 3.0 dB at 30 deg at 5 kHz; four rings lose 0.4-1.1 dB at 5 deg and 1.7-4.7 dB at 10 deg
+     over 5-8 kHz.
+- **Changed:** `popoto_face_{1,2,3}x32` name one T170 ring; `popoto_face_3x32_ss5` names a vertical stack of two; the side-by-side
+  `2 x Massa TR-1075D` pair (and its bearing loss) is kept as superseded. Source levels (197.0 / 203.0 dB), waveforms and every number in
+  `docs/design/derived.json` are unchanged. Held by `tests/python/test_projector_t170.py`.
+- **Open:** the projector position. The owner: "projector is at the bottom centre of the face"; applying it moves the simulated direct
+  sound and is recorded in its own entry.

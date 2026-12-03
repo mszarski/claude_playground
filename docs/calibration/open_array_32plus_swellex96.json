@@ -477,5 +477,31 @@
     "beam_spread_db": 1.447,
     "sim_beam_spread_db": 1.638,
     "bearing_rms_residual_db": 0.74
+  },
+  "notes_2026_12_03": {
+    "what": "added by the audit fix of 2026-12-03: interpretation only; no measured number in this file was changed",
+    "channels": "HLA North 27 channels, HLA South 28; `slice_32ch` is the 27 North elements plus the first 5 South elements, about 2.97 km apart (anchors HLA_NORTH_ANCHOR / HLA_SOUTH_ANCHOR in tools/calibrate_open_arrays_32plus.py): not a contiguous array",
+    "noise_level_1khz_agreement": "set, not found: the matched simulation's Wenz wind (12 m/s) and shipping (0.9) were chosen to land on the real 1 kHz level (70.90 vs 69.88 dB); the slope (-19.52 real vs -6.28 dB/decade simulated) and the band-centre level (87.43 vs 75.19 dB) do not agree",
+    "bearings_vs_gps_deg": {
+      "hla_north_27ch_mvdr": [
+        174.0,
+        178.88
+      ],
+      "hla_south_28ch_planewave_mvdr": [
+        -27.0,
+        -93.47
+      ],
+      "hla_south_28ch_focused_500m_mvdr": [
+        -137.0,
+        -93.47
+      ],
+      "combined_55ch_mvdr": [
+        -179.0,
+        -173.6
+      ]
+    },
+    "bearings_note": "[array, GPS from that array]; the HLA South bearings disagree with the GPS by 66 and 44 deg, and -137 deg is not a resolved bearing",
+    "near_field": "every array is inside its near field: 2 L^2 / lambda is about 23 km for a 240 m aperture at about 300 Hz (8.6 km at 112 Hz), the source 0.43 to 2.9 km away",
+    "active_32ch_flank_beamspace_check": "synthetic: a +4 dB bottom offset and +6 dB noise injected into a simulated flank_32 scene, not real data"
   }
 }

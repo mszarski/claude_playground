@@ -156,6 +156,60 @@ def _width_3db(angles_deg: np.ndarray, db_1d: np.ndarray) -> float | None:
     return float(angles_deg[hi] - angles_deg[lo])
 
 
+def _is_line(hydrophones: np.ndarray, tol_m: float = 1.0e-3) -> bool:
+    """True when every hydrophone lies on one straight line (within tol_m): such an array forms conical beams and has
+    no elevation resolution of its own."""
+    h = np.asarray(hydrophones, dtype=float)
+    if len(h) <= 2:
+        return True
+    sv = np.linalg.svd(h - h.mean(axis=0), compute_uv=False)
+    return bool(sv[1] / np.sqrt(len(h)) < tol_m)
+
+
+def rx_3db_widths(hydrophones, ref, beams: dict, steer_deg: float, look_fwd, look_right, look_down,
+                  step_deg: float = 0.01) -> tuple[float | None, float | None]:
+    """-3 dB full widths (deg) of the steered receive beam: azimuth on the horizontal cut (elevation 0, the plane the
+    bearings are steered in), elevation on the vertical cut through the azimuth of that cut's peak. A line array has
+    no elevation resolution (its beam is a cone about the array axis): its elevation width is the element's own, or None
+    for an omnidirectional element. Fine 1-D cuts of the same
+    pattern the panel draws (_eval_rx_pattern), not the 1-degree map (ours)."""
+    hyd = np.asarray(hydrophones, dtype=float)
+    fwd, right, down = (np.asarray(v, dtype=float) for v in (look_fwd, look_right, look_down))
+    az = np.arange(-90.0, 90.0 + step_deg / 2, step_deg)
+    a = np.radians(az)
+    u_az = np.cos(a)[:, None] * fwd + np.sin(a)[:, None] * right
+    db_az = 10.0 * np.log10(np.maximum(_eval_rx_pattern(u_az, hyd, ref, beams, steer_deg), 1e-12))
+    bw_az = _width_3db(az, db_az)
+    a0 = np.radians(az[int(np.argmax(db_az))])
+    el = np.arange(-60.0, 60.0 + step_deg / 2, step_deg)
+    e = np.radians(el)
+    h0 = np.cos(a0) * fwd + np.sin(a0) * right
+    u_el = np.cos(e)[:, None] * h0 + np.sin(e)[:, None] * down
+    if len(hyd) > 1 and _is_line(hyd):
+        # The array factor of a line is constant on its cone; the vertical width is the element's alone, if it has one.
+        broad = np.asarray(beams["broadside"], dtype=float)
+        p_el = _separable_sinc_power(u_el, np.asarray(beams.get("element_boresight") or broad, dtype=float),
+                                     np.asarray(beams.get("element_down") or [0.0, 0.0, 1.0], dtype=float),
+                                     beams.get("element_beamwidth_az_deg"), beams.get("element_beamwidth_el_deg"))
+        p_el = p_el / max(float(p_el.max()), 1e-300)
+        return bw_az, _width_3db(el, 10.0 * np.log10(np.maximum(p_el, 1e-12)))
+    db_el = 10.0 * np.log10(np.maximum(_eval_rx_pattern(u_el, hyd, ref, beams, steer_deg), 1e-12))
+    return bw_az, _width_3db(el, db_el)
+
+
+def rx_3db_label(bw_az: float | None, bw_el: float | None, line_array: bool, window: str | None, freq_hz: float) -> str:
+    """Title of the azimuth x elevation panel."""
+    az_s = f"{bw_az:.2g} deg" if bw_az is not None and bw_az < 1.0 else (f"{bw_az:.1f} deg" if bw_az is not None else "omni")
+    if line_array:
+        el_s = (f"{bw_el:.1f} deg el (element only; line array: no el resolution)" if bw_el is not None
+                else "no el resolution (line array: conical beam)")
+    elif bw_el is not None:
+        el_s = f"{bw_el:.1f} deg el"
+    else:
+        el_s = "omni el"
+    return f"RX -3 dB ({window or 'uniform'}, {freq_hz / 1e3:.4g} kHz): {az_s} az x\n{el_s}"
+
+
 def _make_bed_depth_fn(env: dict, s3: dict, proj: np.ndarray):
     """Callable `(x, y) -> z_bed` for the scenario's seabed/interface, or None if no bottom is modelled."""
     if s3.get("bed_grid"):
@@ -252,9 +306,7 @@ def render_scenario_3d(name: str, out_path: str) -> dict:
              + np.sin(EL2)[..., None] * look_down)
     P_loc = _eval_rx_pattern(U_loc, hyd, ref, beams, steer_deg)
     DB_loc = 10.0 * np.log10(np.maximum(P_loc, 1e-12))
-    peak_idx = np.unravel_index(int(np.argmax(DB_loc)), DB_loc.shape)
-    bw_az_3db = _width_3db(az_loc, DB_loc[peak_idx[0], :])
-    bw_el_3db = _width_3db(el_loc, DB_loc[:, peak_idx[1]])
+    bw_az_3db, bw_el_3db = rx_3db_widths(hyd, ref, beams, steer_deg, look_fwd, look_right, look_down)
 
     # Optional projector 2-D cut & 3-D lobe.
     proj_cfg = beams.get("projector")
@@ -614,11 +666,8 @@ def render_scenario_3d(name: str, out_path: str) -> dict:
     ax_map.set_xlabel("azimuth from look (deg)", fontsize=8)
     ax_map.set_ylabel("elevation, down + (deg)", fontsize=8)
     ax_map.tick_params(labelsize=7)
-    az_s = f"{bw_az_3db:.1f} deg" if bw_az_3db is not None else "omni"
-    el_s = f"{bw_el_3db:.1f} deg" if bw_el_3db is not None else "omni"
-    win_s = (beams.get("chain") or {}).get("window") or "uniform"
-    ax_map.set_title(f"RX -3 dB: {az_s} az x {el_s} el ({win_s}, {sonar_d['center_frequency'] / 1e3:.4g} kHz)",
-                     fontsize=8.5, loc="left")
+    ax_map.set_title(rx_3db_label(bw_az_3db, bw_el_3db, _is_line(hyd), (beams.get("chain") or {}).get("window"),
+                                  sonar_d["center_frequency"]), fontsize=8.5, loc="left")
 
     b_lo, b_hi = sonar_d["band_hz"]
     fig.suptitle(

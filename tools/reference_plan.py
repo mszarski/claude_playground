@@ -278,7 +278,8 @@ def _held(by: dict, lead: str) -> str:
 # Whom the 12 km requirement (DESIGN.md POP-3) is for: the owner, 2026-11-26 (D-235). Primary class first.
 REQUIREMENT_CLASSES = ("large_submerged", "ship")
 REQUIREMENT_OWNER = ("2026-11-26", "Large submerged mostly but also Large Ship is what we care about")
-# Owner approvals Q51, Q52, Q55, Q62, Q67, Q68 (sonar-bh5c): single-ping Pd >= 0.5 at false_alarms_per_ping <= 2.5 in
+# Owner approvals Q51, Q52, Q55, Q62, Q67, Q68 (sonar-bh5c): single-ping Pd >= 0.5 at false_alarms_per_ping <= 1e-3 (the deployed
+# `cfar.false_alarms_per_ping`; an earlier comment here said 2.5, which is D-288's test budget, not the deployed one) in
 # non-shadow waters up to sea state 3 (6.9 m/s wind) on baseline popoto_face_3x32 (2 s, 197 dB HFM + cfar.hull_span_m: 100.0)
 # and up to sea state 5 (12.6 m/s wind) on alternate popoto_face_3x32_ss5 (4 s, 203 dB HFM); downward-refracting thermocline
 # shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive surface-layer reach.
@@ -291,9 +292,10 @@ REQUIREMENT_BUILD = "popoto_face_3x32"
 # its own build, at sea state 5. The margins are computed from each build's own plan and compared against the trade study's transmit grid.
 REQUIREMENT_SEA_STATE_OWNER = ("2026-11-27", "Make it sea state 5 but have that as an alternate and the baseline is sea state 3 (i.e. for testing and "
                                "prototyping, so the first design end to end can be ss3)")
-# Baseline: 2 s at 197 dB HFM (D-256) + cfar.hull_span_m: 100.0 (Q67, D-257).
+# Baseline: 2 s at 197 dB HFM (D-256) + cfar.hull_span_m: 100.0 (the detector D-288; the default since D-293, owner approval Q67).
 # Alternate: upgraded from the former 4 s at 200 dB LFM placeholder to the measured working 4 s at 203 dB HFM (Q68, D-260
-# `candidate_ss5_hfm4p203`), backed by an unconfirmed `2 x Massa TR-1075D` phased source array.
+# `candidate_ss5_hfm4p203`); its source a vertical stack of two Neptune T170 rings (the owner, 2026-12-03; it replaced an unconfirmed
+# `2 x Massa TR-1075D` side-by-side pair). The baseline's projector: one Neptune T170 ring.
 REQUIREMENT_DESIGNS = {"baseline": {"build": "popoto_face_3x32", "option": "2 s 197 dB", "sea_state": 3},
                        "alternate": {"build": "popoto_face_3x32_ss5", "option": "4 s 203 dB", "sea_state": 5}}
 SEA_STATE_SITE = "deep_no_bottom_return_sea_state_5"        # the illustrative site the alternate is for
@@ -315,7 +317,7 @@ def requirement_scope_text() -> str:
             f"`false_alarms_per_ping <= {det['false_alarms_per_ping']:g}` for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
             f"(+25 dB reference classes) at 12 km in **non-shadow waters up to sea state 3 ({w3:g} m/s wind)** on the baseline "
             f"`popoto_face_3x32` (2 s, 197 dB HFM + `cfar.hull_span_m: 100.0`) and **up to sea state 5 ({w5:g} m/s wind)** on the "
-            f"alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, backed by an `unconfirmed` `2 x Massa TR-1075D` phased source array); "
+            f"alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)); "
             "downward-refracting thermocline shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive "
             "surface-layer reach and remain printed below.")
 
@@ -428,6 +430,68 @@ def _deep12():
     return json.loads(path.read_text()) if path.exists() else None
 
 
+# The evidence under POP-3's "met" (audit 2026-12-03). The status stays as the owner set it (D-293); these say beside it what
+# it rests on and what was not measured. Facts: D-260 (one seed; 6 pings and 4 target-free pings a case), the scene files
+# (the measured own depth), the depth plan (own depth per class per site) and the scope (Q55: the excluded site).
+DEEP12_SEEDS = 1                                         # D-260: "one seed, 6 pings and 4 target-free pings a case"
+DEEP12_SCENES = {"baseline": "popoto_12km_deep", "alternate": "popoto_12km_deep_sea_state_5"}
+EXCLUDED_SITES = {"summer_60m_mud_profile": "the summer thermocline bends rays down onto lossy mud, so a near-surface `ship` "
+                                            "lies in a shadow zone; outside no-dive surface-layer reach by the owner's scope (Q55)"}
+
+
+def pop3_evidence(X: dict) -> dict:
+    """What POP-3's "met" rests on, as data: seeds, pings, hits out of pings per measured case, target-free pings and false
+    detections, the measured own depth, the sites left out of scope and why, and the planner's own depth per class per site
+    (with whether one depth for both classes was run). From doppler_deep12_eval.json, the two deep scenes and `X`."""
+    M = _deep12() or {}
+    acc, bg = M.get("acceptance") or {}, M.get("background_default_budget") or {}
+    D = X.get("designs") or {}
+    measured = {}
+    for name in ("baseline", "alternate"):
+        a = (D.get(name) or {}).get("measured")
+        if not a:
+            measured[name] = None
+            continue
+        sc = bs.load_yaml(bs.config_dir() / "scenarios" / f"{DEEP12_SCENES[name]}.yaml")
+        free = bg.get(a["case"]) or {}
+        measured[name] = {"case": a["case"], "scene": DEEP12_SCENES[name], "seeds": DEEP12_SEEDS,
+                          "hits": {lb: (v["detected"], v["pings"]) for lb, v in a["targets"].items()},
+                          "target_free_pings": free.get("pings"), "false_detections": free.get("false_detections"),
+                          "own_depth_m": float(sc["platform"]["position"][2])}
+    sites = {}
+    alt = X.get("alternate_rows") or {}
+    for s in X["sites"]:
+        depths = {c: X["rows"][(s, c)]["own_depth_m"] for c in REQUIREMENT_CLASSES}
+        sites[s] = {"baseline_own_depth_m": depths, "one_depth_for_both": "the same depth" if len(set(depths.values())) == 1 else "not run",
+                    "alternate_own_depth_m": {c: alt[(s, c)]["own_depth_m"] for c in REQUIREMENT_CLASSES if (s, c) in alt} or None}
+    return {"measured": measured, "excluded": {s: EXCLUDED_SITES.get(s, "not stated") for s in X.get("shadow_sites") or []},
+            "sites": sites, "measured_sites_only": sorted({SEA_STATE_SITE, "deep_no_bottom_return"})}
+
+
+def pop3_evidence_text(X: dict) -> str:
+    """The evidence of `pop3_evidence` in one plain paragraph, printed beside each "met"."""
+    E = pop3_evidence(X)
+    parts = []
+    for name, m in E["measured"].items():
+        if m is None:
+            parts.append(f"{name}: not measured through the chain")
+            continue
+        parts.append(f"{name} case `{m['case']}` (scene `{m['scene']}`): {m['seeds']} seed, " + ", ".join(f"`{lb}` {d} of {n} pings" for lb, (d, n) in m["hits"].items())
+                     + f"; {m['false_detections']} false detections in {m['target_free_pings']} target-free pings; own depth {m['own_depth_m']:.0f} m for every target (one depth for both classes: run)")
+    per_site = "; ".join(f"`{s}`: " + ", ".join(f"`{c}` at {v:.0f} m" for c, v in e["baseline_own_depth_m"].items()) + f" (one depth for both classes: {e['one_depth_for_both']})"
+                         + ("; alternate " + ", ".join(f"`{c}` at {v:.0f} m" for c, v in e["alternate_own_depth_m"].items()) + " (one depth for both classes: not run)"
+                            if e["alternate_own_depth_m"] and len(set(e["alternate_own_depth_m"].values())) > 1 else "")
+                         for s, e in E["sites"].items())
+    excl = "; ".join(f"`{s}` ({why})" for s, why in E["excluded"].items()) or "none"
+    return ("**Evidence behind \"met\", and what was not measured**: measured through the simulator and both chain engines "
+            "(`docs/tasks/doppler_deep12_eval.json`, D-260; ours) at the two deep sites only, " + "; ".join(parts) + ". "
+            f"Excluded from scope: {excl}. The per-site table is the planner's (`docs/design/popoto_depth_planner.json`; the four "
+            f"shallower sites are not measured through the chain), and it holds each class at that class's own recommended own depth "
+            f"(baseline, then alternate where planned): {per_site}. "
+            "A false-alarm rate of 1e-3 a ping cannot be shown by 4 target-free pings: with none seen, the 95 % upper bound on the rate "
+            "is about 3 / N a ping, so about 3000 pings are needed; one seed gives no spread.")
+
+
 def sweep_word(d: dict) -> str:
     """'hyperbolic' or 'linear': the sweep of a derived build (its sonar's `transmit.waveform`)."""
     w = d["sonar_config"]["transmit"]["waveform"]
@@ -461,14 +525,15 @@ def designs_text(X: dict) -> str:
             f"(`{b['build']}`, the shipped transmitter, {b['option']}, a hyperbolic sweep with the plain filter since D-256 and `cfar.hull_span_m: 100.0` since Q67) "
             f"holds both classes at 12 km at the deep site with the {b['bubble_law']} bubble law up to sea state {b['sea_state']} ({wb:g} m/s wind: "
             f"{m(b)}; at sea state {b['sea_state'] + 1}, {wb_nxt:g} m/s wind: {m(b, 'next_sea_state_margins_db')}); the **alternate** for sea state {a['sea_state']} ({wa:g} m/s wind, "
-            f"`{a['build']}`, the same face with {a['option']} hyperbolic sweep, Q68 / D-260, backed by an `unconfirmed` `2 x Massa TR-1075D` phased source array) "
+            f"`{a['build']}`, the same face with {a['option']} hyperbolic sweep, Q68 / D-260, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)) "
             f"holds both at sea state {a['sea_state']} ({m(a)}, its own plan at `{SEA_STATE_SITE}`), "
             "each for an echo with no radial speed (`docs/design/popoto_trade_study.md` sections 0 and 0a; ours, illustrative sites, assumed target strengths)."
             + (" **Measured** through the simulator and both chain engines at that site (`docs/tasks/doppler_deep12_eval.json`, `docs/tasks/DOPPLER.md` \"Deep site at 12 km\"; "
                "ours, one seed, 6 pings; held: detected on half the pings or more): the planner's margins hold for an unresolved, non-moving target (the +25 dB point), not for the "
                f"class's hull whose five highlights resolve in range; the baseline at sea state {b['sea_state']} ({wb:g} m/s wind) {measured_words(b['measured'])}; "
                f"the alternate ({a['option']} hyperbolic, plain filter) at sea state {a['sea_state']} ({wa:g} m/s wind) {measured_words(a['measured'])} "
-               "(plus +2.1 to +2.8 dB on the resolved hulls with `cfar.hull_span_m: 100.0`, D-257)"
+               "(D-293 reports +2.1 to +3.4 dB on resolved 100 m hulls with `cfar.hull_span_m: 100.0`, detector D-288; "
+               "`doppler_deep12_eval.json` holds no sea-state-5 case run with it)"
                + (f"; the former 4 s at 200 dB linear placeholder {measured_words(a['former_measured'])}" if a.get("former_measured") else "")
                + "; sea state 4 (9.8 m/s wind) is not held by the baseline (covered by the sea-state-5 alternate)."
                if b.get("measured") and a.get("measured") else "")
@@ -559,7 +624,7 @@ def twelve_km() -> list:
                 "kept as **information, not the requirement**. "
                 f"In free field both classes are held at 12 km by the {X['rows_on_face']} rows (`{c1}` {fr[c1]['margin_db']:+.1f} dB, `{c2}` {fr[c2]['margin_db']:+.1f} dB); "
                 f"at the illustrative sites they are not held by the baseline at " + (", ".join(f"`{s}`" for s in failing) or "none") + " (table below). "
-                + designs_text(X) + f" Site data still open: {REQUIREMENT_OPEN}.")
+                + designs_text(X) + " " + pop3_evidence_text(X) + f" Site data still open: {REQUIREMENT_OPEN}.")
     else:
         whom = "The per-site figures are pending (`docs/design/popoto_depth_planner.json` or `popoto_trade_study.json` is missing)."
     L.append("The owner: \"What does it look like for popoto at 12km though. Need that design\". This section is self-contained: what the system that detects at 12 km is, and what it can and cannot tell you there.\n"

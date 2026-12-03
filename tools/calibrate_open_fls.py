@@ -3,7 +3,7 @@
 Zenodo `10830407`) and SoundMetrics ARIS Explorer 3000 (`3.0 MHz`, Zenodo `15101686`).
 
 Usage:
-    PATH="/home/antigravity/venv/bin:$PATH" PYTHONPATH=python OMP_NUM_THREADS=1 \\
+    PYTHONPATH=python OMP_NUM_THREADS=1 \\
         python3 tools/calibrate_open_fls.py --work-dir /tmp/open_data_cal/w5_fls
     python3 tools/calibrate_open_fls.py --fetch-and-run --work-dir /tmp/open_data_cal/w5_fls --cleanup
 """
@@ -142,7 +142,7 @@ def _render_four_panel_figure(
             color=col,
             lw=1.3,
             ls="--",
-            label=f"  cal {res['calibrated_rms_db']:.2f} dB (vs uncal {res['uncalibrated_rms_db']:.2f} dB)",
+            label=f"  cal {res['calibrated_rms_db']:.2f} dB (vs uncal {res['uncalibrated_rms_db']:.2f} dB; best log of band)",
         )
         ax2.plot(r_m, uncal_db + shift, color=col, lw=0.9, ls=":", alpha=0.55)
     ax2.set_title(
@@ -186,9 +186,9 @@ def _render_four_panel_figure(
         real_snr_ctr.append(float(np.mean(rc)) if rc else np.nan)
         real_snr_out.append(float(np.mean(ro)) if ro else np.nan)
 
-    ax3.bar(x_pos - 1.5 * w_bar, xls_ctr, width=w_bar, color="#1f77b4", label="Parnum truth 10.5 cm @ 0°")
+    ax3.bar(x_pos - 1.5 * w_bar, xls_ctr, width=w_bar, color="#1f77b4", label="Parnum xlsx hand-measured 10.5 cm @ 0°")
     ax3.bar(x_pos - 0.5 * w_bar, sim_ctr, width=w_bar, color="#6baed6", label="gpusonar sim 10.5 cm @ 0°")
-    ax3.bar(x_pos + 0.5 * w_bar, xls_out, width=w_bar, color="#e6550d", label="Parnum truth @ outer pan (~36°)")
+    ax3.bar(x_pos + 0.5 * w_bar, xls_out, width=w_bar, color="#e6550d", label="Parnum xlsx hand-measured @ outer pan (~36°)")
     ax3.bar(x_pos + 1.5 * w_bar, sim_out, width=w_bar, color="#fdae6b", label="gpusonar sim @ outer pan")
     ax3.axhline(0.105, color="#111111", ls="--", lw=1.1, label="Physical target length (10.5 cm)")
     ax3.set_xticks(x_pos)

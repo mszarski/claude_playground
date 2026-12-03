@@ -10,8 +10,8 @@ Python package `gpusonar` (`python/gpusonar/`), applications (`apps/`), tools (`
 (`configs/`), tests (`tests/cpp` GoogleTest, `tests/python` pytest) and documents (`docs/`). One record
 format, one backprojection kernel, one simulator for all modes, across OpenMP host, NVIDIA CUDA, and Apple
 Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in two engines, Python
-(`python/gpusonar/live.py`) and C++ (`libs/live`), held equal by tests. All of it is simulation and analysis:
-nothing has run on a vehicle, the boards, real data, or native macOS hardware yet.
+(`python/gpusonar/live.py`) and C++ (`libs/live`), held equal by tests. It is simulation and analysis, and calibration against public open data sets
+(D-313, `docs/calibration/*.json`): nothing has run on a vehicle, the boards, the owner's own data, or native macOS hardware yet.
 
 ## Read first
 
@@ -23,8 +23,8 @@ nothing has run on a vehicle, the boards, real data, or native macOS hardware ye
    `HARDWARE.md`, `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
 3. Visual & system overviews: `docs/ARCHITECTURE.md` (how simulation and real chains work end to end),
    `docs/POPOTO_PHYSICS_PRIMER.md` (wave-to-beam Popoto physics primer),
-   `docs/HYDROPHONE_LAYOUTS.md` (all 27 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
-   `docs/SCENARIO_ATLAS.md` (all 108 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
+   `docs/HYDROPHONE_LAYOUTS.md` (all 28 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
+   `docs/SCENARIO_ATLAS.md` (all 112 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
 4. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
    `docs/DECISIONS.md`: why. It is append-only: later entries amend earlier ones; add a new entry or a
    pointer, never rewrite an old one. Before changing a file, `grep -n "<file or key>" docs/DECISIONS.md`.
@@ -106,6 +106,7 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
 | --- | --- |
 | `GPUSONAR_BELLHOP=<path>/bellhop.exe` | the `eigenray` tier and the Bellhop-dependent tests (else they skip) |
 | `GPUSONAR_BELLHOP3D=<path>/bellhop3d.exe` | Bellhop3D: the `eigenray3d` tier and its tests (else `bellhop3d.exe` beside `GPUSONAR_BELLHOP`) |
+| `GPUSONAR_BELLHOP_NO_FALLBACK=1` | refuse a substitute Bellhop program (including `bellhopcxx`); without it a fallback warns once and is recorded on the provider as `program` (from the oracle audit-fix package, 2026-12-03) |
 | `GPUSONAR_KRAKEN_DIR=<dir>` | the KRAKEN normal-mode cross-checks |
 | `GPUSONAR_REQUIRE_ORACLES=1` | an oracle test that would skip fails instead (`tests/python/oracle_gate.py`) |
 | `GPUSONAR_SLOW_ORACLES=1` | the slow `eigenray3d` acceptance against Bellhop3D (not part of the suite) |

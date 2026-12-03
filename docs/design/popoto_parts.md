@@ -12,7 +12,7 @@ Status words: `chosen` (named in the owner's plan, `docs/plan/GPU-FLS-Phased-Pla
 | Reference hydrophones (calibration) | chosen | 2 | 2 | 2 | 2 | 2 | 2 |
 | Capture boards (Popoto PMM6081) | chosen | 4 | 8 | 12 | 4 | 8 | 12 |
 | Input protection, blanking and recovery | unconfirmed | 32 inputs | 64 inputs | 96 inputs | 32 inputs | 64 inputs | 96 inputs |
-| Projector | specified, not chosen | 1 | 1 | 1 | 1 | 1 | 1 |
+| Projector | chosen / specified, not chosen | 1 | 1 | 1 | 1 | 1 | 1 |
 | Power amplifier and matching | specified, not chosen | 1 | 1 | 1 | 1 | 1 | 1 |
 | Synchronisation reference generator and distribution | specified, not chosen | 1 generator, 4 lines | 1 generator, 8 lines | 1 generator, 12 lines | 1 generator, 4 lines | 1 generator, 8 lines | 1 generator, 12 lines |
 | Hydrophone cables | specified, not chosen | 32 | 64 | 96 | 32 | 64 | 96 |
@@ -94,7 +94,7 @@ CPU figures: C++ chain, pings of the popoto_12km scenario's size (baseband, deci
 - The plan (p. 12, Hardware design, item 5): "The projector is separate, so no transmit/receive switch is needed; preamp inputs are clamped and the software ignores samples during transmit."
 - Open: recovery time of the inputs after overload; whether the clamp the plan describes exists on these boards.
 
-**Projector** — specified, not chosen.
+**Projector (Neptune T170)** — chosen.
 - Requirement (6: full face, 3 x 32): 197 dB re 1 µPa at 1 m over 4–6 kHz for a 2 s sweep (a duty of 10.6% at the shortest ping interval, 18.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path).
 - Fixed by: `transmit.waveform` (source level from the 12 km link budget, DESIGN.md Sec. 5); `transmit.lever_arm`.
 - The plan (p. 13, Transmit (PMM6081 spec)): "190 dB re 1 µPa at 1 m with the PMT-28 transducer, 20–35 kHz"
@@ -185,7 +185,7 @@ CPU figures: C++ chain, pings of the popoto_12km scenario's size (baseband, deci
 - **How many boards.** The plan: "When to stop: past two boards, the custom 32-channel ADC board in Phase 6 is cheaper and removes the problem with one shared clock." The stages use 4, 8 and 12 Popoto boards.
 - **Synchronisation accuracy.** The plan asks "about 1.5 µs at 35 kHz, or 5 µs at 10 kHz, for clean beams"; stacked rows 1.5 m apart ask 0.87 µs between rows for 0.05° of elevation, tighter than either.
 - **Hydrophones.** The plan's −208 dBV re 1 µPa is the AS-1 reference hydrophone's figure; the files use it as the sensitivity of every array hydrophone. The plan's integrated array has a preamp and band-pass filter at each element "driving differential pairs"; the PMM6081's inputs are "single-ended" with their own 43 dB preamp, and the files assume passive hydrophones straight into them.
-- **Projector.** The plan's Popoto transmit chain (PMT-28, "20–35 kHz", "190 dB") cannot serve this band; the files assume 197 dB at 4–6 kHz from a projector nobody has chosen, against the plan's "underwater speaker" first and "free-flooded ring or flextensional projector with a 1–2 kW amplifier" second.
+- **Projector.** The plan's Popoto transmit chain (PMT-28, "20–35 kHz", "190 dB") cannot serve this band; the files assume 197 dB at 4–6 kHz, against the plan's "underwater speaker" first and "free-flooded ring or flextensional projector with a 1–2 kW amplifier" second. Since 2026-12-03 the owner names a free-flooded ring, one Neptune T170 (two stacked on the sea-state-5 alternate); by its sheet as read (via secondary) one ring gives 197.5 dB at 6 kHz at 750 V and 10 % duty but 192.5 / 196.5 dB at 4 / 5 kHz, and no amplifier is chosen.
 - **Streaming.** The files take the boards' samples as UDP blocks in real time. The plan documents recording to .wav files ("recordstart writes .wav files") and says the trial "doesn't prove ... live streaming". The `wav_watch` source covers the file route.
 
 ## Open questions
@@ -194,7 +194,7 @@ CPU figures: C++ chain, pings of the popoto_12km scenario's size (baseband, deci
 - Reference hydrophones (calibration): the plan names the AS-1 "for example"; its calibration band is not quoted there.
 - Capture boards (Popoto PMM6081): sample rate, word length and simultaneous sampling are assumptions; the band is below the 10–100 kHz the plan says the board is specified for; whether boards can be batched; the plan advises against more than two.
 - Input protection, blanking and recovery: recovery time of the inputs after overload; whether the clamp the plan describes exists on these boards.
-- Projector: which projector; whether one exists at this level in this band at a size the platform takes; its beam pattern; its position.
+- Projector (Neptune T170): which projector; whether one exists at this level in this band at a size the platform takes; its beam pattern; its position.
 - Power amplifier and matching: power, energy storage for the pulse, how the transmit instant reaches the boards.
 - Synchronisation reference generator and distribution: the summing circuit is hardware to design: the plan's method gives the reference an input of its own (7 hydrophones a board), the files sum it into a hydrophone input (8 a board); 0.4–0.5 µs is reached in simulation, real boards are unconfirmed.
 - Hydrophone cables: where the boards really sit; connectors; penetrators.

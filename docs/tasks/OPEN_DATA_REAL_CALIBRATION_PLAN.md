@@ -6,13 +6,32 @@
 
 ---
 
+**Limits of the executed runs (added 2026-12-03; the numbers in `docs/calibration/*.json` are real and unchanged, the
+interpretation was corrected; see `docs/OPEN_DATASETS_FOR_CALIBRATION.md` Sec. 5 and each JSON's `notes_2026_12_03`):**
+
+- *Arrays (`W5-1`).* The data are `27` (`HLA North`) and `28` (`HLA South`) channels. The "`32`-ch" set is the `27` North
+  elements plus `5` South elements about `2.97 km` away: not a contiguous array. The 1 kHz noise agreement (`70.90` vs
+  `69.88 dB`) is set by choosing the simulation's wind and shipping; the slope (`-19.52` real vs `-6.28 dB/decade`) and the
+  band-centre level (`87.43` vs `75.19 dB`) do not agree. Bearings against the GPS bearing from each array: North `174°` vs
+  `178.88°`; South `-27°` (plane wave) and `-137°` (500 m focus) vs `-93.47°`; the `55` together `-179°` vs `-173.6°`. All
+  arrays are inside their near field (`2L²/λ` about `23 km`); `-137°` is not a resolved bearing. The active `32`-ch beam-space
+  check is synthetic.
+- *Hydrophones (`W5-2`).* Watermark (`BCH1`, `KAU1`) and `UACR` are one-way channel soundings: the fit calibrates the
+  reverberation model's decay to multipath delay spread, not to sonar echoes, and "Range (m)" is a delay mapped to range.
+  The `EK80` fit (`23.82 -> 5.89 dB`) misses the sphere's peak.
+- *FLS (`W5-3`).* Range profiles fit; target widths do not (real `0.521 / 0.189 / 0.119 / 0.032 m` vs simulated
+  `0.191 / 0.171 / 0.134 / 0.091 m`, `750 kHz` to `3.0 MHz`; the real `0.032 m` is below the `10.5 cm` target and unexplained).
+  ARIS: `96 x 96` display crops with an assumed `60 dB` span; real highlight-to-shadow `36.6 dB` vs `27.8 dB` simulated.
+- *SAS (`W5-4`).* InSAS scintillation index `1.13` real vs `2.69` simulated; cell `54.9` (block) / `56.5 cm^2` (ACF) real
+  vs `39.2 cm^2` simulated. `PICMUS` is medical ultrasound, filed under SAS for its backprojection.
+
 ## 1. Purpose & Continuation Handoff (For Any Agent Picking Up)
 
 Up to `D-311`, `python/gpusonar/simcal.py` and `tools/calibrate_sim.py` were verified only against **synthetic** `.oculus`, `.aris`, `.wav`, and `.mat` fixtures, and lacked **beam-space `[range, bearing]` / BTR calibration** for horizontal flank arrays (`16–64+` channels).
 
 This workstream closes that software gap AND runs **actual downloaded public open datasets** end-to-end across all four requested modalities, leaving repeatable `--fetch` + `--calibrate` scripts in `tools/`, derived calibration JSON/YAML/PNG artefacts in `docs/calibration/` and `docs/figures/calibration/`, and fast offline unit/regression tests in `tests/python/`:
 
-1. **`W5-1` (`sonar-4h5q`, branch `feat/w5-array32`) — Flank Beam-Space Gap Fix + Real `27`-ch & `55`-ch (`32+` Hydrophone) Horizontal Line Array Calibration (`SWellEx-96` `HLA North` + `HLA South` + Real CTD + Event S5 R/V *Sproul* GPS Track)**
+1. **`W5-1` (`sonar-4h5q`, branch `feat/w5-array32`) — Flank Beam-Space Gap Fix + Real `27`-ch (`HLA North`) & `28`-ch (`HLA South`) Horizontal Line Array Calibration (a `32` set of 27 + 5 elements `2.97 km` apart, and all `55`) (`SWellEx-96` `HLA North` + `HLA South` + Real CTD + Event S5 R/V *Sproul* GPS Track)**
 2. **`W5-2` (`sonar-t6rm`, branch `feat/w5-hydro4`) — Real `4`-Hydrophone & `16`-Hydrophone Active/Passive Calibration (`FFI Watermark BCH1` `35 kHz` 4-ch & `KAU1` `4–8 kHz` 16-ch + `UACR SPACE'08` `12.5 kHz` & Multi-Channel Ocean Noise)**
 3. **`W5-3` (`sonar-jyob`, branch `feat/w5-fls`) — Real Multi-Frequency (`750 kHz`, `1.2 MHz`, `2.1 MHz`, `3.0 MHz`), Panned/Steered & Calibrated-Target `FLS` (`Curtin/Parnum 2024` Raw `.oculus` Pool Logs + `Heriot-Watt Marine Debris` `ARIS 3.0 MHz` Watertank & `360°` Turntable)**
 4. **`W5-4` (`sonar-eohx`, branch `feat/w5-sas`) — Real `3 cm` Seabed `InSAS` + `25 cm` Bathymetry (`Schmidt Ocean FKt231024`) & Real Experimental `128`-ch RF/IQ Array (`PICMUS`) Calibration**

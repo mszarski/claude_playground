@@ -14,11 +14,18 @@ multipath timing was measured to 12 km before: RESULTS, "Depth from multipath ti
                 and whether the direct echo is ahead of the direct-surface echoes by a range cell (z_own z_t / R > c / 2B),
                 which decides what the rows read: the direct path, or the mean of the direct and surface elevations, which
                 for a pressure-release surface is the sea surface whatever the target's depth (derivation in --physics).
-  sweep     simulated pings (image source, a point target, ambient noise) through the face's deployed chain
-            (buildspec.chain_config of configs/builds/popoto_face_3x32.yaml), both engines, the stacked-row depth and, opt-in
+  sweep     simulated pings (image source, a point target, ambient noise) through the face's chain
+            (buildspec.chain_config of configs/builds/popoto_face_3x32.yaml) NOT as deployed by default: its `cfar` block
+            (the 100 m hull scale, default since D-293) is removed so a surface-bounce ghost stays a detection of its own,
+            and the chain is told isovelocity water (its climatology profile and gradient prior off; chain_for says why);
+            --deployed keeps both as the build deploys them (then the chain's climatology profile, 1510 to 1486 m/s, is
+            NOT the simulated isovelocity water: such a run measures the deployed chain with a profile that is wrong by up
+            to 14 m/s, more than its stated 0.5 to 2.5 m/s sigma). Both engines, the stacked-row depth and, opt-in
             (--multipath), the multipath-timing stage as a build would deploy it (rays, flagged depths withheld). For each
             case and ping: detected, depth and sigma, whether the truth is within 2 sigma (honest), and whether the depth tells
             "submerged at 30 m or more" from "at the surface" (the interval depth +- 2 sigma excludes the other).
+            Each run prints, and writes as `honesty_counts`, how many depths were honest, dishonest, WITHHELD (no depth or
+            no sigma stated) and missed, so withheld answers are not read as honest ones.
             The water is isovelocity, so the chain is told so (gradient 0, sigma 0, as the build's self-test does): the sigma
             measured is the geometry's and the noise's; `sigma_deployed_m` adds the deployed gradient prior's term in
             quadrature (r^2 sigma_g / 2c, the chain's own refraction_sigma), which is what the deployed chain would state.
@@ -28,7 +35,7 @@ Every number this prints is ours (a simulation or a closed form), with the comma
 Usage:
   PYTHONPATH=python python3 tools/depth_range_sweep.py --physics [--json OUT]
   PYTHONPATH=python python3 tools/depth_range_sweep.py --ranges 1700 --depths 60 --water 100 --own 30 --waveform hfm2 \
-      [--pings 3] [--seeds 1,2] [--engines python,cpp] [--multipath] [--ts 25] [--json OUT] [--backend host|cuda]
+      [--pings 3] [--seeds 1,2] [--engines python,cpp] [--multipath] [--ts 25] [--json OUT] [--backend host|cuda] [--deployed]
   --quick: one case of a few seconds (the plumbing test, tests/python/test_depth_range_sweep.py)
 On the GPU job: GPUSONAR_JOB=depthrange (tools/gpu_job.sh), which runs the full grid with --backend cuda.
 """
@@ -197,15 +204,29 @@ def scenario(spec: dict, *, range_m: float, target_z: float, own_z: float, water
     return sc, pos
 
 
-def chain_for(spec: dict, water: float | None, multipath: bool) -> dict:
-    """The build's deployed chain, told what the simulated water is (as its self-test does): isovelocity, the water depth,
-    and a single point target (without the 100 m resolved-hull merge scale, so secondary multipath ghosts stay distinct)."""
+def chain_for(spec: dict, water: float | None, multipath: bool, deployed: bool = False) -> dict:
+    """The build's chain (buildspec.chain_config), NOT as deployed by default: stripped to what the simulated water is.
+
+    Default (`deployed=False`, what every test and every committed sweep JSON used since b60f4b5 / D-297):
+      - `cfar` is removed: the deployed `{hull_span_m: 100.0, hull_highlights: 5}` (D-288 detector, default since D-293 /
+        Q67) would merge the point target's surface-bounce pair 33.7 m behind the direct echo into the direct detection;
+        the sweep measures each arrival's depth on its own, so it runs the two-scale point detector instead;
+      - `elevation.ssp` and `elevation.profile` are set to None and the gradient prior to 0 (sigma 0): the simulated water
+        is isovelocity and the chain is told so, as the build's self-test does (the deployed climatology profile,
+        `sound_speed.rung: pre_mission`, would add its own refraction bias and sigma);
+      - `elevation.water_depth` is the simulated water's (None: deep, and `sector_from_depth` is dropped).
+    `deployed=True` (opt-in, `--deployed`): `cfar` and every elevation sound-speed setting (ssp, profile, gradient prior)
+    stay as the build deploys them; only the water depth is told (as above). Both: `coverage` is dropped (it changes no
+    detection and costs a ping's time) and the tracker confirms on 2 hits (no depth depends on it)."""
     chain = bs.chain_config(spec, sync=False)
     chain.pop("engine", None)
     chain.pop("coverage", None)                       # the coverage picture changes no detection and costs a ping's time
-    chain.pop("cfar", None)                           # point-target sweep: keep 33.7 m surface-bounce ghosts unmerged
     chain["tracker"] = dict(chain.get("tracker") or {}, confirm_hits=2)
-    chain["elevation"] = dict(chain["elevation"], ssp=None, profile=None, gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=water)
+    if deployed:
+        chain["elevation"] = dict(chain["elevation"], water_depth=water)
+    else:
+        chain.pop("cfar", None)                       # point-target sweep: keep 33.7 m surface-bounce ghosts unmerged
+        chain["elevation"] = dict(chain["elevation"], ssp=None, profile=None, gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=water)
     if water is None:
         chain["elevation"].pop("sector_from_depth", None)
     if multipath:
@@ -281,11 +302,13 @@ def nearest(report: dict, own, pos, gate_m: float = 8.0, ghost_m: float = 80.0):
 
 
 def run_case(spec: dict, *, range_m, target_z, own_z, water, waveform, seed, pings, ts_db, engines, multipath, backend="host",
-             attitude="level", gradient_sigma_deployed: float = GRADIENT_SIGMA_DEPLOYED) -> dict:
+             attitude="level", gradient_sigma_deployed: float = GRADIENT_SIGMA_DEPLOYED, deployed: bool = False) -> dict:
     from gpusonar.live import LiveChain
     from gpusonar.sim import run_scenario
     case = {"range_m": range_m, "target_depth_m": target_z, "own_depth_m": own_z, "water_depth_m": water, "waveform": waveform,
             "seed": seed, "pings": pings, "ts_db": ts_db, "attitude": attitude}
+    if deployed:                                      # the default's JSON is unchanged: the key is written only when on
+        case["deployed_chain"] = True
     if range_m <= 0.5 * 1500.0 * DURATION[waveform]:
         case["skipped"] = f"inside the {waveform} blind range ({0.5 * 1500.0 * DURATION[waveform]:.0f} m)"
         return case
@@ -297,7 +320,7 @@ def run_case(spec: dict, *, range_m, target_z, own_z, water, waveform, seed, pin
     for rec in records:
         attitude_history(rec, DURATION[waveform])
     c = float(records[0].environment.sound_speed)
-    chain = chain_for(spec, water, multipath)
+    chain = chain_for(spec, water, multipath, deployed=deployed)
     for engine in engines:
         t0 = time.time()
         with LiveChain(dict(chain, engine=engine, backend=backend)) as live:
@@ -329,6 +352,28 @@ def run_case(spec: dict, *, range_m, target_z, own_z, water, waveform, seed, pin
             per.append(p)
         case[engine] = {"pings": per, "chain_s": round(time.time() - t0, 1)}
     return case
+
+
+def honesty_counts(cases: list, engine: str = "cpp") -> dict:
+    """Over every ping of every case: how many depths were honest (truth within N_SIGMA stated sigma), dishonest, or
+    withheld (detected, but no depth or no sigma stated: `judge` gives honest None, which tests that assert `honest is not
+    False` accept), and how many pings missed the target; for the stacked rows and, where run, the multipath timing. So a
+    summary cannot read withheld answers as honest ones."""
+    out = {"rows": {"honest": 0, "dishonest": 0, "withheld": 0, "missed": 0}}
+    for case in cases:
+        if case.get("skipped") or engine not in case:
+            continue
+        timed = any("timing" in p for p in case[engine]["pings"])       # the multipath-timing stage ran on this case
+        for p in case[engine]["pings"]:
+            keys = [("rows", "rows")] + ([("timing", "timing")] if timed else [])
+            for name, key in keys:
+                n = out.setdefault(name, {"honest": 0, "dishonest": 0, "withheld": 0, "missed": 0})
+                if not p["detected"]:
+                    n["missed"] += 1
+                    continue
+                h = (p.get(key) or {}).get("honest")
+                n["honest" if h is True else "dishonest" if h is False else "withheld"] += 1
+    return out
 
 
 def _backend(name: str):
@@ -466,6 +511,9 @@ def main(argv=None) -> int:
     ap.add_argument("--multipath", action="store_true", help="also the multipath-timing stage, as a build would deploy it")
     ap.add_argument("--attitude", default="level", choices=("level", "trial"), help="level, or the trial's roll (3 deg)")
     ap.add_argument("--backend", default="host")
+    ap.add_argument("--deployed", action="store_true",
+                    help="run the build's deployed chain unstripped (its cfar hull scale and its sound-speed profile); "
+                         "default: cfar removed and the chain told isovelocity water (chain_for)")
     ap.add_argument("--json")
     ap.add_argument("--table", nargs="+", metavar="JSON", help="print the table of these sweeps' JSONs (no simulation)")
     args = ap.parse_args(argv)
@@ -501,14 +549,21 @@ def main(argv=None) -> int:
     cases = []
     for g in grid:
         case = run_case(spec, **g, pings=args.pings, ts_db=args.ts, engines=engines, multipath=args.multipath or args.quick,
-                        backend=args.backend, attitude=args.attitude)
+                        backend=args.backend, attitude=args.attitude, deployed=args.deployed)
         cases.append(case)
         for engine in engines:
             print(summary_line(case, engine) if not case.get("skipped") else summary_line(case, engine), flush=True)
             if case.get("skipped"):
                 break
+    counts = {engine: honesty_counts(cases, engine) for engine in engines}
+    for engine in engines:
+        print(f"{engine:6s} honest / dishonest / withheld / missed: "
+              + "; ".join(f"{k} {v['honest']} / {v['dishonest']} / {v['withheld']} / {v['missed']}" for k, v in counts[engine].items()), flush=True)
     out = {"command": "tools/depth_range_sweep.py " + " ".join(argv if argv is not None else sys.argv[1:]), "spec": SPEC,
-           "chain": "buildspec.chain_config(popoto_face_3x32) told the simulated water: isovelocity (gradient 0, sigma 0), its depth",
+           "chain": ("buildspec.chain_config(popoto_face_3x32) as deployed (cfar and sound-speed profile kept), told the simulated water depth"
+                     if args.deployed else
+                     "buildspec.chain_config(popoto_face_3x32) without its cfar block, told the simulated water: isovelocity (gradient 0, sigma 0), its depth"),
+           "honesty_counts": counts,
            "honest": f"truth within {N_SIGMA:g} stated sigma", "call": f"submerged if depth - {N_SIGMA:g} sigma > {SHIP_DEPTH_MAX_M:g} m; surface if depth + {N_SIGMA:g} sigma < {SUBMERGED_MIN_M:g} m",
            "cases": cases}
     if args.json:

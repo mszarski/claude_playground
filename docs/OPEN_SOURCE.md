@@ -8,7 +8,9 @@ process for new purposes, Bellhop3D as the program of the opt-in `eigenray3d` ti
 v1.0 `Apache-2.0` C ABI, `NVIDIA/cuRF` v0.1.0 `Apache-2.0` architectural inspiration,
 `ErVuL/uacpy` `GPL-3.0-or-later` copyleft rejection, separate-process `bounce.exe` /
 `krakenc.exe` / `scooter.exe` / `bellhopcxx` wave oracles, and public `WOA23` / `Argo` /
-`GEBCO` / `CRUST1.0` ocean-feed terms).
+`GEBCO` / `CRUST1.0` ocean-feed terms), and section 3.16 (2026-12-03 completeness pass: `bellhopcxx` fallback
+made explicit, Python libraries and vendored files not listed before, every data set from which committed files are
+derived, with the licence questions that are still open).
 
 Status: first-hand verification pass, 2026-11-16 (extended through 2026-12-02), from an x86_64 Ubuntu 24.04 container
 (no GPU, Python 3.13.18 / 3.12, gcc 13.3, cmake 3.28.3, restricted network).
@@ -50,7 +52,7 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | Holoscan Sensor Bridge | github.com/nvidia-holoscan/holoscan-sensor-bridge | Apache-2.0 (LICENSE); `third_party_licenses/` dir present, not audited | 2026-11-09 (HEAD 41cecaa); VERSION 3.0.0 | NVIDIA product | cloned only | depend (capture, optional) | README: needs Holoscan SDK >= 5.0.0, CUDA 13, L4T R38.4+ |
 | holoscan-ultrasound-imaging | github.com/nvidia-holoscan/holoscan-ultrasound-imaging | Apache-2.0 (LICENSE) for NVIDIA source; Altera FPGA IP and MimickNet weights under separate terms | HEAD cabbbde 2026-11-13; pinned commit 24d405e exists, dated 2026-10-22 ("fix-pgx-link (#7)"); 8 commits total, first 2026-09-16 | none found in README | cloned (full history) | reference reading only | See 3.2 |
 | HoloHub | github.com/nvidia-holoscan/holohub | Apache-2.0 (LICENSE) | 2026-11-13 (HEAD 7c44aa7) | — | cloned only | reference reading only | Per-application licences not audited |
-| NVIDIA cuRF | github.com/NVIDIA/cuRF | Apache-2.0 (LICENSE, v0.1.0) | 2026-11 (v0.1.0) | NVIDIA RF simulation & DSP toolkit | README / architecture docs read only (not cloned into core, zero code copied) | reference reading only (clean-room architectural inspiration; see 3.15) | Requires CUDA 13, MatX, CCCL, OptiX — **not** depended on; inspired clean-room `DLPack` views, `CudaGraphRunner`, ray-tube `SBR`, & I/Q impairments (`sonar-gmlv`, `sonar-vfxf`) |
+| NVIDIA cuRF | github.com/NVIDIA/cuRF | Apache-2.0 (LICENSE, v0.1.0) | 2026-11 (v0.1.0) | NVIDIA RF simulation & DSP toolkit | README / architecture docs read only (not cloned into core, zero code copied) | reference reading only (see 3.15) | Requires CUDA 13, MatX, CCCL, OptiX — **not** depended on. Related ideas to our own `DLPack` views, `CudaGraphRunner`, ray-tube `SBR` and I/Q impairments (`sonar-gmlv`, `sonar-vfxf`). Not a documented clean-room process: code comments named cuRF source files and classes; whether those were opened is not recorded (3.15 item 2) |
 
 ### 2b. Ultrasound beamforming and benchmark
 
@@ -73,7 +75,7 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | arlpy | github.com/org-arl/arlpy | BSD 3-clause (LICENSE; header says "Simplified BSD") | 2026-09-06 (HEAD 2627a8c); PyPI 1.9.3 2026-07-18 | wide use as Bellhop front-end (GitHub search hits); no paper cited in README | cloned; **`pip install arlpy` fails on Python 3.13**; works with `--no-deps` on numpy 2.2.6 / scipy 1.15.3 for the functions tried | reference reading only; small formulas (absorption, sound speed) may be ported with citation | Maintenance mode; needs external `bellhop.exe`; see 3.5 |
 | Acoustics Toolbox (BELLHOP, BELLHOP3D, KRAKEN, KRAKENC, SCOOTER, SPARC, BOUNCE, FIELD) | github.com/oalib-acoustics/Acoustics-Toolbox | **GPL-3.0** (LICENSE) | 2025-10-08 (HEAD 8b4682b) | de-facto community reference codes (OALIB); not independently re-validated | cloned; **built and run here** (`tools/build_oracles.sh` builds `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`) | test-oracle only, separate process (copyleft: sign-off); BELLHOP is also the `eigenray` tier's program and BELLHOP3D the opt-in `eigenray3d` tier's, all separate processes (sections 3.13, 3.15) | `tools/build_oracles.sh` clones `8b4682b`. Since 2026-12-02 (`sonar-3k1`, `sonar-hpzg`), `bounce.exe` (`2.1e-6` N-layer match), `krakenc.exe` + `field.exe`, and `scooter.exe` (`.grn` Hankel quadrature, `0.008 dB` `1/B` broadband TL) are wired in `tests/python/test_wave_oracles.py` strictly as separate child processes |
 | A-New-BellHope/bellhop | github.com/A-New-BellHope/bellhop | GPL-3.0 (LICENSE) | 2023-03-30 (HEAD ae1a477) | — | cloned only | reject (superseded by the two rows around it) | Fortran fork used as the bellhopcuda comparison baseline |
-| bellhopcxx / bellhopcuda | github.com/A-New-BellHope/bellhopcuda | **GPL-3.0** (LICENSE; README states GPLv3-or-later) | 2026-04-29 (HEAD d28b217) | repo ships comparison scripts and pass/fail lists against Fortran BELLHOP (`tl_match.txt`, `ray_tests_pass.txt`, `ray_tests_fail.txt`, `doc/accuracy.md`) | cloned; **CPU build (`-DBHC_ENABLE_CUDA=OFF`) built and run here**; optional `-2` / `-3` separate-process dispatch in `bellhop.py` / `bellhop3d.py` | test-oracle / optional separate-process binary (`GPUSONAR_BELLHOP=bellhopcxx`) | 2D / 3D / Nx2D executables; never linked into core (section 3.15) |
+| bellhopcxx / bellhopcuda | github.com/A-New-BellHope/bellhopcuda | **GPL-3.0** (LICENSE; README states GPLv3-or-later) | 2026-04-29 (HEAD d28b217) | repo ships comparison scripts and pass/fail lists against Fortran BELLHOP (`tl_match.txt`, `ray_tests_pass.txt`, `ray_tests_fail.txt`, `doc/accuracy.md`) | cloned; **CPU build (`-DBHC_ENABLE_CUDA=OFF`) built and run here**; optional `-2` / `-3` separate-process dispatch in `bellhop.py` / `bellhop3d.py` | test-oracle / optional separate-process binary (`GPUSONAR_BELLHOP=bellhopcxx`) | 2D / 3D / Nx2D executables; never linked into core (section 3.15). Used as a fallback when no Bellhop is configured: warned once, recorded on the provider, refusable with `GPUSONAR_BELLHOP_NO_FALLBACK=1` (3.16) |
 | KRAKEN | (inside Acoustics Toolbox) | GPL-3.0 (same tree) | as above | as above | built here (`kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`) | test-oracle only, separate process (copyleft: sign-off) | — |
 | RAM (Collins, Fortran) | oalib (blocked) | **unverified** | unverified | — | NOT verified — host blocked; not part of the Acoustics-Toolbox tree | reference reading only | — |
 | PyRAM | github.com/marcuskd/pyram | BSD-style, 3 clauses (LICENSE.md; "Copyright 2000 Dr. Michael D. Collins, Copyright 2017 Marcus Donnelly") | 2024-12-10 (HEAD 78249c9); PyPI 1.3.0 | none cited in README | **pinned 1.3.0**; pip + import OK on 3.13; **run here** as the PE oracle of `tests/python/test_ram_crosscheck.py` and `tests/python/test_wave_oracles.py` (`0.010 dB` `1/B` broadband TL). Dependencies: numba 0.68.1 (BSD-2) and llvmlite 0.50.0 (`BSD-2-Clause AND Apache-2.0 WITH LLVM-exception`) | test-oracle only (PE cross-check); imported by `tests/python` only, never by the library (a test checks it) | Python/Numba port of RAM v1.5 (its docstring) |
@@ -429,13 +431,19 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    pybind11 capsule wrappers (`python/bindings/bind_{core,recon,live}.cpp`) expose `__dlpack__` and `__dlpack_device__` on
    `PingRecord.samples` (`kDLCPU`), `BackprojectSession.samples_dlpack()` (`kDLCPU` / `kDLCUDA`), and
    `LiveChain.fine_power_dlpack()` (`kDLCUDA` / `kDLCPU`).
-2. **`NVIDIA/cuRF` v0.1.0 (`github.com/NVIDIA/cuRF`, `Apache-2.0`, `confirmed` architectural inspiration only):**
+2. **`NVIDIA/cuRF` v0.1.0 (`github.com/NVIDIA/cuRF`, `Apache-2.0`, licence `confirmed`; related ideas only):**
    Surveyed read-only at the README / architectural level (`sonar-vfxf`, `sonar-gmlv`). `cuRF` itself requires CUDA 13,
    `MatX`, `CCCL`, and `OptiX` and is **not** depended on, vendored, or copied anywhere in this repository. Four patterns
    it demonstrates — zero-copy `DLPack` device views, steady-state `CUDA Graph` stream capture/replay (`CudaGraphRunner<Key>`
    in `libs/core/include/sonar/core/cuda_graph.hpp`), multi-bounce ray-tube `SBR` on triangle meshes (`sim/mesh_targets.py`),
-   and receiver phase-noise / quadrature I/Q imbalance (`sim/receiver.py`) — are implemented 100 % clean-room in C++20/CUDA 12
-   and Python/NumPy (`ours`).
+   and receiver phase-noise / quadrature I/Q imbalance (`sim/receiver.py`) — are implemented by us in C++20/CUDA 12
+   and Python/NumPy (`ours`); no cuRF code is in the tree.
+   Correction (2026-12-03): this item said "100 % clean-room", but until 2026-12-03 the code comments named cuRF's
+   internal files and classes (`include/curf/tensor.h`, `BackprojectionAccumulator`, `complex_scene`, `receiver_hw`) and
+   marked them `confirmed` (opened and read), which does not match "README / architectural level". What was opened is
+   **not recorded** (provenance not recorded), so no clean-room claim is made; the comments now describe our own design
+   and point here. The licence is Apache-2.0 either way, which allows reading and reuse with attribution; the open
+   point is only the accuracy of the record, for the owner.
 3. **`ErVuL/uacpy` (`github.com/ErVuL/uacpy`, `GPL-3.0-or-later`, **rejected** for linking, vendoring, or porting):**
    Audited via public GitHub repository metadata and documentation (`sonar-cbu9`, `sonar-3k1`). Because `uacpy` is licensed
    under **`GPL-3.0-or-later`**, Rule 2 of Section 1 strictly forbids linking, vendoring, or translating any of its source
@@ -446,7 +454,8 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    separate processes only):**
    `tools/build_oracles.sh` compiles `Kraken/bounce.exe`, `Kraken/krakenc.exe`, `KrakenField/field.exe`, and
    `Scooter/scooter.exe` alongside `bellhop.exe` and `bellhop3d.exe` from `Acoustics-Toolbox` (`HEAD 8b4682b`, `GPL-3.0`),
-   and `sim/bellhop.py` / `sim/bellhop3d.py` optionally dispatch `bellhopcxx` (`-2` / `-3`, `GPL-3.0`) as an external binary.
+   and `sim/bellhop.py` / `sim/bellhop3d.py` optionally dispatch `bellhopcxx` (`-2` / `-3`, `GPL-3.0`) as an external binary
+   (since 2026-12-03 a fallback to it is warned and recorded and can be refused: 3.16).
    Every binary is invoked strictly as a separate child process via `subprocess` over temporary `.env`, `.brc`, `.shd`, and
    `.grn` files (`tests/python/test_wave_oracles.py`); nothing is linked into `libs/` or `python/gpusonar/`.
 5. **Public ocean, bathymetry & crustal datasets (`WOA23`, `Argo` GDAC, `GEBCO`, `CRUST1.0`):**
@@ -468,6 +477,87 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
 7. **Clean-room `.oculus` / `.aris` / `.sio` / `EK80 .raw` binary readers & executed open-dataset calibrations (`python/gpusonar/{simcal,simcal_array,fls_open_cal}.py`, `tools/calibrate_open_*.py`, `docs/OPEN_DATASETS_FOR_CALIBRATION.md`, `sonar-bgz7`, `sonar-jqzq`, `sonar-izl7`):**
    - `read_oculus_frames` / `scan_real_oculus_log` (`.oculus` `0x4f53`), `read_aris_frames` (`.aris` `0x00534c46`), `read_sio_array` (Scripps MPL `.sio`), and the Simrad `EK80` `.raw` (`XML0`/`FIL1`/`RAW3`) reader in `tools/calibrate_open_4hydrophone.py` are clean-room pure-Python (`struct` + `numpy`) parsers written from public packet/header layouts; zero external SDK code (`liboculus` `BSD-3`, `echopype` `Apache-2.0`) is linked or copied.
    - Public open datasets executed in `D-313` (`Curtin/Parnum 2024` `Zenodo 10830407` `CC0`, `Sailbuoy PolarFront EK80` `Zenodo 14617117` & `7463348` `CC0`, `Schmidt Ocean FKt231024 InSAS` `Zenodo 17393662` `CC BY 4.0`, `UACR` `Zenodo 21287414` `CC BY 4.0`, `SWellEx-96` public academic archive, `FFI Watermark`, `zeahub/picmus`, and `Marine Debris FLS` `Zenodo 15101686` `CC BY-NC-SA 4.0`) are downloaded transiently into `/tmp/open_data_cal/` by `--fetch-and-run --cleanup` and **never committed or redistributed**; only derived calibration statistics and comparison plots (`docs/calibration/open_*.{json,yaml}`, `docs/figures/calibration/open_*.png`) are stored in git.
+
+
+### 3.16 Completeness pass, 2026-12-03 (sonar-6wai)
+
+Checked against the tree on 2026-12-03 without network: `third_party/`, the Python imports of `python/`, `tools/`,
+`tests/python` and `apps/`, the `find_package` calls of `CMakeLists.txt`, and every data set from which a committed
+file under `docs/` is derived. Licences marked "metadata" were read from the installed package's own metadata
+(`importlib.metadata`) on this machine; nothing was downloaded. What is still open is stated first.
+
+**Open, for the owner.**
+
+1. **Marine Debris FLS (ARIS 3000, Zenodo 15101686) is recorded as CC BY-NC-SA 4.0** (3.15 item 7;
+   `docs/tasks/OPEN_DATA_REAL_CALIBRATION_PLAN.md`), while `docs/OPEN_DATASETS_FOR_CALIBRATION.md` still says "verify Zenodo
+   licence tag"; the tag was not re-read here (no network). Only derived statistics and one figure are committed
+   (`docs/calibration/open_fls_multifreq_oculus_aris.{json,yaml}`, key `aris_3mhz_calibration`, and
+   `docs/figures/calibration/open_fls_multifreq_oculus_aris.png`); no frame of the data set is. **Unresolved: whether
+   the ShareAlike and NonCommercial terms reach these derived statistics and the figure** (and so the repository, if it
+   is ever licensed or used commercially). This is the owner's call, not ours; nothing here decides it.
+   **Owner's ruling, 2026-12-03:** "no the derived statistics arent bound by NC". The NonCommercial term is taken
+   not to reach the committed derived statistics and figure. The ShareAlike term was not ruled on and stays open.
+2. **FFI Watermark: licence unresolved.** The archive carries no licence text and its user manual could not be
+   reached (3.13); it is a free download from `www.ffi.no`. Derived curves and statistics **are** committed
+   (`docs/figures/channel_validation_watermark.{md,png}`, the Watermark parts of
+   `docs/calibration/open_4hydrophone_watermark_uacr.{json,yaml}` and its figure). Whether those may be published is
+   not known. Not guessed here.
+3. **PICMUS ("free of use", cite):** the citation the data set asks for is in the tree, as quoted from the Hugging
+   Face card and the file attributes (3.4): cite PICMUS and Liebgott, Rodriguez-Molares, Cervenansky, D'hooge,
+   Bernard, IEEE IUS 2016, doi 10.1109/ULTSYM.2016.7728908. The original challenge terms page is blocked here (section
+   5), so the terms are `via secondary` (the mirror's card), not read at the source. Derived numbers are committed in
+   `docs/calibration/open_sas_insas_picmus.{json,yaml}` and its figure; whether they carry the citation is for the
+   documents that quote them.
+4. **SWellEx-96** (`swellex96.ucsd.edu`, MPL/Scripps): "public academic archive" (`via secondary`); no licence text
+   recorded. Derived: `docs/calibration/open_array_32plus_swellex96.{json,yaml}` and its figure.
+5. **The project's own licence is undecided** (no `LICENSE` file at the root). `nix/gpusonar.nix` no longer claims one
+   (`docs/NIX.md`).
+
+**Programs run as separate processes.**
+
+| Program | Licence | How it is used |
+|---|---|---|
+| `bellhopcxx` (`github.com/A-New-BellHope/bellhopcuda`, CPU build) | GPL-3 | separate process only, never linked, optional. Named explicitly in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently, as before. Taken as a **fallback** (no Bellhop configured and only `bellhopcxx` on PATH, or a configured program that is missing replaced by one found on PATH): one `UserWarning` names the program used; `BellhopProvider.program`, `Bellhop3DProvider.program` and each `Bellhop3DProvider.runs` entry (`program`) record it; `GPUSONAR_BELLHOP_NO_FALLBACK=1` refuses any substitute (`find_bellhop` / `find_bellhop3d` return None). A configured `bellhop.exe` that exists is used exactly as before (`tests/python/test_bellhop_program_choice.py`) |
+| `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`, `scooter.exe` (Acoustics Toolbox) | GPL-3 | separate processes (2c, 3.6, 3.13, 3.15) |
+
+**Vendored files and patches** (all under `third_party/`, listed in `third_party/README.md`).
+
+| File | Licence | How it is used |
+|---|---|---|
+| `third_party/pocketfft/pocketfft_hdronly.h` (commit `4d865cb`) | BSD-3-Clause (`LICENSE.md` beside it) | compiled into the host FFT; unmodified |
+| `third_party/three/three.module.min.js` (three.js 0.170.0) | MIT (`LICENSE` beside it) | embedded only into generated HTML pages, never imported by the suite (2g, 3.14) |
+| `third_party/patches/holoscan-ultrasound-imaging-24d405e-long-window.patch` | our diff to an Apache-2.0 project (3.2) | applied by `tools/build_nvus_reference.sh` to a separately fetched tree; nothing of the project vendored beyond diff context |
+| `third_party/patches/hsb-2.7.0-emulator-udp-socket.patch` | our diff to an Apache-2.0 project (3.12) | applied by `tools/build_hsb.sh` only when `HSB_UDP_PATCH=1` |
+
+**Python libraries used by the suite, its tools or tests and not listed before** (none is vendored).
+
+| Library | Licence (as read) | How it is used |
+|---|---|---|
+| PyYAML 6.0.3 | MIT (metadata) | configuration loading (depend) |
+| matplotlib 3.11.2 (incl. `mpl_toolkits`) | Matplotlib licence, PSF-based (metadata) | committed figures are drawn with it (depend for tools) |
+| Pillow 12.3.0 | MIT-CMU (metadata) | images and GIFs in `viz/page2d.py`, `viz/index.py`, `simcal.py` and tools (optional) |
+| pyproj 3.8.0 | MIT (metadata) | coordinate transforms for GeoTIFF output (`output.py`) and `tools/channel_smartocean.py` (optional) |
+| rasterio 1.5.2 | BSD-3-Clause (metadata) | GeoTIFF writing (`output.py`, through GDAL: row in 2e) and `tools/calibrate_open_sas.py` (optional) |
+| hdf5plugin 7.1.0 | not stated in its metadata — to check | optional HDF5 filters for the PICMUS reader (`sources/picmus.py`, skipped when absent) |
+| huggingface_hub 2.4.0 | Apache-2.0 (metadata) | the GPU job and `tools/fetch_channels.py --from-hf` (optional) |
+| shapely, pyogrio | not installed here; licence not read | `tools/channel_smartocean.py bathymetry` only (optional) |
+| pandas 3.0.5, scikit-learn 1.9.1 | BSD-3-Clause (metadata) | `trajectory_classifier/` only (its `requirements.txt`) |
+| pytest 9.2.0 | MIT (metadata) | test runner |
+
+**Data sets from which committed files are derived** (none of their files is committed; 3.13 and 3.15 item 7 hold
+the fuller rows).
+
+| Data set | Licence as recorded | Committed derived files |
+|---|---|---|
+| Curtin/Parnum 2024 multi-frequency Oculus pool, Zenodo 10830407 | CC0 | `docs/calibration/open_fls_multifreq_oculus_aris.*` (key `oculus_*`), figure |
+| Marine Debris FLS (ARIS 3000), Zenodo 15101686 | CC BY-NC-SA 4.0 (see open item 1) | `docs/calibration/open_fls_multifreq_oculus_aris.*` (key `aris_3mhz_calibration`), figure |
+| Sailbuoy PolarFront EK80, Zenodo 14617117 and 7463348 | CC0 | `docs/calibration/open_4hydrophone_watermark_uacr.*` (part 1), figure |
+| FFI Watermark | unresolved (open item 2) | `docs/figures/channel_validation_watermark.*`, `docs/calibration/open_4hydrophone_watermark_uacr.*` (part 2) |
+| UACR v1.0, Zenodo 21287414 | CC BY 4.0 | `docs/figures/channel_validation_{purple,sites}*`, `docs/calibration/open_4hydrophone_watermark_uacr.*` |
+| SFI Smart Ocean, IEEE DataPort doi:10.21227/3aa6-4k33 | CC BY 4.0 | 3.13 row; `sim/basin.py` `MEASURED` |
+| SWellEx-96 | public academic archive, no licence text recorded (open item 4) | `docs/calibration/open_array_32plus_swellex96.*`, figure |
+| Schmidt Ocean FKt231024 InSAS, Zenodo 17393662 | CC BY 4.0 | `docs/calibration/open_sas_insas_picmus.*`, figure |
+| PICMUS (`zeahub/picmus` mirror) | free of use with citation (open item 3) | `docs/calibration/open_sas_insas_picmus.*`, figure |
 
 
 ## 4. ASASIN coverage map

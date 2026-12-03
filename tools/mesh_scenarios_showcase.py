@@ -170,7 +170,9 @@ SAS_SPECS = {
         "x": (6.5, 34.2),
         "y": (35.8, 65.8),
         "sunlit_box": (13.0, 26.0, 36.2, 40.5),
-        "shadow_box": (16.5, 22.5, 47.0, 56.0),
+        # Shadow metric region: behind the hull (y 47.5-55 m) beside the lit deck/hold column (x ~16-23.5 m), which
+        # the earlier box (16.5, 22.5, 47.0, 56.0) covered and so measured deck returns, not shadow (audit 2026-12-03).
+        "shadow_box": (24.6, 26.4, 47.5, 55.0),
         "wreck_box": (11.0, 29.0, 41.2, 46.6),
         "zoom_box": (12.5, 27.5, 41.0, 62.5),
         "crops": [
@@ -185,7 +187,9 @@ SAS_SPECS = {
         "x": (6.5, 34.2),
         "y": (35.8, 65.8),
         "sunlit_box": (13.0, 26.0, 36.2, 40.5),
-        "shadow_box": (16.5, 22.5, 47.0, 56.0),
+        # Shadow metric region: behind the hull (y 47.5-55 m) beside the lit deck/hold column (x ~16-23.5 m), which
+        # the earlier box (16.5, 22.5, 47.0, 56.0) covered and so measured deck returns, not shadow (audit 2026-12-03).
+        "shadow_box": (24.6, 26.4, 47.5, 55.0),
         "wreck_box": (11.0, 29.0, 41.2, 46.6),
         "zoom_box": (12.5, 27.5, 41.0, 62.5),
         "crops": [

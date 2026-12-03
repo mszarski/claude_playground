@@ -23,8 +23,25 @@ def test_software_diagrams_check_passes_against_the_tree():
     assert len(cu_in_rows) == 10
 
 
-def test_backends_head_diagram_is_drawn_and_current(tmp_path):
+def _bands(arr, colour_hex: str) -> int:
+    """How many separate horizontal bands of rows hold at least 40 pixels of this colour (one band per drawn box row)."""
     import numpy as np
+    rgb = np.array([int(colour_hex[i:i + 2], 16) for i in (1, 3, 5)], dtype=float) / 255.0
+    has = (np.linalg.norm(arr - rgb, axis=-1) < 0.06).sum(axis=1) > 40
+    return int(np.sum(has[1:] & ~has[:-1])) + (1 if has[0] else 0)
+
+
+def test_backends_head_diagram_is_drawn_and_current(tmp_path):
+    """The committed docs/handoff/img/backends_head.png is what tools/software_diagrams.py draws from its ROWS today.
+
+    Changed 2026-12-03 (audit item 4): the test compared the committed PNG's pixel size with a fresh drawing's within
+    8 px both ways. Under `bbox_inches="tight"` the WIDTH follows the installed fonts' metrics (the longest text line
+    sets it): 1439 px committed (drawn on the GPU job's image), 1420 px drawn on the CPU development machine (19 px, no
+    row changed; the height is 929 px on both), so it failed on one machine and passed on the other. What it holds now,
+    on any machine: the box rows counted in the image (aqua CUDA boxes, blue host boxes) equal those in a fresh drawing
+    and those ROWS says; the heights agree within 8 px (one row is 53 px: 0.46 in at 115 dpi, so a row added or removed
+    fails); the widths within 30 px (2 %; was 8). A label changed inside a box, or a longer note on a row, is not caught
+    (the label was not before either)."""
     img = ROOT / "docs" / "handoff" / "img" / "backends_head.png"
     assert img.is_file() and img.stat().st_size > 20000
     software_md = (ROOT / "docs" / "handoff" / "SOFTWARE.md").read_text(encoding="utf-8")
@@ -32,18 +49,21 @@ def test_backends_head_diagram_is_drawn_and_current(tmp_path):
     assert "ten CUDA translation units" in sec
     assert "has no row in `tools/software_diagrams.py`" not in sec
     mpl_img = pytest.importorskip("matplotlib.image")
-    arr = mpl_img.imread(img)[..., :3]
-    if arr.max() > 1.5:
-        arr = arr / 255.0
-    # Aqua (#1baf7a = (27, 175, 122)/255) marks each CUDA translation unit box; count distinct vertical bands.
-    aqua = np.array([0x1B, 0xAF, 0x7A], dtype=float) / 255.0
-    row_has_aqua = (np.linalg.norm(arr - aqua, axis=-1) < 0.06).sum(axis=1) > 40
-    transitions = int(np.sum(row_has_aqua[1:] & ~row_has_aqua[:-1])) + (1 if row_has_aqua[0] else 0)
-    assert transitions == 10, f"expected 10 aqua CUDA boxes in backends_head.png, found {transitions}"
+
+    def rgb(path):
+        arr = mpl_img.imread(path)[..., :3]
+        return arr / 255.0 if arr.max() > 1.5 else arr
+    arr = rgb(img)
     out = tmp_path / "backends_head.png"
     software_diagrams.draw(out)
-    arr_out = mpl_img.imread(out)[..., :3]
-    assert abs(arr.shape[0] - arr_out.shape[0]) <= 8 and abs(arr.shape[1] - arr_out.shape[1]) <= 8, (
+    arr_out = rgb(out)
+    want_cuda = sum(1 for *_, cuda, _ in software_diagrams.ROWS if cuda)
+    want_host = sum(1 for _, _, host, _, _ in software_diagrams.ROWS if host)
+    assert want_cuda == 10
+    for name, a in (("committed", arr), ("fresh", arr_out)):
+        assert _bands(a, "#1baf7a") == want_cuda, f"{name} backends_head.png: aqua CUDA box rows != ROWS; run python3 tools/software_diagrams.py"
+        assert _bands(a, "#2a78d6") == want_host, f"{name} backends_head.png: blue host box rows != ROWS; run python3 tools/software_diagrams.py"
+    assert abs(arr.shape[0] - arr_out.shape[0]) <= 8 and abs(arr.shape[1] - arr_out.shape[1]) <= 30, (
         f"backends_head.png shape {arr.shape[:2]} != freshly drawn {arr_out.shape[:2]}; run python3 tools/software_diagrams.py"
     )
 

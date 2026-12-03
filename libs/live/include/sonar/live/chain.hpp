@@ -355,13 +355,13 @@ class LiveChain {
   std::vector<float> last_power;
   std::vector<double> last_ranges, bearings;
   /// Cumulative CUDA Graph launches executed by this chain instance (0 when cuda_graph is false).
-  /// CUDA Runtime Stream Capture / `cudaGraphExec_t` replay (`confirmed`; steady-state pattern
-  /// inspired by NVIDIA/cuRF v0.1.0 `BackprojectionAccumulator`, Apache-2.0, `confirmed`; `ours`).
+  /// CUDA Runtime Stream Capture / `cudaGraphExec_t` replay (`confirmed`; the steady-state replay is
+  /// our design, `ours`; a related idea in NVIDIA/cuRF v0.1.0, README level only: docs/OPEN_SOURCE.md 3.15).
   std::uint64_t cuda_graph_launches() const { return cuda_graph_launches_; }
   /// Zero-copy borrowed DLPack v1.0 (`confirmed`) view of the latest ping's fine power map
   /// [n_bearings, n_fine_samples] (kDLCUDA on GPU device memory when CUDA resident maps hold it,
-  /// kDLCPU on host otherwise; inspired by NVIDIA/cuRF v0.1.0 `include/curf/tensor.h`, `confirmed`;
-  /// `ours` clean-room implementation).
+  /// kDLCPU on host otherwise; our design, `ours`; a related idea in NVIDIA/cuRF v0.1.0, README level
+  /// only: docs/OPEN_SOURCE.md 3.15).
   DeviceTensorView fine_power_dlpack() const;
   /// Opt-in taps of what exists only inside the chain (docs/tasks/VISUALIZATION.md section 15), off by default; read
   /// only: the report is bit-identical with them on or off. python/gpusonar/live.py LiveChain `taps.chain` the same.

@@ -490,9 +490,10 @@ def apply_channel_factors(x: np.ndarray, errors: dict | None) -> np.ndarray:
 #     alpha = 10^(DeltaG_dB / 20) (B. Razavi, RF Microelectronics, 2nd ed., Sec. 4.4, Eq. 4.35, and
 #     M. Valkama et al., IEEE Trans. Signal Process. 49(10):2335-2344, 2001, `via secondary`;
 #     symmetric branch gains a_I = alpha^(1/2), a_Q = alpha^(-1/2) derivation `ours`).
-#   * Architectural inspiration: `NVIDIA/cuRF` v0.1.0 (`Apache-2.0`, `receiver_hw` analog front-end
-#     filter and oscillator/IQ/DC impairment chain order `noise -> analog_filter -> overload ->
-#     impairments -> adc`), implemented 100% clean-room for underwater acoustics (`ours`).
+#   * Our chain order `noise -> analog_filter -> overload -> impairments -> adc` and its code are
+#     `ours`. A related idea (an analog front-end with oscillator/IQ/DC impairments) is in
+#     `NVIDIA/cuRF` v0.1.0 (`Apache-2.0`), read at README / architecture-document level only
+#     (docs/OPEN_SOURCE.md 3.15); whether any of its source files was opened is not recorded.
 
 ANALOG_FILTER_FAMILIES = ("butterworth", "chebyshev1", "bessel")
 ANALOG_FILTER_BTYPES = ("bandpass", "highpass", "lowpass")
@@ -1027,8 +1028,8 @@ def apply_impairments(record: "core.PingRecord | None", samples: np.ndarray, cfg
                       rng: np.random.Generator | None = None) -> np.ndarray:
     """Apply oscillator phase noise / common-LO phase error, complex-baseband quadrature I/Q
     gain and phase imbalance (`z' = K_1 z + K_2 conj(z)`, Valkama et al. 2001 `via secondary`),
-    and DC offset ahead of the ADC (`ours`, clean-room inspired by `NVIDIA/cuRF` v0.1.0
-    Apache-2.0 `receiver_hw`)."""
+    and DC offset ahead of the ADC (`ours`; a related idea in `NVIDIA/cuRF` v0.1.0, Apache-2.0, read at
+    README level only: docs/OPEN_SOURCE.md 3.15)."""
     c = impairments_config(cfg)
     if c is None:
         return samples

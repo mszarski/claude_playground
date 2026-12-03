@@ -287,7 +287,11 @@ TEST(MetalDsFloat, ArrivalTimeAndReferenceDelayParityAcrossPopotoSasAndFls) {
             << " snell_err_s=" << snell_err_s << "\n";
 }
 
-TEST(MetalShaders, SyntaxBalancedDelimitersNoDoubleAndEntryPointParity) {
+// A TEXT check of the .metal and .mm sources, not a compile: balanced delimiters, no `double` token, atomics where
+// needed, and every pipeline name requested in a .mm defined as a kernel in its .metal. No Metal shader compiler runs
+// on Linux (SONAR_ENABLE_METAL resolves OFF there; ON is a configure error), so the shaders have never been compiled
+// or run anywhere (docs/METAL.md). Named SyntaxBalancedDelimiters... before 2026-12-03 (sonar-6wai).
+TEST(MetalShaders, TextCheckBalancedDelimitersNoDoubleAndEntryPointParity) {
   const fs::path root(SONAR_TEST_SOURCE_DIR);
   struct ShaderPair {
     const char* metal_rel;

@@ -1675,15 +1675,15 @@ class LiveChain:
     @property
     def cuda_graph_launches(self) -> int:
         """Cumulative CUDA Graph launches executed by this chain instance (CUDA Runtime Stream Capture API,
-        `confirmed`; steady-state replay inspired by `NVIDIA/cuRF` v0.1.0 `BackprojectionAccumulator`,
-        Apache-2.0, `confirmed`; `ours` clean-room implementation)."""
+        `confirmed`; the steady-state replay is our design, `ours`; a related idea in `NVIDIA/cuRF` v0.1.0,
+        Apache-2.0, README level only: docs/OPEN_SOURCE.md 3.15)."""
         if self._cpp is not None:
             return int(self._cpp.cuda_graph_launches)
         return int(self._py_cuda_graph_launches)
 
     def fine_power_dlpack(self):
-        """Zero-copy borrowed DLPack v1.0 `DeviceTensorView` (`confirmed`; inspired by `NVIDIA/cuRF` v0.1.0
-        `include/curf/tensor.h`, Apache-2.0, `confirmed`; `ours` clean-room implementation) of the latest
+        """Zero-copy borrowed DLPack v1.0 `DeviceTensorView` (`confirmed`; the view is our design, `ours`; a
+        related idea in `NVIDIA/cuRF` v0.1.0, Apache-2.0, README level only: docs/OPEN_SOURCE.md 3.15) of the latest
         ping's fine power map `[n_bearings, n_fine_samples]`."""
         if self._cpp is not None:
             return self._cpp.fine_power_dlpack()
@@ -2122,8 +2122,8 @@ class LiveChain:
             fine_r = r0 + step * np.arange(n_cells * k)
             if use_graph:
                 # Steady-state fixed-pointer CUDA Graph replay via persistent BackprojectSession
-                # (CUDA Runtime Stream Capture API, `confirmed`; inspired by `NVIDIA/cuRF` v0.1.0
-                # `BackprojectionAccumulator`, Apache-2.0, `confirmed`; `ours`).
+                # (CUDA Runtime Stream Capture API, `confirmed`; our design, `ours`; a related idea in
+                # `NVIDIA/cuRF` v0.1.0, README level only: docs/OPEN_SOURCE.md 3.15).
                 from .recon import fls as _fls
                 all_pos = record.rx_positions()
                 _, forward, _, _ = _fls.array_frame(record)

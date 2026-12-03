@@ -16,7 +16,7 @@
      spectral slope, PSD RMS residual, coherence model fit, and all 6 pairwise coherences.
 
 Usage:
-    PATH="/home/antigravity/venv/bin:$PATH" PYTHONPATH=python OMP_NUM_THREADS=1 \\
+    PYTHONPATH=python OMP_NUM_THREADS=1 \\
         python3 tools/calibrate_open_4hydrophone.py --fetch-and-run --work-dir /tmp/open_data_cal/w5_h4
 """
 
@@ -1251,10 +1251,10 @@ def _render_4panel_figure(summary: dict, out_plot: Path) -> None:
     ax.plot(c_bch["ranges_m"], c_bch["observed_db"], color="#0b0b0b", lw=2.0, label="Watermark BCH1 (4 ch + UACR noise)")
     ax.plot(c_bch["ranges_m"], c_bch["fitted_db"], color="#e85d2a", lw=1.8, ls="--",
             label=f"Calibrated fit ({p2_bch['calibrated_rms_db']:.2f} vs {p2_bch['uncalibrated_rms_db']:.2f} dB uncal)")
-    ax.plot(c_bch["ranges_m"], c_bch["boundary_db"], color="#2a78d6", lw=1.2, alpha=0.85, label="Harbour bottom (20 m)")
+    ax.plot(c_bch["ranges_m"], c_bch["boundary_db"], color="#2a78d6", lw=1.2, alpha=0.85, label="Fitted boundary term (Lambert, z = 20 m)")
     ax.plot(c_bch["ranges_m"], c_bch["noise_db"], color="#1baf7a", lw=1.2, alpha=0.85, label="UACR noise floor")
     ax.set_title("2. Watermark BCH1 4-Hydrophone (33-37 kHz LFM, 20 m Harbour)", loc="left", fontsize=10.5, fontweight="bold")
-    ax.set_xlabel("Range (m)")
+    ax.set_xlabel("c t / 2 of the replayed one-way channel (m; delay axis, not target range)")
     ax.set_ylabel("Relative Power (dB)")
     ax.set_ylim(min(c_bch["observed_db"]) - 8, max(c_bch["observed_db"]) + 8)
     ax.grid(True, alpha=0.3)
@@ -1276,7 +1276,7 @@ def _render_4panel_figure(summary: dict, out_plot: Path) -> None:
         transform=ax.transAxes, fontsize=8, bbox=dict(boxstyle="round,pad=0.25", fc="white", alpha=0.85, ec="#cccccc"),
     )
     ax.set_title("3. Watermark KAU1 Popoto HFM (4-ch vs 16-ch, 100 m Kauai)", loc="left", fontsize=10.5, fontweight="bold")
-    ax.set_xlabel("Range (m)")
+    ax.set_xlabel("c t / 2 of the replayed one-way channel (m; delay axis, not target range)")
     ax.set_ylabel("Relative Power (dB)")
     ax.grid(True, alpha=0.3)
     ax.legend(frameon=False, fontsize=8, loc="upper right")
@@ -1320,7 +1320,14 @@ def main(argv=None) -> int:
     ap.add_argument("--out-json", default=str(DEFAULT_JSON), help="output JSON path")
     ap.add_argument("--out-yaml", default=str(DEFAULT_YAML), help="output YAML overrides path")
     ap.add_argument("--out-plot", default=str(DEFAULT_PLOT), help="output 4-panel figure PNG path")
+    ap.add_argument("--plot-from-json", action="store_true",
+                    help="re-draw --out-plot from the committed --out-json alone (no data sets, no network)")
     args = ap.parse_args(argv)
+
+    if args.plot_from_json:
+        _render_4panel_figure(json.loads(Path(args.out_json).read_text(encoding="utf-8")), Path(args.out_plot))
+        print(f"[write] PNG  -> {args.out_plot} (from {args.out_json})")
+        return 0
 
     if not args.fetch_and_run and not args.no_fetch:
         ap.print_help()

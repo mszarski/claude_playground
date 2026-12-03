@@ -228,6 +228,14 @@ def draw_hardware(d: dict, path, title: str | None = None) -> None:
         plt.close(fig)
 
 
+def range_axis_functions(c: float):
+    """Time after the trigger (s) <-> range (km) of the echo whose leading edge arrives then: r = c t / 2.
+
+    The receive window opens at t = 2 r0 / c (gpusonar.buildspec), so this axis reads r0 at the window's opening
+    (1.5 km on the 2 s builds, 3.0 km on the 4 s SS5 build). Linear and invertible, as secondary_xaxis needs."""
+    return (lambda t: 0.5 * c * np.asarray(t, dtype=float) / 1e3), (lambda r: 2e3 * np.asarray(r, dtype=float) / c)
+
+
 def draw_timing(d: dict, path, title: str | None = None) -> None:
     """One ping on a time axis, with the rates and storage that follow."""
     with plt.rc_context(RC):
@@ -262,8 +270,9 @@ def draw_timing(d: dict, path, title: str | None = None) -> None:
         ax.set_ylim(0.3, len(lanes) + 0.9)
         ax.set_yticks([])
         ax.set_xlabel("time after the ping trigger (s)")
-        top = ax.secondary_xaxis("top", functions=(lambda t: 0.5 * c * np.maximum(t - pulse, 0.0) / 1e3, lambda r: 2e3 * r / c + pulse))
-        top.set_xlabel("range of an echo whose END arrives then (km)")
+        fwd, inv = range_axis_functions(c)
+        top = ax.secondary_xaxis("top", functions=(fwd, inv))
+        top.set_xlabel(f"range of an echo whose START arrives then, c t / 2 (km); its end arrives {pulse:g} s later")
         ax.set_title(f"{title or d['name']}: one ping", fontsize=10, loc="left", pad=28)
         tx.axis("off")
         el = d["elevation"]

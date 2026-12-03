@@ -189,7 +189,11 @@ stdenv.mkDerivation {
 
   meta = with lib; {
     description = "Multi-backend (OpenMP, NVIDIA CUDA, Apple Silicon Metal 3) sonar simulation, imaging, and live detection suite";
-    license = with licenses; [ bsd3 mit asl20 mpl20 ];
+    # No `license` here on purpose: the project's own licence is undecided (the owner has not chosen one; there is
+    # no LICENSE file at the repository root). The licences listed here before 2026-12-03, [ bsd3 mit asl20 mpl20 ],
+    # are licences of dependencies and vendored files (for example pybind11, GoogleTest, Ceres and pocketfft:
+    # BSD-3; Eigen: MPL-2.0), not of this project (docs/OPEN_SOURCE.md 3.16, docs/NIX.md).
+    # tests/python/test_nix_flake.py asks for a matching `license` once a LICENSE file exists.
     mainProgram = "sonar_live";
     platforms =
       if enableCuda then [

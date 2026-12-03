@@ -349,5 +349,10 @@
         ]
       ]
     }
+  },
+  "notes_2026_12_03": {
+    "what": "added by the audit fix of 2026-12-03: interpretation only; no measured number in this file was changed",
+    "insas_texture": "flat sediment: real scintillation index 1.13 against 2.69 in the calibrated sas_minsas120 simulation; real cell 54.9 cm^2 (sas_calibration) or 56.5 cm^2 (acf_2d) against 39.2 cm^2 simulated: the texture is not matched; the amplitude KS falls 0.310 -> 0.138",
+    "picmus": "PICMUS is medical ultrasound (5.2 MHz, 128-element L11-4v probe, water phantom), filed beside SAS because it exercises the same backprojection; it calibrates nothing about sonar"
   }
 }

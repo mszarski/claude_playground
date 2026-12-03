@@ -707,7 +707,7 @@ code agrees with the source.
 
 ## 5. Scripts (session scratchpad, not committed)
 
-`/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/conform/`:
+`<scratch>/conform/`:
 `check1.py` (seawater, slopes, bubble constants), `check2.py` (reflection twins, composite, rows), `asiaex.py`
 (TR 0702 vs Dahl 2004 layouts, closed forms), `slope_fls.py` (slope law at the scenarios; surface laws at FLS
 angles; bistatic rules), `fls_run.py` (the five FLS scenarios end to end with each surface model), `rock.py`

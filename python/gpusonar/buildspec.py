@@ -177,7 +177,7 @@ SCHEMA = {
     "operation": {
         "range_m": ("vec2", "m", True, "[first, last] range the receive window covers; first null: the blind range of the pulse", "requirement", "must be given"),
         "bearings_deg": ("list", "deg", False, "[first, last, step] from broadside", "requirement", "[-60, 60, 0.5]"),
-        "chain": ("map", "", False, "settings of the chain laid over the defaults (docs/CONFIGURATION.md; long-range builds with receive window >= 5 km and multiscale detection default `cfar` to `{hull_span_m: 100.0, hull_highlights: 5}`, D-257 / Q67)", "", "the defaults (`cfar: {hull_span_m: 100.0, hull_highlights: 5}` when window >= 5 km)"),
+        "chain": ("map", "", False, "settings of the chain laid over the defaults (docs/CONFIGURATION.md; long-range builds with receive window >= 5 km and multiscale detection default `cfar` to `{hull_span_m: 100.0, hull_highlights: 5}`, detector D-288, default D-293 / Q67; evidence on false alarms: 0 in 4 target-free pings)", "", "the defaults (`cfar: {hull_span_m: 100.0, hull_highlights: 5}` when window >= 5 km)"),
         "site_kind": (("open", "enclosed"), "", False, "the water the build is deployed in. enclosed: a fjord, a harbour, a basin, where sound keeps arriving for about a second after "
                       "every strong arrival: the deployment file gets `chain.min_snr_db: 15` (buildspec.ENCLOSED_WATER_CHAIN; docs/DEPLOYMENT.md, a trial in a fjord or a harbour), "
                       "laid under `operation.chain`. Stacked rows there also need a cast for their depth: `sound_speed.rung: profile` with the site's profile, which is site data and "
@@ -223,7 +223,7 @@ ROW_WORDS = {2: "two_rows", 3: "three_rows", 4: "four_rows"}
 # it derives or defaults them from the sonar (libs/live derive.hpp, gpusonar.live), and a second copy here would drift.
 DEFAULT_CHAIN = {"bearings_deg": [-60.0, 60.0, 0.5], "look": "starboard"}
 # Long-range Popoto deployments (receive window closing at >= 5 km, multiscale detector) default `chain.cfar` to the
-# 100 m resolved-hull energy integrator (`hull_span_m: 100.0, hull_highlights: 5`, D-257 / owner approval Q67, sonar-2bjq);
+# 100 m resolved-hull energy integrator (`hull_span_m: 100.0, hull_highlights: 5`, detector D-288, default D-293 / owner approval Q67, sonar-2bjq);
 # short-range (< 5 km) static and test-AUV builds keep point-only CFAR (`0.0` / omitted) unless `operation.chain.cfar` sets it.
 LONG_RANGE_WINDOW_MIN_M = 5000.0
 LONG_RANGE_HULL_CFAR = {"hull_span_m": 100.0, "hull_highlights": 5}
@@ -1130,7 +1130,7 @@ def chain_config(spec: dict, sync: bool | None = None) -> dict:
         chain["coverage"] = coverage.of_build(spec, spec["operation"]["coverage"])     # raises when the site lacks water depth, bottom or wind
     op_chain = get(spec, "operation", "chain", {}) or {}
     if window_range(spec)[1] >= LONG_RANGE_WINDOW_MIN_M and op_chain.get("cell_statistic", "multiscale") == "multiscale":
-        chain["cfar"] = copy.deepcopy(LONG_RANGE_HULL_CFAR)                            # D-257 / Q67: 100 m hull energy integration on long-range builds
+        chain["cfar"] = copy.deepcopy(LONG_RANGE_HULL_CFAR)                            # D-288 / D-293 (Q67): 100 m hull energy integration on long-range builds
     if get(spec, "operation", "site_kind", "open") == "enclosed":
         chain = deep_merge(chain, ENCLOSED_WATER_CHAIN)     # a fjord or a harbour: the late tail's clutter stays under 15 dB; the build's own `operation.chain` still wins
     chain = deep_merge(chain, op_chain)

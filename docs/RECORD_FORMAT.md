@@ -24,7 +24,7 @@ documents the on-disk container. The in-memory struct is `sonar::PingRecord` in
 
 ## Conventions whose wording changed in 1.0.0, and the 1.1.0 addition
 
-Version **1.1.0** (`sonar-o6tv`, owner-approved) adds `waveform_type = 4` (`WaveformType::Hfm`, analytic hyperbolic FM sweep, instantaneous period linear in time from `1 / f_start` to `1 / f_stop` over `duration` with Tukey taper `window_alpha`). No dataset or attribute was added or removed; a `1.1.0` reader reads all `1.0.0` files unchanged, while a `1.0.0` binary rejects `waveform_type = 4` as an unknown enum value. The notes below record what existing fields hold. They were checked against `libs/core/include/sonar/core/record.hpp`.
+Version **1.1.0** (`sonar-o6tv`, owner-approved) adds `waveform_type = 4` (`WaveformType::Hfm`, analytic hyperbolic FM sweep, instantaneous period linear in time from `1 / f_start` to `1 / f_stop` over `duration` with Tukey taper `window_alpha`). No dataset or attribute was added or removed; a `1.1.0` reader reads all `1.0.0` files unchanged. A `1.0.0` binary does **not** reject a `1.1.0` file: its reader (`libs/io/src/record_file.cpp`, `RecordReader`) checks only the major version and casts `waveform_type` to the enum without validating it, so it opens the file and carries `waveform_type = 4` as a value it has no case for; what its simulator or matched filter then does with such a record is undefined (corrected 2026-12-03; D-283 said it rejects the value). The notes below record what existing fields hold. They were checked against `libs/core/include/sonar/core/record.hpp`.
 
 - **`transmit/source_level_db` and `transmit/amplitude` are peak values.** The header says
   so: they describe the amplitude of the sinusoid, not its rms. **Configurations state

@@ -2,7 +2,8 @@
 - runtime queries (`metal_compiled`, `metal_available`, `metal_device_count`, `metal_device_name`),
 - 48-bit `ds_float` binary32 arrival-time and carrier-phase accuracy across 12 km Popoto (`t = 16 s`),
   330 kHz SAS (`sas_minsas120`), and 5 MHz FLS (`l12_5d`),
-- static validation of all `.metal` shaders and `.mm` pipeline entry points,
+- a text check (no shader compiler: the `.metal` files have never been compiled) of all `.metal` shaders and
+  `.mm` pipeline entry points,
 - Python `"metal"` / `"auto"` resolution, `sim/engine.py` `"cpp_metal"` reporting, and clean
   `RuntimeError` on builds without Metal (plus end-to-end GPU parity when `metal_available()` is True).
 """
@@ -209,7 +210,9 @@ def test_ds_float_arrival_and_phase_precision_across_sonar_regimes(label, range_
     assert phase_err < 1.0e-4, f"{label}: phase error {phase_err:.3e} cycles >= 1e-4"
 
 
-def test_metal_shaders_syntax_and_mm_entry_point_parity():
+def test_metal_shaders_text_check_and_mm_entry_point_parity():
+    """A TEXT check, not a compile (no Metal compiler on Linux; the shaders have never been compiled): balanced
+    delimiters, no `double`, atomics where needed, every `.mm` pipeline name defined as a kernel in its `.metal`."""
     shader_pairs = [
         ("libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm", True),
         ("libs/sim/src/reverb_metal.metal", "libs/sim/src/reverb_metal.mm", True),

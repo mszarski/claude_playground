@@ -416,8 +416,8 @@ optional `reverberation_start` and `reverberation_item_<i>` (`per_item=True`, `D
   stacked-row elevation steering on `backproject_cuda.cu`), verified by
   `tests/python/test_architecture.py`.
 - **Zero-copy DMLC `DLPack` v1.0 & opt-in `CUDA Graph` steady-state replay (`sonar-gmlv`).**
-  `libs/core/include/sonar/core/dlpack_abi.hpp` (`Apache-2.0` DMLC ABI, `confirmed`; clean-room
-  `DeviceTensorView` inspired by `NVIDIA/cuRF` v0.1.0 `Apache-2.0`) exposes borrowed zero-copy
+  `libs/core/include/sonar/core/dlpack_abi.hpp` (`Apache-2.0` DMLC ABI, `confirmed`; our own
+  `DeviceTensorView` design, with `NVIDIA/cuRF` v0.1.0 `Apache-2.0` named as an influence: what of cuRF was opened is not recorded in the tree, so its provenance is not recorded) exposes borrowed zero-copy
   `__dlpack__` and `__dlpack_device__` capsules with deleter keepalive on `PingRecord.samples`
   (`kDLCPU`), `BackprojectSession.samples_dlpack(device=)` (`kDLCPU` / `kDLCUDA`), and
   `LiveChain.fine_power_dlpack()` (`kDLCUDA` when device-resident, `kDLCPU` on host).
@@ -443,9 +443,9 @@ optional `reverberation_start` and `reverberation_item_<i>` (`per_item=True`, `D
   GPUs using zero-copy page-aligned `MTLResourceStorageModeShared` unified memory and Accelerate `vDSP` FFTs.
   Because Metal Shading Language lacks hardware `double`, `libs/core/include/sonar/core/ds_float.hpp`
   provides a header-only 48-bit double-single (`{float hi, float lo}`) FMA type (`MTLLanguageVersion3_0` +
-  `MTLMathModeSafe` / `fastMathEnabled = NO`) shared between C++20 and Metal 3, verified on Linux CI
-  (`test_metal.cpp`) to `< 0.05 ps` delay error and `< 2e-9` cycles carrier-phase error across Popoto 12 km,
-  SAS, and 5 MHz FLS (`unconfirmed` on native Apple Silicon hardware until run on macOS).
+  `MTLMathModeSafe` / `fastMathEnabled = NO`) shared between C++20 and Metal 3. Nothing has been compiled with the Metal toolchain: Linux CI runs the type as host
+  C++ emulation (`test_metal.cpp`) to `< 0.05 ps` delay error and `< 2e-9` cycles carrier-phase error across Popoto 12 km,
+  SAS, and 5 MHz FLS, and only text-checks the shader files (`unconfirmed` on native Apple Silicon hardware until run on macOS).
 - **Measured NVIDIA L4 timings (host vs CUDA):**
   - **Active C++ live chain (`docs/benchmarks/gpu_benchmark_all_l4.json` and `.md`, decimated pings
     of scenario size, 1 / 2 / 3 rows of 32):** **`0.015`, `0.028` and `0.040` s/ping** on L4 CUDA vs

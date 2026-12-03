@@ -17,7 +17,7 @@ assumption or derivation; **read from figure** = a value read off a printed curv
   multiplied by 2.
 
 Numbers in sections 3-5 come from scratch scripts outside the repository
-(`/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/jr/dahl99.py`,
+(`<scratch>/jr/dahl99.py`,
 `kcheck.py`, reusing `rough.py` of the earlier file), importing a copy of this worktree's `gpusonar` in
 the scratchpad with the built module linked in. Nothing in the worktree was changed except this file.
 

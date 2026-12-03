@@ -351,8 +351,8 @@ struct PlainCudaGraphCache {
 };
 
 // Steady-state CUDA Graph capture/replay for plain backprojection power maps (CUDA Runtime Stream
-// Capture API, `confirmed`; fixed-pointer accumulator replay inspired by NVIDIA/cuRF v0.1.0
-// `BackprojectionAccumulator`, Apache-2.0, `confirmed`; `ours` clean-room implementation).
+// Capture API, `confirmed`; fixed-pointer replay is our design, `ours`; a related idea in NVIDIA/cuRF
+// v0.1.0, Apache-2.0, read at README level only: docs/OPEN_SOURCE.md 3.15).
 std::shared_ptr<PlainCudaGraphCache> plain_cuda_graph_cache_create() {
   return std::make_shared<PlainCudaGraphCache>();
 }

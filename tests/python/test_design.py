@@ -281,7 +281,7 @@ def test_pop3_states_the_baseline_and_the_alternate_by_sea_state(built):
     assert min(D["baseline"]["next_sea_state_margins_db"].values()) < 0.0
     by_ss = v.split("**By sea state", 1)[1]
     assert by_ss.index("the **baseline**") < by_ss.index("up to sea state 3") < by_ss.index("the **alternate** for sea state 5")
-    assert "`popoto_face_3x32_ss5`" in v and "4 s 203 dB" in v and "2 x Massa TR-1075D" in v
+    assert "`popoto_face_3x32_ss5`" in v and "4 s 203 dB" in v and "2 x Neptune T170 (vertical stack)" in v
 
 
 def test_pop3_status_says_what_each_design_holds_and_does_not(built):

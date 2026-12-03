@@ -5,10 +5,11 @@
 //   `cudaStreamNonBlocking`, `cudaStreamBeginCapture` with `cudaStreamCaptureModeThreadLocal`,
 //   `cudaStreamEndCapture`, `cudaGraphInstantiateWithFlags`, `cudaGraphLaunch`, CUDA 12 Runtime
 //   API): `confirmed`.
-// - Steady-state warm-up -> capture -> replay architecture for fixed-pointer backprojection
-//   accumulators inspired by `NVIDIA/cuRF` v0.1.0 (`BackprojectionAccumulator`, Apache License
-//   2.0, `confirmed`); `CudaGraphRunner<Key>` / `CudaGraphCache<Key>` with geometry/pointer
-//   invalidation and host-only fallback is `ours` (clean-room implementation).
+// - `CudaGraphRunner<Key>` / `CudaGraphCache<Key>` (warm-up -> capture -> replay with fixed
+//   pointers, re-capture when geometry or pointers change, host-only fallback) are our design
+//   (`ours`). A related idea is in `NVIDIA/cuRF` v0.1.0 (Apache License 2.0), which was read at
+//   README / architecture-document level only (docs/OPEN_SOURCE.md 3.15); whether any of its
+//   source files was opened is not recorded. No cuRF code is copied.
 //
 // CUDA Graphs bake raw device buffer addresses and grid dimensions into the graph nodes.
 // CudaGraphRunner<Key> pairs an instantiated cudaGraphExec_t with a caller-supplied Key

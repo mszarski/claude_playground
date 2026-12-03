@@ -45,7 +45,7 @@ APL-UW TR 9407: this file says so where it happens. TR 9407 itself was not read.
    its models were tested against data.
 
 Numbers in Sections 3 and 4 come from the scratch script
-`/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/jr/book_models.py`
+`<scratch>/jr/book_models.py`
 (output `.../scratchpad/jr/out.txt`). It implements the book's formulas without calling ours, then calls
 `gpusonar.sim.bottom` from this worktree. To run it, a temporary symlink of the built `_gpusonar` module was
 placed in `python/gpusonar/` and removed afterwards. Command:

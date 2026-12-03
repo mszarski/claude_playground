@@ -58,7 +58,7 @@ stated), **unconfirmed** (in the code, not checked against any opened document).
 Read this before trusting a number. Item numbers are those of `docs/STATUS.md`, "Open and known
 wrong"; bd ids are issues in `.beads/issues.jsonl`.
 
-**No real data has been through it.** The simulator has never been fitted to, or compared with, a
+**None of the owner's own data has been through it** (public open data sets were processed in D-313, `docs/calibration/*.json`). The simulator has never been fitted to, or compared with, a
 recording from any of the sonars it simulates (issue `sonar-sul`, open, P1; `docs/tasks/REAL_DATA.md`).
 The only measured data it has met are other people's channel soundings (section 5). Every sonar
 config value marked `unconfirmed`, every sediment, every target strength and every noise level is a

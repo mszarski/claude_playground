@@ -685,8 +685,8 @@ class MeshTarget(HighlightTarget):
     """A rigid 3-D triangle-mesh target (`sim/mesh_targets.py`) on a trajectory, evaluated
     per ping by 1-bounce Helmholtz-Kirchhoff / PO (Lavia et al. 2018 arXiv:1805.06945 Eq. 1
     `confirmed`; Gordon 1975 `via secondary` / `ours`) and opt-in multi-bounce SBR (`sbr_bounces >= 2`;
-    Ling, Chou and Lee 1989 `via secondary` / `ours`, clean-room inspired by `NVIDIA/cuRF`
-    Apache-2.0 `complex_scene`)."""
+    Ling, Chou and Lee 1989 `via secondary` / `ours`; a related mesh PO/SBR idea in `NVIDIA/cuRF` v0.1.0,
+    Apache-2.0, read at README level only: docs/OPEN_SOURCE.md 3.15)."""
 
     def __init__(self, mesh, *, origin=(0.0, 0.0, 0.0), velocity=(0.0, 0.0, 0.0),
                  heading_deg: float = 0.0, pitch_deg: float = 0.0, roll_deg: float = 0.0,
