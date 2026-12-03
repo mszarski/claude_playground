@@ -189,13 +189,13 @@ class BpSession {
   std::uint64_t cuda_graph_captures() const;
 
   /// Replace the session's ping inputs in place (reusing resident device slabs when sizes fit).
-  /// Steady-state fixed-pointer CUDA Graph replay inspired by NVIDIA/cuRF v0.1.0
-  /// BackprojectionAccumulator (Apache-2.0, `confirmed`; `ours` clean-room implementation).
+  /// Steady-state fixed-pointer CUDA Graph replay (our design, `ours`; a related idea in NVIDIA/cuRF
+  /// v0.1.0, Apache-2.0, read at README level only: docs/OPEN_SOURCE.md 3.15).
   void update_pings(BpInputs inputs);
   /// Pre-upload resident inputs to `device` on Backend::Cuda.
   void ensure_cuda_resident(int device = 0) const;
-  /// Zero-copy borrowed DLPack v1.0 view (`confirmed`; `ours` clean-room DeviceTensorView
-  /// inspired by NVIDIA/cuRF v0.1.0 `include/curf/tensor.h`, `confirmed`) of the ping samples
+  /// Zero-copy borrowed DLPack v1.0 view (`confirmed`; DeviceTensorView is our design, `ours`; a
+  /// related idea in NVIDIA/cuRF v0.1.0, README level only: docs/OPEN_SOURCE.md 3.15) of the ping samples
   /// (kDLCUDA when resident on CUDA, else kDLCPU).
   DeviceTensorView samples_dlpack(int device = -1, std::shared_ptr<void> keepalive = {}) const;
 

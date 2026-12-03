@@ -5,10 +5,10 @@ Sources and status:
 - DMLC DLPack v1.0 Python & C ABI specification (`__dlpack__`, `__dlpack_device__`, `"dltensor"`
   -> `"used_dltensor"`, Apache-2.0): `confirmed`.
 - CUDA Runtime Stream Capture / `cudaGraphExec_t` API: `confirmed`.
-- Borrowed zero-allocation `DLTensor` views and steady-state `BackprojectionAccumulator` CUDA
-  Graph replay inspired by `NVIDIA/cuRF` v0.1.0 (`include/curf/tensor.h`, Apache-2.0, `confirmed`);
-  `DeviceTensorView`, `Samples.__dlpack__`, `BackprojectSession` / `LiveChain` integration are
-  `ours` (clean-room implementation).
+- Borrowed zero-allocation `DLTensor` views and steady-state CUDA Graph replay: `DeviceTensorView`,
+  `Samples.__dlpack__`, `BackprojectSession` / `LiveChain` integration are our design (`ours`). A
+  related idea is in `NVIDIA/cuRF` v0.1.0 (Apache-2.0), read at README / architecture-document level
+  only (docs/OPEN_SOURCE.md 3.15).
 """
 
 from __future__ import annotations

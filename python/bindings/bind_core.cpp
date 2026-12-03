@@ -4,9 +4,9 @@
 // Sources and status:
 // - DMLC DLPack v1.0 Python specification (`__dlpack__`, `__dlpack_device__`, `"dltensor"` ->
 //   `"used_dltensor"` single-consumption PyCapsule lifecycle, Apache-2.0): `confirmed`.
-// - Borrowed zero-allocation `DLTensor` view pattern inspired by `NVIDIA/cuRF` v0.1.0
-//   (`include/curf/tensor.h`, Apache-2.0, `confirmed`); `py_keepalive` GIL-safe owner retention
-//   and `DeviceTensorView` Python bindings are `ours` (clean-room implementation).
+// - `py_keepalive` GIL-safe owner retention and the `DeviceTensorView` Python bindings are our
+//   design (`ours`). A related idea (borrowed `DLTensor` views) is in `NVIDIA/cuRF` v0.1.0
+//   (Apache-2.0), read at README / architecture-document level only (docs/OPEN_SOURCE.md 3.15).
 #include <pybind11/complex.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>

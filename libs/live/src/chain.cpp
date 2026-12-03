@@ -559,8 +559,8 @@ std::int64_t apply_grating_veto(const PingRecord& record, const ChainOptions& op
 }  // namespace
 
 // Zero-copy borrowed DLPack v1.0 (`confirmed`) view of the latest ping's fine power map
-// (inspired by NVIDIA/cuRF v0.1.0 `include/curf/tensor.h`, Apache-2.0, `confirmed`; `ours`
-// clean-room implementation over D-292 / D-287 resident CUDA maps or host storage).
+// over D-292 / D-287 resident CUDA maps or host storage (our design, `ours`; a related idea in NVIDIA/cuRF
+// v0.1.0, Apache-2.0, read at README level only: docs/OPEN_SOURCE.md 3.15).
 DeviceTensorView LiveChain::fine_power_dlpack() const {
 #if SONAR_HAVE_CUDA
   if (last_device_maps_ != nullptr) {

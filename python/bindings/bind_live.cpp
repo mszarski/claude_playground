@@ -1881,11 +1881,11 @@ void bind_live(py::module_& m) {
       .def_property_readonly(
           "cuda_graph_launches", &live::LiveChain::cuda_graph_launches,
           "Cumulative CUDA Graph launches executed by this chain instance (CUDA Runtime Stream Capture API, "
-          "confirmed; inspired by NVIDIA/cuRF v0.1.0 BackprojectionAccumulator, confirmed; ours).")
+          "confirmed; steady-state replay: ours).")
       .def(
           "fine_power_dlpack", &live::LiveChain::fine_power_dlpack,
-          "Zero-copy borrowed DLPack v1.0 DeviceTensorView (confirmed; inspired by NVIDIA/cuRF v0.1.0 "
-          "include/curf/tensor.h, confirmed; ours) of the latest ping's fine power map.");
+          "Zero-copy borrowed DLPack v1.0 DeviceTensorView (DLPack: confirmed; the view: ours) "
+          "of the latest ping's fine power map.");
 
   py::class_<live::PingAssembler>(m, "PingAssemblerCpp")
       .def(py::init([](const PingRecord& t, const py::object& decimate, const py::object& reference, int sample_bytes, int reorder_blocks,

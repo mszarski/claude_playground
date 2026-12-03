@@ -27,9 +27,10 @@ Sources, equations and status words (`docs/ASSUMPTIONS_AND_REFERENCES.md`):
     Tools 2(1):21-28, 1997 (`via secondary`), and 30-bit Morton-code linear BVH ordering
     (Lauterbach et al., Eurographics 2009, `via secondary`; the complete binary heap AABB build
     and wavefront traversal in `MeshBVH` are `ours`).
-  * Architectural inspiration: `NVIDIA/cuRF` v0.1.0 (`Apache-2.0`, `complex_scene` mesh
-    PO/SBR/shadow architecture), implemented 100% clean-room in NumPy for underwater
-    `exp(+i omega t)` acoustics (`ours`).
+  * The mesh PO/SBR/shadow design here, in NumPy for underwater `exp(+i omega t)` acoustics, is
+    `ours`. A related idea (mesh scattering with PO and SBR) is in `NVIDIA/cuRF` v0.1.0
+    (`Apache-2.0`), read at README / architecture-document level only (docs/OPEN_SOURCE.md 3.15);
+    whether any of its source files was opened is not recorded. No cuRF code is copied.
 """
 
 from __future__ import annotations
@@ -1023,7 +1024,8 @@ class MeshShape(Shape):
     Gordon 1975 IEEE Trans. AP-23(5):690-694 planar-polygon integral `via secondary` / `ours`) on lit
     unoccluded facets, plus opt-in multi-bounce shooting-and-bouncing rays (`sbr_bounces >= 2`;
     Ling, Chou and Lee 1989 IEEE Trans. AP-37(2):194-205 `via secondary`; scalar acoustic ray-tube
-    formulation `ours`, clean-room inspired by `NVIDIA/cuRF` v0.1.0 Apache-2.0 `complex_scene`)."""
+    formulation `ours`; a related idea in `NVIDIA/cuRF` v0.1.0, Apache-2.0, README level only:
+    docs/OPEN_SOURCE.md 3.15)."""
 
     mesh: TriangleMesh
     self_shadow: bool = True

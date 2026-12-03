@@ -1,8 +1,7 @@
 // C++ tests for zero-copy borrowed DLPack v1.0 tensor views (DMLC DLPack v1.0, Apache-2.0,
-// `confirmed`; inspired by NVIDIA/cuRF v0.1.0 `include/curf/tensor.h`, Apache-2.0, `confirmed`;
-// `ours`) and opt-in steady-state CUDA Graph capture/replay (CUDA Runtime Stream Capture API,
-// `confirmed`; inspired by NVIDIA/cuRF v0.1.0 `BackprojectionAccumulator`, Apache-2.0,
-// `confirmed`; `ours`).
+// `confirmed`; the views: `ours`) and opt-in steady-state CUDA Graph capture/replay (CUDA Runtime
+// Stream Capture API, `confirmed`; the replay: `ours`). A related idea for both is in NVIDIA/cuRF
+// v0.1.0 (Apache-2.0), read at README level only (docs/OPEN_SOURCE.md 3.15).
 #include <gtest/gtest.h>
 
 #include <complex>

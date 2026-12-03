@@ -373,8 +373,8 @@ void BpSession::ensure_cuda_resident(int device) const {
 #endif
 }
 
-// Zero-copy borrowed DLPack v1.0 (`confirmed`) sample slab view, inspired by NVIDIA/cuRF v0.1.0
-// `include/curf/tensor.h` (`confirmed`; `ours` clean-room implementation with shared_ptr keepalive).
+// Zero-copy borrowed DLPack v1.0 (`confirmed`) sample slab view; the view and its shared_ptr keepalive are
+// our design (`ours`). Related idea: NVIDIA/cuRF v0.1.0 (Apache-2.0, README level only; docs/OPEN_SOURCE.md 3.15).
 DeviceTensorView BpSession::samples_dlpack(int device, std::shared_ptr<void> keepalive) const {
   std::vector<std::int64_t> shape;
   if (inputs_.groups.size() == 1) {

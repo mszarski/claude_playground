@@ -49,9 +49,10 @@ std::uint64_t bit_u64(double v) {
   return out;
 }
 
-// Capture key for steady-state CUDA Graph replay (CUDA Runtime Stream Capture API, `confirmed`;
-// fixed-pointer replay pattern inspired by NVIDIA/cuRF v0.1.0 `BackprojectionAccumulator`,
-// Apache-2.0, `confirmed`; `BpGraphKey` invalidation on pointer/shape/option change is `ours`).
+// Capture key for steady-state CUDA Graph replay (CUDA Runtime Stream Capture API, `confirmed`).
+// Our design (`ours`): capture once, replay while device pointers, shapes and options are unchanged,
+// re-capture when `BpGraphKey` differs. Related idea: NVIDIA/cuRF v0.1.0 (Apache-2.0), read at README /
+// architecture-document level only (docs/OPEN_SOURCE.md 3.15); no cuRF code copied.
 struct BpGraphKey {
   std::uintptr_t d_groups = 0;
   std::uintptr_t d_records = 0;

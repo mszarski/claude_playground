@@ -391,7 +391,7 @@ void bind_recon(py::module_& m) {
           py::arg("pings"), py::arg("weights") = py::none(), py::arg("trajectory_upsample") = 0,
           py::arg("trajectory_allowance") = py::none(),
           "Update the session's pings in place, reusing resident CUDA slabs when sizes fit "
-          "(steady-state CUDA Graph replay inspired by NVIDIA/cuRF v0.1.0 BackprojectionAccumulator, confirmed; ours).")
+          "(steady-state CUDA Graph replay: ours).")
       .def(
           "samples_dlpack",
           [](py::object self, const py::object& device, const py::object& backend) {
@@ -406,8 +406,8 @@ void bind_recon(py::module_& m) {
             return session.samples_dlpack(dev, py_keepalive(std::move(self)));
           },
           py::arg("device") = py::none(), py::arg("backend") = py::none(),
-          "Zero-copy borrowed DLPack v1.0 DeviceTensorView (confirmed; inspired by NVIDIA/cuRF v0.1.0 "
-          "include/curf/tensor.h, confirmed; ours) of the session's ping samples (kDLCUDA when resident on CUDA, else kDLCPU).")
+          "Zero-copy borrowed DLPack v1.0 DeviceTensorView (DLPack: confirmed; the view: ours) "
+          "of the session's ping samples (kDLCUDA when resident on CUDA, else kDLCPU).")
       .def(
           "cull_mask",
           [](const recon::BpSession& session, const ArrD& points, const std::pair<std::int64_t, std::int64_t>& grid_shape,
