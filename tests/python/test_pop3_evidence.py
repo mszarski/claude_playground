@@ -100,7 +100,7 @@ def test_design_md_prints_the_evidence_beside_met():
 
 def test_ss5_pair_spacing_and_off_axis_loss():
     pc = tool("projector_candidates")
-    (pair,) = [s for s in pc.SOURCE_ARRAYS if s["units"] == 2]
+    (pair,) = [s for s in pc.SOURCE_ARRAYS if s["model"] == "2 x Massa TR-1075D"]   # superseded 2026-12-03, kept as history
     assert pair["spacing_m"] == 0.19 and "unconfirmed" in pair["axis"]
     expect = {(30, 4.0e+3): -3.1, (30, 5.0e+3): -5.3, (30, 6.0e+3): -8.7,
               (60, 4.0e+3): -14.4, (60, 5.0e+3): -16.4, (60, 6.0e+3): -6.4}
@@ -113,9 +113,10 @@ def test_ss5_pair_spacing_and_off_axis_loss():
     assert pc.pair_array_factor_db(0.19, 5.0e+3, 0) == pytest.approx(0.0)
     for s in ("-3.1 / -5.3 / -8.7 dB at +/-30 deg", "-14.4 / -16.4 / -6.4 dB at +/-60 deg"):
         assert s in pair["note"]
+    assert pair["superseded"] and "SUPERSEDED" in pair["note"]
     y = flat(text("configs/builds/popoto_face_3x32_ss5.yaml"))
-    assert "0.19 m" in y and "unconfirmed" in y and "-16.4" in y
-    assert "-16.4" in text("README.md")
+    assert "0.19 m" in y and "unconfirmed" in y and "-16.4" in y and "SUPERSEDED" in y
+    assert "-16.4" in text("README.md") and "superseded" in flat(text("README.md")).lower()
 
 
 def test_no_code_path_reads_the_pair_spacing_except_its_report():

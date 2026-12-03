@@ -20,7 +20,8 @@ ALT, BASE = "popoto_face_3x32_ss5", "popoto_face_3x32"
 # The fields the alternate names (and nothing else): what it IS (energy), what it is called, and the simulated trial's range moved
 # beyond the 4 s pulse's 3 km blind range. Both baseline and alternate now transmit analytic hyperbolic FM (`type: hfm`, D-256, Q68).
 SPEC_CHANGES = {("build",), ("title",), ("stage",), ("names", "sonar"), ("names", "deploy"), ("projector", "source_level_db_rms"),
-                ("projector", "waveform", "duration_s"), ("trial", "ranges_m")}
+                ("projector", "waveform", "duration_s"), ("trial", "ranges_m"),
+                ("projector", "model")}     # since 2026-12-03 (the owner): one Neptune T170 on the baseline, a stack of two here
 
 
 def tool(name):
@@ -45,10 +46,11 @@ def test_the_alternate_build_changes_only_what_it_names():
     assert differences(alt, base) == SPEC_CHANGES
     assert alt["projector"]["source_level_db_rms"] == 203.0 and alt["projector"]["waveform"]["duration_s"] == 4.0
     assert alt["projector"]["waveform"]["type"] == "hfm" and base["projector"]["waveform"]["type"] == "hfm"
-    assert alt["projector"]["model"] is None                                                              # no projector is chosen
+    assert alt["projector"]["model"] == "2 x Neptune T170 (vertical stack)" and base["projector"]["model"] == "Neptune T170"  # the owner, 2026-12-03
     assert not [i for i in bs.validate(bs.load(ALT)) if i.level == "error"]
     text = (ROOT / "configs" / "builds" / f"{ALT}.yaml").read_text()
-    for said in ("D-255", "D-260", "Q68", "209 dB", "2 x Massa TR-1075D", "18 m", "3.0 km", "19.1 %", "unconfirmed"):
+    for said in ("D-255", "D-260", "Q68", "209 dB", "2 x Neptune T170 (vertical stack)", "203.5 dB", "543 V", "3.0 km", "19.1 %", "unconfirmed",
+                 "superseded", "SUPERSEDED"):
         assert said in text, said
 
 
@@ -56,7 +58,7 @@ def test_the_alternate_sonar_and_deployment_differ_from_the_shipped_only_in_name
     alt, base = load_sonar_config("popoto_long_range_3row_ss5"), load_sonar_config("popoto_long_range_3row")
     got = differences(alt, base)
     assert got == {("name",), ("build",), ("transmit", "waveform", "duration"), ("transmit", "waveform", "source_level_db_rms"),
-                   ("receive", "window", "range")}, got
+                   ("receive", "window", "range"), ("hardware", "projector", "model")}, got   # the model names: metadata, read by no chain
     assert alt["transmit"]["waveform"]["type"] == "hfm" and base["transmit"]["waveform"]["type"] == "hfm"
     assert "source" not in alt["transmit"]["waveform"] and "source" not in base["transmit"]["waveform"]
     assert alt["transmit"]["waveform"]["duration"] == 4.0 and alt["transmit"]["waveform"]["source_level_db_rms"] == 203.0
@@ -113,8 +115,11 @@ def test_the_alternate_is_the_working_deep12_option_backed_by_two_projector_sour
     assert working["targets"]["closing"]["margin_db"] == pytest.approx(1.22, abs=0.02)
 
     pc = tool("projector_candidates")
+    # 2026-12-03 (the owner): the source is a vertical stack of two Neptune T170; the Massa pair is kept as a superseded candidate.
+    t170 = next(a for a in pc.SOURCE_ARRAYS if a["model"] == "2 x Neptune T170 (vertical stack)")
+    assert t170["status"] == "unconfirmed" and t170["units"] == 2 and not t170["superseded"]
     arr = next(a for a in pc.SOURCE_ARRAYS if a["model"] == "2 x Massa TR-1075D")
-    assert arr["status"] == "unconfirmed" and arr["units"] == 2
+    assert arr["status"] == "unconfirmed" and arr["units"] == 2 and arr["superseded"]
     by = {c["model"]: c for c in pc.CANDIDATES}
     d_alt = bs.derive(bs.load(ALT))
     assert d_alt["pulse_s"] / d_alt["ping_interval_s"] == pytest.approx(0.191, abs=1e-3)
@@ -124,5 +129,6 @@ def test_the_alternate_is_the_working_deep12_option_backed_by_two_projector_sour
     assert ev["least_depth_for_level_maker_m"] == pytest.approx(17.66, abs=0.1)
     sel_doc = (ROOT / "docs" / "design" / "projector_selection.md").read_text()
     assert "2 x Massa TR-1075D" in sel_doc and "`unconfirmed`" in sel_doc
+    assert "2 x Neptune T170 (vertical stack)" in sel_doc
 
 

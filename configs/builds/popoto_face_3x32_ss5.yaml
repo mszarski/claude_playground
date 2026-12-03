@@ -3,12 +3,16 @@
 # the BASELINE: hyperbolic 2 s sweep at 197 dB rms, 12 km up to sea state 3, 6.9 m/s wind) with ONLY the transmit energy changed:
 # 4.0 s hyperbolic sweep (`type: hfm`) at 203.0 dB rms (209 dB re 1 uPa^2 s at 1 m a ping).
 #
-# STATUS (owner approval Q68, measured in D-260 `candidate_ss5_hfm4p203`): WORKING SEA-STATE-5 ALTERNATE, backed by an
-# UNCONFIRMED two-projector phased `Massa TR-1075D` source array (`2 x Massa TR-1075D` in `tools/projector_candidates.py` and
-# `docs/design/projector_selection.md`: +6.0 dB coherent on-axis gain -> 197.0 dB rms per unit for 203.0 dB rms on axis across
-# 4-6 kHz, within each unit's 201.7 dB 30 % duty sheet rating at 19.1 % duty = 4.0 s every 20.9 s; cavitation-free below 18 m
-# per unit at 197 dB by Massa's statement scaled with static pressure; single-unit figures `via secondary`, array mutual
-# coupling and 4 s pulse duration `unconfirmed`).
+# STATUS (owner approval Q68, measured in D-260 `candidate_ss5_hfm4p203`): WORKING SEA-STATE-5 ALTERNATE. PROJECTOR (the owner,
+# 2026-12-03: "keep the current design and use that projector, lets do a one ring baseline and a 2 ring option", the "neptune
+# t170", a "ventral projector at the bottom of the 2m face"): a VERTICAL STACK OF TWO Neptune T170 free-flooded rings driven in
+# phase (`2 x Neptune T170 (vertical stack)` in `tools/projector_candidates.py`). It replaces the former candidate, a side-by-side
+# `2 x Massa TR-1075D` pair (kept there as superseded). By the sheet as read (via secondary): 140 + 20 log10(750) = 197.5 dB a ring
+# at 6 kHz at 750 V rms (rated 10 % duty); two in phase +6.0 dB on the horizontal = 203.5 dB (ours); 198.5 / 202.5 / 203.5 dB at
+# 4 / 5 / 6 kHz by the TVR curve as read, so 203.0 dB is not reached at 4 or 5 kHz at 750 V. This build's duty, 19.1 % (4.0 s every
+# 20.9 s), is nearly twice the 10 % rating and the sheet states nothing between 10 % (750 V) and 100 % (250 V): 203 dB at 19.1 %
+# duty is UNCONFIRMED. At constant average power (an estimate, ours) 750 sqrt(10 / 19.1) = 543 V rms gives 195.7 / 199.7 / 200.7 dB.
+# Minimum depth 10 m at 750 V by the sheet; mutual coupling, the 4 s pulse and the amplifier are unconfirmed; nothing measured.
 #
 # Why 4.0 s HFM at 203.0 dB rms (`docs/tasks/doppler_deep12_eval.json`, `docs/tasks/DOPPLER.md` DM.6; ours, one seed, 6 pings):
 # the former 4 s at 200 dB (206 dB a ping) linear placeholder met the point-target planner (+2.0 / +2.9 dB) but failed the
@@ -22,15 +26,18 @@
 # each class at its own depth; one own depth for both classes is not run in the planner.
 # What it costs: blind range c T / 2 = 3.0 km (receive window opens there: `operation.range_m` null); ping interval 20.9 s,
 # duty 19.1 %; range-Doppler bias f_stop T / B = 12 m per m/s removed by default (`range_doppler: full`, `sonar-o6tv`).
-# No projector hardware is chosen yet: `projector.model` stays null and every projector figure here is `unconfirmed`.
-# THE PAIR'S GEOMETRY (unconfirmed; audit 2026-12-03): `tools/projector_candidates.py` SOURCE_ARRAYS places the two TR-1075D
-# 0.19 m apart centre to centre (the owner's value; the sheet's 184 mm square flange allows no closer, so the former 0.15 m
-# was impossible), with the pair along the face (the mounting axis is assumed). The simulated sea-state-5 result above
-# assumed 203 dB in every direction from a point. An in-phase pair 0.19 m apart is down, along its axis, by its array
-# factor 20 log10|cos(pi d f sin(theta) / c)| (c = 1500 m/s): -3.1 / -5.3 / -8.7 dB at +/-30 deg and -14.4 / -16.4 /
-# -6.4 dB at +/-60 deg at 4 / 5 / 6 kHz (at 0.15 m it was -1.8 / -3.0 / -4.6 dB and -6.7 / -13.6 / -24.2 dB), before
-# each piston's own beam (80 deg conical by the sheet). A target off the pair's broadside gets less than 203 dB. The
-# spacing is read by no simulation or processing code: changing it moves no result.
+# The projector is named (2 x Neptune T170, the owner, 2026-12-03); no amplifier is chosen and every projector figure here is `unconfirmed`.
+# THE STACK'S GEOMETRY (unconfirmed; 2026-12-03): ring axes vertical, rings one above the other at the bottom of the face, 0.15 m
+# centre to centre (half a wavelength at 5 kHz, ours; the 85 mm ring height bounds it from below). Its pattern is the same in every
+# bearing (no loss along the face) and narrows only in elevation, by 20 log10|sin(2x) / (2 sin x)|, x = pi d f sin(el) / c
+# (c = 1500 m/s; the two-point array factor only, each ring's own vertical pattern not modelled): 0.0 dB at 0 deg; -0.01 / -0.01 /
+# -0.02 dB at 2 deg; -0.05 / -0.08 / -0.12 dB at 5 deg; -0.2 / -0.3 / -0.5 dB at 10 deg; -0.8 / -1.3 / -2.0 dB at 20 deg; -1.8 /
+# -3.0 / -4.6 dB at 30 deg, at 4 / 5 / 6 kHz. Echoes from 12 km arrive within a few degrees of horizontal, where the loss is under
+# 0.1 dB. The simulated sea-state-5 result assumed a point of 203 dB in every direction. SUPERSEDED: the former side-by-side Massa
+# pair (0.19 m along the face) lost -3.1 / -5.3 / -8.7 dB at +/-30 deg and -14.4 / -16.4 / -6.4 dB at +/-60 deg in BEARING; that loss
+# does not apply to the stack. The spacing is read by no simulation or processing code: changing it moves no result.
+# Intended position (unconfirmed): about 1.0 m below the face's centre; `position_m` is not moved (it sets the simulated transmit
+# lever arm and the direct sound; see popoto_face_3x32.yaml).
 build: popoto_face_3x32_ss5
 title: "Full face, three rows of 32, sea-state-5 transmitter (alternate)"
 stage: "6a: full face, 3 x 32, alternate for sea state 5"
@@ -88,9 +95,9 @@ sync:
   elevation_error_deg: 0.05      # the elevation error allowed from clock error between rows: sets the required agreement
 
 projector:
-  model: null                    # not chosen (candidate source array: `2 x Massa TR-1075D`, unconfirmed; the plan's PMT-28 covers 20-35 kHz only)
+  model: 2 x Neptune T170 (vertical stack)   # the owner, 2026-12-03; not in `confirmed`: no sheet in hand, nothing measured
   amplifier: null
-  source_level_db_rms: 203.0         # RMS level, dB re 1 uPa at 1 m: 4.0 s at 203.0 dB (209 dB re 1 uPa^2 s at 1 m a ping; Q68, D-260); unconfirmed (`2 x Massa TR-1075D` in phase)
+  source_level_db_rms: 203.0         # RMS level, dB re 1 uPa at 1 m: 4.0 s at 203.0 dB (209 dB re 1 uPa^2 s at 1 m a ping; Q68, D-260); unconfirmed (`2 x Neptune T170 (vertical stack)` in phase: 203.5 dB at 6 kHz at 750 V, 10 % duty rating; 19.1 % here)
   band_hz: [4000.0, 6000.0]
   waveform: {type: hfm, duration_s: 4.0, window_alpha: 0.1}   # Q68, D-260 (`candidate_ss5_hfm4p203`): 4.0 s hyperbolic sweep, plain matched filter
   blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)

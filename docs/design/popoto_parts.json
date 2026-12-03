@@ -972,9 +972,9 @@
     },
     {
       "key": "projector",
-      "item": "Projector",
+      "item": "Projector (Neptune T170)",
       "qty": 1,
-      "status": "specified, not chosen",
+      "status": "chosen",
       "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 2 s sweep (a duty of 10.6% at the shortest ping interval, 18.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
       "fixed_by": "`transmit.waveform` (source level from the 12 km link budget, DESIGN.md Sec. 5); `transmit.lever_arm`",
       "plan": [
@@ -1262,9 +1262,9 @@
     },
     {
       "key": "projector",
-      "item": "Projector",
+      "item": "Projector (Neptune T170)",
       "qty": 1,
-      "status": "specified, not chosen",
+      "status": "chosen",
       "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 2 s sweep (a duty of 10.6% at the shortest ping interval, 18.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
       "fixed_by": "`transmit.waveform` (source level from the 12 km link budget, DESIGN.md Sec. 5); `transmit.lever_arm`",
       "plan": [
@@ -1552,9 +1552,9 @@
     },
     {
       "key": "projector",
-      "item": "Projector",
+      "item": "Projector (Neptune T170)",
       "qty": 1,
-      "status": "specified, not chosen",
+      "status": "chosen",
       "requirement": "197 dB re 1 µPa at 1 m over 4–6 kHz for a 2 s sweep (a duty of 10.6% at the shortest ping interval, 18.9 s); 417 W acoustic if omnidirectional (10^((SL − 170.8)/10)); its place relative to the array known to a few centimetres (it is in every record and the beamformer uses the true path)",
       "fixed_by": "`transmit.waveform` (source level from the 12 km link budget, DESIGN.md Sec. 5); `transmit.lever_arm`",
       "plan": [

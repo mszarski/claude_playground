@@ -304,13 +304,35 @@ records the own-ship sound-speed sensor's lever arm in `hardware.navigation` for
 
 ## Two limits of the face builds, stated beside their claims (2026-12-03)
 
-- **The sea-state-5 transmitter (`popoto_face_3x32_ss5`).** The `unconfirmed` candidate is two Massa TR-1075D in phase
-  (`tools/projector_candidates.py` `SOURCE_ARRAYS`), now 0.19 m apart centre to centre: the sheet's 184 mm square flange
-  allows no closer, so the former 0.15 m was impossible; the mounting axis (along the face) and the spacing are `unconfirmed`.
-  The simulated sea-state-5 result assumed 203 dB in every direction from a point. An in-phase pair 0.19 m apart is down,
-  along its axis, by 20 log10|cos(π d f sin θ / c)|: −3.1 / −5.3 / −8.7 dB at ±30° and −14.4 / −16.4 / −6.4 dB at ±60° at
-  4 / 5 / 6 kHz (c = 1500 m/s; at 0.15 m it was −1.8 / −3.0 / −4.6 and −6.7 / −13.6 / −24.2 dB), before each piston's own
-  beam. No simulation or processing code reads the spacing.
+- **The transmitter (the owner, 2026-12-03: "keep the current design and use that projector, lets do a one ring baseline and
+  a 2 ring option": the Neptune T170, a "ventral projector at the bottom of the 2m face").** The baseline face builds name one
+  Neptune T170 free-flooded ring; `popoto_face_3x32_ss5` names `2 x Neptune T170 (vertical stack)`, two rings on one vertical
+  axis driven in phase. What is uncertain first (sheet as read, via secondary; arithmetic ours, `tools/projector_candidates.py`):
+  one ring gives 140 + 20 log10(750) = 197.5 dB at its 6 kHz resonance at 750 V rms, rated for 10 % duty; by the TVR curve
+  as read, 192.5 / 196.5 / 197.5 dB at 4 / 5 / 6 kHz, so 197.0 dB is not reached at 4 or 5 kHz; the baseline's duty is 10.6 %,
+  just over the rating. Two in phase: +6.0 dB on the horizontal = 203.5 dB at 6 kHz; the alternate's 19.1 % duty is nearly
+  twice the rating and the sheet gives nothing between 10 % (750 V) and 100 % (250 V), so 203 dB at 19.1 % is `unconfirmed`;
+  at constant average power (an estimate) 750 √(10 / 19.1) = 543 V rms gives 195.7 / 199.7 / 200.7 dB. No amplifier is
+  chosen; the sheet's minimum depth at 750 V is 10 m; nothing is measured. The source levels in the builds stay 197.0 and
+  203.0 dB, and the projector position stays the placeholder (moving it to the bottom of the face moves the direct sound).
+  The stack's pattern is the same in every bearing and narrows only in elevation, by 20 log10|sin 2x / (2 sin x)|,
+  x = π d f sin(el) / c (two points on the axis, c = 1500 m/s, d = 0.15 m `unconfirmed`; each ring's own vertical pattern
+  not modelled):
+
+  | Elevation | 0° | 2° | 5° | 10° | 20° | 30° |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | 4 kHz (dB) | 0.00 | −0.01 | −0.05 | −0.21 | −0.83 | −1.84 |
+  | 5 kHz (dB) | 0.00 | −0.01 | −0.08 | −0.33 | −1.32 | −3.01 |
+  | 6 kHz (dB) | 0.00 | −0.02 | −0.12 | −0.47 | −1.95 | −4.62 |
+
+  That is −1.8 / −3.0 / −4.6 dB at 30° at 4 / 5 / 6 kHz. The simulation still models the source as a point of the stated
+  level in every direction; for echoes arriving within a few degrees of horizontal the stack's loss is the small number
+  above (under 0.1 dB at 5°). The owner's "could do 197-210 db" is recorded as the owner's statement: by 20 log10 N, 210 dB
+  would take four rings (+12.0 dB = 209.5 dB at resonance); the owner's later "lets do 4 ring stack 210db 5-8khz" is for a
+  new candidate build, not these (`4 x Neptune T170 (vertical stack)` in `SOURCE_ARRAYS`, `unconfirmed`).
+  **Superseded:** the former candidate, two Massa TR-1075D side by side 0.19 m apart along the face, was down along its axis
+  −3.1 / −5.3 / −8.7 dB at ±30° and −14.4 / −16.4 / −6.4 dB at ±60° in bearing at 4 / 5 / 6 kHz; that loss belonged to the
+  side-by-side pair and does not apply to the vertical stack. No simulation or processing code reads either spacing.
 - **The pre-mission sound-speed profile (`popoto_face_3x32`, `_ss5`).** The 12 km figure `148.8 -> 16.4 m` assumed a true
   ocean close to the climatology, the true ray's launch angle, and a profile uncertainty other than the shipped one; in the
   builds' own 100 m uniform-water coverage site the profile's gradient is wrong (109 m at 1.7 km by straight arithmetic, 7 to
