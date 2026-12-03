@@ -57,7 +57,9 @@ def test_every_named_sonar_is_shipped():
                                          # the face with one row of the long module: generated from configs/builds/popoto_face_1x32.yaml
                                          "popoto_face_1row", "popoto_face_1row_clocks",
                                          # the sea-state-5 alternate of the full face (D-255): generated from configs/builds/popoto_face_3x32_ss5.yaml
-                                         "popoto_long_range_3row_ss5", "popoto_long_range_3row_ss5_clocks"}
+                                         "popoto_long_range_3row_ss5", "popoto_long_range_3row_ss5_clocks",
+                                         # Wave 2 & 3 additions (D-303, D-304): 400 kHz FLS, 600 kHz UHF SAS, 16x64 3-D steerable FLS
+                                         "fls_400k", "sas_uhf_600k", "fls_330k_3d"}
 
 
 @pytest.mark.parametrize("name", ALL_SONARS)
