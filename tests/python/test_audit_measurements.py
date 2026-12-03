@@ -56,19 +56,21 @@ def test_the_one_sided_poisson_bound():
 def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_form(tmp_path):
     """--at-default --scene --builds, quick (free field, no boundary reverberation, 2 target-free pings in batches of one):
     the build's sonar and deployed chain, the batches' seeds and times, both counts (as deployed and with a 0 dB floor) with
-    their intervals, the JSON written. It measures nothing."""
+    their intervals, the JSON written; with `attribute` the same pings without the hull scale. It measures nothing."""
     store = tmp_path / "fa.json"
     got = detector_search_factor.at_default_scene("popoto_12km_deep_sea_state_5", ["popoto_face_3x32"], 2, 30000, backend="host",
                                                   sets=QUICK_SETS + ["environment.sea_state=3"], batch=1, log=lambda *_: None,
-                                                  store=store)["popoto_face_3x32"]
+                                                  store=store, attribute=True)["popoto_face_3x32"]
     assert json.loads(store.read_text())["popoto_face_3x32"]["pings"] == 2
     assert got["sonar"] == "popoto_long_range_3row" and got["channels"] == 96 and got["pings"] == 2 and got["batches"] == 2
     assert got["seeds"] == [30000, 30001] and got["chain"]["cfar"]["hull_span_m"] == 100.0 and got["budget"] == 1e-3
-    assert got["window_m"][0] == pytest.approx(11300.0, abs=5.0) and got["window_m"][1] == pytest.approx(12700.0, abs=5.0)
+    assert got["window_m"] == [11300.0, 12700.0]                    # the scene's receive window; the record runs a pulse further
+    assert got["record_span_m"][0] == pytest.approx(11300.0, abs=5.0) and got["record_span_m"][1] > 12700.0
     assert got["found"] <= got["found_floor_0db"] and sum(got["pings_by_count"].values()) == 2
     assert got["rate_upper_95_one_sided"] >= got["per_ping"] and got["rate_95"][0] <= got["per_ping"] <= got["rate_95"][1]
     assert len(got["thresholds_db"]) == 3                       # the hull scale is the detector's third test
     assert not got["stopped_early"]
+    assert got["found_no_hull"] <= got["found_no_hull_floor_0db"]            # --attribute: the same pings without the hull scale
 
 
 def test_the_deep12_sub_run_with_the_deployed_chain_and_arms_in_its_quick_host_form(tmp_path):
@@ -96,3 +98,38 @@ def test_the_deep12_sub_run_with_the_deployed_chain_and_arms_in_its_quick_host_f
     assert set(on["engines"]) == {"python", "cpp"} and set(off["engines"]) == {"cpp"}
     assert len(list((out / "cache").glob("*.h5"))) == 2                 # scene and background, simulated once for both arms
     assert not (folder / "other").exists()                              # an arm named <build>/<name> runs for that build only
+
+
+# --- the committed measurements (docs/tasks/audit_measurements.json) and the document ------------------------------------
+
+import audit_measurements  # noqa: E402
+
+@pytest.fixture(scope="module")
+def AUDIT():
+    return json.loads((ROOT / "docs" / "tasks" / "audit_measurements.json").read_text())
+
+
+def test_the_documents_tables_are_the_jsons(AUDIT):
+    """Every table of docs/tasks/AUDIT_MEASUREMENTS.md is what tools/audit_measurements.py writes from the committed JSON."""
+    assert audit_measurements.check(AUDIT, (ROOT / "docs" / "tasks" / "AUDIT_MEASUREMENTS.md").read_text()) == []
+
+
+def test_the_json_is_whole_and_consistent(AUDIT):
+    """Five seeds a run, 6 pings a target, 4 target-free pings a run; nothing left unrun; the false-alarm counts and their
+    bounds agree with each other; each build's sonar is the build's; the deployed chain carried the hull scale."""
+    assert AUDIT["not_run"] == []
+    for build, arms in AUDIT["deep12"]["runs"].items():
+        for arm, a in arms.items():
+            assert a["seeds"] == [61, 62, 63, 64, 65], (build, arm)
+            assert all(t["pings"] == 30 for t in a["targets"].values()) and a["target_free_pings"] == 20, (build, arm)
+            assert (a["chain_set"] == ["cfar.hull_span_m=0.0"]) == (arm == "nohull"), (build, arm)
+    for build, r in AUDIT["false_alarm"].items():
+        assert r["chain_cfar"]["hull_span_m"] == 100.0 and r["budget"] == 1e-3 and r["window_m"] == [11300.0, 12700.0]
+        assert sum(r["pings_by_count"].values()) == r["pings"] and r["found"] <= r["found_floor_0db"]
+        assert r["per_ping"] == pytest.approx(r["found"] / r["pings"])
+        assert r["rate_upper_95_one_sided"] == pytest.approx(detector_search_factor.poisson_upper_one_sided(r["found"]) / r["pings"])
+    plan = AUDIT["planner"]
+    assert plan["popoto_face_3x32"]["own_depth_m"] == {"large_submerged": 325.0, "ship": 225.0}
+    assert plan["popoto_face_3x32"]["together_own_depth_m"] == 225.0 and plan["popoto_face_3x32_ss5"]["together_own_depth_m"] == 190.0
+    assert {a: AUDIT["deep12"]["runs"]["popoto_face_3x32_ss5"][a]["own_depth_m"] for a in ("z190", "z395")} == {"z190": 190.0, "z395": 395.0}
+    assert AUDIT["deep12"]["runs"]["popoto_face_3x32"]["z325"]["own_depth_m"] == 325.0

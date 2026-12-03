@@ -68,7 +68,8 @@ is a false one. Two counts: the chain as deployed (its 9 dB floor) and the detec
 `min_snr_db: 0`). Each with the exact 95 % Poisson interval of the rate (Garwood, two-sided) and the one-sided 95 % upper
 bound (about 3 / N a ping when none is seen). The budget is per ping of the window the record holds: the scene's window
 (1.4 km at the deep 12 km scenes), not the build's deployed window, whose thresholds the plan sets for its own extent. The
-JSON is written after every batch; `--max-seconds` stops a build early (said in the result).
+JSON is written after every batch; `--max-seconds` stops a build early (said in the result). `--attribute` (opt-in): the
+same pings also through the same chain without the hull scale, at both floors (`found_no_hull`, `found_no_hull_floor_0db`).
 """
 import argparse
 import json
@@ -354,9 +355,11 @@ def poisson_upper_one_sided(n: int, level: float = 0.95) -> float:
 
 
 def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "auto", sets=(), batch: int = 20,
-                     max_seconds: float | None = None, log=say, store: Path | None = None) -> dict:
+                     max_seconds: float | None = None, log=say, store: Path | None = None, attribute: bool = False) -> dict:
     """A deployed build's false detections at a site: the scene's target-free pings through the build's deployed chain
-    (module docstring). Returns {build: result}."""
+    (module docstring). `attribute` (opt-in): the same pings also through the same chain without the hull scale
+    (`cfar.hull_span_m: 0.0`), at both floors: `found_no_hull`, `found_no_hull_floor_0db`. Returns {build: result}."""
+    import contextlib
     import copy
     import warnings
     sys.path.insert(0, str(ROOT / "tools"))
@@ -374,14 +377,20 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
         base["scene"] = []
         interval = float(base.get("pings", {}).get("interval", 1.0))
         start = int(base.get("pings", {}).get("start_ns", 1_700_000_000_000_000_000))
+        window = (((base.get("sonar_overrides") or {}).get("receive") or {}).get("window") or {}).get("range")   # the scene's receive window
         chain_cfg = dict(doppler_bank_eval.build_chain(build), engine="cpp", backend=backend)
         floor_cfg = dict(copy.deepcopy(chain_cfg), min_snr_db=0.0)
+        bare = copy.deepcopy(chain_cfg)
+        bare["cfar"] = dict(bare.get("cfar") or {}, hull_span_m=0.0)
+        bare_cfgs = [bare, dict(copy.deepcopy(bare), min_snr_db=0.0)] if attribute else []
+        bare_found = [0, 0]
         t0 = time.time()
         done, found, found0, per_ping, detections, k = 0, 0, 0, {}, [], 0
         res = {}
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            with LiveChain(chain_cfg) as chain, LiveChain(floor_cfg) as chain0:
+            with LiveChain(chain_cfg) as chain, LiveChain(floor_cfg) as chain0, contextlib.ExitStack() as more:
+                bare_chains = [more.enter_context(LiveChain(c)) for c in bare_cfgs]
                 while done < pings:
                     n = min(batch, pings - done)
                     cfg = copy.deepcopy(base)
@@ -390,7 +399,10 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                     records = run_scenario(cfg, backend=sim_backend).records
                     for i, rec in enumerate(records):
                         dets = chain.process(rec.copy())["detections"]
-                        dets0 = chain0.process(rec)["detections"]
+                        dets0 = chain0.process(rec.copy() if bare_chains else rec)["detections"]
+                        bare_dets = [c.process(rec.copy())["detections"] for c in bare_chains]
+                        for j, bd in enumerate(bare_dets):
+                            bare_found[j] += len(bd)
                         found += len(dets)
                         found0 += len(dets0)
                         per_ping[len(dets)] = per_ping.get(len(dets), 0) + 1
@@ -407,8 +419,9 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                     res = {"scene": scene, "build": build, "sonar": sonar_name, "set": list(sets), "pings": done, "asked": pings, "batches": k,
                            "batch": batch, "seeds": [int(seed), int(seed) + k - 1], "backend": backend, "budget": DEFAULT_BUDGET,
                            "chain": {key: chain_cfg[key] for key in chain_cfg if key not in ("engine", "backend")},
-                           "window_m": [float(w.start_time * records[0].environment.sound_speed / 2.0),
-                                        float((w.start_time + w.n_samples / w.sample_rate) * records[0].environment.sound_speed / 2.0)],
+                           "window_m": window,
+                           "record_span_m": [float(w.start_time * records[0].environment.sound_speed / 2.0),
+                                             float((w.start_time + w.n_samples / w.sample_rate) * records[0].environment.sound_speed / 2.0)],
                            "channels": int(w.n_channels), "thresholds_db": thresholds,
                            "found": found, "per_ping": found / done, "rate_95": [lo / done, hi / done],
                            "rate_upper_95_one_sided": poisson_upper_one_sided(found) / done,
@@ -416,6 +429,9 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                            "rate_upper_95_one_sided_floor_0db": poisson_upper_one_sided(found0) / done,
                            "pings_by_count": {str(c): v for c, v in sorted(per_ping.items())}, "seconds": round(time.time() - t0, 1),
                            "stopped_early": False, "detections": detections}
+                    if attribute:
+                        res.update(found_no_hull=bare_found[0], found_no_hull_floor_0db=bare_found[1],
+                                   rate_upper_95_one_sided_no_hull=poisson_upper_one_sided(bare_found[0]) / done)
                     if store is not None:
                         out[build] = res
                         store.write_text(json.dumps(out, indent=1, default=float) + "\n")
@@ -516,6 +532,7 @@ def main(argv=None) -> int:
     ap.add_argument("--builds", default=None, help="--at-default --scene: builds (configs/builds), comma separated")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="--at-default --scene: change the scene first")
     ap.add_argument("--batch", type=int, default=20, help="--at-default --scene: pings simulated at a time")
+    ap.add_argument("--attribute", action="store_true", help="--at-default --scene: the same pings also without the hull scale")
     args = ap.parse_args(argv)
     rows = [int(r) for r in args.rows.split(",") if r]
     store = Path(args.json) if args.json else None
@@ -527,7 +544,7 @@ def main(argv=None) -> int:
         if not args.builds:
             ap.error("--scene needs --builds")
         at_default_scene(args.scene, [b for b in args.builds.split(",") if b], args.pings or 3000, 30000 if args.seed is None else args.seed,
-                         args.backend, args.set, args.batch, args.max_seconds, store=store)
+                         args.backend, args.set, args.batch, args.max_seconds, store=store, attribute=args.attribute)
     elif args.at_default:
         at_default([m for m in args.maps.split(",") if m], rows, args.pings or 100000, 20000 if args.seed is None else args.seed, args.backend,
                    args.budget, args.workers, args.max_seconds, store=store)
