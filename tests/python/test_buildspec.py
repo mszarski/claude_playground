@@ -206,7 +206,7 @@ def test_derived_numbers_are_arithmetic_on_the_files():
     ds = json.loads((ROOT / "docs" / "design" / "direct_sound_study.json").read_text())["popoto_long_range_3row"]["summary"]
     assert d["direct"]["over_full_scale_db"] == pytest.approx(ds["overload_db_nearest"], abs=1e-6) and d["direct"]["over_full_scale_farthest_db"] == pytest.approx(ds["overload_db_farthest"], abs=1e-6)
     assert d["direct"]["hydrophones_overloaded"] == ds["hydrophones_overloaded"] == 96 and d["direct"]["distance_for_full_scale_m"] == pytest.approx(ds["distance_for_no_overload_m"], rel=1e-6)
-    assert d["direct"]["gain_reduction_needed_db"] == pytest.approx(ds["gain_reduction_for_no_overload_db"]) and d["direct"]["min_range_memoryless_m"] == pytest.approx(1503.2, abs=0.1)   # c / 2 (T + farthest / c): 753.2 m at 1 s
+    assert d["direct"]["gain_reduction_needed_db"] == pytest.approx(ds["gain_reduction_for_no_overload_db"]) and d["direct"]["min_range_memoryless_m"] == pytest.approx(1501.5, abs=0.1)   # c / 2 (T + farthest / c); 1503.2 m with the projector at [4, 0, 0] until 2026-12-03
     one = bs.describe_shipped("popoto_testauv_1row", "popoto_testauv_1row")
     assert one["elevation"] is None and one["n_boards"] == 4 and one["blind_range_m"] == 75.0
 
@@ -236,7 +236,8 @@ def test_parts_list_quotes_the_plan_and_invents_nothing():
     # the projector is named by the owner since 2026-12-03 (one Neptune T170 ring); the amplifier is not
     assert rows["projector"]["status"] == "chosen" and "Neptune T170" in rows["projector"]["item"] and rows["input_protection"]["status"] == "unconfirmed"
     assert rows["amplifier"]["status"] == "specified, not chosen"
-    assert "22 dB over" in rows["input_protection"]["requirement"] and "0.87 µs" in rows["boards"]["requirement"]
+    # 38 dB: the projector at the bottom centre of the face since 2026-12-03 (22 dB at [4, 0, 0] before)
+    assert "38 dB over" in rows["input_protection"]["requirement"] and "0.87 µs" in rows["boards"]["requirement"]
     assert "to be supplied" in rows["navigation"]["requirement"] and "SPRINT-Nav" in rows["navigation"]["requirement"]
     assert "pending" in rows["compute"]["requirement"] or "popoto_stage2.json" in rows["compute"]["requirement"]
     assert {r["status"] for r in rows.values()} <= {"chosen", "specified, not chosen", "unconfirmed"}

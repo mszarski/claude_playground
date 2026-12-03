@@ -314,7 +314,10 @@ records the own-ship sound-speed sensor's lever arm in `hardware.navigation` for
   twice the rating and the sheet gives nothing between 10 % (750 V) and 100 % (250 V), so 203 dB at 19.1 % is `unconfirmed`;
   at constant average power (an estimate) 750 √(10 / 19.1) = 543 V rms gives 195.7 / 199.7 / 200.7 dB. No amplifier is
   chosen; the sheet's minimum depth at 750 V is 10 m; nothing is measured. The source levels in the builds stay 197.0 and
-  203.0 dB, and the projector position stays the placeholder (moving it to the bottom of the face moves the direct sound).
+  203.0 dB. The projector sits at the bottom centre of the face (the owner, 2026-12-03; `position_m: [0, 0, 1.0]`, exact
+  offset unconfirmed); the simulated direct sound there (38.3 dB over full scale at the nearest hydrophone on the 3-row face)
+  takes a point source equal in every direction and overstates what the rows above the ring's axis will see, by an amount
+  not on record.
   The stack's pattern is the same in every bearing and narrows only in elevation, by 20 log10|sin 2x / (2 sin x)|,
   x = π d f sin(el) / c (two points on the axis, c = 1500 m/s, d = 0.15 m `unconfirmed`; each ring's own vertical pattern
   not modelled):
