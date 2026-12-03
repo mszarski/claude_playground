@@ -286,7 +286,7 @@ def conservative_temperature_from_t(sa_g_kg, in_situ_t_c, p_dbar):
     temperature `in_situ_t_c` [deg C, ITS-90], and sea pressure `p_dbar` [dbar].
 
     Integrates the Maxwell adiabatic lapse relation `(dt/dP)_eta = ((273.15 + t) / c_p^0) (dv_75 / dCT)_P`
-    using the `confirmed` Roquet et al. (2015) 75-term specific volume and converts zero-pressure
+    using the Roquet et al. (2015) 75-term specific volume (`via secondary`) and converts zero-pressure
     potential temperature `pt0` via TEOS-10 Eq. (3.3.2) (`via secondary` / `ours`; agrees within
     4e-4 deg C with official GSW `gsw_CT_from_t` check vectors)."""
     sa, t, p = np.broadcast_arrays(
@@ -346,7 +346,7 @@ def seawater_sound_speed(
 
     - `equation="mackenzie"`: `gpusonar.acoustics.sound_speed` (Mackenzie 1981 for `S >= 5 PSU`,
       continuous Marczak-Mackenzie blend below `5 PSU`).
-    - `equation="teos10_poly"`: Roquet et al. (2015) / TEOS-10 75-term polynomial (`confirmed` Table K.1)
+    - `equation="teos10_poly"`: Roquet et al. (2015) 75-term polynomial (`via secondary`: GSW's Table K.1)
       with Saunders (1981) `p(z, lat)` (`confirmed`) and Reference Salinity `S_R = (35.16504/35) S_P`."""
     if equation not in SOUND_SPEED_EQUATIONS:
         raise ValueError(f"equation must be one of {SOUND_SPEED_EQUATIONS}, got {equation!r}")
@@ -799,7 +799,8 @@ def load_woa23_profile(
     eq_prov = (
         "Mackenzie (1981), J. Acoust. Soc. Am. 70, 807-812 (gpusonar.acoustics.sound_speed)"
         if equation == "mackenzie"
-        else "Roquet et al. (2015), Ocean Modelling 90, 29-43 / IOC TEOS-10 Appendix K 75-term polynomial (confirmed)"
+        else "Roquet et al. (2015), Ocean Modelling 90, 29-43, 75-term polynomial (via secondary: coefficients from the GSW "
+              "documentation's Table K.1; the paper not opened; D-315)"
     )
     out = {
         "depths_m": [float(v) for v in z_out],
