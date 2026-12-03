@@ -458,3 +458,17 @@ def test_build_oracles_help_and_portable_flag_modes(tmp_path: pathlib.Path):
         assert "-mcpu=apple-m2" not in mk, f"{label}: -mcpu=apple-m2 remained in Makefile:\n{mk}"
         assert "-Bstatic" not in mk, f"{label}: -Bstatic remained in Makefile:\n{mk}"
         assert "-O3 -ffree-line-length-none" in mk, f"{label}: portable -O3 flags missing:\n{mk}"
+
+
+def test_gpusonar_nix_claims_no_project_licence_while_none_is_chosen():
+    """The owner has not chosen a licence for the project (no LICENSE / COPYING file at the root): the package's
+    `meta.license` must not claim one (sonar-6wai). Before 2026-12-03 it listed `[ bsd3 mit asl20 mpl20 ]`, which are
+    the licences of some dependencies, not of this project. Once the owner adds a LICENSE file this test asks for the
+    matching `meta.license` instead."""
+    code = scan_nix_source((NIX_DIR / "gpusonar.nix").read_text(encoding="utf-8"), "nix/gpusonar.nix")
+    has_licence_file = any((ROOT / name).exists() for name in ("LICENSE", "LICENSE.md", "LICENSE.txt", "COPYING"))
+    claims = re.search(r"\blicense\s*=", code) is not None
+    if has_licence_file:
+        assert claims, "a LICENSE file exists: give nix/gpusonar.nix the matching meta.license"
+    else:
+        assert not claims, "nix/gpusonar.nix claims a licence for the project, which has none yet (owner's decision)"
