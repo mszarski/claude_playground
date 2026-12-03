@@ -94,6 +94,33 @@ def _monostatic(trace) -> float | None:
     return sep if sep < 0.01 * max(rng, 1e-9) else None
 
 
+def _free_spot(placed: list, r: float, z: float, rmax: float, span: float, dr: float = 0.06, dz: float = 0.12) -> bool:
+    """True (and the spot is taken) when no label already written lies within dr x rmax in range and dz x span in
+    depth of (r, z): labels of bounces two legs share are written once."""
+    for r0, z0 in placed:
+        if abs(r - r0) < dr * max(rmax, 1e-9) and abs(z - z0) < dz * max(span, 1e-9):
+            return False
+    placed.append((r, z))
+    return True
+
+
+def _repeat_label(rows, i: int) -> bool:
+    """A target whose label an earlier one (in range order) already carries: the highlights of one object."""
+    return any(rows[j][0].get("label") == rows[i][0].get("label") for j in range(i))
+
+
+def _target_label_offsets(targets, to_rz, rmax: float, near: float = 0.06, step_pt: float = 10.0):
+    """((target, r, z) in range order, extra vertical offsets in points): targets within `near` x rmax of the one
+    before are stacked so that their labels do not print over each other."""
+    rows = sorted(((t, *to_rz(t["position"])) for t in targets), key=lambda x: float(x[1][0]))
+    offs, last_r, k = [], None, 0
+    for _, r, _ in [x for i, x in enumerate(rows) if not _repeat_label(rows, i)]:
+        k = k + 1 if last_r is not None and abs(float(r[0]) - last_r) < near * max(rmax, 1e-9) else 0
+        offs.append(step_pt * k)
+        last_r = float(r[0])
+    return rows, offs
+
+
 def _draw_section(ax, trace, max_rays: int, all_rays: bool, drawn: dict):
     env = trace["environment"]
     o = np.asarray(trace["sonar"]["projector"], float)[:2]
@@ -123,6 +150,7 @@ def _draw_section(ax, trace, max_rays: int, all_rays: bool, drawn: dict):
     offset = 0.006 * span if mono is not None else 0.0
 
     seen = set()
+    placed = []                                  # bounce labels already written: one label per spot (two legs share bounces)
     for leg in trace["legs"]:
         for which in ("out", "back"):
             rays = [r for r in leg[which] if r["polyline"] is not None]
@@ -153,8 +181,8 @@ def _draw_section(ax, trace, max_rays: int, all_rays: bool, drawn: dict):
                 best = max(rays, key=lambda r: r["amplitude"] * (1.0 if r["bounces"] else 1e-9))
                 for b in best["bounces"][:6]:
                     br, bz = to_rz(b["xyz"])
-                    if b["loss_db"] is not None:
-                        ax.annotate(f"{b['grazing_deg']:.0f}°, {b['loss_db']:.1f} dB", (br[0], bz[0]), xytext=(3, -9 if b["boundary"] == "surface" else 4),
+                    if b["loss_db"] is not None and _free_spot(placed, float(br[0]), float(bz[0]), rmax, span):
+                        ax.annotate(f"{b['grazing_deg']:.0f}°, {(b['loss_db'] if abs(b['loss_db']) >= 0.05 else 0.0):.1f} dB", (br[0], bz[0]), xytext=(3, -9 if b["boundary"] == "surface" else 4),
                                     textcoords="offset points", fontsize=6.5, color="0.25", zorder=5)
     # One-way sources and the projector's direct sound.
     for group, which, ray in _all_rays(trace):
@@ -236,10 +264,15 @@ def _draw_section(ax, trace, max_rays: int, all_rays: bool, drawn: dict):
     ax.plot(hr, hz, "s", color="0.1", ms=4, label="hydrophones", zorder=6)
     pr, pz = to_rz(trace["sonar"]["projector"])
     ax.plot(pr, pz, "*", color="0.1", ms=12, label="projector", zorder=6)
-    for t in trace["targets"]:
-        tr_, tz = to_rz(t["position"])
+    rows_t, offs_t = _target_label_offsets(trace["targets"], to_rz, rmax)
+    labelled = [x for i, x in enumerate(rows_t) if not _repeat_label(rows_t, i)]
+    for t, tr_, tz in rows_t:
         ax.plot(tr_, tz, "X", color=TARGET, ms=10, zorder=6)
-        ax.annotate(t["label"], (tr_[0], tz[0]), xytext=(6, 6), textcoords="offset points", fontsize=8)
+    for (t, tr_, tz), dy in zip(labelled, offs_t):
+        right = float(tr_[0]) > 0.8 * rmax
+        ax.annotate(t["label"], (tr_[0], tz[0]), xytext=(-6 if right else 6, -10 - dy), textcoords="offset points", fontsize=8,
+                    ha="right" if right else "left", va="top", zorder=7,
+                    bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.75))
     ax.set_ylim(zmax + 0.06 * span, zmin - 0.08 * span)
     ax.set_xlim(min(0.0, float(np.min(hr))) - 0.02 * rmax, rmax)
 
@@ -508,6 +541,70 @@ def save_figure(fig, path: str, dpi: int, truecolour: bool = False) -> None:
     Image.open(buf).convert("RGB").quantize(palette=pal, dither=Image.Dither.NONE).save(path, optimize=True)
 
 
+def _passive(trace) -> bool:
+    """True for a scenario that listens without transmitting (`pings.transmit: false`)."""
+    try:
+        from ..config import load_scenario_config
+        return (load_scenario_config(trace["scenario"]).get("pings") or {}).get("transmit", True) is False
+    except Exception:                                         # noqa: BLE001  (a picture never stops a run)
+        return False
+
+
+def _bearing_time_from(x, fs, t0, c, xa, f, band_hz, bearings_deg, nfft):
+    """Conventional (delay-and-sum, uniform weights) beam power against bearing and time, summed over the FFT bins `f`
+    (Hz in the water) inside `band_hz`: ([times s], [bearings deg], power [n_bearings, n_times]). `xa`: each element's
+    position along the horizontal array axis (m); a bearing is from broadside, positive toward the axis (ours)."""
+    n = x.shape[1]
+    hop = nfft
+    starts = np.arange(0, max(n - nfft, 0) + 1, hop)
+    w = np.hanning(nfft)
+    sel = (f >= band_hz[0]) & (f <= band_hz[1])
+    fb = f[sel]
+    th = np.radians(np.asarray(bearings_deg, float))
+    steer = np.exp(-2j * np.pi * fb[None, None, :] * xa[None, :, None] * np.sin(th)[:, None, None] / c)   # [B, C, F]
+    out = np.empty((len(th), len(starts)))
+    for k, i0 in enumerate(starts):
+        seg = x[:, i0:i0 + nfft] * w
+        X = (np.fft.fft(seg, axis=1) if np.iscomplexobj(x) else np.fft.rfft(seg, axis=1))[:, sel]   # [C, F]
+        out[:, k] = np.sum(np.abs(np.einsum("bcf,cf->bf", steer, X)) ** 2, axis=1)
+    return t0 + (starts + nfft / 2) / fs, np.asarray(bearings_deg, float), out
+
+
+def _draw_bearing_time(ax, record, trace) -> int:
+    s = trace["sonar"]
+    beams = trace.get("beams") or {}
+    axis = np.asarray(beams.get("axis") or [1.0, 0.0, 0.0], float)
+    broad = np.asarray(beams.get("broadside") or [0.0, 1.0, 0.0], float)
+    bearings = np.arange(-90.0, 90.01, 0.5)
+    xs = np.asarray(record.samples.array)
+    fs = float(record.samples.sample_rate)
+    if np.iscomplexobj(xs):
+        f = np.fft.fftfreq(1024, 1.0 / fs) + float(s["center_frequency"])
+    else:
+        f = np.fft.rfftfreq(1024, 1.0 / fs)
+    pos = np.asarray(record.rx_positions(), float)
+    xa = (pos - pos.mean(axis=0)) @ axis
+    t, b, p = _bearing_time_from(xs, fs, float(record.samples.start_time), float(record.environment.sound_speed), xa, f,
+                                 sorted(s["band_hz"]), bearings, 1024)
+    db = 10.0 * np.log10(np.maximum(p / max(float(p.max()), 1e-30), 1e-6))
+    ax.imshow(db, aspect="auto", origin="lower", cmap="gray", vmin=-20, vmax=0, interpolation="nearest",
+              extent=[t[0], t[-1], b[0], b[-1]])
+    ref = pos.mean(axis=0)
+    n = 0
+    for src in trace.get("oneway") or []:
+        d = np.asarray(src.get("position", ref), float) - ref
+        brg = float(np.degrees(np.arctan2(d @ axis, d @ broad)))
+        ax.axhline(brg, color=ONEWAY, lw=0.9, ls=":")
+        ax.text(t[-1], brg, f" {src.get('label', 'source')}", color=ONEWAY, fontsize=7, va="center", ha="left", clip_on=False)
+        n += 1
+    ax.set_xlabel("time in the capture (s)")
+    ax.set_ylabel("bearing from broadside (deg)")
+    ax.set_title(f"the record as bearing against time (no transmit: nothing to match-filter), dB re its peak (20 dB)\n"
+                 f"delay-and-sum, uniform weights, {s['band_hz'][0] / 1e3:.4g}-{s['band_hz'][1] / 1e3:.4g} kHz, "
+                 f"{1024 / fs:.3g} s blocks; dotted: the sources' bearings at ping start", fontsize=8)
+    return n
+
+
 def _draw_spectrogram(ax, x, s, trace, ch: int, what: str) -> None:
     """Spectrogram of one channel in the water's frequencies (a baseband record about its carrier), the transmit band
     as two lines and the strongest arrivals at this hydrophone as ticks on top."""
@@ -727,6 +824,12 @@ def draw_page(trace: dict, record, path: str, stages: dict | None = None, n_mark
     parts = {"record": record}
     if stages and "echoes" in stages and pairs:
         parts["echoes"] = _with_samples(record, stages["echoes"])
+    if _passive(trace):
+        # No transmit: there is no replica to match-filter against and no two-way time. The record as bearing against
+        # time (conventional beams over the band) is what a passive capture shows.
+        drawn["bearing_time"] = _draw_bearing_time(ax_wf, record, trace)
+        ax_wf2.set_axis_off()
+        parts = {}
     for ax, (name, rec) in zip((ax_wf, ax_wf2), parts.items()):
         t, env_ = compressed(rec)
         db = 20.0 * np.log10(np.maximum(env_ / max(env_.max(), 1e-30), 1e-6))
@@ -743,8 +846,9 @@ def draw_page(trace: dict, record, path: str, stages: dict | None = None, n_mark
                      + (", the direct sound" if trace.get("direct") else "")
                      + ("; one-way arrivals not marked (their emission times are the source's)" if ow and name == "record" else ""),
                      fontsize=8)
-    ax_wf.set_ylabel("hydrophone")
-    drawn["marked"] = len(strongest)
+    if parts:
+        ax_wf.set_ylabel("hydrophone")
+        drawn["marked"] = len(strongest)
     if len(parts) == 1:
         ax_wf2.set_axis_off()
 
