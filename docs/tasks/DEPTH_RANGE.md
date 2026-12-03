@@ -518,3 +518,132 @@ the face chain's depth and sigma with `backend: metal` equal to the host's on th
 Tests: `tests/python/test_depth_range_sweep.py` (the three waters, the cast's reach, the timing rule; the measured ones need
 `GPUSONAR_BELLHOP`), `tests/python/test_profile_ladder.py` (the floor, the check, the cast's correlation; both engines),
 `tests/python/test_buildspec.py` (`sound_speed.source`), `Ladder.ProvenanceFloorCastDistanceAndOwnShipCheck`.
+
+## DR.11 The multipath term made continuous (sonar-winu, 2026-12-03)
+
+The term for echoes sharing the range cell (`depth_unresolved_sigma_m`, `libs/live` `multipath_depth_limit`, both engines)
+was not a continuous function of its inputs; it is now. **A default result moves** (every deployed face build's depth sigma
+where the term applies); the owner approved the fix ("do all of them", 2026-12-03). Ours; the derivation and the three
+causes are in `docs/PHYSICS_NOTES.md` Sec. 29.1 ("How the integral over depth is taken").
+
+### What got worse, what moved, what is not done (read first)
+
+1. **Depth sigmas move by up to 11.7 m** on the 64 stacked-row depths below: 19 wider, 28 narrower, 17 unchanged (median
+   change -0.0006 m). Worst: the ship 4 m deep at 2 km from 225 m in the water the profile describes (`measured`,
+   Bellhop) 72.14 -> 83.83 m (term 63.93 -> 76.88 m); the same ship at 1.7 km with no own-ship reading 74.70 -> 70.50 m.
+   **No row became dishonest and no call changed**: per engine 64 of 64 rows honest before and after, 8 right "submerged",
+   56 undecided, none wrong; the timing stage's 32 depths are not touched (6 right "submerged", 2 right "surface", 2
+   undecided, 22 withheld, before and after).
+2. The term is still uncertain by a few per cent from the fan's density: on THREE_WATERS[0] a prototype with 420 to 3392
+   rays gives 94 to 99 m (ours; not in a test). It moves smoothly now, but it is not converged.
+3. Still discontinuous, by design: the term appears only where some depth explains the reading (`explained`), and the
+   reference switches to the flat sigma where no depth explains it by the first path alone (`direct`).
+4. Not regenerated here: `docs/tasks/depth_range_sweep.json` and the DR.10 table above (they hold the term before this
+   fix). Metal: not run.
+
+### The defect and the fix
+
+On THREE_WATERS[0] (`tests/python/test_depth_range_sweep.py`: the ship 4 m deep at 1.7 km from 225 m, climatology water)
+the term was 96.855 m, 90.103 m with the slant range 17 mm (1e-5) shorter and 93.491 m with it 1e-4 longer; in a fine scan
+it jumped by up to 8.8 % in a 1e-5 step of the range and 3.7 % of the sigma. On an L4 the CUDA build's maps landed on the
+other side (depth sigma 103.54 against 109.45 m on the host), and `test_depth_range_sweep` compared the term to 10 % (D-324).
+Causes, found by instrumenting the function: (1) with an odd ray count the fan launched a level ray, which the ray stepper
+stalled on the knot at the vehicle (fixed in the stepper, both ray codes); (2) the ray count and the depth count were
+rounded up, so every ray and depth moved when one stepped; (3) the sum over depths jumped each time the depth at which the
+stage's choice of clump changes crossed a grid depth. Now: rays at +-(k + 1/2) d with d continuous; the sums of the two
+neighbouring depth counts blended; a trapezoid rule with each switch located by bisection. After: a 1e-5 step of any input
+moves the term by at most 0.023 %, a 1e-4 change by at most 0.23 %, and no 1e-4 step within +-1.5 % by more than 0.34 %
+(its own slope). THREE_WATERS[0]: term 96.855 -> 93.940 m, depth sigma 109.45 -> 106.88 m.
+
+**CUDA** (Hugging Face L4 job `6b11e21ceac0109646acb499`, CUDA build, oracles built; `GPUSONAR_ONLY` with the five files
+below and `GPUSONAR_ONLY_CTEST="Depth|Elevation|Ladder"`): 23 C++ cases and 234 tests passed. On THREE_WATERS[0] the four
+engine and backend pairs give the term 93.94024 (Python host), 93.94024 (Python CUDA), 93.94060 (C++ host), 93.94096 m
+(C++ CUDA) and the depth sigma 106.87976 to 106.88038 m: they differ by 4e-6 of the term. `MULTIPATH_TERM_JITTER` is now 1 %
+(was 10 %).
+
+**The C++ engine asked for the host backend on the CUDA build** (the L4 suite of `ab04ce5` gave it the CUDA figure,
+103.54 m, and the Python engine the host's, 109.45 m). No stage of the C++ chain was found to ignore the backend (`to_baseband`,
+`pulse_compress`, `backproject` and the beamformers dispatch on it; `estimate_elevation` is given it). On the L4 the C++ host
+and CUDA runs hand the term different elevations (7.592608045 and 7.592609253 degrees) and the Python engine a third
+(7.592606830): the C++ host path is not the device's. The split was the old term's sensitivity: it flipped with a change of
+1e-15 in the fan's half width, so any last-digit difference between the two engines' inputs on that build could land it on
+either side. Not proven further: the run that showed the split is before the fix and was not repeated with the old code.
+
+### Before -> after, the deployed chain, 12 cases x 4 waters, worst first (C++ engine; the Python engine equal to the last column)
+
+Cases as DR.10 (1 s linear sweep, seed 1; `shallow_*` with the trial's 3 degree roll); waters: `climatology` (isovelocity,
+the build as shipped), `none` (no profile), `measured` (Bellhop through the profile, told it is a cast; `GPUSONAR_BELLHOP`),
+`nosvs` (the shipped build, no own-ship reading). Before: `a65dd11`; after: this branch; both on the CPU build here,
+`tools/depth_range_sweep.py`'s `run_case` with `deployed=True`. T: honest (truth within 2 sigma); W: withheld.
+
+| Water / case (ping) | Term, m: before -> after | Depth sigma, m: before -> after | Depth, m | Rows: before / after | Timing: before / after | py - cpp after, m |
+| --- | --- | --- | --- | --- | --- | --- |
+| measured/timing_2000_4_own225 (1) | 63.93 -> 76.88 | 72.14 -> 83.83 | 2.27 | T undecided / T undecided | W / W | 0.0002 |
+| nosvs/timing_1700_4_own225 (1) | 36.59 -> 27.01 | 74.70 -> 70.50 | 88.68 | T undecided / T undecided | W / W | 0.0001 |
+| measured/F4_ghost_2000_300_own225 (1) | 50.00 -> 54.97 | 70.16 -> 73.78 | 302.34 | T submerged / T submerged | T submerged / T submerged | 0.0004 |
+| climatology/timing_2000_4_own225 (1) | 40.43 -> 46.43 | 87.23 -> 90.17 | 61.93 | T undecided / T undecided | W / W | 0.0014 |
+| climatology/timing_1700_4_own225 (1) | 96.85 -> 93.94 | 109.45 -> 106.88 | 44.19 | T undecided / T undecided | W / W | 0.0005 |
+| climatology/F3b_3000_300_own225 (1) | 130.01 -> 136.47 | 366.66 -> 369.00 | 451.99 | T undecided / T undecided | T submerged / T submerged | 0.0001 |
+| nosvs/F4_ghost_2000_300_own225 (1) | 59.77 -> 64.46 | 186.58 -> 188.13 | 320.17 | T undecided / T undecided | W / W | 0.0000 |
+| climatology/shallow_1000_60 (1) | 9.95 -> 13.11 | 38.18 -> 39.12 | 65.77 | T undecided / T undecided |  /  | 0.0001 |
+| climatology/shallow_1000_60 (2) | 10.11 -> 12.98 | 37.95 -> 38.81 | 66.59 | T undecided / T undecided |  /  | 0.0002 |
+| nosvs/timing_2000_4_own225 (1) | 48.73 -> 45.33 | 191.38 -> 190.54 | 124.97 | T undecided / T undecided | W / W | 0.0004 |
+| none/shallow_1700_4 (1) | 32.58 -> 31.37 | 58.43 -> 57.76 | 14.05 | T undecided / T undecided |  /  | 0.0000 |
+| none/shallow_1700_4 (2) | 32.62 -> 31.41 | 58.40 -> 57.74 | 13.94 | T undecided / T undecided |  /  | 0.0000 |
+| measured/shallow_1700_60 (2) | 23.15 -> 22.24 | 40.74 -> 40.23 | 20.94 | T undecided / T undecided |  /  | 0.0004 |
+| none/shallow_1700_60 (1) | 9.42 -> 6.84 | 49.42 -> 48.99 | 50.10 | T undecided / T undecided |  /  | 0.0000 |
+| none/F3a_2000_4_water100 (1) | 29.94 -> 28.96 | 73.38 -> 72.98 | 14.84 | T undecided / T undecided | T surface / T surface | 0.0000 |
+| measured/timing_3000_4_own225 (1) | 52.50 -> 53.30 | 121.97 -> 122.32 | 0.25 | T undecided / T undecided | W / W | 0.0001 |
+| measured/shallow_1700_60 (1) | 36.79 -> 36.27 | 55.50 -> 55.16 | 12.37 | T undecided / T undecided |  /  | 0.0004 |
+| climatology/timing_3000_4_own225 (1) | 56.48 -> 55.00 | 244.17 -> 243.83 | 126.97 | T undecided / T undecided | W / W | 0.0001 |
+| measured/timing_1700_4_own225 (1) | 31.94 -> 32.34 | 38.60 -> 38.93 | 1.77 | T undecided / T undecided | W / W | 0.0002 |
+| measured/F3b_3000_300_own225 (1) | 36.10 -> 34.82 | 139.46 -> 139.13 | 303.21 | T submerged / T submerged | T submerged / T submerged | 0.0001 |
+| nosvs/F3b_3000_300_own225 (1) | 62.47 -> 61.11 | 351.37 -> 351.13 | 344.95 | T undecided / T undecided | W / W | 0.0002 |
+| climatology/shallow_1700_60 (2) | 29.83 -> 30.69 | 120.67 -> 120.89 | 84.22 | T undecided / T undecided |  /  | 0.0001 |
+| climatology/quick_1700_60_own30 (1) | 17.04 -> 15.72 | 115.34 -> 115.15 | 86.47 | T undecided / T undecided | W / W | 0.0002 |
+| climatology/shallow_1700_4 (1) | 29.73 -> 29.21 | 85.36 -> 85.18 | 30.82 | T undecided / T undecided |  /  | 0.0000 |
+| climatology/shallow_1700_4 (2) | 29.54 -> 29.08 | 85.16 -> 85.00 | 30.92 | T undecided / T undecided |  /  | 0.0000 |
+| measured/shallow_1700_4 (2) | 49.36 -> 49.16 | 63.05 -> 62.89 | 3.26 | T undecided / T undecided |  /  | 0.0001 |
+| measured/shallow_1700_4 (1) | 49.55 -> 49.35 | 62.99 -> 62.84 | 2.96 | T undecided / T undecided |  /  | 0.0001 |
+| nosvs/F3a_2000_4_water100 (1) | 28.43 -> 29.57 | 218.25 -> 218.40 | 30.56 | T undecided / T undecided | W / W | 0.0000 |
+| none/timing_2000_30_own30 (1) | 9.22 -> 10.26 | 67.62 -> 67.77 | 5.42 | T undecided / T undecided | W / W | 0.0001 |
+| climatology/shallow_1700_60 (1) | 29.53 -> 29.08 | 118.38 -> 118.27 | 86.06 | T undecided / T undecided |  /  | 0.0001 |
+| nosvs/shallow_1700_4 (2) | 36.55 -> 36.10 | 160.42 -> 160.31 | 18.86 | T undecided / T undecided |  /  | 0.0000 |
+| nosvs/shallow_1700_4 (1) | 36.69 -> 36.24 | 160.63 -> 160.53 | 18.75 | T undecided / T undecided |  /  | 0.0000 |
+| climatology/shoulder_1700_30 (1) | 13.62 -> 12.89 | 94.50 -> 94.40 | 35.94 | T undecided / T undecided |  /  | 0.0001 |
+| measured/shoulder_1700_30 (1) | 8.95 -> 9.36 | 46.57 -> 46.65 | 8.77 | T undecided / T undecided |  /  | 0.0004 |
+| measured/timing_2000_30_own30 (1) | 15.27 -> 15.57 | 66.91 -> 66.98 | 7.12 | T undecided / T undecided | W / W | 0.0004 |
+| climatology/F3a_2000_4_water100 (1) | 24.64 -> 24.88 | 95.21 -> 95.27 | 42.78 | T undecided / T undecided | W / W | 0.0001 |
+| none/shallow_1000_60 (1) | 2.72 -> 2.33 | 17.22 -> 17.17 | 55.20 | T submerged / T submerged |  /  | 0.0001 |
+| measured/shallow_1000_60 (1) | 14.00 -> 14.10 | 24.44 -> 24.49 | 56.98 | T submerged / T submerged |  /  | 0.0001 |
+| none/timing_1700_4_own225 (1) | 3.34 -> 2.40 | 48.63 -> 48.58 | 15.16 | T undecided / T undecided | W / W | 0.0001 |
+| measured/shoulder_1700_30 (2) | 7.65 -> 8.00 | 49.60 -> 49.66 | 10.37 | T undecided / T undecided |  /  | 0.0004 |
+| climatology/shoulder_1700_30 (2) | 12.75 -> 12.40 | 94.56 -> 94.52 | 35.13 | T undecided / T undecided |  /  | 0.0001 |
+| measured/shallow_1000_60 (2) | 14.34 -> 14.41 | 24.62 -> 24.66 | 57.47 | T submerged / T submerged |  /  | 0.0002 |
+| none/shallow_1000_60 (2) | 2.48 -> 2.15 | 17.15 -> 17.11 | 55.87 | T submerged / T submerged |  /  | 0.0001 |
+| none/timing_2000_4_own225 (1) | 4.18 -> 3.48 | 67.11 -> 67.07 | 19.48 | T undecided / T undecided | W / W | 0.0004 |
+| nosvs/shallow_1000_60 (2) | 4.35 -> 3.91 | 65.56 -> 65.53 | 73.85 | T undecided / T undecided |  /  | 0.0002 |
+| nosvs/shallow_1000_60 (1) | 4.87 -> 4.50 | 66.09 -> 66.06 | 72.97 | T undecided / T undecided |  /  | 0.0002 |
+| climatology/timing_2000_30_own30 (1) | 18.92 -> 19.00 | 128.90 -> 128.91 | 45.77 | T undecided / T undecided | W / W | 0.0001 |
+| none/shallow_1700_60 (2) | 7.41 -> 7.36 | 49.02 -> 49.01 | 48.95 | T undecided / T undecided |  /  | 0.0001 |
+| nosvs/shoulder_1700_30 (2) | 6.93 -> 6.91 | 156.43 -> 156.43 | 23.72 | T undecided / T undecided |  /  | 0.0001 |
+| nosvs/shoulder_1700_30 (1) | 7.17 -> 7.15 | 156.62 -> 156.62 | 24.80 | T undecided / T undecided |  /  | 0.0002 |
+| nosvs/quick_1700_60_own30 (1) | 12.46 -> 12.44 | 199.51 -> 199.51 | 113.37 | T undecided / T undecided | W / W | 0.0004 |
+| measured/quick_1700_60_own30 (1) | 11.38 -> 11.38 | 95.19 -> 95.19 | 50.40 | T undecided / T undecided | T undecided / T undecided | 0.0001 |
+| none/quick_1700_60_own30 (1) | 6.46 -> 6.47 | 48.92 -> 48.92 | 50.37 | T undecided / T undecided | T undecided / T undecided | 0.0001 |
+| nosvs/timing_2000_30_own30 (1) | 15.20 -> 15.20 | 222.56 -> 222.56 | 43.20 | T undecided / T undecided | W / W | 0.0004 |
+| climatology/F4_ghost_2000_300_own225 (1) | 0.27 -> 0.27 | 147.41 -> 147.41 | 368.22 | T submerged / T submerged | T submerged / T submerged | 0.0000 |
+| none/F4_ghost_2000_300_own225 (1) | 0.24 -> 0.24 | 66.99 -> 66.99 | 277.54 | T submerged / T submerged | T submerged / T submerged | 0.0000 |
+| none/F3b_3000_300_own225 (1) | 0.61 -> 0.61 | 150.30 -> 150.30 | 248.88 | T undecided / T undecided | T submerged / T submerged | 0.0001 |
+| none/timing_3000_4_own225 (1) | none -> none | 292.27 -> 292.27 | 45.05 | T undecided / T undecided | W / W | 0.0001 |
+| none/shoulder_1700_30 (1) | none -> none | 48.53 -> 48.53 | 9.41 | T undecided / T undecided |  /  | 0.0001 |
+| none/shoulder_1700_30 (2) | none -> none | 48.47 -> 48.47 | 10.23 | T undecided / T undecided |  /  | 0.0001 |
+| measured/F3a_2000_4_water100 (1) | none -> none | 40.71 -> 40.71 | 74.88 | T undecided / T undecided | T surface / T surface | 0.0004 |
+| nosvs/timing_3000_4_own225 (1) | none -> none | 182.85 -> 182.85 | 258.97 | T undecided / T undecided | W / W | 0.0000 |
+| nosvs/shallow_1700_60 (1) | none -> none | 165.20 -> 165.20 | 88.42 | T undecided / T undecided |  /  | 0.0002 |
+| nosvs/shallow_1700_60 (2) | none -> none | 173.59 -> 173.59 | 90.22 | T undecided / T undecided |  /  | 0.0004 |
+
+Held by `tests/python/test_multipath_sigma.py::test_the_term_is_continuous_in_its_inputs` (4 inputs) and
+`::test_the_ship_s_term_is_the_integral_it_was_meant_to_be`, `Depth.TheMultipathTermIsContinuousInTheSlantRange`,
+`tests/python/test_raytrace_cpp.py::test_a_ray_launched_a_hair_above_level_from_a_knot_gets_there`, and the 1 % comparison in
+`tests/python/test_depth_range_sweep.py` (`_sigma_equal`, both engines, host and CUDA).
