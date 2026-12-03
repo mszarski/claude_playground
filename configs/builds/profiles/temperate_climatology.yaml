@@ -9,9 +9,15 @@
 profile:
   depth: [0.0, 50.0, 200.0, 600.0, 1000.0]
   speed: [1510.0, 1509.0, 1492.0, 1486.0, 1492.0]
-sigma_profile_m_s: [2.0, 2.5, 1.5, 0.8, 0.5]
+source: climatology
+# The climatological spread (ours, UNCONFIRMED; sonar-gjtk): two sigma cover this profile's difference from isovelocity
+# 1500 m/s water at every knot (10 / 9 / 8 / 14 / 8 m/s); not read from an atlas. A climatology's sigma below 3 m/s is
+# refused by the chain (elevation.profile.supplied.min_climatology_sigma_m_s). Before: 2.0 / 2.5 / 1.5 / 0.8 / 0.5 m/s.
+sigma_profile_m_s: [6.0, 7.0, 7.0, 7.0, 4.0]
 anchor_local: true
 anchor_decay_m: 75.0
 sample_sigma_m_s: 0.2
+svs_check: true
 unconfirmed:
   - "sound_speed.profile (illustrative climatology placeholder awaiting operational feed Q71/Q72)"
+  - "sound_speed.sigma_profile_m_s (climatological spread chosen to cover the isovelocity water of the depth sweep; ours, sonar-gjtk)"

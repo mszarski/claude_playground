@@ -259,6 +259,15 @@ This table is printed by `tools/build_from_spec.py --fields`.
 | `sound_speed.anchor_decay_m` | m | no | vertical Gaussian correlation scale L_z (>= 0) of `anchor_local` (0: uniform column shift) | regional hydrography | 0 |
 | `sound_speed.sample_sigma_m_s` | m/s | no | accuracy (1-sigma, >= 0) of the own-ship sound-speed sensor at own depth when `anchor_local` is on | sound-speed sensor datasheet | leave it out: it is listed as unknown |
 | `sound_speed.ensemble` | — | no | opt-in profile ensemble `{gradients_per_s: [...], extent_m: ..., sigma_members: true}` evaluated alongside `profile` | regional hydrography | leave it out: it is listed as unknown |
+| `sound_speed.source` | — | no | where `profile` came from (needed with `pre_mission`): measured (a cast by this vehicle on this mission; its sigma grows with distance from the cast toward `climatology_sigma_m_s`), climatology (a forecast or atlas; `sigma_profile_m_s` is its spread, refused below `min_climatology_sigma_m_s`), none (the gradient prior; the profile is not used) (one of: measured, climatology, none) | mission plan | leave out: as before (the sigma taken as given; a warning with pre_mission) |
+| `sound_speed.climatology_sigma_m_s` | m/s | no | measured: the climatological spread (one value or one per knot of `profile`) a cast's sigma grows toward away from where it was taken | climatology (e.g. WOA t_sd x |dc/dT|) | leave it out: it is listed as unknown |
+| `sound_speed.min_climatology_sigma_m_s` | m/s | no | the floor of a climatological spread: a climatology claiming less is refused | ours | 3.0, unconfirmed |
+| `sound_speed.cast_position_m` | m | no | measured: where the cast was taken, [x, y] in the navigation frame | mission log | the vehicle at `cast_time_s`, else at the chain's start |
+| `sound_speed.cast_time_s` | s | no | measured: when the cast was taken, on the records' clock | mission log | the chain's start |
+| `sound_speed.decorrelation_m` | m | no | measured: horizontal correlation length of the profile's error (one length, one blend) | regional hydrography | 10000, unconfirmed |
+| `sound_speed.svs_check` | — | no | check the profile against the own-ship sound speed at the vehicle's depth: flag and widen beyond `svs_flag_sigmas`, the gradient prior beyond `svs_fallback_sigmas` | platform sound-speed sensor | pre_mission: true; profile: false |
+| `sound_speed.svs_flag_sigmas` | — | no | misfit (in its sigma) beyond which the profile is flagged and its sigma widened to the misfit | ours | 3.0, unconfirmed |
+| `sound_speed.svs_fallback_sigmas` | — | no | misfit (in its sigma) beyond which the profile is not used that ping | ours | 6.0, unconfirmed |
 | `water_depth.source` | — | no | where the chain gets it: the navigation datagram, a typed value, or nowhere (one of: navigation, typed, unknown) | platform sensors (altitude + depth) | unknown: no folding of bottom bounces, no depth bound for two rows |
 | `water_depth.value_m` | m | no | typed: the water depth | chart / echo sounder | leave it out: it is listed as unknown |
 | `water_depth.sigma_m` | m | no | how well it is known | — | 5, flagged |

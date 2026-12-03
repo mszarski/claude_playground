@@ -146,6 +146,15 @@ SCHEMA = {
         "anchor_decay_m": ("num", "m", False, "vertical Gaussian correlation scale L_z (>= 0) of `anchor_local` (0: uniform column shift)", "regional hydrography", "0"),
         "sample_sigma_m_s": ("num", "m/s", False, "accuracy (1-sigma, >= 0) of the own-ship sound-speed sensor at own depth when `anchor_local` is on", "sound-speed sensor datasheet", F),
         "ensemble": ("map", "", False, "opt-in profile ensemble `{gradients_per_s: [...], extent_m: ..., sigma_members: true}` evaluated alongside `profile`", "regional hydrography", F),
+        "source": (("measured", "climatology", "none"), "", False, "where `profile` came from (needed with `pre_mission`): measured (a cast by this vehicle on this mission; its sigma grows with distance from the cast toward `climatology_sigma_m_s`), climatology (a forecast or atlas; `sigma_profile_m_s` is its spread, refused below `min_climatology_sigma_m_s`), none (the gradient prior; the profile is not used)", "mission plan", "leave out: as before (the sigma taken as given; a warning with pre_mission)"),
+        "climatology_sigma_m_s": ("any", "m/s", False, "measured: the climatological spread (one value or one per knot of `profile`) a cast's sigma grows toward away from where it was taken", "climatology (e.g. WOA t_sd x |dc/dT|)", F),
+        "min_climatology_sigma_m_s": ("num", "m/s", False, "the floor of a climatological spread: a climatology claiming less is refused", "ours", "3.0, unconfirmed"),
+        "cast_position_m": ("vec2", "m", False, "measured: where the cast was taken, [x, y] in the navigation frame", "mission log", "the vehicle at `cast_time_s`, else at the chain's start"),
+        "cast_time_s": ("num", "s", False, "measured: when the cast was taken, on the records' clock", "mission log", "the chain's start"),
+        "decorrelation_m": ("num", "m", False, "measured: horizontal correlation length of the profile's error (one length, one blend)", "regional hydrography", "10000, unconfirmed"),
+        "svs_check": ("bool", "", False, "check the profile against the own-ship sound speed at the vehicle's depth: flag and widen beyond `svs_flag_sigmas`, the gradient prior beyond `svs_fallback_sigmas`", "platform sound-speed sensor", "pre_mission: true; profile: false"),
+        "svs_flag_sigmas": ("num", "", False, "misfit (in its sigma) beyond which the profile is flagged and its sigma widened to the misfit", "ours", "3.0, unconfirmed"),
+        "svs_fallback_sigmas": ("num", "", False, "misfit (in its sigma) beyond which the profile is not used that ping", "ours", "6.0, unconfirmed"),
     },
     "water_depth": {
         "source": (("navigation", "typed", "unknown"), "", False, "where the chain gets it: the navigation datagram, a typed value, or nowhere", "platform sensors (altitude + depth)", "unknown: no folding of bottom bounces, no depth bound for two rows"),
@@ -666,7 +675,11 @@ def validate(spec: dict) -> list[Issue]:
     ss = spec.get("sound_speed") or {}
     ss_rung = ss.get("rung", "gradient_prior")
     norm_ssp = None
-    if ss_rung in ("profile", "pre_mission") and ss.get("profile") is None:
+    if ss_rung == "pre_mission" and ss.get("source") is None:
+        warn("sound_speed.source", "rung 'pre_mission' without the profile's provenance: its sigma is taken as given, as before. Say where it came from: "
+                                   "measured (a cast by this vehicle on this mission), climatology (a forecast or atlas: its sigma is a climatological "
+                                   "spread, refused below min_climatology_sigma_m_s) or none (the gradient prior)")
+    if ss_rung in ("profile", "pre_mission") and ss.get("profile") is None and ss.get("source") != "none":
         err("sound_speed.profile", f"rung {ss_rung!r} needs sound_speed.profile ({{depth: [...], speed: [...]}})")
     if ss.get("profile") is not None:
         from .elevation import normalise_ssp
@@ -691,6 +704,14 @@ def validate(spec: dict) -> list[Issue]:
             profile_options({"ensemble": ss["ensemble"]})
         except (ValueError, TypeError) as exc:
             err("sound_speed.ensemble", str(exc))
+    if ss.get("source") not in (None, "none") and ss_rung in ("profile", "pre_mission") and norm_ssp is not None:
+        from .elevation import profile_options    # the chain's own checks (the climatology floor, a cast's spread, lengths)
+        try:
+            po = profile_options({"supplied": supplied_options(ss)})
+            if po.get("supplied_climatology_sigma") and len(po["supplied_climatology_sigma"]) not in (1, len(norm_ssp["depth"])):
+                raise ValueError(f"climatology_sigma_m_s: one value, or one per knot of profile ({len(norm_ssp['depth'])})")
+        except (ValueError, TypeError) as exc:
+            err("sound_speed.source", str(exc))
     r0, r1 = op["range_m"]
     blind = 0.5 * c * pulse
     if r1 is None or (r0 is not None and float(r0) >= float(r1)):
@@ -1062,6 +1083,46 @@ def needs_sync(spec: dict) -> bool:
     return get(spec, "sync", "scheme", "none" if spec["boards"].get("shared_clock") else "shared_reference") == "shared_reference" and len(board_table(spec)) > 1
 
 
+def supplied_options(ss: dict) -> dict:
+    """`sound_speed` (a `profile` or `pre_mission` rung) as the chain's `elevation.profile.supplied` block: the profile's
+    sigma, its anchoring to the own-ship sound speed (on by default with `pre_mission`), its provenance (`source`) and the
+    own-ship check (`svs_check`, on by default with `pre_mission`; sonar-gjtk)."""
+    rung = ss.get("rung")
+    sup: dict = {}
+    if ss.get("sigma_m_s") is not None:
+        sup["sigma_m_s"] = float(ss["sigma_m_s"])
+    if ss.get("sigma_profile_m_s") is not None:
+        sup["sigma_profile_m_s"] = [float(x) for x in ss["sigma_profile_m_s"]]
+    anchor_local = ss.get("anchor_local")
+    if anchor_local is None and rung == "pre_mission":
+        anchor_local = True
+    if anchor_local is not None:
+        sup["anchor_local"] = bool(anchor_local)
+    if ss.get("anchor_decay_m") is not None:
+        sup["anchor_decay_m"] = float(ss["anchor_decay_m"])
+    if ss.get("sample_sigma_m_s") is not None:
+        sup["sample_sigma_m_s"] = float(ss["sample_sigma_m_s"])
+    if ss.get("source") in ("measured", "climatology"):
+        sup["source"] = ss["source"]
+        cs = ss.get("climatology_sigma_m_s")
+        if cs is not None:
+            sup["climatology_sigma_m_s"] = [float(x) for x in cs] if isinstance(cs, (list, tuple)) else float(cs)
+        for key in ("min_climatology_sigma_m_s", "cast_time_s", "decorrelation_m", "svs_flag_sigmas", "svs_fallback_sigmas"):
+            if ss.get(key) is not None:
+                sup[key] = float(ss[key])
+        if ss.get("cast_position_m") is not None:
+            sup["cast_position_m"] = [float(x) for x in ss["cast_position_m"]]
+    svs = ss.get("svs_check")
+    if svs is None and rung == "pre_mission" and ss.get("source") in ("measured", "climatology"):
+        svs = True
+    if svs:
+        sup["svs_check"] = True
+        for key in ("svs_flag_sigmas", "svs_fallback_sigmas"):
+            if ss.get(key) is not None:
+                sup[key] = float(ss[key])
+    return sup
+
+
 def chain_config(spec: dict, sync: bool | None = None) -> dict:
     """The `chain` section of the deployment file."""
     a, p = spec["array"], spec["platform"]
@@ -1098,29 +1159,18 @@ def chain_config(spec: dict, sync: bool | None = None) -> dict:
         el["water_depth_sigma_m"] = float(get(spec, "water_depth", "sigma_m", 5.0))
         ss = spec.get("sound_speed") or {}
         ss_rung = ss.get("rung")
+        if ss.get("source") == "none":                     # no profile: the gradient prior, as the rung gradient_prior has it
+            ss_rung = "gradient_prior"
         if ss_rung in ("profile", "pre_mission") and ss.get("profile") is not None:
             el["ssp"] = ss["profile"]
             el["gradient_per_s"] = None
         else:
             el["gradient_per_s"] = float(get(spec, "sound_speed", "gradient_per_s", 0.017))
         el["gradient_sigma_per_s"] = float(get(spec, "sound_speed", "gradient_sigma_per_s", 0.05))
-        has_ladder_opts = any(ss.get(k) is not None for k in ("sigma_m_s", "sigma_profile_m_s", "anchor_local", "anchor_decay_m", "sample_sigma_m_s", "ensemble"))
+        has_ladder_opts = any(ss.get(k) is not None for k in ("sigma_m_s", "sigma_profile_m_s", "anchor_local", "anchor_decay_m", "sample_sigma_m_s", "ensemble",
+                                                              "source", "svs_check"))
         if ss_rung == "pre_mission" or (ss_rung == "profile" and has_ladder_opts):
-            sup: dict = {}
-            if ss.get("sigma_m_s") is not None:
-                sup["sigma_m_s"] = float(ss["sigma_m_s"])
-            if ss.get("sigma_profile_m_s") is not None:
-                sup["sigma_profile_m_s"] = [float(x) for x in ss["sigma_profile_m_s"]]
-            anchor_local = ss.get("anchor_local")
-            if anchor_local is None and ss_rung == "pre_mission":
-                anchor_local = True
-            if anchor_local is not None:
-                sup["anchor_local"] = bool(anchor_local)
-            if ss.get("anchor_decay_m") is not None:
-                sup["anchor_decay_m"] = float(ss["anchor_decay_m"])
-            if ss.get("sample_sigma_m_s") is not None:
-                sup["sample_sigma_m_s"] = float(ss["sample_sigma_m_s"])
-            el_prof: dict = {"supplied": sup}
+            el_prof: dict = {"supplied": supplied_options(ss)}
             if ss.get("ensemble") is not None:
                 el_prof["ensemble"] = copy.deepcopy(ss["ensemble"])
             el["profile"] = el_prof
@@ -1194,7 +1244,9 @@ def deploy_config(spec: dict) -> dict:
             if el_c.get("ssp") is not None:
                 _flag(spec, flags, "sound_speed", "profile", "chain.elevation.ssp")
             sup_c = el_c["profile"].get("supplied") or {}
-            for key in ("sigma_m_s", "sigma_profile_m_s", "anchor_local", "anchor_decay_m", "sample_sigma_m_s"):
+            for key in ("sigma_m_s", "sigma_profile_m_s", "anchor_local", "anchor_decay_m", "sample_sigma_m_s", "source", "climatology_sigma_m_s",
+                        "min_climatology_sigma_m_s", "cast_position_m", "cast_time_s", "decorrelation_m", "svs_check", "svs_flag_sigmas",
+                        "svs_fallback_sigmas"):
                 if key in sup_c and sup_c[key] is not None:
                     _flag(spec, flags, "sound_speed", key, f"chain.elevation.profile.supplied.{key}")
             if el_c["profile"].get("ensemble") is not None:
