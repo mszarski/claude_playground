@@ -6856,3 +6856,30 @@ real". The corrections are D-314 to D-320. No default, config value or result mo
   `docs/design/derived.json` are unchanged. Held by `tests/python/test_projector_t170.py`.
 - **Open:** the projector position. The owner: "projector is at the bottom centre of the face"; applying it moves the simulated direct
   sound and is recorded in its own entry.
+
+### D-321 The face builds' projector sits at the bottom centre of the face (`sonar-4yxg`)
+
+The owner, 2026-12-03: "projector is at the bottom centre of the face". Amends D-320 (position open) and the placeholder position
+`[4, 0, 0]` of the face builds. Status: the position is the owner's statement; the exact offset `[0, 0, 1.0]` m (body frame along, out,
+down from the array's centre; the bottom edge of the 2 m face, 0.25 m below the lowest row) is unconfirmed and lives in the builds.
+
+- **Worse or uncertain first:**
+  - The simulated direct sound at the nearest hydrophone rises on the 2- and 3-row faces from 192.5 to 208.7 dB re 1 uPa (1.69 -> 0.26 m),
+    +22.1 -> +38.3 dB over full scale; on the sea-state-5 alternate +28.1 -> +44.3 dB; on the one-row face +22.2 -> +26.7 dB
+    (`docs/design/direct_sound_study.json`, `docs/DESIGN.md`; ours). Every hydrophone was overloaded during the pulse before and is now.
+  - These are point-source figures. A free-flooded ring with a vertical axis radiates least along its axis, where the rows sit, so
+    the figures overstate by an amount not on record (unconfirmed; no vertical pattern of one ring has been read). The toroid model in
+    `tools/projector_candidates.py` still assumes the axis lies along the face.
+  - Overload recovery time and preamp protection are open hardware questions (`docs/handoff/HARDWARE.md` row 7).
+  - The planner's baseline margin at the deep site, sea state 3, falls for `large_submerged` from +5.31 to +4.32 dB (recommended own
+    depth 445 -> 325 m); `ship` +6.27 -> +6.22 dB (`docs/DESIGN.md`; the planner takes the projector's depth for its surface-image term).
+  - Not reproduced at the new position: `docs/design/popoto_trade_study.json`, `docs/design/popoto_depth_planner.json`,
+    `docs/tasks/depth_range_sweep.json`, `docs/design/projector_requirements.json`, `docs/tasks/doppler_deep12_eval.json`. A one-ping CPU
+    check on `popoto_12km_deep_sea_state_5` moved the echo energy by -0.11 dB (`point`) and +0.02 dB (`oblique`); not rerun on the GPU.
+  - A test is weaker, stated plainly: `test_design::test_pop3_states_the_baseline_and_the_alternate_by_sea_state` compared the shipped
+    baseline's plan with the committed grid; it now compares a plan at the grid's old position with the grid and pins the shipped plan
+    at +4.32 / +6.22 dB separately, until the grid is regenerated.
+- **Better:** the direct sound ends 2.3 ms sooner; the first sync burst clears it by 3.1 ms instead of 0.8 ms; the first usable
+  range with a memoryless input moves 1503.2 -> 1501.5 m.
+- **Not changed:** source levels, waveforms, the receive window, the static and test-AUV builds, `popoto_long_range.yaml`'s own lever arm.
+- **Held by:** `tests/python/test_projector_t170.py`, `test_direct_overload.py`, `test_buildspec.py`, `test_design.py`.
