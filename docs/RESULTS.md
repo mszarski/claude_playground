@@ -11,12 +11,12 @@ could not be made, that is stated.
 
 ## Performance
 
-### Executive benchmark summary (through D-297)
+### Executive benchmark summary (through D-297; D-298 to D-313: section "Measured in D-298 to D-313")
 
 **Caveats and unmeasured boundaries first:**
 1. **Nothing here has run on a Jetson, a DGX Spark, a native Apple Silicon Mac (`Backend::Metal`), a ConnectX RoCE NIC, a Linux host with Sensor Bridge's own socket buffers (`rmem_max >= 31,326,208`), a physical Popoto board, or real water** (`STATUS.md`, [`METAL.md`](METAL.md), [`FUTURE_WORK.md`](FUTURE_WORK.md) sections 5–6). All GPU timing figures come from x86_64 Hugging Face Jobs containers (`CUDA 12.6`, reference card NVIDIA L4 `l4x1`); hardware counters (`ncu`) are blocked there (`ERR_NVGPUCTRPERM`).
 2. **Ideal-clock vs board-synchronised chain benchmarks:** `bench_*.json`, `gpu_benchmark_all_l4*.json`, and `live_chain_ablation_l4_*.json` measure pings with ideal clocks (`sync` omitted); end-to-end Popoto trial timings with multi-board clock resampling (`sync`) are measured separately by `tools/live_chain_timing.py` (`D-192`, `D-195`).
-3. **Per-board Sensor Bridge queue clamp (`D-285`, `D-291`):** `HsbLiveApp` and `HsbSourceOp` clamp `LinuxReceiverOp(..., pages=min(self._queue, 4096))` (`sonar-sjvq` closed), keeping host holding capacity at `self._queue` (`1.33 s` NIC ring burst at `3072 frames/s` on 12 boards).
+3. **Per-board Sensor Bridge queue clamp (`D-285`, `D-291`):** Python `HsbLiveApp` (`python/gpusonar/sources/hsb.py`, `receiver_pages_for`, `HSB_MAX_PAGES = 4096`) clamps `LinuxReceiverOp(..., pages=min(self._queue, 4096))` (the only Sensor Bridge receiver in the tree: there is no C++ `HsbSourceOp`; `libs/holoscan_ops` holds `ReplaySourceOp`, `UdpSourceOp`, `RecordSinkOp`, `LiveChainOp`, `PassiveBearingsOp`, `ReportSinkOp`) (`sonar-sjvq` closed), keeping host holding capacity at `self._queue` (`1.33 s` NIC ring burst at `3072 frames/s` on 12 boards).
 4. **12 km detection margins (`D-262`, `D-288`, `D-293`):** Sea State 3 (`6.9 m/s` wind) and Sea State 5 (`12.6 m/s` wind) figures are simulated over `1` seed (`6` pings) at an illustrative site with assumed class target strengths (`+25 dB` `large_submerged` / `ship`); `cfar.hull_span_m: 100.0` (`hull_highlights: 5`) is now default on long-range Popoto builds (`D-293`, Q67: `+0.073..+0.082 dB` single-sample point threshold shift, `+2.1..+3.4 dB` on resolved 100 m hulls), and `popoto_face_3x32_ss5` (`4 s` `203 dB` HFM, D-293, Q68) relies on an `unconfirmed` `2 x Massa TR-1075D` phased pair.
 
 | Workload & configuration | Measured throughput / latency / margin | Hardware & backend | Tool, artifact & job / decision |
@@ -28,7 +28,7 @@ could not be made, that is stated.
 | **Live chain (`1 / 2 / 3` rows = `32 / 64 / 96` ch), ideal clocks (no board `sync`)** | Working rate: **`12.73 / 25.92 / 37.52 ms/ping`** (`mean` stat: `9.92 / 22.88 / 33.94 ms`; fine map kept device-resident since `D-292` `sonar-1m4`)<br/>Full `102.4 kHz` (`0.5–13 km`): **`0.48 / 1.03 / 1.49 s/ping`** (vs `18.93 s` 2 s HFM interval) | L4 (`C++ CUDA`) | `tools/live_chain_ablation.py` (`live_chain_ablation_l4_b2a918e.json`, job `6b0119eeefaf5e14f4b457ca`, `D-150`); `popoto_stage2.json` (`D-136`) |
 | **Live chain (`1 / 2 / 3` rows = `32 / 64 / 96` ch), with multi-board `sync` (`102.4 kHz`)** | **C++: `0.048 / 0.054 / 0.065 s/ping`** (down from `1.05–1.83 s` pre-`D-191`)<br/>**Python: `0.084 / 0.18 / 0.25 s/ping`** (1 row decimated first; 2 & 3 rows full rate) | L4 (`CUDA` + 4 OMP threads) | `tools/live_chain_timing.py`; jobs `6b076cffb6a90bbe997ea8e8` (`D-195`), `6b076087b6a90bbe997e9449` (`D-192`) |
 | **GPU Doppler `sweep_bank` (`off -> max -> cfar`, `BankBpRowKernel` + filter LRU + resident detector)** | `flank_patrol` (`35` hyp): **`0.113 -> 0.213 -> 0.250 s`** (`1.84x / 1.67x` over `D-242`; `17.1x / 16.1x` over loop)<br/>`popoto_far_mover` (`45` hyp): **`0.059 -> 0.152 -> 0.188 s`** (`2.30x / 1.99x` over `D-242`)<br/>`popoto_face_2x32` (`64` ch, `2` rows, `3` hyp): **`0.056 -> 0.053 -> 0.057 s`**<br/>Filter `prepare` cache: host `2 s` LFM **`354.0 -> 0.10 ms`** (`3,612x`), L4 **`1.01–1.75 ms`** | L4 (`C++ CUDA`, median ping 2+) | `tools/live_chain_timing.py --doppler`; job `6b0e96446c5d61fff192f809` (`D-287`, `sonar-j1f9`) |
-| **Apple Silicon Metal 3 `ds_float` numerical accuracy (`Backend::Metal`)** | Delay error **`< 0.05 ps`**, carrier phase error **`< 2.0e-9 cycles`** vs `double` across 12 km Popoto, SAS, and `5 MHz` FLS (`48-bit` Dekker/Knuth mantissa; M1–M4 hardware timing `unconfirmed`) | Linux x86_64 CI (`DsFloat48.*`) | `tests/cpp/test_metal.cpp`, `tests/python/test_metal_backend.py`, `docs/METAL.md` (`D-296`, `sonar-azds`) |
+| **Apple Silicon Metal 3 `ds_float` numerical accuracy (`Backend::Metal`)** | Delay error **`< 0.05 ps`**, carrier phase error **`< 2.0e-9 cycles`** vs `double` across 12 km Popoto, SAS, and `5 MHz` FLS (`48-bit` Dekker/Knuth mantissa; M1–M4 hardware timing `unconfirmed`) | Linux x86_64 CI (`DsFloat48.*`): host C++ emulation of the double-single arithmetic, not a Metal compile; the shaders were only text-checked (`MetalShaders.TextCheckBalancedDelimitersNoDoubleAndEntryPointParity`) | `tests/cpp/test_metal.cpp`, `tests/python/test_metal_backend.py`, `docs/METAL.md` (`D-296`, `sonar-azds`) |
 | **Analytic `WaveformType::Hfm = 4` simulation & suite speedup (schema `1.1.0`)** | **`5x–17x` faster 2 s HFM CPU echo synthesis** (`-384 KB/ping` replica; `rel_rms < 5e-4` vs `SampledWaveform`); GPU suite Shard 2 `68m -> 37m 47s`, Shard 3 `71m -> 48m 41s` | 4-thread CPU & L4 / A10G (`CUDA`) | `libs/sim/src/synth.cpp`; jobs `6b0e203d54072e8b7173e7fd`, `6b0e075d6c5d61fff192646b`, `6b0e04e26c5d61fff1926007` (`D-283`) |
 | **Sensor Bridge loopback at Popoto `102.4 kHz` (`32 / 64 / 96` ch, whole-array & per-board)** | Whole-array (`38.5 KB` @ 32 ch): **`40/40` L4 runs pass** (`0.25 s` start-up window; **`0.318 ms`** median / **`1.2–3.4 ms`** post-start worst delay; C++ chain `0.06–0.11 s` @ 64–96 ch)<br/>Per-board (`9.7 KB` 8-ch frames): 4-board (`1x32`) **`4/4` pings, `0.089 ms` median delay** (`0.124 s` host frame-path / `3 s`); 8 & 12 boards (`0.241 / 0.376 s` host / `3 s`) clamped to `pages <= 4096` (`D-291`, `sonar-sjvq`) | L4 (`Holoscan 4.6` + `HSB 2.7` UDP emulator) | `tests/python/test_hsb.py`, `tools/hsb_frame_timing.py`; jobs `6b0666a6d0582cfbbefda036`, `6b0693c6d0582cfbbefdf55e` (`D-187..D-192`), `6b0e96446c5d61fff192f809` (`D-285`) |
 | **12 km Deep-Site SS3 (`2 s` `197 dB` HFM) & SS5 (`4 s` `203 dB` HFM) margins (`3 x 32` face, `apl_1994` bubbles, 6 pings)** | **Default `cfar.hull_span_m: 100.0` (`D-293`) on `popoto_12km_deep`:** `oblique` **`+6.85 -> +9.48 dB` (`+2.63 dB`)**, detections **`[9..9] -> [5..5]`**, `closing` **`multipath -> mover`**, `0` false alarms on 4 background pings (`point` `-0.073..-0.09 dB`; 2-scale SS3 `closing` `+1.28 dB`, `oblique` `+0.73 dB`)<br/>**SS5 alternate (`4 s` `203 dB` HFM, `D-293`):** `closing` **`5/6` (`+1.22 dB`)**, `oblique` **`4/6` (`+0.56 dB`)**, `ship` **`6/6`** (+`2.1..2.8 dB` with `hull_span_m: 100.0`) | L4 & A10G (`C++ & Python` equal) | `tools/deep12_eval.py`, `doppler_deep12_eval.json` (job `6b0a8a7854072e8b716cb7a8`, `D-262`, `D-275`); `test_hull_detect.py`, job `6b0ea55a6c5d61fff19305f5` (`D-288`, `D-293`) |
@@ -3710,6 +3710,55 @@ JSON in the approved dataset, not committed); the CPU measurements are in `docs/
 | The chain view and its taps | report lines bit-identical to a build of `67d962b` with taps off and on (12 of 12 hashes); the engines' taps equal at 1e-5, the trackers' at 1e-8; cost within noise (`fls_120k_cluttered_seabed` 12.45 against 12.38 s a ping, `flank_patrol` 4.11 against 3.93 s); 15 chain views, `--chain-engine both` no difference; pages 0.78 to 1.23 MB embedded, 0.28 to 0.43 MB on the CDN; **an FLS's tracks 150 to 230 m behind the sonar with the chain's default `look: starboard`** (the viewer sets `look: port`) | D-253; `docs/tasks/VISUALIZATION.md` 15, 15.2 |
 | Audio by record | time stretch for records under 0.5 s: a 0.27 ms rail record x1833 (0.50 s), a 3 ms FLS record at 3.75-6.25 MHz x391 (1.17 s); the four `rail_*` scenes 290 WAV files, none all zero (272 silent before); nobody has listened | D-253; VISUALIZATION.md 15.1 |
 | Full GPU suite, three shards, seventh batch's tree `81364e0` | **3392 passed, 122 skipped, 4 xfailed, none failed**; the tracker-view branch alone 3357 passed | D-254 (jobs 6b0947c254072e8b71697a54, 6b0947c254072e8b71697a58, 6b0947c36c5d61fff188c461) |
+
+## Measured in D-298 to D-313 (Waves 1 to 5; a summary, worst first; added 2026-12-03)
+
+Sources: the four committed JSONs `docs/calibration/open_*.json` (D-313, read for every D-313 number below) and,
+for D-298 to D-312, the decision entries only: those packages committed no measurement JSON, so their numbers
+come from `docs/DECISIONS.md` and the test files it names and were not recomputed here. **No full GPU suite with
+nothing failed has run on any tree after D-297** (`STATUS.md`, "Full GPU suite history").
+
+**Worse, or not shown, first:**
+
+| What | Number | Source |
+| --- | --- | --- |
+| SWellEx-96 noise spectrum against the calibrated 32-channel simulation (D-313) | level at 1 kHz within 1.02 dB of the 27-channel north HLA (69.88 against 70.90 dB) but the **slopes differ by 13.2 dB a decade** (-6.28 against -19.52 dB/decade); against the real 32-channel slice the level differs by **9.65 dB** (69.88 against 79.53 dB, slope -11.67) | `docs/calibration/open_array_32plus_swellex96.json` (`arrays.*`, `gpusonar_32ch_calibrated_sim`) |
+| SWellEx-96 bearings against GPS (D-313) | 27-channel north HLA MVDR +174.0° against GPS +178.88° (4.9° off); 55-channel combined -179.0° against -173.6° (5.4° off); south HLA (427 m from the ship): plane-wave MVDR -27.0°, -137.0° with 500 m focusing, where the JSON's GPS bearing from that array is -93.47° (the JSON does not state whether the array and GPS bearings share a frame; the decision reads the focused value as the vessel's) | the same JSON (`gps_sproul`, `arrays.*`) |
+| ARIS 3 MHz mesh simulation against the real tank (D-313) | calibrated highlight-to-shadow 27.79 dB (15.88 uncalibrated) against **36.58 dB real** (water tank) and 37.01 dB (turntable): 8.8 dB short | `docs/calibration/open_fls_multifreq_oculus_aris.json` (`aris_3mhz_calibration`) |
+| Oculus 1.2 MHz range profile after calibration (D-313) | 5.31 dB RMS (7.48 uncalibrated); the other three bands 1.43 to 2.89 dB | the same JSON (`oculus_band_summary`) |
+| Active flank beam-space calibration (D-313) | simulated data only (`flank_32`): fitted bottom offset 3.837 against 4.0 dB injected, noise 58.99 against 61.0 dB, beam-space RMS residual 2.93 dB; no public active flank-array record exists | `open_array_32plus_swellex96.json` (`active_32ch_flank_beamspace_check`) |
+| Wave 5 code (D-313) | no full suite; its own test files (`test_open_*_cal.py`) only | `git log 1a83dae..f3fa3bd` |
+| Nix packaging (D-307) | no `nix build` has run; nothing measured | D-307 |
+| Open-data catalogue (D-311), primer diagrams (D-298, D-309) | no measurement: catalogue and figures; the figure annotations are worked examples, not results | D-298, D-309, D-311 |
+
+**Measured (D-313, public open data sets; derived numbers only, no raw data committed):**
+
+| Data set | Before -> after calibration (range-profile RMS unless stated) | Source |
+| --- | --- | --- |
+| Simrad EK80 calibration sphere, 3 sectors | 23.82 -> 5.89 dB; `ek80_polarfront` 8.26 -> 4.17 dB | `open_4hydrophone_watermark_uacr.json` (`part1_ek80_monostatic_split_beam`) |
+| Watermark BCH1, 4 channels | 6.59 -> 2.53 dB | the same (`part2_active_hydrophone_soundings`) |
+| Watermark KAU1, 4 / 16 channels | 4.43 -> 3.13 dB / 3.25 -> 1.91 dB | the same |
+| UACR SPACE'08, 4 channels | 3.90 -> 1.91 dB | the same |
+| UACR passive noise, 4 channels | RMS residual 0.28 dB (`blue_noise`), 1.21 dB (`purple_noise_1`) | the same (`part3_passive_ocean_noise_4ch`) |
+| Oculus 750 kHz / 1.2 / 2.1 / 3.0 MHz | 8.05 -> 2.89 / 7.48 -> 5.31 / 5.62 -> 1.43 / 7.79 -> 2.87 dB | `open_fls_multifreq_oculus_aris.json` |
+| FKt231024 InSAS 3 cm against `sas_minsas120` over the 25 cm DEM | amplitude KS distance 0.310 -> 0.138 (flat sediment); shadow dB KS 0.028 (calibrated shadow sim, -19.49 dB against -23.54 dB real ridge shadow) | `open_sas_insas_picmus.json` (`part1_fkt231024_insas`) |
+| PICMUS experimental, 128 channels | cyst CNR 6.85 dB; speckle SI 1.149; wire -6 dB FWHM 0.570 x 0.516 mm | the same (`part2_picmus_experimental`) |
+
+**Measured on simulated or synthetic cases (D-299 to D-312; numbers as the decisions state them, not recomputed):**
+
+| Decision | Number | Test named by the decision |
+| --- | --- | --- |
+| D-299 | TEOS-10 75-term sound speed within 6.8e-13 m/s of the IOC check value 1538.948272191274 m/s | `test_environment_feeds.py` |
+| D-300 | `layered_reflection` against `bounce.exe` 2.1e-6 max abs(R) over 1 to 89°; elastic energy balance < 1e-13; 1/B gated TL against `scooter.exe` 0.008 dB, PyRAM 0.010 dB | `test_layered_and_elastic_bottom.py`, `test_wave_oracles.py` |
+| D-301 | plate TS within 0.02 dB of closed form; `MeshBVH` 0 of 1000 ray mismatches; dihedral/trihedral SBR > +18 dB over PO; 1 % RC mismatch < 0.15 dB loss, < 0.25° phase | `test_mesh_kirchhoff_sbr.py`, `test_receiver_analog_filter.py` |
+| D-302 | DLPack: 0 byte copies; CUDA Graph replay < 1e-6 relative | `test_dlpack.cpp`, `test_dlpack_and_graph.py` |
+| D-303 | `sas_uhf_mesh_shipwreck` 14.8 M pixels backprojected in 3.91 s (A10G, job `6b10aaf52568543f63de1ad7`); peaks +83.7 / +100.9 dB | figures `docs/figures/mesh_showcase/*.png` (no JSON) |
+| D-304 | `fls_330k_3d`: VFOV 6.3° (16 rows) to 26.6° (2 rows); > 28 dB out-of-plane rejection at 15°; depth errors +0.013 / +0.062 / +0.043 m, ground range <= 0.012 m on a made triad | `test_fls3d.py` |
+| D-305 | passive stream C++ against NumPy 2.084e-10 relative RMS, 6.04x single thread; SBL DOA < 0.03°; DEMON 4 and 5 blades at 21.44 / 23.89 dB SNR | `test_passive_ship_signature.py` |
+| D-306 | JPDA (opt-in): RMS track error 4.666 -> 1.739 m, final 5.610 -> 1.042 m, 0 swaps (2 targets, 12 false arrivals a ping, 18 pings); grating veto 5 -> 0 false detections, 5 of 5 real target kept | `test_jpda_and_grating_veto.py` |
+| D-308 | ocean front: bottom reverberation 7.547 dB on the front's bearing, <= 0.044 dB elsewhere; ship wake: 60.57 dB shadowing behind the wake, 0 dB on clear bearings | `test_wakes_and_fronts.py` |
+| D-310 | sparse hydrophone calibration < 1.2 dB offset error (synthetic); TVG inversion < 0.25 dB | `test_simcal_hydrophones_and_vendor.py` |
+| D-312 | imSAR -3 dB widths 0.890 against 0.885 m (range), 0.134 against 0.132 m (along track); phase -89.96° against -90.00° at 10 GHz; ISAR correlation > 0.999 | `test_airborne_sar_isar.py` |
 
 ## Measured in D-275 to D-289 (NVIDIA L4, A10G and CPU, both chain engines; a summary, worst first)
 

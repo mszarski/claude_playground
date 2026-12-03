@@ -23,7 +23,7 @@ those rows. It also finds one place where that file needs a note: the bubble att
 [D96] eq. (17) is twice, in dB, what [D97] Sec. VI and our code use for the same beta_I (Sec. 2.1 here).
 
 Numbers in Secs. 3-4 come from a scratch script outside the repository,
-`/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/jr/dahl9604.py`.
+`<scratch>/jr/dahl9604.py`.
 It imports a copy of this worktree's `gpusonar`, with the built module linked in, and changes nothing in the
 worktree. It contains three things. (a) The closed forms of both papers. (b) A numerical geometric-optics
 model of [D96]: eqs. (4), (7)-(10) on a 1 m x 0.25-0.5 m grid of the surface, exact bistatic geometry, the

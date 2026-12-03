@@ -9,7 +9,7 @@ page and equation, table or figure number, own words; the PDF is not in the repo
 is `bottom_bistatic_williams_jackson_1998.md` ([WJ]).
 
 Scripts (scratchpad, not committed; `PYTHONPATH=<worktree>/python`, main checkout's built module linked in
-temporarily): `/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/ref-b/jb.py`
+temporarily): `<scratch>/ref-b/jb.py`
 (eq. (4), eq. (2), (A2), (A11), (A8), the site models, the class rules), `.../ref-b/refl.py` (reflection
 loss of site against class), `.../ref-b/kh.py` (composite cut-off). Outputs beside them (`*.out`).
 
