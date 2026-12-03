@@ -171,6 +171,8 @@ def test_synthetic_3cm_sas_and_25cm_dem_geotiffs(tmp_path):
 
 
 def test_committed_real_insas_and_picmus_outputs():
+    """Checks committed artefacts, not code: every bound reads the committed JSON/YAML/PNG of a past run of the
+    calibration tool on downloaded data; no code under python/ or tools/ runs, so a code change cannot make it fail."""
     assert JSON_PATH.exists(), f"missing {JSON_PATH}"
     assert YAML_PATH.exists(), f"missing {YAML_PATH}"
     assert FIG_PATH.exists(), f"missing {FIG_PATH}"

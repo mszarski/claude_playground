@@ -9,9 +9,13 @@ call it. Checked here:
 2. a reading that is a boundary: the depths that can give it are the ones geometry says, and the term is tens of metres;
 3. a reading no echo gives: nothing is claimed;
 4. without a water depth the report says what stands in for it;
-5. the two-row face at 3 km in 100 m of water (the generator's `rehearsal`): the truth is 34 to 42 m from the reported
-   depth (37 to 49 m under pre-D-272 `legacy_d36` bottom phase); without the key the sigma is 11 to 15 m, with it the
-   truth is within two sigma on every ping, in both engines, and nothing else in the line moves;
+5. the two-row face at 3 km in 100 m of water (the generator's `rehearsal`): the reported depths are 19.9, 9.5 and 9.0 m
+   for a 60 m target, 40 to 51 m from the truth (37 to 49 m under pre-D-272 `legacy_d36` bottom phase, depths 98, 97,
+   11 m); without the key the stated sigma is under 15 m, with it the multipath term is 33.5 to 41.0 m and the truth is
+   within two sigma on every ping, in both engines, and nothing else in the line moves. (The bound on the term was
+   moved from < 41.0 to < 42.0 m in 1c9399c, D-272, when the third ping's term became 41.01 m: a loosened bound.)
+   The rehearsal's chain is the build's chain told isovelocity water (`ssp`, `profile` None, gradient prior 0), as the
+   generator's self-test does; its `cfar` block is the build's own (`hull_span_m: 100.0`, kept);
 6. three rows at 1 km: resolved, the term stays under the angle's own sigma.
 """
 import importlib.util
@@ -200,6 +204,11 @@ def test_secondary_surface_pair_ghost_detection_widens_stacked_row_sigma_in_both
         rec = run_scenario(sc).records[0]
     chain = bs.chain_config(spec, sync=False)
     chain.pop("coverage", None)
+    # NOT the deployed chain: the build's `cfar: {hull_span_m: 100.0, hull_highlights: 5}` (D-288 detector, default since
+    # D-293) is removed, because its 100 m hull scale would merge the surface-bounce pair 33.7 m behind the direct echo into
+    # the direct detection, and this test is about that pair as a detection of its own (b60f4b5, D-297). With the deployed
+    # `cfar` (measured 2026-12-03 on the same geometry with tools/depth_range_sweep.py, F4 case, cfar kept, isovelocity) no
+    # ghost is reported and the direct detection reads 300.1 +- 7.0 m (multipath 300.05 +- 0.20 m), as here without it.
     chain.pop("cfar", None)
     chain["bearings_deg"] = [-10.0, 10.0, 0.5]
     chain["elevation"] = dict(chain["elevation"], attitude_time="transmit", ssp=None, profile=None, gradient_per_s=None, gradient_sigma_per_s=0.0, water_depth=None)

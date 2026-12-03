@@ -201,6 +201,8 @@ def test_synthetic_ek80_raw_parser_and_records(tmp_path):
 
 
 def test_real_calibration_outputs_yaml_json_and_figure():
+    """Checks committed artefacts, not code: every bound here reads the committed JSON/YAML/PNG of a past run of the
+    calibration tool on downloaded data; no code under python/ or tools/ runs, so a code change cannot make it fail."""
     assert JSON_PATH.is_file(), f"missing {JSON_PATH}"
     assert YAML_PATH.is_file(), f"missing {YAML_PATH}"
     assert PNG_PATH.is_file() and PNG_PATH.stat().st_size > 10000, f"missing/empty {PNG_PATH}"
