@@ -59,10 +59,16 @@
 #                                               GPUSONAR_DEPTHRANGE_ARGS replaces the sweeps' common arguments; one JSON a
 #                                               sweep, uploaded after each to GPUSONAR_UPLOAD_PATH, default depthrange,
 #                                               then the pooled tables (tables.md, pooled.json)
+#        GPUSONAR_JOB=tradestudy tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) tools/popoto_trade_study.py run
+#                                              again, every section, on the host's cores in separate processes (grid and
+#                                              sensitivity one a site), merged by --merge, then --report; GPUSONAR_GIT_HEAD
+#                                              stamps the tree, GPUSONAR_TRADESTUDY_PROCS (nproc), _TIMEOUT (150m, a part's);
+#                                              parts, logs and popoto_trade_study.{json,md} uploaded to GPUSONAR_UPLOAD_PATH,
+#                                              default tradestudy
 #        GPUSONAR_JOB=motion tools/gpu_job.sh  (with GPUSONAR_CERES=1) the motion-estimation tests
 #                                               (tests/python/test_motion*.py), then tools/motion_study.py timing
 #                                               (delay estimation: NumPy, C++ host, CUDA); log only, nothing uploaded
-# Uploads (gallery, elevbench, liveablate, benchall, clseval, falsealarm, doppler, depthrange) happen only when GPUSONAR_UPLOAD_REPO names a Hugging Face
+# Uploads (gallery, elevbench, liveablate, benchall, clseval, falsealarm, doppler, depthrange, tradestudy) happen only when GPUSONAR_UPLOAD_REPO names a Hugging Face
 # dataset (the job needs a token that may write to it).
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0;; esac
 set -euo pipefail
@@ -239,6 +245,45 @@ if [ "${GPUSONAR_JOB:-tests}" = "depthrange" ]; then
   if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then
     hf upload "$GPUSONAR_UPLOAD_REPO" /work/depthrange "${GPUSONAR_UPLOAD_PATH:-depthrange}" --type dataset > /dev/null || true
   fi
+  exit "$status"
+fi
+if [ "${GPUSONAR_JOB:-tests}" = "tradestudy" ]; then
+  # tools/popoto_trade_study.py run again on the face builds as they are, every section, in separate processes on the
+  # host's cores (OMP_NUM_THREADS=1 each; the device is not used): the grid and the sensitivity one process a site, the
+  # transmit options, the rows measurement with its monostatic check; then the coverage and the crosscheck on the merged
+  # grid; then --report. Needs GPUSONAR_ORACLES=1 (Bellhop). Parts, logs and the merged docs/design/popoto_trade_study.{json,md}
+  # are uploaded to GPUSONAR_UPLOAD_PATH (default tradestudy) after each phase.
+  W=/work/tradestudy; mkdir -p "$W"
+  export OMP_NUM_THREADS=1 PYTHONPATH=python
+  status=0
+  procs="${GPUSONAR_TRADESTUDY_PROCS:-$(nproc)}"
+  limit="${GPUSONAR_TRADESTUDY_TIMEOUT:-150m}"
+  up() { if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then hf upload "$GPUSONAR_UPLOAD_REPO" "$W" "${GPUSONAR_UPLOAD_PATH:-tradestudy}" --type dataset > /dev/null || true; fi; }
+  sites=$(python3 -c "from gpusonar import buildspec as bs; print(' '.join(e['name'] for e in bs.environments_of(bs.load('popoto_face_3x32'))))")
+  : > "$W/phase1.txt"
+  for s in $sites; do
+    echo "grid_$s --grid --site $s" >> "$W/phase1.txt"
+    echo "sens_$s --sensitivity --site $s" >> "$W/phase1.txt"
+  done
+  echo "tx --transmit" >> "$W/phase1.txt"
+  echo "rows --measure-rows --monostatic-check" >> "$W/phase1.txt"
+  part() { name=$1; shift; timeout "$limit" python3 tools/popoto_trade_study.py "$@" --out "$W/$name" > "$W/$name.log" 2>&1; echo "part $name: exit $?"; }
+  export -f part; export W limit
+  date; xargs -P "$procs" -L 1 bash -c 'part "$@"' _ < "$W/phase1.txt"; date
+  up
+  cp docs/design/popoto_trade_study.json "$W/merged.json"
+  # shellcheck disable=SC2046
+  python3 tools/popoto_trade_study.py --merge $(for s in $sites; do echo "$W/grid_$s.json" "$W/sens_$s.json"; done) "$W/tx.json" "$W/rows.json" \
+      --out "$W/merged" || status=$?
+  cp "$W/merged.json" "$W/cov.json"; cp "$W/merged.json" "$W/cross.json"
+  printf '%s\n' "cov --coverage" "cross --crosscheck" | xargs -P 2 -L 1 bash -c 'part "$@"' _; date
+  python3 -c "import json, sys; R = json.load(open(sys.argv[1])); [R.update({k: json.load(open(f))[k]}) for k, f in (('coverage', sys.argv[2]), ('crosscheck', sys.argv[3]))]; open(sys.argv[1], 'w').write(json.dumps(R, indent=1, default=float) + '\n')" \
+      "$W/merged.json" "$W/cov.json" "$W/cross.json" || status=$?
+  cp "$W/merged.json" docs/design/popoto_trade_study.json
+  python3 tools/popoto_trade_study.py --report || status=$?
+  cp docs/design/popoto_trade_study.json docs/design/popoto_trade_study.md "$W/"
+  grep -h "^part \|Traceback\|Error" "$W"/*.log | head -50 || true
+  up
   exit "$status"
 fi
 if [ "${GPUSONAR_JOB:-tests}" = "motion" ]; then

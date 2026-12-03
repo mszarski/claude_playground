@@ -338,3 +338,38 @@ def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path
     assert sr_shelf["A"]["reach_m"] >= 8000.0 and sr_shelf["A"]["reach_m"] >= sm_shelf["A"]["reach_m"] + 3000.0
     assert sr_shelf["A"]["margin_db"] <= sm_shelf["A"]["margin_db"] + 1e-9
     assert sr_shelf["noise_only"] == sm_shelf["noise_only"]
+
+
+def test_merge_joins_parts_run_site_by_site_and_replaces_whole_sections(tmp_path, monkeypatch):
+    """--merge (the `tradestudy` job: one process a site): the grid's and the sensitivity's results are joined site by site
+    in the build's site order, a part's other sections replace the base's, the base's untouched sections stay, and nothing is
+    computed; the stamp is the grid parts'."""
+    t = tool()
+    monkeypatch.setenv("GPUSONAR_GIT_HEAD", "abc1234")
+    sites = [e["name"] for e in bs.environments_of(bs.load("popoto_face_3x32"))]
+    s0, s1 = sites[0], sites[2]
+    vid = "3x32|2k|1s|197dB"
+
+    def grid_part(s, secs):
+        return {"git_head_when_run": "abc1234", "classes": [{"name": "ship"}], "sites": [{"name": s}], "credits": {}, "bands": {}, "pulses": {}, "hardware": {},
+                "grid": {"variants": {vid: {"threshold_db": 9.5}}, "results": {vid: {s: {"classes": {"ship": {"A": {"margin_db": secs}}}}}},
+                         "skipped": {}, "seconds": {s: secs}, "command": f"tools/popoto_trade_study.py --grid --site {s}", "total_seconds": secs,
+                         "date": "2026-12-03", "variants_planned": [vid]}}
+    parts = {"g1": grid_part(s1, 2.0), "g0": grid_part(s0, 1.0),
+             "s0": {"sensitivity": {"command": "x", "results": {s0: {"lambert": 1}}, "seconds": 3.0}},
+             "s1": {"sensitivity": {"command": "y", "results": {s1: {"lambert": 2}}, "seconds": 4.0}},
+             "tx": {"transmit": {"new": True}}}
+    paths = []
+    for k, v in parts.items():
+        (tmp_path / f"{k}.json").write_text(json.dumps(v))
+        paths.append(str(tmp_path / f"{k}.json"))
+    base = {"what": "base", "git_head_when_run": "old", "transmit": {"old": True}, "coverage": {"kept": True}, "answers": {"stale": 1}}
+    (tmp_path / "m.json").write_text(json.dumps(base))
+    assert t.main(["--merge", *paths, "--out", str(tmp_path / "m")]) == 0
+    R = json.loads((tmp_path / "m.json").read_text())
+    assert list(R["grid"]["results"][vid]) == [s0, s1] and list(R["grid"]["seconds"]) == [s0, s1]       # the build's order, not the parts'
+    assert [e["name"] for e in R["sites"]] == [s0, s1] and R["grid"]["total_seconds"] == 3.0
+    assert "--site " + s1 in R["grid"]["command"] and "--site " + s0 in R["grid"]["command"]
+    assert R["sensitivity"]["results"] == {s0: {"lambert": 1}, s1: {"lambert": 2}} and R["sensitivity"]["seconds"] == 7.0
+    assert R["transmit"] == {"new": True} and R["coverage"] == {"kept": True} and R["what"] == "base"
+    assert R["git_head_when_run"] == "abc1234" and R["classes"] == [{"name": "ship"}]
