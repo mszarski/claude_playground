@@ -875,10 +875,10 @@ def stacked_rows(D) -> list:
              f"{LL['half_wavelength_count'][0]} hydrophones at half a wavelength ({LL['gain_db'][1]:.1f} → {LL['gain_db'][0]:.1f} dB, beam {LL['beam_deg'][1]:.1f}° → {LL['beam_deg'][0]:.1f}°, reach {LL['reach_ship_km'][1]:.1f} → {LL['reach_ship_km'][0]:.1f} km on a ship).\n")
     pj = S["projector"]
     L.append(f"**The projector on the face.** The owner named it on 2026-12-03: one Neptune T170 free-flooded ring on the baseline, a vertical stack of two in phase on the\n"
-             f"Sea State 5 alternate, a \"ventral projector at the bottom of the 2m face\" (about 1.0 m below the face's centre; along-face place not stated; unconfirmed).\n"
-             f"The files do not yet put it there, because the position is the simulated transmit lever arm and moves the direct sound below; until the owner approves the move\n"
-             f"they keep the earlier placeholder, in the forward end margin at mid-height,\n"
-             f"{pj['lever_arm_m'][0]:g} m from the array's centre: {pj['nearest_hydrophone_m']:.2f} to {pj['farthest_hydrophone_m']:.2f} m from the hydrophones. Two things follow, both from the files' own numbers:\n\n"
+             f"Sea State 5 alternate, and placed it: \"projector is at the bottom centre of the face\". The files put it at [{', '.join(f'{v:g}' for v in pj['lever_arm_m'])}] m (along, out, down)\n"
+             f"from the array's centre: on the along-face centre line at the face's bottom edge (the owner's statement; the exact offset unconfirmed; until 2026-12-03 a placeholder\n"
+             f"at 4 m along at mid-height). The simulated direct sound below is a point source equal in every direction; a free-flooded ring with a vertical axis radiates least\n"
+             f"along its axis and the rows sit above it near that axis, so the figures overstate what the rows will see by an amount not on record (unconfirmed). It is {pj['nearest_hydrophone_m']:.2f} to {pj['farthest_hydrophone_m']:.2f} m from the hydrophones. Two things follow, both from the files' own numbers:\n\n"
              f"- **Its direct sound overloads the inputs.** {pj['direct_level_db_at_nearest']:.0f} dB re 1 µPa at the nearest hydrophone is {pj['direct_volts_at_adc']:.0f} V at the ADC with the file's sensitivity and gain,\n"
              f"  {pj['over_full_scale_db']:.0f} dB over full scale ({pj['adc_full_scale_v']:.2f} V), for the whole pulse (to {pj['direct_sound_ends_s']:.3f} s after the ping). The plan clamps the preamp inputs and the software uses\n"
              f"  nothing inside {pj['blind_range_m']:.0f} m. How quickly the inputs recover afterwards is **not known**, and the simulator models neither the direct sound nor the recovery.\n"

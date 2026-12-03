@@ -50,12 +50,12 @@ There are **35** YAML files under `configs/sonars/`: **28** base sonar configura
 | `flank_32` | `flank` | 32 | 1 | 94.0 mm (`0.63`) | 2.91 m | 6–10 kHz (8 kHz) | LFM, 1 s | 3.16° x omni | ±36.6° | `[0, 0, 0.5]` | 200 dB | 64 kHz, 24b |
 | `popoto_testauv_1row` | `flank` | 32 | 1 | 90.0 mm (`0.36`) | 2.79 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 5.29° x omni | ±90° | `[0, 0, 0.3]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_long_range` | `flank` | 32 | 1 | 0.15 m (`0.60`) | 4.65 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x omni | ±41.8° | `[0, 0, 1.5]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_face_1row` | `flank` | 32 | 1 | 0.15 m (`0.60`) | 4.65 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x omni | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_face_1row` | `flank` | 32 | 1 | 0.15 m (`0.60`) | 4.65 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x omni | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_static_2row` | `flank` | 64 | 2 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 3.17° x 5.7° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_2row` | `flank` | 64 | 2 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 5.7° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_long_range_2row` | `flank` | 64 | 2 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 5.7° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
 | `popoto_static_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | LFM, 0.1 s | 3.17° x 7.0° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 7.0° | ±41.8° | `[4, 0, 0]` | 197 dB | 102.4 kHz, 24b |
-| `popoto_long_range_3row_ss5` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 4 s | 3.17° x 7.0° | ±41.8° | `[4, 0, 0]` | 203 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3row` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 2 s | 3.17° x 7.0° | ±41.8° | `[0, 0, 1]` | 197 dB | 102.4 kHz, 24b |
+| `popoto_long_range_3row_ss5` | `flank` | 96 | 3 | 0.15 m (`0.60`) | 4.65 m x 1.50 m | 4–6 kHz (5 kHz) | HFM, 4 s | 3.17° x 7.0° | ±41.8° | `[0, 0, 1]` | 203 dB | 102.4 kHz, 24b |
 
 ### 3.1 Rehearsal Variants with Simulated Free-Running Board Clocks (`*_clocks.yaml`)
 
@@ -103,10 +103,10 @@ All eight FLS configurations place a uniform linear array athwartships along bod
 | 1: test AUV, 1 x 32 (short row) | `popoto_testauv_1x32` | `popoto_testauv_1row` | `popoto_testauv_1row` | `1x32=32` @ 9 cm (0.00 m) | 3x0.4 m (3x0.4 m) | 0.1 s LFM, 197 dB | 75–2000 m, 2.77 s | 0.30 m: 207 dB (`+37 dB` FS) | [hardware](design/build_testauv_1x32_hardware.png), [timing](design/build_testauv_1x32_timing.png) |
 | 2: static array, 2 x 32 | `popoto_static_2x32` | `popoto_static_2row` | `popoto_static_2row` | `2x32=64` @ 15 cm (-0.75, +0.75 m) | 5.4x1.6 m (4.8x1.6 m) | 0.1 s LFM, 197 dB | 75–3000 m, 4.10 s | 0.26 m: 209 dB (`+38 dB` FS) | [hardware](design/build_static_2x32_hardware.png), [timing](design/build_static_2x32_timing.png) |
 | 3: static array, 3 x 32 | `popoto_static_3x32` | `popoto_static_3row` | `popoto_static_3row` | `3x32=96` @ 15 cm (-0.75, -0.20, +0.75 m) | 5.4x1.6 m (4.8x1.6 m) | 0.1 s LFM, 197 dB | 75–3000 m, 4.10 s | 0.26 m: 209 dB (`+38 dB` FS) | [hardware](design/build_static_3x32_hardware.png), [timing](design/build_static_3x32_timing.png) |
-| 4: full face, 1 x 32 | `popoto_face_1x32` | `popoto_face_1row` | `popoto_face_1row` | `1x32=32` @ 15 cm (0.00 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 1.68 m: 193 dB (`+22 dB` FS) | [hardware](design/build_face_1x32_hardware.png), [timing](design/build_face_1x32_timing.png) |
-| 5: full face, 2 x 32 | `popoto_face_2x32` | `popoto_long_range_2row` | `popoto_face_2row` | `2x32=64` @ 15 cm (-0.75, +0.75 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 1.84 m: 192 dB (`+21 dB` FS) | [hardware](design/build_face_2x32_hardware.png), [timing](design/build_face_2x32_timing.png) |
-| 6: full face, 3 x 32 | `popoto_face_3x32` | `popoto_long_range_3row` | `popoto_vehicle_elevation` | `3x32=96` @ 15 cm (-0.75, -0.20, +0.75 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 1.69 m: 192 dB (`+22 dB` FS) | [hardware](design/build_face_3x32_hardware.png), [timing](design/build_face_3x32_timing.png) |
-| 6b: full face, 3 x 32 (SS5 alternate) | `popoto_face_3x32_ss5` | `popoto_long_range_3row_ss5` | `popoto_vehicle_elevation_ss5` | `3x32=96` @ 15 cm (-0.75, -0.20, +0.75 m) | 9x2 m (7x2 m) | 4 s HFM, 203 dB | 3000–12700 m, 20.93 s | 1.69 m: 198 dB (`+28 dB` FS) | [hardware](design/build_face_3x32_ss5_hardware.png), [timing](design/build_face_3x32_ss5_timing.png) |
+| 4: full face, 1 x 32 | `popoto_face_1x32` | `popoto_face_1row` | `popoto_face_1row` | `1x32=32` @ 15 cm (0.00 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 1.00 m: 197 dB (`+27 dB` FS) | [hardware](design/build_face_1x32_hardware.png), [timing](design/build_face_1x32_timing.png) |
+| 5: full face, 2 x 32 | `popoto_face_2x32` | `popoto_long_range_2row` | `popoto_face_2row` | `2x32=64` @ 15 cm (-0.75, +0.75 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 0.26 m: 209 dB (`+38 dB` FS) | [hardware](design/build_face_2x32_hardware.png), [timing](design/build_face_2x32_timing.png) |
+| 6: full face, 3 x 32 | `popoto_face_3x32` | `popoto_long_range_3row` | `popoto_vehicle_elevation` | `3x32=96` @ 15 cm (-0.75, -0.20, +0.75 m) | 9x2 m (7x2 m) | 2 s HFM, 197 dB | 1500–12700 m, 18.93 s | 0.26 m: 209 dB (`+38 dB` FS) | [hardware](design/build_face_3x32_hardware.png), [timing](design/build_face_3x32_timing.png) |
+| 6b: full face, 3 x 32 (SS5 alternate) | `popoto_face_3x32_ss5` | `popoto_long_range_3row_ss5` | `popoto_vehicle_elevation_ss5` | `3x32=96` @ 15 cm (-0.75, -0.20, +0.75 m) | 9x2 m (7x2 m) | 4 s HFM, 203 dB | 3000–12700 m, 20.93 s | 0.26 m: 215 dB (`+44 dB` FS) | [hardware](design/build_face_3x32_ss5_hardware.png), [timing](design/build_face_3x32_ss5_timing.png) |
 
 ### 6.2 Capture-Board Channel Wiring on the 3x32 Recommended Face (`row_by_row`)
 

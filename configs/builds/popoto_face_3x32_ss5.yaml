@@ -36,8 +36,7 @@
 # 0.1 dB. The simulated sea-state-5 result assumed a point of 203 dB in every direction. SUPERSEDED: the former side-by-side Massa
 # pair (0.19 m along the face) lost -3.1 / -5.3 / -8.7 dB at +/-30 deg and -14.4 / -16.4 / -6.4 dB at +/-60 deg in BEARING; that loss
 # does not apply to the stack. The spacing is read by no simulation or processing code: changing it moves no result.
-# Intended position (unconfirmed): about 1.0 m below the face's centre; `position_m` is not moved (it sets the simulated transmit
-# lever arm and the direct sound; see popoto_face_3x32.yaml).
+# Position: bottom centre of the face, [0, 0, 1.0] (the owner, 2026-12-03; see the `projector` block).
 build: popoto_face_3x32_ss5
 title: "Full face, three rows of 32, sea-state-5 transmitter (alternate)"
 stage: "6a: full face, 3 x 32, alternate for sea state 5"
@@ -101,7 +100,15 @@ projector:
   band_hz: [4000.0, 6000.0]
   waveform: {type: hfm, duration_s: 4.0, window_alpha: 0.1}   # Q68, D-260 (`candidate_ss5_hfm4p203`): 4.0 s hyperbolic sweep, plain matched filter
   blanking_after_s: 0.05         # Q74 unconfirmed placeholder (50 ms receiver overload recovery; bench measurement pending)
-  position_m: [4.0, 0, 0]        # body frame [along, out, down] from the array's centre: a placeholder
+  # POSITION (the owner, 2026-12-03: "projector is at the bottom centre of the face"): [0, 0, 1.0] = on the along-face centre
+  # line, 1.0 m DOWN from the array's centre (z is down; the 2 m face spans z = -1.0 to +1.0 about it, rows at heights
+  # -0.75 / -0.20 / +0.75 m up = z +0.75 / +0.20 / -0.75), i.e. at the face's bottom edge, 0.25 m below the lowest row's height.
+  # Status: the owner's statement; the exact offset (how far below the lowest row, how far out of the face) is unconfirmed.
+  # THE SIMULATED DIRECT SOUND OVERSTATES WHAT THE ROWS WILL SEE, by an amount not on record (unconfirmed): a free-flooded ring
+  # with a vertical axis radiates least along its axis, and the hydrophones sit above the ring near that axis, while the
+  # simulation's source is a point, equal in every direction (no vertical pattern of a single ring has been read).
+  # Recovery from overload and preamp protection during the transmit are hardware questions (docs/handoff/HARDWARE.md).
+  position_m: [0.0, 0.0, 1.0]    # body frame [along, out, down] from the array's centre: bottom centre of the face (the owner, 2026-12-03)
 
 short_range:                     # Q73-Q75 preset (`docs/design/short_range_mode.md`): disabled on live GSFB stream until Q13 per-ping window id
   enabled: false
