@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Educational underwater acoustics & array-design diagrams for `docs/POPOTO_PHYSICS_PRIMER.md`.
+"""Educational underwater acoustics, wave/ray & array-design diagrams for `docs/POPOTO_PHYSICS_PRIMER.md`
+and `docs/RAYS_VS_WAVES_ENGINEERING.md`.
 
-Generates six multi-panel figures under `docs/primer/` (or `--out-dir DIR`) grounded in the
+Generates eight multi-panel figures under `docs/primer/` (or `--out-dir DIR`) grounded in the
 Popoto `4-6 kHz` long-range flank array (`configs/builds/popoto_face_3x32.yaml`,
-`configs/sonars/popoto_long_range_3row.yaml`) and `gpusonar`'s acoustic, ray-tracing,
-beamforming, and surface-bubble models:
+`configs/sonars/popoto_long_range_3row.yaml`), `20-35 kHz` modem band (`popoto_8.yaml`),
+and `gpusonar`'s acoustic, ray-tracing, wave-boundary, beamforming, and oracle models:
 
   01_sound_scales_and_beamforming.png      ping timeline, blind zone, pulse compression & digital delay-and-sum
   02_lobes_shading_and_grating.png         sidelobe shading, port/starboard mirror & 4-6 kHz grating-lobe cones
@@ -12,6 +13,8 @@ beamforming, and surface-bubble models:
   04_sound_velocity_and_refraction.png     c(z) physics, Snell refraction, summer shadow zone & 12 km depth bias
   05_convergence_zones_and_ocean_regimes.png  deep-ocean SOFAR/CZ ray fan (depth excess vs 2500 m bed) & 5 kHz vs 1 kHz TL
   06_non_obvious_gotchas.png               noise vs reverb limit, LFM vs HFM Doppler, 100 m hull split & SS5 bubbles
+  07_caustics_and_shadow_zones.png         ray-tube caustic J->0, Airy diffraction + KMAH -pi/2 shift & 3 shadow zones
+  08_rays_vs_waves_engineering.png         50 Hz-750 kHz regime map, hybrid ray+wave architecture & verified oracle residuals
 """
 from __future__ import annotations
 
@@ -21,6 +24,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from scipy.special import ai_zeros, airy
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "python") not in sys.path:
@@ -370,6 +374,195 @@ def matched_filter_doppler_response(
     peak_shift_m = float(r_sub[int(np.argmax(env_sub))])
     env_db = np.maximum(20.0 * np.log10(np.maximum(env_sub, 1e-6)), -40.0)
     return r_sub, env_db, peak_loss_db, peak_shift_m
+
+
+def surface_duct_cutoff_hz(
+    duct_depth_m: np.ndarray | float,
+    c0_m_s: float = 1500.0,
+    grad_s_inv: float = 0.017,
+    mode: int = 1,
+) -> np.ndarray | float:
+    """Normal-mode cutoff frequency (Hz) for mode `mode >= 1` in a linear upward-refracting surface duct.
+
+    In an isothermal mixed layer `c(z) = c0 + g * z` (`0 <= z <= D`) with pressure-release surface `p(0) = 0`
+    and turning point at the sonic layer depth `z_t = D`, the vertical Helmholtz equation reduces to the Airy
+    equation `psi''(xi) = xi * psi(xi)` with `xi = -(2 * k0^2 * g / c0)^(1/3) * (D - z)`. Requiring `psi(0) = 0`
+    places `-alpha * D` at the `m`-th zero `a_m < 0` of `Ai(xi)` (`|a_1| ~ 2.33810741`), giving:
+
+        f_cutoff,m = (|a_m|^(3/2) / (2 * sqrt(2) * pi)) * sqrt(c0^3 / g) * D^(-3/2)
+
+    (`ours` exact Airy derivation; standard ocean-duct scaling `via secondary` in Urick 1983 / Jensen et al. 2011).
+    """
+    if int(mode) < 1:
+        raise ValueError("mode must be >= 1")
+    a_m = abs(float(ai_zeros(int(mode))[0][-1]))
+    coeff = (a_m**1.5 / (2.0 * math.sqrt(2.0) * math.pi)) * math.sqrt((float(c0_m_s) ** 3) / float(grad_s_inv))
+    d = np.asarray(duct_depth_m, dtype=float)
+    out = coeff / np.power(d, 1.5)
+    return float(out) if np.ndim(duct_depth_m) == 0 else out
+
+
+def airy_caustic_field_vs_geometric(xi: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compare uniform Airy wave amplitude across a fold caustic (`xi = 0`) against geometric ray optics.
+
+     Here `xi < 0` is the illuminated two-ray interference side (`dr/dtheta_0` changes sign across `xi = 0`),
+    `xi = 0` is the fold caustic (`J -> 0`), and `xi > 0` is the geometric shadow side:
+      - `wave_mag`: `|2 * sqrt(pi) * Ai(xi)|` — finite peak `~ 1.899` at `xi ~ -1.019` and smooth evanescent decay for `xi > 0`.
+      - `geom_two_ray`: `|2 * |xi|^(-1/4) * cos(2/3 * |xi|^(3/2) - pi/4)|` for `xi < 0` (diverges at `xi -> 0-`, `0` for `xi > 0`).
+      - `geom_single_env`: single-ray Jacobian envelope `|xi|^(-1/4)` on the lit side (`inf` at `xi = 0`).
+    """
+    x = np.asarray(xi, dtype=float)
+    ai_val, _, _, _ = airy(x)
+    wave_mag = np.abs(2.0 * math.sqrt(math.pi) * ai_val)
+    geom_two_ray = np.zeros_like(x)
+    geom_single_env = np.zeros_like(x)
+    lit = x < -1e-4
+    abs_x = np.abs(x[lit])
+    geom_single_env[lit] = np.power(abs_x, -0.25)
+    geom_two_ray[lit] = 2.0 * geom_single_env[lit] * np.abs(np.cos((2.0 / 3.0) * np.power(abs_x, 1.5) - 0.25 * math.pi))
+    return wave_mag, geom_two_ray, geom_single_env
+
+
+def caustic_hilbert_wavelet(
+    t_s: np.ndarray,
+    f_start_hz: float = 4000.0,
+    f_stop_hz: float = 6000.0,
+    kmah_index: int = 1,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return `(real_wavelet, envelope)` of a compressed `[f_start, f_stop]` pulse after `kmah_index` fold caustics.
+
+    Each smooth fold-caustic tangency increments the KMAH index by `+1` and multiplies positive-frequency spectral
+    components (`exp(+i omega t)` convention) by `exp(-i * pi/2) = -i` (the Hilbert transform `H[w_0](t)`):
+      `w_m(t) = sinc(B * t) * cos(2 * pi * f_c * t - m * pi / 2)`.
+    """
+    t = np.asarray(t_s, dtype=float)
+    bw = float(f_stop_hz - f_start_hz)
+    fc = 0.5 * float(f_start_hz + f_stop_hz)
+    env = np.sinc(bw * t)
+    phase_shift = -0.5 * math.pi * int(kmah_index)
+    real_w = env * np.cos(2.0 * math.pi * fc * t + phase_shift)
+    return real_w, np.abs(env)
+
+
+def helmholtz_3d_grid_dof(
+    lx_m: float,
+    ly_m: float,
+    lz_m: float,
+    freq_hz: float,
+    sound_speed: float = 1500.0,
+    ppw: float = 6.0,
+) -> dict:
+    """Estimate 3-D finite-difference / FEM Helmholtz mesh size at `ppw` points per wavelength."""
+    lam_m = float(sound_speed) / float(freq_hz)
+    h_m = lam_m / float(ppw)
+    nx = math.ceil(float(lx_m) / h_m)
+    ny = math.ceil(float(ly_m) / h_m)
+    nz = math.ceil(float(lz_m) / h_m)
+    n_dof = float(nx) * float(ny) * float(nz)
+    return {
+        "freq_hz": float(freq_hz),
+        "wavelength_m": lam_m,
+        "step_m": h_m,
+        "nx": nx,
+        "ny": ny,
+        "nz": nz,
+        "n_dof": n_dof,
+        "complex128_tb": (16.0 * n_dof) / 1e12,
+    }
+
+
+def verified_wave_oracle_residuals() -> list[dict]:
+    """Single-source summary of verified wave-oracle cross-checks in `tests/python/` and `docs/DECISIONS.md`."""
+    return [
+        {
+            "label": "BOUNCE vs (U,W) layered |R| (1-89°)",
+            "short_label": "BOUNCE layered |R|",
+            "oracle": "Kraken/bounce.exe",
+            "measured_db": 20.0 * math.log10(1.0 + 2.1e-6),
+            "display_metric": "|dR| = 2.1e-6",
+            "plot_val_db": 0.002,
+            "gate_db": 0.01,
+            "test_file": "tests/python/test_wave_oracles.py",
+            "decision": "D-300",
+        },
+        {
+            "label": "SCOOTER Hankel .grn (1/B gated TL)",
+            "short_label": "SCOOTER 1/B TL",
+            "oracle": "Scooter/scooter.exe",
+            "measured_db": 0.008,
+            "display_metric": "0.008 dB",
+            "plot_val_db": 0.008,
+            "gate_db": 0.10,
+            "test_file": "tests/python/test_wave_oracles.py",
+            "decision": "D-300",
+        },
+        {
+            "label": "PyRAM 1.3.0 Padé PE (1/B gated TL)",
+            "short_label": "PyRAM 1.3 1/B TL",
+            "oracle": "pyram 1.3.0",
+            "measured_db": 0.010,
+            "display_metric": "0.010 dB",
+            "plot_val_db": 0.010,
+            "gate_db": 0.10,
+            "test_file": "tests/python/test_wave_oracles.py",
+            "decision": "D-300",
+        },
+        {
+            "label": "KRAKENC leaky SV shear (chalk, med)",
+            "short_label": "KRAKENC chalk shear",
+            "oracle": "Kraken/krakenc.exe",
+            "measured_db": 0.15,
+            "display_metric": "< 0.15 dB med",
+            "plot_val_db": 0.15,
+            "gate_db": 0.50,
+            "test_file": "tests/python/test_wave_oracles.py",
+            "decision": "D-300",
+        },
+        {
+            "label": "KRAKEN 8 kHz Pekeris (1-10 km incoh.)",
+            "short_label": "KRAKEN 8 kHz (1-10 km)",
+            "oracle": "Kraken/kraken.exe",
+            "measured_db": 0.21,
+            "display_metric": "0.21 dB max",
+            "plot_val_db": 0.21,
+            "gate_db": 0.50,
+            "test_file": "tests/python/test_kraken_crosscheck.py",
+            "decision": "D-39",
+        },
+        {
+            "label": "PyRAM 6-10 kHz Pekeris + 0.8° wedge",
+            "short_label": "PyRAM 6-10 kHz wedge",
+            "oracle": "pyram 1.3.0",
+            "measured_db": 0.44,
+            "display_metric": "0.44 dB mean",
+            "plot_val_db": 0.44,
+            "gate_db": 1.00,
+            "test_file": "tests/python/test_ram_crosscheck.py",
+            "decision": "D-149",
+        },
+        {
+            "label": "Exact 3-D Pekeris modes (D-272 +Phi)",
+            "short_label": "3-D Pekeris (D-272)",
+            "oracle": "3-D modal sum",
+            "measured_db": 0.59,
+            "display_metric": "0.59 dB med",
+            "plot_val_db": 0.59,
+            "gate_db": 1.50,
+            "test_file": "tools/reflection_phase_study.py",
+            "decision": "D-272",
+        },
+        {
+            "label": "Bellhop3D 180 m 3-D seamount flanks",
+            "short_label": "Bellhop3D seamount",
+            "oracle": "bellhop3d.exe",
+            "measured_db": 1.17,
+            "display_metric": "1.17 dB worst",
+            "plot_val_db": 1.17,
+            "gate_db": 1.50,
+            "test_file": "tests/python/test_bellhop3d_provider.py",
+            "decision": "D-202",
+        },
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -1381,6 +1574,460 @@ def draw_06_non_obvious_gotchas(out_path: Path) -> Path:
         return _save(fig, out_path)
 
 
+# ---------------------------------------------------------------------------
+# Figure 7: Caustics, KMAH -pi/2 Phase Shifts & Three Classic Shadow Zones
+# ---------------------------------------------------------------------------
+
+
+def draw_07_caustics_and_shadow_zones(out_path: Path) -> Path:
+    with plt.rc_context(RC):
+        fig = plt.figure(figsize=(16.8, 10.9))
+        _header(
+            fig,
+            "7. Caustics, KMAH -90° Phase Shifts & Three Classic Ocean Shadow Zones",
+            "Why crossing rays pinch into finite Airy-diffraction sheets, Hilbert-rotate broadband pulses by -pi/2, and carve quiet shadow zones",
+        )
+        gs = gridspec.GridSpec(
+            2, 2, figure=fig, left=0.058, right=0.965, bottom=0.066, top=0.878, hspace=0.40, wspace=0.25,
+            height_ratios=[1.12, 0.94]
+        )
+
+        # ---- Panel A (top left): Ray-Tube Focusing, Fold Caustic Envelope (dr/dtheta0 = 0, J -> 0) & KMAH -pi/2 ----
+        ax_a = fig.add_subplot(gs[0, 0])
+        _style_ax(ax_a)
+        c0_caust, g_caust = 1495.0, 0.12
+        b_turn = 2.0 * c0_caust / g_caust  # 24,916.7 m
+        prof_caust = raytrace.Profile([0.0, 140.0, 620.0], [c0_caust, c0_caust, c0_caust + g_caust * 480.0], water_depth=650.0)
+        z_src_a = 60.0
+        rs_a = np.linspace(0.0, 5600.0, 460)
+
+        # Exact analytic fold caustic for z in [0, 140] m: R_c(z) = 2 * sqrt((220 - z) * (2 c0 / g))
+        zs_env = np.linspace(0.0, 140.0, 180)
+        rc_env_km = 2.0 * np.sqrt((220.0 - zs_env) * b_turn) / 1e3
+        poly_pts = [(1.8, 0.0)] + list(zip(rc_env_km, zs_env)) + [(1.8, 140.0)]
+        ax_a.add_patch(Polygon(poly_pts, closed=True, facecolor="#fee2e2", edgecolor="none", alpha=0.46, zorder=1))
+
+        # Exact ray that touches the caustic at z_tang = 65.0 m: tan(theta_hi) = sqrt((220 - 65) / b_turn)
+        z_tang = 65.0
+        deg_hi = math.degrees(math.atan(math.sqrt((220.0 - z_tang) / b_turn)))
+        r_tang_km = 2.0 * math.sqrt((220.0 - z_tang) * b_turn) / 1e3
+
+        # Fan of downward-launched rays (3.0..7.5 deg turns above z = 250 m, leaving z = 255..375 m completely open!)
+        fan_degs = sorted(list(np.linspace(3.0, 7.5, 22)) + [deg_hi])
+        for deg_a in fan_degs:
+            ang_a = math.radians(float(deg_a))
+            zs_r = np.empty_like(rs_a)
+            ns_r = np.zeros(rs_a.size, dtype=int)
+            zs_r[0] = z_src_a
+            for k_i, rv in enumerate(rs_a[1:], start=1):
+                q = raytrace.trace(prof_caust, z_src_a, ang_a, float(rv))
+                zs_r[k_i] = q.z
+                ns_r[k_i] = q.n_surface
+            mask_prim = ns_r == 0
+            if abs(deg_a - deg_hi) < 1e-6:
+                before = mask_prim & ((rs_a / 1e3) <= r_tang_km)
+                after = mask_prim & ((rs_a / 1e3) >= r_tang_km)
+                ax_a.plot(rs_a[before] / 1e3, zs_r[before], color=NAVY, lw=2.4, zorder=5, label="Before caustic: KMAH = 0 (0° phase)")
+                ax_a.plot(rs_a[after] / 1e3, zs_r[after], color=VIOLET, lw=2.6, zorder=6, label="After caustic: KMAH = +1 (-90° Hilbert shift!)")
+                ax_a.plot([r_tang_km], [z_tang], "o", color=RED, ms=7.2, zorder=8)
+            else:
+                ax_a.plot(rs_a[mask_prim] / 1e3, zs_r[mask_prim], color=BLUE, lw=0.95, alpha=0.56, zorder=2)
+
+        # Bold analytic caustic locus + cusp marker
+        ax_a.plot(rc_env_km, zs_env, color=RED, lw=2.8, zorder=7, label="Fold caustic: dr/dtheta_0 = 0 (J -> 0)")
+        ax_a.plot([rc_env_km[-1]], [140.0], "D", color=ORANGE, ms=6.8, zorder=8)
+        ax_a.annotate(
+            "Caustic cusp\n(R = 2.82 km, z = 140 m)",
+            xy=(rc_env_km[-1], 140.0), xytext=(3.18, 222.0),
+            fontsize=7.7, fontweight="bold", color=ORANGE, bbox=BOX_WARN, zorder=8,
+            arrowprops=dict(arrowstyle="->", color=ORANGE, lw=1.2),
+        )
+        ax_a.annotate(
+            "Ray grazes caustic\n(KMAH 0 -> +1)",
+            xy=(r_tang_km, z_tang), xytext=(4.42, 118.0),
+            fontsize=7.5, fontweight="bold", color=VIOLET, bbox=BOX_WHITE, zorder=8,
+            arrowprops=dict(arrowstyle="->", color=VIOLET, lw=1.2),
+        )
+        ax_a.text(2.68, 42.0, "Caustic shadow\n(0 turning rays)", ha="center", va="center", fontsize=7.9, fontweight="bold", color=RED, zorder=6)
+        ax_a.plot([0.0], [z_src_a], "s", color=ORANGE, ms=6.8, zorder=7)
+        ax_a.text(0.14, 46.0, "Source\n(z=60 m)", fontsize=7.8, fontweight="bold", color=ORANGE, bbox=BOX_WHITE, zorder=7)
+
+        # Inset in completely ray-free lower-left band (z = 255..375 m): broadband 4-6 kHz wavelet KMAH=0 vs KMAH=+1
+        ax_ins = ax_a.inset_axes([0.04, 0.05, 0.42, 0.29])
+        ax_ins.set_facecolor(SURFACE)
+        t_ms_w = np.linspace(-0.75, 0.75, 400)
+        w0, env_w = caustic_hilbert_wavelet(t_ms_w * 1e-3, kmah_index=0)
+        w1, _ = caustic_hilbert_wavelet(t_ms_w * 1e-3, kmah_index=1)
+        ax_ins.plot(t_ms_w, env_w, color=SLATE, lw=0.8, linestyle=":")
+        ax_ins.plot(t_ms_w, w0, color=NAVY, lw=1.35, label="KMAH=0 (cos)")
+        ax_ins.plot(t_ms_w, w1, color=VIOLET, lw=1.45, label="KMAH=1 (-pi/2 sin)")
+        ax_ins.set_xlim(-0.72, 0.72)
+        ax_ins.set_ylim(-1.12, 1.22)
+        ax_ins.set_xticks([-0.5, 0.0, 0.5])
+        ax_ins.set_yticks([])
+        ax_ins.tick_params(labelsize=6.6)
+        ax_ins.set_title("4–6 kHz pulse: -pi/2 Hilbert shift", fontsize=7.2, fontweight="bold", pad=2)
+        ax_ins.legend(loc="upper right", fontsize=6.3, framealpha=0.92, borderpad=0.2)
+
+        ax_a.set_xlim(0.0, 5.6)
+        ax_a.set_ylim(380.0, 0.0)
+        ax_a.set_xlabel("Horizontal range  R  (km)")
+        ax_a.set_ylabel("Depth  z  (m)")
+        ax_a.set_title("A. Ray-Tube Pinch, Fold Caustic (J -> 0) & KMAH -pi/2 Shift", loc="left", pad=8)
+        ax_a.legend(loc="lower right", fontsize=7.3, framealpha=0.95)
+
+        # ---- Panel B (top right): Three Classic Ocean Shadow Zones (3 stacked strips) ----
+        sub_b = gridspec.GridSpecFromSubplotSpec(3, 1, subplot_spec=gs[0, 1], hspace=0.34)
+
+        # (i) Split-beam thermocline downward-refraction shadow below mixed layer
+        ax_b1 = fig.add_subplot(sub_b[0, 0])
+        _style_ax(ax_b1)
+        prof_split = raytrace.Profile([0.0, 35.0, 75.0, 180.0], [1508.0, 1508.6, 1488.0, 1487.0], water_depth=180.0)
+        for deg_s in np.linspace(-2.6, 2.6, 15):
+            rs_s, zs_s, _ = trace_ray_polyline(prof_split, z0_m=16.0, launch_deg=float(deg_s), r_max_m=9000.0, n_samples=260)
+            in_duct = np.max(zs_s) <= 36.0
+            ax_b1.plot(rs_s / 1e3, zs_s, color=GREEN if in_duct else BLUE, lw=1.05 if in_duct else 0.9, alpha=0.82 if in_duct else 0.62)
+        ax_b1.add_patch(Rectangle((3.2, 42.0), 5.6, 68.0, facecolor="#fee2e2", edgecolor=RED, linestyle="--", lw=1.0, alpha=0.72, zorder=3))
+        ax_b1.text(6.0, 76.0, "(i) Split-Beam Thermocline Shadow\n(ducted above 35 m, plunged below)", ha="center", va="center", fontsize=7.3, fontweight="bold", color=RED, zorder=5)
+        ax_b1.set_xlim(0.0, 9.0)
+        ax_b1.set_ylim(165.0, 0.0)
+        ax_b1.set_yticks([0, 50, 100, 150])
+        ax_b1.set_xticklabels([])
+        ax_b1.set_ylabel("z (m)", fontsize=8.0)
+        ax_b1.set_title("B. Three Classic Shadow Mechanisms: (i) Split-Beam, (ii) Duct Cutoff, (iii) Deep Seabed", loc="left", pad=5, fontsize=9.8)
+
+        # (ii) Surface-duct modal cutoff leakage (f < f_cutoff: Airy mode wider than thin mixed layer!)
+        ax_b2 = fig.add_subplot(sub_b[1, 0])
+        _style_ax(ax_b2)
+        d_thin = 10.0  # m -> f_cutoff,1 ~ 5.67 kHz!
+        fc_thin = surface_duct_cutoff_hz(d_thin)
+        r_leak = np.linspace(0.2, 9.0, 260)
+        tl_23k_duct = 10.0 * np.log10(r_leak * 1e3) + 4.2 * r_leak
+        tl_4k_leak = 10.0 * np.log10(r_leak * 1e3) + 6.0 * r_leak
+        tl_geom_ray = 10.0 * np.log10(r_leak * 1e3) + 0.25 * r_leak
+        ax_b2.plot(r_leak, tl_geom_ray, color=SLATE, lw=1.2, linestyle="--", label="Geometric ray (no cutoff)")
+        ax_b2.plot(r_leak, tl_23k_duct, color=AQUA, lw=1.6, label="23 kHz (> f_cut): trapped")
+        ax_b2.plot(r_leak, tl_4k_leak, color=RED, lw=1.8, label=f"4 kHz (< {fc_thin/1e3:.1f} kHz): leaks!")
+        ax_b2.text(8.88, 52.0, f"(ii) Duct Cutoff (D=10 m -> f_cut={fc_thin/1e3:.1f} kHz)", ha="right", va="bottom", fontsize=7.1, color=INK, fontweight="bold", bbox=BOX_WHITE)
+        ax_b2.set_xlim(0.0, 9.0)
+        ax_b2.set_ylim(95.0, 22.0)
+        ax_b2.set_xticklabels([])
+        ax_b2.set_ylabel("TL (dB)", fontsize=8.0)
+        ax_b2.legend(loc="lower left", fontsize=6.6, ncol=3, framealpha=0.92, columnspacing=0.8)
+
+        # (iii) Upward-refracting deep isothermal shadow near absorbing seabed
+        ax_b3 = fig.add_subplot(sub_b[2, 0])
+        _style_ax(ax_b3)
+        prof_up = raytrace.Profile([0.0, 1200.0], [1490.0, 1490.0 + 0.017 * 1200.0], water_depth=1200.0)
+        for deg_u in np.linspace(0.5, 6.8, 12):
+            ang_u = math.radians(float(deg_u))
+            rs_u = np.linspace(0.0, 22000.0, 260)
+            zs_u = np.array([raytrace.trace(prof_up, 850.0, ang_u, float(rv)).z for rv in rs_u])
+            nb_u = np.array([raytrace.trace(prof_up, 850.0, ang_u, float(rv)).n_bottom for rv in rs_u])
+            if np.max(nb_u) == 0:
+                ax_b3.plot(rs_u / 1e3, zs_u, color=BLUE, lw=1.1, alpha=0.82)
+            else:
+                m0 = nb_u == 0
+                ax_b3.plot(rs_u[m0] / 1e3, zs_u[m0], color="#94a3b8", lw=0.85, linestyle=":", alpha=0.55)
+        ax_b3.add_patch(Polygon([(11.5, 1195.0), (22.0, 1195.0), (22.0, 880.0)], closed=True, facecolor="#fee2e2", edgecolor=RED, linestyle="--", lw=1.0, alpha=0.72))
+        ax_b3.text(17.8, 1110.0, "(iii) Upward-Refracting\nNear-Bed Shadow", ha="center", va="center", fontsize=7.3, fontweight="bold", color=RED)
+        ax_b3.set_xlim(0.0, 22.0)
+        ax_b3.set_ylim(1200.0, 680.0)
+        ax_b3.set_xlabel("Range  R  (km)   [ top/mid: 0–9 km shelf | bottom: 0–22 km deep isothermal ]", fontsize=8.4)
+        ax_b3.set_ylabel("z (m)", fontsize=8.0)
+
+        # ---- Panel C1 (bottom left): Airy Function Ai(xi) Wave Bound vs Singular Geometric |J|^(-1/2) ----
+        ax_c1 = fig.add_subplot(gs[1, 0])
+        _style_ax(ax_c1)
+        xi = np.linspace(-6.5, 3.2, 1200)
+        wave_mag, geom_two, geom_env = airy_caustic_field_vs_geometric(xi)
+        geom_two_clip = np.minimum(geom_two, 4.2)
+        geom_env_clip = np.minimum(geom_env, 4.2)
+
+        ax_c1.axvspan(0.0, 3.2, color="#fee2e2", alpha=0.45, label="Geometric shadow side (xi > 0)")
+        ax_c1.axvline(0.0, color=RED, lw=1.4, linestyle="--")
+        ax_c1.plot(xi[xi < -0.02], geom_env_clip[xi < -0.02], color=ORANGE, lw=1.3, linestyle=":", label="Single-ray |J|^(-1/2) ~ |xi|^(-1/4) -> inf!")
+        ax_c1.plot(xi, geom_two_clip, color=RED, lw=1.3, linestyle="--", alpha=0.75, label="Geometric 2-ray sum (singular spike @ xi=0)")
+        ax_c1.plot(xi, wave_mag, color=BLUE, lw=2.4, label="Exact Airy wave |2 sqrt(pi) Ai(xi)|: finite peak!")
+
+        xi_pk = float(xi[int(np.argmax(wave_mag))])
+        val_pk = float(np.max(wave_mag))
+        ax_c1.plot([xi_pk], [val_pk], "o", color=BLUE, ms=6.2, zorder=5)
+        ax_c1.annotate(
+            "Diffraction caps caustic gain at O((k L)^(1/6))!\n"
+            "* Peak sits slightly inside lit side (xi = -1.02)\n"
+            "* Evanescent tail tunnels smoothly into shadow (xi > 0)\n"
+            "* Bellhop Gaussian beams ('B', Porter & Bucker 1987)\n"
+            "  prevent J -> 0 blow-up in runtime ray tracing.",
+            xy=(xi_pk, val_pk), xytext=(-6.25, 2.88),
+            fontsize=7.5, bbox=BOX_INFO,
+            arrowprops=dict(arrowstyle="->", color=BLUE, lw=1.2),
+        )
+        ax_c1.text(0.14, 2.22, "Caustic\nxi = 0\n(J = 0)", fontsize=7.8, fontweight="bold", color=RED)
+
+        ax_c1.set_xlim(-6.5, 3.2)
+        ax_c1.set_ylim(0.0, 4.15)
+        ax_c1.set_xlabel("Dimensionless cross-caustic coordinate  xi = (r - r_c) / L_Airy   [ lit < 0 | shadow > 0 ]")
+        ax_c1.set_ylabel("Normalized pressure magnitude  |p / p_ref|")
+        ax_c1.set_title("C1. Wave Diffraction Across a Caustic: Airy Ai(xi) vs Singular Ray Theory", loc="left", pad=8)
+        ax_c1.legend(loc="upper right", fontsize=7.2, framealpha=0.95)
+
+        # ---- Panel C2 (bottom right): TL Across Shadow Zone into Caustic Annulus (Geometric vs Gaussian Beam + 23 kHz) ----
+        ax_c2 = fig.add_subplot(gs[1, 1])
+        _style_ax(ax_c2)
+        r_km = np.linspace(2.0, 66.0, 1400)
+        r_m = r_km * 1e3
+        sph_db = 20.0 * np.log10(r_m)
+        a5 = float(acoustics.absorption_francois_garrison(5000.0, temperature=8.0, salinity=35.0, depth=200.0))
+        a23 = float(acoustics.absorption_francois_garrison(23000.0, temperature=8.0, salinity=35.0, depth=200.0))
+
+        # Smooth Gaussian-beam + internal-wave scatter fill-in vs hard Geometric 'C' cutoff & caustic spikes
+        direct_gauss = np.exp(-np.maximum(r_km - 12.5, 0.0) / 1.9) ** 2
+        direct_geom = np.where(r_km <= 14.5, 1.0, 0.0)
+        cz_gauss = (
+            4.2 * np.exp(-0.5 * ((r_km - 53.6) / 1.15) ** 2)
+            + 3.4 * np.exp(-0.5 * ((r_km - 61.0) / 1.35) ** 2)
+            + 2.2 * np.exp(-0.5 * ((r_km - 57.3) / 2.8) ** 2)
+        )
+        in_cz = (r_km >= 53.15) & (r_km <= 61.55)
+        caust_inner = np.where(in_cz, 28.0 / np.sqrt(np.maximum(np.abs(r_km - 53.2), 0.03)) * np.exp(-np.maximum(r_km - 53.2, 0.0) / 3.2), 0.0)
+        caust_outer = np.where(in_cz, 22.0 / np.sqrt(np.maximum(np.abs(61.5 - r_km), 0.04)) * np.exp(-np.maximum(61.5 - r_km, 0.0) / 3.2), 0.0)
+        iw_floor = 0.012  # ~ -38 dB re 1/R internal-wave (`D-308`) + rough-bottom scatter fill-in floor in shadow
+
+        gain_geom = np.maximum(direct_geom + caust_inner + caust_outer, 1e-8)
+        gain_gauss = direct_gauss + cz_gauss + iw_floor
+
+        tl1_geom_5k = sph_db + a5 * r_m - 10.0 * np.log10(gain_geom)
+        tl1_gauss_5k = sph_db + a5 * r_m - 10.0 * np.log10(gain_gauss)
+        tl1_gauss_23k = sph_db + a23 * r_m - 10.0 * np.log10(gain_gauss)
+
+        ax_c2.axvspan(14.5, 51.5, color="#fee2e2", alpha=0.36, label="Shadow zone (14.5–51.5 km)")
+        ax_c2.axvspan(52.5, 62.5, color="#dcfce7", alpha=0.45, label="Double-caustic CZ annulus")
+        ax_c2.plot(r_km, np.minimum(tl1_geom_5k, 146.0), color=ORANGE, lw=1.35, linestyle="--", alpha=0.90, label="5 kHz Geometric rays ('C'): spikes & -inf shadow")
+        ax_c2.plot(r_km, tl1_gauss_5k, color=BLUE, lw=2.3, label=f"5 kHz Gaussian beams ('CB') + IW floor ({a5*55e3:.0f} dB abs @ 55 km)")
+        ax_c2.plot(r_km, tl1_gauss_23k, color=ROSE, lw=2.1, linestyle="-.", label=f"23 kHz (`popoto_8` band): MgSO4 {a23*1e3:.2f} dB/km -> {a23*55e3:.0f} dB 1-way abs!")
+
+        ax_c2.annotate(
+            "Inner & outer CZ caustics:\nGaussian beams ('CB') cap spikes;\nGarrett-Munk IW (`D-308`) fills shadow",
+            xy=(53.4, float(np.interp(53.4, r_km, tl1_gauss_5k))), xytext=(24.5, 72.0),
+            fontsize=7.4, color=BLUE, bbox=BOX_GOOD,
+            arrowprops=dict(arrowstyle="->", color=BLUE, lw=1.2),
+        )
+        ax_c2.annotate(
+            f"At 23 kHz (`popoto_8` band):\n55 km 1-way loss > {float(np.interp(55.0, r_km, tl1_gauss_23k)):.0f} dB!\nShelf caustics & ducts rule, not CZ.",
+            xy=(10.2, float(np.interp(10.2, r_km, tl1_gauss_23k))), xytext=(18.0, 102.0),
+            fontsize=7.4, color=ROSE, bbox=BOX_WARN,
+            arrowprops=dict(arrowstyle="->", color=ROSE, lw=1.2),
+        )
+
+        ax_c2.set_xlim(2.0, 66.0)
+        ax_c2.set_ylim(58.0, 178.0)
+        ax_c2.invert_yaxis()
+        ax_c2.set_xlabel("Horizontal range  R  (km)")
+        ax_c2.set_ylabel("One-way transmission loss  TL(R)  (dB, lower loss UP)")
+        ax_c2.set_title("C2. One-Way TL Across Shadow & CZ Caustics: Geometric vs Wave/Gaussian Beams", loc="left", pad=8)
+        ax_c2.legend(loc="lower left", fontsize=6.9, framealpha=0.95)
+
+        return _save(fig, out_path)
+
+
+# ---------------------------------------------------------------------------
+# Figure 8: Rays vs Wave Solvers in gpusonar — Regime Map, Architecture & Oracles
+# ---------------------------------------------------------------------------
+
+
+def draw_08_rays_vs_waves_engineering(out_path: Path) -> Path:
+    with plt.rc_context(RC):
+        fig = plt.figure(figsize=(16.8, 10.9))
+        _header(
+            fig,
+            "8. Engineering Approach: Rays vs Full-Wave Solvers, Hybrid Boundary Physics & Wave Oracles",
+            "What runs rays on GPU, what solves the wave equation in-core or in external oracles, where they differ, and what our test suite measures",
+        )
+        gs = gridspec.GridSpec(
+            2, 2, figure=fig, left=0.108, right=0.965, bottom=0.066, top=0.878, hspace=0.40, wspace=0.24,
+            height_ratios=[1.05, 1.00]
+        )
+
+        # ---- Panel A (top left): Regime Map (Frequency 50 Hz - 1 MHz x Water Depth 2 m - 5000 m) ----
+        ax_a = fig.add_subplot(gs[0, 0])
+        _style_ax(ax_a)
+        f_grid = np.logspace(np.log10(40.0), np.log10(1.0e6), 300)
+        c_nom = 1500.0
+        h_cut3 = np.clip(3.0 * c_nom / f_grid, 1.5, 6000.0)
+        h_cut30 = np.clip(30.0 * c_nom / f_grid, 1.5, 6000.0)
+
+        ax_a.fill_between(f_grid / 1e3, 1.5, h_cut3, color="#fee2e2", alpha=0.62, label="H < 3 lam: Modal cutoff (KRAKEN / SCOOTER / PyRAM required)")
+        ax_a.fill_between(f_grid / 1e3, h_cut3, h_cut30, color="#fef3c7", alpha=0.58, label="3 <= H/lam <= 30: Shallow transition (Rays + (U,W) + 1/B gate)")
+        ax_a.fill_between(f_grid / 1e3, h_cut30, 6000.0, color="#dbeafe", alpha=0.45, label="H > 30 lam: High-freq 3-D eigenrays + wave reflection + PO/SBR")
+
+        for ratio, lbl_pos_f in ((1.0, 0.14), (3.0, 0.35), (10.0, 1.0), (30.0, 2.8), (300.0, 22.0)):
+            h_line = ratio * c_nom / f_grid
+            ax_a.plot(f_grid / 1e3, h_line, color=SLATE, lw=0.85, linestyle="--", alpha=0.7)
+            h_at = ratio * c_nom / (lbl_pos_f * 1e3)
+            if 2.5 <= h_at <= 4200.0:
+                ax_a.text(lbl_pos_f, h_at * 1.12, f"H = {ratio:g} lam", fontsize=7.1, color=MUTED, rotation=-27)
+
+        # Plot gpusonar sonar operating points with non-overlapping label offsets
+        sonars_map = [
+            (0.15, 100.0, "Oracle LF shear\n(150 Hz)", VIOLET, "D", (0.18, 175.0), "left"),
+            (5.0, 220.0, "Popoto 3x32\n(4–6 kHz)", BLUE, "s", (4.5, 430.0), "center"),
+            (8.0, 100.0, "Flank 32\n(6–10 kHz)", NAVY, "o", (9.8, 128.0), "left"),
+            (23.0, 60.0, "Popoto 8 / Modem\n(20–35 kHz)", AQUA, "^", (28.0, 65.0), "left"),
+            (150.0, 35.0, "SAS\n(120–600 kHz)", GREEN, "P", (135.0, 145.0), "center"),
+            (400.0, 20.0, "FLS / 3-D FLS\n(120–750 kHz)", ORANGE, "*", (410.0, 44.0), "center"),
+        ]
+        for fk, hm, name_s, col_s, mk, (tx, ty), ha_s in sonars_map:
+            ax_a.plot([fk], [hm], marker=mk, color=col_s, ms=8.0, zorder=6)
+            ax_a.annotate(
+                name_s, xy=(fk, hm), xytext=(tx, ty), ha=ha_s,
+                fontsize=7.2, fontweight="bold", color=col_s, bbox=BOX_WHITE, zorder=7,
+                arrowprops=dict(arrowstyle="-", color=col_s, lw=0.9, alpha=0.75),
+            )
+
+        ax_a.set_xscale("log")
+        ax_a.set_yscale("log")
+        ax_a.set_xlim(0.04, 1100.0)
+        ax_a.set_ylim(2.0, 5500.0)
+        ax_a.set_xlabel("Acoustic frequency  f  (kHz, log scale)")
+        ax_a.set_ylabel("Water column depth  H  (m, log scale)")
+        ax_a.set_title("A. Propagation Regime Map Across 50 Hz – 750 kHz (H / lambda)", loc="left", pad=8)
+        ax_a.legend(loc="lower left", fontsize=7.0, framealpha=0.95)
+
+        # ---- Panel B (top right): Hybrid Runtime vs Offline Wave-Oracle Architecture Diagram ----
+        ax_b = fig.add_subplot(gs[0, 1])
+        ax_b.set_xlim(0.0, 10.0)
+        ax_b.set_ylim(0.0, 10.0)
+        ax_b.set_xticks([])
+        ax_b.set_yticks([])
+        for sp in ax_b.spines.values():
+            sp.set_visible(False)
+        ax_b.set_title("B. Hybrid Runtime Engine vs Separate-Process Wave Oracles", loc="left", pad=8)
+
+        # Top container: Runtime GPU Simulator & Live Chain
+        ax_b.add_patch(FancyBboxPatch((0.15, 5.18), 9.70, 4.54, boxstyle="round,pad=0.16", facecolor="#eff6ff", edgecolor=BLUE, lw=1.5))
+        ax_b.text(0.40, 9.46, "RUNTIME SIMULATOR & LIVE CHAIN  (C++20 / OpenMP / CUDA / Metal + Python)", fontsize=8.3, fontweight="bold", color=NAVY)
+
+        # Left runtime box: Ray / High-Freq Geometry
+        ax_b.add_patch(FancyBboxPatch((0.38, 5.44), 4.45, 3.64, boxstyle="round,pad=0.14", facecolor=SURFACE, edgecolor=BLUE, lw=1.2))
+        ax_b.text(
+            0.55, 8.85,
+            "1. 3-D Ray & Facet Kinematics\n"
+            "* `FreeField` / `ImageSource` / `Sediment`\n"
+            "* `BellhopProvider` (2-D + `along_profile` 2.5-D)\n"
+            "* `Bellhop3DProvider` (`eigenray3d` 3-D relief)\n"
+            "* `libs/live` `RayStepper` (exact c(z) arcs)\n"
+            "* `MeshBVH` 30-bit Morton `PO + SBR` facets\n"
+            "=> Preserves 3-D (k_tx, k_rx), tau_k(t), Doppler!",
+            fontsize=7.2, va="top", color=INK,
+        )
+
+        # Right runtime box: Exact Local Wave Boundary Solvers
+        ax_b.add_patch(FancyBboxPatch((5.22, 5.44), 4.40, 3.64, boxstyle="round,pad=0.14", facecolor="#f0fdf4", edgecolor=GREEN, lw=1.2))
+        ax_b.text(
+            5.38, 8.85,
+            "2. In-Core Exact Wave Boundary Physics\n"
+            "* Homogeneous `(U, W)` N-layer reflection\n"
+            "  (`reflection.hpp`, `.brc` Bottom Opt 'F')\n"
+            "* Elastic P/SV `W_pp, W_ps` (`penetration.cpp`)\n"
+            "* `D-272` `exp(+i wt)` head-wave branch cut\n"
+            "* J&R `(13.26)/(M.36)` rough/volume scatter\n"
+            "* `1/B` broadband pulse gating & Airy/Gauss",
+            fontsize=7.2, va="top", color=INK,
+        )
+
+        ax_b.annotate("", xy=(5.20, 7.25), xytext=(4.85, 7.25), arrowprops=dict(arrowstyle="<->", lw=1.8, color=NAVY))
+
+        # Bottom container: Offline Full-Wave Oracles
+        ax_b.add_patch(FancyBboxPatch((0.15, 0.18), 9.70, 3.88, boxstyle="round,pad=0.16", facecolor="#fff7ed", edgecolor=ORANGE, lw=1.5, linestyle="--"))
+        ax_b.text(0.40, 3.80, "OFFLINE FULL-WAVE TEST ORACLES  (GPL-3 separate child processes / BSD-3 test-only)", fontsize=8.2, fontweight="bold", color=ORANGE)
+
+        oracle_boxes = [
+            (0.38, "BOUNCE\nExact layered\nR(theta, f)", "|dR| = 2.1e-6"),
+            (2.30, "SCOOTER\nExact Hankel\n.grn integral", "0.008 dB\n(1/B gated)"),
+            (4.22, "KRAKEN / C\nTrapped & leaky\nnormal modes", "0.21 dB (8 kHz)\n<0.15 dB shear"),
+            (6.14, "PyRAM 1.3\n8-term Padé\nwide-angle PE", "0.010 dB (1/B)\n0.44 dB wedge"),
+            (8.06, "Bellhop3D\nConverged 3-D\nrelief field", "1.17 dB worst\nseamount flank"),
+        ]
+        for bx, btitle, bstat in oracle_boxes:
+            ax_b.add_patch(FancyBboxPatch((bx, 0.42), 1.72, 2.98, boxstyle="round,pad=0.10", facecolor=SURFACE, edgecolor="#fdba74", lw=1.0))
+            ax_b.text(bx + 0.86, 3.22, btitle, ha="center", va="top", fontsize=6.9, fontweight="bold", color=INK)
+            ax_b.text(bx + 0.86, 0.95, bstat, ha="center", va="center", fontsize=6.8, fontweight="bold", color=GREEN, bbox=dict(boxstyle="round,pad=0.15", fc="#f0fdf4", ec="#86efac", lw=0.7))
+
+        ax_b.annotate("", xy=(3.15, 5.14), xytext=(3.15, 4.10), arrowprops=dict(arrowstyle="<->", lw=1.8, color=ORANGE))
+        ax_b.text(3.38, 4.62, "Verified by `tests/python/` (`oracle_gate.py`)", fontsize=7.4, fontweight="bold", color=ORANGE, va="center", bbox=BOX_WHITE)
+
+        # ---- Panel C1 (bottom left): Measured Wave-Oracle Cross-Check Summary (Log Bar + Gate Chart) ----
+        ax_c1 = fig.add_subplot(gs[1, 0])
+        _style_ax(ax_c1)
+        rows = verified_wave_oracle_residuals()[::-1]  # plot top-to-bottom in reading order
+        y_pos = np.arange(len(rows), dtype=float)
+        meas_vals = np.array([r["plot_val_db"] for r in rows])
+        gate_vals = np.array([r["gate_db"] for r in rows])
+        bar_cols = [BLUE if v >= 0.4 else (AQUA if v >= 0.05 else GREEN) for v in meas_vals]
+
+        ax_c1.barh(y_pos, meas_vals, height=0.56, color=bar_cols, alpha=0.86, edgecolor=INK, lw=0.7, label="Measured `gpusonar` residual")
+        ax_c1.scatter(gate_vals, y_pos, marker="|", s=190, linewidths=2.4, color=RED, zorder=5, label="Test acceptance gate")
+        for idx_r, r_item in enumerate(rows):
+            x_txt = max(r_item["plot_val_db"], r_item["gate_db"]) * 1.16
+            ax_c1.text(x_txt, idx_r, r_item["display_metric"], va="center", ha="left", fontsize=7.4, fontweight="bold", color=INK)
+
+        ax_c1.set_xscale("log")
+        ax_c1.set_xlim(0.0012, 9.5)
+        ax_c1.set_yticks(y_pos)
+        ax_c1.set_yticklabels([r["short_label"] for r in rows], fontsize=7.9)
+        ax_c1.set_xlabel("Residual vs full-wave / 3-D oracle  (dB, log scale; BOUNCE plotted at 0.002 dB)")
+        ax_c1.set_title("C1. Verified Wave-Oracle Residuals vs Gates (`tests/python/`)", loc="left", pad=8)
+        ax_c1.legend(loc="upper right", fontsize=7.2, framealpha=0.95)
+
+        # ---- Panel C2 (bottom right): CW Multipath Nulls vs 1/B Broadband Gating & 3-D Wave Grid Cost ----
+        ax_c2 = fig.add_subplot(gs[1, 1])
+        _style_ax(ax_c2)
+        f_band_khz = np.linspace(4.0, 6.0, 600)
+        f_hz = f_band_khz * 1e3
+        r_eval_m = 1200.0
+        z_s_p, z_r_p, h_p = 35.0, 55.0, 120.0
+        r0 = math.hypot(r_eval_m, z_r_p - z_s_p)
+        rs_i = math.hypot(r_eval_m, z_r_p + z_s_p)
+        rb_i = math.hypot(r_eval_m, 2.0 * h_p - z_r_p - z_s_p)
+        p_cw = (
+            np.exp(-1j * 2.0 * np.pi * f_hz * (r0 / 1500.0)) / r0
+            - 0.96 * np.exp(-1j * 2.0 * np.pi * f_hz * (rs_i / 1500.0)) / rs_i
+            + 0.58 * np.exp(-1j * 2.0 * np.pi * f_hz * (rb_i / 1500.0) + 0.65j) / rb_i
+        )
+        tl_cw_f = -20.0 * np.log10(np.maximum(np.abs(p_cw), 1e-12))
+        tl_direct_gated = 20.0 * np.log10(r0) * np.ones_like(f_band_khz)
+        tl_band_avg = -10.0 * np.log10(np.mean(np.abs(p_cw) ** 2)) * np.ones_like(f_band_khz)
+
+        ax_c2.plot(f_band_khz, tl_cw_f, color=SLATE, lw=1.15, alpha=0.85, label="Narrowband CW coherent TL: >18 dB multipath nulls!")
+        ax_c2.plot(f_band_khz, tl_band_avg, color=BLUE, lw=2.0, linestyle="--", label="Full-band incoherent energy (direct + multipaths)")
+        ax_c2.plot(f_band_khz, tl_direct_gated, color=GREEN, lw=2.5, label="1/B pulse-gated direct arrival (matches SCOOTER to 0.008 dB!)")
+
+        dof_5k = helmholtz_3d_grid_dof(12_000.0, 12_000.0, 200.0, 5000.0, ppw=6.0)
+        dof_23k = helmholtz_3d_grid_dof(12_000.0, 12_000.0, 200.0, 23000.0, ppw=6.0)
+        dof_corridor = helmholtz_3d_grid_dof(12_000.0, 200.0, 200.0, 23000.0, ppw=6.0)
+        ax_c2.text(
+            4.04, 79.8,
+            "Why not run a 3-D Helmholtz wave grid at runtime?\n"
+            f"At 6 pts/wavelength over 12 km x 12 km x 200 m:\n"
+            f"* @ 5 kHz (lam=30 cm): {dof_5k['n_dof']:.1e} nodes ({dof_5k['complex128_tb']/1e3:.1f} PB / freq!)\n"
+            f"* @ 23 kHz (lam=6.5 cm): {dof_23k['n_dof']:.1e} nodes ({dof_23k['complex128_tb']/1e3:.0f} PB; "
+            f"200 m corridor = {dof_corridor['n_dof']:.1e})\n"
+            "* 2 s chirp (>4,000 freqs) + moving 3-D array -> hybrid rays win!",
+            fontsize=7.25, va="bottom", bbox=BOX_WARN,
+        )
+
+        ax_c2.set_xlim(4.0, 6.0)
+        ax_c2.set_ylim(53.0, 81.5)
+        ax_c2.invert_yaxis()
+        ax_c2.set_xlabel("Frequency across Popoto chirp  f  (kHz)   [ R = 1.2 km, H = 120 m, dt_surf = 1.7 ms > 1/B = 0.5 ms ]")
+        ax_c2.set_ylabel("Transmission loss  TL(f)  (dB, lower loss UP)")
+        ax_c2.set_title("C2. CW Multipath Nulls vs 1/B Pulse Gating & the 3-D Helmholtz Grid Wall", loc="left", pad=8)
+        ax_c2.legend(loc="upper right", fontsize=7.1, framealpha=0.95)
+
+        return _save(fig, out_path)
+
+
 EXPECTED_PRIMER_PNGS = (
     "01_sound_scales_and_beamforming.png",
     "02_lobes_shading_and_grating.png",
@@ -1388,20 +2035,31 @@ EXPECTED_PRIMER_PNGS = (
     "04_sound_velocity_and_refraction.png",
     "05_convergence_zones_and_ocean_regimes.png",
     "06_non_obvious_gotchas.png",
+    "07_caustics_and_shadow_zones.png",
+    "08_rays_vs_waves_engineering.png",
+)
+
+_DRAW_FNS = (
+    draw_01_sound_scales_and_beamforming,
+    draw_02_lobes_shading_and_grating,
+    draw_03_3d_beams_and_vernier_depth,
+    draw_04_sound_velocity_and_refraction,
+    draw_05_convergence_zones_and_ocean_regimes,
+    draw_06_non_obvious_gotchas,
+    draw_07_caustics_and_shadow_zones,
+    draw_08_rays_vs_waves_engineering,
 )
 
 
-def generate_all(out_dir: Path | str | None = None) -> list[Path]:
+def generate_all(out_dir: Path | str | None = None, only: list[int] | None = None) -> list[Path]:
     out = Path(out_dir) if out_dir is not None else (ROOT / "docs" / "primer")
     out.mkdir(parents=True, exist_ok=True)
-    return [
-        draw_01_sound_scales_and_beamforming(out / EXPECTED_PRIMER_PNGS[0]),
-        draw_02_lobes_shading_and_grating(out / EXPECTED_PRIMER_PNGS[1]),
-        draw_03_3d_beams_and_vernier_depth(out / EXPECTED_PRIMER_PNGS[2]),
-        draw_04_sound_velocity_and_refraction(out / EXPECTED_PRIMER_PNGS[3]),
-        draw_05_convergence_zones_and_ocean_regimes(out / EXPECTED_PRIMER_PNGS[4]),
-        draw_06_non_obvious_gotchas(out / EXPECTED_PRIMER_PNGS[5]),
-    ]
+    selected = set(only) if only else set(range(1, len(EXPECTED_PRIMER_PNGS) + 1))
+    written: list[Path] = []
+    for idx1, (fn, fname) in enumerate(zip(_DRAW_FNS, EXPECTED_PRIMER_PNGS), start=1):
+        if idx1 in selected:
+            written.append(fn(out / fname))
+    return written
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1413,8 +2071,16 @@ def main(argv: list[str] | None = None) -> int:
         default=str(ROOT / "docs" / "primer"),
         help="output directory for primer PNG figures (default: docs/primer)",
     )
+    ap.add_argument(
+        "--only",
+        type=int,
+        nargs="+",
+        choices=range(1, len(EXPECTED_PRIMER_PNGS) + 1),
+        default=None,
+        help="optional 1-based figure indices to render (e.g. --only 7 8)",
+    )
     args = ap.parse_args(argv)
-    for p in generate_all(args.out_dir):
+    for p in generate_all(args.out_dir, only=args.only):
         print(f"wrote {p} ({p.stat().st_size:,} bytes)")
     return 0
 
