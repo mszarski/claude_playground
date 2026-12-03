@@ -8,7 +8,7 @@ fitted at one site. The paper is all rights reserved: formulas re-typed in our n
 page and equation, table or figure number, own words; the PDF is not in the repository.
 
 Scripts (scratchpad, not committed; run with `PYTHONPATH=<worktree>/python` and the main checkout's built
-module linked in temporarily): `/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/ref-b/wj.py`
+module linked in temporarily): `<scratch>/ref-b/wj.py`
 (the model re-typed, identity checks, model tables), `.../ref-b/wj_data.py` (Table AII against the models),
 `.../ref-b/wj_gm.py` (geometric-mean rule), `.../ref-b/vectors.py` (test vectors), `.../ref-b/ell.py`
 (eqs. (25)-(26)), `.../ref-b/gal.py`, `.../ref-b/kh.py`. Outputs beside them (`*.out`).

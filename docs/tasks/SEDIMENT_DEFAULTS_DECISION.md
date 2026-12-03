@@ -468,7 +468,7 @@ while 0.003 rests on one site.
 
 ## 8. Scripts (scratch, not committed)
 
-All in `/tmp/claude-0/-home-user-claude-playground/32e65dcd-82ae-5f75-a363-7372d2e7f847/scratchpad/wave/mud/`, run
+All in `<scratch>/wave/mud/`, run
 from the worktree root with `PYTHONPATH=python` (plus `:tests/python` or `:tools` where said):
 
 | Script | Computes |
