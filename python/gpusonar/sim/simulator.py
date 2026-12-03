@@ -209,6 +209,9 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
         # Time-spread bounce paths fade with time and with the sonar's own speed.
         v = pose.velocity
         provider.set_ping(scenario_time, float(np.hypot(v[0], v[1])))
+    _base_prov = getattr(provider, "reverberation_provider", provider)
+    if getattr(_base_prov, "ocean_3d", None) is not None:
+        _base_prov.ocean_3d.scenario_time = float(scenario_time)
     # The true board clock errors drive synthesis, then are cleared: the record a
     # processor receives does not know them (the sync stage estimates them).
     clocks = _set_board_clocks(record, sonar, truth=True, rng=rng)
@@ -236,6 +239,13 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
             # Shadowing: a scatterer hidden from the projector or from the array returns nothing.
             seen = scene.visible(tx_position, points) & scene.visible(rx_reference, points)
             amplitudes = np.where(seen, amplitudes, 0.0)
+        if scene.wakes and any(w.cast_curtain for w in scene.wakes):
+            from .wakes import apply_wake_curtain
+            amplitudes = apply_wake_curtain(
+                amplitudes, tx_position, rx_reference, points, scene.wakes,
+                scenario_time, sonar.center_frequency, sound_speed=c,
+                exclude_slices=scene.wake_slices,
+            )
         q, p, amp, vq, vp = two_way_paths(provider, tx_position, rx_reference, points, amplitudes,
                                           velocities, scene.lambert,
                                           scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None,
@@ -491,7 +501,18 @@ def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, it
             extra["scatterer_motion"] = dict(item["scatterer_motion"])
         if item.get("doppler") is not None:
             extra["doppler"] = str(item["doppler"])
-        reverb.add_reverberation(record, getattr(provider, "reverberation_provider", provider), float(item["boundary_z"]),
+        rev_provider = getattr(provider, "reverberation_provider", provider)
+        ocean_3d = getattr(rev_provider, "ocean_3d", None)
+        if (ocean_3d is not None and ocean_3d.is_active and extra.get("bathymetry") is None
+                and item.get("model", "lambert") != "volume" and float(item["boundary_z"]) > 0.0
+                and extra.get("geometry") == "bistatic"):
+            tx_xy = np.asarray(record.tx_position(), dtype=float)[:2]
+            rx_xy = record.rx_positions().mean(axis=0)[:2]
+            if float(np.hypot(*(tx_xy - rx_xy))) <= 1.0:
+                extra["bathymetry"] = lambda x, y, _d=float(item["boundary_z"]): np.full(
+                    np.broadcast(x, y).shape, _d, dtype=float
+                )
+        reverb.add_reverberation(record, rev_provider, float(item["boundary_z"]),
                                  float(item.get("mu_db", -29.0)) + offset,
                                  rng or np.random.default_rng(), n_azimuth=item.get("n_azimuth"),
                                  strength=strength,
@@ -564,6 +585,13 @@ def _synthesize_cross_ping_into(
             if scene.occluders:
                 seen = scene.visible(tx_pos_j, points) & scene.visible(rx_ref_i, points)
                 amplitudes = np.where(seen, amplitudes, 0.0)
+            if scene.wakes and any(w.cast_curtain for w in scene.wakes):
+                from .wakes import apply_wake_curtain
+                amplitudes = apply_wake_curtain(
+                    amplitudes, tx_pos_j, rx_ref_i, points, scene.wakes,
+                    prev_t, prev_sonar.center_frequency, sound_speed=c,
+                    exclude_slices=scene.wake_slices,
+                )
             q, p, amp, vq, vp = two_way_paths(
                 provider, tx_pos_j, rx_ref_i, points, amplitudes, velocities, scene.lambert,
                 scene.normals_at(prev_t) if len(scene.normals) == len(scene) else None, engine=engine)

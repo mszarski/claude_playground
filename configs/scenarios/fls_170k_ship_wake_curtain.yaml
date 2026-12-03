@@ -1,0 +1,64 @@
+# 170 kHz forward-looking sonar (`fls_170k`, 128 hydrophones, 120 deg horizontal x 5 deg vertical FOV tilted up 2 deg)
+# observing a 22 m surface vessel crossing left-to-right at 100 m range and leaving an aerated microbubble wake astern
+# (`ShipWake`: Medwin & Clay 1998 Ch. 8 `via secondary`; Trevorrow, Vagle & Farmer 1994 `via secondary`; Urick 1983
+# Sec. 8.11 `via secondary`). A target at 186 m directly behind the aerated wake curtain (`target_behind_wake`) suffers
+# excess bubble extinction along both ray legs (`cast_curtain: true`), whereas a reference target at 233 m on an
+# unobstructed starboard bearing ahead of the vessel (`target_clear`) is unaffected.
+name: fls_170k_ship_wake_curtain
+sonar: fls_170k
+fidelity: image_source
+sonar_overrides:
+  transmit:
+    waveform: {duration: 2.0e-3}
+  receive:
+    kind: baseband
+    sample_rate: 40.0e+3
+    window: {range: [30.0, 270.0]}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 35.0
+  wind_speed_m_s: 4.0
+  shipping: 0.5
+  absorption: francois_garrison
+propagation:
+  surface_z: 0.0
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 10.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 6, interval: 1.0}
+scene:
+  - type: boat
+    label: crossing_ship
+    origin: [100.0, 27.0, 0.0]
+    length: 22.0
+    beam: 8.0
+    draft: 3.5
+    heading_deg: 90.0
+    velocity: [0.0, 6.0, 0.0]
+    count: 250
+  - type: ship_wake
+    label: crossing_wake
+    origin: [100.0, 16.0, 0.0]
+    velocity: [0.0, 6.0, 0.0]
+    beam_m: 8.0
+    draft_m: 3.5
+    duration_s: 20.0
+    decay_time_s: 75.0
+    void_fraction_0: 1.0e-6
+    cast_curtain: true
+    n_scatterers: 800
+    seed: 1701
+  - type: points
+    label: target_behind_wake
+    positions: [[185.0, -18.0, 2.5]]
+    target_strength_db: 12.0
+  - type: points
+    label: target_clear
+    positions: [[225.0, 65.0, 2.0]]
+    target_strength_db: 12.0
+receiver:
+  noise_rms: 0.0
+  adc: false
+seed: 170

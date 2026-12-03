@@ -236,6 +236,8 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
         frequency, c, (np.linalg.norm(vt), np.linalg.norm(vr), np.linalg.norm(v_s)), doppler_resolution, max_doppler_bins))
     per_chunk = max(1, rb.CHUNK_CELLS // (4 * len(rings)))
     fan = hasattr(provider, "along_profile")
+    has_ocean_3d = False
+    quantize_ocean_3d = True
     if fan:
         if separation > 1.0:
             raise NotImplementedError("reverberation over relief with a ray-tracing provider is N x 2-D about one "
@@ -243,6 +245,10 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
         per_chunk = 1                                              # one bearing, one depth profile, at a time
         _warn_cross_slope(provider, bathymetry, rx, azimuths, rings[-1])
         base_provider = provider
+        ocean_3d = getattr(base_provider, "ocean_3d", None)
+        has_ocean_3d = ocean_3d is not None and ocean_3d.is_active and hasattr(base_provider, "sector_provider_for")
+        if has_ocean_3d:
+            quantize_ocean_3d = dphi < np.radians(ocean_3d.azimuth_step_deg) - 1.0e-6
         profile_step = float(min(getattr(provider, "ranges", [0.0, dr])[1] - getattr(provider, "ranges", [0.0, dr])[0], 10.0))
         profile_ranges = np.arange(0.0, rings[-1] + 2.0 * profile_step, profile_step)
     for first in range(0, n_az, per_chunk):
@@ -254,7 +260,17 @@ def directional_power(provider: EigenrayProvider, tx, rx, bathymetry: Bathymetry
             pts = np.column_stack([x, y, bathymetry.depth(x, y)])
             if fan:
                 along = bathymetry.depth(rx[0] + profile_ranges * np.cos(phi[0]), rx[1] + profile_ranges * np.sin(phi[0]))
-                provider = base_provider.along_profile(np.column_stack([profile_ranges, along]))
+                if has_ocean_3d:
+                    if np.allclose(along, along[0], atol=1.0e-6):
+                        bty_profile = np.array([[0.0, float(along[0])], [float(profile_ranges[-1]), float(along[0])]])
+                    else:
+                        bty_profile = np.column_stack([profile_ranges, along])
+                    provider = base_provider.sector_provider_for(
+                        rx[:2], float(phi[0]), profile=bty_profile, max_range=float(profile_ranges[-1]),
+                        quantize=quantize_ocean_3d,
+                    )
+                else:
+                    provider = base_provider.along_profile(np.column_stack([profile_ranges, along]))
             normals = bathymetry.normal(x, y)
             cell = np.tile(rings * dr / subsamples, len(sectors)) * bathymetry.area_factor(x, y)
             if strength_map is not None:
