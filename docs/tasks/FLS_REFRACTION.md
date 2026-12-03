@@ -1,6 +1,11 @@
 # Task: a sound-speed gradient in the water column for FLS and SAS
 
-Written 2026-12-03 at the owner's request. Nothing here is built. Issue `sonar-xp9i`.
+Written 2026-12-03 at the owner's request. Nothing here is built yet. Issue `sonar-xp9i`.
+
+**The owner, 2026-12-03: go ahead, FLS first; SAS probably does not matter, so the SAS items below wait
+until the FLS measurements say otherwise.** Work order: (1) the Python reference provider, its oracles,
+the FLS scenes and the measurement of what ignoring the profile costs; (2) the C++ engine, CUDA and Metal
+synthesis, and the imaging correction.
 
 ## What is missing today (read first)
 
