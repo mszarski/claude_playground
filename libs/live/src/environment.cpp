@@ -181,6 +181,80 @@ void validate_profile_options(const ProfileOptions& opt, const std::vector<doubl
   if (!(std::isfinite(opt.cast_anchor_decay_m) && opt.cast_anchor_decay_m >= 0.0)) {
     throw std::invalid_argument("elevation.profile.built.anchor_decay_m: must be finite and >= 0");
   }
+  // Provenance (supplied.source) and the own-ship sound-speed check.
+  const std::string& src = opt.supplied_source;
+  if (!src.empty() && src != "measured" && src != "climatology") {
+    throw std::invalid_argument("elevation.profile.supplied.source: '" + src + "' (measured or climatology; leave it out for no provenance)");
+  }
+  const double floor = opt.supplied_min_climatology_sigma;
+  if (!(std::isfinite(floor) && floor > 0.0)) {
+    throw std::invalid_argument("elevation.profile.supplied.min_climatology_sigma_m_s: must be finite and > 0");
+  }
+  for (double v : opt.supplied_climatology_sigma) {
+    if (!(std::isfinite(v) && v > 0.0)) throw std::invalid_argument("elevation.profile.supplied.climatology_sigma_m_s: every value must be finite and > 0");
+  }
+  if (!opt.supplied_climatology_sigma.empty() && opt.supplied_climatology_sigma.size() != 1 && !ssp_depth.empty() &&
+      opt.supplied_climatology_sigma.size() != ssp_depth.size()) {
+    throw std::invalid_argument("elevation.profile.supplied.climatology_sigma_m_s: one value, or one per knot of elevation.ssp (" +
+                                std::to_string(ssp_depth.size()) + "), not " + std::to_string(opt.supplied_climatology_sigma.size()));
+  }
+  auto below_floor = [&](const char* key, double v) {
+    std::ostringstream m;
+    m << "elevation.profile.supplied." << key << ": " << v << " m/s is below min_climatology_sigma_m_s (" << floor
+      << " m/s): a climatology's sigma is its spread over the water it describes, not a measurement error. Widen it, or set "
+         "source: measured if the profile is a cast by this vehicle on this mission";
+    throw std::invalid_argument(m.str());
+  };
+  if (src == "climatology") {
+    if (opt.supplied_sigma_profile.empty() && !(opt.supplied_sigma > 0.0)) {
+      throw std::invalid_argument("elevation.profile.supplied.source: climatology needs its spread (sigma_profile_m_s or sigma_m_s)");
+    }
+    for (double v : opt.supplied_sigma_profile) {
+      if (v < floor) below_floor("sigma_profile_m_s", v);
+    }
+    if (opt.supplied_sigma_profile.empty() && opt.supplied_sigma < floor) below_floor("sigma_m_s", opt.supplied_sigma);
+  }
+  if (!src.empty()) {
+    for (double v : opt.supplied_climatology_sigma) {
+      if (v < floor) below_floor("climatology_sigma_m_s", v);
+    }
+  }
+  if (src == "measured" && opt.supplied_climatology_sigma.empty()) {
+    throw std::invalid_argument("elevation.profile.supplied.source: measured needs climatology_sigma_m_s, the spread a cast's sigma grows "
+                                "toward away from where it was taken");
+  }
+  if (!opt.supplied_cast_position.empty() &&
+      (opt.supplied_cast_position.size() != 2 || !std::isfinite(opt.supplied_cast_position[0]) || !std::isfinite(opt.supplied_cast_position[1]))) {
+    throw std::invalid_argument("elevation.profile.supplied.cast_position_m: two finite numbers [x, y]");
+  }
+  if (!(std::isfinite(opt.supplied_decorrelation_m) && opt.supplied_decorrelation_m > 0.0)) {
+    throw std::invalid_argument("elevation.profile.supplied.decorrelation_m: must be finite and > 0");
+  }
+  if (!(std::isfinite(opt.supplied_svs_flag_sigmas) && opt.supplied_svs_flag_sigmas > 0.0 && std::isfinite(opt.supplied_svs_fallback_sigmas) &&
+        opt.supplied_svs_fallback_sigmas > opt.supplied_svs_flag_sigmas)) {
+    throw std::invalid_argument("elevation.profile.supplied.svs_flag_sigmas and svs_fallback_sigmas: finite, > 0, and the fallback above the flag");
+  }
+}
+
+double cast_correlation(double cast_distance, double decorrelation, double range) {
+  if (!(decorrelation > 0.0)) return 1.0;
+  const double d = std::max(0.0, std::isfinite(cast_distance) ? cast_distance : 0.0);
+  const double a = std::max(0.0, range) / decorrelation;
+  // (2 / R^2) int_0^R (R - x) exp(-x / L) dx = 2 / a - 2 (1 - e^-a) / a^2, a = R / L (series for small a)
+  const double f = a < 1e-4 ? 1.0 - a / 3.0 + a * a / 12.0 : 2.0 / a - 2.0 * (1.0 - std::exp(-a)) / (a * a);
+  return std::exp(-d / decorrelation) * std::clamp(f, 0.0, 1.0);
+}
+
+std::vector<double> sigma_at_range(const std::vector<double>& sigma, const std::vector<double>& far, double cast_distance, double decorrelation,
+                                   double range) {
+  if (far.empty() || far.size() != sigma.size()) return sigma;
+  const double rho = cast_correlation(cast_distance, decorrelation, range), r2 = rho * rho;
+  std::vector<double> out(sigma.size());
+  for (std::size_t i = 0; i < sigma.size(); ++i) {
+    const double f = std::max(far[i], sigma[i]);
+    out[i] = std::sqrt(r2 * sigma[i] * sigma[i] + (1.0 - r2) * f * f);
+  }
+  return out;
 }
 
 namespace {
@@ -284,46 +358,103 @@ LadderProfile SoundSpeedLadder::evaluate(std::int64_t time_ns, double x, double 
   LadderProfile out;
   if (!opt_.enabled) return out;
   const bool have_water = std::isfinite(water) && water > 0.0;
+  bool to_prior = false;       // the own-ship check dropped the supplied profile: the gradient prior, not another profile
   for (const std::string& rung : opt_.ladder) {
+    if (to_prior && (rung == "built" || rung == "family")) continue;
     if (rung == "supplied") {
       if (supplied_depth.empty()) continue;
       if (supplied_speed.size() != supplied_depth.size()) {
         throw std::invalid_argument("elevation.ssp: depth and speed must be as long as each other");
       }
       validate_profile_options(opt_, supplied_depth);
-      out.rung = rung;
       const bool has_sig_prof = !opt_.supplied_sigma_profile.empty();
       const bool honest = has_sig_prof || opt_.supplied_sigma > 0.0;
-      auto s_ref_at = [&](double z) {
+      auto s_claim = [&](double z) {
         if (has_sig_prof) return interp(supplied_depth, opt_.supplied_sigma_profile, z);
         return opt_.supplied_sigma > 0.0 ? opt_.supplied_sigma : kNoClaim;
       };
-      const bool can_anchor = opt_.supplied_anchor_local && measured && std::isfinite(own) && std::isfinite(sound) && sound > 0.0;
+      const double sigma_s = opt_.supplied_sample_sigma > 0.0 ? opt_.supplied_sample_sigma : opt_.sample_sigma;
+      const bool have_sound = measured && std::isfinite(own) && std::isfinite(sound) && sound > 0.0;
+      // The own-ship sound-speed check: one point, at the vehicle. It can say the profile is wrong there by more than it
+      // claims; it cannot say where else the profile is wrong, nor that it is right away from the vehicle.
+      double widen_to = 0.0;
+      if (opt_.supplied_svs_check) {
+        if (have_sound) {
+          out.misfit = sound - interp(supplied_depth, supplied_speed, own);
+          out.misfit_sigma = std::hypot(s_claim(own), sigma_s);
+          if (std::abs(out.misfit) > opt_.supplied_svs_fallback_sigmas * out.misfit_sigma) {
+            out.check = "fallback";
+            to_prior = true;
+            continue;                                        // the supplied rung is not used this ping: the gradient prior
+          }
+          if (std::abs(out.misfit) > opt_.supplied_svs_flag_sigmas * out.misfit_sigma) {
+            out.check = "widened";
+            widen_to = std::abs(out.misfit);                 // no better than the misfit anywhere the anchor does not hold
+          } else {
+            out.check = "consistent";
+          }
+        } else {
+          out.check = "unmeasured";
+        }
+      }
+      auto s_ref_at = [&](double z) { return std::max(s_claim(z), widen_to); };
+      const bool cast_source = opt_.supplied_source == "measured";
+      auto s_clim_at = [&](double z) {
+        const std::vector<double>& c = opt_.supplied_climatology_sigma;
+        const double v = c.size() == 1 ? c.front() : interp(supplied_depth, c, z);
+        return std::max(v, widen_to);
+      };
+      out.rung = rung;
+      // What only the provenance-aware mode adds: the prior's cap widened by the profile's own departure from the
+      // assumed gradient, the full tilt as well as its linear part, and a measured cast's growth with distance.
+      auto provenance = [&]() {
+        if (opt_.supplied_source.empty()) return;
+        out.nonlinear = true;
+        double departure = 0.0;
+        for (std::size_t k = 0; k + 1 < out.depth.size(); ++k) {
+          const double dz = out.depth[k + 1] - out.depth[k];
+          if (dz > 0.0) departure = std::max(departure, std::abs((out.speed[k + 1] - out.speed[k]) / dz - gradient));
+        }
+        out.gradient_sigma = std::abs(gradient_sigma) + departure;
+        if (!cast_source) return;
+        double cx = x, cy = y;
+        if (opt_.supplied_cast_position.size() == 2) {
+          cx = opt_.supplied_cast_position[0];
+          cy = opt_.supplied_cast_position[1];
+        } else {
+          if (!cast_known_ && (!std::isfinite(opt_.supplied_cast_time) || static_cast<double>(time_ns) * 1e-9 >= opt_.supplied_cast_time)) {
+            cast_known_ = true;
+            cast_x_ = x;
+            cast_y_ = y;
+          }
+          if (cast_known_) {
+            cx = cast_x_;
+            cy = cast_y_;
+          }
+        }
+        out.cast_distance = std::isfinite(x) && std::isfinite(y) ? std::hypot(x - cx, y - cy) : 0.0;
+        out.decorrelation = opt_.supplied_decorrelation_m;
+      };
+      const bool can_anchor = opt_.supplied_anchor_local && have_sound;
       if (!can_anchor) {
         out.depth = supplied_depth;
         out.speed = supplied_speed;
-        if (has_sig_prof) {
-          out.sigma = opt_.supplied_sigma_profile;
-        } else {
-          out.sigma.assign(out.depth.size(), opt_.supplied_sigma > 0.0 ? opt_.supplied_sigma : kNoClaim);
+        out.sigma.clear();
+        for (double z : out.depth) out.sigma.push_back(s_ref_at(z));
+        if (cast_source) {
+          for (std::size_t i = 0; i < out.depth.size(); ++i) out.sigma_far.push_back(std::max(s_clim_at(out.depth[i]), out.sigma[i]));
         }
+        provenance();
         return out;
       }
       const double lz = opt_.supplied_anchor_decay_m;
       out.depth = anchored_knots(supplied_depth, own, lz);
       const double dc = sound - interp(supplied_depth, supplied_speed, own);
-      const double sigma_s = opt_.supplied_sample_sigma > 0.0 ? opt_.supplied_sample_sigma : opt_.sample_sigma;
       const double widen = opt_.extrapolation_sigma_per_s > 0.0 ? opt_.extrapolation_sigma_per_s : std::abs(gradient_sigma);
       out.speed.reserve(out.depth.size());
       out.sigma.reserve(out.depth.size());
-      for (double z : out.depth) {
-        const double dz = z - own;
-        const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
-        const double c_z = (z == own && own >= supplied_depth.front() && own <= supplied_depth.back())
-                               ? sound
-                               : interp(supplied_depth, supplied_speed, z) + rho * dc;
-        out.speed.push_back(c_z);
-        const double sr = s_ref_at(z);
+      // The anchored sigma: the sensor's at the vehicle, the claim's beyond the anchor's reach.
+      auto anchored = [&](double sr, double dz, double rho) {
         double sig = sr;
         if (honest && sigma_s > 0.0) {
           if (lz > 0.0) {
@@ -334,12 +465,24 @@ LadderProfile SoundSpeedLadder::evaluate(std::int64_t time_ns, double x, double 
             sig = std::min(sr, std::hypot(sigma_s, widen * std::abs(dz)));
           }
         }
+        return sig;
+      };
+      for (double z : out.depth) {
+        const double dz = z - own;
+        const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
+        const double c_z = (z == own && own >= supplied_depth.front() && own <= supplied_depth.back())
+                               ? sound
+                               : interp(supplied_depth, supplied_speed, z) + rho * dc;
+        out.speed.push_back(c_z);
+        const double sig = anchored(s_ref_at(z), dz, rho);
         out.sigma.push_back(sig);
+        if (cast_source) out.sigma_far.push_back(std::max(anchored(s_clim_at(z), dz, rho), sig));
       }
       if (lz > 0.0 && !opt_.ensemble_gradients.empty()) {
         out.span_lo = std::max(out.depth.front(), own - lz);
         out.span_hi = std::min(out.depth.back(), own + lz);
       }
+      provenance();
       return out;
     }
     if (rung == "built") {
@@ -544,21 +687,31 @@ void tilted_profiles(double own, const std::vector<double>& depth, const std::ve
 
 double profile_depth_sigma(double receiver_depth, double elevation, double slant_range, const std::vector<double>& depth,
                            const std::vector<double>& speed, const std::vector<double>& sigma, double gradient_sigma, double water_depth,
-                           bool arcs) {
+                           bool arcs, bool nonlinear) {
   std::vector<double> knots, fast, slow;
   tilted_profiles(receiver_depth, depth, speed, sigma, gradient_sigma, knots, fast, slow);
+  auto trace = [&](const std::vector<double>& d, const std::vector<double>& c) {
+    return arcs ? ray_depth_arcs(receiver_depth, elevation, slant_range, d, c, water_depth)      // the chain's one ray calculation (raytrace.hpp)
+                : ray_depth(receiver_depth, elevation, slant_range, d, c, water_depth);
+  };
+  const std::vector<double> full_fast = fast, full_slow = slow;
   // A twentieth of the tilt each way, scaled back up: the sensitivity, not the spread of two folded rays.
   for (std::size_t i = 0; i < knots.size(); ++i) {
     const double mid = 0.5 * (fast[i] + slow[i]), half = 0.5 * (fast[i] - slow[i]);
     fast[i] = mid + kTiltFraction * half;
     slow[i] = mid - kTiltFraction * half;
   }
-  if (arcs) {   // the chain's one ray calculation (raytrace.hpp)
-    return 0.5 * std::abs(ray_depth_arcs(receiver_depth, elevation, slant_range, knots, fast, water_depth) -
-                          ray_depth_arcs(receiver_depth, elevation, slant_range, knots, slow, water_depth)) / kTiltFraction;
+  const double linear = 0.5 * std::abs(trace(knots, fast) - trace(knots, slow)) / kTiltFraction;
+  if (!nonlinear) return linear;
+  // The whole tilt each way: where the bending is not linear in the error (a long path, a ray near turning), the depth
+  // moves further than the sensitivity says. The larger departure from the untilted depth is taken.
+  const double z0 = trace(depth, speed);
+  double full = 0.0;
+  for (const std::vector<double>* c : {&full_fast, &full_slow}) {
+    const double z = trace(knots, *c);
+    if (std::isfinite(z) && std::isfinite(z0)) full = std::max(full, std::abs(z - z0));
   }
-  return 0.5 * std::abs(ray_depth(receiver_depth, elevation, slant_range, knots, fast, water_depth) -
-                        ray_depth(receiver_depth, elevation, slant_range, knots, slow, water_depth)) / kTiltFraction;
+  return std::max(linear, full);
 }
 
 void profile_ensemble(const ProfileOptions& o, const LadderProfile& ladder, double own, double sound, double gradient, double gradient_sigma,

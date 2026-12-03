@@ -128,6 +128,26 @@ struct ProfileOptions {
   bool supplied_anchor_local = false;          ///< opt-in: shift elevation.ssp smoothly to match live sound speed at own depth
   double supplied_anchor_decay_m = 0.0;        ///< m: vertical Gaussian correlation scale L_z of supplied_anchor_local (0: uniform shift)
   double supplied_sample_sigma = 0.0;          ///< m/s: own-ship sound-speed sensor 1-sigma for supplied_anchor_local (0: sample_sigma)
+  /// Where the supplied profile came from (opt-in; "" = as before, the sigma taken as given and the prior's cap):
+  ///   "measured"     a cast by this vehicle on this mission: the sigma as given at the cast, growing toward
+  ///                  supplied_climatology_sigma with horizontal distance from it (supplied_decorrelation_m);
+  ///   "climatology"  a forecast, atlas or climatology: the sigma is a climatological spread, refused below
+  ///                  supplied_min_climatology_sigma (a climatology cannot be given a cast's confidence by accident).
+  /// Either source traces the depth sigma with the prior's cap widened by the profile's own departure from the assumed
+  /// gradient and with the full tilt's departure as well as its linear sensitivity (docs/PHYSICS_NOTES.md Sec. 46).
+  std::string supplied_source;
+  std::vector<double> supplied_climatology_sigma;   ///< m/s: one value, or one per knot of elevation.ssp (measured: required)
+  double supplied_min_climatology_sigma = 3.0;      ///< m/s: the floor of a climatological spread (ours, unconfirmed)
+  std::vector<double> supplied_cast_position;       ///< [x, y] m, the navigation frame: where the cast was taken (empty: the vehicle's
+                                                    ///< position at supplied_cast_time, else at the chain's first ping)
+  double supplied_cast_time = kNaN;                 ///< s, the records' clock (transmit time_ns / 1e9): when the cast was taken
+  double supplied_decorrelation_m = 10000.0;        ///< m: horizontal correlation length of the profile's error (ours, unconfirmed)
+  /// The own-ship sound-speed check (opt-in): the sound speed measured at the vehicle against the profile there. A misfit
+  /// beyond svs_flag_sigmas x its sigma is flagged and the profile's sigma widened to at least the misfit; beyond
+  /// svs_fallback_sigmas the supplied rung is not used this ping: the gradient prior (local, else prior; built and family skipped).
+  bool supplied_svs_check = false;
+  double supplied_svs_flag_sigmas = 3.0;            ///< ours, unconfirmed
+  double supplied_svs_fallback_sigmas = 6.0;        ///< ours, unconfirmed
   // family
   std::string family;                ///< "" none, "isothermal", "mixed_layer"
   double family_gradient = kNaN;     ///< 1/s: isothermal: the gradient; mixed_layer: the gradient in the layer and below the thermocline
@@ -153,6 +173,16 @@ struct LadderProfile {
   std::vector<double> depth, speed, sigma;  ///< knots, m and m/s; empty on the "local" and "prior" rungs
   double span_lo = kNaN, span_hi = kNaN;    ///< built (or anchored supplied with ensemble_gradients): the depths anchored/sampled
   std::int64_t bins = 0;
+  // Provenance (supplied_source set; otherwise as before):
+  double gradient_sigma = kNaN;             ///< 1/s: the cap the depth sigma uses (NaN: the chain's gradient_sigma)
+  bool nonlinear = false;                   ///< the depth sigma also takes the full tilt's departure (profile_depth_sigma)
+  std::vector<double> sigma_far;            ///< m/s at the knots: what a measured cast's sigma grows toward with distance (empty: none)
+  double cast_distance = 0.0;               ///< m: the vehicle from the cast, horizontally
+  double decorrelation = 0.0;               ///< m: supplied_decorrelation_m
+  // The own-ship sound-speed check (supplied_svs_check):
+  std::string check;                        ///< "" off; "consistent", "widened", "fallback" (the supplied rung not used), "unmeasured"
+  double misfit = kNaN;                     ///< m/s: measured minus profile at the vehicle's depth
+  double misfit_sigma = kNaN;               ///< m/s: its sigma (the profile's claim there and the sensor's, in quadrature)
 };
 
 /// Check `options` (and `supplied_sigma_profile` length against `ssp_depth` when non-empty); throws std::invalid_argument.
@@ -188,6 +218,8 @@ class SoundSpeedLadder {
     bool fixed;              ///< from a cast: no age, no place
   };
   ProfileOptions opt_;
+  mutable bool cast_known_ = false;    ///< supplied_source measured without a position: where the cast was, once seen
+  mutable double cast_x_ = 0.0, cast_y_ = 0.0;
   std::vector<Bin> bins_;       ///< sorted by index
   std::vector<Bin> cast_bins_;  ///< unmodified cast bins from `opt_.cast`, for `cast_anchor_local`
   std::int64_t unsaved_ = 0;
@@ -195,9 +227,19 @@ class SoundSpeedLadder {
 
 /// One sigma of a depth traced through a profile whose error is `sigma` at its knots (see the
 /// top of this file): half the difference between the two tilted profiles' depths.
+/// `nonlinear`: also the departure of the depth through the fully tilted profiles (the larger of the two), so a long path
+/// whose bending is not linear in the error (a ray near turning) is not given the linear sensitivity alone.
 double profile_depth_sigma(double receiver_depth, double elevation, double slant_range, const std::vector<double>& depth,
                            const std::vector<double>& speed, const std::vector<double>& sigma, double gradient_sigma,
-                           double water_depth = 0.0, bool arcs = false);
+                           double water_depth = 0.0, bool arcs = false, bool nonlinear = false);
+/// The correlation of a measured cast's error with the error along a path of `range` m from a vehicle `cast_distance` m
+/// from the cast: the path-weighted mean of exp(-d / L) (weight R - x: the bending at x moves the depth at R by R - x
+/// times it), with d = cast_distance + x (an upper bound on the distance). 1 when L <= 0.
+double cast_correlation(double cast_distance, double decorrelation, double range);
+/// A measured cast's sigma at the knots for a depth at `range`: rho^2 sigma^2 + (1 - rho^2) far^2 (rho: cast_correlation),
+/// never below `sigma`. `sigma` unchanged when `far` is empty.
+std::vector<double> sigma_at_range(const std::vector<double>& sigma, const std::vector<double>& far, double cast_distance, double decorrelation,
+                                   double range);
 /// The profiles of the ensemble (ProfileOptions) for a rung's profile: common knots and each member's speeds. Member 0
 /// is the rung's own profile. A rung that holds nothing (local, prior) is taken as the assumed gradient through
 /// (own_depth, sound_speed), sampled nowhere. `gradient`: the assumed gradient the rung continued with.

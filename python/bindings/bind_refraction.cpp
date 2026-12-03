@@ -35,6 +35,9 @@ live::MultipathProfile multipath_profile(const py::dict& d) {
   if (d.contains("gradient_sigma")) p.gradient_sigma = d["gradient_sigma"].cast<double>();
   if (d.contains("rung")) p.rung = d["rung"].cast<std::string>();
   if (d.contains("ensemble") && !d["ensemble"].is_none()) p.ensemble = d["ensemble"].cast<std::vector<std::vector<double>>>();
+  if (d.contains("sigma_far") && !d["sigma_far"].is_none()) p.sigma_far = d["sigma_far"].cast<std::vector<double>>();
+  if (d.contains("cast_distance")) p.cast_distance = d["cast_distance"].cast<double>();
+  if (d.contains("decorrelation")) p.decorrelation = d["decorrelation"].cast<double>();
   return p;
 }
 

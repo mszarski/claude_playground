@@ -273,6 +273,9 @@ struct Report {
   std::string profile_rung{};  ///< the sound-speed ladder's rung this ping (ladder on), with what a built profile holds
   std::int64_t profile_bins = 0;
   double profile_lo = 0.0, profile_hi = 0.0;
+  std::string profile_check{};             ///< the own-ship sound-speed check (supplied.svs_check): consistent, widened, fallback, unmeasured
+  double profile_misfit = kNaN, profile_misfit_sigma = kNaN;   ///< m/s: measured minus profile at own depth, and its sigma
+  double profile_cast_distance = kNaN;     ///< m: the vehicle from a measured cast (supplied.source measured)
   bool report_cuda_graph = false;          ///< true when cuda_graph is enabled on the chain
   std::uint64_t cuda_graph_launches = 0;   ///< cumulative CUDA Graph launches so far (emitted only when report_cuda_graph)
   bool report_grating_veto = false;        ///< true when grating_veto.enabled is true on the chain (emitted only then)

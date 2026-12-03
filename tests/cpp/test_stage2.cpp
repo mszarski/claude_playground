@@ -710,3 +710,109 @@ TEST(Ladder, SuppliedSigmaProfileAnchorLocalCastAnchorAndEnsemble) {
   }
   EXPECT_LT(max_grad_near_own, 0.015);   // smooth Gaussian shift: zero derivative at 50 m
 }
+
+// Provenance (sonar-gjtk): a climatology's spread has a floor, a measured cast grows toward the climatology with distance,
+// and the own-ship sound speed checks the profile where the vehicle is. Without `supplied_source` nothing changes.
+TEST(Ladder, ProvenanceFloorCastDistanceAndOwnShipCheck) {
+  const std::vector<double> d{0.0, 50.0, 200.0, 600.0, 1000.0};
+  const std::vector<double> c{1510.0, 1509.0, 1492.0, 1486.0, 1492.0};
+  const std::vector<double> cast_sigma{2.0, 2.5, 1.5, 0.8, 0.5}, clim{6.0, 7.0, 7.0, 7.0, 4.0};
+  ProfileOptions base;
+  base.enabled = true;
+  base.supplied_anchor_local = true;
+  base.supplied_anchor_decay_m = 75.0;
+  base.supplied_sample_sigma = 0.2;
+  // A climatology with a cast's sigma is refused (the floor, 3 m/s by default); with its spread it is taken.
+  ProfileOptions tight = base;
+  tight.supplied_sigma_profile = cast_sigma;
+  tight.supplied_source = "climatology";
+  EXPECT_THROW(SoundSpeedLadder{tight}, std::invalid_argument);
+  ProfileOptions wide = tight;
+  wide.supplied_sigma_profile = clim;
+  const LadderProfile lc = SoundSpeedLadder(wide).evaluate(0, 0.0, 0.0, 225.0, 1500.0, true, kNaN, d, c, 0.0, 0.05);
+  EXPECT_EQ(lc.rung, "supplied");
+  EXPECT_TRUE(lc.nonlinear);
+  EXPECT_TRUE(lc.sigma_far.empty());
+  // The cap: the prior's 0.05 / s plus the profile's own steepest departure from the assumed gradient (0 here).
+  double steepest = 0.0;
+  for (std::size_t k = 0; k + 1 < lc.depth.size(); ++k) {
+    steepest = std::max(steepest, std::abs((lc.speed[k + 1] - lc.speed[k]) / (lc.depth[k + 1] - lc.depth[k])));
+  }
+  EXPECT_NEAR(lc.gradient_sigma, 0.05 + steepest, 1e-12);
+  EXPECT_GT(steepest, 0.09);                                   // the anchored thermocline: steeper than the prior allows
+  ProfileOptions bad = wide;
+  bad.supplied_source = "forecast";
+  EXPECT_THROW(SoundSpeedLadder{bad}, std::invalid_argument);
+  bad = wide;
+  bad.supplied_sigma_profile.clear();
+  EXPECT_THROW(SoundSpeedLadder{bad}, std::invalid_argument);   // a climatology without its spread
+  // A measured cast needs the spread it grows toward, and its correlation along a path is the closed form.
+  ProfileOptions cast = base;
+  cast.supplied_sigma_profile = cast_sigma;
+  cast.supplied_source = "measured";
+  EXPECT_THROW(SoundSpeedLadder{cast}, std::invalid_argument);
+  cast.supplied_climatology_sigma = clim;
+  SoundSpeedLadder at_start(cast);
+  // The cast is where the vehicle was at the first ping (no position, no time given).
+  const LadderProfile first = at_start.evaluate(0, 100.0, 200.0, 225.0, 1491.5, true, kNaN, d, c, 0.0, 0.05);
+  const LadderProfile later = at_start.evaluate(1000000000, 100.0, 3200.0, 225.0, 1491.5, true, kNaN, d, c, 0.0, 0.05);
+  EXPECT_DOUBLE_EQ(first.cast_distance, 0.0);
+  EXPECT_DOUBLE_EQ(later.cast_distance, 3000.0);
+  EXPECT_DOUBLE_EQ(later.decorrelation, 10000.0);
+  ASSERT_EQ(later.sigma_far.size(), later.sigma.size());
+  for (double r : {1.0, 1500.0, 12000.0}) {
+    const double a = r / 5000.0, f = 2.0 / a - 2.0 * (1.0 - std::exp(-a)) / (a * a);
+    EXPECT_NEAR(cast_correlation(0.0, 5000.0, r), f, 1e-6) << r;
+    EXPECT_NEAR(cast_correlation(3000.0, 5000.0, r), std::exp(-0.6) * f, 1e-6) << r;
+  }
+  EXPECT_DOUBLE_EQ(cast_correlation(1000.0, 0.0, 5000.0), 1.0);
+  const std::vector<double> near = sigma_at_range(later.sigma, later.sigma_far, 0.0, 5000.0, 1.0);
+  const std::vector<double> far12 = sigma_at_range(later.sigma, later.sigma_far, 0.0, 5000.0, 12000.0);
+  const std::vector<double> farther = sigma_at_range(later.sigma, later.sigma_far, 10000.0, 5000.0, 12000.0);
+  for (std::size_t i = 0; i < near.size(); ++i) {
+    EXPECT_NEAR(near[i], later.sigma[i], 1e-3 * later.sigma_far[i]);     // at the cast: the cast's sigma
+    EXPECT_GE(far12[i], near[i]);
+    EXPECT_GE(farther[i], far12[i]);
+    EXPECT_LE(farther[i], later.sigma_far[i] + 1e-12);
+  }
+  const double rho = cast_correlation(0.0, 5000.0, 12000.0);
+  const std::size_t k600 = static_cast<std::size_t>(std::find(later.depth.begin(), later.depth.end(), 600.0) - later.depth.begin());
+  ASSERT_LT(k600, later.depth.size());
+  EXPECT_NEAR(far12[k600], std::sqrt(rho * rho * 0.8 * 0.8 + (1.0 - rho * rho) * 7.0 * 7.0), 1e-9);
+  // A given position wins over the vehicle's.
+  ProfileOptions placed = cast;
+  placed.supplied_cast_position = {0.0, 0.0};
+  EXPECT_DOUBLE_EQ(SoundSpeedLadder(placed).evaluate(0, 300.0, 400.0, 225.0, 1491.5, true, kNaN, d, c, 0.0, 0.05).cast_distance, 500.0);
+  // The own-ship check: 1500 m/s at 225 m against the profile's 1491.6 m/s. Within the climatology's spread: consistent.
+  wide.supplied_svs_check = true;
+  const LadderProfile ok = SoundSpeedLadder(wide).evaluate(0, 0.0, 0.0, 225.0, 1500.0, true, kNaN, d, c, 0.0, 0.05);
+  EXPECT_EQ(ok.check, "consistent");
+  EXPECT_NEAR(ok.misfit, 1500.0 - (1492.0 - 6.0 * 25.0 / 400.0), 1e-9);
+  EXPECT_NEAR(ok.misfit_sigma, std::hypot(7.0, 0.2), 1e-9);
+  // Against the cast's sigma (1.46 m/s there): 5.8 sigma, flagged and widened to the misfit away from the anchor.
+  cast.supplied_svs_check = true;
+  const LadderProfile widened = SoundSpeedLadder(cast).evaluate(0, 0.0, 0.0, 225.0, 1500.0, true, kNaN, d, c, 0.0, 0.05);
+  EXPECT_EQ(widened.check, "widened");
+  EXPECT_EQ(widened.rung, "supplied");
+  const std::size_t k1000 = widened.depth.size() - 1;
+  EXPECT_NEAR(widened.sigma[k1000], std::abs(widened.misfit), 1e-6);   // 0.5 m/s claimed, 8.4 m/s now
+  EXPECT_LT(widened.sigma[static_cast<std::size_t>(std::find(widened.depth.begin(), widened.depth.end(), 225.0) - widened.depth.begin())], 0.21);
+  // Beyond the fallback threshold the supplied rung is not used: the next rung (local, the prior).
+  cast.supplied_svs_fallback_sigmas = 4.0;
+  const LadderProfile fell = SoundSpeedLadder(cast).evaluate(0, 0.0, 0.0, 225.0, 1500.0, true, kNaN, d, c, 0.0, 0.05);
+  EXPECT_EQ(fell.check, "fallback");
+  EXPECT_EQ(fell.rung, "local");
+  EXPECT_TRUE(fell.depth.empty());
+  // Not measured at the vehicle: said so, nothing checked.
+  EXPECT_EQ(SoundSpeedLadder(wide).evaluate(0, 0.0, 0.0, 225.0, 1500.0, false, kNaN, d, c, 0.0, 0.05).check, "unmeasured");
+  // Without a provenance or the check: exactly as before (no cap, no full tilt, no growth, no flag).
+  ProfileOptions legacy = base;
+  legacy.supplied_sigma_profile = cast_sigma;
+  const LadderProfile old = SoundSpeedLadder(legacy).evaluate(0, 0.0, 0.0, 225.0, 1500.0, true, kNaN, d, c, 0.0, 0.05);
+  EXPECT_TRUE(old.check.empty() && !old.nonlinear && old.sigma_far.empty() && std::isnan(old.gradient_sigma));
+  // The full tilt counts where bending is not linear: never less than the linear sensitivity.
+  const double lev = std::asin((225.0 - 150.0) / 12000.0);
+  const double lin = profile_depth_sigma(225.0, lev, 12000.0, lc.depth, lc.speed, lc.sigma, lc.gradient_sigma, 0.0, true, false);
+  const double both = profile_depth_sigma(225.0, lev, 12000.0, lc.depth, lc.speed, lc.sigma, lc.gradient_sigma, 0.0, true, true);
+  EXPECT_GE(both, lin);
+}

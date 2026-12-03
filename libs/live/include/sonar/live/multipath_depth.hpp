@@ -109,6 +109,9 @@ struct MultipathProfile {
   double gradient_sigma = 0.0;         ///< 1/s: the prior that caps sigma away from the vehicle (environment.hpp)
   std::string rung;                    ///< for the report
   std::vector<std::vector<double>> ensemble;   ///< speeds of further profiles on the same knots, all consistent with what is known
+  /// A measured cast (environment.hpp LadderProfile): the sigma grows toward sigma_far with the detection's range (sigma_at_range).
+  std::vector<double> sigma_far;
+  double cast_distance = 0.0, decorrelation = 0.0;
 };
 
 class RayPattern;

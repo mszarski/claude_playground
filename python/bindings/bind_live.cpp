@@ -410,6 +410,19 @@ live::ProfileOptions profile_options(const Keys& d) {
   if (d.contains("supplied_anchor_local")) o.supplied_anchor_local = d["supplied_anchor_local"].cast<bool>();
   number(d, "supplied_anchor_decay_m", o.supplied_anchor_decay_m);
   number(d, "supplied_sample_sigma", o.supplied_sample_sigma);
+  if (d.contains("supplied_source") && !d["supplied_source"].is_none()) o.supplied_source = d["supplied_source"].cast<std::string>();
+  if (d.contains("supplied_climatology_sigma") && !d["supplied_climatology_sigma"].is_none()) {
+    o.supplied_climatology_sigma = d["supplied_climatology_sigma"].cast<std::vector<double>>();
+  }
+  number(d, "supplied_min_climatology_sigma", o.supplied_min_climatology_sigma);
+  if (d.contains("supplied_cast_position") && !d["supplied_cast_position"].is_none()) {
+    o.supplied_cast_position = d["supplied_cast_position"].cast<std::vector<double>>();
+  }
+  number(d, "supplied_cast_time", o.supplied_cast_time);
+  number(d, "supplied_decorrelation_m", o.supplied_decorrelation_m);
+  if (d.contains("supplied_svs_check")) o.supplied_svs_check = d["supplied_svs_check"].cast<bool>();
+  number(d, "supplied_svs_flag_sigmas", o.supplied_svs_flag_sigmas);
+  number(d, "supplied_svs_fallback_sigmas", o.supplied_svs_fallback_sigmas);
   number(d, "family_gradient", o.family_gradient);
   number(d, "layer_depth", o.layer_depth);
   number(d, "thermocline_gradient", o.thermocline_gradient);
@@ -459,6 +472,14 @@ py::dict ladder_dict(const live::LadderProfile& p) {
   d["bins"] = p.bins;
   d["span_lo"] = p.span_lo;
   d["span_hi"] = p.span_hi;
+  d["gradient_sigma"] = p.gradient_sigma;
+  d["nonlinear"] = p.nonlinear;
+  d["sigma_far"] = p.sigma_far;
+  d["cast_distance"] = p.cast_distance;
+  d["decorrelation"] = p.decorrelation;
+  d["check"] = p.check;
+  d["misfit"] = p.misfit;
+  d["misfit_sigma"] = p.misfit_sigma;
   return d;
 }
 
@@ -579,7 +600,12 @@ void bind_live(py::module_& m) {
       "The two profiles a depth sigma is the half difference of: (knots, c + e, c - e) (environment.hpp).");
   m.def("live_profile_depth_sigma", &live::profile_depth_sigma, py::arg("receiver_depth"), py::arg("elevation"), py::arg("slant_range"),
         py::arg("depth"), py::arg("speed"), py::arg("sigma"), py::arg("gradient_sigma"), py::arg("water_depth") = 0.0, py::arg("arcs") = false,
+        py::arg("nonlinear") = false,
         "One sigma of a depth traced through a profile with the given error at its knots (environment.hpp).");
+  m.def("live_cast_correlation", &live::cast_correlation, py::arg("cast_distance"), py::arg("decorrelation"), py::arg("range"),
+        "The path-weighted correlation of a measured cast's error along a path of `range` m (environment.hpp).");
+  m.def("live_sigma_at_range", &live::sigma_at_range, py::arg("sigma"), py::arg("far"), py::arg("cast_distance"), py::arg("decorrelation"),
+        py::arg("range"), "A measured cast's sigma at the knots for a depth at `range` m (environment.hpp).");
   m.def(
       "live_water_profile",
       [](const py::object& profile, const py::object& ladder, const std::vector<double>& ssp_depth, const std::vector<double>& ssp_speed,
@@ -596,6 +622,10 @@ void bind_live(py::module_& m) {
           lp.bins = l["bins"].cast<std::int64_t>();
           lp.span_lo = l["span_lo"].cast<double>();
           lp.span_hi = l["span_hi"].cast<double>();
+          if (l.contains("gradient_sigma")) lp.gradient_sigma = l["gradient_sigma"].cast<double>();
+          if (l.contains("sigma_far")) lp.sigma_far = l["sigma_far"].cast<std::vector<double>>();
+          if (l.contains("cast_distance")) lp.cast_distance = l["cast_distance"].cast<double>();
+          if (l.contains("decorrelation")) lp.decorrelation = l["decorrelation"].cast<double>();
         }
         const live::MultipathProfile w = live::water_profile(po, ladder.is_none() ? nullptr : &lp, ssp_depth, ssp_speed, use_gradient, gradient,
                                                              gradient_sigma, own_depth, sound_speed, water_depth);
@@ -606,6 +636,9 @@ void bind_live(py::module_& m) {
         d["gradient_sigma"] = w.gradient_sigma;
         d["rung"] = w.rung;
         d["ensemble"] = w.ensemble;
+        d["sigma_far"] = w.sigma_far;
+        d["cast_distance"] = w.cast_distance;
+        d["decorrelation"] = w.decorrelation;
         return d;
       },
       py::arg("profile"), py::arg("ladder"), py::arg("ssp_depth"), py::arg("ssp_speed"), py::arg("use_gradient"), py::arg("gradient"),

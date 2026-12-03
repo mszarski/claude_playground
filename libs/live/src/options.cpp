@@ -397,6 +397,15 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("elevation_profile_supplied_anchor_local")) c.elevation.profile.supplied_anchor_local = on();
   else if (is("elevation_profile_supplied_anchor_decay_m")) c.elevation.profile.supplied_anchor_decay_m = option_nonnegative(key, value);
   else if (is("elevation_profile_supplied_sample_sigma")) c.elevation.profile.supplied_sample_sigma = option_nonnegative(key, value);
+  else if (is("elevation_profile_supplied_source")) c.elevation.profile.supplied_source = value;
+  else if (is("elevation_profile_supplied_climatology_sigma")) c.elevation.profile.supplied_climatology_sigma = option_numbers(key, value);
+  else if (is("elevation_profile_supplied_min_climatology_sigma")) c.elevation.profile.supplied_min_climatology_sigma = v();
+  else if (is("elevation_profile_supplied_cast_position")) c.elevation.profile.supplied_cast_position = option_numbers(key, value);
+  else if (is("elevation_profile_supplied_cast_time")) c.elevation.profile.supplied_cast_time = v();
+  else if (is("elevation_profile_supplied_decorrelation_m")) c.elevation.profile.supplied_decorrelation_m = v();
+  else if (is("elevation_profile_supplied_svs_check")) c.elevation.profile.supplied_svs_check = on();
+  else if (is("elevation_profile_supplied_svs_flag_sigmas")) c.elevation.profile.supplied_svs_flag_sigmas = v();
+  else if (is("elevation_profile_supplied_svs_fallback_sigmas")) c.elevation.profile.supplied_svs_fallback_sigmas = v();
   else if (is("elevation_profile_family")) c.elevation.profile.family = value;
   else if (is("elevation_profile_family_gradient")) c.elevation.profile.family_gradient = v();
   else if (is("elevation_profile_layer_depth")) c.elevation.profile.layer_depth = v();
@@ -707,7 +716,13 @@ std::string options_json(const ChainOptions& c) {
       .list("elevation_profile_supplied_sigma_profile", f.supplied_sigma_profile)
       .flag("elevation_profile_supplied_anchor_local", f.supplied_anchor_local)
       .num("elevation_profile_supplied_anchor_decay_m", f.supplied_anchor_decay_m)
-      .num("elevation_profile_supplied_sample_sigma", f.supplied_sample_sigma).text("elevation_profile_family", f.family)
+      .num("elevation_profile_supplied_sample_sigma", f.supplied_sample_sigma).text("elevation_profile_supplied_source", f.supplied_source)
+      .list("elevation_profile_supplied_climatology_sigma", f.supplied_climatology_sigma)
+      .num("elevation_profile_supplied_min_climatology_sigma", f.supplied_min_climatology_sigma)
+      .list("elevation_profile_supplied_cast_position", f.supplied_cast_position).num("elevation_profile_supplied_cast_time", f.supplied_cast_time)
+      .num("elevation_profile_supplied_decorrelation_m", f.supplied_decorrelation_m).flag("elevation_profile_supplied_svs_check", f.supplied_svs_check)
+      .num("elevation_profile_supplied_svs_flag_sigmas", f.supplied_svs_flag_sigmas)
+      .num("elevation_profile_supplied_svs_fallback_sigmas", f.supplied_svs_fallback_sigmas).text("elevation_profile_family", f.family)
       .num("elevation_profile_family_gradient", f.family_gradient).num("elevation_profile_layer_depth", f.layer_depth)
       .num("elevation_profile_thermocline_gradient", f.thermocline_gradient).num("elevation_profile_thermocline_thickness", f.thermocline_thickness)
       .num("elevation_profile_family_sigma", f.family_sigma).flag("elevation_profile_ensemble", f.ensemble)

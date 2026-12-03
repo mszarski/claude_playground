@@ -545,6 +545,10 @@ MultipathProfile water_profile(const ProfileOptions& po, const LadderProfile* la
   w.depth = base.depth;
   w.speed = base.speed;
   w.sigma = base.sigma;
+  if (std::isfinite(base.gradient_sigma)) w.gradient_sigma = base.gradient_sigma;   // a provenance's cap (environment.cpp)
+  w.sigma_far = base.sigma_far;
+  w.cast_distance = base.cast_distance;
+  w.decorrelation = base.decorrelation;
   if (w.depth.empty()) {
     const double bottom = std::max({std::isfinite(water) ? water : 0.0, own, 0.0}) + 10000.0;
     w.depth = {0.0, bottom};
@@ -566,6 +570,21 @@ MultipathProfile water_profile(const ProfileOptions& po, const LadderProfile* la
         }
       }
       w.sigma = sigma;
+      if (w.sigma_far.size() == w.depth.size()) {
+        std::vector<double> far(knots.size());
+        for (std::size_t i = 0; i < knots.size(); ++i) {
+          const double z = knots[i];
+          if (z <= w.depth.front()) far[i] = w.sigma_far.front();
+          else if (z >= w.depth.back()) far[i] = w.sigma_far.back();
+          else {
+            const auto k = static_cast<std::size_t>(std::upper_bound(w.depth.begin(), w.depth.end(), z) - w.depth.begin());
+            far[i] = w.sigma_far[k - 1] + (z - w.depth[k - 1]) / (w.depth[k] - w.depth[k - 1]) * (w.sigma_far[k] - w.sigma_far[k - 1]);
+          }
+        }
+        w.sigma_far = far;
+      } else {
+        w.sigma_far.clear();
+      }
     }
     w.depth = knots;
     w.speed = speeds.front();

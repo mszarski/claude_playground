@@ -120,6 +120,19 @@ PROFILE_DEFAULTS = {
         "anchor_local": False,          # opt-in: shift elevation.ssp smoothly to match live own-ship sound speed when measured
         "anchor_decay_m": 0.0,          # vertical Gaussian correlation scale L_z (m, >= 0) of anchor_local (0: uniform shift)
         "sample_sigma_m_s": None,       # own-ship sound-speed sensor 1-sigma (m/s, >= 0) for anchor_local (None/0: built.sample_sigma_m_s)
+        # Provenance (opt-in; None: as before, the sigma taken as given with the prior's cap). libs/live environment.hpp.
+        "source": None,                 # "measured": a cast by this vehicle on this mission (its sigma grows with distance from
+                                        # the cast toward climatology_sigma_m_s); "climatology": a forecast or atlas (the sigma is
+                                        # its spread, refused below min_climatology_sigma_m_s)
+        "climatology_sigma_m_s": None,  # m/s: one value or one per knot of elevation.ssp; source measured needs it
+        "min_climatology_sigma_m_s": 3.0,   # m/s: the floor of a climatological spread (ours, unconfirmed)
+        "cast_position_m": None,        # [x, y] m, navigation frame: where the cast was taken (None: the vehicle at cast_time_s,
+                                        # else at the chain's first ping)
+        "cast_time_s": None,            # s on the records' clock (transmit time_ns / 1e9): when the cast was taken
+        "decorrelation_m": 10000.0,     # m: horizontal correlation length of the profile's error (ours, unconfirmed)
+        "svs_check": False,             # opt-in: check the profile against the sound speed measured at the vehicle
+        "svs_flag_sigmas": 3.0,         # a misfit beyond this many sigma is flagged and the sigma widened to it (ours, unconfirmed)
+        "svs_fallback_sigmas": 6.0,     # beyond this the supplied rung is not used that ping (ours, unconfirmed)
     },
     "ensemble": None,                   # {gradients_per_s: [...], extent_m: ..., sigma_members: true}: where the vehicle has not
                                         # sampled the water, depths (and the coverage picture) are also evaluated through a small
@@ -202,6 +215,27 @@ def profile_options(profile: dict | None) -> dict | None:
         out["supplied_anchor_decay_m"] = float(s["anchor_decay_m"])
     if s["sample_sigma_m_s"]:
         out["supplied_sample_sigma"] = float(s["sample_sigma_m_s"])
+    # Provenance and the own-ship check (libs/live validate_profile_options refuses what does not hold together).
+    if s["source"] is not None:
+        if s["source"] not in ("measured", "climatology"):
+            raise ValueError(f"elevation.profile.supplied.source: {s['source']!r} (measured or climatology; leave it out for no provenance)")
+        out["supplied_source"] = str(s["source"])
+    if s["climatology_sigma_m_s"] is not None:
+        cs = s["climatology_sigma_m_s"]
+        out["supplied_climatology_sigma"] = [float(v) for v in (cs if isinstance(cs, (list, tuple)) else [cs])]
+    if s["cast_position_m"] is not None:
+        out["supplied_cast_position"] = [float(v) for v in s["cast_position_m"]]
+    if s["cast_time_s"] is not None:
+        out["supplied_cast_time"] = float(s["cast_time_s"])
+    for key in ("min_climatology_sigma_m_s", "decorrelation_m", "svs_flag_sigmas", "svs_fallback_sigmas"):
+        if s[key] != PROFILE_DEFAULTS["supplied"][key]:
+            name = {"min_climatology_sigma_m_s": "min_climatology_sigma"}.get(key, key)
+            out[f"supplied_{name}"] = float(s[key])
+    if s["svs_check"]:
+        out["supplied_svs_check"] = True
+    if any(k in out for k in ("supplied_source", "supplied_climatology_sigma", "supplied_cast_position", "supplied_svs_check")):
+        from . import core
+        core.SoundSpeedLadder({k: v for k, v in out.items() if k not in ("file", "cast")})   # the C++ checks (floor, lengths), now
     ens = profile.get("ensemble")
     if ens is not None:
         unknown = set(ens) - {"gradients_per_s", "extent_m", "sigma_members"}
@@ -244,16 +278,23 @@ def tilted_profiles(own_depth: float, depth, speed, sigma, gradient_sigma: float
 
 
 def profile_depth_sigma(receiver_depth: float, elevation: float, slant_range: float, depth, speed, sigma, gradient_sigma: float,
-                        water_depth: float | None = None) -> float:
+                        water_depth: float | None = None, nonlinear: bool = False) -> float:
     """One sigma of `ray_depth` through a profile whose error at its knots is `sigma` (m/s): the
     sensitivity of the depth to the tilt of `tilted_profiles`, measured with a twentieth of it each
     way and scaled back up (linear, and not folded at the boundaries: a sigma beyond the water depth
-    says the depth is not known)."""
+    says the depth is not known). `nonlinear` (a profile with a provenance, libs/live profile_depth_sigma):
+    also the larger departure of the depth through the fully tilted profiles."""
     knots, fast, slow = tilted_profiles(receiver_depth, depth, speed, sigma, gradient_sigma)
     mid, half = 0.5 * (fast + slow), 0.5 * (fast - slow)
     eps = 0.05
-    return 0.5 * abs(ray_depth(receiver_depth, elevation, slant_range, knots, mid + eps * half, water_depth)
-                     - ray_depth(receiver_depth, elevation, slant_range, knots, mid - eps * half, water_depth)) / eps
+    linear = 0.5 * abs(ray_depth(receiver_depth, elevation, slant_range, knots, mid + eps * half, water_depth)
+                       - ray_depth(receiver_depth, elevation, slant_range, knots, mid - eps * half, water_depth)) / eps
+    if not nonlinear:
+        return linear
+    z0 = ray_depth(receiver_depth, elevation, slant_range, depth, speed, water_depth)
+    full = [abs(z - z0) for z in (ray_depth(receiver_depth, elevation, slant_range, knots, c, water_depth) for c in (fast, slow))
+            if np.isfinite(z) and np.isfinite(z0)]
+    return max([linear] + full)
 
 
 # --- rows and frame -------------------------------------------------------------------------------
