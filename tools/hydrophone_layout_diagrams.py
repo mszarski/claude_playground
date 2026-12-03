@@ -2152,6 +2152,22 @@ def _fmt_vec(v) -> str:
     return "[" + ", ".join(f"{float(x):g}" for x in v) + "]"
 
 
+# The 3 x 40 alternate face (D-322, sonar-qr88): build spec, sonar file, deployment file. No hardware or timing diagrams are
+# drawn for them (tools/build_diagrams.py STAGES holds the staged plan); their numbers come from buildspec.describe_shipped.
+ALTERNATE_3X40 = [
+    ("popoto_face_3x40", "popoto_long_range_3x40", "popoto_vehicle_3x40"),
+    ("popoto_face_3x40_2ring", "popoto_long_range_3x40_2ring", "popoto_vehicle_3x40_2ring"),
+    ("popoto_face_3x40_4ring", "popoto_long_range_3x40_4ring", "popoto_vehicle_3x40_4ring"),
+    ("popoto_face_3x40_8k", "popoto_long_range_3x40_8k", "popoto_vehicle_3x40_8k"),
+    ("popoto_face_3x40_ss5", "popoto_long_range_3x40_ss5", "popoto_vehicle_3x40_ss5"),
+]
+
+
+def _build_spec(build: str) -> dict:
+    import yaml
+    return yaml.safe_load((ROOT / "configs" / "builds" / f"{build}.yaml").read_text())
+
+
 def markdown_reference() -> str:
     """Programmatically build `docs/HYDROPHONE_LAYOUTS.md` from `configs/sonars/*.yaml` and `configs/builds/*.yaml`."""
     base_names, clock_names = discover_sonars()
@@ -2181,18 +2197,47 @@ def markdown_reference() -> str:
     )
 
     L.append("## 1. What Is At Risk in the Array & Front-End Designs\n")
+    sys.path.insert(0, str(ROOT / "tools"))
+    import build_diagrams as _bd
+    face_dir = [buildspec.describe_shipped(sn, dn) for _, sn, dn, _ in _bd.STAGES]
+    face_dir += [buildspec.describe_shipped(sn, dn) for _, sn, dn in ALTERNATE_3X40]
+    near = [d["direct"]["nearest_m"] for d in face_dir]
+    ofs = [d["direct"]["over_full_scale_db"] for d in face_dir]
+    lvls = sorted({float(d["source_level_db"]) for d in face_dir})
+    d32 = buildspec.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")
+    d40 = buildspec.describe_shipped("popoto_long_range_3x40", "popoto_vehicle_3x40")
+    p32 = _build_projector("popoto_face_3x32")
+    p40_4 = _build_projector("popoto_face_3x40_4ring")
+    L.append(
+        "- **Two array options for the vehicle face (`D-322`, `sonar-qr88`; ours):** the **default** stays `popoto_face_3x32` "
+        f"(`{d32['rows']} x {d32['per_row'][0]}` at `{d32['pitch_m']:.2f} m`, `{d32['channels']}` channels on "
+        f"`{len(d32['boards'])}` boards); the **alternate** is the `popoto_face_3x40` family (`_2ring`, `_4ring`, `_8k`, `_ss5`: "
+        f"`{d40['rows']} x {d40['per_row'][0]}` at `{d40['pitch_m']:.2f} m`, `3.6 m` rows, `{d40['channels']}` channels on "
+        f"`{len(d40['boards'])}` boards), documented and tested beside it (the owner, 2026-12-03: \"leave both options documented "
+        "and tested so we dont have to run again\"). Measured at 12 km (`docs/tasks/FACE_3X40_STUDY.md`, "
+        "`docs/tasks/face3x40_deep12_eval.json`): one ring at `197 dB` does not hold the resolved hulls on the 3 x 40; two or four "
+        "rings do. Its pitch is free of grating lobes up to `8 kHz`; the 3 x 32's is not above `6 kHz` (next item).\n"
+        f"- **Projector (`D-320`, `D-321`; via secondary sheet, unconfirmed level):** `{p32['model']}` free-flooded ring; one ring on "
+        "the baseline builds, a vertical stack of two on the sea-state-5 alternates and the `_2ring` build, "
+        f"`{p40_4['model']}` on `popoto_face_3x40_4ring`. On the face builds it sits at the bottom centre of the face, "
+        f"`{_fmt_vec(d32['projector_m'])}` m (the owner's statement; the exact offset is unconfirmed)."
+    )
     L.append(
         "- **Azimuth grating lobe at the top of the band (`sonar-68e`, `S-31`; ours):** On the `long_4p8m` row module "
         "(`32` hydrophones at `d = 0.15 m`, `4.65 m` center-to-center span), `d = 0.50 lambda` at `5 kHz` (`c = 1500 m/s`) "
         "but `d = 0.60 lambda` at `6 kHz` (`lambda_min = 0.25 m`). Narrowband steering is free of grating lobes only within "
         "`+-41.8 deg` of starboard broadside at `6 kHz`, whereas the shipped deployment files steer `[-60.0, +60.0] deg`.\n"
-        "- **Direct-path overload from the projector (`S-4`, `VA-7`; unconfirmed):** At every placeholder projector position "
-        "on the Popoto builds (`197 dB` rms baseline, `200 dB` rms SS5 alternate), direct sound at the nearest hydrophone "
-        "(`0.26 m` to `1.84 m`) exceeds the PMM6081's `37 mVpp` (`173.3 dB re 1 uPa` at `-208 dB re 1 V/uPa`) input full scale "
-        "by `+21 dB` to `+38 dB` (`all` channels overloaded during transmit). Input damage limits and recovery times are unknown.\n"
+        "- **Direct-path overload from the projector (`S-4`, `VA-7`; ours, point source):** On the staged Popoto builds and the "
+        f"3 x 40 alternates (`{' / '.join(f'{v:g}' for v in lvls)} dB` rms), direct sound at the nearest hydrophone "
+        f"(`{min(near):.2f} m` to `{max(near):.2f} m`) exceeds the PMM6081's `37 mVpp` (`173.3 dB re 1 uPa` at `-208 dB re 1 V/uPa`) "
+        f"input full scale by `+{min(ofs):.1f} dB` to `+{max(ofs):.1f} dB` (`all` channels overloaded during transmit; the default "
+        f"3 x 32 face `+{d32['direct']['over_full_scale_db']:.1f} dB` at `{d32['direct']['nearest_m']:.2f} m`, "
+        "`docs/design/direct_sound_study.json`). A point source overstates this for a vertical-axis ring below the rows by an amount "
+        "not on record. Input damage limits, overload recovery time and preamp protection are open hardware questions "
+        "(`docs/handoff/HARDWARE.md`).\n"
         "- **4–6 kHz receive band and 12-board free-running clock batching (`S-2`, `S-3`, `VA-6`; unconfirmed):** The plan quotes "
         "PMM6081 inputs for `10–100 kHz` (`via secondary`), while the long-range builds operate at `4–6 kHz` and batch `4`, `8`, "
-        "or `12` boards (`8.33 us` within-row tolerance; `0.87 us` between-row tolerance for `0.05 deg` elevation at `1.50 m` outer baseline).\n"
+        "or `12` boards (`15` on the 3 x 40 alternate) (`8.33 us` within-row tolerance; `0.87 us` between-row tolerance for `0.05 deg` elevation at `1.50 m` outer baseline).\n"
         "- **Cross-bow FLS `look` convention (`D-257`, `sonar-tpex`; ours):** In `LiveChain`, `look: starboard` rotates the array's "
         "own horizontal `span` vector clockwise by `90 deg` (`(-span_y, span_x)`). For an along-hull flank array (`span = +x`), "
         "that points `+y` (starboard); for an athwartships cross-bow FLS (`span = +y`), `(-span_y, span_x) = (-1, 0)` points **`-x` "
@@ -2309,8 +2354,9 @@ def markdown_reference() -> str:
         "In `popoto_4x8`, **`4x8` means `4` boards × `8` hydrophones = `32` hydrophones** at `94 mm` pitch (`2.91 m`), summing an out-of-band "
         "(`38–48 kHz`) sync burst into channels `[0, 8, 16, 24]`.\n"
         "- True **`2`-D multi-row planar arrays** (`stacked_lines` in `(x, z)`) are the static and vehicle builds: `popoto_static_2row` (`2x32`), "
-        "`popoto_static_3row` (`3x32`), `popoto_long_range_2row` (`2x32`), `popoto_long_range_3row` (`3x32` baseline), and "
-        "`popoto_long_range_3row_ss5` (`3x32` sea-state-5 alternate placeholder).\n"
+        "`popoto_static_3row` (`3x32`), `popoto_long_range_2row` (`2x32`), `popoto_long_range_3row` (`3x32` baseline, the default face), "
+        "`popoto_long_range_3row_ss5` (`3x32` sea-state-5 alternate: `4 s` HFM, `203 dB`, two stacked T170 rings), and the five "
+        "`popoto_long_range_3x40*` files of the `3x40` alternate face (`D-322`; Section 6.1).\n"
     )
     L.append("![Popoto and flank physical layouts](layouts/popoto_and_flank_arrays.png)\n")
 
@@ -2332,6 +2378,28 @@ def markdown_reference() -> str:
         links = f"[hardware](design/build_{stem}_hardware.png), [timing](design/build_{stem}_timing.png)"
         b_spec = f"popoto_{stem}"
         L.append(f"| {label} | `{b_spec}` | `{s_name}` | `{dep_name}` | {arr_txt} | {face_txt} | {wf_txt} | {win_txt} | {dir_txt} | {links} |")
+    L.append("")
+    L.append(
+        "**The 3 x 40 alternate face (`D-322`; not the default; no hardware or timing diagrams drawn).** Rows at the 3 x 32's "
+        "heights; the projector at the bottom centre of the face. Results at 12 km: `docs/tasks/FACE_3X40_STUDY.md`.\n"
+    )
+    L.append(
+        "| Build Spec | Sonar Config | Deploy Config | Array (`up = -z` heights) | Boards | Projector | Waveform & SL | Window & Ping Interval | Nearest Direct Sound |\n"
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+    )
+    for b_spec, s_name, dep_name in ALTERNATE_3X40:
+        d = buildspec.describe_shipped(s_name, dep_name)
+        proj = _build_spec(b_spec)["projector"]
+        h_txt = ", ".join(f"{h:+.2f}" for h in d["heights_m"]) + " m"
+        arr_txt = f"`{d['rows']}x{d['per_row'][0]}={d['channels']}` @ {d['pitch_m']*100:.0f} cm ({h_txt})"
+        band = proj.get("band_hz") or SonarModel.load(s_name).config["transmit"]["waveform"].get("band")
+        band_txt = f"{band[0]/1e3:g}–{band[1]/1e3:g} kHz " if band else ""
+        wf_type = SonarModel.load(s_name).config["transmit"]["waveform"]["type"].upper()
+        wf_txt = f"{band_txt}{d['pulse_s']:g} s {wf_type}, {d['source_level_db']:g} dB"
+        win_txt = f"{d['window_m'][0]:g}–{d['window_m'][1]:g} m, {d['ping_interval_s']:.2f} s"
+        dir_txt = f"{d['direct']['nearest_m']:.2f} m: {d['direct']['level_db']:.0f} dB (`+{d['direct']['over_full_scale_db']:.0f} dB` FS)"
+        L.append(f"| `{b_spec}` | `{s_name}` | `{dep_name}` | {arr_txt} | {len(d['boards'])} | {proj['model']} at "
+                 f"`{_fmt_vec(d['projector_m'])}` | {wf_txt} | {win_txt} | {dir_txt} |")
     L.append("")
 
     d3 = buildspec.describe_shipped("popoto_long_range_3row", "popoto_vehicle_elevation")

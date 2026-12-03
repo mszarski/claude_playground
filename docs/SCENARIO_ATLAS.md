@@ -993,6 +993,8 @@ Eight hydrophones, 190 dB, a +10 dB target at each range in shallow water.
 
 ## 7. The 12 km design
 
+**Array and projector (2026-12-03; D-320 to D-322).** The three-row scenes here run the **default** face, `popoto_long_range_3row` (3 x 32 at 0.15 m, 96 channels; build `popoto_face_3x32`). The **alternate** 3 x 40 face (40 at 0.09 m, 3.6 m rows, 120 channels; builds `popoto_face_3x40`, `_2ring`, `_4ring`, `_8k`, `_ss5`) has no scenario of its own: it was measured on `popoto_12km_deep_sea_state_5` by putting a build's sonar in place of the scene's (`docs/tasks/FACE_3X40_STUDY.md`, `docs/tasks/face3x40_deep12_eval.json`). The projector is a Neptune T170 free-flooded ring (D-320; one ring 197 dB on the baseline, a vertical stack of two on the sea-state-5 alternate; level via secondary, unconfirmed), at the bottom centre of the face, lever arm `[0, 0, 1]` m (D-321; the owner's statement, the exact offset unconfirmed). The scene figures below were drawn before D-321, with the face sonars' projector at the old placeholder `[4, 0, 0]` m; they are not redrawn. The one-row scenes on `popoto_long_range` keep that base file's own lever arm `[0, 0, 1.5]` m.
+
 | Scenario | Sonar & Band | Tier | Pings | Environment & Scene | Views |
 | --- | --- | --- | --- | --- | --- |
 | [`popoto_12km`](#popoto_12km) | `popoto_long_range` (flank, 32 ch, 4–6 kHz) | `eigenray` | 6 | depth 100 m, 1 scene item | [Geometry](scenarios/popoto_12km.png) · [3-D](figures/scenes/popoto_12km_3d.png) · [Page](figures/scenes/popoto_12km.png) · [WebGL](figures/scenes/popoto_12km.html) · [Gallery](figures/popoto_12km.png) |
