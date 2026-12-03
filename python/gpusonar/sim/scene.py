@@ -52,6 +52,10 @@ class Scene:
     # (first index, count, obj), obj.evaluate(targets.PingContext) -> (positions [n, 3],
     # amplitudes [n], velocities [n, 3]) for that slice. See `evaluate`.
     modifiers: list = field(default_factory=list)
+    # Aerated surface-ship bubble wakes (`sim/wakes.py`): each `ShipWake` registers its volumetric
+    # plume scatterers in `modifiers` and (when `cast_curtain=True`) attenuates scatterers behind it.
+    wakes: list = field(default_factory=list)
+    wake_slices: list = field(default_factory=list)
     _last_eval_points: np.ndarray | None = field(default=None, init=False, repr=False, compare=False)
 
     def __len__(self) -> int:
@@ -205,6 +209,18 @@ class Scene:
                     self.occluders.append(("mesh", occ[1], own_slice))
                 else:
                     self.occluders.append(occ)
+        return self
+
+    def add_wake(self, wake, label: str = "ship_wake") -> "Scene":
+        """Add a `wakes.ShipWake`: registers its time-evolving 3-D volumetric microbubble scatterers
+        as a per-ping modifier and records the wake for excess curtain attenuation (`cast_curtain`)."""
+        start_idx = len(self)
+        positions, amplitudes = wake.nominal()
+        own_slice = slice(start_idx, start_idx + len(positions))
+        self.modifiers.append((start_idx, len(positions), wake))
+        self.add_points(positions, amplitudes, (0.0, 0.0, 0.0), label)
+        self.wakes.append(wake)
+        self.wake_slices.append(own_slice)
         return self
 
     def normals_at(self, t: float) -> np.ndarray:
@@ -642,6 +658,20 @@ def build_scene(items: list[dict], rng: np.random.Generator | None = None) -> Sc
                 ts_wake = float(wake.get("strength_db_per_m", -25.0)) + 10.0 * np.log10(wl)
                 scene.add_points(wp, np.sqrt(10.0 ** (ts_wake / 10.0) / m) * (rng.standard_normal(m) + 1j * rng.standard_normal(m)) / np.sqrt(2.0),
                                  (0.0, 0.0, 0.0), label + "_wake")
+            ship_wake_cfg = item.get("ship_wake")
+            if ship_wake_cfg:
+                from .wakes import ShipWake
+                sw = dict(ship_wake_cfg) if isinstance(ship_wake_cfg, dict) else {}
+                sw.setdefault("origin", list(origin))
+                sw.setdefault("vessel_length_m", length)
+                sw.setdefault("beam_m", beam)
+                sw.setdefault("draft_m", draft)
+                if "velocity" not in sw and "speed_m_s" not in sw:
+                    sw["velocity"] = list(vel)
+                scene.add_wake(ShipWake.from_config(sw, rng), sw.get("label", label + "_ship_wake"))
+        elif kind == "ship_wake":
+            from .wakes import ShipWake
+            scene.add_wake(ShipWake.from_config(item, rng), item.get("label", "ship_wake"))
         elif kind == "debris":
             # Seabed clutter: small boxes of random size and position (crates, blocks, junk).
             x, y, depth = item["x_range"], item["y_range"], float(item.get("depth", 0.0))

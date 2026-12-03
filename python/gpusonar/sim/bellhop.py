@@ -507,7 +507,8 @@ class BellhopProvider(EigenrayProvider):
                  range_step: float | None = None, depth_step: float | None = None,
                  max_arrivals: int | None = None, n_beams: int = 0, angles=(-80.0, 80.0),
                  min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = 64,
-                 reflection_phase: str = "exp_plus_iwt"):
+                 reflection_phase: str = "exp_plus_iwt", *, front=None, internal_waves=None,
+                 azimuth_step_deg: float = 10.0, ocean_3d=None):
         # Arrivals kept per field point: `max_arrivals` (the strongest) when given. Left out (D-105): every arrival
         # within `arrival_floor_db` of the point's strongest, up to `max_arrivals_cap`; when the cap cuts off arrivals
         # above the floor a warning says how much energy was dropped, once, and `truncation` holds it (before D-105 the
@@ -533,23 +534,131 @@ class BellhopProvider(EigenrayProvider):
         dz = depth_step or env.depth / 50.0
         self.depths = np.arange(0.5 * dz, env.depth, dz)
         self._cache: dict[float, Arrivals] = {}
+        self._sector_cache: dict = {}
         self.sound_speed = env.speed_at(0.0)
+        if ocean_3d is not None or front is not None or internal_waves is not None:
+            from .ocean_fronts import RangeAzimuthOcean
+            self.ocean_3d = RangeAzimuthOcean.from_config(
+                env, ocean_3d=ocean_3d, front=front, internal_waves=internal_waves, azimuth_step_deg=azimuth_step_deg
+            )
+        else:
+            self.ocean_3d = None
 
-    def along_profile(self, profile) -> "BellhopProvider":
-        """This provider for one bearing over relief: the same ocean with the depth profile
-        `profile` = [[range_m, depth_m], ...] from the source (Bellhop's own bathymetry, so
-        bottom bounces and blocked rays are traced over it). Used once per azimuth sector by
-        the reverberation over relief (sim/reverb_relief.py): N x 2-D."""
+    def along_profile(self, profile=None, *, ssp_depth=None, ssp_range=None, ssp_speed_by_range=None) -> "BellhopProvider":
+        """This provider for one bearing: the same ocean with optional bathymetry `profile` = [[range_m, depth_m], ...]
+        from the source and/or range-dependent sound-speed section (`ssp_range`, `ssp_speed_by_range`). Used once per
+        azimuth sector by reverberation over relief (`sim/reverb_relief.py`) and per-bearing `ocean_3d` (`sim/ocean_fronts.py`)."""
         import copy
-        import dataclasses
-        profile = [[float(r), float(d)] for r, d in profile]
-        deepest = max(self.env.depth, max(d for _, d in profile))
+        if profile is None and ssp_range is None and ssp_speed_by_range is None:
+            raise ValueError("along_profile needs `profile` and/or (`ssp_range`, `ssp_speed_by_range`)")
+        if (ssp_range is None) != (ssp_speed_by_range is None):
+            raise ValueError("along_profile needs both `ssp_range` and `ssp_speed_by_range`, or neither")
+        if profile is not None:
+            bty = [[float(r), float(d)] for r, d in profile]
+            deepest = max(self.env.depth, max(d for _, d in bty))
+        else:
+            bty = self.env.bathymetry
+            deepest = self.env.depth
+        replace_kw = {"depth": deepest, "bathymetry": bty}
+        if ssp_range is not None:
+            c_arr = np.asarray(ssp_speed_by_range, dtype=float)
+            if ssp_depth is not None:
+                z_use = np.asarray(ssp_depth, dtype=float)
+            elif self.env.ssp_depth is not None:
+                z_use = np.asarray(self.env.ssp_depth, dtype=float)
+            elif c_arr.ndim == 2 and c_arr.shape[1] >= 2:
+                z_use = np.linspace(0.0, deepest, c_arr.shape[1])
+            else:
+                z_use = None
+            replace_kw["ssp_depth"] = z_use
+            replace_kw["ssp_range"] = [float(v) for v in ssp_range]
+            replace_kw["ssp_speed_by_range"] = c_arr.tolist() if c_arr.ndim == 2 else ssp_speed_by_range
+            replace_kw["ssp_speed"] = c_arr[0].copy() if (c_arr.ndim == 2 and len(c_arr) > 0) else None
         other = copy.copy(self)
-        other.env = dataclasses.replace(self.env, depth=deepest, bathymetry=profile)
+        other.env = dataclasses.replace(self.env, **replace_kw)
         dz = self.depths[1] - self.depths[0] if len(self.depths) > 1 else deepest / 50.0
         other.depths = np.arange(0.5 * dz, deepest, dz)
         other._cache = {}
-        other.relief_aware = True
+        other._sector_cache = {}
+        other.ocean_3d = None
+        other.sound_speed = other.env.speed_at(0.0)
+        if profile is not None:
+            other.relief_aware = True
+        return other
+
+    def sector_provider_for(
+        self,
+        origin_xy,
+        bearing_rad: float,
+        *,
+        profile=None,
+        max_range: float | None = None,
+        quantize: bool = True,
+    ) -> "BellhopProvider":
+        """Cached 2-D `BellhopProvider` along `bearing_rad` from `origin_xy` when `ocean_3d` is active."""
+        if self.ocean_3d is None or not self.ocean_3d.is_active:
+            return self.along_profile(profile) if profile is not None else self
+        if quantize:
+            bin_idx, az_use = self.ocean_3d.quantize_bearing(bearing_rad)
+            az_key = ("q", bin_idx)
+        else:
+            az_use = float(bearing_rad) % (2.0 * np.pi)
+            az_key = ("exact", round(az_use, 6))
+        if profile is None:
+            bty_key = None
+            max_d = self.env.depth
+        else:
+            p_arr = np.asarray(profile, dtype=float)
+            max_d = max(self.env.depth, float(np.max(p_arr[:, 1])))
+            if np.allclose(p_arr[:, 1], p_arr[0, 1], atol=1.0e-6):
+                bty_key = ("flat", round(float(p_arr[0, 1]), 4), round(float(p_arr[-1, 0]), 2))
+            else:
+                pr = np.round(p_arr, 3)
+                bty_key = (pr.shape, pr.tobytes())
+        r_max = float(max_range if max_range is not None else self.ranges[-1])
+        cache_key = (
+            round(float(origin_xy[0]), 2),
+            round(float(origin_xy[1]), 2),
+            round(float(self.ocean_3d.scenario_time), 3),
+            az_key,
+            bty_key,
+            round(r_max, 1),
+        )
+        if cache_key not in self._sector_cache:
+            z_sec, r_sec, c_sec = self.ocean_3d.section_for_bearing(
+                origin_xy, az_use, max_range=r_max, max_depth=max_d
+            )
+            if self.env.ssp_range is None and np.allclose(c_sec, c_sec[0], atol=1.0e-5, rtol=0.0):
+                uni_key = (
+                    "uniform",
+                    round(float(origin_xy[0]), 2),
+                    round(float(origin_xy[1]), 2),
+                    round(float(self.ocean_3d.scenario_time), 3),
+                    bty_key,
+                )
+                if uni_key not in self._sector_cache:
+                    other = self.along_profile(profile) if profile is not None else self._clone_local(z_sec, c_sec[0])
+                    if profile is not None:
+                        other.env = dataclasses.replace(other.env, ssp_depth=z_sec, ssp_speed=c_sec[0].copy())
+                        other.sound_speed = other.env.speed_at(0.0)
+                    self._sector_cache[uni_key] = other
+                self._sector_cache[cache_key] = self._sector_cache[uni_key]
+            else:
+                self._sector_cache[cache_key] = self.along_profile(
+                    profile, ssp_depth=z_sec, ssp_range=r_sec, ssp_speed_by_range=c_sec
+                )
+        return self._sector_cache[cache_key]
+
+    def _clone_local(self, ssp_depth: np.ndarray, ssp_speed: np.ndarray) -> "BellhopProvider":
+        import copy
+        other = copy.copy(self)
+        other.env = dataclasses.replace(
+            self.env, ssp_depth=np.asarray(ssp_depth, dtype=float), ssp_speed=np.asarray(ssp_speed, dtype=float).copy()
+        )
+        other._cache = {}
+        other._sector_cache = {}
+        other.ocean_3d = None
+        other.sound_speed = other.env.speed_at(0.0)
         return other
 
     def arrivals_for(self, source_depth: float) -> Arrivals:
@@ -560,6 +669,57 @@ class BellhopProvider(EigenrayProvider):
         return self._cache[key]
 
     def eigenrays(self, source, points) -> EigenraySet:
+        if self.ocean_3d is not None and self.ocean_3d.is_active:
+            _engine.ran("eigenrays", "bellhop")
+            source = np.asarray(source, dtype=float)
+            points = np.atleast_2d(np.asarray(points, dtype=float))
+            s = len(points)
+            if s == 0:
+                c_src = float(self.ocean_3d.speed_at_xy(source[0], source[1], [max(float(source[2]), 0.0)])[0])
+                k0 = self.max_arrivals or 1
+                return EigenraySet(
+                    delay=np.zeros((0, k0)), amplitude=np.zeros((0, k0), dtype=complex),
+                    launch=np.zeros((0, k0, 3)), arrival=np.zeros((0, k0, 3)),
+                    n_surface=np.zeros((0, k0), dtype=int), n_bottom=np.zeros((0, k0), dtype=int),
+                    valid=np.zeros((0, k0), dtype=bool), sound_speed=c_src,
+                )
+            horiz = points[:, :2] - source[:2]
+            psi = np.arctan2(horiz[:, 1], horiz[:, 0])
+            n_sec = max(1, int(round(360.0 / self.ocean_3d.azimuth_step_deg)))
+            step = 2.0 * np.pi / n_sec
+            bins = np.floor((psi % (2.0 * np.pi)) / step + 0.5).astype(int) % n_sec
+            sector_sets = []
+            for b in np.unique(bins):
+                idx = np.flatnonzero(bins == int(b))
+                sec_prov = self.sector_provider_for(source[:2], float(b) * step, quantize=True)
+                es_b = sec_prov.eigenrays(source, points[idx])
+                self.dropped_energy = max(self.dropped_energy, sec_prov.dropped_energy)
+                if sec_prov.truncation is not None:
+                    prev_drop = (self.truncation or {}).get("dropped_energy", 0.0)
+                    self.truncation = {
+                        "arrivals": sec_prov.truncation["arrivals"],
+                        "dropped_energy": max(sec_prov.truncation["dropped_energy"], prev_drop),
+                    }
+                sector_sets.append((idx, es_b))
+            k_max = max(es_b.delay.shape[1] for _, es_b in sector_sets)
+            self.arrivals_used = k_max if self.arrivals_used is None else max(self.arrivals_used, k_max)
+            c_src = sector_sets[0][1].sound_speed
+            out = EigenraySet(
+                delay=np.zeros((s, k_max)), amplitude=np.zeros((s, k_max), dtype=complex),
+                launch=np.zeros((s, k_max, 3)), arrival=np.zeros((s, k_max, 3)),
+                n_surface=np.zeros((s, k_max), dtype=int), n_bottom=np.zeros((s, k_max), dtype=int),
+                valid=np.zeros((s, k_max), dtype=bool), sound_speed=c_src,
+            )
+            for idx, es_b in sector_sets:
+                kb = es_b.delay.shape[1]
+                out.delay[idx, :kb] = es_b.delay
+                out.amplitude[idx, :kb] = es_b.amplitude
+                out.launch[idx, :kb] = es_b.launch
+                out.arrival[idx, :kb] = es_b.arrival
+                out.n_surface[idx, :kb] = es_b.n_surface
+                out.n_bottom[idx, :kb] = es_b.n_bottom
+                out.valid[idx, :kb] = es_b.valid
+            return out
         _engine.ran("eigenrays", "bellhop")          # one implementation; the record says which (sim/engine.py)
         source = np.asarray(source, dtype=float)
         points = np.atleast_2d(np.asarray(points, dtype=float))
@@ -600,6 +760,21 @@ class BellhopProvider(EigenrayProvider):
             n_surface=np.zeros((s, k), dtype=int), n_bottom=np.zeros((s, k), dtype=int),
             valid=np.zeros((s, k), dtype=bool), sound_speed=c_src)
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (s, 1)), where=rng[:, None] > 0)
+        if s > 0:
+            if self.env.ssp_range is None:
+                zp, cp = self.env.profile()
+                c_pts = np.interp(points[:, 2], zp, cp)
+            else:
+                sr, sz, scm = self.env.section()
+                jr = np.clip(np.searchsorted(sr, rng, side="right") - 1, 0, len(sr) - 2)
+                wr = np.clip((rng - sr[jr]) / (sr[jr + 1] - sr[jr]), 0.0, 1.0)
+                jz = np.clip(np.searchsorted(sz, points[:, 2], side="right") - 1, 0, len(sz) - 2)
+                wz = np.clip((points[:, 2] - sz[jz]) / (sz[jz + 1] - sz[jz]), 0.0, 1.0)
+                c0 = (1.0 - wz) * scm[jr, jz] + wz * scm[jr, jz + 1]
+                c1 = (1.0 - wz) * scm[jr + 1, jz] + wz * scm[jr + 1, jz + 1]
+                c_pts = (1.0 - wr) * c0 + wr * c1
+        else:
+            c_pts = np.empty(0, dtype=float)
         for i in range(s):
             amp = arr.amplitude[iz[i]][ir[i]]
             if len(amp) == 0:
@@ -617,7 +792,7 @@ class BellhopProvider(EigenrayProvider):
             n = len(order)
             la, aa = arr.launch_angle[iz[i]][ir[i]][order], arr.arrival_angle[iz[i]][ir[i]][order]
             # First-order delay correction from the grid node to the actual point.
-            c_pt = self.env.speed_at(points[i, 2]) if self.env.ssp_range is None else self.env.speed_at(points[i, 2], rng[i])
+            c_pt = float(c_pts[i])
             dr = rng[i] - self.ranges[ir[i]]
             dz = points[i, 2] - self.depths[iz[i]]
             out.delay[i, :n] = arr.delay[iz[i]][ir[i]][order] + (dr * np.cos(aa) + dz * np.sin(aa)) / c_pt
