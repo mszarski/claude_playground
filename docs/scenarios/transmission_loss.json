@@ -35,6 +35,15 @@
     "spherical_spreading_db": 73.97940008672037,
     "water_depth_m": 250.0
   },
+  "flank_elastic_layered_bottom": {
+    "frequency_hz": 8000.0,
+    "source_depth_m": 20.0,
+    "target_range_m": 600.0,
+    "target_depth_m": 40.0,
+    "one_way_loss_db": 48.509050617901096,
+    "spherical_spreading_db": 55.56302500767287,
+    "water_depth_m": 60.0
+  },
   "flank_level_nx2d": {
     "frequency_hz": 8000.0,
     "source_depth_m": 30.0,
