@@ -23,7 +23,7 @@ What each step measures (ours):
   only when it runs on one thread), and says whether the arrivals files are byte-identical run to run and across thread counts, and if not how far
   apart (the same comparison).
 - `results` simulates each scene once per program (GPUSONAR_BELLHOP set to it, and GPUSONAR_BHC_ARGS to its
-  arguments, e.g. cxxm=PATH,-mem=1GB; the same seed) and runs the pings
+  arguments, e.g. cxxm=PATH,-mem=1GB, or to the empty string for none: multi-threaded; the same seed) and runs the pings
   through the deployment chain (`LiveChain`, C++ engine, the evaluation tools' defaults: tools/doppler_tone_eval.py
   without the Doppler path); per program: detections a ping, and per target its detections, SNR a ping, track and class
   (tools/doppler_tone_eval.py `per_target`), and the seconds inside the Bellhop program, the simulation and the chain a
@@ -125,20 +125,24 @@ def cases(directory: str) -> list:
 
 # --- running a program on a captured run --------------------------------------------------------------------------------
 
-def run_case(exe: str, case: str, extra=(), timeout: float = 3600.0):
-    """(arrivals path in a fresh temporary copy, seconds, the temporary directory to remove)."""
+def run_case(exe: str, case: str, extra=None, timeout: float = 3600.0):
+    """(arrivals path in a fresh temporary copy, seconds, the temporary directory to remove).
+
+    `extra` None and no arguments in `exe` (NAME=PATH,ARG...): the program as the simulator runs it
+    (sim/bellhop.py `_invoke_bellhop_2d`: bellhopcxx with `-1 -mem=1GB` unless GPUSONAR_BHC_ARGS, sonar-vuey). Otherwise
+    exactly those arguments, before `-2` (an empty tuple: none, the program's own multi-threaded default)."""
     from gpusonar.sim import bellhop
     tmp = tempfile.mkdtemp(prefix="bhprog_")
     for f in os.listdir(case):
         if f.endswith(INPUT_SUFFIXES):
             shutil.copy(os.path.join(case, f), os.path.join(tmp, f))
     exe, own = _split(exe)
-    extra = tuple(own) + tuple(extra)
     t0 = time.perf_counter()
-    if extra:
-        proc = subprocess.run([exe, *extra, "-2", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
-    else:
+    if extra is None and not own:
         proc = bellhop._invoke_bellhop_2d(exe, tmp, timeout)
+    else:
+        args = tuple(own) + tuple(extra or ())
+        proc = subprocess.run([exe, *args, "-2", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
     seconds = time.perf_counter() - t0
     arr = os.path.join(tmp, "run.arr")
     if proc.returncode != 0 or not os.path.exists(arr) or os.path.getsize(arr) == 0:
@@ -346,7 +350,7 @@ def repeat(directory: str, exe: str, times: int, max_cases: int | None = None) -
         files, tmps = [], []
         try:
             for _ in range(times):
-                arr, _, tmp = run_case(exe, case)
+                arr, _, tmp = run_case(exe, case, extra=())        # multi-threaded: the program's own default
                 files.append(Path(arr).read_bytes())
                 tmps.append(tmp)
             singles = []
@@ -408,10 +412,9 @@ def results(scenes, programs: dict, pings: int | None, sim_backend: str, backend
                     cfg["pings"] = dict(cfg.get("pings", {}), count=int(pings))
                 path, args = _split(exe)
                 os.environ["GPUSONAR_BELLHOP"] = path
-                if args:
-                    os.environ["GPUSONAR_BHC_ARGS"] = " ".join(args)
-                else:
-                    os.environ.pop("GPUSONAR_BHC_ARGS", None)
+                # NAME=PATH with no arguments: none at all, the program's own (multi-threaded) default, as measured in
+                # D-331; not the simulator's bellhopcxx default `-1 -mem=1GB` of sonar-vuey (name that as NAME=PATH,-1,-mem=1GB).
+                os.environ["GPUSONAR_BHC_ARGS"] = " ".join(args)
                 tone_eval.CACHE, tone_eval.SIM_BACKEND, tone_eval.BACKEND = None, sim_backend, backend
                 acc.clear()
                 t0 = time.perf_counter()

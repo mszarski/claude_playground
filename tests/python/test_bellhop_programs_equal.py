@@ -15,6 +15,11 @@ tools/build_oracles.sh --bhc). Without one its tests skip, naming the variable; 
 variables of oracle_gate.py, so GPUSONAR_REQUIRE_ORACLES alone does not make them fail (the full suite does not need
 bellhopcuda). GPUSONAR_REQUIRE_BHC=1 (set by tools/gpu_job.sh GPUSONAR_BHC_ORACLES=1) turns their skips into failures.
 
+Since sonar-vuey the simulator runs bellhopcxx as `-1 -mem=1GB` (one thread: it joins arrival pairs as Fortran does)
+unless GPUSONAR_BHC_ARGS is set, so (a) and (b), which run the programs as the simulator does, now compare that way of
+running bellhopcxx (before: multi-threaded, pairs joined by `compare_arrivals`); bellhopcuda is run as before. (e) holds
+the default: equal to Fortran within the same bounds, and identical run to run.
+
 The bounds are set from the measurement (job ids and numbers in docs/RESULTS.md, "Bellhop programs"), with the
 margin stated at each; they were not tuned until the tests passed.
 """
@@ -134,8 +139,9 @@ KNOWN = {("popoto_12km_ocean_front", "cxx"): _FRONT, ("popoto_12km_ocean_front",
 @pytest.mark.parametrize("case", _corpus_cases())
 def test_scene_runs_equal_fortran(case, name):
     if case is None:
-        pytest.skip("GPUSONAR_BHC_CORPUS names no capture (tools/bellhop_programs.py capture); "
-                    "GPUSONAR_BELLHOPCXX/GPUSONAR_BELLHOPCUDA runs are compared there")
+        # Not an oracle skip (oracle_gate.py): the reason names no program, so GPUSONAR_REQUIRE_ORACLES leaves it a skip.
+        pytest.skip("GPUSONAR_BHC_CORPUS names no capture: the scene comparisons need one (the `capture` step of the "
+                    "programs comparison tool)")
     exe = _program(PROGRAMS[name])
     ref = read_arrivals(os.path.join(case, "fortran.arr"))
     arr, seconds, tmp = bp.run_case(exe, case)
@@ -181,6 +187,33 @@ def test_eigenray3d_level_bed_equals_bellhop3d(name, monkeypatch):
           f"{np.abs(dt).max():.2e} s, eigenrays {out['fortran'][2]} -> {out[name][2]}, seconds {out['fortran'][3]:.2f} -> {out[name][3]:.2f}")
     assert np.abs(dl).max() < 0.1
     assert np.abs(dt).max() < 2e-6
+
+
+# (e) bellhopcxx as the simulator runs it by default (sonar-vuey): -1 -mem=1GB.
+@pytest.mark.parametrize("case", list(CLOSED))
+def test_default_bellhopcxx_equals_fortran_and_repeats(case, monkeypatch):
+    """With GPUSONAR_BHC_ARGS unset, bellhopcxx runs on one thread with 1 GB of arrival memory: its arrivals are within
+    the bounds above of Fortran's (the same comparison as (a)) and identical run to run (every arrival's amplitude,
+    delay, angles and bounce counts). For contrast the multi-threaded run (GPUSONAR_BHC_ARGS empty) is printed."""
+    ref_exe = _fortran()
+    exe = _program("GPUSONAR_BELLHOPCXX")
+    monkeypatch.delenv("GPUSONAR_BHC_ARGS", raising=False)
+    assert bellhop.program_args(exe) == ["-1", "-mem=1GB"]
+    c = CLOSED[case]
+    run = lambda program: run_bellhop(c["env"], c["frequency"], c["source"], c["depths"], c["ranges"],  # noqa: E731
+                                      executable=program)
+    ref, first, second = run(ref_exe), run(exe), run(exe)
+    fields = ("amplitude", "delay", "launch_angle", "arrival_angle", "n_surface", "n_bottom")
+    for name in fields:
+        a, b = getattr(first, name), getattr(second, name)
+        assert all(np.array_equal(x, y) for ra, rb in zip(a, b) for x, y in zip(ra, rb)), f"{name} differs run to run"
+    d = bp.compare_arrivals(ref, first)
+    _report(f"{case} default -1 -mem=1GB", "cxx", d)
+    monkeypatch.setenv("GPUSONAR_BHC_ARGS", "")
+    multi = bp.compare_arrivals(ref, run(exe))
+    print(f"[bellhop programs] {case} multi-threaded cxx: arrivals {multi['arrivals_ref']} -> {multi['arrivals_other']}; "
+          f"one thread: {d['arrivals_ref']} -> {d['arrivals_other']}")
+    _check(d)
 
 
 # (d) No GPU: a clear error.

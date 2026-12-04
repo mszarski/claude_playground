@@ -50,12 +50,13 @@ def find_bellhop3d() -> str | None:
     GPUSONAR_BELLHOP3D when it exists; else GPUSONAR_BELLHOP itself when it names a generic or 3-D `bellhopcxx` /
     `bellhopcuda` (one program for 2-D and 3-D, named by the user); else, when GPUSONAR_BELLHOP names a 2-D (or Nx2D)
     only one of those, the 3-D program of the same build beside it (`bellhopcxx3d` beside `bellhopcxx2d`; sonar-249n:
-    the 2-D program refuses -3); else `bellhop3d.exe` beside GPUSONAR_BELLHOP; else `bellhop3d.exe` or `bellhop3d` on
-    PATH; else `bellhopcxx`, then `bellhopcuda`, on PATH. As for Bellhop (sim/bellhop.py, sonar-6wai): a program on
-    PATH in place of a missing GPUSONAR_BELLHOP3D, or a `bellhopcxx` / `bellhopcuda` the user did not name, is a
-    fallback, warned once and refused under GPUSONAR_BELLHOP_NO_FALLBACK=1.
+    the 2-D program refuses -3); else `bellhop3d.exe` beside GPUSONAR_BELLHOP; else the built-in Fortran
+    `bellhop3d.exe` of the CMake build (sim/bellhop.py BUILTIN_DIR, python/gpusonar/_bin; sonar-vuey); else
+    `bellhop3d.exe` or `bellhop3d` on PATH; else `bellhopcxx`, then `bellhopcuda`, on PATH. As for Bellhop
+    (sim/bellhop.py, sonar-6wai): a program in place of a missing GPUSONAR_BELLHOP3D, or a `bellhopcxx` /
+    `bellhopcuda` the user did not name, is a fallback, warned once and refused under GPUSONAR_BELLHOP_NO_FALLBACK=1.
     """
-    from .bellhop import bhc_on_path, bhc_program, find_configured, no_fallback, warn_fallback
+    from .bellhop import bhc_on_path, bhc_program, builtin_program, find_configured, no_fallback, warn_fallback
     found, configured = find_configured("GPUSONAR_BELLHOP3D")
     if found:
         return found
@@ -80,6 +81,11 @@ def find_bellhop3d() -> str | None:
             if why:
                 warn_fallback("Bellhop3D", beside, why + "; using the one beside GPUSONAR_BELLHOP")
             return beside
+    builtin = builtin_program("bellhop3d.exe")
+    if builtin:
+        if why:
+            warn_fallback("Bellhop3D", builtin, why + "; the built-in Fortran Bellhop3D of the CMake build")
+        return builtin
     native = shutil.which("bellhop3d.exe") or shutil.which("bellhop3d")
     if native:
         if why:
@@ -389,10 +395,10 @@ def _run(exe: str, tmp: str, timeout: float) -> None:
     """Invoke `bellhop3d.exe`, `bellhopcxx` or `bellhopcuda` (`-3` 3-D flag, ours CLI wrapper) as a separate GPL-3
     process."""
     import subprocess
-    from .bellhop import BellhopError, bhc_args_for, failure_note, is_bhc
+    from .bellhop import BellhopError, failure_note, is_bhc, program_args
     if is_bhc(exe):
         try:
-            extra = bhc_args_for(exe)
+            extra = program_args(exe)      # bellhopcxx: -1 -mem=1GB unless GPUSONAR_BHC_ARGS (sonar-vuey)
         except BellhopError as err:
             raise Bellhop3DError(str(err)) from None
         proc = subprocess.run([exe, *extra, "-3", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
@@ -486,6 +492,7 @@ class Bellhop3DProvider(EigenrayProvider):
         self.energy_correction_db = 0.0
         self.runs = []                                   # per Bellhop3D run: receivers, seconds, bytes, program
         self.program = None                              # path of the Bellhop3D program last run (sonar-6wai)
+        self.program_args = None                         # the arguments it was given (sonar-vuey; [] for Fortran)
         self._cache: dict = {}
 
     # -- nodes ---------------------------------------------------------------------------------------------------
@@ -521,6 +528,11 @@ class Bellhop3DProvider(EigenrayProvider):
         if exe is None:
             raise Bellhop3DError("Bellhop3D is not installed: set GPUSONAR_BELLHOP3D to bellhop3d.exe")
         self.program = exe
+        from .bellhop import BellhopError, program_args
+        try:
+            self.program_args = program_args(exe)
+        except BellhopError as err:
+            raise Bellhop3DError(str(err)) from None
         bearings = th * self.bearing_step
         centre = float(np.degrees(np.angle(np.mean(np.exp(1j * np.radians(bearings))))))
         spread = float(np.max(np.abs(np.angle(np.exp(1j * np.radians(bearings - centre)))))) * 180.0 / np.pi if len(th) > 1 else 0.0
@@ -562,7 +574,8 @@ class Bellhop3DProvider(EigenrayProvider):
                 if run_type == "a":
                     path = os.path.join(tmp, "run.arr")
                     out["a"] = read_arrivals3d(path, reflection_phase=self.reflection_phase)
-                    self.runs.append(dict(receivers=n, seconds=time.time() - t0, bytes=os.path.getsize(path), program=exe))
+                    self.runs.append(dict(receivers=n, seconds=time.time() - t0, bytes=os.path.getsize(path), program=exe,
+                                          program_args=list(self.program_args)))
                 else:
                     out["I"] = _read_tl(os.path.join(tmp, "run.shd"))
                     self.runs[-1]["seconds_tl"] = time.time() - t0
