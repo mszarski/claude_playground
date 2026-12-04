@@ -13,6 +13,8 @@
 #   GPUSONAR_SIMTIMING_TREES  other trees to run the same set in, ";"-separated "label:path" (each with python/gpusonar;
 #                             the built module is copied into it): a before/after in one job on one machine
 #   GPUSONAR_SIMTIMING_LIMIT  seconds one run may take (default 3000)
+#   GPUSONAR_SIMTIMING_PYTEST test files to run first with pytest (space separated; e.g. the package's equality tests
+#                             on this machine's CPU and device)
 case "${1:-}" in -h|--help|"") sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0;; -*) echo "out-dir must not look like an option" >&2; exit 2;; esac
 set -u
 OUT=$1
@@ -24,6 +26,11 @@ MODULE=$(ls python/gpusonar/_gpusonar*.so | head -1)
 TREES="main:$PWD"
 [ -n "${GPUSONAR_SIMTIMING_TREES:-}" ] && TREES="$TREES;$GPUSONAR_SIMTIMING_TREES"
 status=0
+if [ -n "${GPUSONAR_SIMTIMING_PYTEST:-}" ]; then
+  echo "=== pytest ${GPUSONAR_SIMTIMING_PYTEST} ==="
+  # shellcheck disable=SC2086
+  PYTHONPATH=python python3 -m pytest -q -rs -p no:cacheprovider $GPUSONAR_SIMTIMING_PYTEST 2>&1 | tail -40 || status=1
+fi
 IFS=';' read -ra run_list <<< "$RUNS"
 IFS=';' read -ra tree_list <<< "$TREES"
 for run in "${run_list[@]}"; do

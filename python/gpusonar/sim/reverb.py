@@ -653,7 +653,7 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                       guard: float = 0.0, band_taper: bool = False, bathymetry=None,
                       scatterer_motion: dict | None = None, shadowing: bool = True,
                       bottom_bounces: str = "exclude", max_doppler_bins: int = 128,
-                      doppler: str | None = None) -> np.ndarray:
+                      doppler: str | None = None, deferred: list | None = None) -> np.ndarray:
     """Add boundary reverberation to a raw record (complex baseband or real passband), in place.
 
     Returns the reverberation power per radian in each sample of the impulse response
@@ -723,6 +723,9 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
     whole row by its Doppler at the record's centre frequency fc, right at fc only: the law before,
     which reproduces earlier records bit for bit. It matters on a wide band: on a 4.0-6.6 kHz train
     a 6.5 kHz tone saw the still boundary at 5.3 / 6.5 = 0.815 of its physical shift under "centre".
+
+    `deferred` (a list): the series is appended to it instead of added to the record; the caller adds it later by the
+    same expression (sim/overlap.py, while the echoes are synthesised on a device).
     """
     doppler = check_doppler(doppler)
     if geometry not in ("monostatic", "bistatic"):
@@ -920,6 +923,9 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                             n_azimuth, decim, n_low, record.geometry.rx_pose.velocity, carrier, real,
                             components, texture, doppler=doppler)
     _timer.stop("series_" + chosen, _t_series)
+    if deferred is not None:
+        deferred.append(out)
+        return power[start:start + n]
     x = s.array + out.astype(s.array.dtype)
     kind = s.kind
     s.array = x

@@ -22,6 +22,7 @@ from ..sonar import (
 )
 from . import engine as _engine
 from . import receiver
+from . import overlap as _overlap
 from . import stage_timer as _timer
 from .propagation import EigenrayProvider, make_provider, two_way_paths
 from .scene import Scene, build_scene
@@ -284,6 +285,12 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                                      platform_acceleration=tuple(float(a) for a in acceleration),
                                      backend=backend, engine=engine)
             _engine.ran("synthesis", "numpy" if how == "numpy" else _engine.on_backend(backend))
+        elif _overlap.enabled(backend, provider, transmit, reverberation):
+            # On a device: the kernel runs on a worker thread while the reverberation is worked out (sim/overlap.py).
+            _overlap.start(core.synthesize_into, record, q, p, amp, vq, vp,
+                           absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
+                           backend=backend, platform_acceleration=tuple(float(a) for a in acceleration))
+            _engine.ran("synthesis", _engine.on_backend(backend))
         else:
             _t_synth = _timer.start()
             core.synthesize_into(record, q, p, amp, vq, vp,
@@ -300,7 +307,9 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
     _timer.lap("echo_taps_and_basin")
     items = list(reverberation or []) if transmit else []
     taps.sim_item_tap(record, "reverberation_start")           # opt-in per-item taps (taps.sim_capture per_item); read only
-    _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True)
+    _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True,
+                             deferred=_overlap.deferred())
+    _overlap.finish(record)                                   # the echoes in, then each item's series, in order
     cross_cfg = check_cross_ping(cross_ping)
     cross_applied = 0
     if cross_cfg is not None and previous_pings:
@@ -481,7 +490,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
 
 def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, items: list, env: dict,
                              provider, absorption_model: str, rng: np.random.Generator | None,
-                             backend, engine: str | None, *, tap_items: bool = False) -> None:
+                             backend, engine: str | None, *, tap_items: bool = False, deferred: list | None = None) -> None:
     """Synthesise boundary reverberation items for `tx_sonar`'s band into `record`."""
     from .. import taps
     from . import reverb
@@ -537,7 +546,7 @@ def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, it
                                  rng or np.random.default_rng(), n_azimuth=item.get("n_azimuth"),
                                  strength=strength,
                                  absorption_db_per_m=alpha, max_range=item.get("max_range"), backend=backend,
-                                 engine=engine, **extra)
+                                 engine=engine, deferred=deferred, **extra)
         _timer.prefix(None)
         if tap_items:
             taps.sim_item_tap(record, f"reverberation_item_{item_index}",
