@@ -848,6 +848,7 @@ def image_fls3d(
     heading_rad: float | None = None,
     backend=core.Backend.Host,
     device: int = 0,
+    sound_speed_profile: dict | None = None,
 ) -> Fls3dVolume:
     """Reconstruct a 3-D `(n_el, n_az, n_r)` complex volume ahead of a 2-D planar FLS.
 
@@ -870,6 +871,19 @@ def image_fls3d(
           `1 x n_cols` virtual stave per elevation slice via
           `steer_vertical_subaperture` and backprojects the resulting horizontal
           stave onto each 2-D `(az, range)` slice.
+    sound_speed_profile:
+        Opt-in (sonar-cto5; absent: the volume is today's bit for bit): `{depth_m: [...], speed_m_s: [...],
+        water_depth_m}` (or `depth` / `speed` / `water_depth`), a depth-only profile. The kernel then takes each
+        leg's travel time through it (the earliest path without a surface or bottom contact; `recon/profile.py`,
+        `docs/PHYSICS_NOTES.md` Sec. 47.9) in place of range over the record's one speed, and the receive leg's
+        direction at the array is the curved one, so the planar array's element differentials steer to the arrival
+        direction. Every voxel has its own depth here (the elevation is measured), so no assumed depth is needed
+        (the line-array `recon.fan_image` needs `image_depth=`). Voxels stay on the straight spherical fan: a voxel
+        is a place in the water, `depth_m` and elevations read in world coordinates as before. Only with
+        `method="backproject"`: the separable method steers each elevation slice with one plane wave at that
+        slice's geometric elevation, while through a profile the echo of a voxel arrives at the array at its curved
+        angle, which differs by up to the tables' bend (`angle_margin`, about 0.1 rad in the thermocline scenes)
+        and changes along the slice: refused there with a ValueError.
     """
     if isinstance(record_or_records, core.PingRecord):
         records = [record_or_records.copy()]
@@ -896,6 +910,14 @@ def image_fls3d(
     n_el, n_az, n_r, _ = pts.shape
 
     mode = str(method).lower()
+    extra = {}
+    if sound_speed_profile is not None:
+        if mode == "separable":
+            raise ValueError("image_fls3d: sound_speed_profile works with method='backproject' only: the separable "
+                             "method steers each elevation slice with one plane wave at its geometric elevation, but "
+                             "through a profile each voxel's echo arrives at its own curved angle (docs/FLS_3D_DESIGN.md)")
+        from .recon.profile import table_for
+        extra["refraction"] = table_for(records, pts, sound_speed_profile)
     if mode == "backproject":
         weights = [_planar_aperture_weights(r, window_az=window_az, window_el=window_el, window_el_param=window_el_param) for r in records]
         session = core.BackprojectSession(records, weights=weights, backend=b_enum, device=device)
@@ -911,6 +933,7 @@ def image_fls3d(
                     spreading=spreading,
                     backend=b_enum,
                     device=device,
+                    **extra,
                 )
                 slices.append(np.asarray(sl, dtype=np.complex64).reshape(n_az, n_r))
             vol = np.stack(slices, axis=0)
@@ -924,6 +947,7 @@ def image_fls3d(
                 spreading=spreading,
                 backend=b_enum,
                 device=device,
+                **extra,
             )
             vol = np.asarray(flat, dtype=np.complex64).reshape(n_el, n_az, n_r)
     elif mode == "separable":

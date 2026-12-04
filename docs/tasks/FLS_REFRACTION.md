@@ -3,7 +3,9 @@
 Written 2026-12-03 at the owner's request. Issue `sonar-xp9i`. Phase 1 (the Python reference, its oracles, the FLS and
 SAS scenes and the measurement) was built 2026-12-04: section "Phase 1: what was built" below. Phase 2 (the C++
 engine, CUDA synthesis, the imaging correction on host and CUDA, four of phase 1's limits) was built 2026-12-04:
-section "Phase 2: what was built" at the end. The Metal kernel does not have the imaging correction (refused).
+section "Phase 2: what was built". The Metal kernel did not have the imaging correction (refused); since `sonar-cto5`
+(2026-12-04) it has, and an FLS that measures elevation needs no assumed depth: section "Phase 3 (sonar-cto5)" at
+the end.
 
 **The owner, 2026-12-03: go ahead, FLS first; SAS probably does not matter but is supported in the same
 work ("might as well support it while we are at it"): the provider and the imaging correction are not
@@ -356,3 +358,91 @@ the twin's -3 dB area. Their remaining level differences are the records' own (t
 thermocline against the twin's, and the beam at the curved launch angle), not focus: tests/python/test_recon_profile.py
 holds the SAS level to the two-way spreading difference within 0.3 dB. The twin's own FLS peaks sit 0.12-0.16 m short
 of the straight-line truth (the same in today's chain); corrected peaks are compared with the twin's.
+
+## Phase 3 (sonar-cto5, 2026-12-04): the correction on Metal, and an FLS that measures elevation
+
+The owner, 2026-12-04: "Metal has no imaging correction - why not? cant we fix that" and "why isnt the fls scene a
+mills cross?".
+
+### Not done, approximate, or worse (read first)
+
+- **Metal: written and host-checked, never compiled or run on Apple hardware.** The correction is in
+  `backproject_metal.{metal,mm}` in double-single arithmetic; what is checked is that arithmetic compiled for x86
+  against the double kernel, and the shader as text (`docs/METAL.md`, "The Sound-Speed Profile Correction", with the
+  error bound, an address-space risk the text checks cannot see, and the commands to run first on a Mac).
+- **The separable (Mills-cross-style) method of `image_fls3d` refuses the correction**: it steers each elevation slice
+  with one plane wave at the slice's geometric elevation, but through a profile each voxel's echo arrives at its own
+  curved angle (`docs/FLS_3D_DESIGN.md` Sec. 6). Only `method="backproject"` (the full volumetric backprojection)
+  carries it.
+- **Elevation is coarse on this array.** `fls_330k_3d`'s vertical aperture is 3.5 cm (an 8 degree beam with the default
+  shading): the peak is 0.2 dB down one degree off, so elevations are read from the maximum over range and bearing of
+  each elevation slice with a parabola, on a 2.5 mm range grid (a 1 cm grid moved the elevation peak by 0.4 degree
+  through a profile, where the matched range changes with elevation: measured, `tests/python/test_fls3d_profile.py`).
+  The corrected peaks are within 0.11 degree (0.21 m in depth) of the twin's, not on it.
+- **One ping, no noise, points at the targets' centres, an illustrative profile (ours)**; the scene has no
+  reverberation (1024 channels; as `fls_330k_3d_avoidance`).
+- **The -3 dB volume counts every voxel of the window at or above half the peak, connected or not.** Through a profile
+  the matched range moves with elevation by more than one range step per elevation step, so a connected-component count
+  cut the corrected in-thermocline peak into one slice (0.04 of the twin's volume; measured, then the count changed).
+  The corrected in-thermocline target keeps x1.26 of the twin's volume, and its image falls 20 dB within a degree above
+  the peak, where the earliest boundary-free path ends (no table entry, no contribution: D-332's jump rule); not traced
+  further.
+- **New scenes move the scenario count from 120 to 122**; `docs/STATUS.md`'s first lines still say 120 (not this
+  package's to edit), so `test_state_documents.py::test_status_and_the_generated_pages_state_the_tree_counts` fails
+  until they are updated.
+
+### The correction on Metal, and CUDA graphs
+
+- Metal: `ds_reference_delay_profile_core` and its helpers in `ds_float.hpp`; measured against the double kernel on
+  this package's FLS tables: sample position within 3.0e-8 samples and phase within 2.4e-7 cycles, the same pixels
+  dropped; against the exact per-element solve worst 5.7e-9 s (the double kernel's D-332 bound is 9.1e-9 s).
+- CUDA graphs now take the option (the tables are copied into the session's work slab before every replay; the capture
+  key carries their device blocks and a hash of their scalars and knots). Held on an A10G (Sec. "Tests" below).
+
+### An FLS that measures elevation: `fls_330k_3d_thermocline`
+
+`fls3d.image_fls3d(..., sound_speed_profile=)` (opt-in; without it the volume is today's bit for bit) takes each
+leg's travel time through the profile and the curved arrival direction at the 16 x 64 array. Every voxel has its own
+depth, so **the FLS's "depth per pixel" limit (D-332) does not arise on an array that measures elevation**: the
+correction needs no `image_depth`. The scene: `fls_120k_thermocline`'s profile, the sonar at 24 m, three spheres as
+0 dB points (one ping, no noise), imaged on a window 2 m in range (2.5 mm steps), 2 degrees in bearing (0.1) and 12
+degrees in elevation (0.2) around each; errors against the isovelocity twin's peak, worst first
+(`tools/fls_refraction_study.py fls3d`, `docs/tasks/fls_refraction_measurement.json` key `fls3d`; ours, simulated).
+
+| Target (depth, ahead; elevation) | Ignored: range, elevation, **depth**, ground range, peak, -3 dB volume | Corrected: range, elevation, **depth**, ground range, peak, -3 dB volume |
+| --- | --- | --- |
+| in the thermocline (21 m, 110 m; -1.6 deg) | -0.35 m, -4.67 deg, **-8.90 m**, -0.95 m, -0.99 dB, x0.84 | -0.03 m, +0.11 deg, **+0.21 m**, -0.03 m, -1.03 dB, x1.26 |
+| above it (8 m, 80 m; -11.2 deg) | -0.57 m, -1.90 deg, **-2.54 m**, -1.13 m, -2.35 dB, x0.98 | +0.00 m, -0.11 deg, **-0.16 m**, -0.03 m, -2.35 dB, x1.16 |
+| below it (45 m, 100 m; +11.8 deg) | +0.15 m, -0.31 deg, **-0.52 m**, +0.26 m, +0.50 dB, x1.01 | -0.00 m, +0.10 deg, **+0.18 m**, -0.04 m, +0.49 dB, x0.97 |
+
+What it establishes (ours, on this illustrative profile): **ignoring the profile, the apparent depth of a target is
+wrong by metres**: 8.9 m for the target in the thermocline (the echo leaves and arrives along paths that bend 4.7
+degrees in the gradient around the sonar), 2.5 m above it, 0.5 m below it; the range errors are decimetres, as on the
+line array. **Corrected, every target is back within 3 cm in range and 0.21 m in depth of the twin's peak**, which is
+within the elevation precision this 3.5 cm vertical aperture gives (above). The peak levels are the records' own
+(the curved paths' spreading against the twin's), unchanged by the correction, as on `fls_120k`. The twin's own peaks
+sit 0.01 to 0.15 m in depth and 0.14 to 0.18 m in range from the straight-line truth (the same with and without the
+option).
+
+### A true Mills cross
+
+Not built; at the owner's direction a proposal: `docs/FLS_3D_DESIGN.md` Sec. 7 (what the tree has and lacks, line
+lengths per sonar, wide/narrow/coded modes, a proposed `fls_120k` cross configuration as text). Its narrow mode would
+give a line-array FLS a coarse measured elevation, and with it the depth per pixel this correction needs.
+
+### Tests
+
+- `tests/cpp/test_metal.cpp` `MetalDsFloat.ProfileCorrectionParityWithDoubleKernel`; `tests/python/test_recon_profile.py`
+  `test_metal_arithmetic_delays_against_the_double_kernel`, `test_metal_arithmetic_refuses_an_unknown_name`,
+  `test_profile_correction_metal_equals_host` (Apple hardware only; skips here, never run); `test_refusals` changed
+  (it expected the Metal refusal); `tests/python/test_metal_backend.py` `test_metal_backproject_profile_correction_text`.
+- `tests/python/test_fls3d_profile.py`: the volume without the option bit for bit; the separable method's refusal;
+  the kernel's delays on the planar array against the exact per-element solve; the isovelocity limit; the corrected
+  3-D peaks of the targets below and above against the twin.
+- On an A10G (`tests/python/test_refraction_device.py`): the 3-D volume with the profile on CUDA against the host,
+  3.4e-7 of the peak (without it 3.8e-7); the correction under a CUDA graph against the host, 1.6e-7 to 3.4e-7, with
+  a replay that reads new table contents and a recapture for a new profile. Hugging Face jobs 6b127aab9a452457e1872586
+  (test_recon_profile.py, test_backproject.py, ctest Metal and Backproject, test_refraction_device.py: all passed but
+  two tests of this package that were wrong, fixed: the graph test assumed a capture on the first call, the runner warms
+  up first; the 3-D test read the elevation on a 1 cm range grid) and 6b1289099a452457e18755a6 (test_refraction_device.py
+  and test_fls3d_profile.py, 13 passed), A10G, 2026-12-04.

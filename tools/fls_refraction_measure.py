@@ -118,6 +118,97 @@ def measure_scene(name: str, keep_meshes=False, window_m=6.0, window_deg=4.0) ->
     return rows
 
 
+def _refine(axis, logp, i):
+    """Three-point parabolic peak of log power along one axis (the grid value at an edge)."""
+    if i <= 0 or i >= len(axis) - 1:
+        return float(axis[i])
+    a, b, c = logp[i - 1], logp[i], logp[i + 1]
+    den = a - 2.0 * b + c
+    off = 0.5 * (a - c) / den if den < 0.0 else 0.0
+    return float(axis[i] + np.clip(off, -0.5, 0.5) * (axis[1] - axis[0]))
+
+
+def _peak3d(vol):
+    """The volume's peak (fls3d.Fls3dVolume): slant range, bearing, elevation (deg, + down), each from the volume's
+    maximum over the other two axes refined by a parabola on log power (the vertical beam is wide and the matched range
+    changes with elevation through a profile: read on a 2.5 mm range grid, the range sampling does not move the
+    elevation; tests/python/test_fls3d_profile.py `_peak`), the world position on the straight spherical fan, the peak
+    power and the -3 dB volume connected to it (m^3)."""
+    p = vol.power
+    k, j, i = np.unravel_index(np.argmax(p), p.shape)
+    prof = [np.log(np.maximum(p.max(axis=ax), 1e-300)) for ax in ((0, 1), (0, 2), (1, 2))]
+    r = _refine(vol.ranges_m, prof[0], int(np.argmax(prof[0])))
+    b = _refine(vol.bearings_deg, prof[1], int(np.argmax(prof[1])))
+    e = _refine(vol.elevations_deg, prof[2], int(np.argmax(prof[2])))
+    er, br = np.radians(e), np.radians(b) + vol.heading_rad
+    xyz = vol.origin + r * np.array([np.cos(er) * np.cos(br), np.cos(er) * np.sin(br), np.sin(er)])
+    # every voxel at or above half the peak in the window, connected or not: through a profile the matched range moves
+    # with elevation by more than one 2.5 mm range step per 0.2 degree, so the -3 dB region is a tilted ridge that a
+    # connected-component count cuts into single slices (it gave the in-thermocline target 0.04 of the twin's volume;
+    # ours, measured). In these one-ping point images nothing else in the window reaches -3 dB.
+    blob = p >= 0.5 * p[k, j, i]
+    dr = vol.ranges_m[1] - vol.ranges_m[0]
+    db, de = np.radians(vol.bearings_deg[1] - vol.bearings_deg[0]), np.radians(vol.elevations_deg[1] - vol.elevations_deg[0])
+    cell = (vol.ranges_m[None, None, :] ** 2) * np.cos(vol.elevations_rad)[:, None, None] * dr * db * de
+    volume = float(np.sum(np.broadcast_to(cell, p.shape)[blob]))
+    return {"range_m": r, "bearing_deg": b, "elevation_deg": e, "xyz": xyz, "power": float(p[k, j, i]),
+            "volume_m3": volume, "edge": bool(k in (0, p.shape[0] - 1) or j in (0, p.shape[1] - 1) or i in (0, p.shape[2] - 1))}
+
+
+def measure_scene_3d(name: str, window_m=1.0, window_deg=1.0, window_el_deg=6.0) -> list[dict]:
+    """An FLS that measures elevation (fls_330k_3d, a 16 x 64 planar array): image_fls3d's full volumetric
+    backprojection of the scene's targets as 0 dB points (one ping, no noise) for the isovelocity twin, the thermocline
+    imaged with one speed (today), and the thermocline with the profile correction (every voxel at its own depth: no
+    assumed depth). Per target, against the twin's peak and against the truth: slant range, bearing, elevation, depth
+    (z of the peak on the straight fan) and ground range, peak loss (dB), -3 dB volume ratio. Peaks refined by a
+    three-point parabola on log power along each axis (grid 2.5 mm, 0.1 deg, 0.2 deg; `_peak3d`)."""
+    from gpusonar import fls3d
+    cfg, targets = _points_cfg(name)
+    twin, _ = _points_cfg(name + "_iso")
+    rec_p = _run(cfg).records
+    rec_i = _run(twin).records
+    sonar = np.asarray(rec_i[0].rx_positions()).mean(axis=0)
+    rows = []
+    for label, centre in targets.items():
+        d = np.asarray(centre, dtype=float) - sonar
+        r_true = float(np.linalg.norm(d))
+        b_true = float(np.degrees(np.arctan2(d[1], d[0])))
+        e_true = float(np.degrees(np.arcsin(d[2] / r_true)))
+        grid = (np.arange(r_true - window_m, r_true + window_m, 0.0025), np.arange(b_true - window_deg, b_true + window_deg, 0.1),
+                np.arange(e_true - window_el_deg, e_true + window_el_deg, 0.2))
+        kw = dict(interp="linear", backend=None)
+        pk = {"iso": _peak3d(fls3d.image_fls3d(rec_i, *grid, **kw)),
+              "ignored": _peak3d(fls3d.image_fls3d(rec_p, *grid, **kw)),
+              "corrected": _peak3d(fls3d.image_fls3d(rec_p, *grid, sound_speed_profile=_profile(cfg), **kw))}
+        row = {"scene": name, "target": label, "centre_m": centre, "true_range_m": round(r_true, 3),
+               "true_bearing_deg": round(b_true, 3), "true_elevation_deg": round(e_true, 3),
+               "iso_peak": {"range_m": round(pk["iso"]["range_m"], 3), "bearing_deg": round(pk["iso"]["bearing_deg"], 3),
+                            "elevation_deg": round(pk["iso"]["elevation_deg"], 3), "depth_m": round(float(pk["iso"]["xyz"][2]), 3),
+                            "depth_error_vs_truth_m": round(float(pk["iso"]["xyz"][2]) - centre[2], 3),
+                            "at_window_edge": pk["iso"]["edge"]}}
+        for key in ("ignored", "corrected"):
+            q, t = pk[key], pk["iso"]
+            row[key] = {"range_error_m": round(q["range_m"] - t["range_m"], 3),
+                        "bearing_error_deg": round(q["bearing_deg"] - t["bearing_deg"], 3),
+                        "elevation_error_deg": round(q["elevation_deg"] - t["elevation_deg"], 3),
+                        "depth_error_m": round(float(q["xyz"][2] - t["xyz"][2]), 3),
+                        "ground_range_error_m": round(float(np.hypot(*(q["xyz"][:2] - sonar[:2])) - np.hypot(*(t["xyz"][:2] - sonar[:2]))), 3),
+                        "position_error_m": round(float(np.linalg.norm(q["xyz"] - t["xyz"])), 3),
+                        "depth_error_vs_truth_m": round(float(q["xyz"][2]) - centre[2], 3),
+                        "peak_loss_db": round(10.0 * np.log10(q["power"] / t["power"]), 2),
+                        "volume_ratio": round(q["volume_m3"] / t["volume_m3"], 2),
+                        "at_window_edge": q["edge"]}
+        rows.append(row)
+    rows.sort(key=lambda r: -r["ignored"]["position_error_m"])
+    return rows
+
+
+def measure_fls3d(out: dict) -> None:
+    """sonar-cto5: the elevation-measuring FLS scene (fls_330k_3d_thermocline), appended to the measurement as
+    `fls3d`; and image_fls3d's separable method refusing the option."""
+    out["fls3d"] = measure_scene_3d("fls_330k_3d_thermocline")
+
+
 def shadow_boundary(out: dict) -> None:
     """The last range with a direct path at the sonar's depth (24 m) and at 22 m: the refracted provider, the fan
     code (python/gpusonar/raytrace.py) and Bellhop (when GPUSONAR_BELLHOP is set), on 1 m spacing."""
@@ -153,6 +244,7 @@ def measure(out: dict) -> None:
     rows += measure_scene("fls_120k_thermocline_obj", keep_meshes=True)
     rows.sort(key=lambda r: -(abs(r["range_error_m"]) + abs(r["peak_loss_db"])))
     out["fls"] = rows
+    measure_fls3d(out)
     shadow_boundary(out)
     try:
         from fls_refraction_sas import measure_sas

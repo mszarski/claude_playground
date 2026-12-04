@@ -1,0 +1,30 @@
+# Isovelocity twin of fls_330k_3d_thermocline (sonar-cto5): the same scene, sonar, tier and seed in water of one
+# speed, 1499.443 m/s (the thermocline scene's speed at its sonar, 24 m), so that the two differ only in the profile.
+# The `refracted` tier in isovelocity water gives the image-source tier's paths (tests/python/test_refraction.py).
+name: fls_330k_3d_thermocline_iso
+sonar: fls_330k_3d
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [20.0, 140.0]}}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 60.0
+  reference_depth_m: 24.0
+  profile: {depth_m: [0.0, 18.0, 25.0, 60.0], speed_m_s: [1499.443, 1499.443, 1499.443, 1499.443]}
+  absorption: francois_garrison
+  illustrative: true
+  note: "isovelocity twin of fls_330k_3d_thermocline: the speed at its sonar everywhere (ours)"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 24.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 2, interval: 0.5}
+scene:
+  - {type: sphere, label: below_thermocline, centre: [100.0, -10.0, 45.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+  - {type: sphere, label: above_thermocline, centre: [80.0, 10.0, 8.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+  - {type: sphere, label: in_thermocline, centre: [110.0, 0.0, 21.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+receiver:
+  adc: false
+seed: 4418
