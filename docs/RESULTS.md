@@ -2685,7 +2685,7 @@ Source: `tests/python/test_coverage.py`, `test_refraction_rays.py`.
 Status: **ours** (measured). Source: `tools/sim_stage_timing.py` through `GPUSONAR_JOB=simtiming`
 (`tools/sim_speed_runs.sh`) on Hugging Face Jobs, flavour `a10g-small`, one NVIDIA A10G (23 GB, driver 620.73.04),
 CUDA 12.6 image. Job `6b1235b09a452457e186a909`: the stage timers alone (commit `e47767f`), every scene below.
-Job `6b123cd29a452457e186b04b`: "before" (`e47767f`) and "after" (`02b13c8`: the arrivals reader, the eigenray
+Job `6b123cd29a452457e186b04b`: "before" (`e47767f`) and "after" (`a9db491`: the arrivals reader, the eigenray
 lookup, the reverberation setup and the overlap) in one job on one machine, the same built module in both trees.
 Seconds of `simulate_ping` wall time per ping (the stages partition it exactly); "first" holds the one-off Bellhop
 run on the eigenray scenes; "later" is the median of the later pings. Not included: Python start-up and imports,
@@ -2730,7 +2730,7 @@ lookup per ring point (0.52 s an item); its C++ or CUDA sum was 0.15 to 0.4 s on
 | Arrivals reader, one conversion pass (`ab091c4`) | `bellhop.read_arrivals`, once a run | 7.41 -> 6.26 s | 7.37 -> 6.25 s | values bit for bit against the reader before on a 12 km Bellhop grid and hand-written files (`test_bellhop_reader_speed.py`) |
 | Eigenray lookup one step a grid node (`ceccfbd`) | `bellhop.eigenray_lookup` in each reverberation item, a ping | 0.52 -> 0.06 to 0.11 s an item | 0.53 -> 0.06 s an item | bit for bit against the loop over points (same file) |
 | Power setup over the rings that carry power (`5c58550`) | `power.pairs`, a ping | Lambert 2.71 -> 1.02 s, Chapman-Harris 3.87 -> 1.36 s | 2.35 -> 1.01 s, 3.69 -> 1.40 s | bit for bit against the loop before, six laws, both engines (`test_reverb_setup_speed.py`) |
-| Echo synthesis beside the reverberation on CUDA and Metal (`02b13c8`) | the ping | the CPU work of the first item hidden behind the kernel | not used on the host | bit for bit on the host with it forced on, both engines; CUDA within 1e-5 of the peak (`test_sim_overlap.py`) |
+| Echo synthesis beside the reverberation on CUDA and Metal (`a9db491`) | the ping | the CPU work of the first item hidden behind the kernel | not used on the host | bit for bit on the host with it forced on, both engines; CUDA within 1e-5 of the peak (`test_sim_overlap.py`) |
 
 Whole pings, before -> after (later ping; first ping; `run_scenario` wall):
 
