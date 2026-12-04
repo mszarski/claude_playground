@@ -6,12 +6,12 @@ Complete visual catalogue of all **122** scenarios in `configs/scenarios/*.yaml`
 
 | Artefact | Path | Generator | What it shows |
 | --- | --- | --- | --- |
-| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`122 / 122`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`). |
+| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`122 / 122`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`); `refracted` scenarios add their depth profile (since the 2026-12-04 sweep). |
 | **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`122 / 122`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
 | **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`122 / 122`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
 | **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`122 / 122`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
 
-## 3-D Kirchhoff/SBR Triangle-Mesh Shipwreck & Multi-Band Showcase (`sonar-rwst`)
+## 3-D Kirchhoff/SBR Triangle-Mesh Shipwreck & Multi-Band Showcase (D-303)
 
 Rendered on NVIDIA A10G CUDA (`a10g-large`, Hugging Face job `6b10aaf52568543f63de1ad7`) via `tools/mesh_scenarios_showcase.py --backend cuda` (`python/gpusonar/sim/mesh_targets.py`: 1-bounce Helmholtz-Kirchhoff physical optics, 2-bounce shooting-and-bouncing rays on 90° deckhouse/coaming/quay dihedral corners, 3-bounce trihedral retroreflectors, and exact LBVH ray-traced seabed shadows; `ours`):
 
@@ -399,7 +399,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 ### `fls_120k_mesh_shipwreck`
 
-120 kHz long-range FLS (`fls_120k`, 128 ch, 20 kHz BW, 3.75 cm range res, 0.83° beam) approaching an 18 m × 4.5 m × 3.0 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) and two proud `manta_mine`s from ~95 m down to ~56 m over 12 pings at 14 m altitude (`sonar-rwst`; `ours`).
+120 kHz long-range FLS (`fls_120k`, 128 ch, 20 kHz BW, 3.75 cm range res, 0.83° beam) approaching an 18 m × 4.5 m × 3.0 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) and two proud `manta_mine`s from ~95 m down to ~56 m over 12 pings at 14 m altitude (D-303; `ours`).
 
 - **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 4 scene items (240,558 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+71.2 dB` re sunlit seabed, `13` confirmed `LiveChain` tracks (`deploy/fls_120k.yaml`), `0` warnings
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_mesh_shipwreck.html) · [2-D Geometry PNG](scenarios/fls_120k_mesh_shipwreck.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_mesh_shipwreck_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_mesh_shipwreck.png) · [CUDA FLS Showcase PNG](figures/mesh_showcase/fls_120k_mesh_shipwreck.png) · [Multi-Band FLS Comparison PNG](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
@@ -410,7 +410,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 ### `fls_330k_mesh_shipwreck`
 
-330 kHz medium-range FLS (`fls_330k`, 128 ch, 30 kHz BW, 2.50 cm range res, 0.92° beam) approaching the 18 m faceted `ship_hull`, two proud `manta_mine`s, and a 90° `dihedral` corner reflector from ~65 m down to ~38 m over 12 pings at 10 m altitude (`sonar-rwst`; `ours`).
+330 kHz medium-range FLS (`fls_330k`, 128 ch, 30 kHz BW, 2.50 cm range res, 0.92° beam) approaching the 18 m faceted `ship_hull`, two proud `manta_mine`s, and a 90° `dihedral` corner reflector from ~65 m down to ~38 m over 12 pings at 10 m altitude (D-303; `ours`).
 
 - **Sonar:** `fls_330k` (fls, 128 ch, 315–345 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (250,006 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+76.8 dB` re sunlit seabed, `10` confirmed `LiveChain` tracks (`deploy/fls_330k.yaml`), `0` warnings
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_330k_mesh_shipwreck.html) · [2-D Geometry PNG](scenarios/fls_330k_mesh_shipwreck.png) · [3-D Scene & Beam PNG](figures/scenes/fls_330k_mesh_shipwreck_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_330k_mesh_shipwreck.png) · [CUDA FLS Showcase PNG](figures/mesh_showcase/fls_330k_mesh_shipwreck.png) · [Multi-Band FLS Comparison PNG](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
@@ -421,7 +421,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 ### `fls_400k_mesh_shipwreck`
 
-400 kHz 256-element multibeam inspection FLS (`fls_400k`, 256 ch, 60 kHz BW, 1.25 cm range res, 0.43° beam) approaching the 18 m faceted `ship_hull`, two proud `manta_mine`s, and a 3-bounce `trihedral` calibration marker from ~50 m down to ~28 m over 12 pings at 8 m altitude (`sonar-rwst`; `ours`).
+400 kHz 256-element multibeam inspection FLS (`fls_400k`, 256 ch, 60 kHz BW, 1.25 cm range res, 0.43° beam) approaching the 18 m faceted `ship_hull`, two proud `manta_mine`s, and a 3-bounce `trihedral` calibration marker from ~50 m down to ~28 m over 12 pings at 8 m altitude (D-303; `ours`).
 
 - **Sonar:** `fls_400k` (fls, 256 ch, 370–430 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (294,078 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+83.3 dB` re sunlit seabed, `92` confirmed `LiveChain` tracks (`deploy/fls_400k.yaml`), `0` warnings
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_400k_mesh_shipwreck.html) · [2-D Geometry PNG](scenarios/fls_400k_mesh_shipwreck.png) · [3-D Scene & Beam PNG](figures/scenes/fls_400k_mesh_shipwreck_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_400k_mesh_shipwreck.png) · [CUDA FLS Showcase PNG](figures/mesh_showcase/fls_400k_mesh_shipwreck.png) · [Multi-Band FLS Comparison PNG](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
@@ -432,7 +432,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 ### `fls_750k_mesh_harbour_hull`
 
-750 kHz harbour inspection FLS (`fls_750k`, 64 ch, 200 kHz BW, 0.375 cm range res, 1.60° beam) approaching (~28 m down to ~16 m over 12 pings at 4 m altitude) a 14 m × 3.6 m × 2.2 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) beside a 90° `dihedral` harbour quay corner (`sbr_bounces: 2`) and two harbour pilings on high-density harbour mud (`sonar-rwst`; `ours`).
+750 kHz harbour inspection FLS (`fls_750k`, 64 ch, 200 kHz BW, 0.375 cm range res, 1.60° beam) approaching (~28 m down to ~16 m over 12 pings at 4 m altitude) a 14 m × 3.6 m × 2.2 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) beside a 90° `dihedral` harbour quay corner (`sbr_bounces: 2`) and two harbour pilings on high-density harbour mud (D-303; `ours`).
 
 - **Sonar:** `fls_750k` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (288,070 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** mid-approach peak `+74.8 dB`, close-in `+57.4 dB`, `39` confirmed `LiveChain` tracks (`deploy/fls_750k.yaml`), `0` warnings
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_750k_mesh_harbour_hull.html) · [2-D Geometry PNG](scenarios/fls_750k_mesh_harbour_hull.png) · [3-D Scene & Beam PNG](figures/scenes/fls_750k_mesh_harbour_hull_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_750k_mesh_harbour_hull.png) · [CUDA FLS Showcase PNG](figures/mesh_showcase/fls_750k_mesh_harbour_hull.png) · [Multi-Band FLS Comparison PNG](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
@@ -443,7 +443,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 ### `fls_170k_ship_wake_curtain`
 
-170 kHz forward-looking sonar encountering a crossing vessel trailing a 3-D aerated microbubble `ShipWake` (`Hall 1989` / `Trevorrow et al. 1994` / `Medwin & Clay 1998`): volumetric wake backscatter plus `60.6 dB` two-way excess bubble wake-curtain attenuation on a target behind the wake (`sonar-jgln`; `ours`).
+170 kHz forward-looking sonar encountering a crossing vessel trailing a 3-D aerated microbubble `ShipWake` (`Hall 1989` / `Trevorrow et al. 1994` / `Medwin & Clay 1998`): volumetric wake backscatter plus `60.6 dB` two-way excess bubble wake-curtain attenuation on a target behind the wake (D-308; `ours`).
 
 - **Sonar:** `fls_170k` (fls, 128 ch, 160–180 kHz) · **Tier:** `free_field` · **Pings:** 4 · **Scene:** depth 40 m, crossing vessel + `ShipWake` + shadowed & clear reference targets
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_170k_ship_wake_curtain.html) · [2-D Geometry PNG](scenarios/fls_170k_ship_wake_curtain.png) · [3-D Scene & Beam PNG](figures/scenes/fls_170k_ship_wake_curtain_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_170k_ship_wake_curtain.png)
@@ -454,7 +454,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 ### `fls_330k_3d_avoidance`
 
-Steerable-elevation 3-D forward-looking sonar (`fls_330k_3d`, `16 × 64` = `1024 ch`, `2.20 mm` pitch) approaching three co-bearing (`0°`), equal-slant-range (`~45 m`) obstacles — a moving surface craft (`z = 0.5 m`), a mid-water mine (`z = 12.0 m`), and a proud seabed boulder (`z = 23.5 m`) — disambiguating all three vertically while removing `+h^2/2R` slant-range bias (`sonar-8n59`, `sonar-m1r`; `ours`).
+Steerable-elevation 3-D forward-looking sonar (`fls_330k_3d`, `16 × 64` = `1024 ch`, `2.20 mm` pitch) approaching three co-bearing (`0°`), equal-slant-range (`~45 m`) obstacles — a moving surface craft (`z = 0.5 m`), a mid-water mine (`z = 12.0 m`), and a proud seabed boulder (`z = 23.5 m`) — disambiguating all three vertically while removing `+h^2/2R` slant-range bias (D-304, `sonar-m1r`; `ours`).
 
 - **Sonar:** `fls_330k_3d` (fls, 1024 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 4 · **Scene:** depth 24 m, 3 co-bearing vertical triad targets
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_330k_3d_avoidance.html) · [2-D Geometry PNG](scenarios/fls_330k_3d_avoidance.png) · [3-D Scene & Beam PNG](figures/scenes/fls_330k_3d_avoidance_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_330k_3d_avoidance.png)
@@ -706,7 +706,7 @@ The same in free field (`base: sas_auv_multipath`), for the difference.
 
 ### `sas_minsas_mesh_shipwreck`
 
-High-resolution stripmap SAS pass (`sas_minsas120`, 330 kHz, 40 kHz LFM, ~2.1 × 1.9 cm resolution, 1.50 cm pixel grid) past a faceted 18 m × 4.5 m × 3.0 m `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`), two proud truncated-cone `manta_mine`s (`sbr_bounces: 2`), and a 16 cm 3-bounce `trihedral` calibration corner (`sbr_bounces: 3`) on a 300 pt/m² speckle seabed (`sonar-rwst`; `ours`).
+High-resolution stripmap SAS pass (`sas_minsas120`, 330 kHz, 40 kHz LFM, ~2.1 × 1.9 cm resolution, 1.50 cm pixel grid) past a faceted 18 m × 4.5 m × 3.0 m `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`), two proud truncated-cone `manta_mine`s (`sbr_bounces: 2`), and a 16 cm 3-bounce `trihedral` calibration corner (`sbr_bounces: 3`) on a 300 pt/m² speckle seabed (D-303; `ours`).
 
 - **Sonar:** `sas_minsas120` (sas, 48 ch, 310–350 kHz) · **Tier:** `free_field` · **Pings:** 64 · **Scene:** free field, 5 scene items (390,149 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** wreck peak `+83.7 dB`, shadow median `-17.2 dB` re sunlit seabed (`0.66 s` CUDA backprojection)
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_minsas_mesh_shipwreck.html) · [2-D Geometry PNG](scenarios/sas_minsas_mesh_shipwreck.png) · [3-D Scene & Beam PNG](figures/scenes/sas_minsas_mesh_shipwreck_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_minsas_mesh_shipwreck.png) · [CUDA SAS Showcase PNG](figures/mesh_showcase/sas_minsas_mesh_shipwreck.png) · [3-Panel SAS Comparison PNG](figures/mesh_showcase/sas_shipwreck_comparison.png)
@@ -717,7 +717,7 @@ High-resolution stripmap SAS pass (`sas_minsas120`, 330 kHz, 40 kHz LFM, ~2.1 ×
 
 ### `sas_uhf_mesh_shipwreck`
 
-Ultra-high-frequency sub-centimetre stripmap SAS pass (`sas_uhf_600k`, 600 kHz, 100 kHz LFM, 1.0 × 0.75 cm resolution, 0.75 cm pixel grid) over the identical 18 m × 4.5 m × 3.0 m faceted `ship_hull`, proud `manta_mine`s, and 3-bounce `trihedral` corner on a 420 pt/m² speckle seabed for 1-to-1 resolution comparison against `sas_minsas_mesh_shipwreck` (`sonar-rwst`; `ours`).
+Ultra-high-frequency sub-centimetre stripmap SAS pass (`sas_uhf_600k`, 600 kHz, 100 kHz LFM, 1.0 × 0.75 cm resolution, 0.75 cm pixel grid) over the identical 18 m × 4.5 m × 3.0 m faceted `ship_hull`, proud `manta_mine`s, and 3-bounce `trihedral` corner on a 420 pt/m² speckle seabed for 1-to-1 resolution comparison against `sas_minsas_mesh_shipwreck` (D-303; `ours`).
 
 - **Sonar:** `sas_uhf_600k` (sas, 96 ch, 550–650 kHz) · **Tier:** `free_field` · **Pings:** 64 · **Scene:** free field, 5 scene items (527,591 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** wreck peak `+100.9 dB`, shadow median `-5.8 dB` re sunlit seabed (`3.91 s` CUDA backprojection across 14.8M pixels)
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_uhf_mesh_shipwreck.html) · [2-D Geometry PNG](scenarios/sas_uhf_mesh_shipwreck.png) · [3-D Scene & Beam PNG](figures/scenes/sas_uhf_mesh_shipwreck_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_uhf_mesh_shipwreck.png) · [CUDA UHF SAS Showcase PNG](figures/mesh_showcase/sas_uhf_mesh_shipwreck.png) · [3-Panel SAS Comparison PNG](figures/mesh_showcase/sas_shipwreck_comparison.png)
@@ -1301,7 +1301,7 @@ The short-range mode (opt-in; `docs/design/short_range_mode.md`): the shipped 2 
 
 ### `popoto_passive_moving_ships`
 
-96-channel stacked-row passive listening (`popoto_long_range_3row`, `transmit: false`) against two closing vessels (`freighter`: `4` blades @ `120 RPM`, `8.0 Hz` BPF; `patrol_vessel`: `5` blades @ `150 RPM`, `12.5 Hz` BPF) radiating `Wales–Heitmeyer` (2002) + `Ross` (1976) cavitation spectra, `DEMON` blade-rate envelopes, and machinery harmonics (`sonar-b2yu`; `ours`).
+96-channel stacked-row passive listening (`popoto_long_range_3row`, `transmit: false`) against two closing vessels (`freighter`: `4` blades @ `120 RPM`, `8.0 Hz` BPF; `patrol_vessel`: `5` blades @ `150 RPM`, `12.5 Hz` BPF) radiating `Wales–Heitmeyer` (2002) + `Ross` (1976) cavitation spectra, `DEMON` blade-rate envelopes, and machinery harmonics (D-305; `ours`).
 
 - **Sonar:** `popoto_long_range_3row` (flank, 96 ch, 4–6 kHz) · **Tier:** `free_field` (passive `sources:`) · **Pings:** 4 · **Scene:** 2 moving `ship_signature` radiators
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_passive_moving_ships.html) · [2-D Geometry PNG](scenarios/popoto_passive_moving_ships.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_passive_moving_ships_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_passive_moving_ships.png)

@@ -17,7 +17,7 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
 
 1. `docs/handoff/README.md`: reading orders, current state, risks, what waits on the owner.
    `docs/FUTURE_WORK.md`: complete takeover roadmap — applied owner recommendations (`D-291`–`D-303`), completed
-   software & physics packages, all 10 remaining open acoustic/3-D extensions (of 13), and hardware/Metal/real-data bring-up.
+   software & physics packages, all 9 remaining open acoustic/3-D extensions (of 13), and hardware/Metal/real-data bring-up.
 2. `docs/HANDOFF.md`, all of it. Sections 2 (rules), 3 (build and test on this machine) and 11 (how to
    work here) are binding. Then `docs/handoff/SOFTWARE.md` (and `docs/METAL.md`), `TESTS.md`, `SIMULATION.md`,
    `HARDWARE.md`, `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
@@ -98,7 +98,7 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
   (and the others known) are in `docs/handoff/TESTS.md` section 4.
 - GPU: the full GPU suite runs through `tools/gpu_job.sh` in the GPU job (`docs/handoff/TESTS.md`; launch
   mechanics in `docs/HANDOFF.md` section 4) and is run before every merge. `bash tools/gpu_job.sh --help`
-  lists its switches and job modes (`GPUSONAR_JOB=benchmark|gallery|elevbench|liveablate|benchall|clseval|falsealarm|doppler|depthrange|motion`).
+  lists its switches and job modes (`GPUSONAR_JOB=benchmark|gallery|elevbench|liveablate|benchall|clseval|falsealarm|doppler|depthrange|motion|tradestudy|bhprograms|simtiming|hfmreseed`).
 - Bellhop is part of the build (sonar-vuey): with `gfortran` and `make`, CMake option `SONAR_BUILD_BELLHOP` (default
   ON) fetches the Acoustics Toolbox (GPL-3) at the revision `tools/build_oracles.sh` pins and builds `bellhop.exe` and
   `bellhop3d.exe` as separate programs (never linked) into `<build>/bin` and `python/gpusonar/_bin` (git-ignored, never
