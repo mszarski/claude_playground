@@ -3,6 +3,8 @@
 // (compiled with -ffp-contract=off, as penetration.cpp is) so that the engines agree to rounding.
 #include "sonar/sim/refraction.hpp"
 
+#include "sonar/core/parallel.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -456,7 +458,9 @@ Solution solve(const Profile& prof, double zs, const std::vector<double>& zt, co
       deriv = (ft.x - xm.x) / h;
     }
     const double c_r = prof.c(zt_root[k]);
-    const double j_tube = deriv * static_cast<double>(d0[k]) * ft.sin_arrival * (m[k] % 2 == 0 ? 1.0 : -1.0);
+    // the mirror flip of each boundary reflection undone; a turning point is no flip (refraction.py)
+    const double j_tube =
+        deriv * static_cast<double>(d0[k]) * ft.sin_arrival * ((ft.n_surface + ft.n_bottom) % 2 == 0 ? 1.0 : -1.0);
     const double denom = rng[pt] * std::abs(deriv) * std::abs(ft.sin_arrival);
     const double intensity = denom > 0.0 ? (c_r / c_s) * std::cos(a) / denom : kInf;
     const double slant = std::hypot(rng[pt], zt_root[k] - zs);
@@ -591,9 +595,10 @@ ArrivalTable first_arrival_table(const Profile& prof, double zs, double c_ref, d
   const Fan fan = make_fan(prof, zs, grid);
   const std::size_t n_fan = grid.size();
   const double c_s = prof.c(zs);
-  std::vector<double> gz(n_fan);
-  std::vector<std::uint8_t> inside(n_fan);
-  for (std::int64_t iz = 0; iz < nz; ++iz) {
+  // Rows of depth are independent (each writes its own nodes): one per host thread.
+  parallel_for_host(nz, [&](std::int64_t iz) {
+    std::vector<double> gz(n_fan);
+    std::vector<std::uint8_t> inside(n_fan);
     const double z_row = clip(z0 + static_cast<double>(iz) * dz, 0.0, prof.bottom);
     const double z_dir = std::abs(z_row - zs) < 1e-6 ? (zs + 1e-6 <= prof.bottom ? zs + 1e-6 : zs - 1e-6) : z_row;
     for (int m = 0; m <= max_turns; ++m) {
@@ -667,7 +672,7 @@ ArrivalTable first_arrival_table(const Profile& prof, double zs, double c_ref, d
         }
       }
     }
-  }
+  });
   return out;
 }
 

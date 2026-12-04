@@ -264,6 +264,9 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                 amplitudes, tx_position, rx_reference, points, scene.wakes,
                 scenario_time, sonar.center_frequency, sound_speed=c,
                 exclude_slices=scene.wake_slices,
+                # the refracted tier: the curtain's loss along the curved paths (sonar-xp9i phase 2)
+                tx_paths=None if curved is None else curved.earliest_paths(tx_position, points),
+                rx_paths=None if curved is None else curved.earliest_paths(rx_reference, points),
             )
         q, p, amp, vq, vp = two_way_paths(provider, tx_position, rx_reference, points, amplitudes,
                                           velocities, scene.lambert,
@@ -616,6 +619,8 @@ def _synthesize_cross_ping_into(
                     amplitudes, tx_pos_j, rx_ref_i, points, scene.wakes,
                     prev_t, prev_sonar.center_frequency, sound_speed=c,
                     exclude_slices=scene.wake_slices,
+                    tx_paths=None if curved is None else curved.earliest_paths(tx_pos_j, points),
+                    rx_paths=None if curved is None else curved.earliest_paths(rx_ref_i, points),
                 )
             q, p, amp, vq, vp = two_way_paths(
                 provider, tx_pos_j, rx_ref_i, points, amplitudes, velocities, scene.lambert,

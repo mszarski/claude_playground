@@ -264,25 +264,36 @@ def test_absorption_follows_the_arc(engine):
 
 def test_caustic_phase_and_clip(engine):
     """Rays that have passed one caustic carry +j (the -pi/2 of exp(-i omega t), conjugated), and the spreading at a
-    caustic is clipped at caustic_clip times spherical; neither happens in isovelocity water."""
+    caustic is clipped at caustic_clip times spherical; neither happens in isovelocity water, nor in a constant
+    gradient (circular rays from a point form no caustic in the water).
+
+    Changed in phase 2: phase 1 used the surface duct of a constant gradient as its caustic case and asserted that its
+    turning rays carry +j; that was the sign rule's error (it undid a turning point like a reflection), and Bellhop
+    puts no phase on those arrivals (test_bellhop_caustic_phase below). The caustic case is now the thermocline
+    seen from 24 m, where Bellhop agrees on the +j (three arrivals)."""
     prov = rf.RefractedProvider(1500.0, {"depth": [0.0, 60.0], "speed": [1500.0, 1500.0]}, bottom_z=60.0, bottom=BOTTOM,
                                 max_order=2, engine=engine)
     prov.eigenrays([0, 0, 20.0], _points(100))
     assert not np.any(prov.last["kmah"]) and not np.any(prov.last["caustic"])
-    # A surface duct (speed rising with depth): ducted rays that turn and come back cross a caustic.
     duct = rf.RefractedProvider(1500.0, {"depth": [0.0, 60.0], "speed": [1500.0, 1503.0]}, bottom_z=60.0, bottom=BOTTOM,
                                 max_order=0, max_turns=3, engine=engine)
     r = np.linspace(200.0, 2000.0, 40)
-    es = duct.eigenrays([0, 0, 10.0], np.column_stack([r, np.zeros_like(r), np.full_like(r, 10.0)]))
-    sol = duct.last
-    assert np.any(sol["kmah"] == 1)
-    turned = sol["kmah"] == 1
-    for k in np.flatnonzero(turned):
+    duct.eigenrays([0, 0, 10.0], np.column_stack([r, np.zeros_like(r), np.full_like(r, 10.0)]))
+    assert duct.last["turns"].max() >= 1 and not np.any(duct.last["kmah"])
+    th = rf.RefractedProvider(1500.0, {"depth": THERMO_Z, "speed": THERMO_C}, bottom_z=60.0, bottom=BOTTOM,
+                              max_order=0, max_turns=6, engine=engine)
+    rr, zz = np.meshgrid(np.arange(50.0, 301.0, 10.0), [10.0, 24.0, 40.0])
+    pts = np.column_stack([rr.ravel(), np.zeros(rr.size), zz.ravel()])
+    es = th.eigenrays([0, 0, 24.0], pts)
+    sol = th.last
+    turned = np.flatnonzero(sol["kmah"] == 1)
+    assert len(turned) >= 3
+    for k in turned:
         i = sol["point"][k]
-        j = int(np.flatnonzero(np.isclose(es.delay[i], sol["t"][k]))[0])
+        j = int(np.flatnonzero(np.isclose(es.delay[i], sol["t"][k], rtol=0.0, atol=1e-12))[0])
         assert es.amplitude[i, j] == pytest.approx(1j * sol["amplitude"][k] * (-1.0) ** sol["n_surface"][k])
-    slant = np.hypot(r[sol["point"]], 0.0)
-    assert np.all(sol["amplitude"] <= 10.0 / slant * (1 + 1e-12))
+    slant = np.hypot(r[duct.last["point"]], 0.0)
+    assert np.all(duct.last["amplitude"] <= 10.0 / slant * (1 + 1e-12))
 
 
 # --- Bellhop -------------------------------------------------------------------------------------------------------
@@ -352,3 +363,45 @@ def test_bellhop_shadow_boundary_matches(zt, engine):
     last_ours, last_theirs = ranges[ours][-1], ranges[theirs][-1]
     assert np.all(ours[ranges <= last_ours])                     # lit up to the boundary, no gap
     assert abs(last_ours - last_theirs) <= 2.0, (last_ours, last_theirs)
+
+
+@pytest.mark.parametrize("case", ["duct", "thermocline"])
+def test_bellhop_caustic_phase(case, engine):
+    """Phase 1's limit (a), phase 2: the caustic phase against Bellhop (12 kHz, its Gaussian beams), arrivals matched by
+    surface bounces and delay (within 5 us), none clipped. Measured: in the constant-gradient duct (source 10 m,
+    receivers 5, 10, 20 m, 300-2000 m) all 105 arrivals' phases agree with Bellhop's within 20 degrees (none carries
+    +j); in the thermocline (source 24 m, receivers 10, 24, 40 m, 50-300 m) 70 of 71 agree (the three with +j
+    included), one differs by 90 degrees. Held: all in the duct, 95 % in the thermocline. Not held (stated in
+    docs/tasks/FLS_REFRACTION.md): a deep sound channel (axis 40 m, 0.5-6 km, up to six turns), where 161 of 293
+    agree and the rest differ by 90 or 180 degrees: paths through more than one caustic, which a 0/1 index cannot
+    count."""
+    exe = _bellhop_or_skip()
+    from gpusonar.sim.bellhop import OceanEnvironment, run_bellhop
+    if case == "duct":
+        z, c, zs, depths, ranges = [0.0, 60.0], [1500.0, 1503.0], 10.0, [5.0, 10.0, 20.0], np.arange(300.0, 2001.0, 50.0)
+    else:
+        z, c, zs, depths, ranges = THERMO_Z, THERMO_C, 24.0, [10.0, 24.0, 40.0], np.arange(50.0, 301.0, 10.0)
+    env = OceanEnvironment(depth=60.0, ssp_depth=np.array(z), ssp_speed=np.array(c), bottom_speed=BOTTOM["speed"],
+                           bottom_density=BOTTOM["density"], bottom_attenuation=BOTTOM["attenuation"])
+    arr = run_bellhop(env, 12.0e3, zs, np.array(depths), ranges, executable=exe)
+    prov = rf.RefractedProvider(1500.0, {"depth": z, "speed": c}, bottom_z=60.0, bottom=BOTTOM, max_order=0, max_turns=6,
+                                engine=engine)
+    agree, n = 0, 0
+    for iz, depth in enumerate(depths):
+        es = prov.eigenrays([0, 0, zs], np.column_stack([ranges, np.zeros_like(ranges), np.full_like(ranges, depth)]))
+        sol = prov.last
+        for ir in range(len(ranges)):
+            for k in np.flatnonzero(es.valid[ir]):
+                same = np.flatnonzero((arr.n_surface[iz][ir] == es.n_surface[ir, k]) & (arr.n_bottom[iz][ir] == 0))
+                if not len(same):
+                    continue
+                j = same[np.argmin(np.abs(arr.delay[iz][ir][same] - es.delay[ir, k]))]
+                if abs(arr.delay[iz][ir][j] - es.delay[ir, k]) > 5e-6:
+                    continue
+                i = int(np.flatnonzero((sol["point"] == ir) & np.isclose(sol["t"], es.delay[ir, k], rtol=0, atol=1e-12))[0])
+                if sol["caustic"][i]:
+                    continue
+                n += 1
+                agree += abs(np.degrees(np.angle(es.amplitude[ir, k] / arr.amplitude[iz][ir][j]))) < 20.0
+    assert n > 50
+    assert agree == n if case == "duct" else agree >= 0.95 * n, (agree, n)

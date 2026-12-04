@@ -460,9 +460,12 @@ def solve(prof: LayeredProfile, zs: float, zt, horizontal_range, max_order: int,
                      np.where(xp["valid"], (xp["x"] - ft["x"]) / h, (ft["x"] - xm["x"]) / h))
     c_s, c_r = float(prof.c(zs)), prof.c(zt_root)
     signed_a = d0 * a
-    # tube width J = dX/d(signed a) sin(arrival), with the sign flip of each contact (reflection or turning point)
-    # undone: negative on every caustic-free path (isovelocity: always)
-    j_tube = deriv * d0 * ft["sin_arrival"] * np.where(m % 2 == 0, 1.0, -1.0)
+    # tube width J = dX/d(signed a) sin(arrival), with the mirror flip of each boundary reflection undone: negative on
+    # every caustic-free path (isovelocity: always). A turning point is no flip: X and the arrival sine change sign
+    # together there (phase 2: phase 1 undid turning points too, which marked every path that turns in a constant
+    # gradient, where no caustic forms, as having passed one; Bellhop put no phase on those arrivals,
+    # tests/python/test_refraction_limits.py)
+    j_tube = deriv * d0 * ft["sin_arrival"] * np.where((ft["n_surface"] + ft["n_bottom"]) % 2 == 0, 1.0, -1.0)
     kmah = (j_tube > 0.0).astype(int)
     denom = rng[pt] * np.abs(deriv) * np.abs(ft["sin_arrival"])
     intensity = np.where(denom > 0.0, (c_r / c_s) * np.cos(a) / np.where(denom > 0.0, denom, 1.0), np.inf)
