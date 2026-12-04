@@ -847,7 +847,7 @@ Examples are from each tool's docstring or its argument list.
 | `software_diagrams.py` | `docs/handoff/img/backends_head.png`, checked against the tree | `tools/software_diagrams.py --check` |
 | `projector_requirements.py`, `projector_candidates.py` | what the projector must do, and listed projectors against it | `tools/projector_requirements.py [build ...] --ranges 6000 12000` |
 | `coverage_map.py` | the coverage picture of a build in one water | `tools/coverage_map.py --build popoto_face_1x32 --environment slope_1000m_silt_profile --own-depth 225 --figure out.png` |
-| `popoto_depth_planner.py`, `fjord_depth_plan.py` | detection margin against own depth | `tools/popoto_depth_planner.py --build popoto_face_3x32` |
+| `popoto_depth_planner.py`, `fjord_depth_plan.py` | detection margin against own depth; the recommended own depth is the best margin at the range of interest, or the largest reach (continuous coverage) where no depth holds the class there (`depthplan.OWN_DEPTH_RULE`, sonar-9c0x; `EXAMPLES.md` section 13) | `tools/popoto_depth_planner.py --build popoto_face_3x32`; `--environment shelf_100m_sand --by-depth xl_auv` |
 
 ### Calibration and fitting
 

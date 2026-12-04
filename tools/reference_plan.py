@@ -366,11 +366,15 @@ def twelve_km_by_site():
     the free-field budget of the shipped face (`buildspec.performance`, its +25 dB "ship" entry moved by each class's low target
     strength against the ship class's) and the depth plan of that face (docs/design/popoto_depth_planner.json, recommended own
     depth) for the sites of the trade study (docs/design/popoto_trade_study.json). None when either file is missing.
+    The 12 km figures are at the own depth of the best 12 km margin (depthplan.at_range_of_interest: the planner's
+    `margin_planned`); where no own depth holds a class at 12 km the planner recommends the reach-planned depth instead
+    (sonar-9c0x), carried as `criterion`, `recommended_own_depth_m`, `recommended_reach_m` and `recommended_margin_db`.
 
     Per (site, class): margin at 12 km (one row's SNR over what the detector needs, worst over the class's depths, low target
     strength), whether it is held, the planner's `limited_by` at 12 km and `reach_limited_by` at the reported reach, its
     decomposition (free field at the site's noise + propagation against spherical spreading - reverberation = margin), reach and
     recommended own depth. Sites are ordered worst first by the primary class, then the second."""
+    from gpusonar import depthplan
     from gpusonar import target_classes as tc
     P, T = _json("popoto_depth_planner.json"), _json("popoto_trade_study.json")
     if not P or not T:
@@ -387,12 +391,17 @@ def twelve_km_by_site():
     for s in sites:
         p = plans[s]
         for c in REQUIREMENT_CLASSES + ("xl_auv",):
-            k, rec = p["classes"][c], p["classes"][c]["recommended"]
+            k = p["classes"][c]
+            rec, plan_rec = depthplan.at_range_of_interest(k), k["recommended"]       # the 12 km figures: the best 12 km margin's own depth
             rows[(s, c)] = {"site": s, "title": p["environment"]["title"], "class": c, "margin_db": rec["margin_db"], "held": rec["margin_db"] >= 0.0,
                             "limited_by": rec["limited_by"], "reach_limited_by": rec["reach_limited_by"],
                             "free_field_db": k["free_field_margin_db"], "propagation_db": rec["factor_db"],
                             "reverberation_db": rec["margin_noise_only_db"] - rec["margin_db"], "reach_m": rec["reach_m"],
-                            "window_end": rec["reach_m"] >= max(p["ranges_m"]), "own_depth_m": rec["own_depth_m"], "pd": rec["detection_probability"]}
+                            "farthest_range_held_m": rec.get("farthest_range_held_m", rec["reach_m"]),
+                            "window_end": rec["reach_m"] >= max(p["ranges_m"]), "own_depth_m": rec["own_depth_m"], "pd": rec["detection_probability"],
+                            "criterion": plan_rec.get("criterion", depthplan.CRITERION_MARGIN), "recommended_own_depth_m": plan_rec["own_depth_m"],
+                            "recommended_reach_m": plan_rec["reach_m"], "recommended_margin_db": plan_rec["margin_db"],
+                            "recommended_farthest_range_held_m": plan_rec.get("farthest_range_held_m", plan_rec["reach_m"])}
     sites.sort(key=lambda s: tuple(rows[(s, c)]["margin_db"] for c in REQUIREMENT_CLASSES))
     failing = {c: [s for s in sites if not rows[(s, c)]["held"]] for c in REQUIREMENT_CLASSES + ("xl_auv",)}
     designs, alternate_rows = requirement_designs(T)
@@ -431,12 +440,12 @@ def requirement_designs(T: dict) -> tuple:
         if nxt_cell:
             env_nxt = {**env_n, "name": f"deep_no_bottom_return__ss{n + 1}__{law}", "sea_state": int(n + 1)}
             pl_nxt = depthplan.plan(d_d, env_nxt, cls_d)
-            nxt_margins = {c: pl_nxt["classes"][c]["recommended"]["margin_db"] for c in REQUIREMENT_CLASSES}
+            nxt_margins = {c: depthplan.at_range_of_interest(pl_nxt["classes"][c])["margin_db"] for c in REQUIREMENT_CLASSES}
         designs[name] = {
             **dsg,
             "bubble_law": law,
             "threshold_db": pl_n["threshold_db"],
-            "margins_db": {c: pl_n["classes"][c]["recommended"]["margin_db"] for c in REQUIREMENT_CLASSES},
+            "margins_db": {c: depthplan.at_range_of_interest(pl_n["classes"][c])["margin_db"] for c in REQUIREMENT_CLASSES},
             "next_sea_state_margins_db": nxt_margins,
             "grid_margins_db": {c: (cell.get(c) or {}).get("margin_db") for c in REQUIREMENT_CLASSES},
         }
@@ -445,7 +454,7 @@ def requirement_designs(T: dict) -> tuple:
     plan = depthplan.plan(bs.derive(spec), site, bs.target_classes_of(spec, range_m=12000.0))
     alternate_rows = {}
     for c in REQUIREMENT_CLASSES:
-        rec = plan["classes"][c]["recommended"]
+        rec = depthplan.at_range_of_interest(plan["classes"][c])                   # the best 12 km margin (sonar-9c0x)
         alternate_rows[(SEA_STATE_SITE, c)] = {"margin_db": rec["margin_db"], "held": rec["margin_db"] >= 0.0, "own_depth_m": rec["own_depth_m"]}
     designs["alternate"]["margins_db"] = {c: alternate_rows[(SEA_STATE_SITE, c)]["margin_db"] for c in REQUIREMENT_CLASSES}
     M = _deep12()
@@ -526,7 +535,7 @@ def pop3_evidence_text(X: dict) -> str:
     return ("**Evidence behind \"met\", and what was not measured**: measured through the simulator and both chain engines "
             "(`docs/tasks/doppler_deep12_eval.json`, D-260; ours) at the two deep sites only, " + "; ".join(parts) + ". "
             f"Excluded from scope: {excl}. The per-site table is the planner's (`docs/design/popoto_depth_planner.json`; the four "
-            f"shallower sites are not measured through the chain), and it holds each class at that class's own recommended own depth "
+            f"shallower sites are not measured through the chain), and it holds each class at the own depth of that class's best 12 km margin "
             f"(baseline, then alternate where planned): {per_site}. "
             + false_alarm_text() + alternate_five_seeds_text() + audit_measurements_text())
 
@@ -718,15 +727,34 @@ def _what_costs(r: dict) -> str:
     return word if v < 0.0 else "—"
 
 
+def _lobe(reach_m: float, farthest_m) -> str:
+    """'' when the farthest range held is the (continuous) reach; else the farthest lobe beside it, labelled (sonar-9c0x)."""
+    if farthest_m is None or farthest_m <= reach_m:
+        return ""
+    return f" (farthest lobe {farthest_m / 1e3:.1f} km: a single lobe, grid-dependent)"
+
+
+def _recommended_txt(r: dict) -> str:
+    """The planner's recommended own depth for a row of `twelve_km_by_site`: the same depth (criterion margin at 12 km), or,
+    where no own depth holds the class at 12 km, the reach-planned depth with its reach and margin (sonar-9c0x)."""
+    if r.get("criterion", "margin_at_range_of_interest") == "margin_at_range_of_interest":
+        return f"{r['recommended_own_depth_m']:.0f} m (`margin_at_range_of_interest`)"
+    return (f"{r['recommended_own_depth_m']:.0f} m (`reach`: reach {r['recommended_reach_m'] / 1e3:.1f} km{_lobe(r['recommended_reach_m'], r.get('recommended_farthest_range_held_m'))}, "
+            f"{r['recommended_margin_db']:+.1f} dB at 12 km)")
+
+
 def twelve_km_sites_table(X: dict) -> list:
     """The per-site table of the 12 km requirement's two classes, worst first, and xl_auv as information."""
     L = [f"**At the illustrative sites** (`{X['build']}`, {X['rows_on_face']} rows; the depth plan, `docs/design/popoto_depth_planner.json` by `tools/popoto_depth_planner.py --shipped`, "
          f"the same model as `docs/design/popoto_trade_study.json` bound A with `cfar.hull_span_m: 100.0`; margin at 12 km of one row's SNR over what the build's detector needs for a detection probability of {X['probability']:g} "
-         "on one ping, at the low end of the class's assumed target strength, worst over its depths, at the own depth the planner recommends; free field at the site's noise + propagation against "
-         "spherical spreading − reverberation = margin; reach is the farthest range held at that depth; status **ours**, every site **illustrative**, every target strength **assumed**). "
+         "on one ping, at the low end of the class's assumed target strength, worst over its depths, at the own depth with the best margin at 12 km; free field at the site's noise + propagation against "
+         "spherical spreading − reverberation = margin; reach is continuous coverage at that depth: the farthest range up to which every range from the nearest evaluated is held "
+         "(the farthest range held at all, gaps allowed, is printed beside it as a single-lobe figure where it differs); where no own depth holds a class at 12 km the planner recommends the own depth of the "
+         "largest reach instead, in the last column (`criterion` `reach`, sonar-9c0x; the rule: `gpusonar.depthplan.OWN_DEPTH_RULE`, worked through in `docs/handoff/EXAMPLES.md`); "
+         "status **ours**, every site **illustrative**, every target strength **assumed**). "
          f"Worst first, by `{REQUIREMENT_CLASSES[0]}`:\n",
-         f"| Site | Class | Margin at 12 km | Held at 12 km | Alternate (`{REQUIREMENT_DESIGNS['alternate']['build']}`, {REQUIREMENT_DESIGNS['alternate']['option'].replace(' s ', ' s, ')}): margin at 12 km, own depth | Noise or reverberation at 12 km (the planner's `limited_by`) | Noise or reverberation at reach (the planner's `reach_limited_by`) | Free field at the site's noise / propagation / reverberation | Where not held, the largest cost | Reach | Recommended own depth |\n"
-         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+         f"| Site | Class | Margin at 12 km | Held at 12 km | Alternate (`{REQUIREMENT_DESIGNS['alternate']['build']}`, {REQUIREMENT_DESIGNS['alternate']['option'].replace(' s ', ' s, ')}): margin at 12 km, own depth | Noise or reverberation at 12 km (the planner's `limited_by`) | Noise or reverberation at reach (the planner's `reach_limited_by`) | Free field at the site's noise / propagation / reverberation | Where not held, the largest cost | Reach | Own depth of the best 12 km margin | The planner's recommended own depth (`criterion`) |\n"
+         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     alt = X.get("alternate_rows") or {}
     for s in X["sites"]:
         for c in REQUIREMENT_CLASSES:
@@ -735,12 +763,12 @@ def twelve_km_sites_table(X: dict) -> list:
             a_txt = "not planned" if a is None else f"{a['margin_db']:+.1f} dB, {'held' if a['held'] else 'not held'}, at {a['own_depth_m']:.0f} m"
             L.append(f"| `{s}`: {r['title']} | `{c}` | {r['margin_db']:+.1f} dB | {'yes' if r['held'] else 'no'} | {a_txt} | {r['limited_by']} | {r['reach_limited_by']} | "
                      f"{_db(r['free_field_db'])} / {_db(r['propagation_db'])} / {_db(-r['reverberation_db'])} dB | {'—' if r['held'] else _what_costs(r)} | "
-                     f"{r['reach_m'] / 1e3:.1f} km{' (the window' + chr(39) + 's end)' if r['window_end'] else ''} | {r['own_depth_m']:.0f} m |")
+                     f"{r['reach_m'] / 1e3:.1f} km{' (the window' + chr(39) + 's end)' if r['window_end'] else ''}{_lobe(r['reach_m'], r['farthest_range_held_m'])} | {r['own_depth_m']:.0f} m | {_recommended_txt(r)} |")
     n = len(X["sites"])
     lines = []
     for c in REQUIREMENT_CLASSES:
         bad = X["failing"][c]
-        lines.append(f"`{c}` is held at {n - len(bad)} of {n} sites" + (": not at " + ", ".join(f"`{s}` ({X['rows'][(s, c)]['margin_db']:+.1f} dB, reach {X['rows'][(s, c)]['reach_m'] / 1e3:.1f} km)" for s in bad) if bad else ""))
+        lines.append(f"`{c}` is held at {n - len(bad)} of {n} sites" + (": not at " + ", ".join(f"`{s}` ({X['rows'][(s, c)]['margin_db']:+.1f} dB, reach {X['rows'][(s, c)]['reach_m'] / 1e3:.1f} km{_lobe(X['rows'][(s, c)]['reach_m'], X['rows'][(s, c)]['farthest_range_held_m'])})" for s in bad) if bad else ""))
     L.append("\n" + "; ".join(lines)
              + (f". The alternate (`{REQUIREMENT_DESIGNS['alternate']['build']}`, planned at `{SEA_STATE_SITE}` only) holds both classes at " + ", ".join(f"`{s}`" for s in X["covered_by_alternate"]) + "."
                 if X.get("covered_by_alternate") else ".")
@@ -748,7 +776,9 @@ def twelve_km_sites_table(X: dict) -> list:
                f"({X['rows'][('summer_60m_mud_profile', 'ship')]['margin_db']:+.1f} dB): explicitly outside no-dive surface-layer reach under the accepted POP-3 scope (Q55).\n")
     xl = X["failing"]["xl_auv"]
     L.append(f"For information, not the requirement: `xl_auv` (+{X['free']['xl_auv']['ts_low_db']:g} dB at its low end, the small target of the tables below) at 12 km is held at {n - len(xl)} of {n} sites ("
-             + "; ".join(f"`{s}` {X['rows'][(s, 'xl_auv')]['margin_db']:+.1f} dB, reach {X['rows'][(s, 'xl_auv')]['reach_m'] / 1e3:.1f} km (`reach_limited_by` {X['rows'][(s, 'xl_auv')]['reach_limited_by']})" for s in X["sites"]) + ").\n")
+             + "; ".join(f"`{s}` {X['rows'][(s, 'xl_auv')]['margin_db']:+.1f} dB, reach {X['rows'][(s, 'xl_auv')]['reach_m'] / 1e3:.1f} km{_lobe(X['rows'][(s, 'xl_auv')]['reach_m'], X['rows'][(s, 'xl_auv')]['farthest_range_held_m'])} (`reach_limited_by` {X['rows'][(s, 'xl_auv')]['reach_limited_by']})"
+                         + (f"; recommended by reach: {X['rows'][(s, 'xl_auv')]['recommended_own_depth_m']:.0f} m, reach {X['rows'][(s, 'xl_auv')]['recommended_reach_m'] / 1e3:.1f} km{_lobe(X['rows'][(s, 'xl_auv')]['recommended_reach_m'], X['rows'][(s, 'xl_auv')]['recommended_farthest_range_held_m'])}"
+                            if X['rows'][(s, 'xl_auv')]['criterion'] == "reach" else "") for s in X["sites"]) + ").\n")
     return L
 
 
@@ -987,6 +1017,7 @@ def _bands(b):
 
 def depth_and_targets() -> list:
     """Surface interference, own depth as a lever, target classes: from popoto_depth_planner.json, surface_image_validation.json, popoto_12km.json."""
+    from gpusonar import depthplan
     P, V, K = (_json(n) for n in ("popoto_depth_planner.json", "surface_image_validation.json", "popoto_12km.json"))
     L = ["### Surface interference, own depth, and target classes\n"]
     if not P:
@@ -1058,7 +1089,10 @@ def depth_and_targets() -> list:
              "then replaces the two-path factor and is worth tens of decibels more than spherical spreading. The planner computes whichever the environment describes and says which it used.\n")
     L.append("**The depth plan** (`tools/popoto_depth_planner.py`; three rows on the face, 12 km; margin of one row's SNR over what the build's detector needs, at the LOW end of each class's assumed target strength, worst over the class's depths; own depths "
              f"{b3[next(iter(b3))]['own_depths_m'][0]:g} m to the platform's limit, {b3[next(iter(b3))]['platform_max_depth_m']:g} m (the owner: \"Depth no further than 500m\"), and no closer to the bottom than the clearance, a placeholder):\n")
-    L.append("| Water | Class | Free-field margin (Pd) | At 10 m | Best own depth | Margin there (Pd) | Own depths that hold it | Reach there |\n| --- | --- | --- | --- | --- | --- | --- | --- |")
+    L.append("**Which own depth is recommended** (`gpusonar.depthplan.OWN_DEPTH_RULE`; the owner, 2026-12-04, sonar-9c0x): the own depth with the best margin at 12 km, worst over the class's depths; where that best "
+             "margin is negative, so that no own depth holds the class at 12 km, the own depth with the largest reach (continuous coverage: every range from the nearest evaluated out to it held; the farthest range held at all is printed beside it where it differs, a single-lobe figure that decides nothing), marked *by reach* with the best-margin depth beside it. How reach is "
+             "computed and a worked example: `docs/handoff/EXAMPLES.md`, *Own depth by reach*; `tools/popoto_depth_planner.py --build popoto_face_3x32 --environment shelf_100m_sand --by-depth xl_auv` prints it.\n")
+    L.append("| Water | Class | Free-field margin (Pd) | At 10 m | Recommended own depth | Margin there (Pd) | Own depths that hold it | Reach there |\n| --- | --- | --- | --- | --- | --- | --- | --- |")
     for env_name, pl in b3.items():
         if "skipped" in pl:
             L.append(f"| {env_name} | not run: {pl['skipped']} | | | | | | |")
@@ -1067,13 +1101,17 @@ def depth_and_targets() -> list:
             if "skipped" in c:
                 continue
             r = c["recommended"]
+            mp = depthplan.at_range_of_interest(c)
+            by_reach = r.get("criterion") == depthplan.CRITERION_REACH
             ten = next((v for k, v in c["at_own_depth"].items() if 9.0 <= float(k) <= 13.0), None)
             L.append(f"| {pl['environment'].get('title', env_name)} | {cname} ({c['ts_db'][0]:+.0f} dB, {c['depth_m'][0]:g}–{c['depth_m'][1]:g} m) | {c['free_field_margin_db']:+.1f} dB ({c['free_field_detection_probability']:.2f}) | "
-                     + (f"{ten['margin_db']:+.0f} dB" if ten else "—") + f" | {r['own_depth_m']:g} m" + (" (the deepest searched)" if r["at_the_deepest_searched"] else "") + f" | {r['margin_db']:+.1f} dB ({r['detection_probability']:.2f}) | {_bands(r['held_band_m'])} | {_km(r['reach_m'])} km |")
+                     + (f"{ten['margin_db']:+.0f} dB" if ten else "—") + f" | {r['own_depth_m']:g} m" + (" (the deepest searched)" if r["at_the_deepest_searched"] else "")
+                     + (f", by reach (best 12 km margin at {mp['own_depth_m']:g} m: {mp['margin_db']:+.1f} dB, reach {_km(mp['reach_m'])} km)" if by_reach else "")
+                     + f" | {r['margin_db']:+.1f} dB ({r['detection_probability']:.2f}) | {_bands(r['held_band_m'])} | {_km(r['reach_m'])} km{_lobe(r['reach_m'], r.get('farthest_range_held_m'))} |")
     if (DESIGN / "popoto_depth_planner.png").exists():
         L.append("\n![Detection margin against range and own depth](design/popoto_depth_planner.png)")
     inside = [c["recommended"]["inside_platform_limit"] for pl in b3.values() if "classes" in pl for c in pl["classes"].values() if "recommended" in c]
-    L.append(f"\nEvery best depth in the table is inside the platform's limit ({sum(1 for x in inside if x)} of {len(inside)}): the search goes no deeper. Where it says *the deepest searched*, the limit or the bottom clearance is what stopped it "
+    L.append(f"\nEvery recommended depth in the table is inside the platform's limit ({sum(1 for x in inside if x)} of {len(inside)}): the search goes no deeper. Where it says *the deepest searched*, the limit or the bottom clearance is what stopped it "
              "and a deeper array would do better. The limit is also the depth rating the parts list asks of every wet part.\n")
     deep_pl = b3.get("deep_no_bottom_return", {})
     if "classes" in deep_pl:
@@ -1089,7 +1127,11 @@ def depth_and_targets() -> list:
                  + f"; the best single depth covers {100 * dv['one_depth_best_share']:.0f}%. For weaker targets and other waters: the JSON's `depth_diversity`.")
         x = deep_pl["classes"].get("xl_auv")
         if x and "recommended" in x:
-            L.append(f"- **The small submerged class is not reached at 12 km at its low figure** ({x['ts_db'][0]:+.0f} dB: {x['recommended']['margin_db']:+.1f} dB at best, reach {_km(x['recommended']['reach_m'])} km); at broadside "
+            xm = depthplan.at_range_of_interest(x)
+            L.append(f"- **The small submerged class is not reached at 12 km at its low figure** ({x['ts_db'][0]:+.0f} dB: {xm['margin_db']:+.1f} dB at best, at {xm['own_depth_m']:g} m, reach {_km(xm['reach_m'])} km there{_lobe(xm['reach_m'], xm.get('farthest_range_held_m'))}; "
+                     + (f"recommended by reach: {x['recommended']['own_depth_m']:g} m, reach {_km(x['recommended']['reach_m'])} km{_lobe(x['recommended']['reach_m'], x['recommended'].get('farthest_range_held_m'))}); "
+                        if x["recommended"].get("criterion") == depthplan.CRITERION_REACH and x["recommended"]["own_depth_m"] != xm["own_depth_m"] else "the same depth by reach); ")
+                     + f"at broadside "
                      f"({x['ts_db'][1]:+.0f} dB assumed) add {x['margin_high_ts_db']:.0f} dB.")
         L.append("- **What depth costs.** The nulls move with the target's depth: the table's last column of the planner (`target_depths_not_held_m`) lists the target depths a chosen own depth leaves uncovered; the bottom limits own depth in shallow "
                  "water (clearance is a parameter); and with a real profile the answer changes (the profile rows above: the same classes through Bellhop). **The plan rests on the water it is given**: isovelocity unless a profile is supplied, "

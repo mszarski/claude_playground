@@ -731,6 +731,100 @@ rule (`chain.cfar.false_alarms_per_ping`, `cfar.sidelobe_margin_db`; `docs/DEPLO
 detector"). For a chain with tracking, use `LiveChain` (example 5); for a chain written as a YAML
 file, `tools/sonar_run.py configs/chains/stripmap_points.yaml`.
 
+## 13. Own depth by reach: how the planner picks the depth when 12 km cannot be held
+
+The owner, 2026-12-04 (sonar-9c0x): "i think you can set the depth in the shelf case for maximum reach as long as its
+clear how to calculate or plan that with an exampel/documentation/implementation"; and, on what reach means: "option 1,
+continuous coverage". This section is that explanation; the rule is stated once in code,
+`gpusonar.depthplan.OWN_DEPTH_RULE` (`choose_own_depth`, `continuous_reach`, `farthest_range_held`).
+
+**What is weak about it, first.** Reach is counted on the planner's range grid (17 ranges for this site, 727 m apart,
+from 1.8 km: the first range evaluated, outside the blind range). Over the shelf the +5 dB `xl_auv` is held continuously
+only to that first range, 1.80 km, at six own depths (33, 41, 45, 49, 53, 57 m) and at no range at all from the others;
+the plan's answer is therefore 33 m, the margin-planned depth itself, and nothing moves for this case. What D-294 and
+D-327 to D-329 called the reach (9.07 km before D-321, 8.34 km at 13 m, 3.98 km at 5 m) is the **farthest range held**,
+gaps allowed: one interference lobe caught by the grid. It is still printed (`farthest_range_held_m`, the command's
+"farthest range held" column) and decides nothing. Every figure here is **ours** (illustrative site, assumed target
+strength).
+
+**The terms** (the planner's sonar equation, `depthplan.plan`; `docs/PHYSICS_NOTES.md` Sec. 24 and 32):
+
+1. One row's SNR over noise for a 0 dB target in free field at range r, minus the detector's need T (dB):
+   `F0(r) = SL - 2 TL(r) - (NL - AG) + 10 log10(B T_p) - T`, with spherical spreading and absorption in TL
+   (`buildspec.budget`; ours). T is what the build's own detector needs of one row's SNR for P_d = 0.5 with its rows
+   added (`buildspec.detection`, from `live.budget_threshold_db`; ours): 11.84 dB on the 3 x 32 face, 15.83 dB for one row
+   less the rows' gain 3.99 dB (`threshold_db`, `detection` in the plan JSON).
+2. Add the class's low target strength TS and the two-way propagation factor P(z_own, z_t, r) (the surface image and,
+   with a bottom, the layer's image series, `gpusonar.lloyd`; ours), worst over the class's target depths:
+   noise-only margin `N = F0 + TS + min over z_t of P`.
+3. With the site's reverberation (echo-over-reverberation ratio SRR, one row), the margin is
+   `M = -10 log10(10^(-(N + T + G)/10) + 10^(-SRR/10)) - T - G`, G the rows' gain against noise
+   (`reverb_budget.with_reverberation`; the combination is confirmed via the Jackson and Richardson notes, the assembly
+   ours, PHYSICS_NOTES Sec. 32).
+4. **Reach** at an own depth (continuous coverage; ours): walk the range grid outwards from its first range; the reach is
+   the last range before the first one with `M < 0`. It is 0 when the first range is not held, and the last grid range
+   when every range is held. Nothing nearer than the first grid range is evaluated, and no crossing between two grid
+   ranges is interpolated. The **farthest range held** is the last range with `M >= 0` anywhere, gaps allowed.
+5. **The choice** (`OWN_DEPTH_RULE`; ours): take the own depth with the largest M at the range of interest (12 km). If
+   that largest M is >= 0 the class is held there and that is the plan (`criterion: margin_at_range_of_interest`;
+   unchanged from before). If it is negative at every own depth, take the own depth with the largest reach instead
+   (`criterion: reach`); equal reaches go to the larger M at 12 km, then to the shallower depth. The same functions
+   choose in the trade study's `--plan-by reach`. The plan keeps both: `margin_planned` (every field of the best-12-km
+   depth) and `reach_planned` (own depth, margin, reach, farthest range held). Statements about holding a class AT
+   12 km (POP-3's table in `docs/DESIGN.md`, the trade study, the 3 x 40 study, the short-range study at 1.5 km) read
+   `margin_planned` (`depthplan.at_range_of_interest`).
+
+**Worked by hand: `xl_auv` (+5 dB, 20-200 m, to 99 m in this 100 m water) over `shelf_100m_sand`, `popoto_face_3x32`.**
+Every number is in `docs/design/popoto_depth_planner.json` (`builds.popoto_face_3x32.plans.shelf_100m_sand`:
+`free_field_margin_0db_target_db`, `classes.xl_auv.free_field_margin_db`, `factor_at_range_worst_db`,
+`margin_at_range_worst_db`, `reach_by_own_depth_m`, `farthest_range_held_by_own_depth_m`) or printed by the command
+below. At 12 km, F0 = -19.19 dB, so F0 + TS = -14.19 dB.
+
+| Own depth | F0 + TS at 12 km | Factor P (worst depth) | Noise-only N | Margin M at 12 km | Reach | Farthest range held (single lobe) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 m | -14.19 dB | +13.09 dB | -1.10 dB | -3.58 dB | 0.00 km | 3.98 km |
+| 13 m | -14.19 dB | +12.31 dB | -1.89 dB | -4.36 dB | 0.00 km | 8.34 km |
+| 33 m | -14.19 dB | +13.39 dB | -0.80 dB | -3.29 dB | 1.80 km | 1.80 km |
+| 49 m | -14.19 dB | +12.21 dB | -1.99 dB | -4.46 dB | 1.80 km | 1.80 km |
+
+The margin M (dB) against range at three of them, the grid's ranges in km (the command's last table):
+
+| Own depth | 1.80 | 2.53 | 3.25 | 3.98 | 4.71 | 5.43 | 6.16 | 6.89 | 7.61 | 8.34 | 9.07 | 9.79 | 10.52 | 11.25 | 11.97 | 12.00 | 12.70 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5 m (range) | -2.22 | -3.12 | -2.80 | +0.25 | -1.49 | -2.62 | -4.16 | -5.50 | -6.39 | -3.85 | -3.66 | -1.44 | -3.00 | -2.13 | -3.28 | -3.58 | -4.21 |
+| 13 m (range) | -0.70 | -1.86 | -1.90 | -2.78 | -2.38 | -4.36 | -1.93 | -3.51 | -0.80 | +0.42 | -0.16 | -1.85 | -1.93 | -4.28 | -4.13 | -4.36 | -4.61 |
+| 33 m (range) | +0.62 | -2.77 | -5.41 | -4.83 | -4.10 | -3.34 | -4.10 | -2.86 | -1.92 | -3.00 | -4.73 | -3.83 | -4.19 | -3.41 | -3.43 | -3.29 | -6.86 |
+
+- Step 1, N = (F0 + TS) + P: at 33 m, -14.19 + 13.39 = -0.80 dB.
+- Step 2, M: reverberation costs about 2.5 dB at every depth here (N - M = 2.47 to 2.49 dB), so M = -3.29 dB at 33 m.
+- Step 3, the best M over all 22 own depths (5 to 89 m, 4 m apart) is -3.29 dB at 33 m: negative, so no own depth holds
+  the class at 12 km and the criterion is `reach`.
+- Step 4, reach: 5 m fails at the first range (-2.22 dB), so its reach is 0 although it holds 3.98 km (+0.25 dB), alone;
+  13 m fails at the first range too (-0.70 dB) and holds only 8.34 km (+0.42 dB); 33 m holds 1.80 km (+0.62 dB) and fails
+  at 2.53 km (-2.77 dB): reach 1.80 km. No depth holds 2.53 km after 1.80 km, so 1.80 km is the largest reach, shared by
+  33, 41, 45, 49, 53 and 57 m.
+- Step 5, the tie goes to the best M at 12 km among those six: -3.29 dB at 33 m (49 m: -4.46 dB). The plan is
+  **33 m**, reach 1.80 km, -3.29 dB at 12 km, criterion `reach`, the same depth as the margin-planned one.
+
+**Run it.** One command prints the plan with its criterion, the reach and the farthest range held against own depth for
+one class, and the margin against range at the depths each criterion picks, the shallowest and the farthest lobe's
+(a few minutes of CPU for this site; `--help` lists the rest):
+
+    tools/popoto_depth_planner.py --build popoto_face_3x32 --environment shelf_100m_sand --by-depth xl_auv --no-figure
+
+The same in Python:
+
+    from gpusonar import buildspec as bs, depthplan
+    spec = bs.load("popoto_face_3x32")
+    env = next(e for e in bs.environments_of(spec) if e["name"] == "shelf_100m_sand")
+    P = depthplan.plan(bs.derive(spec), env, bs.target_classes_of(spec, range_m=12000.0))
+    x = P["classes"]["xl_auv"]
+    print(x["recommended"]["criterion"], x["recommended"]["own_depth_m"], x["margin_planned"]["own_depth_m"])
+    for row in depthplan.by_own_depth(P, "xl_auv"):
+        print(row)      # own depth, margin at 12 km, reach, farthest range held, which criterion picks it
+
+Held by `tests/python/test_reach_plan.py` (the rule, the committed plan, this command's output and these tables).
+
 ## Which example needs what
 
 | Example | CPU only | GPU | Bellhop | Holoscan | Sensor Bridge | Measured here |
@@ -749,6 +843,7 @@ file, `tools/sonar_run.py configs/chains/stripmap_points.yaml`.
 | 10 Build spec | yes | no | no | no | no | 3 to 9 s |
 | 11 Bellhop comparison | yes | no | **yes** | no | no | 1 s; tests 11 s |
 | 12 API | yes | no | no | no | no | 11 s |
+| 13 Own depth by reach | yes | no | no (the shelf); yes for the profile sites | no | no | not timed alone (a shared machine) |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are

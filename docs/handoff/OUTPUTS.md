@@ -584,7 +584,8 @@ include it (issue `sonar-w2w3`; the site's scattering by `gpusonar.environment.b
 the depth plan under D-272's `exp(+i omega t)` phase (2.6 km under `legacy_d36`, 8.8 km with the 3.38 dB measured row
 gain, 10.4 km noise-only). With the projector at the bottom centre of the face (D-321; files run again 2026-12-03) the
 trade study's figure is 1.78 km at own depth 33 m (5.68 km with the 3.44 dB measured row gain) and the shipped depth
-plan's 1.80 km (9.07 km before). Example:
+plan's 1.80 km at 33 m (9.07 km before): all farthest ranges held, gaps allowed. Since sonar-9c0x reach means continuous
+coverage: 1.80 km at 33 m, which the plan recommends by reach (`EXAMPLES.md` section 13). Example:
 `flank_patrol`'s −3 dB small vehicle at 2.2 km, peak over background on its beam: 34.3 dB noise-only,
 10.25 dB with the 4-image budget term, 12.06 dB stationary (`8.6 dB` moving) in the simulated data under D-272
 (D-198's 3.8 to 5.1 dB are the gallery's 4 m cells; section 1.7).

@@ -21,7 +21,7 @@ Every number is ours (arithmetic on the specs; the planner's illustrative sites 
   * range resolution c / 2B, the time-bandwidth product B T, blind range c T / 2, ping interval and transmit duty, channels,
     boards and data rates (buildspec.describe);
   * the planner: the free-field 12 km margin of the ship-sized (+25 dB) target and the 50 % threshold (buildspec.performance), and
-    per illustrative site the depth plan's recommended margin for each class (depthplan.plan, as docs/design/popoto_depth_planner.json),
+    per illustrative site the depth plan's best margin at 12 km for each class (depthplan.plan, as docs/design/popoto_depth_planner.json),
     and the deep site at sea states 3, 4, 5 with the sea-state-5 site's bubble law (as reference_plan.requirement_designs).
 """
 from __future__ import annotations
@@ -142,8 +142,21 @@ def build_numbers(name: str, sites: bool = True) -> dict:
     return out
 
 
+def _at_12km(pl: dict) -> dict:
+    """Per class of a depth plan: its best margin at 12 km over own depth, that own depth, the free-field margin and what limits
+    (depthplan.at_range_of_interest: the margin-planned depth, which the planner recommends wherever the class is held at 12 km;
+    where it is not, the planner recommends the reach-planned depth instead, sonar-9c0x, and this study keeps the 12 km figure)."""
+    from gpusonar import depthplan
+    out = {}
+    for c in CLASSES:
+        if c in pl["classes"]:
+            m = depthplan.at_range_of_interest(pl["classes"][c])
+            out[c] = {"margin_db": m["margin_db"], "own_depth_m": m["own_depth_m"], "free_field_margin_db": pl["classes"][c]["free_field_margin_db"], "limited_by": m["limited_by"]}
+    return out
+
+
 def site_margins(spec: dict, d: dict) -> dict:
-    """Per illustrative site and class: the depth plan's recommended margin at 12 km (popoto_depth_planner's numbers), and the
+    """Per illustrative site and class: the depth plan's best margin at 12 km (popoto_depth_planner's numbers), and the
     deep site at sea states 3, 4, 5 with the sea-state-5 site's bubble law (reference_plan.requirement_designs' construction)."""
     from gpusonar import depthplan, environment
     classes = bs.target_classes_of(spec, range_m=RANGE_M)
@@ -153,9 +166,7 @@ def site_margins(spec: dict, d: dict) -> dict:
         warnings.simplefilter("ignore")
         for env in envs:
             pl = depthplan.plan(d, env, classes)
-            out[env["name"]] = {c: {"margin_db": pl["classes"][c]["recommended"]["margin_db"], "own_depth_m": pl["classes"][c]["recommended"]["own_depth_m"],
-                                    "free_field_margin_db": pl["classes"][c]["free_field_margin_db"], "limited_by": pl["classes"][c]["recommended"]["limited_by"]}
-                                for c in CLASSES if c in pl["classes"]}
+            out[env["name"]] = _at_12km(pl)
         all_envs = environment.load_list("illustrative")
         law = next((e.get("bubble_model") for e in all_envs if e["name"] == "deep_no_bottom_return_sea_state_5"), None)
         deep = next(e for e in all_envs if e["name"] == "deep_no_bottom_return")
@@ -163,9 +174,7 @@ def site_margins(spec: dict, d: dict) -> dict:
             env = {**{k: v for k, v in copy.deepcopy(deep).items() if k not in ("wind_speed_m_s", "sea_state", "bubble_model")},
                    "name": f"deep_no_bottom_return__ss{ss}__{law}", "sea_state": ss, "bubble_model": law}
             pl = depthplan.plan(d, env, classes)
-            out[env["name"]] = {c: {"margin_db": pl["classes"][c]["recommended"]["margin_db"], "own_depth_m": pl["classes"][c]["recommended"]["own_depth_m"],
-                                    "free_field_margin_db": pl["classes"][c]["free_field_margin_db"], "limited_by": pl["classes"][c]["recommended"]["limited_by"]}
-                                for c in CLASSES if c in pl["classes"]}
+            out[env["name"]] = _at_12km(pl)
     return out
 
 
@@ -328,7 +337,7 @@ def doc_tables(S: dict, M: dict) -> str:
                  f"{x['planner_free_field']['margin_ship_12km_db']:+.2f} dB | {deep('large_submerged')} dB | {deep('ship')} dB |")
     sites_all = sorted({k for x in B.values() for k in (x.get("planner_sites") or {}) if not k.startswith("deep_no_bottom_return__")})
     if sites_all:
-        L += ["", "#### Table 3. The planner at each illustrative site: recommended own depth's margin at 12 km, `large_submerged` / `ship` (ours; `depthplan.plan`)", "",
+        L += ["", "#### Table 3. The planner at each illustrative site: the best margin at 12 km over own depth, `large_submerged` / `ship` (ours; `depthplan.plan`, its margin-planned own depth)", "",
               "| Site | " + " | ".join(f"`{n}`" for n in B) + " |", "| --- |" + " --- |" * len(B)]
         for site in sites_all:
             cells = []

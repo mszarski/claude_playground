@@ -167,7 +167,7 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
 | `popoto_face_3x40_8k` | 3 x 40 | 7-9 kHz, 2 s | 197 dB, Neptune T170 | 2.64 deg | 58.4 deg | 0.623 dB/km | +2.59 dB | -0.4 / -4.2 / -7.3 dB | +2.2 / -2.9 / -6.9 dB |
 | `popoto_face_3x40_ss5` | 3 x 40 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +13.67 dB | +12.2 / +6.8 / +3.7 dB | +14.1 / +8.9 / +4.7 dB |
 
-#### Table 3. The planner at each illustrative site: recommended own depth's margin at 12 km, `large_submerged` / `ship` (ours; `depthplan.plan`)
+#### Table 3. The planner at each illustrative site: the best margin at 12 km over own depth, `large_submerged` / `ship` (ours; `depthplan.plan`, its margin-planned own depth)
 
 | Site | `popoto_face_3x32` | `popoto_face_3x32_ss5` | `popoto_face_3x40` | `popoto_face_3x40_2ring` | `popoto_face_3x40_4ring` | `popoto_face_3x40_8k` | `popoto_face_3x40_ss5` |
 | --- | --- | --- | --- | --- | --- | --- | --- |

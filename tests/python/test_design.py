@@ -135,6 +135,7 @@ def test_popoto_array_scales_by_one_number():
 
 import json as _json
 import re as _re
+from gpusonar import depthplan
 
 _PLAN = ROOT / "docs" / "design" / "popoto_depth_planner.json"
 _TRADE = ROOT / "docs" / "design" / "popoto_trade_study.json"
@@ -212,14 +213,17 @@ def test_design_point_table_per_site_equals_the_planner(built):
     assert any("xl_auv" in line and "not the requirement" in line for line in sec.splitlines())
     rows = {}
     for line in sec.splitlines():
-        m = _re.match(r"\| `(\w+)`[^|]*\| `(large_submerged|ship)` \| ([+-]\d+\.\d) dB \| (yes|no) \|.*\| (\d+\.\d) km[^|]*\| (\d+) m \|$", line)
+        m = _re.match(r"\| `(\w+)`[^|]*\| `(large_submerged|ship)` \| ([+-]\d+\.\d) dB \| (yes|no) \|.*\| (\d+\.\d) km[^|]*\| (\d+) m \| (\d+) m \(`(\w+)`[^|]*\|$", line)
         if m:
-            rows[(m[1], m[2])] = (float(m[3]), m[4], float(m[5]), float(m[6]), len(rows))
+            rows[(m[1], m[2])] = (float(m[3]), m[4], float(m[5]), float(m[6]), len(rows), float(m[7]), m[8])
     for s in sites:
         for c in ("large_submerged", "ship"):
             assert (s, c) in rows, (s, c)
-            margin, held, reach_km, depth, _ = rows[(s, c)]
-            rec = plans[s]["classes"][c]["recommended"]
+            margin, held, reach_km, depth, _, rec_depth, criterion = rows[(s, c)]
+            # sonar-9c0x: the 12 km columns are at the best 12 km margin's own depth (`margin_planned`, which is `recommended`
+            # wherever the class is held at 12 km); the last column is the planner's recommendation and its criterion.
+            rec = depthplan.at_range_of_interest(plans[s]["classes"][c])
+            assert rec_depth == plans[s]["classes"][c]["recommended"]["own_depth_m"] and criterion == plans[s]["classes"][c]["recommended"]["criterion"]
             assert margin == pytest.approx(rec["margin_db"], abs=0.051)                         # printed to 0.1 dB
             assert margin == pytest.approx(tx["grid"]["results"][f"{s}__as_stated"][shipped][c]["margin_db"], abs=0.051)
             assert held == ("yes" if rec["margin_db"] >= 0.0 else "no")
@@ -227,7 +231,7 @@ def test_design_point_table_per_site_equals_the_planner(built):
             assert depth == pytest.approx(rec["own_depth_m"], abs=0.5)
     # Worst first, by the primary class.
     order = sorted(sites, key=lambda s: rows[(s, "large_submerged")][4])
-    lsm = [plans[s]["classes"]["large_submerged"]["recommended"]["margin_db"] for s in order]
+    lsm = [depthplan.at_range_of_interest(plans[s]["classes"]["large_submerged"])["margin_db"] for s in order]
     assert lsm == sorted(lsm)
 
 
@@ -321,7 +325,7 @@ def test_the_design_point_table_has_the_alternates_column_at_the_sea_state_5_sit
     for c in ("large_submerged", "ship"):
         line = next(line for line in sec.splitlines() if line.startswith("| `deep_no_bottom_return_sea_state_5`") and f"| `{c}` |" in line)
         cells = [x.strip() for x in line.split("|")]
-        want = plan["classes"][c]["recommended"]
+        want = depthplan.at_range_of_interest(plan["classes"][c])
         assert cells[5] == f"{want['margin_db']:+.1f} dB, held, at {want['own_depth_m']:.0f} m", line
     other = next(line for line in sec.splitlines() if line.startswith("| `shelf_100m_sand`"))
     assert [x.strip() for x in other.split("|")][5] == "not planned"
@@ -384,7 +388,7 @@ def test_design_point_table_shows_reach_limited_by_and_reference_design_lists_re
     sites, plans = _sites()
     for s in sites:
         for c in ("large_submerged", "ship"):
-            rec = plans[s]["classes"][c]["recommended"]
+            rec = depthplan.at_range_of_interest(plans[s]["classes"][c])
             assert rec["reach_limited_by"] in ("noise", "reverberation"), (s, c)
             line = next(line for line in sec.splitlines() if line.startswith(f"| `{s}`:") and f"| `{c}` |" in line)
             cells = [x.strip() for x in line.split("|")]
@@ -397,7 +401,7 @@ def test_design_point_table_shows_reach_limited_by_and_reference_design_lists_re
     # xl_auv information line states reach_limited_by per site (reverberation over shelf_100m_sand).
     xl_line = next(line for line in sec.splitlines() if line.startswith("For information, not the requirement: `xl_auv`"))
     for s in sites:
-        rec = plans[s]["classes"]["xl_auv"]["recommended"]
+        rec = depthplan.at_range_of_interest(plans[s]["classes"]["xl_auv"])
         assert f"`{s}` {rec['margin_db']:+.1f} dB, reach {rec['reach_m'] / 1e3:.1f} km (`reach_limited_by` {rec['reach_limited_by']})" in xl_line
 
 
