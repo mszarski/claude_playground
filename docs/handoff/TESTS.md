@@ -696,6 +696,11 @@ real-time loopback at the edge of a 212,992-byte socket buffer (D-160, cured by 
 
 ## 5. Gaps: what is not tested, or only on simulated input
 
+![What checks each part: outside programs, public data, closed forms, our own code, and what nothing independent checks](../simulation_setup/validation_map.png)
+
+The map above is drawn by `tools/simulation_setup_diagrams.py` (`VALIDATION`); the same list, with the test files
+and the parts nothing independent checks, is [`docs/SYSTEM_SUMMARY.md`](../SYSTEM_SUMMARY.md) section 8.
+
 **Everything is simulation.** No test reads data from a vehicle, a Popoto board, a real
 navigation unit or Sensor Bridge hardware (`docs/STATUS.md`, first paragraph).
 

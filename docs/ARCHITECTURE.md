@@ -160,6 +160,13 @@ Processing logic lives in library functions and C++ kernels; only three thin orc
 
 ## End-to-end simulation chain
 
+The whole system on one page, generated from the tree, with every non-equivalence worst first:
+[`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md). How a single ping is set up (frames, lever arms, where rays start and end
+per tier): [`SIMULATION_SETUP.md`](SIMULATION_SETUP.md), whose stage figure is:
+
+![simulate_ping, stage by stage](simulation_setup/ping_pipeline.png)
+
+
 ![End-to-end simulation chain](architecture/simulation_chain.png)
 
 `sim.run_scenario(name_or_cfg, backend=)` (`python/gpusonar/sim/simulator.py`, `libs/sim`) synthesises

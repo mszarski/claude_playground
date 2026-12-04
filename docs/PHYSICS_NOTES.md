@@ -5453,6 +5453,11 @@ elsewhere: the 14 m/s at 600 m is invisible from 225 m, and a misfit of zero say
 
 ## 47. Curved paths through a depth-only profile for FLS and SAS: the `refracted` tier (`python/gpusonar/sim/refraction.py`, `sonar-xp9i` phase 1) [OURS]
 
+![Rays bending in the thermocline of fls_120k_thermocline (a fan drawn by Snell stepping for the picture; the tier solves in closed form)](simulation_setup/refracted_rays.png)
+
+How the tier fits into a ping (sources, the two legs, the apparent positions): [`SIMULATION_SETUP.md`](SIMULATION_SETUP.md)
+section 3. What it lacks before it could replace Bellhop: [`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md) section 1.
+
 What is worse or uncertain first. Phase 2 (2026-12-04) ported the tier to the C++ engine (libs/sim refraction.cpp, equal
 to the NumPy one to 3.3e-16 s), corrected its caustic phase (47.10) and added the imaging correction (47.9); what
 follows of phase 1 stands except where 47.9 and 47.10 say otherwise.
