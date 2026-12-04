@@ -365,3 +365,94 @@ def test_metal_backend_error_on_unavailable_or_end_to_end_on_macos():
     img_h = multigpu.backproject_tiles([bb_h], pts.reshape(2, 2, 3), backend="host")
     img_m = multigpu.backproject_tiles([bb_m], pts.reshape(2, 2, 3), backend="metal")
     np.testing.assert_allclose(img_m, img_h, rtol=1e-4, atol=1e-4)
+
+
+# --- the HFM re-seed interval on Metal (sonar-td8u) -----------------------------------------------------------------
+# The Metal synthesis kernel has never been compiled or run (no Apple hardware here, docs/METAL.md). What can be held on
+# Linux: the host-side struct and the shader's struct carry the same fields in the same order (the buffer is copied
+# byte for byte), the shader reads the interval where it steps an HFM phase, the .mm fills it, and the shader's float32
+# stepping is emulated here in NumPy float32 (as the ds_float checks above emulate its double-single arithmetic).
+
+_STRUCT_TYPES = {"int": "i32", "std::int32_t": "i32", "long": "i64", "std::int64_t": "i64", "float": "f32",
+                 "ds_float": "ds", "ds_vec3": "ds3", "MetalSynthElement": "elem"}
+
+
+def _struct_fields(text: str, name: str) -> list[tuple[str, str]]:
+    body = re.search(r"struct\s+" + name + r"\s*\{(.*?)\};", _strip_comments(text), flags=re.DOTALL)
+    assert body, f"struct {name} not found"
+    fields = []
+    for decl in body.group(1).split(";"):
+        decl = " ".join(decl.split())
+        if not decl:
+            continue
+        m = re.match(r"([A-Za-z_:][A-Za-z0-9_:]*)\s+(.+)$", decl)
+        assert m, f"cannot read {decl!r} in {name}"
+        kind = _STRUCT_TYPES.get(m.group(1), m.group(1))
+        for var in m.group(2).split(","):
+            var = var.strip()
+            arr = re.match(r"([A-Za-z0-9_]+)\s*\[\s*([A-Za-z0-9_]+)\s*\]", var)
+            if arr:
+                size = {"kAbsorptionTableSize": "16", "kMaxEnvelopeBands": "33"}.get(arr.group(2), arr.group(2))
+                fields.append((arr.group(1), f"{kind}[{size}]"))
+            else:
+                fields.append((var, kind))
+    return fields
+
+
+def test_metal_synth_params_struct_matches_the_host_copy_field_for_field():
+    metal = (REPO_ROOT / "libs/sim/src/synth_metal.metal").read_text(encoding="utf-8")
+    mm = (REPO_ROOT / "libs/sim/src/synth_metal.mm").read_text(encoding="utf-8")
+    for name in ("MetalSynthParams", "MetalSynthElement", "MetalSynthPath"):
+        assert _struct_fields(metal, name) == _struct_fields(mm, name), name
+    assert ("hfm_reseed_interval", "i32") in _struct_fields(metal, "MetalSynthParams")
+
+
+def test_metal_synth_kernel_reads_the_hfm_reseed_interval():
+    metal = _strip_comments((REPO_ROOT / "libs/sim/src/synth_metal.metal").read_text(encoding="utf-8"))
+    mm = _strip_comments((REPO_ROOT / "libs/sim/src/synth_metal.mm").read_text(encoding="utf-8"))
+    assert re.search(r"block\s*=\s*params\.waveform_type\s*==\s*4\s*\?\s*long\(params\.hfm_reseed_interval\)\s*:\s*16", metal)
+    assert re.search(r"mp\.hfm_reseed_interval\s*=\s*params\.hfm_reseed_interval", mm)
+
+
+def _metal_stepped_phasors(cycles: np.ndarray, block: int) -> np.ndarray:
+    """synth_pairs_kernel's phasor in float32: c0, c1 - c0 and c2 - 2 c1 + c0 to float (the kernel forms them in
+    double-single; here in float64 and rounded once), cos and sin in float32, the recurrence in float32."""
+    two_pi = np.float32(6.283185307)
+    out = np.empty(len(cycles), dtype=np.complex128)
+    for n0 in range(0, len(cycles) - 2, block):
+        c0, c1, c2 = cycles[n0], cycles[n0 + 1], cycles[n0 + 2]
+        phi0, dc1, dc2 = np.float32(c0 % 1.0), np.float32(c1 - c0), np.float32(c2 - 2.0 * c1 + c0)
+        z = [np.float32(np.cos(np.float32(two_pi * phi0))), np.float32(np.sin(np.float32(two_pi * phi0)))]
+        r = [np.float32(np.cos(np.float32(two_pi * dc1))), np.float32(np.sin(np.float32(two_pi * dc1)))]
+        q = [np.float32(np.cos(np.float32(two_pi * dc2))), np.float32(np.sin(np.float32(two_pi * dc2)))]
+        for n in range(n0, min(n0 + block, len(cycles))):
+            out[n] = complex(z[0], z[1])
+            z = [np.float32(z[0] * r[0] - z[1] * r[1]), np.float32(z[0] * r[1] + z[1] * r[0])]
+            r = [np.float32(r[0] * q[0] - r[1] * q[1]), np.float32(r[0] * q[1] + r[1] * q[0])]
+    return out
+
+
+@pytest.mark.parametrize("fs", [8000.0, 102400.0])
+def test_metal_float32_hfm_stepping_error_at_each_interval(fs):
+    """The 12 km sweep (4-6 kHz, 2 s; baseband at 8 kHz less the mixer, and real at the boards' 102.4 kHz): the float32
+    stepping's largest error against the exact phasor is under the third-derivative bound of the interval plus the
+    float32 terms of the recurrence (phi0, c1 - c0 rounded to float32: up to 2^-24 of a cycle each, carried k steps;
+    the product rounding of z and r, a few 2^-24 a step). Interval 16 on Metal: float32 rounding is of the same order as
+    the stepping itself. Ours; emulation, not the shader."""
+    f0, f1, dur = 4000.0, 6000.0, 2.0
+    k = (1.0 / f1 - 1.0 / f0) / dur
+    n = np.arange(int(0.25 * fs))                         # the top quarter of the sweep: the third derivative is largest there
+    u = (dur - 0.25) + n / fs
+    cyc = np.log1p(k * f0 * u) / k
+    if fs == 8000.0:
+        cyc = cyc - 5000.0 * n / fs                       # baseband: less the mixer (linear in n)
+    exact = np.exp(2j * np.pi * (cyc % 1.0))
+    phi3 = 2.0 * k * k * f1 ** 3 / fs ** 3
+    worst = {}
+    for block in (4, 8, 16):
+        err = float(np.max(np.abs(_metal_stepped_phasors(cyc, block) - exact)))
+        step = 2.0 * math.pi * phi3 * (block - 1) * (block - 2) * (block - 3) / 6.0
+        rounding = 2.0 * math.pi * 2.0 ** -24 * (1.0 + 0.5 * (block - 1) * block) + 4.0 * block * 2.0 ** -24
+        assert err <= step + rounding, f"fs {fs}, interval {block}: {err:.3e} > {step:.3e} + {rounding:.3e}"
+        worst[block] = err
+    assert worst[16] >= worst[4]

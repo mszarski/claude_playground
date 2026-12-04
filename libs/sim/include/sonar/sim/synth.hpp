@@ -62,6 +62,17 @@ inline constexpr int kAbsorptionTableSize = 16;
 /// Most knot frequencies of the frequency-dependent gain of a sampled pulse.
 inline constexpr int kMaxEnvelopeBands = 33;
 
+/// The HFM phase re-seed interval (samples) of the kernel before the option existed, and its default.
+inline constexpr int kHfmReseedDefault = 4;
+/// Largest interval `synthesize` takes: the longest a standalone study measured (D-330; 16 samples at 8 kHz on the
+/// 12 km sweep: 8.8e-7 relative rms). Longer intervals grow the stepping error as the cube.
+inline constexpr int kHfmReseedMax = 16;
+
+/// Whether `n` is an HFM re-seed interval `synthesize` takes: a power of two from 1 to kHfmReseedMax.
+constexpr bool hfm_reseed_interval_valid(int n) {
+  return n >= 1 && n <= kHfmReseedMax && (n & (n - 1)) == 0;
+}
+
 /// The complex envelope b(u) of a sampled (arbitrary) pulse, on a grid fine enough to be
 /// read with a four-point cubic (python/gpusonar/sim/waveform.py builds it: windowed-sinc
 /// interpolation of the envelope's samples onto a grid `table_factor` times finer).
@@ -115,6 +126,11 @@ struct SynthParams {
   double absorption_clamp_limit_db = 0.1;
   /// Waveform type 3 (Arbitrary) only: the pulse's envelope.
   EnvelopeTable envelope;
+  /// Waveform type 4 (HFM) only: samples between exact evaluations of the phase; in between the phasor is stepped by
+  /// a second-order recurrence, which is off at step k of a block by phi''' k (k - 1) (k - 2) / 6 cycles
+  /// (docs/PHYSICS_NOTES.md Sec. 48). 4 (default) is the kernel as it was before the option (sonar-td8u); 8 and 16
+  /// are opt-in, faster and change records. `hfm_reseed_interval_valid` says which values `synthesize` takes.
+  int hfm_reseed_interval = kHfmReseedDefault;
 };
 
 /// Pass count used for sampled pulses (the NumPy reference engine runs the same number).

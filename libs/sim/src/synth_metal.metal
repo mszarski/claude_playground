@@ -57,7 +57,7 @@ struct MetalSynthParams {
   ds_float env_offset;
   ds_float env_carrier;
   float knot_frequency[33];
-  float pad_end;
+  int hfm_reseed_interval;  // sonar-td8u: HFM phase re-seed interval (samples); in the slot of the former pad_end
 };
 
 inline float synth_sinc_pi(float x) {
@@ -457,8 +457,9 @@ kernel void synth_pairs_kernel(constant MetalSynthParams& params [[buffer(0)]],
     return cyc;
   };
 
-  // D-283: re-seed HFM logarithmic phase every 4 samples (16 for quadratic CW/LFM/Gaussian).
-  const long block = params.waveform_type == 4 ? 4 : 16;
+  // D-283: re-seed HFM logarithmic phase every hfm_reseed_interval samples (default 4; opt-in 8 or 16, sonar-td8u;
+  // checked on the host by synthesize) and every 16 for quadratic CW/LFM/Gaussian.
+  const long block = params.waveform_type == 4 ? long(params.hfm_reseed_interval) : 16;
   for (long n0 = n_first; n0 <= n_last; n0 += block) {
     const ds_float c0 = eval_cycles(n0);
     const ds_float c1 = eval_cycles(n0 + 1);

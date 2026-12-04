@@ -80,6 +80,13 @@
 #                                              long-range scenes and others, host and device (tools/sim_speed_runs.sh
 #                                              /work/simtiming; its --help lists GPUSONAR_SIMTIMING_RUNS, _TREES, _LIMIT);
 #                                              log only, nothing uploaded
+#        GPUSONAR_JOB=hfmreseed tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) the opt-in HFM re-seed interval of
+#                                              the echo kernel (sonar-td8u): tools/hfm_reseed_study.py on each of
+#                                              GPUSONAR_HFMRESEED_RUNS (";"-separated "scene|backend|pings|extra arguments";
+#                                              default popoto_12km_3row on cuda with the chain, popoto_12km on cuda and on
+#                                              host), each under GPUSONAR_HFMRESEED_LIMIT s (3000); GPUSONAR_HFMRESEED_CTEST
+#                                              (a ctest regex) and GPUSONAR_HFMRESEED_PYTEST (test files) run first; the
+#                                              JSONs printed to the log (HFMRESEED_JSON lines), nothing uploaded
 #        GPUSONAR_JOB=bhprograms tools/gpu_job.sh  (with GPUSONAR_BHC_ORACLES=1) Fortran Bellhop, bellhopcxx and bellhopcuda
 #                                               on the suite's own Bellhop runs (tools/bellhop_programs.py): capture the runs
 #                                               of GPUSONAR_BHPROG_SCENES (default every eigenray-tier scene; one ping each),
@@ -329,6 +336,28 @@ if [ "${GPUSONAR_JOB:-tests}" = "simtiming" ]; then
   # Where the simulator's time goes, stage by stage (sonar-0kor; sim/stage_timer.py), host and device.
   status=0
   bash tools/sim_speed_runs.sh /work/simtiming || status=$?
+  exit "$status"
+fi
+if [ "${GPUSONAR_JOB:-tests}" = "hfmreseed" ]; then
+  # The echo kernel's HFM re-seed interval, opt-in (sonar-td8u; tools/hfm_reseed_study.py): time a ping, the records'
+  # difference from interval 4 and the chain's results at each interval, host and device. Log only.
+  out=/work/hfmreseed
+  mkdir -p "$out"
+  status=0
+  [ -n "${GPUSONAR_HFMRESEED_CTEST:-}" ] && { ctest --test-dir build -R "$GPUSONAR_HFMRESEED_CTEST" --output-on-failure 2>&1 | tail -30 || status=1; }
+  # shellcheck disable=SC2086
+  [ -n "${GPUSONAR_HFMRESEED_PYTEST:-}" ] && { PYTHONPATH=python python3 -m pytest -q -rs -p no:cacheprovider $GPUSONAR_HFMRESEED_PYTEST 2>&1 | tail -40 || status=1; }
+  runs="${GPUSONAR_HFMRESEED_RUNS:-popoto_12km_3row|cuda|4|--chain --repeat-default;popoto_12km|cuda|4|--repeat-default;popoto_12km|host|2|}"
+  IFS=';' read -ra run_list <<< "$runs"
+  for run in "${run_list[@]}"; do
+    IFS='|' read -r scene backend pings extra <<< "$run"
+    name="${scene}_${backend}"
+    echo "=== HFMRESEED $name: $pings pings $extra ==="
+    # shellcheck disable=SC2086
+    PYTHONPATH=python timeout "${GPUSONAR_HFMRESEED_LIMIT:-3000}" python3 tools/hfm_reseed_study.py --scene "$scene" \
+        --pings "$pings" --sim-backend "$backend" --json "$out/$name.json" $extra 2>&1 | grep -a "^RESEED" || { status=1; echo "RUN FAILED $name"; }
+    [ -f "$out/$name.json" ] && python3 -c "import json, sys; d = json.load(open(sys.argv[1])); print('HFMRESEED_JSON', json.dumps(d))" "$out/$name.json"
+  done
   exit "$status"
 fi
 if [ "${GPUSONAR_JOB:-tests}" = "bhprograms" ]; then

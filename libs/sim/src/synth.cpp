@@ -133,6 +133,10 @@ void synthesize(Backend backend, const SynthParams& params, const std::vector<Sy
   if (params.arrival_passes_out < 1 || params.arrival_passes_back < 1) {
     throw std::invalid_argument("synthesize: arrival passes must be at least 1");
   }
+  if (!hfm_reseed_interval_valid(params.hfm_reseed_interval)) {
+    throw std::invalid_argument("synthesize: hfm_reseed_interval " + std::to_string(params.hfm_reseed_interval) +
+                                " is not one of 1, 2, 4, 8, 16 samples (4 is the default)");
+  }
   if (params.waveform.type == 3) {
     const EnvelopeTable& t = params.envelope;
     if (t.data == nullptr || t.n_fine < 4 || t.n_bands < 1 || t.n_bands > kMaxEnvelopeBands || !(t.rate > 0.0) ||

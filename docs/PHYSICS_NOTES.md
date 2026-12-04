@@ -5571,3 +5571,47 @@ of 71 (the three with +j among them; one differs by 90 degrees); in a deep chann
 the +j for one passage `confirmed` against Bellhop on these cases (a program, not a source text); more than one
 passage not handled. The fix moves the phase 1 records of every path that turns in the profile (`refracted` tier
 only; no shipped default).
+
+## 48. The HFM re-seed interval of the echo kernel: the stepping error (`libs/sim/include/sonar/sim/synth_kernel.hpp`, `synth_metal.metal`, `sonar-td8u`) [OURS]
+
+**48.1 What the kernel does.** For each (path, channel) the kernel evaluates the carrier phase c(n) (cycles) of sample
+n exactly at n0, n0 + 1 and n0 + 2, and steps the phasor between: z[n+1] = z[n] r[n], r[n+1] = r[n] q, with
+z[n0] = e^{2 pi i c0}, r[n0] = e^{2 pi i (c1 - c0)}, q = e^{2 pi i (c2 - 2 c1 + c0)}. Every `block` samples it starts
+again from exact values. For CW, LFM and Gaussian pulses the phase is quadratic in n and the recurrence is exact
+(`block` 16). For HFM it is logarithmic; `block` was 4 (D-283) and is now `SynthParams::hfm_reseed_interval`, default 4,
+opt-in 1, 2, 8 or 16 (the owner, 2026-12-04).
+
+**48.2 The error.** Expand the phase about n0 with D1, D2, D3 its first three differences per sample. The recurrence
+puts at step k the phase c0 + k (c1 - c0) + k (k - 1) / 2 (c2 - 2 c1 + c0); with c1 - c0 = D1 + D2 / 2 + D3 / 6 and
+c2 - 2 c1 + c0 = D2 + D3, that is c0 + k D1 + k^2 D2 / 2 + D3 (k / 6 + k (k - 1) / 2), against the true
+c0 + k D1 + k^2 D2 / 2 + k^3 D3 / 6. The difference is
+
+    e(k) = D3 k (k - 1) (k - 2) / 6 cycles,      largest at k = B - 1: D3 (B - 1)(B - 2)(B - 3) / 6,
+
+zero for k = 0, 1, 2 (the three exact points), 1 D3 at B = 4, 35 D3 at 8, 455 D3 at 16. Over a block the rms of
+k (k - 1) (k - 2) / 6 is 0.5 (B = 4), 14.8 (8) and 180.8 (16). For a hyperbolic sweep 1/f(u) = 1/f0 + k u with
+k = (1/f1 - 1/f0) / T, the phase's third derivative is 2 k^2 f^3, so D3 = 2 k^2 f^3 (du/dt)^3 / fs^3 at the sample
+rate fs (du/dt = 1 + 2 v / c with Doppler; the curvature of u(t) adds 3 phi'' u' u'', below 1e-5 of D3 at 12 km). The
+mixer's phase of a baseband receiver is linear in n and adds nothing. The phasor error is 2 pi e(k) rad, relative.
+
+**48.3 The 12 km sweep** (4-6 kHz, 2 s, D-256; the 12 km scenes' baseband at 8 kHz): k = -4.17e-5 s/s, D3 = 1.46e-9
+cycles at 6 kHz. Largest error 9.2e-9 rad at B = 4, 3.2e-7 at 8, 4.2e-6 at 16; rms over the sweep 2.7e-9, 8.0e-8 and
+9.8e-7. The standalone study of D-330 measured relative rms differences of 1.3e-7 (8) and 8.8e-7 (16): 16 agrees with
+9.8e-7; 8 sits on the float32 rounding of the stored samples (2^-24 = 6e-8 relative a sample, in both records). At the
+boards' 102.4 kHz D3 is 2100 times smaller and 16 is 2.0e-9 rad. Ours.
+
+**48.4 Measured in the kernel** (host, one 12 km path, `Synth.HfmReseedIntervalStaysInsideTheThirdDerivativeBound`,
+against interval 1, the phase evaluated at every sample): largest |x - x1| / peak 9.1e-8 (4), 3.6e-7 (8), 3.9e-6 (16);
+the bound 2 pi D3_max (B-1)(B-2)(B-3) / 6 (1.01)^3 + 2^-23 is 1.3e-7, 4.5e-7 and 4.4e-6. The bound is the derivation,
+not fitted: 16 reaches 0.88 of it. Through the simulator on four hydrophones of the long-range array at 12 km
+(`tests/python/test_hfm_reseed.py`; against interval 4): 2.3e-7 (8) and 2.6e-6 (16) of the peak, relative rms 7.5e-8
+and 8.9e-7, at 8 kHz baseband; at 102.4 kHz real both are at the float32 floor (7.2e-8). Records through the simulator and the chain: `docs/RESULTS.md`, "HFM re-seed
+interval".
+
+**48.5 Metal.** The Metal kernel holds z, r, q in float32 (the phase points in double-single). Its own rounding
+then grows along a block: c1 - c0 rounded to float32 (up to 2^-25 cycles) is carried k steps, the rounding of r's
+products about k^2 / 2 times 2^-24. Emulated in NumPy float32 over the top quarter of the 12 km sweep
+(`test_metal_float32_hfm_stepping_error_at_each_interval`; ours): largest phasor error against exact 7.3e-7, 9.7e-7 and
+5.0e-6 rad at 4, 8 and 16 samples (8 kHz baseband), and 7.7e-7, 1.1e-6 and 3.4e-6 rad at the boards' 102.4 kHz, where
+the stepping itself is 2e-9: on Metal, 16 costs float32 rounding of a few 1e-6 whatever the rate, and 4 already carries
+7e-7 (host and CUDA step in double: 9.1e-8 at 4, the stored float's rounding). Not run on Apple hardware.

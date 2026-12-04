@@ -177,7 +177,7 @@ void bind_sim(py::module_& m) {
          const py::object& q_velocity, const py::object& p_velocity,
          const py::object& absorption, bool spreading, Backend backend,
          const Vec3d& platform_acceleration, const py::object& envelope, const py::object& arrival_passes,
-         const py::object& arrival_residual_limit) {
+         const py::object& arrival_residual_limit, const py::object& hfm_reseed_interval) {
         const auto paths = make_paths(q, p, amplitude, q_velocity, p_velocity);
         sim::SynthParams params = sim::params_from_record(record);
         params.spreading = spreading;
@@ -232,6 +232,16 @@ void bind_sim(py::module_& m) {
           params.arrival_passes_back = n.second;
         }
         if (!arrival_residual_limit.is_none()) params.arrival_residual_limit = arrival_residual_limit.cast<double>();
+        if (!hfm_reseed_interval.is_none()) {
+          // Opt-in (sonar-td8u): an int that is a power of two from 1 to 16; checked here so that a float or a bool
+          // is refused rather than truncated, and again by sim::synthesize.
+          if (!py::isinstance<py::int_>(hfm_reseed_interval) || py::isinstance<py::bool_>(hfm_reseed_interval) ||
+              !sim::hfm_reseed_interval_valid(hfm_reseed_interval.cast<int>())) {
+            throw std::invalid_argument("synthesize_into: hfm_reseed_interval must be one of 1, 2, 4, 8, 16 samples "
+                                        "(4 is the default), not " + py::repr(hfm_reseed_interval).cast<std::string>());
+          }
+          params.hfm_reseed_interval = hfm_reseed_interval.cast<int>();
+        }
         if (arrival_passes.is_none() && params.arrival_residual_limit > 0.0 && !paths.empty() &&
             params.sound_speed > 0.0 && params.sample_rate > 0.0) {
           // The caller left the passes to us. When the default count would leave more than the
@@ -265,6 +275,7 @@ void bind_sim(py::module_& m) {
       py::arg("backend") = Backend::Host,
       py::arg("platform_acceleration") = Vec3d{}, py::arg("envelope") = py::none(),
       py::arg("arrival_passes") = py::none(), py::arg("arrival_residual_limit") = py::none(),
+      py::arg("hfm_reseed_interval") = py::none(),
       "Add the echoes of two-way paths into record.samples. The record supplies geometry,\n"
       "waveform, sampling and board clocks; its samples must already be allocated.\n"
       "A sampled (Arbitrary) waveform also needs `envelope` = (table [n_fine, n_bands + 1] complex,\n"
@@ -276,7 +287,9 @@ void bind_sim(py::module_& m) {
       "`arrival_residual_limit` (rad; default 0.05, 0 = no check) for passes the caller stated; with\n"
       "`arrival_passes` left out the count is raised to what the bound needs and a RuntimeWarning says so.\n"
       "It also raises when the pulse holds frequencies outside the absorption table by enough to change a\n"
-      "level by more than 0.1 dB.");
+      "level by more than 0.1 dB.\n"
+      "`hfm_reseed_interval` (opt-in; HFM pulses only): samples between exact phase evaluations, one of 1, 2, 4,\n"
+      "8, 16; None keeps the kernel's own 4 (docs/PHYSICS_NOTES.md Sec. 48).");
   m.def("synth_arrival_residual_bound", &sim::arrival_residual_bound, py::arg("window_end"), py::arg("speed"),
         py::arg("sound_speed"), py::arg("frequency"), py::arg("passes"),
         "Upper bound (rad) on the phase one arrival-time solve leaves: window_end (speed / c)^passes 2 pi f.");

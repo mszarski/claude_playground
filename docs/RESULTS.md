@@ -2774,6 +2774,57 @@ header compiled on its own on this development CPU, one thread, 64 paths of a 12
 difference 1.3e-7, largest 3.7e-7 of the peak); 16 samples 12.9 ns (8.8e-7 rms, 1.4e-6 of the peak). It is not
 implemented: it moves records, needs the owner, and would change the host, CUDA and Metal kernels together.
 
+## HFM re-seed interval of the echo kernel (sonar-td8u, opt-in)
+
+Status: **ours** (measured). Source: `tools/hfm_reseed_study.py` through `GPUSONAR_JOB=hfmreseed` (with
+`GPUSONAR_ORACLES=1`: Fortran Bellhop) on Hugging Face Jobs, flavour `a10g-small` (one NVIDIA A10G), CUDA 12.6 image,
+job `6b127d11eac0109646adbf16`, commit `ea1c6b6`; 1951 s running. Each scene with its own seed; interval 4 is the key
+left out (the default). "Later ping": median `simulate_ping` wall seconds of the pings after the first (the first holds
+the Bellhop run); "synthesis": the C++ call's seconds in it (`echo_synthesis.synthesize_into`). Differences: largest
+over the pings of max |x - x4| / max |x4| and of rms(x - x4) / rms(x4), samples as stored. "4 again": the same tree
+simulated twice at 4, the kernel's own run-to-run rounding on CUDA (atomic adds; D-330). Metal: not run (no Apple
+hardware).
+
+**What got worse, or is approximate, first.** The records at 8 and 16 are not the default records: on the host the
+difference is 1.8e-7 (8) and 5.3e-7 (16) of the peak on `popoto_12km`. On CUDA the change is of the size of the device's
+own run-to-run rounding (4 again: 4.5e-7 of the peak; 8: 6.8e-7; 16: 7.3e-7 on `popoto_12km_3row`), so the device
+alone cannot tell 4 from 8. No chain result moved beyond the eighth figure: the largest moves (16 against 4,
+`popoto_12km_3row`, 4 pings) are the depth read on ping 3, 41.7805 -> 41.7797 m (-0.8 mm; 4 again: +0.25 mm), and its
+elevation, 0.631139 -> 0.631128 degrees (-1.1e-5; 4 again: +3.4e-6); SNR 25.3197 -> 25.3197 dB (-4e-7 dB on ping 1).
+The host speed-up is for one ping of one scene on one machine; the CUDA one for one device. Metal steps in float32 and
+was only emulated (`docs/PHYSICS_NOTES.md` Sec. 48.5): there 16 is expected to cost a few 1e-6 of the peak.
+
+| Scene, backend | Interval | Later ping (s) | Synthesis (s) | max \|x - x4\| / peak | rms ratio |
+| --- | --- | --- | --- | --- | --- |
+| `popoto_12km_3row`, CUDA, 4 pings | 4 | 16.69 | 15.61 | 0 | 0 |
+|  | 4 again | 16.66 | 15.60 | 4.5e-7 | 1.25e-7 |
+|  | 8 | 12.38 | 11.27 | 6.8e-7 | 1.47e-7 |
+|  | 16 | 10.20 | 9.09 | 7.3e-7 | 2.53e-7 |
+| `popoto_12km`, CUDA, 4 pings | 4 | 5.79 | 5.20 | 0 | 0 |
+|  | 4 again | 5.80 | 5.20 | 4.4e-7 | 1.30e-7 |
+|  | 8 | 4.32 | 3.76 | 4.9e-7 | 1.54e-7 |
+|  | 16 | 3.60 | 3.04 | 6.2e-7 | 2.58e-7 |
+| `popoto_12km`, host (job machine's CPU), 2 pings | 4 | 222.30 | 216.52 | 0 | 0 |
+|  | 8 | 148.61 | 142.66 | 1.8e-7 | 8.1e-8 |
+|  | 16 | 111.63 | 105.89 | 5.3e-7 | 2.4e-7 |
+
+Through the deployment chain (`tools/popoto_12km_study.py` `measure`, given these records; `popoto_vehicle_elevation`
+without its sync section, chain on the host; `popoto_12km_3row` simulated on CUDA, 4 pings, the same seeds):
+
+| Interval | Pings detected | SNR a ping (dB) | Detections a ping | Track confirmed at ping | Track kind, speed error | Depth read a ping (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 | 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 | 2, 2, 2, 2 | 3 | mover, -0.29802 m/s | 12.5461, 35.5296, 41.7805, 20.9986 |
+| 4 again | 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 | 2, 2, 2, 2 | 3 | mover, -0.29802 m/s | 12.5460, 35.5293, 41.7808, 20.9985 |
+| 8 | 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 | 2, 2, 2, 2 | 3 | mover, -0.29802 m/s | 12.5460, 35.5294, 41.7805, 20.9984 |
+| 16 | 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 | 2, 2, 2, 2 | 3 | mover, -0.29802 m/s | 12.5460, 35.5294, 41.7797, 20.9984 |
+
+Track kinds at the last ping: one mover and one multipath track at every interval; range and bearing errors agree to
+1e-8 m and 1e-8 degrees. Default records unchanged (host, SHA-256 of the samples of one ping against the module built
+at `96a0200`, before the switch, on this repository's 4-core machine): `popoto_12km` (HFM, Bellhop)
+`4407bf02...1962`, `fls_120k_transit` (LFM) `6bc69064...9fe3`, `minefield_sas` (LFM) `6af236c9...2af2`, the same
+before and after. CUDA tests on the job: `Synth.*` 10 of 10 passed (`Synth.CudaHonoursTheHfmReseedInterval`: device
+against host within 1e-6 of the peak at 4, 8 and 16), `tests/python/test_hfm_reseed.py` 24 of 24 passed.
+
 ## Ray code and chain timings
 
 One core of the shared development machine (noisy to about 10 %).

@@ -2,8 +2,11 @@
 // synth_kernel.hpp), and the path pairing with per-ray range rates (sonar/sim/paths.hpp).
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
+#include <iostream>
+#include <stdexcept>
 #include <vector>
 
 #include "sonar/sim/paths.hpp"
@@ -218,6 +221,132 @@ TEST(Synth, CudaAndHostAgreeOnASampledPulse) {
     }
     EXPECT_GT(peak, 1e-7);
     EXPECT_LT(worst, 1e-6 * peak) << "baseband " << baseband;
+  }
+}
+
+// --- the HFM re-seed interval (opt-in, sonar-td8u) ----------------------------------------------------------------
+
+namespace {
+
+/// The shipped 12 km sweep (4-6 kHz, 2 s, D-256) at the 12 km scenes' baseband rate (8 kHz), one path at 12 km.
+sim::SynthParams hfm_params(int type = 4) {
+  sim::SynthParams p;
+  p.waveform.type = type;
+  p.waveform.f_start = 4000.0;
+  p.waveform.f_stop = 6000.0;
+  p.waveform.duration = 2.0;
+  p.waveform.window_alpha = 0.1;
+  p.sound_speed = kC;
+  p.sample_rate = 8000.0;
+  p.start_time = 2.0 * 12000.0 / kC - 0.1;
+  p.n_samples = static_cast<std::int64_t>(2.3 * p.sample_rate);
+  p.complex_baseband = true;
+  p.center_frequency = 5000.0;
+  p.tx = element(Vec3d{0.0, 0.0, 10.0}, Vec3d{1.5, 0.0, 0.0});
+  return p;
+}
+
+std::vector<float> run_hfm(const sim::SynthParams& p, Backend backend = Backend::Host) {
+  const std::vector<sim::SynthElement> rx{element(Vec3d{0.0, 0.15, 10.0}, Vec3d{1.5, 0.0, 0.0})};
+  sim::SynthPath path;
+  path.q = path.p = Vec3d{740.0, 12000.0, 4.0};
+  path.q_velocity = path.p_velocity = Vec3d{-6.0, 0.0, 0.0};
+  std::vector<float> out(static_cast<std::size_t>(2 * p.n_samples), 0.0F);
+  sim::synthesize(backend, p, rx, {path}, out.data());
+  return out;
+}
+
+/// Largest phase error (rad) of the recurrence at interval b: 2 pi D3 (b-1)(b-2)(b-3)/6, with D3 = 2 k^2 f^3 / fs^3 the
+/// third difference of the phase (cycles) at the top of the sweep, k = (1/f1 - 1/f0) / T, times 1.01^3 for du/dt
+/// (Doppler under 8 m/s). docs/PHYSICS_NOTES.md Sec. 48.
+double stepping_bound(int b) {
+  const double k = (1.0 / 6000.0 - 1.0 / 4000.0) / 2.0;
+  const double d3 = 2.0 * k * k * 6000.0 * 6000.0 * 6000.0 * std::pow(1.01, 3) / std::pow(8000.0, 3);
+  return 6.283185307179586 * d3 * std::max(b - 1, 0) * std::max(b - 2, 0) * std::max(b - 3, 0) / 6.0;
+}
+
+double peak_of(const std::vector<float>& a) {
+  double peak = 0.0;
+  for (std::size_t i = 0; i + 1 < a.size(); i += 2) {
+    peak = std::max(peak, std::hypot(static_cast<double>(a[i]), static_cast<double>(a[i + 1])));
+  }
+  return peak;
+}
+
+double worst_diff(const std::vector<float>& a, const std::vector<float>& b) {
+  double worst = 0.0;
+  for (std::size_t i = 0; i + 1 < a.size(); i += 2) {
+    worst = std::max(worst, std::hypot(static_cast<double>(a[i]) - static_cast<double>(b[i]),
+                                       static_cast<double>(a[i + 1]) - static_cast<double>(b[i + 1])));
+  }
+  return worst;
+}
+
+}  // namespace
+
+TEST(Synth, HfmReseedIntervalDefaultsToFourAndFourIsTheSameRecord) {
+  sim::SynthParams p = hfm_params();
+  EXPECT_EQ(p.hfm_reseed_interval, 4);
+  EXPECT_EQ(sim::kHfmReseedDefault, 4);
+  const auto base = run_hfm(p);
+  EXPECT_GT(peak_of(base), 0.0);
+  p.hfm_reseed_interval = 4;
+  EXPECT_EQ(run_hfm(p), base);
+}
+
+TEST(Synth, HfmReseedIntervalOtherThanAPowerOfTwoUpToSixteenIsRefused) {
+  for (int n : {1, 2, 4, 8, 16}) EXPECT_TRUE(sim::hfm_reseed_interval_valid(n)) << n;
+  for (int n : {-4, 0, 3, 5, 6, 12, 32, 64}) {
+    EXPECT_FALSE(sim::hfm_reseed_interval_valid(n)) << n;
+    sim::SynthParams p = hfm_params();
+    p.hfm_reseed_interval = n;
+    EXPECT_THROW(run_hfm(p), std::invalid_argument) << n;
+  }
+  // Refused whatever the pulse: a value that is not an interval is a mistake even where it would be ignored.
+  sim::SynthParams lfm = hfm_params(1);
+  lfm.hfm_reseed_interval = 3;
+  EXPECT_THROW(run_hfm(lfm), std::invalid_argument);
+}
+
+TEST(Synth, HfmReseedIntervalStaysInsideTheThirdDerivativeBound) {
+  sim::SynthParams p = hfm_params();
+  p.hfm_reseed_interval = 1;
+  const auto exact = run_hfm(p);                    // the phase evaluated at every sample
+  const double peak = peak_of(exact);
+  const double f32 = std::pow(2.0, -23);            // the stored samples' rounding, both records
+  double previous = 0.0;
+  for (int b : {4, 8, 16}) {
+    p.hfm_reseed_interval = b;
+    const double d = worst_diff(run_hfm(p), exact) / peak;
+    EXPECT_LE(d, stepping_bound(b) + f32) << "interval " << b;
+    if (b > 4) EXPECT_GT(d, previous) << "interval " << b;
+    previous = d;
+    std::cout << "[hfm reseed] interval " << b << ": max |x - x1| / peak " << d << ", bound "
+              << stepping_bound(b) + f32 << "\n";
+  }
+}
+
+TEST(Synth, HfmReseedIntervalLeavesOtherPulsesAlone) {
+  for (int type : {0, 1, 2}) {
+    sim::SynthParams p = hfm_params(type);
+    if (type == 0) p.waveform.f_stop = p.waveform.f_start;
+    const auto base = run_hfm(p);
+    EXPECT_GT(peak_of(base), 0.0) << type;
+    for (int b : {1, 8, 16}) {
+      p.hfm_reseed_interval = b;
+      EXPECT_EQ(run_hfm(p), base) << "type " << type << " interval " << b;
+    }
+  }
+}
+
+TEST(Synth, CudaHonoursTheHfmReseedInterval) {
+  if (!cuda_available()) GTEST_SKIP() << "no CUDA device";
+  for (int b : {4, 8, 16}) {
+    sim::SynthParams p = hfm_params();
+    p.hfm_reseed_interval = b;
+    const auto host = run_hfm(p, Backend::Host);
+    const auto device = run_hfm(p, Backend::Cuda);
+    EXPECT_LT(worst_diff(host, device), 1e-6 * peak_of(host)) << "interval " << b;
   }
 }
 

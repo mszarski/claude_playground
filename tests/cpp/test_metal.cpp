@@ -413,6 +413,20 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
   for (std::size_t i = 0; i < rec_host.samples.data.size(); ++i) {
     EXPECT_NEAR(rec_metal.samples.data[i], rec_host.samples.data[i], 1.0e-4f);
   }
+  // The HFM re-seed interval (sonar-td8u) reaches the shader: an HFM echo at intervals 4 and 16, Metal against host.
+  for (int interval : {4, 16}) {
+    PingRecord h = rec_host;
+    h.transmit.waveform.type = WaveformType::Hfm;
+    std::fill(h.samples.data.begin(), h.samples.data.end(), 0.0f);
+    PingRecord m = h;
+    sim::SynthParams hp = sim::params_from_record(h);
+    hp.hfm_reseed_interval = interval;
+    sim::synthesize_into(Backend::Host, h, {sp}, &hp);
+    sim::synthesize_into(Backend::Metal, m, {sp}, &hp);
+    for (std::size_t i = 0; i < h.samples.data.size(); ++i) {
+      EXPECT_NEAR(m.samples.data[i], h.samples.data[i], 1.0e-4f) << "interval " << interval;
+    }
+  }
 
   dsp::PulseCompressionOptions pc_opt;
   dsp::pulse_compress(rec_host, pc_opt, Backend::Host);
