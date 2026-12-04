@@ -7500,3 +7500,31 @@ cross?". Amends D-332's "not in the Metal kernel" and "CUDA graphs are refused" 
 - **Three errors the builds found, fixed in batch 4:** the toolbox derivation called sub-makes without the top
   Makefile's exported variables (now built through a `sonar-nix` target appended to that Makefile); 17 sources used
   `std::copy_n` and others without `<algorithm>` (gcc 16); two test shims named `/usr/bin/env`, which the sandbox lacks.
+
+### D-341 The overview documents and diagrams swept against the tree after D-337 (`sonar-ho7w`)
+
+2026-12-04. Ours. No code path, config, default, result or schema moved.
+
+- **Worse or uncertain first:**
+  - Four read-first documents still said POP-3 "met" with `--check` exiting 0, the profile package not merged and the
+    3 x 40 builds unlabelled (now: partly met and exit 1, D-329; D-324; D-325).
+  - `docs/FUTURE_WORK.md` row 3.12 called `sonar-pup` open. D-308 closed its per-bearing (N x 2-D) part, so 9 of the
+    13 Bucket 3 extensions are open, not 10. A front in Bellhop3D's own 3-D grid is not built and has no issue.
+  - The `refracted` tier was missing from the tier lists, the simulation-chain diagram and the backend table.
+  - The how-it-works figure showed only the 16.4 m best case for depth at 12 km; it now also shows the deployed
+    chain's median error at the deep site, 918 to 1023 m (D-328).
+  - About 25 issues the documents call closed are open in the tracker, and 18 cited labels were never filed (D-314);
+    the labels are now cited by decision number outside this file. Reconciling the tracker is not done.
+  - Stale code comments are left: `python/gpusonar/sim/propagation.py` says the `refracted` tier is "NumPy only", and
+    never-filed labels remain in some code, test and data files.
+  - The diagram generators are not byte-stable across machines' fonts; only figures whose content changed were
+    committed. Most of the 122 scene pages were not looked at, only tested.
+  - The sweep was written against D-337; D-338 to D-340 landed with it. The re-seed statements were brought to D-338
+    by hand in the same batch; the simulation-chain figure still reads "opt-in HFM re-seed 8/16 (D-335)". A second
+    sweep follows the packages still in progress (Mills cross, environment and noise, SPARC).
+- **Changed:** `README.md`, the handoff set, `docs/ARCHITECTURE.md`, `FUTURE_WORK.md`, `ASSUMPTIONS_AND_REFERENCES.md`,
+  `CONFIGURATION.md`, `POPOTO_PHYSICS_PRIMER.md`, `RECORD_FORMAT.md`, `JETSON.md`, `REFERENCES.md`, `CLAUDE.md` and
+  `AGENTS.md` (job modes); `tools/{architecture,software,scenario}_diagrams.py`; five architecture figures,
+  `docs/handoff/img/backends_head.png`, and the ten thermocline scene figures (a profile panel).
+- **Held by:** `tests/python/test_overview_docs.py` (new, 86 cases): tiers named, job modes listed, counts, paths and
+  decision numbers exist, no never-filed label cited.
