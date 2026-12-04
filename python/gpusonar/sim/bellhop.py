@@ -464,44 +464,74 @@ class Arrivals:
 
 
 def read_arrivals(path: str, reflection_phase: str = "exp_plus_iwt") -> Arrivals:
-    """Parse a Bellhop ASCII arrivals file (2-D, one source depth)."""
+    """Parse a Bellhop ASCII arrivals file (2-D, one source depth).
+
+    Every number is converted by Python's own `float` (as the reader before sonar-0kor did one token at a time; it is
+    kept in tests/python/bellhop_reference.py), all at once; the per-arrival columns are then worked out over the whole file with the
+    same element-wise operations on columns of the same stride and split into the per-node arrays, so the values are
+    the same bit for bit (tests/python/test_bellhop_reader_speed.py)."""
     from .propagation import _check_reflection_phase
     _check_reflection_phase(reflection_phase, "bellhop: reflection_phase")
     sign = -1j if reflection_phase == "legacy_d36" else 1j
     with open(path, "r", encoding="ascii") as f:
         tokens = f.read().replace("'", " ").split()
-    it = iter(tokens)
-    if next(it) != "2D":
+    if not tokens or tokens[0] != "2D":
         raise BellhopError("only 2-D arrivals files are supported")
-    freq = float(next(it))
-    n_sz = int(next(it))
-    source_depths = [float(next(it)) for _ in range(n_sz)]
-    n_rz = int(next(it))
-    depths = np.array([float(next(it)) for _ in range(n_rz)])
-    n_rr = int(next(it))
-    ranges = np.array([float(next(it)) for _ in range(n_rr)])
+    freq = float(tokens[1])
+    pos = 2
+    n_sz = int(tokens[pos])
+    source_depths = [float(t) for t in tokens[pos + 1:pos + 1 + n_sz]]
+    pos += 1 + n_sz
+    n_rz = int(tokens[pos])
+    depths = np.array([float(t) for t in tokens[pos + 1:pos + 1 + n_rz]])
+    pos += 1 + n_rz
+    n_rr = int(tokens[pos])
+    ranges = np.array([float(t) for t in tokens[pos + 1:pos + 1 + n_rr]])
+    pos += 1 + n_rr
     arr = Arrivals(freq, depths, ranges, source_depth=source_depths[0] if source_depths else None)
-    next(it)                                   # largest arrival count
-    for _ in range(n_rz):
-        rows = {k: [] for k in ("amp", "delay", "launch", "arrive", "ns", "nb")}
-        for _ in range(n_rr):
-            n = int(next(it))
-            vals = np.array([float(next(it)) for _ in range(8 * n)]).reshape(n, 8) if n else np.zeros((0, 8))
-            # Bellhop's `.arr` phase column is already +Phi (> 0) for a sub-critical bottom bounce
-            # (phase advance cos(omega (t - tau) + Phi)); in exp(+i omega t) (where delay tau carries
-            # exp(-j 2 pi f tau)) that is exp(+1j * radians(vals[:, 1])) (D-272; `legacy_d36` keeps D-36's -1j).
-            rows["amp"].append(vals[:, 0] * np.exp(sign * np.radians(vals[:, 1])))
-            rows["delay"].append(vals[:, 2])
-            rows["launch"].append(np.radians(vals[:, 4]))
-            rows["arrive"].append(np.radians(vals[:, 5]))
-            rows["ns"].append(vals[:, 6].astype(int))
-            rows["nb"].append(vals[:, 7].astype(int))
-        arr.amplitude.append(rows["amp"])
-        arr.delay.append(rows["delay"])
-        arr.launch_angle.append(rows["launch"])
-        arr.arrival_angle.append(rows["arrive"])
-        arr.n_surface.append(rows["ns"])
-        arr.n_bottom.append(rows["nb"])
+    pos += 1                                   # largest arrival count
+    # Each node: its arrival count, then 8 numbers an arrival. Find the counts (one Python step a node), then
+    # convert every number of the body in one pass.
+    n_nodes = n_rz * n_rr
+    counts = np.empty(n_nodes, dtype=np.int64)
+    starts = np.empty(n_nodes, dtype=np.int64)
+    at = pos
+    for k in range(n_nodes):
+        if at >= len(tokens):
+            raise StopIteration                # a truncated file fails as the token-at-a-time reader did
+        n = int(tokens[at])
+        counts[k], starts[k] = n, at + 1
+        at += 1 + 8 * n
+    if at > len(tokens):
+        raise StopIteration
+    total = int(counts.sum())
+    if total:
+        # The tokens of the arrivals only, in file order: node k's block is tokens[starts[k] : starts[k] + 8 n_k].
+        body = np.fromiter(map(float, tokens[pos:at]), dtype=float, count=at - pos)
+        keep = np.ones(at - pos, dtype=bool)
+        keep[starts - 1 - pos] = False         # drop the count tokens
+        vals = body[keep].reshape(total, 8)
+    else:
+        vals = np.zeros((0, 8))
+    # Bellhop's `.arr` phase column is already +Phi (> 0) for a sub-critical bottom bounce (phase advance
+    # cos(omega (t - tau) + Phi)); in exp(+i omega t) (where delay tau carries exp(-j 2 pi f tau)) that is
+    # exp(+1j * radians(vals[:, 1])) (D-272; `legacy_d36` keeps D-36's -1j).
+    amp = vals[:, 0] * np.exp(sign * np.radians(vals[:, 1]))
+    delay = vals[:, 2].copy()
+    launch = np.radians(vals[:, 4])
+    arrive = np.radians(vals[:, 5])
+    ns = vals[:, 6].astype(int)
+    nb = vals[:, 7].astype(int)
+    cuts = np.cumsum(counts)[:-1]
+    per_node = [np.split(a, cuts) for a in (amp, delay, launch, arrive, ns, nb)]
+    for iz in range(n_rz):
+        lo, hi = iz * n_rr, (iz + 1) * n_rr
+        arr.amplitude.append(per_node[0][lo:hi])
+        arr.delay.append(per_node[1][lo:hi])
+        arr.launch_angle.append(per_node[2][lo:hi])
+        arr.arrival_angle.append(per_node[3][lo:hi])
+        arr.n_surface.append(per_node[4][lo:hi])
+        arr.n_bottom.append(per_node[5][lo:hi])
     return arr
 
 
