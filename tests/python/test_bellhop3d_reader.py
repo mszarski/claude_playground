@@ -38,7 +38,7 @@ def _record(payload: bytes) -> bytes:
     return struct.pack("<i", len(payload)) + payload + struct.pack("<i", len(payload))
 
 
-def _binary_fixture(path):
+def _binary_fixture(path, amplitude_fmt="d"):
     rec = [_record(b"'3D'"), _record(struct.pack("<f", 8000.0))]
     rec += [_record(struct.pack("<id", 1, 0.0)), _record(struct.pack("<id", 1, 0.0)), _record(struct.pack("<if", 1, 50.0))]
     rec += [_record(struct.pack("<if", 1, 90.0)), _record(struct.pack("<id", 1, 1000.0)), _record(struct.pack("<idd", 2, 0.0, 30.0))]
@@ -46,20 +46,25 @@ def _binary_fixture(path):
     for key in ((0, 0, 0), (1, 0, 0)):
         rec.append(_record(struct.pack("<i", len(ROWS[key]))))
         for r in ROWS[key]:
-            rec.append(_record(struct.pack("<df2f4f2f", r[0], r[1], r[2], r[3], *r[4:8], float(r[8]), float(r[9]))))
+            rec.append(_record(struct.pack(f"<{amplitude_fmt}f2f4f2f", r[0], r[1], r[2], r[3], *r[4:8], float(r[8]), float(r[9]))))
     open(path, "wb").write(b"".join(rec))
 
 
-@pytest.mark.parametrize("kind", ["ascii", "binary"])
+@pytest.mark.parametrize("kind", ["ascii", "binary", "binary_bhc"])
 def test_fixture_is_read_back_exactly(kind, tmp_path):
+    """binary_bhc: bellhopcxx / bellhopcuda write the amplitude as a real*4 (src/mode/arr.cpp at d28b217, opened):
+    40-byte arrival records where Fortran writes 44 (sonar-249n)."""
     path = str(tmp_path / "run.arr")
-    (_ascii_fixture if kind == "ascii" else _binary_fixture)(path)
+    if kind == "ascii":
+        _ascii_fixture(path)
+    else:
+        _binary_fixture(path, "f" if kind == "binary_bhc" else "d")
     arr = b3.read_arrivals3d(path)
     arr_leg = b3.read_arrivals3d(path, reflection_phase="legacy_d36")
     assert arr.frequency == 8000.0 and np.allclose(arr.source, [0.0, 0.0, 50.0])
     assert np.allclose(arr.depths, [90.0]) and np.allclose(arr.ranges, [1000.0]) and np.allclose(arr.bearings, [0.0, 30.0])
     assert list(arr.counts()) == [2, 1]
-    tol = dict(rtol=1e-6, atol=0.0) if kind == "binary" else dict(rtol=1e-12, atol=0.0)
+    tol = dict(rtol=1e-6, atol=0.0) if kind != "ascii" else dict(rtol=1e-12, atol=0.0)
     for key, rows in ROWS.items():
         rows = np.array(rows, dtype=float)
         # Since D-272: Bellhop's `.arr` phase is already +Phi in exp(+i omega t), as sim/bellhop.py does; legacy_d36 keeps -1j.

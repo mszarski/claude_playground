@@ -3,9 +3,11 @@
 Bellhop (Acoustics Toolbox, M. Porter; GPL-3) is run as a separate process: an
 environment file is written, `bellhop.exe` is executed, and its arrivals file is read
 back. Nothing of Bellhop is linked or copied into this package. The executable is found
-through the GPUSONAR_BELLHOP environment variable or as `bellhop.exe` on PATH; `bellhopcxx` (GPL-3, also a separate
-process) or a substitute for a missing GPUSONAR_BELLHOP is a fallback that warns once, is recorded on the provider
-(`program`), and is refused under GPUSONAR_BELLHOP_NO_FALLBACK=1 (`find_bellhop`).
+through the GPUSONAR_BELLHOP environment variable or as `bellhop.exe` on PATH; `bellhopcxx` or `bellhopcuda` (the CPU and
+CUDA builds of github.com/A-New-BellHope/bellhopcuda, GPL-3, also separate processes) named there run silently; found
+on PATH in place of a missing program (bellhopcxx before bellhopcuda), or a substitute for a missing GPUSONAR_BELLHOP,
+they are a fallback that warns once, is recorded on the provider (`program`), and is refused under
+GPUSONAR_BELLHOP_NO_FALLBACK=1 (`find_bellhop`).
 
 A call per scatterer would be far too slow, so arrivals are computed once per source
 depth on a range-depth grid and looked up; within a grid cell the delay is corrected to
@@ -22,6 +24,7 @@ Without those two fields nothing here changes: the same `.env`, no `.ssp`.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -46,9 +49,9 @@ _INLINE_BOTTOM_KEYS = ("speed", "density", "attenuation", "water_density", "shea
                        "sediment", "sediment_file", "layers", "brc", "brc_angles", "elastic")
 
 
-# Which program runs (sonar-6wai). `bellhopcxx` (GPL-3, run as a separate process exactly as Bellhop; never linked;
-# optional, docs/OPEN_SOURCE.md) and any program found on PATH in place of a configured one that is missing are
-# fallbacks: they still run (owner-approved), but one warning names the program used, the provider records it
+# Which program runs (sonar-6wai; bellhopcuda added by sonar-249n). `bellhopcxx` and `bellhopcuda` (GPL-3, run as
+# separate processes exactly as Bellhop; never linked; optional, docs/OPEN_SOURCE.md) found on PATH, and any program
+# found on PATH in place of a configured one that is missing, are fallbacks: they still run (owner-approved), but one warning names the program used, the provider records it
 # (`BellhopProvider.program`, `Bellhop3DProvider.program` and `runs[i]["program"]`), and
 # GPUSONAR_BELLHOP_NO_FALLBACK=1 forbids them. A configured program that exists is used as before, silently.
 _FALLBACK_WARNED: set = set()
@@ -59,8 +62,77 @@ def no_fallback() -> bool:
     return os.environ.get("GPUSONAR_BELLHOP_NO_FALLBACK", "").strip().lower() not in ("", "0", "false", "no", "off")
 
 
+# bellhopcxx / bellhopcuda (sonar-249n): one repository, two builds (CPU `bellhopcxx*`, CUDA `bellhopcuda*`), each a
+# generic program (the dimension from a flag: -2, -3, -4 for Nx2D; none means 2-D) and three built for one dimension
+# (`2d`, `3d`, `nx2d`; a flag for another dimension is refused). The names are those of the repository's
+# config/SetupCommon.cmake (bhc_add_libs_exes) and the flags those of its src/cmdline.cpp, at d28b217 (opened, ours).
+_BHC_NAME = re.compile(r"bellhop(cxx|cuda)(2d|3d|nx2d)?")
+
+
+def bhc_program(path: str) -> tuple[str, str] | None:
+    """(family, dimension) of a bellhopcxx / bellhopcuda program name: family 'cxx' or 'cuda', dimension '' (the
+    generic program), '2d', '3d' or 'nx2d'; None for any other program (Fortran bellhop.exe, bellhop3d.exe)."""
+    name = os.path.basename(path).lower()
+    if name.endswith(".exe"):
+        name = name[:-4]
+    m = _BHC_NAME.fullmatch(name)
+    return (m.group(1), m.group(2) or "") if m else None
+
+
 def is_bellhopcxx(path: str) -> bool:
     return os.path.basename(path).lower().startswith("bellhopcxx")
+
+
+def is_bellhopcuda(path: str) -> bool:
+    """The CUDA build (needs a usable NVIDIA GPU when it runs; it is never replaced by another program if it fails)."""
+    return os.path.basename(path).lower().startswith("bellhopcuda")
+
+
+def is_bhc(path: str) -> bool:
+    """bellhopcxx or bellhopcuda: takes a dimension flag (-2, -3)."""
+    return is_bellhopcxx(path) or is_bellhopcuda(path)
+
+
+def bhc_on_path(kind: str, why: str) -> str | None:
+    """The bellhopcxx / bellhopcuda fallback on PATH, in that order (nothing new preferred silently: bellhopcuda,
+    added later, comes last), warned once; the caller has already refused it under GPUSONAR_BELLHOP_NO_FALLBACK."""
+    for name in ("bellhopcxx", "bellhopcuda"):
+        found = shutil.which(name)
+        if found:
+            note = "; bellhopcxx is a separate GPL-3 program" if name == "bellhopcxx" else (
+                "; bellhopcuda is a separate GPL-3 program and needs a usable NVIDIA GPU")
+            warn_fallback(kind, found, why + note)
+            return found
+    return None
+
+
+def bhc_args() -> list:
+    """GPUSONAR_BHC_ARGS (opt-in, sonar-249n): arguments given to bellhopcxx / bellhopcuda before the dimension flag and
+    never to the Fortran programs, split on white space; e.g. "-1" (one thread: the program then joins the two steps of
+    a pair as Fortran does, and its output does not depend on the core count) or "-mem=1GB" (its arrival memory; the
+    default, 4 GiB, is allocated on every run and dominates a small run's time). Unset: none, as before."""
+    return os.environ.get("GPUSONAR_BHC_ARGS", "").split()
+
+
+def bhc_args_for(exe: str) -> list:
+    """bhc_args() for this program; refused for bellhopcuda with -1 / -singlethread: that build then switches its
+    arrival merging on while the GPU threads write the same arrivals unguarded (src/mode/arr.hpp, src/arrivals.hpp at
+    d28b217), and its arrivals changed from run to run by up to 38 dB a receiver (measured, sonar-249n, job
+    6b120ff2eac0109646acf3af)."""
+    args = bhc_args()
+    if is_bellhopcuda(exe) and any(a.lstrip("-") in ("1", "singlethread") for a in args):
+        raise BellhopError(f"GPUSONAR_BHC_ARGS={' '.join(args)!r}: -1 (one thread) is refused for {exe}: bellhopcuda then merges "
+                           "arrivals without a guard on the GPU and its output is not repeatable; use it with bellhopcxx only")
+    return args
+
+
+def failure_note(exe: str) -> str:
+    """What a failure message adds for the program that failed: its name, and for bellhopcuda that it needs a GPU."""
+    note = f"program {exe}"
+    if is_bellhopcuda(exe):
+        note += ("; bellhopcuda runs on an NVIDIA GPU through CUDA: check that one is usable (nvidia-smi, "
+                 "CUDA_VISIBLE_DEVICES); no other program is run in its place")
+    return note
 
 
 def warn_fallback(kind: str, used: str, why: str) -> None:
@@ -88,8 +160,9 @@ def find_bellhop() -> str | None:
     """Path of the Bellhop executable, or None when not installed.
 
     GPUSONAR_BELLHOP when it exists (silently, whatever program it names); else `bellhop.exe` or `bellhop` on PATH;
-    else `bellhopcxx` on PATH. A program found on PATH in place of a missing GPUSONAR_BELLHOP, or `bellhopcxx` not
-    named by the user, is a fallback: warned once, and refused under GPUSONAR_BELLHOP_NO_FALLBACK=1.
+    else `bellhopcxx` on PATH; else `bellhopcuda` on PATH. A program found on PATH in place of a missing
+    GPUSONAR_BELLHOP, or a `bellhopcxx` / `bellhopcuda` not named by the user, is a fallback: warned once, and refused
+    under GPUSONAR_BELLHOP_NO_FALLBACK=1.
     """
     found, configured = find_configured("GPUSONAR_BELLHOP")
     if found:
@@ -103,12 +176,9 @@ def find_bellhop() -> str | None:
         return native
     if no_fallback():
         return None
-    cxx = shutil.which("bellhopcxx")
-    if cxx:
-        why = (f"GPUSONAR_BELLHOP={os.environ['GPUSONAR_BELLHOP']} was not found" if configured
-               else "no bellhop.exe or bellhop on PATH")
-        warn_fallback("Bellhop", cxx, why + "; bellhopcxx is a separate GPL-3 program")
-    return cxx
+    why = (f"GPUSONAR_BELLHOP={os.environ['GPUSONAR_BELLHOP']} was not found" if configured
+           else "no bellhop.exe or bellhop on PATH")
+    return bhc_on_path("Bellhop", why)
 
 
 @dataclass
@@ -536,13 +606,13 @@ def read_arrivals(path: str, reflection_phase: str = "exp_plus_iwt") -> Arrivals
 
 
 def _invoke_bellhop_2d(exe: str, tmp: str, timeout: float) -> subprocess.CompletedProcess:
-    """Invoke `bellhop.exe` or `bellhopcxx` on `<tmp>/run.env` in 2-D mode."""
-    proc = subprocess.run([exe, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+    """Invoke `bellhop.exe`, `bellhopcxx` or `bellhopcuda` on `<tmp>/run.env` in 2-D mode (the bellhopcxx / bellhopcuda
+    generic programs assume 2-D without a flag; `-2` is tried when that fails)."""
+    extra = bhc_args_for(exe) if is_bhc(exe) else []
+    proc = subprocess.run([exe, *extra, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
     arr_path = os.path.join(tmp, "run.arr")
-    if (proc.returncode != 0 or not os.path.exists(arr_path) or os.path.getsize(arr_path) == 0) and (
-        os.path.basename(exe).lower().startswith("bellhopcxx")
-    ):
-        alt = subprocess.run([exe, "-2", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+    if (proc.returncode != 0 or not os.path.exists(arr_path) or os.path.getsize(arr_path) == 0) and is_bhc(exe):
+        alt = subprocess.run([exe, *extra, "-2", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
         if alt.returncode == 0 and os.path.exists(arr_path) and os.path.getsize(arr_path) > 0:
             return alt
     return proc
@@ -569,7 +639,8 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
             if os.path.exists(prt):
                 with open(prt, "r", errors="replace") as f:
                     log = f.read()[-800:]
-            raise BellhopError(f"Bellhop failed (exit {proc.returncode}): {proc.stderr[-300:]}\n{log}")
+            raise BellhopError(f"Bellhop failed (exit {proc.returncode}; {failure_note(exe)}): {proc.stderr[-300:]}"
+                               f"{(chr(10) + proc.stdout[-300:]) if is_bhc(exe) and proc.stdout else ''}\n{log}")
         _t = _timer.start()
         arrivals = read_arrivals(arr_path, reflection_phase=reflection_phase)
         _timer.stop("bellhop.read_arrivals", _t)

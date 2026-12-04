@@ -142,7 +142,7 @@ flowchart TD
 Notes on the diagram, each checked in `simulator.py`:
 
 - **Bellhop is never linked.** It is an external program run as a separate process
-  (`GPUSONAR_BELLHOP` names it; `tools/build_oracles.sh` builds it alongside `Bellhop3D`, `KRAKEN`, `Kraken/bounce.exe`, `Kraken/krakenc.exe` + `field.exe`, `Scooter/scooter.exe`, and optional `bellhopcxx`). It has two roles: the ray
+  (`GPUSONAR_BELLHOP` names it; `tools/build_oracles.sh` builds it alongside `Bellhop3D`, `KRAKEN`, `Kraken/bounce.exe`, `Kraken/krakenc.exe` + `field.exe`, `Scooter/scooter.exe`, and with `--bhc` `bellhopcxx` and `bellhopcuda`). Which program runs: `GPUSONAR_BELLHOP` (Fortran `bellhop.exe` by default; `bellhopcxx` or `bellhopcuda`, the CPU and CUDA builds of A-New-BellHope/bellhopcuda, only when named there, or as a warned PATH fallback after Fortran, cxx before cuda, refused under `GPUSONAR_BELLHOP_NO_FALLBACK=1`); the provider records it as `program`. They do not give Fortran's arrivals bit for bit: multi-threaded they do not merge arrivals (sonar-249n, `docs/tasks/BELLHOP_PROGRAMS.md`). It has two roles: the ray
   tracer of the `eigenray` tier (without it those scenarios and their tests skip; Bellhop3D runs the opt-in `eigenray3d` tier of six more: `flank_seamount_3d` and the five 3-D scenes of `sonar-d7sw`), and
   the oracle the `image_source` tier is tested against. KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, Bellhop3D and PyRAM are separate-process / test-only oracles
   (`tests/python/kraken_oracle.py`, `bellhop3d_oracle.py`, `test_ram_crosscheck.py`, `test_wave_oracles.py`).
