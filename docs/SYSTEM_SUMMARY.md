@@ -21,7 +21,7 @@ Jetson or DGX Spark, or Apple hardware (Metal has never been compiled). Public o
 ## 1. The owner's questions, answered directly
 
 **"Are all docs and diagrams up to date? Do we have 2-D and 3-D diagrams of all scenarios?"** Every one of the
-128 scenarios has all four committed views: the geometry figure (`docs/scenarios/<name>.png`), the 2-D ray and
+132 scenarios has all four committed views: the geometry figure (`docs/scenarios/<name>.png`), the 2-D ray and
 signal page (`docs/figures/scenes/<name>.png`), the 3-D figure (`docs/figures/scenes/<name>_3d.png`) and the HTML
 3-D page (`docs/figures/scenes/<name>.html`); the count is checked on disk by the tool (section 2, last line). The
 files exist; whether each still matches its scenario file was not re-rendered here (that needs the simulator and,
@@ -39,8 +39,8 @@ quite. Plainly:
   code (`libs/live/src/raytrace.cpp`, `python/gpusonar/raytrace.py`) gives depth and elevation.
 - **Not ours, inside the simulation:** in the `eigenray` and `eigenray3d` tiers, Bellhop and Bellhop3D (GPL-3,
   Fortran, built by the CMake build, run as separate processes, never linked) compute the eigenrays (delays,
-  amplitudes, angles, bounce counts) that the simulator then pairs and synthesises. 40 of the 128 scenarios use
-  these tiers (34 + 6, all long-range; section 2), including every 12 km design scene (`popoto_12km*`), the trial
+  amplitudes, angles, bounce counts) that the simulator then pairs and synthesises. 41 of the 132 scenarios use
+  these tiers (35 + 6, all long-range; section 2), including every 12 km design scene (`popoto_12km*`), the trial
   scenes and the gallery's long-range runs (`tools/gallery.py` `NEEDS_BELLHOP`). Bellhop also runs inside the depth
   planner when an environment has a sound-speed profile (`python/gpusonar/depthplan.py`, the design report's depth
   plans) and inside the environment figures (`python/gpusonar/viz/environment.py`). So the long-range simulated
@@ -96,7 +96,7 @@ Scenario-level facts from the tree (computed per scenario):
 - **profile present, tier runs one speed (warned): 0**
 - **site wind > 0 but the paths' surface is flat with no loss (image_source, refracted: silent): 0**
 - **site wind > 0 but the paths' surface is flat with no loss (image_source, refracted: said on loading; `propagation.wind_speed: site` puts it on the paths): 0**
-- **image_source paths with the site's coherent surface loss (propagation.wind_speed): 18**: `fls_120k_transit`, `fls_120k_transit_line`, `fls_170k_ship_wake_curtain`, `fls_170k_traffic`, `fls_170k_transit`, `fls_330k_transit`, `popoto_elevation_rehearsal`, `popoto_elevation_shallow`, `popoto_face_2row_shallow`, `popoto_passive_moving_ships`, `popoto_static_passing`, `popoto_static_trial_2row`, `popoto_static_trial_3row`, `popoto_testauv_direct_overload`, `popoto_testauv_direct_overload_fast`, `popoto_testauv_direct_overload_gain_switch`, `popoto_testauv_trial_1row`, `sst_pursuit`
+- **image_source paths with the site's coherent surface loss (propagation.wind_speed): 20**: `fls_120k_sea_state_mine`, `fls_120k_transit`, `fls_120k_transit_line`, `fls_170k_ship_wake_curtain`, `fls_170k_traffic`, `fls_170k_transit`, `fls_330k_transit`, `popoto_elevation_rehearsal`, `popoto_elevation_shallow`, `popoto_face_2row_shallow`, `popoto_passive_moving_ships`, `popoto_static_passing`, `popoto_static_trial_2row`, `popoto_static_trial_3row`, `popoto_testauv_direct_overload`, `popoto_testauv_direct_overload_fast`, `popoto_testauv_direct_overload_gain_switch`, `popoto_testauv_trial_1row`, `sas_auv_mesh_multipath`, `sst_pursuit`
 - **site wind > 0, Bellhop paths flat by a stated environment_overrides: 24**: `fjord_static_trial_2row`, `fjord_static_trial_3row`, `fjord_testauv_trial_1row`, `flank_patrol`, `flank_patrol_doppler`, `flank_patrol_doppler_tone`, `flank_patrol_doppler_underway`, `popoto_12km`, `popoto_12km_2row`, `popoto_12km_3row`, `popoto_12km_doppler`, `popoto_12km_large_submerged`, `popoto_12km_large_submerged_tone`, `popoto_12km_ocean_front`, `popoto_12km_two_ships`, `popoto_env_deep_silt_1000m`, `popoto_env_gravel_30m`, `popoto_env_summer_mud_60m`, `popoto_env_winter_sand_200m`, `popoto_far_mover`, `popoto_far_mover_doppler`, `ssp_front_static_trial_2row`, `ssp_front_testauv_trial_1row`, `ssp_thermocline_static_trial_3row`
 - **free_field with a site bed (bed not in paths; said on loading): 7**: `fls_120k_cluttered_seabed`, `fls_120k_cluttered_seabed_line`, `fls_120k_cross_narrow_avoidance`, `fls_120k_rough_surface`, `fls_330k_3d_avoidance`, `sas_auv_multipath_free`, `sst_sediment_reverb`
 - **free_field with a site bed (bed not in paths; silent): 0**
@@ -104,7 +104,7 @@ Scenario-level facts from the tree (computed per scenario):
 - **seabed-origin frame (platform at z < 0: z = 0 is the bed, not the surface): 22**: `buried_cylinder`, `buried_objects`, `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`, `fls_750k_mesh_harbour_hull`, `fls_glints_on_sediment`, `harbour_fls_750k`, `minefield_sas`, `rail_cylinder_glint`, `rail_objects`, `rail_points`, `rail_position_errors`, `sas_minsas_boulder_field`, `sas_minsas_mesh_shipwreck`, `sas_minsas_rocky_ripples`, `sas_minsas_speckle`, `sas_minsas_survey`, `sas_uhf_mesh_shipwreck`, `seafloor_objects_fls`, `stripmap_points`, `wreck_sas`
 - **no `fidelity:` key (free_field by default): 0**
 - **environment.bubble_model set but not simulated: 0**
-- **environment.bubble_model taken from the environment by time_spread.surface: 0**
+- **environment.bubble_model taken from the environment by time_spread.surface: 1**: `popoto_trial_sea_state_bubble`
 - **environment.bubble_model repeated by hand under time_spread.surface.bubble_loss_db: 1**: `popoto_12km_deep_sea_state_5`
 - **loading the scenario warns: 7**: `fls_120k_cluttered_seabed`, `fls_120k_cluttered_seabed_line`, `fls_120k_cross_narrow_avoidance`, `fls_120k_rough_surface`, `fls_330k_3d_avoidance`, `sas_auv_multipath_free`, `sst_sediment_reverb`
 - **a site value the tier does not simulate, said on loading (SiteNotSimulatedWarning, sonar-kvjc): 7**: `fls_120k_cluttered_seabed`, `fls_120k_cluttered_seabed_line`, `fls_120k_cross_narrow_avoidance`, `fls_120k_rough_surface`, `fls_330k_3d_avoidance`, `sas_auv_multipath_free`, `sst_sediment_reverb`
@@ -118,32 +118,32 @@ Family is the sonar's `mode` (`fls`, `sas`, `flank`); `flank` sonars (the 32-hyd
 boards and faces) feed the long-range live chain. A scenario's tier is its `fidelity` after its `base:` chain.
 
 <!-- system_summary:counts (generated by tools/system_summary.py: do not edit) -->
-128 scenario files in `configs/scenarios/`.
+132 scenario files in `configs/scenarios/`.
 
 | family | scenarios |
 | --- | --- |
-| FLS | 39 |
-| SAS | 21 |
-| long-range | 68 |
+| FLS | 40 |
+| SAS | 22 |
+| long-range | 70 |
 
 | tier | scenarios | paths computed by | of them by default (no `fidelity:` key) |
 | --- | --- | --- | --- |
 | free_field | 45 | ours | 0 |
-| image_source | 28 | ours | 0 |
+| image_source | 31 | ours | 0 |
 | sediment | 2 | ours | 0 |
 | refracted | 13 | ours | 0 |
-| eigenray | 34 | Bellhop (GPL-3, separate process) | 0 |
+| eigenray | 35 | Bellhop (GPL-3, separate process) | 0 |
 | eigenray3d | 6 | Bellhop3D (GPL-3, separate process) | 0 |
 
 | family | free_field | image_source | sediment | refracted | eigenray | eigenray3d |
 | --- | --- | --- | --- | --- | --- | --- |
-| FLS | 20 | 8 | 0 | 11 | 0 | 0 |
-| SAS | 16 | 1 | 2 | 2 | 0 | 0 |
-| long-range | 9 | 19 | 0 | 0 | 34 | 6 |
+| FLS | 20 | 9 | 0 | 11 | 0 | 0 |
+| SAS | 16 | 2 | 2 | 2 | 0 | 0 |
+| long-range | 9 | 20 | 0 | 0 | 35 | 6 |
 
 Scenarios whose water is not isovelocity: 23 (FLS, SAS, long-range); of them the profile acts in the paths in 23.
-Scenarios with a mesh target: 10 (FLS 8, SAS 2); sonars with a mesh scene: fls_120k_cross, fls_330k_cross, fls_400k_cross, fls_750k_cross, sas_minsas120, sas_uhf_600k.
-Sonars named by a scenario with no mesh scene: flank_32, fls_120k, fls_170k_cross, fls_300k_cross, fls_330k_3d, l12_5d, p4_2v, popoto_4x8, popoto_8, popoto_8_low, popoto_array, popoto_long_range, popoto_long_range_2row, popoto_long_range_3row, popoto_long_range_3row_clocks, popoto_static_2row_clocks, popoto_static_3row, popoto_static_3row_clocks, popoto_testauv_1row, popoto_testauv_1row_clocks, sas_auv, sas_rail, subbottom.
+Scenarios with a mesh target: 13 (FLS 9, SAS 3, long-range 1); sonars with a mesh scene: fls_120k_cross, fls_330k_cross, fls_400k_cross, fls_750k_cross, popoto_testauv_1row, sas_auv, sas_minsas120, sas_uhf_600k.
+Sonars named by a scenario with no mesh scene: flank_32, fls_120k, fls_170k_cross, fls_300k_cross, fls_330k_3d, l12_5d, p4_2v, popoto_4x8, popoto_8, popoto_8_low, popoto_array, popoto_long_range, popoto_long_range_2row, popoto_long_range_3row, popoto_long_range_3row_clocks, popoto_static_2row_clocks, popoto_static_3row, popoto_static_3row_clocks, popoto_testauv_1row_clocks, sas_rail, subbottom.
 <!-- /system_summary:counts -->
 
 ## 4. Capability matrix
@@ -436,6 +436,7 @@ paths see, and what the site has that they do not.
 | `flank_bank_3d` | long-range | line (32) | eigenray3d (Bellhop3D) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | 3-D grid | none | wenz |
 | `flank_canyon_3d` | long-range | line (32) | eigenray3d (Bellhop3D) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | 3-D grid | none | wenz |
 | `flank_canyon_nx2d` | long-range | line (32) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | flat 250 m | none | wenz |
+| `flank_elastic_layered_bottom` | long-range | line (32) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 2400 m/s, 2.2, elastic, layered (.brc) | flat 60 m | none | none |
 | `flank_level_3d` | long-range | line (32) | eigenray3d (Bellhop3D) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | 3-D grid | none | wenz |
 | `flank_level_nx2d` | long-range | line (32) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | flat 100 m | none | wenz |
 | `flank_patrol` | long-range | line (32) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release; site wind 5 m/s off for paths (stated override) | fluid 1600 m/s, 1.8 | flat 100 m | lambert -27 dB, chapman_harris | wenz |
@@ -460,6 +461,7 @@ paths see, and what the site has that they do not.
 | `fls_120k_mesh_shipwreck` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
 | `fls_120k_quay_multipath` | FLS | Mills cross (Tx line 24 x Rx line 128) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 | fluid 1650 m/s, 1.9 | tilted plane [0.0, 0.0875] + 1 wall(s) + scene seafloor points | seabed points (scene) | wenz |
 | `fls_120k_rough_surface` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths + sea_surface facets | none in paths (site bed 60 m, said) | flat 60 m (reverb/scene only) | lambert -27 dB | wenz |
+| `fls_120k_sea_state_mine` | FLS | Mills cross (Tx line 24 x Rx line 128) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 + coherent loss (9.8 m/s, propagation.wind_speed) | fluid 1650 m/s, 1.9 | flat 30 m | none | none |
 | `fls_120k_thermocline` | FLS | Mills cross (Tx line 24 x Rx line 128) | refracted (ours) | depth profile | yes | flat, R = -1.0 | fluid 1650 m/s, 1.9 | flat 60 m | lambert -27 dB | none |
 | `fls_120k_thermocline_iso` | FLS | Mills cross (Tx line 24 x Rx line 128) | refracted (ours) | depth profile | yes | flat, R = -1.0 | fluid 1650 m/s, 1.9 | flat 60 m | lambert -27 dB | none |
 | `fls_120k_thermocline_line` | FLS | line (128) | refracted (ours) | depth profile | yes | flat, R = -1.0 | fluid 1650 m/s, 1.9 | flat 60 m | lambert -27 dB | none |
@@ -531,10 +533,12 @@ paths see, and what the site has that they do not.
 | `popoto_trial_1000m` | long-range | line (8) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | flat 30 m | lambert -27 dB | wenz |
 | `popoto_trial_100m` | long-range | line (8) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | flat 30 m | lambert -27 dB | wenz |
 | `popoto_trial_2000m` | long-range | line (8) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | flat 30 m | lambert -27 dB | wenz |
+| `popoto_trial_sea_state_bubble` | long-range | line (32) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 + time spread (wind / rms height: coherent loss and spread) + bubble loss (time_spread) (environment bubble_model apl_1994 taken) | fluid 1650 m/s, 1.9 | flat 40 m | none | wenz |
 | `rail_cylinder_glint` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths | none | none | none |
 | `rail_objects` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
 | `rail_points` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths | none | none | none |
 | `rail_position_errors` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths | none | none | none |
+| `sas_auv_mesh_multipath` | SAS | line (16) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 + coherent loss (6.9 m/s, propagation.wind_speed) | medium_sand | flat 25 m | none | none |
 | `sas_auv_multipath` | SAS | line (16) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 | medium_sand | flat 25 m + scene seafloor points | seabed points (scene) | none |
 | `sas_auv_multipath_free` | SAS | line (16) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 25 m, said) | flat 25 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
 | `sas_auv_thermocline` | SAS | line (16) | refracted (ours) | depth profile | yes | flat, R = -1.0 | medium_sand | flat 25 m + scene seafloor points | seabed points (scene) | none |
@@ -571,6 +575,7 @@ paths see, and what the site has that they do not.
 | `flank_bank_3d` | `flank_32` | points x3 | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
 | `flank_canyon_3d` | `flank_32` | points | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
 | `flank_canyon_nx2d` | `flank_32` | points | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
+| `flank_elastic_layered_bottom` | `flank_32` | points | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
 | `flank_level_3d` | `flank_32` | points x3 | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
 | `flank_level_nx2d` | `flank_32` | points x3 | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
 | `flank_patrol` | `flank_32` | points x3 (2 moving) | static | 6 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++); gallery run_flank | yes | yes | yes | yes |
@@ -595,6 +600,7 @@ paths see, and what the site has that they do not.
 | `fls_120k_mesh_shipwreck` | `fls_120k_cross` | mesh x3 | moving 3.6 m/s | 12 | LFM | NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared) | host, CUDA, Metal (never compiled) | FLS fan image + live chain (FLS deploy) | yes | yes | yes | yes |
 | `fls_120k_quay_multipath` | `fls_120k_cross` | box, plate, sphere | moving 1 m/s | 6 | LFM | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | FLS fan image + live chain (FLS deploy) | yes | yes | yes | yes |
 | `fls_120k_rough_surface` | `fls_120k_cross` | boat, points, sphere (3 moving) | moving 2 m/s | 8 | LFM | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | FLS fan image + live chain (FLS deploy); gallery run_fls_transit | yes | yes | yes | yes |
+| `fls_120k_sea_state_mine` | `fls_120k_cross` | mesh, points, sphere | static | 2 | LFM | NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared) | host, CUDA, Metal (never compiled) | FLS fan image + live chain (FLS deploy) | yes | yes | yes | yes |
 | `fls_120k_thermocline` | `fls_120k_cross` | sphere x3 | moving 2 m/s | 3 | LFM | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | FLS fan image + live chain (FLS deploy) | yes | yes | yes | yes |
 | `fls_120k_thermocline_iso` | `fls_120k_cross` | sphere x3 | moving 2 m/s | 3 | LFM | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | FLS fan image + live chain (FLS deploy) | yes | yes | yes | yes |
 | `fls_120k_thermocline_line` | `fls_120k` | sphere x3 | moving 2 m/s | 3 | LFM | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | FLS fan image + live chain (FLS deploy) | yes | yes | yes | yes |
@@ -666,10 +672,12 @@ paths see, and what the site has that they do not.
 | `popoto_trial_1000m` | `popoto_8` | points | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++); gallery run_popoto | yes | yes | yes | yes |
 | `popoto_trial_100m` | `popoto_8` | points | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
 | `popoto_trial_2000m` | `popoto_8` | points | static | 1 | LFM | paths: external program; pairing + reverb: NumPy or C++; synthesis C++ kernel | paths on CPU; host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
+| `popoto_trial_sea_state_bubble` | `popoto_testauv_1row` | mesh | static | 2 | LFM | NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared) | host, CUDA, Metal (never compiled) | long-range live chain (Python and C++) | yes | yes | yes | yes |
 | `rail_cylinder_glint` | `sas_rail` | target | moving 0.02 m/s, stop-and-go | 151 | GAUSSIAN | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | SAS backprojection (recon.sas_image) | yes | yes | yes | yes |
 | `rail_objects` | `sas_rail` | box, cylinder, sphere | moving 0.02 m/s, stop-and-go | 151 | GAUSSIAN | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | SAS backprojection (recon.sas_image); gallery run_rail | yes | yes | yes | yes |
 | `rail_points` | `sas_rail` | points | moving 0.02 m/s, stop-and-go | 151 | GAUSSIAN | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | SAS backprojection (recon.sas_image) | yes | yes | yes | yes |
 | `rail_position_errors` | `sas_rail` | points | straight run + sway/heave | 151 | GAUSSIAN | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | SAS backprojection (recon.sas_image) | yes | yes | yes | yes |
+| `sas_auv_mesh_multipath` | `sas_auv` | mesh, points | moving 1.6 m/s | 12 | LFM | NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared) | host, CUDA, Metal (never compiled) | SAS backprojection (recon.sas_image) | yes | yes | yes | yes |
 | `sas_auv_multipath` | `sas_auv` | points x3, sphere | moving 1.6 m/s | 90 | LFM | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | SAS backprojection (recon.sas_image) | yes | yes | yes | yes |
 | `sas_auv_multipath_free` | `sas_auv` | points x3, sphere | moving 1.6 m/s | 90 | LFM | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | SAS backprojection (recon.sas_image) | yes | yes | yes | yes |
 | `sas_auv_thermocline` | `sas_auv` | points x2 | moving 1.6 m/s | 90 | LFM | NumPy or C++; synthesis C++ kernel | host, CUDA, Metal (never compiled) | SAS backprojection (recon.sas_image) | yes | yes | yes | yes |

@@ -359,7 +359,7 @@ def test_no_shipped_bellhop_scene_has_an_inline_elastic_or_layered_bottom():
     assert found == [] or set(found) <= NEW_SCENES_ELASTIC, found
 
 
-NEW_SCENES_ELASTIC: set = set()       # new scenes of this package that use an inline elastic or layered bottom on purpose
+NEW_SCENES_ELASTIC = {"flank_elastic_layered_bottom"}   # new scenes of this package that use an inline elastic or layered bottom on purpose
 
 
 # --- finding 9: Bellhop3D and a sea-surface shape ------------------------------------------------------------------
