@@ -355,6 +355,12 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.detector.hull_highlights < 1) {
     throw std::invalid_argument("LiveChain: cfar_hull_highlights: 1 or more");
   }
+  if (is_given(opt_.detector.noise_looks) || opt_.detector.hull_sample_draws) {
+    throw std::invalid_argument("LiveChain: detector.noise_looks and hull_sample_draws are set by cfar_noise_model map, not directly");
+  }
+  if (opt_.cfar_noise_map && !opt_.cell_multiscale) {
+    throw std::invalid_argument("LiveChain: cfar_noise_model is a setting of cell_statistic multiscale");
+  }
   if (opt_.detector.hull_span_m > 0.0 && !opt_.cell_multiscale) {
     throw std::invalid_argument("LiveChain: cfar_hull_span_m is a setting of cell_statistic multiscale");
   }
@@ -975,9 +981,25 @@ Report LiveChain::process(PingRecord& record) {
       rep_tag = static_cast<double>(h64 & ((1ULL << 53) - 1ULL));
     }
     const std::array<double, 6> pulse{static_cast<double>(static_cast<int>(pw.type)), pw.f_start, pw.f_stop, pw.duration, pw.window_alpha, rep_tag};
-    if (!planned_ || plan_cells_ != n_cells || plan_train_ != co.train || plan_rows_ != n_rows || plan_offset_db_ != doppler_.threshold_db ||
-        plan_divisor_ != doppler_.budget_divisor || plan_pulse_ != pulse) {
+    // cfar_noise_model map (opt-in, sonar-cl0q): this ping's cell-mean looks, measured on its own map (detector.hpp).
+    const double noise_looks = opt_.cfar_noise_map ? rounded_looks(map_cell_looks(last_power.data(), n_b, n_cells, co.guard, co.train, n_rows))
+                                                   : kDerive;
+    const bool looks_moved = opt_.cfar_noise_map && !(noise_looks == plan_noise_looks_ || (!is_given(noise_looks) && !is_given(plan_noise_looks_)));
+    const bool others_moved = !planned_ || plan_cells_ != n_cells || plan_train_ != co.train || plan_rows_ != n_rows ||
+                              plan_offset_db_ != doppler_.threshold_db || plan_divisor_ != doppler_.budget_divisor || plan_pulse_ != pulse;
+    if (others_moved) looks_plans_.clear();
+    const double looks_key = is_given(noise_looks) ? noise_looks : -1.0;
+    const auto cached = (opt_.cfar_noise_map && !others_moved && looks_moved) ? looks_plans_.find(looks_key) : looks_plans_.end();
+    if (cached != looks_plans_.end()) {
+      plan_ = cached->second;                    // a plan made before for these looks, nothing else having moved
+      plan_noise_looks_ = noise_looks;
+    } else if (others_moved || looks_moved) {
       DetectorOptions detector = opt_.detector;
+      if (opt_.cfar_noise_map) {
+        detector.noise_looks = noise_looks;
+        detector.hull_sample_draws = true;
+      }
+      plan_noise_looks_ = noise_looks;
       detector.false_alarms_per_ping /= doppler_.budget_divisor;   // combine cfar: the union bound over the hypotheses; 1 otherwise
       detector.range_estimate = chain_range_estimate(opt_);
       detector.range_edge = (!opt_.range_edge.has_value() && pw.type == WaveformType::Cw) ? RangeEdge::Off : chain_range_edge(opt_);
@@ -993,6 +1015,10 @@ Report LiveChain::process(PingRecord& record) {
       plan_offset_db_ = doppler_.threshold_db;
       plan_divisor_ = doppler_.budget_divisor;
       plan_pulse_ = pulse;
+      if (opt_.cfar_noise_map) {
+        if (looks_plans_.size() >= 512) looks_plans_.clear();
+        looks_plans_[looks_key] = plan_;
+      }
     }
     // The statistic on the chain's backend (the device gives the host's flags: detector.hpp, multiscale_cells).
     DetectorCells statistic;

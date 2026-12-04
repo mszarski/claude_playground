@@ -71,7 +71,7 @@ where two documents disagree, trust in this order: code and configs, `docs/DECIS
    [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md), "The report line", for the output contract;
    [`docs/RECORD_FORMAT.md`](../RECORD_FORMAT.md) for the input contract (`schema 1.1.0`, reads `1.0.0` and `1.1.0`).
 7. [`docs/RESULTS.md`](../RESULTS.md) (`docs/benchmarks/README.md`) for a number,
-   [`docs/PHYSICS_NOTES.md`](../PHYSICS_NOTES.md) (Secs. 1–48) for a derivation,
+   [`docs/PHYSICS_NOTES.md`](../PHYSICS_NOTES.md) (Secs. 1–49) for a derivation,
    [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md) (including Section 7 open acoustic/3-D specifications) and
    [`docs/REFERENCES.md`](../REFERENCES.md) for a source and how far it is confirmed.
 

@@ -5619,3 +5619,100 @@ products about k^2 / 2 times 2^-24. Emulated in NumPy float32 over the top quart
 5.0e-6 rad at 4, 8 and 16 samples (8 kHz baseband), and 7.7e-7, 1.1e-6 and 3.4e-6 rad at the boards' 102.4 kHz, where
 the stepping itself is 2e-9: on Metal, 16 costs float32 rounding of a few 1e-6 whatever the rate, and 4 already carries
 7e-7 (host and CUDA step in double: 9.1e-8 at 4, the stored float's rounding). Not run on Apple hardware.
+
+## 49. The detector's null on noise that is not white across the band: the cell mean's looks and the hull's draws (`libs/live/src/detector.cpp` `map_cell_looks`, `plan_detector`; `cfar.noise_model: map`, opt-in; `sonar-cl0q`) [OURS]
+
+**Limits first.** (1) Everything here is ours and simulated: the simulator's noise field (the Wenz spectrum, the coherence
+between hydrophones it draws, its boundary reverberation) and the live chain's map; no recorded noise. (2) The fix's cell-mean
+correction is a moment match: one number a ping (the variance of a cell over its background) chooses how far the replica's
+correlation is stretched, and the tail of the stretched model is then trusted far beyond where the number was measured (the
+cell-mean test runs at about 6e-9 a test). On the deep scene's maps the stretched model still under-reads the measured tail by
+1.3, 1.8 and 2.4 times at 1e-3, 1e-4 and 1e-5 a cell (8 pings, 0.6 million cells), where on white noise it is 1.1, 1.3 and 0.7.
+(3) The hull's draws (every sample of the window) are a count, not a derivation of the order statistic of correlated block
+maxima; they match the measured tail of the hull statistic on white noise at 1e-2 and 1e-3 a window (within 1.3 times),
+and on the deep scene's noise the model with m = 400 still under-reads it 1.4 and 2.2 times at 1e-2 and 1e-3. (4) The single-sample test
+is not moved; on the deep scene's maps its tail runs 1.2 to 1.6 times its model at 1e-3 to 1e-5 a sample (8 pings). (5) The
+per-ping measurement needs cells with a whole training window and no echo within it; a map with fewer than 100 of them is
+planned as before (the replica's numbers).
+
+**What was wrong.** The multiscale detector (Sec. 29.3, D-93, D-134) sets each test's threshold from the statistic's null
+distribution and the number of independent tests. The null of a cell mean is a weighted sum of exponentials whose weights
+are the eigenvalues of the correlation matrix of the cell's samples; the plan takes that correlation from the replica's
+autocorrelation, which is the correlation of WHITE noise after compression. The noise a beam holds is not white across the
+band: the ambient spectrum falls across 4 to 6 kHz (the Wenz shape the simulator draws) and the beam's rejection of isotropic
+noise grows with frequency (its directivity), so the beam's noise spectrum is tilted across the band and its correlation
+reaches further along range than the replica's. A cell mean then holds fewer independent looks than planned and its tail is
+heavier. Measured on the deployed chain's own map of the deep scene's target-free pings (`popoto_face_3x32`, sea state 3,
+three rows added; 2 pings a variant, the same seeds, the scene changed one thing at a time with the simulator's own keys;
+equivalent looks of a cell mean over its background, three rows; the replica's plan: 16.65):
+
+| Noise field | Spectrum | Coherence between hydrophones | Boundary reverberation | Cell-mean looks (3 rows) | Single-sample looks (3) | Cell-mean tail / model at 1e-4 a cell |
+| --- | --- | --- | --- | --- | --- | --- |
+| white | flat | independent | none | 15.87 | 3.000 | 1.0 |
+| Wenz shape only | Wenz | independent | none | 14.63 | 2.984 | 1.4 |
+| coherence only | flat | isotropic | none | 15.02 | 2.967 | 1.7 |
+| both | Wenz | isotropic | none | 13.81 | 2.964 | 2.6 |
+| the scene | Wenz | isotropic | Chapman-Harris surface | 13.34 | 2.950 | 8.8 |
+
+(`gpusonar` simulator `receiver.ambient_noise.spectrum: flat` and `coherence: independent`, `reverberation: []`;
+2 pings, about 0.14 million cells a variant: the tails at 1e-4 rest on 14 to 130 cells.) The white figure itself is 5 %
+under the replica's (15.87 against 16.65): D-134's measured constants absorb that for white noise. The spectrum and the
+coherence each take about one and a half looks; together about two and a half; the reverberation adds little to the looks
+and something to the extreme tail (Sec. 49's GPU counts say how much at the operating point).
+
+**The cell mean, corrected.** For a ping, measure the equivalent looks of one row's cell mean on the map itself:
+L = mean^2 / variance of r = cell / background over the cells whose training window is whole and holds no echo (no cell
+with r >= 4 within guard + train cells either side, itself included: an echo raises its neighbours' background and would
+read as variance), divided by the rows. When L is fewer than the replica's looks L0, take the replica's correlation
+stretched along range, r_s(d) = r(d step / s), with s the stretch at which a cell's weights (`mean_power_weights`) hold L
+looks (bisection on s in [1, 16]; the looks fall as s grows), and plan the cell-mean test, the hull's sub-blocks and the
+training looks with it. The stretch is a narrower effective band; it keeps the replica's spectral shape. Never relaxed:
+L >= L0 leaves the plan as it was. On the deep scene's maps (8 pings) L = 4.59 a row, s = 1.24, and the cell-mean
+threshold rises from 4.94 to 5.34 dB (L = 4.6); the measured tail over the stretched model is then 1.28, 1.79 and 2.43 at
+1e-3, 1e-4, 1e-5 a cell, against 2.83, 5.01 and 9.19 over the replica's (white noise: 1.07, 1.27, 0.69 against 1.42,
+1.80, 1.39). On synthetic compressed noise with the replica's spectrum tilted by about 6 dB across the band
+(`tests/python/test_noise_model.py`): 2.19 and 3.09 times what was asked at 1e-3 and 1e-4 with the replica's weights,
+1.22 and 1.38 with the measured looks (4.94 a row against 5.54); on the untilted noise both 1.03 and 1.18.
+
+**The hull's draws.** The hull scale tests the mean of the K = 5 strongest of M = 51 sub-blocks' strongest samples over a
+background outside the span (D-288). Its plan models that as the mean of the K largest of m independent Gamma(rows) draws
+with m = M x (one sub-block's variance-equivalent looks) = 51 x 5.55 = 283. A sub-block's strongest sample is a maximum, and
+the number of independent ways a maximum of a band-limited field reaches a high level grows with the level (Rice; Sec. 29.3:
+the single-sample test's count grows as u): at the levels the hull's threshold sits (each of the five near 4.9 times the
+mean, u = 3 x 4.9 = 15) the single sample's measured law gives 0.192 x 15 = 2.9 maxima a range resolution and beam, more
+than the 1.04 a resolution the variance-equivalent looks give. Measured, on the deep scene's maps (8 pings, 0.48 million
+windows), the m that makes the model's tail the measured one is about 400 on white noise (m = 400: 1.3 times at 1e-2 and
+1e-3 a window) and between 400 and 600 on the scene's noise (m = 400: 1.4 and 2.2 times; m = 600: 0.5 and 0.2); m = 283
+gives 3.3 to 4.7 times what was asked on white noise and 3.4 to 5.9 times on the scene's. The correction counts every
+map sample of the window as a draw, m = M x block cells x samples per cell = 51 x 1 x 8 = 408: the hull threshold rises
+from 6.88 to 7.00 dB on this map. On synthetic white compressed noise (`test_noise_model.py`) the replica's m runs 2.9 and
+2.4 times what was asked at 1e-2 and 1e-3 a window, m = 408 0.83 and 0.61.
+
+**The budget arithmetic for the deployed map** (`popoto_face_3x32` and `_ss5` at the deep scene's window, 11.3 to 12.7 km;
+the deployed chain: bearings -60 to 60 degrees every 0.5, three rows added, 2 m cells of 8 samples, hull on). The record's map
+is 699 cells x 241 bearings, 28.7 independent beams (the sector's width in sin(bearing) over a beamwidth, plus one). The
+budget 1e-3 a ping is shared by three tests, 3.3e-4 each. As the code computes it today (replica):
+the single sample 559 636 tests (0.192 x 28.7 x 1398 m / 0.375 m x u, u = 3 x 9.08) at 5.96e-10 each, threshold 9.58 dB;
+the cell mean 58 796 tests at 5.67e-9, 4.94 dB, 5.54 looks a row; the hull 6 949 tests at 4.80e-8, 6.88 dB, 283 draws.
+The look count is the map's own (the plan is made for the cells the record holds: 1.4 km gives 1.75 times the tests of the
+0.8 km white-noise check, about 0.1 dB of threshold); the elevation settings do not change the detector's map (the rows'
+powers are added either way) and the bearing span is in the beam count. What is wrong is the null of two of the three tests
+on this noise, not the count: the cell mean's looks (5.54 planned, 4.4 to 4.6 measured) and the hull's draws (283 planned,
+400 to 450 measured). With `noise_model: map` at the measured 4.6 looks: the cell mean 57 705 tests at 5.78e-9, 5.34 dB; the
+hull 7 075 tests at 4.71e-8, 7.00 dB, 408 draws; the sample test unchanged.
+
+**The hull test's own count, not measured until now.** D-288 gave the hull test the cell mean's search constant (0.598)
+and growth law (sqrt(u) x hazard). Measured alone on the deployed face build's map at the deep scene's window, white noise on
+every hydrophone at the scene's level, 350 pings (`tools/detector_search_factor.py`'s white pings through the Python chain's
+map, the hull test alone at 3, 1, 0.3 and 0.1 a ping): with the replica's draws it ran 1.17, 1.41, 1.66 and 1.89 times what
+was asked (1225, 493, 174 and 66 found), with every sample a draw 0.40, 0.44, 0.50 and 0.54 times (419, 155, 52, 19). Both
+rise as the budget tightens, about 1.3 to 1.5 times a decade: the borrowed law counts too few tests at high thresholds, as
+D-134 found for the three-row cell mean. Carried on that slope to the default share (3.3e-4 a ping, 2.5 decades further), the
+replica's hull would run about five times its share on white noise and the sample-draw hull about once; on the deep scene's
+noise the sample-draw hull ran 6.5 and 9 times its share (the GPU counts in `docs/tasks/AUDIT_MEASUREMENTS.md`, "The false
+alarms at the deep site"). The rest of the hull's excess on this noise field is not explained here: the slow level
+fluctuation that would compound five highlights was looked for and not found (the variance of 51-cell means over what
+independent and adjacent-cell correlation give: 1.1e-4 on white noise, 0.8e-4 on the scene's, about 1 % in level either
+way), and the cells' strongest samples on the scene's noise are drawn from fewer, not more, independent samples than on
+white noise. What is left is the dependence between the window's highlights (adjacent cells correlate more on this noise,
+0.070 against 0.045 at one cell) and the reverberation's own statistics; neither is modelled.

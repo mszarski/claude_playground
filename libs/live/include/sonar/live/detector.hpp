@@ -129,7 +129,31 @@ struct DetectorOptions {
   /// merges flagged cells on a beam within `hull_span_m` unless `merge_m` was explicitly given.
   double hull_span_m = 0.0;
   std::int64_t hull_highlights = 5;
+  /// Opt-in (sonar-cl0q; NaN, default: off, the plan as it was). The equivalent looks of ONE row's cell mean measured on
+  /// the map (map_cell_looks): when fewer than the replica's, the correlation between map samples the cell statistics are
+  /// planned with (the cell means' weights, the hull's sub-blocks, the training looks) is the replica's stretched along
+  /// range until a cell mean holds this many looks. Noise that is not white across the band after beamforming (an
+  /// ambient spectrum's slope, the array's rejection of isotropic noise varying with frequency) is correlated over more
+  /// samples than the replica's autocorrelation says, and a cell mean then holds fewer looks than planned
+  /// (docs/PHYSICS_NOTES.md Sec. 49). The chain sets it each ping with `cfar.noise_model: map`.
+  double noise_looks = kDerive;
+  /// Opt-in (sonar-cl0q; false, default: as it was). The hull scale's top-K model counts every map sample of its window
+  /// as a draw (blocks x block cells x samples per cell), not the sub-blocks' variance-equivalent looks: the strongest
+  /// sample of a sub-block exceeds a high level in more independent ways than its mean has looks (Sec. 49). Set with
+  /// `cfar.noise_model: map`.
+  bool hull_sample_draws = false;
 };
+
+/// Opt-in (sonar-cl0q): the equivalent looks of one row's cell mean on a map of cell means [n_bearing][n_cells] (power),
+/// `rows` maps added in power: mean^2 / variance of each cell over its background (the plain mean of the `train` cells
+/// either side beyond `guard`), over the cells whose training window is whole and holds no echo (no cell at or above
+/// `clip` over its own background within guard + train either side, itself included: an echo raises its neighbours'
+/// background), divided by `rows`. NaN when fewer than 100 cells are left or there is no variance. Accumulated in
+/// double, bearing by bearing then cell by cell; gpusonar.detect.map_cell_looks is the same arithmetic.
+double map_cell_looks(const float* cell_mean, std::int64_t n_bearing, std::int64_t n_cells, std::int64_t guard, std::int64_t train,
+                      std::int64_t rows, double clip = 4.0);
+/// The value the chain plans with: map_cell_looks rounded to 0.01 (so that the plan is made again only when it moves).
+double rounded_looks(double looks);
 
 /// How many separate false detections a map of noise gives: the measured part.
 ///
@@ -182,11 +206,14 @@ struct DetectorHull {
   double pfa = 0.0;               ///< false-alarm probability per test
   double cfar_pfa = 0.0;          ///< exp(-x0 * hazard(x0)): hazard-matched probability for training_correction
   double factor = 0.0;            ///< threshold over the true mean noise power
+  std::int64_t draws = 0;         ///< independent draws of the top-K model (blocks x block looks, or every sample: hull_sample_draws)
 };
 
 struct DetectorPlan {
   std::vector<DetectorScale> scales;
   DetectorHull hull;                     ///< opt-in sparse hull-highlight scale (blocks == 0 when off)
+  double noise_looks = kDerive;          ///< DetectorOptions::noise_looks as planned with (NaN: the replica's)
+  double dilation = 1.0;                 ///< how far the replica's correlation was stretched along range (1: not)
   std::int64_t rows = 1;                 ///< maps added in power (stacked rows)
   std::int64_t samples_per_cell = 1;
   double cell_m = 0.0, step_m = 0.0, resolution_m = 0.0;

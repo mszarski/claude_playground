@@ -81,7 +81,13 @@ DEFAULTS = {
              # hull_span_m along range on the mean of its hull_highlights strongest disjoint sub-blocks against a background
              # outside the hull span, merges detections on a beam within hull_span_m (unless merge_m is given), and widens the
              # tracker's radial measurement sigma by 0.5 * hull_span_m in quadrature.
-             "hull_span_m": 0.0, "hull_highlights": 5},
+             "hull_span_m": 0.0, "hull_highlights": 5,
+             # Opt-in (sonar-cl0q): "replica" (default, as always) plans the cell statistics on the replica's correlation,
+             # which is the correlation of WHITE noise after compression; "map" measures each ping's cell-mean looks on
+             # its own map (detect.map_cell_looks) and plans the cell mean and the hull with them, the hull counting every
+             # sample of its window as a draw (libs/live detector.hpp DetectorOptions::noise_looks, hull_sample_draws;
+             # docs/PHYSICS_NOTES.md Sec. 49). For noise that is not white across the band after beamforming.
+             "noise_model": "replica"},
     "min_snr_db": 9.0,
     # Sweep range-Doppler coupling (sonar-fyj, sonar-o6tv): an echo closing at v reads factor x v nearer with an up-chirp
     # (farther with a down-chirp; detect.sweep_range_doppler_factor: f0 T / B for LFM, f_stop T / B for HFM). None (not
@@ -258,11 +264,12 @@ def _rows_of(record, cfg: dict) -> int:
     return len(rows) if len(rows) >= 2 else 1
 
 
-def detector_plan(record, cfg: dict | None = None, rows: int | None = None) -> dict:
+def detector_plan(record, cfg: dict | None = None, rows: int | None = None, noise_looks: float | None = None) -> dict:
     """The multiscale detector's plan (libs/live detector.hpp) for the map the chain makes of this record: the tests,
     their looks and thresholds for `cfar.false_alarms_per_ping`, the sidelobe envelopes, what is merged. `record` may be
     the sonar's empty template (`SonarModel.make_record`); `rows`: maps added in power (default: the array's rows when
-    `elevation` is configured, else 1)."""
+    `elevation` is configured, else 1). `noise_looks` (with `cfar.noise_model: map` only, sonar-cl0q): the cell-mean looks
+    per row a map measured (detect.map_cell_looks), as the chain plans a ping with them; None: before any map."""
     cfg = _merge(DEFAULTS, cfg)
     check_keys(cfg)                        # as live_detector_plan refuses a key it does not read (sonar-1rf)
     check_choices(cfg)
@@ -272,6 +279,8 @@ def detector_plan(record, cfg: dict | None = None, rows: int | None = None) -> d
     bearings = np.radians(np.arange(b[0], b[1] + 0.5 * b[2], b[2]))
     o = detector_options(cfg, record)
     o.setdefault("merge_m", max(float(g["derived"]["tracker_range_sigma"]), float(cfg["cfar"]["hull_span_m"])))
+    if noise_looks is not None:
+        o["noise_looks"] = float(noise_looks)
     plan = core.live_detector_plan(record, g["n_cells"], g["k"], g["step"], [float(v) for v in bearings], rows, g["guard"], g["train"],
                                    cfg["window"] == "hann" and cfg["beamformer"] != "mvdr", o)
     plan["train_cells"] = 2 * g["train"]
@@ -531,12 +540,18 @@ def check_choices(cfg: dict) -> None:
     hull_hi = cfar_cfg.get("hull_highlights", 5)
     if isinstance(hull_hi, bool) or not (isinstance(hull_hi, (int, np.integer)) and int(hull_hi) >= 1):
         raise ValueError(f"chain.cfar.hull_highlights: {hull_hi!r} (whole number, 1 or more)")
+    noise_model = cfar_cfg.get("noise_model", "replica")
+    if noise_model not in NOISE_MODELS:
+        raise ValueError(f"chain.cfar.noise_model: {noise_model!r} ({' or '.join(NOISE_MODELS)})")
+    if noise_model != "replica" and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
+        raise ValueError("chain.cfar.noise_model: is a setting of cell_statistic multiscale (libs/live LiveChain refuses it too)")
     if float(hull_span) > 0.0 and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
         raise ValueError(f"chain.cfar.hull_span_m: is a setting of cell_statistic multiscale, not "
                          f"{cfg.get('cell_statistic')!r} (libs/live LiveChain refuses it too)")
     check_classify_fit(_merge(DEFAULTS["classify"], cfg.get("classify")))
 
 
+NOISE_MODELS = ("replica", "map")        # chain.cfar.noise_model (sonar-cl0q); libs/live options.cpp the same words
 RANGE_RATE_FROM = ("tone", "any")        # chain.tracker.range_rate_from (D5); libs/live the same words
 GRATING_VETO_KEYS = ("enabled", "min_ratio_db", "min_bandwidth_hz", "gate_samples")
 
@@ -837,6 +852,8 @@ def detector_options(cfg: dict, record=None) -> dict:
     if hull_span > 0.0 or hull_hi != 5:
         o["hull_span_m"] = hull_span
         o["hull_highlights"] = hull_hi
+    if f.get("noise_model", "replica") != "replica":
+        o["noise_model"] = str(f["noise_model"])        # opt-in (sonar-cl0q): said only when on
     estimate = chain_range_estimate(cfg)
     if estimate not in RANGE_ESTIMATES:
         raise ValueError(f"chain.cfar.range_estimate: {estimate!r} ({' or '.join(RANGE_ESTIMATES)})")
@@ -1652,6 +1669,7 @@ class LiveChain:
             raise ValueError(f"cell_statistic: {self.cfg['cell_statistic']!r} (mean, peak or multiscale)")
         self.detector = None                   # the multiscale detector's plan for the last map (libs/live detector.hpp)
         self._plan_key = None
+        self._looks_plans = {}                 # cfar.noise_model map: the plans made, by key (libs/live looks_plans_)
         if self.cfg["doa"] not in ("map", "sbl"):
             raise ValueError(f"doa: {self.cfg['doa']!r} (map or sbl)")
         if self.cfg["engine"] not in ("python", "cpp"):
@@ -2214,10 +2232,20 @@ class LiveChain:
                                        _zlib.crc32(_struct.pack("<d", float(w_.replica_sample_rate))))
                            if w_.type == core.WaveformType.Arbitrary and len(w_.replica) else 0)
                 pulse = (int(w_.type), float(w_.f_start), float(w_.f_stop), float(w_.duration), float(w_.window_alpha), int(rep_crc))
+                # cfar.noise_model map (opt-in, sonar-cl0q): this ping's cell-mean looks on its own map (libs/live the same).
+                noise_looks = (detect.rounded_looks(detect.map_cell_looks(power, int(guard), int(train), n_rows))
+                               if cfg["cfar"].get("noise_model", "replica") == "map" else None)
                 key = (power.shape[1], k, train, n_rows, shift, None if bank is None else float(bank["pedestal_m"]), divisor, pulse,
-                       float(cfg["cfar"]["hull_span_m"]), int(cfg["cfar"]["hull_highlights"]))
+                       float(cfg["cfar"]["hull_span_m"]), int(cfg["cfar"]["hull_highlights"]),
+                       None if noise_looks is None or not np.isfinite(noise_looks) else float(noise_looks))
+                if self._plan_key != key and noise_looks is not None and key in self._looks_plans:
+                    # cfar.noise_model map: a plan made before for these looks (the others unchanged) is taken again.
+                    self._plan = self._looks_plans[key]
+                    self._plan_key, self.detector = key, json.loads(self._plan["json"])
                 if self._plan_key != key:
                     o = detector_options(cfg, record)
+                    if noise_looks is not None and np.isfinite(noise_looks):
+                        o["noise_looks"] = float(noise_looks)
                     if divisor != 1.0:
                         o["false_alarms_per_ping"] = float(o["false_alarms_per_ping"]) / divisor     # combine cfar: the union bound
                     if bank is not None:
@@ -2230,6 +2258,10 @@ class LiveChain:
                     self._plan = core.live_detector_plan(record, power.shape[1], k, float(cell) / k, [float(v) for v in self.bearings], n_rows,
                                                          int(guard), int(train), cfg["window"] == "hann" and cfg["beamformer"] != "mvdr", o)
                     self._plan_key, self.detector = key, json.loads(self._plan["json"])
+                    if noise_looks is not None:
+                        if len(self._looks_plans) >= 512 or any(k_[:-1] != key[:-1] for k_ in self._looks_plans):
+                            self._looks_plans.clear()       # another map, budget or pulse: the plans made for the old are dropped
+                        self._looks_plans[key] = self._plan
                 if level is None:
                     hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan)
                 else:

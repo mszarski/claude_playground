@@ -54,7 +54,10 @@
 #        GPUSONAR_JOB=falsealarm tools/gpu_job.sh  run tools/detector_search_factor.py --at-default --backend cuda: the
 #                                               detector's false detections at the default budget on noise-only pings
 #                                               (issue sonar-ydi; GPUSONAR_FA_ARGS appended, e.g. "--maps long_range");
-#                                               uploads at_default.json to GPUSONAR_UPLOAD_PATH, default falsealarm
+#                                               uploads at_default.json to GPUSONAR_UPLOAD_PATH, default falsealarm;
+#                                               GPUSONAR_FA_RUNS (opt-in, sonar-cl0q): `|`-separated runs <name>:<arguments>,
+#                                               one call each (GPUSONAR_FA_ARGS appended to every one), its JSON and log
+#                                               under <name>/, uploaded after each run
 #        GPUSONAR_JOB=doppler tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop for the eigenray scenes) the Doppler
 #                                               measurements a CPU cannot finish (docs/tasks/DOPPLER.md D3.1, table 9.5):
 #                                               tools/doppler_gpu_runs.sh /work/doppler, simulator and chain on the device;
@@ -255,6 +258,23 @@ if [ "${GPUSONAR_JOB:-tests}" = "falsealarm" ]; then
   # "--maps long_range --pings 100000"); the JSON is uploaded to GPUSONAR_UPLOAD_PATH, default falsealarm, when a repo is set.
   mkdir -p /work/falsealarm
   status=0
+  if [ -n "${GPUSONAR_FA_RUNS:-}" ]; then
+    IFS='|' read -r -a fa_runs <<< "$GPUSONAR_FA_RUNS"
+    for fa_run in "${fa_runs[@]}"; do
+      fa_name="${fa_run%%:*}"; fa_args="${fa_run#*:}"
+      mkdir -p "/work/falsealarm/$fa_name"
+      echo "falsealarm run $fa_name: $fa_args"
+      set -f                     # the arguments are split on spaces but never globbed ([-40.0,40.0,0.5] stays as written)
+      # shellcheck disable=SC2086
+      PYTHONPATH=python python3 tools/detector_search_factor.py --at-default --backend cuda --json "/work/falsealarm/$fa_name/at_default.json" \
+          $fa_args ${GPUSONAR_FA_ARGS:-} 2>&1 | tee "/work/falsealarm/$fa_name/run.log" || status=1
+      set +f
+      if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then
+        hf upload "$GPUSONAR_UPLOAD_REPO" "/work/falsealarm/$fa_name" "${GPUSONAR_UPLOAD_PATH:-falsealarm}/$fa_name" --type dataset > /dev/null || true
+      fi
+    done
+    exit "$status"
+  fi
   PYTHONPATH=python python3 tools/detector_search_factor.py --at-default --backend cuda --json /work/falsealarm/at_default.json ${GPUSONAR_FA_ARGS:-} || status=$?
   if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ] && [ -f /work/falsealarm/at_default.json ]; then
     hf upload "$GPUSONAR_UPLOAD_REPO" /work/falsealarm "${GPUSONAR_UPLOAD_PATH:-falsealarm}" --type dataset > /dev/null

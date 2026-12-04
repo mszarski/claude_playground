@@ -216,6 +216,43 @@ TEST(Detector, PlanFollowsTheBudgetTheRowsAndTheLength) {
   EXPECT_GT(with_gap, 2e-2);
 }
 
+TEST(Detector, TheMeasuredNoiseModelStretchesTheCellsCorrelationAndCountsTheHullsSamples) {
+  // cfar.noise_model map (opt-in, sonar-cl0q): the cell-mean looks measured on a map (map_cell_looks) and a plan made
+  // with them. Fewer looks than the replica's: one cell mean holds that many, its threshold rises, the sample test does
+  // not move; as many or more: the replica's plan exactly. The hull counts every sample of its window as a draw.
+  DetectorOptions hull;
+  hull.hull_span_m = 100.0;
+  const Map replica(1, 3, hull);
+  DetectorOptions fewer = hull;
+  fewer.noise_looks = 4.6;
+  fewer.hull_sample_draws = true;
+  const Map measured(1, 3, fewer);
+  EXPECT_NEAR(detect::equivalent_looks(measured.plan.scales[1].weights), 4.6, 5e-3);
+  EXPECT_GT(measured.plan.dilation, 1.0);
+  EXPECT_GT(measured.plan.scales[1].factor, replica.plan.scales[1].factor);
+  EXPECT_EQ(measured.plan.scales[0].factor, replica.plan.scales[0].factor);
+  ASSERT_GT(measured.plan.hull.blocks, 0);
+  EXPECT_EQ(measured.plan.hull.draws, measured.plan.hull.blocks * measured.plan.hull.block_cells * measured.k);
+  EXPECT_LT(replica.plan.hull.draws, measured.plan.hull.draws);
+  EXPECT_GT(measured.plan.hull.factor, replica.plan.hull.factor);
+  DetectorOptions more = hull;
+  more.noise_looks = 50.0;
+  const Map same(1, 3, more);
+  EXPECT_EQ(same.plan.dilation, 1.0);
+  EXPECT_EQ(same.plan.scales[1].factor, replica.plan.scales[1].factor);
+  // The measurement: independent Gamma(a) cells read a per row (3 rows); an echo and its neighbours' raised background
+  // are left out; a map too short for a whole window reads NaN.
+  std::mt19937 gen(3);
+  const double a = 13.5;
+  std::gamma_distribution<double> cell(a, 1.0 / a);
+  std::vector<float> m(40 * 900);
+  for (float& v : m) v = static_cast<float>(cell(gen));
+  m[5 * 900 + 400] = 1e5F;
+  EXPECT_NEAR(3.0 * map_cell_looks(m.data(), 40, 900, 50, 150, 3), a, 0.03 * a);
+  EXPECT_TRUE(std::isnan(map_cell_looks(m.data(), 40, 300, 50, 150, 3)));
+  EXPECT_DOUBLE_EQ(rounded_looks(4.567), 4.57);
+}
+
 TEST(Detector, TheSingleSampleTestIsTheFirstScaleWhateverTheLengthsAndAnotherPlanIsRefused) {
   // sonar-d99: the flag test, the arrivals and the leading edge read scale 0 as the single sample. integrate_cells
   // without 1 leaves out the cell mean, never the sample.
