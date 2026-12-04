@@ -1,6 +1,7 @@
 // The C++ far-field beamformers and array calibration on records built here, where the
 // answer is known in closed form. tests/python/test_beamform_cpp.py holds the same code
 // against the Python stages on simulated pings.
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <random>

@@ -3,6 +3,7 @@
 // either raises or reports what it cut.
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <stdexcept>

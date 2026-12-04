@@ -2,6 +2,7 @@
 // threshold and harmonic grouping, and the analyzer on a line array hearing a tone and a
 // modulated noise source, whole and in pieces. tests/python/test_tonal.py holds the same code
 // against the NumPy reference and against closed forms.
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <random>

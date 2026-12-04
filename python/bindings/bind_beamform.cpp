@@ -1,6 +1,7 @@
 // The C++ far-field beamformers and array calibration (libs/live beamform, calibrate) for
 // Python: the counterparts of gpusonar.flank.farfield_beamform / mvdr_beamform and of
 // gpusonar.calibrate. Like the Python stages they condition the record in place first.
+#include <algorithm>
 #include <pybind11/complex.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>

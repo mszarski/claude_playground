@@ -1,5 +1,6 @@
 #include "sonar/recon/backproject.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 

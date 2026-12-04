@@ -84,6 +84,7 @@
 // test_report_fields_match compares them), pings_without_nav included.
 // A value that is not what its key expects (a number, 0 | 1 | true | false, a comma-separated list, one of
 // the key's words) is refused with the key named: libs/live option_value.hpp.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>

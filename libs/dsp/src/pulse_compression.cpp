@@ -1,5 +1,6 @@
 #include "sonar/dsp/pulse_compression.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 

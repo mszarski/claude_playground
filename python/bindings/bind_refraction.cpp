@@ -1,6 +1,7 @@
 // Refraction in operation: depth from multipath timing (libs/live multipath_depth.hpp), for
 // gpusonar/multipath_depth.py to be held against and for the Python chain engine, which runs the
 // same C++ stage as the C++ engine.
+#include <algorithm>
 #include <pybind11/complex.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>

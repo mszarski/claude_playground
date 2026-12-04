@@ -38,6 +38,7 @@
 // being that between the medians of the first (last) two training lengths of the same bearing.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 #include <vector>

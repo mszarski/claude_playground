@@ -2,6 +2,7 @@
 // plan's hypotheses and their use per beam, the fold over hypotheses, the detector's offset and pedestal, the options,
 // and the chain with the bank against the chain without it. tests/python/test_doppler_bank.py and test_live_cpp.py hold
 // the same code against the Python engine and simulated pings.
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
