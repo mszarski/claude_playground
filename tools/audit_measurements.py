@@ -53,24 +53,79 @@ def scene_window(scene: str) -> list:
     return [float(x) for x in cfg["sonar_overrides"]["receive"]["window"]["range"]]
 
 
-def reduce_false_alarm(paths, jobs) -> dict:
-    out = {}
-    for path, job in zip(paths, jobs):
+def _rates(found: int, pings: int) -> dict:
+    from detector_search_factor import poisson_interval, poisson_upper_one_sided
+    lo, hi = poisson_interval(found)
+    return {"found": found, "pings": pings, "per_ping": found / pings, "rate_95": [lo / pings, hi / pings],
+            "rate_upper_95_one_sided": poisson_upper_one_sided(found) / pings}
+
+
+def deep12_timing(log: str, job: str, flavor: str) -> list:
+    """Per build, from a deep12 job's log: the simulator's seconds a ping ("N pings simulated in S s", the targets' runs only,
+    whole seconds, the run's setup included; runs read from the cache, 0 s, left out) and each engine's chain seconds a ping
+    ("<engine> bank off: S s a ping", the median over a run's pings after the first)."""
+    out, cur, sims, chains = [], None, {}, {}
+    for line in Path(log).read_text().splitlines():
+        m = re.search(r"--chain-build (\S+)", line)
+        if line.startswith("=== doppler deep12 (limit") and m:
+            cur = m.group(1)
+        m = re.search(r"(\d+) pings simulated in (\d+) s, (\d+) channels", line)
+        if m and cur and int(m.group(2)) > 0 and int(m.group(1)) == 6:
+            sims.setdefault(cur, []).append((int(m.group(2)) / int(m.group(1)), int(m.group(3))))
+        m = re.search(r"(python|cpp) bank off: ([\d.]+) s a ping", line)
+        if m and cur:
+            chains.setdefault((cur, m.group(1)), []).append(float(m.group(2)))
+    for build, v in sims.items():
+        out.append({"job": job, "flavor": flavor, "build": build, "channels": v[0][1], "what": "deep12, scene with its five targets",
+                    "simulate_s_a_ping": float(np.median([a for a, _ in v])), "runs": len(v),
+                    "chain_s_a_ping": {e: float(np.median(chains[(build, e)])) for e in ("cpp", "python") if (build, e) in chains}})
+    return out
+
+
+def reduce_false_alarm(paths, jobs, flavors=None) -> tuple:
+    """(pooled, runs): per build, the runs on the scene as it is (its reverberation kept) pooled (counts added: every run
+    draws new pings), and every run (the scene as it is or changed by --set) with its own counts, the attribution where run
+    (--attribute: the same pings without the hull scale) and the detections reported above the 9 dB floor."""
+    runs = []
+    for path, job, flavor in zip(paths, jobs, flavors or [None] * len(paths)):
         for build, r in json.loads(Path(path).read_text()).items():
             snr = [d["snr_db"] for d in r["detections"] if d.get("snr_db") is not None]
-            out[build] = {k: r[k] for k in ("scene", "sonar", "set", "pings", "asked", "batches", "batch", "seeds", "backend", "budget", "window_m",
-                                            "channels", "thresholds_db", "found", "per_ping", "rate_95", "rate_upper_95_one_sided", "found_floor_0db",
-                                            "per_ping_floor_0db", "rate_95_floor_0db", "rate_upper_95_one_sided_floor_0db", "pings_by_count",
-                                            "seconds", "stopped_early")}
+            run = {k: r[k] for k in ("scene", "sonar", "set", "pings", "asked", "batches", "batch", "seeds", "backend", "budget", "window_m",
+                                     "channels", "thresholds_db", "found", "per_ping", "rate_95", "rate_upper_95_one_sided", "found_floor_0db",
+                                     "per_ping_floor_0db", "rate_95_floor_0db", "rate_upper_95_one_sided_floor_0db", "pings_by_count",
+                                     "seconds", "stopped_early")}
+            run["build"] = build
             if "record_span_m" not in r:            # written before the tool reported the scene's window: it gave the record's span
-                out[build]["record_span_m"] = r["window_m"]
-                out[build]["window_m"] = scene_window(r["scene"])
+                run["record_span_m"], run["window_m"] = r["window_m"], scene_window(r["scene"])
             else:
-                out[build]["record_span_m"] = r["record_span_m"]
-            out[build].update(job=job, chain_cfar=r["chain"].get("cfar"), chain_bearings_deg=r["chain"].get("bearings_deg"),
-                              strongest_floor_0db_snr_db=max(snr) if snr else None,
-                              reported_detections=[{k: d[k] for k in ("ping", "seed", "range_m", "bearing_deg", "snr_db")} for d in r["detections"] if d.get("reported")])
-    return out
+                run["record_span_m"] = r["record_span_m"]
+            for k in ("found_no_hull", "found_no_hull_floor_0db"):
+                if r.get(k) is not None:
+                    run[k] = r[k]
+            if "found_no_hull" in run:
+                run["no_hull"] = _rates(run["found_no_hull"], run["pings"])
+            rep = [d for d in r["detections"] if d.get("reported")]
+            for k in ("simulate_seconds", "chain_seconds", "chains_a_ping"):
+                if r.get(k) is not None:
+                    run[k] = r[k]
+            run.setdefault("chains_a_ping", 4 if "found_no_hull" in run else 2)
+            run.update(flavor=flavor, job=job, chain_cfar=r["chain"].get("cfar"), chain_bearings_deg=r["chain"].get("bearings_deg"),
+                       reverberation_kept=not any(x.startswith("reverberation=") for x in r["set"]),
+                       strongest_floor_0db_snr_db=max(snr) if snr else None,
+                       reported_extent_over_10_m=sum(1 for d in rep if (d.get("extent_m") or 0.0) > 10.0),
+                       reported_detections=[{k: d.get(k) for k in ("ping", "seed", "range_m", "bearing_deg", "snr_db", "extent_m")} for d in rep])
+            runs.append(run)
+    pooled = {}
+    for build in dict.fromkeys(r["build"] for r in runs):
+        mine = [r for r in runs if r["build"] == build and r["reverberation_kept"]]
+        if not mine:
+            continue
+        n, k, k0 = sum(r["pings"] for r in mine), sum(r["found"] for r in mine), sum(r["found_floor_0db"] for r in mine)
+        pooled[build] = {**_rates(k, n), "found_floor_0db": k0, **{f"{a}_floor_0db": b for a, b in _rates(k0, n).items() if a != "found" and a != "pings"},
+                         "runs": len(mine), "jobs": [r["job"] for r in mine], "window_m": mine[0]["window_m"], "budget": mine[0]["budget"],
+                         "chain_cfar": mine[0]["chain_cfar"], "scene": mine[0]["scene"], "set": mine[0]["set"],
+                         "reported_extent_over_10_m": sum(r["reported_extent_over_10_m"] for r in mine), "stopped_early": any(r["stopped_early"] for r in mine)}
+    return pooled, runs
 
 
 def reduce_deep12(folder, job) -> tuple:
@@ -179,13 +234,19 @@ def f(v, fmt="+.2f"):
 
 
 def table_false_alarm(J: dict) -> str:
-    L = ["| Build | Sea state | Target-free pings (asked) | Window (m) | False detections, as deployed (9 dB floor) | Rate | 95 % interval (two-sided) | 95 % upper bound (one-sided) | Detector's own (0 dB floor) | Its 95 % upper bound | Thresholds (dB) | Seeds | Job |",
+    L = ["| Build | Sea state | Background | Target-free pings | False detections as deployed (9 dB floor) | Rate a ping | 95 % interval | 95 % upper bound (one-sided) | Of them hull-scale detections (extent > 10 m) | Without the hull scale, same pings | Detector's own (0 dB floor) | Seeds | Job |",
          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
-    for b, r in J["false_alarm"].items():
-        L.append(f"| `{b}` | {SEA_STATE.get(b, '-')} | {r['pings']} ({r['asked']}{', stopped early' if r['stopped_early'] else ''}) | "
-                 f"{r['window_m'][0]:.0f} to {r['window_m'][1]:.0f} | {r['found']} | {r['per_ping']:.2e} | {r['rate_95'][0]:.2e} to {r['rate_95'][1]:.2e} | "
-                 f"{r['rate_upper_95_one_sided']:.2e} | {r['found_floor_0db']} | {r['rate_upper_95_one_sided_floor_0db']:.2e} | "
-                 f"{', '.join(f'{t:.2f}' for t in r['thresholds_db'])} | {r['seeds'][0]} to {r['seeds'][1]} | `{r['job']}` |")
+    for r in J.get("false_alarm_runs", []):
+        nh = r.get("no_hull")
+        L.append(f"| `{r['build']}` | {SEA_STATE.get(r['build'], '-')} | {'as the scene has it' if r['reverberation_kept'] else 'no boundary reverberation (`reverberation=[]`)'} | "
+                 f"{r['pings']}{' (stopped early)' if r['stopped_early'] else ''} | {r['found']} | {r['per_ping']:.1e} | {r['rate_95'][0]:.1e} to {r['rate_95'][1]:.1e} | "
+                 f"{r['rate_upper_95_one_sided']:.1e} | {r['reported_extent_over_10_m']} | "
+                 + (f"{nh['found']} ({nh['per_ping']:.1e}; {nh['rate_95'][0]:.1e} to {nh['rate_95'][1]:.1e})" if nh else "not run") + " | "
+                 f"{r['found_floor_0db']} ({r['per_ping_floor_0db']:.1e}) | {r['seeds'][0]} to {r['seeds'][1]} | `{r['job']}` |")
+    for b, r in J.get("false_alarm", {}).items():
+        L.append(f"| `{b}`, pooled | {SEA_STATE.get(b, '-')} | as the scene has it | {r['pings']} | {r['found']} | {r['per_ping']:.1e} | "
+                 f"{r['rate_95'][0]:.1e} to {r['rate_95'][1]:.1e} | {r['rate_upper_95_one_sided']:.1e} | {r['reported_extent_over_10_m']} | | "
+                 f"{r['found_floor_0db']} ({r['per_ping_floor_0db']:.1e}) | | {', '.join(f'`{j}`' for j in r['jobs'])} |")
     return "\n".join(L)
 
 
@@ -235,8 +296,25 @@ def table_depth(J: dict) -> str:
     return "\n".join(L)
 
 
+def table_timing(J: dict) -> str:
+    L = ["| Job | Flavor | Scene, build (channels) | Pings | Seconds a ping, as the log prints it | What it includes | Simulator alone | Chain alone |",
+         "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for r in J.get("false_alarm_runs", []):
+        whole = r["seconds"] / r["pings"]
+        sim = f"{r['simulate_seconds'] / r['pings']:.2f}" if "simulate_seconds" in r else "not separated"
+        ch = f"{r['chain_seconds'] / r['pings']:.2f} ({r['chains_a_ping']} chains)" if "chain_seconds" in r else "not separated"
+        L.append(f"| `{r['job']}` | {r['flavor']} | `{r['scene']}`{'' if r['reverberation_kept'] else ' without boundary reverberation'}, target-free, "
+                 f"`{r['build']}` ({r['channels']}) | {r['pings']} | {whole:.2f} | simulation (25 pings a call) and {r['chains_a_ping']} C++ chains on every ping "
+                 f"(as deployed and with a 0 dB floor{'; and both again without the hull scale (--attribute)' if r['chains_a_ping'] == 4 else ''}) | {sim} | {ch} |")
+    for t in J.get("deep12_timing", []):
+        L.append(f"| `{t['job']}` | {t['flavor']} | `popoto_12km_deep_sea_state_5` with its five targets, `{t['build']}` ({t['channels']}) | 6 a run, {t['runs']} runs | - | "
+                 f"the parts apart | {t['simulate_s_a_ping']:.2f} (whole seconds over 6 pings, the run's setup included) | "
+                 + ", ".join(f"{e} {v:.2f}" for e, v in t["chain_s_a_ping"].items()) + " (one chain, median over a run's pings after the first) |")
+    return "\n".join(L)
+
+
 def blocks(J: dict) -> dict:
-    return {"false_alarm": table_false_alarm(J),
+    return {"false_alarm": table_false_alarm(J), "timing": table_timing(J),
             "baseline_arms": table_arms(J, "popoto_face_3x32", ("hull", "nohull", "z325")),
             "alternate_arms": table_arms(J, "popoto_face_3x32_ss5", ("hull", "nohull", "z190", "z395")),
             "hull_by_seed_baseline": table_hull_by_seed(J, "popoto_face_3x32"),
@@ -260,6 +338,9 @@ def main(argv=None) -> int:
     ap.add_argument("--fa-jobs", nargs="*", default=[])
     ap.add_argument("--deep12")
     ap.add_argument("--deep12-job")
+    ap.add_argument("--fa-flavors", nargs="*", default=[], help="the Hugging Face flavor of each --false-alarm job")
+    ap.add_argument("--deep12-log", help="the deep12 job's log, for its timings")
+    ap.add_argument("--deep12-flavor", default="l4x1")
     ap.add_argument("--tree")
     ap.add_argument("--planner", action="store_true", help="also compute the planner's own depths at the measured site (about a minute)")
     ap.add_argument("--json", default=str(JSON))
@@ -272,11 +353,14 @@ def main(argv=None) -> int:
         J = {"what": "tools/audit_measurements.py: the measurements behind POP-3's headline claims (sonar-esy9); ours; the deep site at 12 km "
                      "(illustrative, assumed target strengths), simulator and chain on an NVIDIA L4", "tree": a.tree or prev.get("tree"),
              "false_alarm": prev.get("false_alarm", {}), "deep12": prev.get("deep12", {}), "depth_12km": prev.get("depth_12km", {}),
-             "not_run": prev.get("not_run", []), "planner": prev.get("planner", {})}
+             "not_run": prev.get("not_run", []), "planner": prev.get("planner", {}), "false_alarm_runs": prev.get("false_alarm_runs", []),
+             "deep12_timing": prev.get("deep12_timing", [])}
         if a.planner:
             J["planner"] = planner_depths()
         if a.false_alarm:
-            J["false_alarm"].update(reduce_false_alarm(a.false_alarm, a.fa_jobs or [None] * len(a.false_alarm)))
+            J["false_alarm"], J["false_alarm_runs"] = reduce_false_alarm(a.false_alarm, a.fa_jobs or [None] * len(a.false_alarm), a.fa_flavors or None)
+        if a.deep12_log:
+            J["deep12_timing"] = deep12_timing(a.deep12_log, a.deep12_job, a.deep12_flavor)
         if a.deep12:
             J["deep12"], J["depth_12km"], J["not_run"] = reduce_deep12(a.deep12, a.deep12_job)
         Path(a.json).write_text(json.dumps(J, indent=1, default=float) + "\n")
