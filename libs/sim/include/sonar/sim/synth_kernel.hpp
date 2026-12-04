@@ -157,8 +157,9 @@ struct SynthKernel {
     // The phasor is advanced by a recurrence and re-seeded exactly every block samples:
     // z[n+1] = z[n] r[n], r[n+1] = r[n] q. That is exact for a phase quadratic in n; for HFM
     // (logarithmic phase) re-seeding every 4 samples holds the single extrapolated step below
-    // float32 rounding. The HFM interval is params.hfm_reseed_interval (default 4; opt-in 8 or 16, sonar-td8u:
-    // off at step k of a block by phi''' k (k - 1) (k - 2) / 6 cycles, docs/PHYSICS_NOTES.md Sec. 48).
+    // float32 rounding. The HFM interval is params.hfm_reseed_interval, resolved by `synthesize` (default
+    // hfm_reseed_default: 8 on host and CUDA since sonar-td8u, 4 before; off at step k of a block by
+    // phi''' k (k - 1) (k - 2) / 6 cycles, docs/PHYSICS_NOTES.md Sec. 48).
     const std::int64_t block = w.type == 4 ? static_cast<std::int64_t>(params.hfm_reseed_interval) : 16;
     const auto first = static_cast<std::int64_t>(n_first), last = static_cast<std::int64_t>(n_last);
     for (std::int64_t n0 = first; n0 <= last; n0 += block) {

@@ -233,12 +233,13 @@ void bind_sim(py::module_& m) {
         }
         if (!arrival_residual_limit.is_none()) params.arrival_residual_limit = arrival_residual_limit.cast<double>();
         if (!hfm_reseed_interval.is_none()) {
-          // Opt-in (sonar-td8u): an int that is a power of two from 1 to 16; checked here so that a float or a bool
-          // is refused rather than truncated, and again by sim::synthesize.
+          // sonar-td8u: an int that is a power of two from 1 to 16; checked here so that a float or a bool is
+          // refused rather than truncated, and again by sim::synthesize. None: the backend's default.
           if (!py::isinstance<py::int_>(hfm_reseed_interval) || py::isinstance<py::bool_>(hfm_reseed_interval) ||
-              !sim::hfm_reseed_interval_valid(hfm_reseed_interval.cast<int>())) {
+              hfm_reseed_interval.cast<int>() == 0 || !sim::hfm_reseed_interval_valid(hfm_reseed_interval.cast<int>())) {
             throw std::invalid_argument("synthesize_into: hfm_reseed_interval must be one of 1, 2, 4, 8, 16 samples "
-                                        "(4 is the default), not " + py::repr(hfm_reseed_interval).cast<std::string>());
+                                        "(None: the backend's default, synth_hfm_reseed_default), not " +
+                                        py::repr(hfm_reseed_interval).cast<std::string>());
           }
           params.hfm_reseed_interval = hfm_reseed_interval.cast<int>();
         }
@@ -288,8 +289,12 @@ void bind_sim(py::module_& m) {
       "`arrival_passes` left out the count is raised to what the bound needs and a RuntimeWarning says so.\n"
       "It also raises when the pulse holds frequencies outside the absorption table by enough to change a\n"
       "level by more than 0.1 dB.\n"
-      "`hfm_reseed_interval` (opt-in; HFM pulses only): samples between exact phase evaluations, one of 1, 2, 4,\n"
-      "8, 16; None keeps the kernel's own 4 (docs/PHYSICS_NOTES.md Sec. 48).");
+      "`hfm_reseed_interval` (HFM pulses only): samples between exact phase evaluations, one of 1, 2, 4, 8, 16;\n"
+      "None: the backend's default, synth_hfm_reseed_default(backend) (8 on host and CUDA, 4 on Metal; 4 is the\n"
+      "kernel before sonar-td8u; docs/PHYSICS_NOTES.md Sec. 48).");
+  m.def("synth_hfm_reseed_default", [](Backend backend) { return sim::hfm_reseed_default(backend); }, py::arg("backend"),
+        "The HFM re-seed interval (samples) the echo kernel uses on `backend` when none is given (sonar-td8u):\n"
+        "8 on host and CUDA, 4 on Metal. The one place it is set is sim::hfm_reseed_default (C++).");
   m.def("synth_arrival_residual_bound", &sim::arrival_residual_bound, py::arg("window_end"), py::arg("speed"),
         py::arg("sound_speed"), py::arg("frequency"), py::arg("passes"),
         "Upper bound (rad) on the phase one arrival-time solve leaves: window_end (speed / c)^passes 2 pi f.");
