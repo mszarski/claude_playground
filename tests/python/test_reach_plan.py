@@ -203,11 +203,28 @@ def shelf_plan():
     return depthplan.plan(bs.derive(spec), env, bs.target_classes_of(spec, range_m=12000.0))
 
 
+def _same(got, want, where):
+    if isinstance(want, dict):
+        assert isinstance(got, dict) and got.keys() == want.keys(), where
+        for k in want:
+            _same(got[k], want[k], where + (k,))
+    elif isinstance(want, list):
+        assert isinstance(got, list) and len(got) == len(want), where
+        for i, (g, w) in enumerate(zip(got, want)):
+            _same(g, w, where + (i,))
+    elif isinstance(want, float) and isinstance(got, float):
+        assert got == pytest.approx(want, rel=1e-12, abs=0.0), where
+    else:
+        assert got == want, where
+
+
 def test_the_shelf_plan_now_equals_the_committed_entry(shelf_plan):
     committed = json.loads(PLAN_JSON.read_text())["builds"]["popoto_face_3x32"]["plans"]["shelf_100m_sand"]["classes"]
     for name, c in shelf_plan["classes"].items():
         for key in ("recommended", "margin_planned", "reach_planned", "reach_by_own_depth_m", "farthest_range_held_by_own_depth_m", "margin_at_range_worst_db"):
-            assert json.loads(json.dumps(c[key], default=float)) == committed[name][key], (name, key)     # bit for bit
+            # Equal to 1e-12 relative, not bit for bit: the A10G job's last digit differs from the L4's and this
+            # machine's in two decibel sums (suite of 2026-12-04, shard 2); integers, depths and names stay exact.
+            _same(json.loads(json.dumps(c[key], default=float)), committed[name][key], (name, key))
     x = shelf_plan["classes"]["xl_auv"]
     worst, rr = np.asarray(x["margin_worst_db"]), shelf_plan["ranges_m"]
     assert x["reach_by_own_depth_m"] == [depthplan.continuous_reach(w, rr) for w in worst]
