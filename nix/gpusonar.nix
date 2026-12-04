@@ -24,6 +24,10 @@
 , enableCuda ? false
 , runTests ? true
 , src ? ../.
+  # CMake flags the caller adds (flake.nix passes the switch that turns off the build's own fetch of the
+  # separate propagation programs: the sandbox has no network, and the flake provides those programs as their
+  # own derivation). Empty by default.
+, extraCmakeFlags ? [ ]
 }:
 
 assert enableCuda -> (stdenv.hostPlatform.isLinux && cudaPackages != null);
@@ -132,7 +136,8 @@ stdenv.mkDerivation {
     "-DSONAR_ENABLE_CUDA=ON"
     "-DSONAR_ENABLE_METAL=OFF"
     "-DCMAKE_CUDA_ARCHITECTURES=80;86;87;89;90"
-  ];
+  ]
+  ++ extraCmakeFlags;
 
   # Pure Linux Nix build sandboxes do not expose `/dev/nvidia*` host driver nodes; run build-time
   # C++ GoogleTest + fast Python smoke checks on host/Metal builds, and run full CUDA/pytest suites

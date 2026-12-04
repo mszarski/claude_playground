@@ -61,8 +61,11 @@ def _call(fn):
 # --- (a) the search order ---------------------------------------------------------------------------------------------
 
 def test_builtin_dir_is_beside_the_package():
+    """Beside the package as imported, symlinks not resolved: the Nix default package is the core package joined by
+    symlinks with the separate Bellhop programs in its own `gpusonar/_bin` (flake.nix, sonar-8dq8), so the place must
+    follow the path the package was imported from, not the file the symlink points to."""
     import gpusonar
-    assert Path(bellhop.BUILTIN_DIR) == Path(gpusonar.__file__).resolve().parent / "_bin"
+    assert Path(bellhop.BUILTIN_DIR) == Path(os.path.abspath(os.path.dirname(gpusonar.__file__))) / "_bin"
 
 
 def test_variable_first_then_builtin_then_path(dirs, monkeypatch):

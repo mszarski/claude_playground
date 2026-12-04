@@ -625,6 +625,15 @@ program without any environment variable. What does not change:
   for bellhopcuda, a GPU. They are opt-in programs and stay behind `tools/build_oracles.sh --bhc`.
 - **Platforms:** Linux, run here (gfortran 13, 4 cores). macOS (Homebrew gfortran, `--portable` flags) is written to
   work in principle but has not been run. Windows is out of scope: the toolbox's Makefiles need a POSIX shell.
+- **Nix (sonar-8dq8; the owner: "we need nix to build all the things"):** two derivations, aggregated, never linked.
+  `nix/acoustics-toolbox.nix` builds the toolbox with gfortran from a fixed-output fetch at the same commit (held
+  equal to `build_oracles.sh`'s by `test_nix_flake.py`). `nix/gpusonar.nix`, the core, never names it and is built
+  with `-DSONAR_BUILD_BELLHOP=OFF` (passed from `flake.nix`), so the sandbox neither fetches nor warns. The default
+  package is the core joined by symlinks (`symlinkJoin`) with the toolbox's `bellhop.exe` and `bellhop3d.exe` in
+  `gpusonar/_bin` and `bin/`; the default dev shell names them in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D`.
+  `packages.gpusonar-core` and `devShells.core` stay free of GPL-3 programs, for anyone who must pass the package
+  on without them. Passing on the default package passes on the GPL-3 programs, with the obligations above.
+  Not evaluated or built: fetching nixpkgs was refused on the development machine (`docs/NIX.md`).
 - **Who is affected:** a user with `GPUSONAR_BELLHOP` set sees no change; the variable still comes first. A
   checkout that was built gains a Bellhop where it had none before. Scenes on the `eigenray` tiers then run instead of
   failing, the Bellhop tests run instead of skipping, and `depthplan` or a tool that used to report "no Bellhop" now

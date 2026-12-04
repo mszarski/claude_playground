@@ -233,9 +233,10 @@ def test_flake_single_nixpkgs_input_and_all_three_architectures():
     assert url_decls == ["nixpkgs"], f"expected only nixpkgs input in flake.nix, got {url_decls}"
 
     # Verify required package and devShell outputs.
-    for attr in ("default", "gpusonar", "ceres-bsd", "acoustics-toolbox", "pyram", "gpusonar-cuda"):
+    for attr in ("default", "gpusonar", "gpusonar-core", "ceres-bsd", "acoustics-toolbox", "pyram", "gpusonar-cuda",
+                 "gpusonar-cuda-core"):
         assert re.search(rf"\b{re.escape(attr)}\b", code), f"flake.nix missing package attribute {attr}"
-    for shell_attr in ("default", "with-oracles", "cuda"):
+    for shell_attr in ("default", "core", "with-oracles", "cuda"):
         assert re.search(rf"\b{re.escape(shell_attr)}\b", code), f"flake.nix missing devShell {shell_attr}"
     for oracle_var in ("GPUSONAR_BELLHOP", "GPUSONAR_BELLHOP3D", "GPUSONAR_KRAKEN_DIR"):
         assert oracle_var in code, f"devShells.with-oracles must export {oracle_var}"
@@ -262,17 +263,25 @@ def test_strict_gpl_firewall_between_gpusonar_and_acoustics_toolbox():
         assert term not in lower_code, f"GPL/oracle identifier {term!r} leaked into nix/gpusonar.nix code"
         assert term not in lower_raw, f"GPL/oracle identifier {term!r} appeared in nix/gpusonar.nix"
 
-    # Verify `devShells.default` in `flake.nix` also stays free of `acousticsToolbox` / `oraclePythonEnv`.
+    # Verify `devShells.core` in `flake.nix` stays free of `acousticsToolbox` / `oraclePythonEnv`. Until sonar-8dq8 this
+    # held `devShells.default`; the owner then asked for Bellhop in the default outputs ("we need nix to build all the
+    # things"), so the Bellhop-free shell is now `core` and the same check holds it (the default shell is checked to
+    # carry Bellhop in test_default_outputs_join_the_separate_toolbox_and_the_core_stays_clean).
     flake_code = scan_nix_source(FLAKE_NIX.read_text(encoding="utf-8"), "flake.nix")
-    default_shell = re.search(r"devShells\s*=\s*\{\s*default\s*=\s*pkgs\.mkShell\s*\{(.*?)\};\s*with-oracles\b", flake_code, re.S)
-    assert default_shell is not None, "could not isolate devShells.default block in flake.nix"
-    assert "acousticsToolbox" not in default_shell.group(1)
-    assert "oraclePythonEnv" not in default_shell.group(1)
+    core_shell = re.search(r"\bcore\s*=\s*pkgs\.mkShell\s*\{(.*?)\};\s*(?:#[^\n]*\n\s*)*with-oracles\b", flake_code, re.S)
+    assert core_shell is not None, "could not isolate devShells.core block in flake.nix"
+    assert "acousticsToolbox" not in core_shell.group(1)
+    assert "oraclePythonEnv" not in core_shell.group(1)
+    assert "gpusonarCore" in core_shell.group(1)
 
     # Verify `nix/acoustics-toolbox.nix` metadata, pinned commit, portable flags, and installed binaries.
     at_code = scan_nix_source((NIX_DIR / "acoustics-toolbox.nix").read_text(encoding="utf-8"), "nix/acoustics-toolbox.nix")
     assert "licenses.gpl3Plus" in at_code
     assert 'rev = "8b4682bd719d5d17f5a1c798039d6be8235e3859";' in at_code
+    # The Nix pin and the one tools/build_oracles.sh holds (which the CMake build uses) are the same revision.
+    script_pin = re.findall(r"^commit=([0-9a-f]{40})$", (ROOT / "tools" / "build_oracles.sh").read_text(), re.M)
+    assert script_pin == ["8b4682bd719d5d17f5a1c798039d6be8235e3859"]
+    assert re.findall(r'rev = "([0-9a-f]{40})";', at_code) == script_pin
     assert "-O3 -ffree-line-length-none" in at_code
     assert "-march=native" not in at_code
     for exe in (
@@ -472,3 +481,43 @@ def test_gpusonar_nix_claims_no_project_licence_while_none_is_chosen():
         assert claims, "a LICENSE file exists: give nix/gpusonar.nix the matching meta.license"
     else:
         assert not claims, "nix/gpusonar.nix claims a licence for the project, which has none yet (owner's decision)"
+
+
+def test_default_outputs_join_the_separate_toolbox_and_the_core_stays_clean():
+    """sonar-8dq8 (the owner: "we need nix to build all the things"): `packages.default` / `gpusonar` and the default
+    dev shell come with Bellhop, from the separate `acoustics-toolbox` derivation, joined to the unchanged core package
+    by symlinks (aggregation, not linking); `gpusonar-core` stays Bellhop-free; the core derivation is built with the
+    build's own Bellhop fetch switched off (passed from flake.nix, since nix/gpusonar.nix must not name it)."""
+    flake = scan_nix_source(FLAKE_NIX.read_text(encoding="utf-8"), "flake.nix")
+    # The core: the switch comes from flake.nix through `extraCmakeFlags`, to both core builds.
+    assert re.search(r'coreCmakeFlags\s*=\s*\[\s*"-DSONAR_BUILD_BELLHOP=OFF"\s*\]\s*;', flake)
+    assert flake.count("extraCmakeFlags = coreCmakeFlags;") == 2
+    gpusonar_code = scan_nix_source((NIX_DIR / "gpusonar.nix").read_text(encoding="utf-8"), "nix/gpusonar.nix")
+    assert "extraCmakeFlags ? [ ]" in gpusonar_code and "++ extraCmakeFlags;" in gpusonar_code
+    module = (ROOT / "cmake" / "BellhopProgram.cmake").read_text(encoding="utf-8")
+    assert re.search(r"option\(SONAR_BUILD_BELLHOP\b", module), "the flag flake.nix passes must be a CMake option"
+    for call in re.findall(r"callPackage \./nix/gpusonar\.nix \{(.*?)\};", flake, re.S):
+        assert "acousticsToolbox" not in call and "bellhop" not in call.lower()
+    # The joined default: the core in `paths`, the two programs symlinked into gpusonar/_bin and bin/.
+    join = re.search(r"withBellhop = core: pkgs\.symlinkJoin \{(.*?)\n          \};", flake, re.S)
+    assert join is not None, "could not isolate withBellhop in flake.nix"
+    body = join.group(1)
+    assert "paths = [ core ];" in body
+    assert '"$site/_bin"' in body and 'ln -s "${acousticsToolbox}/bin/$exe" "$site/_bin/$exe"' in body
+    assert "for exe in bellhop.exe bellhop3d.exe; do" in body
+    assert "gpusonar = withBellhop gpusonarCore;" in flake
+    assert "gpusonarCuda = withBellhop gpusonarCudaCore;" in flake
+    assert re.search(r"default = gpusonar;", flake) and re.search(r"gpusonar-core = gpusonarCore;", flake)
+    # The default dev shell names the toolbox's programs.
+    default_shell = re.search(r"devShells\s*=\s*\{\s*default\s*=\s*pkgs\.mkShell\s*\{(.*?)\};\s*core\s*=", flake, re.S)
+    assert default_shell is not None
+    assert 'export GPUSONAR_BELLHOP="${acousticsToolbox}/bin/bellhop.exe"' in default_shell.group(1)
+    assert 'export GPUSONAR_BELLHOP3D="${acousticsToolbox}/bin/bellhop3d.exe"' in default_shell.group(1)
+    # The default check runs Bellhop tests with oracle skips turned into failures and no variable.
+    check = re.search(r"eigenrayCheck = pkgs\.runCommand(.*?)\n          '';", flake, re.S)
+    assert check is not None
+    assert "GPUSONAR_REQUIRE_ORACLES=1" in check.group(1) and "unset GPUSONAR_BELLHOP GPUSONAR_BELLHOP3D" in check.group(1)
+    assert "${gpusonar}/" in check.group(1) and "test_long_range.py" in check.group(1)
+    assert re.search(r"checks = \{\s*(?:#[^\n]*\n\s*)*default = eigenrayCheck;", flake)
+    # A local CMake build's _bin never enters the Nix source.
+    assert 'base == "_bin"' in flake

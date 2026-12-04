@@ -21,6 +21,12 @@ option(SONAR_BUILD_BELLHOP "Fetch (pinned) and build Fortran Bellhop/Bellhop3D (
 set(SONAR_BELLHOP_SOURCE_DIR "" CACHE PATH "A local Acoustics Toolbox checkout to build Bellhop from instead of fetching it (offline builds)")
 
 function(_sonar_bellhop_unavailable why)
+  # A Bellhop named by GPUSONAR_BELLHOP at configure time (the Nix dev shell exports the separate acoustics-toolbox
+  # derivation's; sonar-8dq8) makes the build's own unnecessary: say so quietly instead of warning.
+  if(DEFINED ENV{GPUSONAR_BELLHOP} AND EXISTS "$ENV{GPUSONAR_BELLHOP}")
+    message(STATUS "gpusonar: Bellhop is not built here (${why}); GPUSONAR_BELLHOP names $ENV{GPUSONAR_BELLHOP}")
+    return()
+  endif()
   message(WARNING
     "\n"
     "************************************************************************************************\n"
