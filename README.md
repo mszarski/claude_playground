@@ -292,7 +292,7 @@ Start with the handoff set and the roadmap.
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Running the live chain on a vehicle: report contract, staged Popoto build, sound-speed ladder, Sensor Bridge, and FLS deployment |
 | [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) | Every key of the sonar, scenario, environment and deployment YAML files, with units and conventions |
 | [`docs/SCENARIOS.md`](docs/SCENARIOS.md) | The 26 gallery scenes with figures and metrics, plus the catalogue of all 122 scenario files |
-| [`docs/PHYSICS_NOTES.md`](docs/PHYSICS_NOTES.md) | APL-UW TR 0702 section by section and derivations behind the simulator and live chain (Secs. 1 to 48) |
+| [`docs/PHYSICS_NOTES.md`](docs/PHYSICS_NOTES.md) | APL-UW TR 0702 section by section and derivations behind the simulator and live chain (Secs. 1 to 49) |
 | [`docs/REFERENCES.md`](docs/REFERENCES.md) | Every external source behind a formula, table or constant, with `confirmed` / `via secondary` / `ours` / `unconfirmed` status |
 | [`docs/RECORD_FORMAT.md`](docs/RECORD_FORMAT.md) | HDF5 `PingRecord` container (`schema 1.1.0`; reads `1.0.0` and `1.1.0`) and WAV sidecar |
 | [`docs/OPEN_SOURCE.md`](docs/OPEN_SOURCE.md) | Open-source projects, test oracles (Bellhop, Bellhop3D, KRAKEN/bounce, Scooter, PyRAM, opt-in bellhopcxx and bellhopcuda), Bellhop as built by the CMake build, `DLPack` v1.0, and data sets, with licences and roles |
