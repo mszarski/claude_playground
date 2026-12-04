@@ -169,7 +169,7 @@ Bellhop paths (the three-row face scenes are `popoto_12km_3row` and the `popoto_
 | sonar | `fls_120k_cross` (FLS): Mills cross (Tx line 24 x Rx line 128) | `configs/scenarios/fls_120k_transit.yaml` |
 | receive elements | 128 at pitch 0.006 m along [0, 1, 0] | `configs/sonars/fls_120k_cross.yaml (+ base, + sonar_overrides)` |
 | array boresight (body) | [1, 0, 0] | `configs/sonars/fls_120k_cross.yaml (+ base, + sonar_overrides)` |
-| transmitter | vertical line of 24 at 0.005288 m, schedule [[wide]], lever_arm [0, 0, 0.1] m | `configs/sonars/fls_120k_cross.yaml (+ base, + sonar_overrides)` |
+| transmitter | vertical line of 24 at 0.005288 m, default beam v20, schedule [[v20]], lever_arm [0, 0, 0.1] m | `configs/sonars/fls_120k_cross.yaml (+ base, + sonar_overrides)` |
 | pulse | LFM 110000-130000 Hz, 0.01 s, 210 dB re 1 uPa at 1 m (rms) | `configs/sonars/fls_120k_cross.yaml (+ base, + sonar_overrides)` |
 | record | baseband at 40000 Hz, window over ranges [20, 300] m, 16-bit ADC | `configs/sonars/fls_120k_cross.yaml (+ base, + sonar_overrides)` |
 | water | c = 1496.8 m/s at the sonar, isovelocity, depth 60 m, wind 5 m/s | `environment coastal_12c_sand` |

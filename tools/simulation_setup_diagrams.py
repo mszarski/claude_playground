@@ -157,7 +157,9 @@ def fig_frames(path):
     line = tx["line"]
     n = int(line["count"])
     z = (np.arange(n) - (n - 1) / 2) * float(line["pitch"]) * 1000.0 + float(tx["lever_arm"][2]) * 1000.0
-    wide = next(b for b in tx["beams"] if b["id"] == "wide")["elements"]
+    beam_id = tx.get("default_beam") or tx["beams"][0]["id"]
+    beam = next(b for b in tx["beams"] if beam_id == b["id"] or beam_id in (b.get("aliases") or []))
+    wide = beam["elements"]
     drv = np.zeros(n, bool)
     drv[wide["first"]:wide["first"] + wide["count"]] = True
     ax = axs[0]
@@ -168,9 +170,9 @@ def fig_frames(path):
     ax.set_xlabel("y, body (m x 1e-3; + starboard)")
     ax.set_ylabel("z, body (m x 1e-3; + down)")
     ax.set_title(f"{fls['sonar']}: Mills cross, seen from ahead", fontsize=9.5, loc="left")
-    ax.text(rx[-1, 1], -8, f"receive line: {len(rx)} x {float(S._array(s)['pitch']) * 1e3:g} mm", color=BLUE, ha="right")
+    ax.text(rx[-1, 1], 10, f"receive line: {len(rx)} x {float(S._array(s)['pitch']) * 1e3:g} mm", color=BLUE, ha="right", va="top")
     ax.text(12, z[-1], f"transmit line: {n} x {float(line['pitch']) * 1e3:.3f} mm\ncentre at lever_arm z = {float(tx['lever_arm'][2]):g} m\n"
-                       f"orange: the {wide['count']} driven by beam 'wide'", color=ORANGE, va="bottom", fontsize=8)
+                       f"orange: the {wide['count']} driven by\nthe default beam '{beam['id']}'", color=ORANGE, va="bottom", fontsize=8)
     _clean(ax)
     # SAS: one line along x, looking to starboard and down.
     s = sas["_sonar"]
@@ -554,7 +556,7 @@ def example_rows(name: str) -> list:
             ("receive elements", f"{len(positions(s))} at pitch {_fmt(float(arr.get('pitch', float('nan'))))} m along {_fmt(arr.get('axis'))}"
              + (f", rows at up = {_fmt([r['up'] for r in arr['rows']])} m" if arr.get("rows") else ""), sfile),
             ("array boresight (body)", _fmt(arr.get("boresight")), sfile),
-            ("transmitter", ("vertical line of " + f"{tx['line']['count']} at {_fmt(float(tx['line']['pitch']))} m, schedule {_fmt(tx.get('schedule'))}"
+            ("transmitter", ("vertical line of " + f"{tx['line']['count']} at {_fmt(float(tx['line']['pitch']))} m, default beam {tx.get('default_beam')}, schedule {_fmt(tx.get('schedule') or [[tx.get('default_beam')]])}"
                              if tx.get("line") else f"point projector") + f", lever_arm {_fmt(tx.get('lever_arm', [0, 0, 0]))} m", sfile),
             ("pulse", f"{str(wf['type']).upper()} {_fmt(float(wf['f_start']))}-{_fmt(float(wf.get('f_stop', wf['f_start'])))} Hz, "
                       f"{_fmt(float(wf['duration']))} s, {_fmt(wf.get('source_level_db_rms', wf.get('source_level_db')))} dB re 1 uPa at 1 m (rms)", sfile),

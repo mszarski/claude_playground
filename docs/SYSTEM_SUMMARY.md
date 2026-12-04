@@ -240,7 +240,7 @@ Bellhop3D run on the CPU as processes.
 - [E48] `python/gpusonar/sim/refraction.py:761`
 - [E49] `python/gpusonar/sim/propagation.py:708`
 - [E50] `python/gpusonar/sim/engine.py:32`
-- [E51] `python/gpusonar/metocean_feeds.py:61`
+- [E51] `python/gpusonar/metocean_feeds.py:95`
 - [E53] `python/gpusonar/sim/propagation.py` (no `rms_wave_height|rms_height`)
 - [E54] `python/gpusonar/environment.py:869`
 - [E55] `python/gpusonar/sim/timespread.py:326`
