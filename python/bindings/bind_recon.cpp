@@ -104,6 +104,64 @@ recon::BpInputs session_inputs(const py::list& pings, const py::object& weights,
   return recon::make_inputs(ptrs, has_w ? &w : nullptr, trajectory_upsample, allowance);
 }
 
+using ArrF = py::array_t<float, py::array::c_style | py::array::forcecast>;
+
+/// `refraction`: None, (interface_z, sediment_speed), or a dict from gpusonar.recon.profile_table (the sound-speed
+/// profile correction, sonar-xp9i phase 2). The profile's arrays are held in prof_excess / prof_dsin for the call.
+void set_refraction(recon::BpOptions& opt, const py::object& refraction, ArrF& prof_excess, ArrF& prof_dsin) {
+  if (py::isinstance<py::dict>(refraction)) {
+    // A depth-only sound-speed profile (sonar-xp9i phase 2): recon::BpProfileTable.
+    const auto d = refraction.cast<py::dict>();
+    for (const char* key : {"excess", "dsin", "zs0", "dzs", "z0", "dz", "r0", "dr", "c_ref", "knot_z", "knot_c",
+                            "angle_margin"}) {
+      if (!d.contains(key)) throw std::invalid_argument(std::string("refraction (profile table): missing key ") + key);
+    }
+    prof_excess = d["excess"].cast<ArrF>();
+    prof_dsin = d["dsin"].cast<ArrF>();
+    if (prof_excess.ndim() != 3 || prof_dsin.ndim() != 3 || prof_excess.shape(0) != prof_dsin.shape(0) ||
+        prof_excess.shape(1) != prof_dsin.shape(1) || prof_excess.shape(2) != prof_dsin.shape(2)) {
+      throw std::invalid_argument("refraction (profile table): excess and dsin must be [n_zs, nz, nr] alike");
+    }
+    auto& t = opt.profile_table;
+    t.excess = prof_excess.data();
+    t.dsin = prof_dsin.data();
+    t.n_zs = static_cast<std::int32_t>(prof_excess.shape(0));
+    t.nz = static_cast<std::int32_t>(prof_excess.shape(1));
+    t.nr = static_cast<std::int32_t>(prof_excess.shape(2));
+    t.zs0 = d["zs0"].cast<double>();
+    t.dzs = d["dzs"].cast<double>();
+    t.z0 = d["z0"].cast<double>();
+    t.dz = d["dz"].cast<double>();
+    t.r0 = d["r0"].cast<double>();
+    t.dr = d["dr"].cast<double>();
+    t.c_ref = d["c_ref"].cast<double>();
+    t.angle_margin = d["angle_margin"].cast<float>();
+    const auto kz = d["knot_z"].cast<std::vector<double>>();
+    const auto kc = d["knot_c"].cast<std::vector<double>>();
+    if (kz.size() != kc.size() || kz.empty() || kz.size() > static_cast<std::size_t>(recon::kMaxProfileKnots)) {
+      throw std::invalid_argument("refraction (profile table): 1 to 64 knots, as many depths as speeds");
+    }
+    if (d.contains("zs_nodes")) {
+      const auto zn = d["zs_nodes"].cast<std::vector<double>>();
+      if (zn.size() != static_cast<std::size_t>(t.n_zs) || zn.size() > static_cast<std::size_t>(recon::kMaxProfileKnots)) {
+        throw std::invalid_argument("refraction (profile table): zs_nodes must list one depth per table, at most 64");
+      }
+      t.zs_exact = 1;
+      std::copy(zn.begin(), zn.end(), t.zs_nodes);
+    }
+    t.n_knots = static_cast<std::int32_t>(kz.size());
+    std::copy(kz.begin(), kz.end(), t.knot_z);
+    std::copy(kc.begin(), kc.end(), t.knot_c);
+    opt.profile = true;
+  } else if (!refraction.is_none()) {
+    // (interface_z, sediment_speed)
+    const auto r = refraction.cast<std::pair<double, double>>();
+    opt.refraction = true;
+    opt.interface_z = r.first;
+    opt.sediment_speed = r.second;
+  }
+}
+
 py::object session_backproject(recon::BpSession& session, const ArrD& points, const std::string& interp,
                                bool stop_and_hop, float fov_factor, bool directivity_weight,
                                int spreading, Backend backend, bool return_weight_sum, int cull_block,
@@ -127,13 +185,8 @@ py::object session_backproject(recon::BpSession& session, const ArrD& points, co
   }
   opt.device = device;
   opt.cuda_graph = cuda_graph;
-  if (!refraction.is_none()) {
-    // (interface_z, sediment_speed)
-    const auto r = refraction.cast<std::pair<double, double>>();
-    opt.refraction = true;
-    opt.interface_z = r.first;
-    opt.sediment_speed = r.second;
-  }
+  ArrF prof_excess, prof_dsin;  // the profile correction's tables, held for the call
+  set_refraction(opt, refraction, prof_excess, prof_dsin);
   recon::BpStats stats;
   py::array_t<std::complex<float>> image(static_cast<py::ssize_t>(pts.size()));
   py::array_t<float> wsum(static_cast<py::ssize_t>(return_weight_sum ? pts.size() : 0));
@@ -304,7 +357,8 @@ void bind_recon(py::module_& m) {
       "Returns the complex coherent sum per point. With cull_block > 0 and grid_shape\n"
       "(rows, cols), blocks of points outside a ping's beams are skipped for that ping;\n"
       "pass a dict as `stats` to receive the block counts.\n"
-      "`refraction` = (interface_z, sediment_speed): both are required, neither has a default.\n"
+      "`refraction` = (interface_z, sediment_speed): both are required, neither has a default. Or a dict from\n"
+      "gpusonar.recon.profile_table: travel times through a depth-only sound-speed profile (sonar-xp9i).\n"
       "`trajectory_allowance` (session-level: an argument of backproject() and of BackprojectSession)\n"
       "is what the field-of-view pre-test allows for the platform straying from its first-order pose\n"
       "within a ping: None or \"table\" (the default) = the largest residual of each ping's own trajectory\n"
@@ -459,11 +513,16 @@ void bind_recon(py::module_& m) {
 
   m.def(
       "debug_delays",
-      [](const py::list& pings, const ArrD& points, bool stop_and_hop) {
+      [](const py::list& pings, const ArrD& points, bool stop_and_hop, const py::object& refraction) {
         const auto ptrs = ping_list(pings);
         const auto pts = point_list(points);
         recon::BpOptions opt;
         opt.stop_and_hop = stop_and_hop;
+        ArrF prof_excess, prof_dsin;
+        if (!refraction.is_none() && !py::isinstance<py::dict>(refraction)) {
+          throw std::invalid_argument("debug_delays: `refraction` takes a profile table (a dict) only");
+        }
+        set_refraction(opt, refraction, prof_excess, prof_dsin);
         const recon::BpInputs in = recon::make_inputs(ptrs);
         std::vector<double> pos, phase;
         recon::debug_delays(in, pts, opt, pos, phase);
@@ -474,7 +533,7 @@ void bind_recon(py::module_& m) {
         std::copy(phase.begin(), phase.end(), b.mutable_data());
         return py::make_tuple(a, b);
       },
-      py::arg("pings"), py::arg("points"), py::arg("stop_and_hop") = false,
+      py::arg("pings"), py::arg("points"), py::arg("stop_and_hop") = false, py::arg("refraction") = py::none(),
       "Test hook: (sample position, carrier phase in cycles) per (point, record), exactly\n"
-      "as the kernel computes them.");
+      "as the kernel computes them. `refraction`: a profile table (gpusonar.recon.profile_table) or None.");
 }
