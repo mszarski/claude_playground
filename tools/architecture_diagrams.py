@@ -636,7 +636,7 @@ def draw_simulation_chain(path):
     box(ax, (5.3, 0.25), 1.85, 0.42, "External GPL Process", color=ORANGE, fs=7.4)
     box(ax, (7.3, 0.25), 1.75, 0.42, "sim_capture Tap", color=VIOLET, fs=7.4)
     ax.text(9.25, 0.46,
-            "Stage engines logged in extra_json ('gpusonar.engine'); Bellhop & Bellhop3D (built by the CMake build, D-333; "
+            "Stage engines logged in extra_json ('gpusonar.engine'). Bellhop & Bellhop3D (built by the CMake build, D-333;\n"
             "opt-in bellhopcxx/bellhopcuda), BOUNCE, SCOOTER & KRAKENC run strictly as separate child processes.",
             fontsize=7.5, color=MUTED, va="center")
 
@@ -913,8 +913,8 @@ def draw_how_it_works(path):
                  label="Q72 study median |dz| (16.4 m at 12 km): a best case, true launch angle given (D-315)")
     # The deployed chain at the deep 12 km site, isovelocity water read through the builds' climatology, five seeds,
     # own depth 225 m: median absolute error 918 to 1023 m a target (D-328, docs/tasks/AUDIT_MEASUREMENTS.md).
-    ax4.plot([12.0, 12.0], [918.0, 1023.0], color=INK, lw=4.0, solid_capstyle="butt",
-             label="Deployed chain, deep 12 km site: median |dz| 918-1023 m (D-328)")
+    ax4.errorbar([12.0], [970.0], yerr=[[52.0], [53.0]], fmt="s", color=INK, ms=8, capsize=4, lw=1.6,
+                 label="Deployed chain, deep 12 km site: median |dz| 918-1023 m (D-328)")
     ax4.axhline(0.8, color=VIOLET, lw=1.5, ls="-",
                 label="multipath_depth replica correlation (D-280: 0.2-1.2 m deep)")
 
