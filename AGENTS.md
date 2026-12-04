@@ -25,6 +25,10 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
    `docs/POPOTO_PHYSICS_PRIMER.md` (wave-to-beam Popoto physics primer),
    `docs/HYDROPHONE_LAYOUTS.md` (all 39 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
    `docs/SCENARIO_ATLAS.md` (all 128 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
+   `docs/SYSTEM_SUMMARY.md` (the whole system on one page, generated from the tree by `tools/system_summary.py`:
+   every scenario, the capability matrix with what is NOT equivalent between tiers, families, engines and backends,
+   worst first, and what validates what) and `docs/SIMULATION_SETUP.md` (how a ping is set up: frames, lever arms,
+   where rays start and end per tier, how echoes are formed; figures by `tools/simulation_setup_diagrams.py`).
 4. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
    `docs/DECISIONS.md`: why. It is append-only: later entries amend earlier ones; add a new entry or a
    pointer, never rewrite an old one. Before changing a file, `grep -n "<file or key>" docs/DECISIONS.md`.

@@ -44,6 +44,12 @@ No GPU was available, so no CUDA code path of any project was executed.
 
 ## 2. Summary table
 
+Where each outside program and data set enters, against what it checks (outside programs run as separate processes,
+never linked; drawn by `tools/simulation_setup_diagrams.py`; Bellhop and Bellhop3D are also the paths of the
+`eigenray` tiers, not only oracles: [`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md) section 1):
+
+![What checks each part](simulation_setup/validation_map.png)
+
 Roles: depend / vendor / port / test-oracle only / reference reading only / reject. All roles are PROPOSED.
 
 ### 2a. Capture / pipeline
