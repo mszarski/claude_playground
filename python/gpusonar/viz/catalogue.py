@@ -26,7 +26,8 @@ FAMILIES = [
         "pool_fls_p4_2v_walls", "fls_120k_mesh_shipwreck", "fls_330k_mesh_shipwreck", "fls_400k_mesh_shipwreck",
         "fls_750k_mesh_harbour_hull", "fls_170k_ship_wake_curtain", "fls_330k_3d_avoidance",
         "fls_120k_thermocline", "fls_120k_thermocline_iso", "fls_120k_thermocline_mesh", "fls_120k_thermocline_mesh_iso",
-        "fls_120k_thermocline_obj", "fls_120k_thermocline_obj_iso")),
+        "fls_120k_thermocline_obj", "fls_120k_thermocline_obj_iso", "fls_330k_3d_thermocline",
+        "fls_330k_3d_thermocline_iso")),
     ("Synthetic aperture sonar and buried objects", "sas", (
         "wreck_sas", "minefield_sas", "sas_minsas_survey", "sas_minsas_boulder_field", "sas_minsas_rocky_ripples",
         "sas_minsas_speckle", "rail_objects", "rail_cylinder_glint", "buried_cylinder", "buried_objects",

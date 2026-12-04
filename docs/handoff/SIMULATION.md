@@ -203,7 +203,7 @@ checked in closed form: compressed peak minus (SL − 2TL + TS) is 0.004 dB in f
 
 ## 4. The scenario catalogue
 
-`configs/scenarios/` holds **120 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
+`configs/scenarios/` holds **122 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
 (`fls_120k_quay_multipath`, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sas_auv_multipath_free`), `flank_seamount_3d` (added 2026-11-26 with the `eigenray3d` tier)
 the nine 3-D scenes and twins of `sonar-d7sw` (2026-11-26; flank table below), `asiaex_dahl_2004` (D-217) and the four Doppler
 scenes of D-231 (`flank_patrol_doppler`, `flank_patrol_doppler_underway`, `popoto_far_mover_doppler`, `popoto_12km_doppler`)
@@ -214,7 +214,8 @@ and `flank_patrol_doppler_tone` (D-237), and the two 12 km large-submerged scene
 (`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`, `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`, `fls_750k_mesh_harbour_hull`), and the four Wave 3 scenes
 (`fls_330k_3d_avoidance`, `fls_170k_ship_wake_curtain`, `popoto_12km_ocean_front`, `popoto_passive_moving_ships`), and the eight
 thermocline scenes of `sonar-xp9i` (`fls_120k_thermocline`, `fls_120k_thermocline_mesh`, `fls_120k_thermocline_obj`, `sas_auv_thermocline`,
-each with its `_iso` twin; fidelity `refracted`, both engines since phase 2). `docs/SCENARIOS.md` lists all 120.
+each with its `_iso` twin; fidelity `refracted`, both engines since phase 2), and `fls_330k_3d_thermocline` with its
+`_iso` twin (`sonar-cto5`: the thermocline on the elevation-measuring 16 x 64 FLS). `docs/SCENARIOS.md` lists all 122.
 `tools/scenario_view.py` makes a scene page for any scenario (rays, bounces, beams, the models in force, the
 signal's parts) and a 3-D page with sound (D-248; `docs/tasks/VISUALIZATION.md` sections 12 to 14); it reads
 the simulator and changes nothing in it (the opt-in taps leave records bit-identical). Four scenes have no rays
