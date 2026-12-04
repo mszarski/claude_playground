@@ -672,3 +672,19 @@ or `simulate_ping(..., hfm_reseed_interval=4)`, or `core.synthesize_into(..., hf
   `popoto_12km` 220.5 -> 147.9 s. Through the chain on `popoto_12km_3row` and `popoto_12km_deep` (4 pings) detections,
   SNR to 4 decimals, track confirmation and kinds are the same; depth reads move by at most 1.6 mm, inside CUDA's own
   run-to-run spread. Tool `tools/hfm_reseed_study.py --intervals 4 default`, job `GPUSONAR_JOB=hfmreseed`.
+- **Committed results made at 4, and which are stale** (sonar-7gmg, 2026-12-04; ours). Only records whose pulse was the
+  analytic `type: hfm` took the interval: the shipped Popoto sonars send it since D-283 (merged 2026-12-01); before that
+  they sent `{type: sampled, source: hfm}`, which this interval never reached, and the named `hfm<T>` cases of the deep12
+  and HFM-Doppler tools still do. So `docs/design/popoto_12km.json`, `popoto_stage2.json`, `multipath_depth_study.json`,
+  `short_range_mode.json` and the Doppler evaluations of 2026-11-29 (`doppler_bank_eval`, `doppler_d3_eval`,
+  `doppler_large_submerged_eval`, `doppler_baseline`) and `hfm_doppler_eval.json` were never made at interval 4 and are
+  not stale by D-338. Made at 4 and regenerated: `docs/design/direct_sound_study.json` (host, about 40 s): its 12 moved
+  numbers are all `peak_db_re_adc` of the 3-row sonar's two coupling recovery sets, the largest by 5.1e-9 dB; the
+  current tree at 4 reproduces the committed file exactly, so that is the whole of D-338's move there. Made at 4 on CUDA
+  and NOT regenerated (on the device the 4-to-8 move is inside its own run-to-run spread, and each would also take in
+  everything merged since): `docs/figures/gallery.json` and its long-range figures, `docs/tasks/doppler_deep12_eval.json`
+  (its `<ss>_baseline` cases only), `face3x40_deep12_eval.json` (its `ss3_baseline` / build baselines),
+  `depth_range_sweep.json`, `audit_measurements.json`, and `docs/handoff/examples/live_popoto_12km_*`; the GPU job lines
+  are in the sonar-7gmg report. `face3x40_deep12_eval_job1.json` records a superseded projector position and
+  is kept as it is. The timings quoted at 4 (e.g. EXAMPLES.md 5b, `18 min 21 s` on four CPU threads) are of the old
+  interval.

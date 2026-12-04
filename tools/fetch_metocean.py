@@ -8,7 +8,18 @@ H_s / 4 for the rms height; NDBC's wind is at the buoy's anemometer height, said
 
 Hosts --live needs (the session's network must allow them): www.ndbc.noaa.gov (--ndbc), api.open-meteo.com and
 archive-api.open-meteo.com (--open-meteo wind, forecast and past), marine-api.open-meteo.com (--open-meteo waves).
-Open-Meteo is free for non-commercial use only (CC BY 4.0 data); NDBC is US Government data.
+
+Licences, read before use:
+  NDBC (--ndbc, the default source to use): US federal government data (NOAA), public domain (unconfirmed here: the
+      statement is on www.nws.noaa.gov, not reachable from the session that wrote this). NDBC asks for few retrievals:
+      use --cache.
+  Open-Meteo (--open-meteo, or a .json --file; opt-in, never used unless named): its free API is for NON-COMMERCIAL use
+      only. A commercial user needs Open-Meteo's paid API plan or another source. Data CC BY 4.0, attribute Open-Meteo.
+      Unconfirmed here (open-meteo.com was not reachable); check their terms before use. The tool prints this warning
+      once when the Open-Meteo source is used.
+Nothing fetched, and no table derived from it, is to be committed to the repository.
+
+The reader is pure Python: it does not need the compiled module (it loads python/gpusonar/metocean_feeds.py alone).
 
 Usage:
     tools/fetch_metocean.py --file 46026.txt --format ndbc --out site_conditions.yaml
@@ -20,16 +31,29 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import importlib.util
 import pathlib
 import sys
+import warnings
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def _feeds():
+    """gpusonar.metocean_feeds loaded from its file alone: the package's __init__ needs the compiled module, this does not."""
+    spec = importlib.util.spec_from_file_location("gpusonar_metocean_feeds", ROOT / "python" / "gpusonar" / "metocean_feeds.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(prog="fetch_metocean.py", description=__doc__.split("\n\n")[0])
+    p = argparse.ArgumentParser(prog="fetch_metocean.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = p.add_mutually_exclusive_group(required=True)
     src.add_argument("--file", nargs="+", help="local NDBC .txt or Open-Meteo .json file(s)")
     src.add_argument("--ndbc", help="NDBC station id (realtime2 standard meteorological file; needs --live)")
-    src.add_argument("--open-meteo", nargs=2, type=float, metavar=("LAT", "LON"), help="Open-Meteo wind and waves at a point (needs --live)")
+    src.add_argument("--open-meteo", nargs=2, type=float, metavar=("LAT", "LON"),
+                     help="Open-Meteo wind and waves at a point (needs --live; opt-in: free API for NON-COMMERCIAL use only)")
     p.add_argument("--format", choices=("ndbc", "open-meteo"), default=None, help="format of --file (default: by extension, .json is Open-Meteo)")
     p.add_argument("--start", default=None, help="UTC start date or time (ISO 8601) of the median window")
     p.add_argument("--end", default=None, help="UTC end date or time (ISO 8601)")
@@ -39,10 +63,16 @@ def main(argv=None) -> int:
     p.add_argument("--out", default=None, help="write the fields as YAML here (default: print)")
     args = p.parse_args(argv)
 
-    sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "python"))
     import yaml
 
-    from gpusonar import metocean_feeds as mf
+    mf = _feeds()
+
+    def terms_once(message, category, filename, lineno, file=None, line=None):     # a plain line on stderr, once
+        if issubclass(category, mf.OpenMeteoTermsWarning):
+            print(f"WARNING: {message}", file=sys.stderr)
+        else:
+            sys.stderr.write(warnings.formatwarning(message, category, filename, lineno, line))
+    warnings.showwarning = terms_once
 
     def when(text):
         if text is None:
@@ -57,11 +87,19 @@ def main(argv=None) -> int:
             text = mf.fetch_text(f)
             series.append(mf.parse_open_meteo(text) if kind == "open-meteo" else mf.parse_ndbc_stdmet(text))
     elif args.ndbc:
-        series.append(mf.parse_ndbc_stdmet(mf.fetch_text(mf.ndbc_url(args.ndbc), allow_network=args.live, cache_dir=args.cache)))
+        try:
+            series.append(mf.parse_ndbc_stdmet(mf.fetch_text(mf.ndbc_url(args.ndbc), allow_network=args.live, cache_dir=args.cache)))
+        except mf.FeedError as e:
+            print(f"fetch_metocean.py: {e}", file=sys.stderr)
+            return 2
     else:
         lat, lon = args.open_meteo
         for url in (mf.open_meteo_wind_url(lat, lon, args.start, args.end, archive=args.archive), mf.open_meteo_waves_url(lat, lon, args.start, args.end)):
-            series.append(mf.parse_open_meteo(mf.fetch_text(url, allow_network=args.live, cache_dir=args.cache)))
+            try:
+                series.append(mf.parse_open_meteo(mf.fetch_text(url, allow_network=args.live, cache_dir=args.cache)))
+            except mf.FeedError as e:
+                print(f"fetch_metocean.py: {e}", file=sys.stderr)
+                return 2
     merged = {}
     notes = []
     for s in series:
