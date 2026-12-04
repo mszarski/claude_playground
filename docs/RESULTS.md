@@ -2736,8 +2736,8 @@ lookup per ring point (0.52 s an item); its C++ or CUDA sum was 0.15 to 0.4 s on
 | Arrivals reader, one conversion pass (`ab091c4`) | `bellhop.read_arrivals`, once a run | 7.41 -> 6.26 s | 7.37 -> 6.25 s | values bit for bit against the reader before on a 12 km Bellhop grid and hand-written files (`test_bellhop_reader_speed.py`) |
 | Eigenray lookup one step a grid node (`ceccfbd`) | `bellhop.eigenray_lookup` in each reverberation item, a ping | 0.52 -> 0.06 to 0.11 s an item | 0.53 -> 0.06 s an item | bit for bit against the loop over points (same file) |
 | Power setup over the rings that carry power (`5c58550`) | `power.pairs`, a ping | Lambert 2.71 -> 1.02 s, Chapman-Harris 3.87 -> 1.36 s | 2.35 -> 1.01 s, 3.69 -> 1.40 s | bit for bit against the loop before, six laws, both engines (`test_reverb_setup_speed.py`) |
-| Echo synthesis beside the reverberation on CUDA and Metal (`a9db491`) | the ping | the first item's CPU work hidden behind the kernel: 24.47 -> 18.21 s with the three above (job `6b123cd2`) | not used on the host | bit for bit on the host with it forced on, both engines; CUDA within 1e-5 of the peak (`test_sim_overlap.py`) |
-| The overlap in two phases: every item's setup beside the kernel, then the series in order (`5045434`) | the ping | 18.27 -> 16.79 s (job `6b12486e`) | not used on the host | the same, with K statistics, a bistatic item and a volume layer added |
+| Echo synthesis beside the reverberation on CUDA and Metal (`a9db491`) | the ping | the first item's CPU work hidden behind the kernel: 24.47 -> 18.21 s with the three above (job `6b123cd29a452457e186b04b`) | not used on the host | bit for bit on the host with it forced on, both engines; CUDA within 1e-5 of the peak (`test_sim_overlap.py`) |
+| The overlap in two phases: every item's setup beside the kernel, then the series in order (`5045434`) | the ping | 18.27 -> 16.79 s (job `6b12486e9a452457e186bb99`) | not used on the host | the same, with K statistics, a bistatic item and a volume layer added |
 
 Whole pings, before -> after (later ping; first ping; `run_scenario` wall). CUDA: job `6b12486e9a452457e186bb99`,
 "before" (`e47767f`) -> first overlap (`a9db491`) -> final (`5045434`) on one machine; host: job
@@ -2747,7 +2747,7 @@ the same code there):
 | Scene (channels) | Backend | Later ping, s | First ping, s | Run, s | GPU busy | Records |
 | --- | --- | --- | --- | --- | --- | --- |
 | `popoto_12km_3row` (96), 2 pings | CUDA | 23.91 -> 18.27 -> 16.79 (-30 %) | 41.83 -> 34.83 -> 33.67 | 65.85 -> 53.14 -> 50.50 | 47 -> 59 -> 62 % | within the device's run-to-run rounding (two runs of one tree: 6.1e-7 to 6.9e-7 of the peak) |
-| the same, 6 pings | CUDA | 23.91 -> 16.71 (-30 %; before: job `6b1235b0`) | 41.88 -> 33.19 | 161.64 -> 116.83 | 58 -> 80 % | as above |
+| the same, 6 pings | CUDA | 23.91 -> 16.71 (-30 %; before: job `6b1235b09a452457e186a909`) | 41.88 -> 33.19 | 161.64 -> 116.83 | 58 -> 80 % | as above |
 | `popoto_12km` (32), 4 pings | CUDA | 13.23 -> 7.23 -> 5.79 (-56 %) | 30.78 -> 23.95 -> 22.38 | 70.52 -> 45.72 -> 39.80 | 30 -> 46 -> 52 % | as above |
 | `popoto_12km_3row` with the 120-channel sonar, 2 pings | CUDA | 27.98 -> 22.23 -> 20.75 (-26 %) | 45.84 -> 38.89 -> 37.44 | 73.94 -> 61.16 -> 58.23 | 54 -> 63 -> 65 % | as above |
 | `popoto_12km_deep` (96), 4 pings | CUDA | 2.08 -> 2.07 -> 2.00 | 2.25 -> 2.19 -> 2.17 | 8.51 -> 8.41 -> 8.31 | 57 -> 74 -> 68 % | as above |
@@ -2755,15 +2755,15 @@ the same code there):
 | `minefield_sas` (16), 2 pings | CUDA | 0.063 -> 0.063 -> 0.063 | 0.16 | 0.24 | 0 % | as above |
 | `popoto_12km` (32), 2 pings | host | 227.92 -> 222.98 (-2.2 %) | 245.28 -> 239.20 | 473.30 -> 462.21 | | SHA-256 of every record equal |
 | `popoto_12km_deep` (96), 2 pings | host | 44.93 -> 45.35 (noise) | 44.49 -> 45.03 | | | SHA-256 equal |
-| `fls_120k_transit` (128), 3 pings | host | 7.45 -> 7.41 | 7.42 -> 7.40 | | | SHA-256 equal (and equal to job `6b1235b0`) |
-| `popoto_12km_3row` (96), 2 pings | host | 588.99 (job `6b1235b0`) -> 599.41 (job `6b12486e`, another machine: synthesis 568.59 -> 583.71, reverberation 19.82 -> 15.08) | 604.29 -> 613.57 | 1193.38 -> 1213.01 | | SHA-256 equal across the two jobs |
+| `fls_120k_transit` (128), 3 pings | host | 7.45 -> 7.41 | 7.42 -> 7.40 | | | SHA-256 equal (and equal to job `6b1235b09a452457e186a909`) |
+| `popoto_12km_3row` (96), 2 pings | host | 588.99 (job `6b1235b09a452457e186a909`) -> 599.41 (job `6b12486e9a452457e186bb99`, another machine: synthesis 568.59 -> 583.71, reverberation 19.82 -> 15.08) | 604.29 -> 613.57 | 1193.38 -> 1213.01 | | SHA-256 equal across the two jobs |
 | any | Metal | not run | | | | |
 
 With the overlap on CUDA the reverberation's series waits for the kernel inside its own C++ sum (the device runs one
 thing at a time on the default stream), so in the final tree the stage `reverberation_series` holds the wait (13.4 s
 of a 16.8 s ping on `popoto_12km_3row`) and `echo_synthesis_wait` reads 0. What a later CUDA ping still spends beside
 the kernel's 15.6 s is the noise (0.6 to 0.9 s) and the series' own draws and sums. On the job's CPU the four
-equality test files passed (36 tests in job `6b123cd2`, 38 with the two-phase cases in job `6b12486e`, CUDA tests
+equality test files passed (36 tests in job `6b123cd29a452457e186b04b`, 38 with the two-phase cases in job `6b12486e9a452457e186bb99`, CUDA tests
 included).
 
 **The next biggest share: the echo kernel, not changed.** Its per-sample work is fixed arithmetic in double
