@@ -235,6 +235,10 @@ class OceanEnvironment:
     layers: list = None                            # opt-in fluid sediment layers [{thickness_m, ...}, ...] (sonar-3k1)
     brc: bool = False                              # opt-in: emit <root>.brc and Bottom Opt 'F'
     brc_angles: int = 1801                         # number of grazing angles (0..90 deg) in <root>.brc
+    # Opt-in (sonar-z5oc; gpusonar.envbuild). Defaults write the `.env` byte for byte as before.
+    ssp_interpolation: str = "C"                   # Bellhop TOPOPT(1:1): C c-linear, N n2-linear, P PCHIP, S cubic spline
+    altimetry: list = None                         # [[range_m, height_m (positive DOWN)], ...]: <root>.ati, TOPOPT(5:5) '~'
+    geoacoustics_by_range: list = None             # one half-space per bathymetry point: <root>.bty long format 'LL'
 
     def __post_init__(self):
         if self.ssp_range is not None or self.ssp_speed_by_range is not None:
@@ -336,6 +340,35 @@ class OceanEnvironment:
             self.layers = [dict(lyr) if isinstance(lyr, dict) else lyr for lyr in self.layers]
         if int(self.brc_angles) < 2:
             raise ValueError("OceanEnvironment: brc_angles must be >= 2")
+        if self.ssp_interpolation not in ("C", "N", "P", "S"):
+            raise ValueError(f"OceanEnvironment: ssp_interpolation {self.ssp_interpolation!r}: C (c-linear), N (n2-linear), P (PCHIP) or S (spline)")
+        if self.ssp_interpolation != "C" and self.ssp_range is not None:
+            raise ValueError("OceanEnvironment: water that changes with range is Bellhop's 'Q' field (linear); ssp_interpolation applies to one profile")
+        if self.altimetry is not None:
+            a = np.asarray(self.altimetry, dtype=float)
+            if a.ndim != 2 or a.shape[1] != 2 or a.shape[0] < 2 or np.any(np.diff(a[:, 0]) <= 0):
+                raise ValueError("OceanEnvironment: altimetry must be [[range_m, height_m], ...] (two or more), ranges increasing")
+            if np.any(a[:, 1] < 0.0) or np.any(a[:, 1] >= self.depth):
+                raise ValueError("OceanEnvironment: altimetry depths must lie in the water, 0 <= z < depth: the profile starts at 0 m, so "
+                                 "shift a mean-zero surface down by its highest crest (envbuild.rough_surface gives one)")
+        if self.geoacoustics_by_range is not None:
+            if self.bathymetry is None or len(self.geoacoustics_by_range) != len(self.bathymetry):
+                raise ValueError("OceanEnvironment: geoacoustics_by_range gives one bottom per bathymetry point and needs `bathymetry`")
+            if self.layers is not None or self.brc:
+                raise ValueError("OceanEnvironment: geoacoustics_by_range is a half-space per range; it does not combine with layers or brc")
+            self.geoacoustics_by_range = [self._range_bottom(b) for b in self.geoacoustics_by_range]
+
+    def _range_bottom(self, b) -> dict:
+        """{speed, shear_speed, density, attenuation, shear_attenuation} of one range point: a sediment name of
+        configs/sediments.yaml or a dict {speed, density, attenuation[, shear_speed, shear_attenuation]}."""
+        from . import bottom as bottom_mod
+        if isinstance(b, str):
+            b = bottom_mod.halfspace(b, self.speed_at(self.depth)) if self.elastic else bottom_mod.fluid_halfspace(b, self.speed_at(self.depth))
+        missing = [k for k in ("speed", "density", "attenuation") if not isinstance(b, dict) or b.get(k) is None]
+        if missing:
+            raise ValueError(f"OceanEnvironment: a geoacoustics_by_range entry lacks {missing}")
+        return {"speed": float(b["speed"]), "shear_speed": float(b.get("shear_speed") or 0.0), "density": float(b["density"]),
+                "attenuation": float(b["attenuation"]), "shear_attenuation": float(b.get("shear_attenuation") or 0.0)}
 
     def _check_sections(self) -> None:
         """The range-dependent water holds together (ValueError otherwise); `ssp_speed` becomes the local profile."""
@@ -442,7 +475,7 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
               receiver_depths, receiver_ranges, run_type: str = "A", n_beams: int = 0,
               angles=(-80.0, 80.0), title: str = "gpusonar") -> None:
     z, c = env.profile()
-    ssp_option = "CVW"
+    ssp_option = f"{env.ssp_interpolation}VW"
     if env.ssp_range is not None:
         # Water that changes with range: Bellhop's 2-D field ('Q'). The `.env` keeps the local profile on the shared
         # depth grid (Bellhop takes the depths from it); the `.ssp` file holds one row per depth with one speed per
@@ -458,6 +491,15 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
         with open(os.path.splitext(path)[0] + ".ssp", "w", encoding="ascii") as f:
             f.write(f"{len(sr) + 2}\n" + " ".join(f"{v / 1000.0:.6f}" for v in np.r_[-edge, sr, edge]) + "\n"
                     + "".join(" ".join(f"{v:.4f}" for v in row) + "\n" for row in cols))
+    if env.altimetry is not None:
+        # The sea surface's shape (Acoustics Toolbox ATI_BTY_File.htm: 'L', N, then range (km) and depth (m, positive
+        # down) per point); held flat beyond its ends as the bathymetry is. TOPOPT(5:5) '~' tells Bellhop to read it.
+        a = np.asarray(env.altimetry, dtype=float)
+        r_end = 1.2 * max(float(np.max(receiver_ranges)), a[-1, 0]) + 1000.0
+        rows = [(-1000.0, a[0, 1])] + [tuple(v) for v in a if v[0] > -1000.0] + [(r_end, a[-1, 1])]
+        with open(os.path.splitext(path)[0] + ".ati", "w", encoding="ascii") as f:
+            f.write("'L'\n" + f"{len(rows)}\n" + "".join(f"{r / 1000.0:.6f} {d:.4f}\n" for r, d in rows))
+        ssp_option = f"{ssp_option} ~"
     lines = [f"'{title}'", f"{frequency:.6f}", "1", f"'{ssp_option}'", f"{len(z)}  0.0  {env.depth:.4f}"]
     lines += [f"  {zi:.4f}  {ci:.4f}  /" for zi, ci in zip(z, c)]
     if env.bathymetry is not None:
@@ -467,8 +509,17 @@ def write_env(path: str, env: OceanEnvironment, frequency: float, source_depth: 
                                "and no depth below `depth`")
         r_end = 1.2 * max(float(np.max(receiver_ranges)), b[-1, 0]) + 1000.0
         rows = [(-1000.0, b[0, 1])] + [tuple(v) for v in b if v[0] > -1000.0] + [(r_end, b[-1, 1])]
-        with open(os.path.splitext(path)[0] + ".bty", "w", encoding="ascii") as f:
-            f.write("'L'\n" + f"{len(rows)}\n" + "".join(f"{r / 1000.0:.6f} {d:.4f}\n" for r, d in rows))
+        if env.geoacoustics_by_range is not None:
+            # Long format 'LL' (ATI_BTY_File.htm): after range and depth, the half-space as in the `.env`'s bottom line
+            # (cp, cs, rho, ap, as; its example's order), one per point; the ends held beyond the box.
+            g = [env.geoacoustics_by_range[0]] + [gb for v, gb in zip(b, env.geoacoustics_by_range) if v[0] > -1000.0] + [env.geoacoustics_by_range[-1]]
+            with open(os.path.splitext(path)[0] + ".bty", "w", encoding="ascii") as f:
+                f.write("'LL'\n" + f"{len(rows)}\n" + "".join(
+                    f"{r / 1000.0:.6f} {d:.4f} {q['speed']:.4f} {q['shear_speed']:.4f} {q['density']:.4f} {q['attenuation']:.4f} {q['shear_attenuation']:.4f}\n"
+                    for (r, d), q in zip(rows, g)))
+        else:
+            with open(os.path.splitext(path)[0] + ".bty", "w", encoding="ascii") as f:
+                f.write("'L'\n" + f"{len(rows)}\n" + "".join(f"{r / 1000.0:.6f} {d:.4f}\n" for r, d in rows))
     if env.brc or env.layers is not None:
         write_brc(os.path.splitext(path)[0] + ".brc", env, frequency)
         lines += ["'F~' 0.0" if env.bathymetry is not None else "'F' 0.0", "1", f"{source_depth:.6f} /"]
