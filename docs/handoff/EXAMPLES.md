@@ -201,9 +201,9 @@ narrow: 4 pings (steers [-7.5, -2.5, 2.5, 7.5] deg), 1.5 s
   seabed_boulder   range 59.75 m: elevation -7.37 deg up (truth -7.50), depth 27.74 m (truth 27.80)
 ```
 
-Without the Hann replica window (`replica_window="none"`, `cycle_images`' default) the three echoes 0.2 m apart leak
-into each other's pixels through the range sidelobes and the float reads 8.94 deg, the boulder -6.98 deg (measured
-here): with close echoes, use the window.
+The Hann replica window is `cycle_images`' default since `sonar-z7v9` (the script still names it). Without it
+(`replica_window="none"`, the default before) the three echoes 0.2 m apart leak into each other's pixels through the
+range sidelobes and the float reads 8.94 deg, the boulder -6.98 deg (measured here again for `sonar-z7v9`, unchanged).
 
 ## 4. A SAS image with and without motion estimation
 

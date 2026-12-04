@@ -475,6 +475,15 @@ class SonarModel:
         sl = self.source_level_db_rms
         w.source_level_db = float(sl) + PEAK_OVER_RMS_DB if sl is not None else float("nan")
         w.amplitude = self.amplitude_at_1m()
+        beam = slot = None
+        if self.beam_plan is not None:
+            beam, slot = transmit_beams.beam_for(self.beam_plan, sequence)
+            level = transmit_beams.level_db(self.beam_plan, beam)
+            if level != 0.0:
+                # The configured level is the default beam's; this beam's is `level` dB from it (transmit_beams.py).
+                # The default beam's record is not touched, bit for bit.
+                w.source_level_db = w.source_level_db + level
+                w.amplitude = w.amplitude * 10.0 ** (level / 20.0)
         t = r.transmit
         t.waveform = w
         t.time_ns = int(time_ns)
@@ -506,7 +515,6 @@ class SonarModel:
         if self.beam_plan is not None:
             # A transmit line (docs/FLS_3D_DESIGN.md Sec. 7): this ping's beam steers the boresight and sets the width;
             # an unsteered beam keeps the boresight the transmit block gives, bit for bit.
-            beam, slot = transmit_beams.beam_for(self.beam_plan, sequence)
             txe.beamwidth_el = transmit_beams.beam_width_rad(beam, self.beam_plan["line"], wavelength, txe.beamwidth_el)
             if beam["steer_deg"] != 0.0:
                 txe.boresight = tuple(float(v) for v in transmit_beams.steered_boresight(
