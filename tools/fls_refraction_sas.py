@@ -6,6 +6,9 @@ depth on a 2 mm grid. Per target: the peak's along-track (x) and ground-range (y
 twin's, the peak power against the twin's (focus loss, dB) and the -3 dB area against the twin's (defocus), the peak searched
 within 0.25 m along track and -0.3 to +0.35 m in ground range of the target (its direct echo). Simulated at an
 illustrative profile (ours). Called by tools/fls_refraction_study.py `measure`.
+
+Phase 2 adds "corrected": the profile records imaged with the scene's profile (recon.sas_image `sound_speed_profile`,
+the kernel's profile correction).
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ def measure_sas(name: str = "sas_auv_thermocline", pings: int | None = None) -> 
             cfg["pings"] = dict(cfg["pings"], count=int(pings))
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            res = run_scenario(cfg, engine="numpy")
+            res = run_scenario(cfg)     # the default engine (C++ when built; held equal to NumPy since phase 2)
         recon.prepare(res.records, backend=host)
         images[which] = {}
         for label, p in pts.items():
@@ -48,10 +51,16 @@ def measure_sas(name: str = "sas_auv_thermocline", pings: int | None = None) -> 
             X, Y = np.meshgrid(x, y, indexing="ij")
             plane = np.stack([X, Y, np.full_like(X, float(p[2]))], axis=-1)
             images[which][label] = (X, Y, np.abs(recon.sas_image(res.records, plane, interp="linear", backend=host)) ** 2)
+            if which == name:
+                env = cfg["environment"]
+                prof = {"depth_m": env["profile"]["depth_m"], "speed_m_s": env["profile"]["speed_m_s"],
+                        "water_depth_m": env["water_depth_m"]}
+                images.setdefault("corrected", {})[label] = (X, Y, np.abs(recon.sas_image(
+                    res.records, plane, interp="linear", backend=host, sound_speed_profile=prof)) ** 2)
     rows = []
     for label, p in _cfg(name)[1].items():
         out = {"scene": name, "target": label, "position_m": p}
-        for which, key in ((name + "_iso", "iso"), (name, "profile")):
+        for which, key in ((name + "_iso", "iso"), (name, "profile"), ("corrected", "corrected")):
             X, Y, im = images[which][label]
             i = int(np.argmax(im))
             half = im >= 0.5 * im.flat[i]
@@ -63,7 +72,11 @@ def measure_sas(name: str = "sas_auv_thermocline", pings: int | None = None) -> 
         out["iso_error_vs_truth_m"] = [round(out["iso"]["x_m"] - p[0], 3), round(out["iso"]["y_m"] - p[1], 3)]
         out["focus_loss_db"] = round(10.0 * np.log10(out["profile"]["peak"] / out["iso"]["peak"]), 2)
         out["defocus_area_ratio"] = round(out["profile"]["area_m2"] / out["iso"]["area_m2"], 2)
-        for key in ("iso", "profile"):
+        out["corrected_along_track_shift_m"] = round(out["corrected"]["x_m"] - out["iso"]["x_m"], 3)
+        out["corrected_ground_range_shift_m"] = round(out["corrected"]["y_m"] - out["iso"]["y_m"], 3)
+        out["corrected_focus_loss_db"] = round(10.0 * np.log10(out["corrected"]["peak"] / out["iso"]["peak"]), 2)
+        out["corrected_defocus_area_ratio"] = round(out["corrected"]["area_m2"] / out["iso"]["area_m2"], 2)
+        for key in ("iso", "profile", "corrected"):
             out[key].pop("peak")
         rows.append(out)
     rows.sort(key=lambda r: -abs(r["focus_loss_db"]))

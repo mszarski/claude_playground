@@ -98,7 +98,8 @@
    "bearing_error_vs_truth_deg": -0.0,
    "peak_loss_db": -13.08,
    "defocus_area_ratio": 0.71,
-   "profile_level_at_twin_peak_db": -93.80000305175781
+   "profile_level_at_twin_peak_db": -93.80000305175781,
+   "corrected": null
   },
   {
    "scene": "fls_120k_thermocline",
@@ -120,7 +121,22 @@
    "bearing_error_vs_truth_deg": -0.1,
    "peak_loss_db": -4.35,
    "defocus_area_ratio": 1.96,
-   "profile_level_at_twin_peak_db": -31.399999618530273
+   "profile_level_at_twin_peak_db": -31.399999618530273,
+   "corrected": {
+    "strongest_in_window": {
+     "range_error_m": 1.2,
+     "bearing_error_deg": -0.05,
+     "peak_loss_db": -4.01
+    },
+    "peak_range_m": 152.051,
+    "peak_bearing_deg": 7.552,
+    "range_error_m": 0.0,
+    "bearing_error_deg": 0.0,
+    "range_error_vs_truth_m": -0.12,
+    "bearing_error_vs_truth_deg": -0.0,
+    "peak_loss_db": -6.92,
+    "defocus_area_ratio": 1.85
+   }
   },
   {
    "scene": "fls_120k_thermocline",
@@ -142,7 +158,22 @@
    "bearing_error_vs_truth_deg": 0.0,
    "peak_loss_db": 2.27,
    "defocus_area_ratio": 0.53,
-   "profile_level_at_twin_peak_db": -31.899999618530273
+   "profile_level_at_twin_peak_db": -31.899999618530273,
+   "corrected": {
+    "strongest_in_window": {
+     "range_error_m": 0.02,
+     "bearing_error_deg": 0.0,
+     "peak_loss_db": 1.69
+    },
+    "peak_range_m": 201.972,
+    "peak_bearing_deg": -5.68,
+    "range_error_m": 0.02,
+    "bearing_error_deg": 0.0,
+    "range_error_vs_truth_m": -0.12,
+    "bearing_error_vs_truth_deg": 0.0,
+    "peak_loss_db": 1.69,
+    "defocus_area_ratio": 1.0
+   }
   },
   {
    "scene": "fls_120k_thermocline_obj",
@@ -164,7 +195,22 @@
    "bearing_error_vs_truth_deg": -0.05,
    "peak_loss_db": 1.88,
    "defocus_area_ratio": 0.64,
-   "profile_level_at_twin_peak_db": -30.299999237060547
+   "profile_level_at_twin_peak_db": -30.299999237060547,
+   "corrected": {
+    "strongest_in_window": {
+     "range_error_m": 0.4,
+     "bearing_error_deg": 0.3,
+     "peak_loss_db": 1.95
+    },
+    "peak_range_m": 120.642,
+    "peak_bearing_deg": -0.0,
+    "range_error_m": 0.4,
+    "bearing_error_deg": 0.3,
+    "range_error_vs_truth_m": -0.42,
+    "bearing_error_vs_truth_deg": -0.0,
+    "peak_loss_db": 1.95,
+    "defocus_area_ratio": 0.65
+   }
   },
   {
    "scene": "fls_120k_thermocline_mesh",
@@ -186,7 +232,22 @@
    "bearing_error_vs_truth_deg": -0.0,
    "peak_loss_db": 0.7,
    "defocus_area_ratio": 1.02,
-   "profile_level_at_twin_peak_db": -31.200000762939453
+   "profile_level_at_twin_peak_db": -31.200000762939453,
+   "corrected": {
+    "strongest_in_window": {
+     "range_error_m": 0.0,
+     "bearing_error_deg": 0.0,
+     "peak_loss_db": 0.71
+    },
+    "peak_range_m": 153.66,
+    "peak_bearing_deg": -0.0,
+    "range_error_m": 0.0,
+    "bearing_error_deg": 0.0,
+    "range_error_vs_truth_m": -0.6,
+    "bearing_error_vs_truth_deg": -0.0,
+    "peak_loss_db": 0.71,
+    "defocus_area_ratio": 1.02
+   }
   },
   {
    "scene": "fls_120k_thermocline_mesh",
@@ -208,7 +269,22 @@
    "bearing_error_vs_truth_deg": 0.05,
    "peak_loss_db": -0.33,
    "defocus_area_ratio": 1.19,
-   "profile_level_at_twin_peak_db": -8.800000190734863
+   "profile_level_at_twin_peak_db": -8.800000190734863,
+   "corrected": {
+    "strongest_in_window": {
+     "range_error_m": -0.38,
+     "bearing_error_deg": 0.45,
+     "peak_loss_db": 0.1
+    },
+    "peak_range_m": 110.565,
+    "peak_bearing_deg": 4.166,
+    "range_error_m": -0.38,
+    "bearing_error_deg": 0.45,
+    "range_error_vs_truth_m": -0.88,
+    "bearing_error_vs_truth_deg": 0.05,
+    "peak_loss_db": 0.1,
+    "defocus_area_ratio": 1.02
+   }
   }
  ],
  "shadow_boundary": [
@@ -244,6 +320,11 @@
     "y_m": 44.182,
     "area_m2": 0.00038
    },
+   "corrected": {
+    "x_m": 13.998,
+    "y_m": 44.0,
+    "area_m2": 0.0003
+   },
    "along_track_shift_m": 0.0,
    "ground_range_shift_m": 0.182,
    "iso_error_vs_truth_m": [
@@ -251,7 +332,11 @@
     0.0
    ],
    "focus_loss_db": -3.07,
-   "defocus_area_ratio": 1.27
+   "defocus_area_ratio": 1.27,
+   "corrected_along_track_shift_m": 0.0,
+   "corrected_ground_range_shift_m": 0.0,
+   "corrected_focus_loss_db": -1.23,
+   "corrected_defocus_area_ratio": 1.0
   },
   {
    "scene": "sas_auv_thermocline",
@@ -271,6 +356,11 @@
     "y_m": 38.184,
     "area_m2": 0.00038
    },
+   "corrected": {
+    "x_m": 7.998,
+    "y_m": 38.0,
+    "area_m2": 0.00031
+   },
    "along_track_shift_m": 0.0,
    "ground_range_shift_m": 0.184,
    "iso_error_vs_truth_m": [
@@ -278,7 +368,12 @@
     0.0
    ],
    "focus_loss_db": -1.67,
-   "defocus_area_ratio": 1.23
+   "defocus_area_ratio": 1.23,
+   "corrected_along_track_shift_m": 0.0,
+   "corrected_ground_range_shift_m": 0.0,
+   "corrected_focus_loss_db": 0.08,
+   "corrected_defocus_area_ratio": 1.0
   }
- ]
+ ],
+ "phase2": "2026-12-04, sonar-xp9i phase 2: tools/fls_refraction_study.py measure rerun on the C++ simulator engine after the caustic-phase fix (PHYSICS_NOTES 47.10); every phase 1 number in fls, shadow_boundary and sas is unchanged. Added per target: 'corrected' (FLS) and 'corrected*' (SAS): the same records imaged with the scene's profile by the kernel's correction (PHYSICS_NOTES 47.9), the FLS fan on the target's own depth (image_depth: the truth); FLS 'corrected' is the direct echo (within 1 m and 1 degree of the twin's peak), 'strongest_in_window' the strongest within the phase 1 window. 'routes' is phase 1's (not rerun)."
 }

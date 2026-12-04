@@ -24,7 +24,7 @@ def _run(cfg):
     from gpusonar.sim.simulator import run_scenario
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return run_scenario(cfg, engine="numpy")
+        return run_scenario(cfg)        # the default engine (C++ when built; both are held equal since phase 2)
 
 
 def _points_cfg(name, keep_meshes=False):
@@ -61,11 +61,17 @@ def _peak(power, ranges, bearings, r0, b0, dr, db):
     return float(ranges[i]), float(bearings[j]), float(power[i, j]), area
 
 
-def _fan(records, ranges, bearings):
+def _fan(records, ranges, bearings, **kw):
     import gpusonar as gs
     from gpusonar import recon
     return np.abs(recon.fan_image(records, ranges, np.radians(bearings), interp="sinc", window="hann",
-                                  backend=gs.core.Backend.Host).image) ** 2
+                                  backend=gs.core.Backend.Host, **kw).image) ** 2
+
+
+def _profile(cfg):
+    env = cfg["environment"]
+    return {"depth_m": env["profile"]["depth_m"], "speed_m_s": env["profile"]["speed_m_s"],
+            "water_depth_m": env["water_depth_m"]}
 
 
 def measure_scene(name: str, keep_meshes=False, window_m=6.0, window_deg=4.0) -> list[dict]:
@@ -83,8 +89,21 @@ def measure_scene(name: str, keep_meshes=False, window_m=6.0, window_deg=4.0) ->
         bearings = np.arange(b_true - window_deg, b_true + window_deg, 0.05)
         pi = _fan(rec_i, ranges, bearings)
         pp = _fan(rec_p, ranges, bearings)
+        pc = _fan(rec_p, ranges, bearings, sound_speed_profile=_profile(cfg), image_depth=float(centre[2]))
         ri, bi, wi, ai = _peak(pi, ranges, bearings, r_true, b_true, 1.0, 1.0)
         rp, bp, wp, ap = _peak(pp, ranges, bearings, r_true, b_true, window_m, window_deg)
+        corrected = None
+        if np.max(pc) > 0.0:
+            # the direct echo: within 1 m and 1 degree of the twin's peak (the strongest within the whole window, which
+            # may be another path, is reported beside it)
+            rc, bc, wc, ac = _peak(pc, ranges, bearings, ri, bi, 1.0, 1.0)
+            rs, bs, ws, _ = _peak(pc, ranges, bearings, r_true, b_true, window_m, window_deg)
+            corrected = {"strongest_in_window": {"range_error_m": round(rs - ri, 3), "bearing_error_deg": round(bs - bi, 3),
+                                                 "peak_loss_db": round(10.0 * np.log10(ws / wi), 2)},
+                         "peak_range_m": round(rc, 3), "peak_bearing_deg": round(bc, 3),
+                         "range_error_m": round(rc - ri, 3), "bearing_error_deg": round(bc - bi, 3),
+                         "range_error_vs_truth_m": round(rc - r_true, 3), "bearing_error_vs_truth_deg": round(bc - b_true, 3),
+                         "peak_loss_db": round(10.0 * np.log10(wc / wi), 2), "defocus_area_ratio": round(ac / ai, 2)}
         # in the profile the strongest echo near the target may be a bounce path (no direct one in a shadow zone)
         rows.append({"scene": name, "target": label, "centre_m": centre,
                      "true_range_m": round(r_true, 3), "true_bearing_deg": round(b_true, 3),
@@ -94,7 +113,8 @@ def measure_scene(name: str, keep_meshes=False, window_m=6.0, window_deg=4.0) ->
                      "range_error_vs_truth_m": round(rp - r_true, 3), "bearing_error_vs_truth_deg": round(bp - b_true, 3),
                      "peak_loss_db": round(10.0 * np.log10(wp / wi), 2),
                      "defocus_area_ratio": round(ap / ai, 2),
-                     "profile_level_at_twin_peak_db": round(10.0 * np.log10(max(pp[np.argmin(np.abs(ranges - ri)), np.argmin(np.abs(bearings - bi))], 1e-300) / wi), 1)})
+                     "profile_level_at_twin_peak_db": round(10.0 * np.log10(max(pp[np.argmin(np.abs(ranges - ri)), np.argmin(np.abs(bearings - bi))], 1e-300) / wi), 1),
+                     "corrected": corrected})
     return rows
 
 
