@@ -197,8 +197,8 @@ def test_design_point_table_per_site_equals_the_planner(built):
     _, _, text = built
     sec = _section(text, "The 12 km design point")
     sites, plans = _sites()
-    # D-256 + Q67: the depth plan is of the shipped 2 s hyperbolic sweep with `cfar.hull_span_m: 100.0` (+0.073 dB threshold
-    # over pre-Q67 `popoto_trade_study.json`'s `2 s 197 dB` column).
+    # D-256 + Q67: the depth plan is of the shipped 2 s hyperbolic sweep with `cfar.hull_span_m: 100.0` (+0.073 dB on the threshold);
+    # `popoto_trade_study.json` was run again with it (and D-321's projector) on 2026-12-03, so its `2 s 197 dB` column is the plan's.
     tx = _json.loads(_TRADE.read_text())["transmit"]
     shipped = next(o["id"] for o in tx["options"] if o["shipped"])
     assert shipped == "2 s 197 dB"
@@ -219,7 +219,7 @@ def test_design_point_table_per_site_equals_the_planner(built):
             margin, held, reach_km, depth, _ = rows[(s, c)]
             rec = plans[s]["classes"][c]["recommended"]
             assert margin == pytest.approx(rec["margin_db"], abs=0.051)                         # printed to 0.1 dB
-            assert margin == pytest.approx(tx["grid"]["results"][f"{s}__as_stated"][shipped][c]["margin_db"] - delta_th, abs=0.051)
+            assert margin == pytest.approx(tx["grid"]["results"][f"{s}__as_stated"][shipped][c]["margin_db"], abs=0.051)
             assert held == ("yes" if rec["margin_db"] >= 0.0 else "no")
             assert reach_km == pytest.approx(rec["reach_m"] / 1e3, abs=0.051)
             assert depth == pytest.approx(rec["own_depth_m"], abs=0.5)
@@ -269,31 +269,17 @@ def test_pop3_states_the_baseline_and_the_alternate_by_sea_state(built):
     assert (D["baseline"]["build"], D["baseline"]["sea_state"], D["alternate"]["build"], D["alternate"]["sea_state"]) == (
         "popoto_face_3x32", 3, "popoto_face_3x32_ss5", 5)
     grid = _tx_grid()
-    delta_b = _hull_span_threshold_delta("popoto_face_3x32")
-    delta_a = _hull_span_threshold_delta("popoto_face_3x32_ss5")
-    # The committed transmit grid (docs/design/popoto_trade_study.json) was computed with the projector in the array's plane
-    # ([4, 0, 0]); since 2026-12-03 the face's projector is at the bottom centre of the face ([0, 0, 1], the owner), and the
-    # planner takes the projector's depth (its surface image). The grid is not regenerated here (a rerun also carries changes
-    # from other packages), so the build's own plan is checked against it with the grid's projector position, and the plan
-    # with the shipped position is pinned on its own (before -> after: large_submerged +5.31 -> +4.32 dB, own depth 445 ->
-    # 325 m; ship +6.27 -> +6.22 dB).
-    import copy
-    from gpusonar import buildspec as bs, depthplan, environment
-    envs = environment.load_list("illustrative")
-    deep = next(e for e in envs if e["name"] == "deep_no_bottom_return")
-    env3 = {**{k: v for k, v in copy.deepcopy(deep).items() if k not in ("wind_speed_m_s", "sea_state", "bubble_model")},
-            "name": "deep_no_bottom_return__ss3__apl_1994", "sea_state": 3, "bubble_model": D["baseline"]["bubble_law"]}
-    spec_old = bs.load("popoto_face_3x32")
-    spec_old["projector"]["position_m"] = [4.0, 0.0, 0.0]
-    plan_old = depthplan.plan(bs.derive(spec_old), env3, bs.target_classes_of(spec_old, range_m=12000.0))
+    # The committed transmit grid (docs/design/popoto_trade_study.json) was run again on 2026-12-03 on the builds as shipped (the
+    # projector at the bottom centre of the face, D-321; D-293's third CFAR scale): the build's own plan is the grid's cell again.
+    # Before -> after (the planner takes the projector's depth for its surface image): large_submerged +5.31 -> +4.32 dB, own
+    # depth 445 -> 325 m; ship +6.27 -> +6.22 dB.
     assert D["baseline"]["margins_db"]["large_submerged"] == pytest.approx(4.32, abs=0.05)
     assert D["baseline"]["margins_db"]["ship"] == pytest.approx(6.22, abs=0.05)
     for c in ("large_submerged", "ship"):
-        b = grid["deep_no_bottom_return__ss3__apl_1994"]["2 s 197 dB"][c]["margin_db"] - delta_b
-        a = grid["deep_no_bottom_return__ss5__apl_1994"]["4 s 203 dB"][c]["margin_db"] - delta_a
-        assert plan_old["classes"][c]["recommended"]["margin_db"] == pytest.approx(b, abs=0.05) and b >= 0.0
-        assert D["baseline"]["margins_db"][c] >= 0.0
-        assert D["alternate"]["margins_db"][c] == pytest.approx(a, abs=0.05) and a >= 4.0      # the build's own plan against the grid
+        b = grid["deep_no_bottom_return__ss3__apl_1994"]["2 s 197 dB"][c]["margin_db"]
+        a = grid["deep_no_bottom_return__ss5__apl_1994"]["4 s 203 dB"][c]["margin_db"]
+        assert D["baseline"]["margins_db"][c] == pytest.approx(b, abs=0.05) and b >= 0.0      # the build's own plan against the grid
+        assert D["alternate"]["margins_db"][c] == pytest.approx(a, abs=0.05) and a >= 4.0
         assert f"{D['baseline']['margins_db'][c]:+.1f} dB" in v and f"{D['alternate']['margins_db'][c]:+.1f} dB" in v
     # The baseline stops at sea state 3: at sea state 4 not both classes are held (`large_submerged` < 0 dB).
     assert min(D["baseline"]["next_sea_state_margins_db"].values()) < 0.0
@@ -371,7 +357,9 @@ def test_pop3_status_says_what_was_measured_for_each_design(built):
 
     v = r["value"]
     assert "**Measured**" in v and "doppler_deep12_eval.json" in v
-    assert "+1.28 / +0.73 dB" in v and "+1.22 / +0.56 dB" in v and "`cfar.hull_span_m: 100.0`" in v
+    # Run again with the projector at the bottom centre of the face (D-321; job 6b11d909eac0109646acabb5): +1.28 / +0.73 -> +1.20 / +0.53 dB
+    # (baseline), +1.22 / +0.56 -> +1.04 / +0.55 dB (alternate); one seed
+    assert "+1.20 / +0.53 dB" in v and "+1.04 / +0.55 dB" in v and "`cfar.hull_span_m: 100.0`" in v
     assert "`ss5_hfm4p203`" in v and "the former 4 s at 200 dB linear placeholder **fails**" in v
     sec = _section(text, "The 12 km design point")
     assert "**Measured**" in sec.strip().split("\n\n", 1)[0]

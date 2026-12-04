@@ -551,8 +551,8 @@ Files: `configs/builds/popoto_face_1x32.yaml` (spec), `configs/sonars/popoto_fac
 ![Hardware diagram of popoto_face_1x32](../design/build_face_1x32_hardware.png)
 
 What to look at: the face or frame to scale with the rows coloured by capture board and the projector's
-position (drawn before D-321: the projector is shown at the former placeholder [4, 0, 0]; the files now place it at the bottom
-centre of the face, [0, 0, 1.0] m; not redrawn); below it, the grey boxes, which are parts or interfaces not confirmed; the orange text,
+position (at the bottom centre of the face, [0, 0, 1.0] m, D-321; redrawn 2026-12-03, before which the figure showed the
+former placeholder [4, 0, 0]); below it, the grey boxes, which are parts or interfaces not confirmed; the orange text,
 the direct sound against the inputs' full scale.
 
 ![Timing diagram of popoto_face_1x32](../design/build_face_1x32_timing.png)
@@ -600,8 +600,8 @@ Files: `configs/builds/popoto_face_2x32.yaml` (spec), `configs/sonars/popoto_lon
 ![Hardware diagram of popoto_face_2x32](../design/build_face_2x32_hardware.png)
 
 What to look at: the face or frame to scale with the rows coloured by capture board and the projector's
-position (drawn before D-321: the projector is shown at the former placeholder [4, 0, 0]; the files now place it at the bottom
-centre of the face, [0, 0, 1.0] m; not redrawn); below it, the grey boxes, which are parts or interfaces not confirmed; the orange text,
+position (at the bottom centre of the face, [0, 0, 1.0] m, D-321; redrawn 2026-12-03, before which the figure showed the
+former placeholder [4, 0, 0]); below it, the grey boxes, which are parts or interfaces not confirmed; the orange text,
 the direct sound against the inputs' full scale.
 
 ![Timing diagram of popoto_face_2x32](../design/build_face_2x32_timing.png)
@@ -649,8 +649,8 @@ Files: `configs/builds/popoto_face_3x32.yaml` (spec), `configs/sonars/popoto_lon
 ![Hardware diagram of popoto_face_3x32](../design/build_face_3x32_hardware.png)
 
 What to look at: the face or frame to scale with the rows coloured by capture board and the projector's
-position (drawn before D-321: the projector is shown at the former placeholder [4, 0, 0]; the files now place it at the bottom
-centre of the face, [0, 0, 1.0] m; not redrawn); below it, the grey boxes, which are parts or interfaces not confirmed; the orange text,
+position (at the bottom centre of the face, [0, 0, 1.0] m, D-321; redrawn 2026-12-03, before which the figure showed the
+former placeholder [4, 0, 0]); below it, the grey boxes, which are parts or interfaces not confirmed; the orange text,
 the direct sound against the inputs' full scale.
 
 ![Timing diagram of popoto_face_3x32](../design/build_face_3x32_timing.png)

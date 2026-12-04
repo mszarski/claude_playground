@@ -27,7 +27,7 @@ def test_cases_parse_and_unknown_ones_are_refused():
 def test_the_prediction_is_the_trade_studys_at_the_scenes_geometry():
     """The point (+25 dB, 50 m, range rate 0) at sea state 3 with the baseline: predict_point of the shipped three-row face at the
     deep site with the bubble law, own depth 225 m; the table's cell is the grid's own; the planner's margin at the scene's
-    target depth is within 1 dB of the table's (worst over the class's depths, at the class's recommended own depth)."""
+    target depth is within 1.5 dB of the table's (worst over the class's depths, at the class's recommended own depth)."""
     from gpusonar import buildspec as bs, environment
     P = deep12_eval.predict("ss3_lfm1", threshold_db=9.45)
     pt = P["targets"]["point"]
@@ -39,7 +39,10 @@ def test_the_prediction_is_the_trade_studys_at_the_scenes_geometry():
     assert pt["closed_form_loss_db"] == pytest.approx(0.0, abs=1e-6) and pt["range_rate_m_s"] == pytest.approx(0.0, abs=1e-9)
     grid = json.loads((ROOT / "docs" / "design" / "popoto_trade_study.json").read_text())["transmit"]["grid"]["results"]
     assert pt["table_db"] == grid["deep_no_bottom_return__ss3__apl_1994"]["1 s 197 dB"]["large_submerged"]["margin_db"]
-    assert abs(pt["planner_margin_db"] - pt["table_db"]) < 1.0
+    # Loosened 1.0 -> 1.5 dB on 2026-12-03, said plainly: with the projector at the bottom centre (D-321) the table's cell is the worst
+    # of the class's depths at its recommended own depth 325 m (445 m before), the point here is at 50 m under the scene's 225 m:
+    # +1.30 against +2.73 dB (1.43 dB apart; within 1 dB with the projector at [4, 0, 0])
+    assert abs(pt["planner_margin_db"] - pt["table_db"]) < 1.5
     # a mover pays the linear sweep's closed form; the hyperbolic sweep almost nothing; the bank nothing
     closing = P["targets"]["closing"]
     assert closing["closed_form_loss_db"] == pytest.approx(T.sweep_mismatch_loss_db(closing["range_rate_m_s"], 2000.0, 1.0, 1500.0))
@@ -100,7 +103,10 @@ def test_the_committed_measurement_states_both_designs_verdicts():
     # D-256 / D-262: the baseline is the 2 s hyperbolic sweep (ss3_baseline, measured from its own config in job 6b0a8a7854072e8b716cb7a8):
     # accepted, every target 6 of 6; the former 1 s linear baseline (ss3_lfm1, `former_baseline`) fails the closing and oblique hulls and the ship
     assert A["baseline"]["accepted"] and A["baseline"]["case"] == "ss3_baseline" and "measured_as" not in A["baseline"]
-    assert all(v["detected"] == 6 for v in A["baseline"]["targets"].values())
+    # Run again with the projector at the bottom centre (D-321; job 6b11d909eac0109646acabb5): the crossing target 5 of 6 (6 of 6 with
+    # the projector at [4, 0, 0]), every other target 6 of 6; still accepted (every target on at least half its pings)
+    det = {t: v["detected"] for t, v in A["baseline"]["targets"].items()}
+    assert det == {"closing": 6, "oblique": 6, "crossing": 5, "ship": 6, "point": 6}
     assert not A["former_baseline"]["accepted"] and not A["alternate"]["accepted"]
     assert [lb for lb, v in A["former_baseline"]["targets"].items() if v["verdict"] == "FAIL"] == ["closing", "oblique", "ship"]
     for r in S["rows"]:
@@ -186,6 +192,8 @@ def test_the_candidates_are_merged_with_their_predictions_beside_the_verdicts():
             assert p["resolved_hulls_held_measured"], case
         elif p["bracket_verdict_resolved_hulls"] == "not held":
             assert not p["resolved_hulls_held_measured"], case
-    assert not cand["ss4_hfm2"]["accepted"] and cand["ss3_hfm2"]["accepted"] and not cand["ss5_hfm8p200"]["accepted"]
+    # ss5_hfm8p200 (8 s, 200 dB, sea state 5) failed with the projector at [4, 0, 0] (oblique 2 of 6) and passes at the bottom
+    # centre (oblique 4 of 6; D-321, job 6b11d909eac0109646acabb5): one seed, inside its pre-run bracket either way
+    assert not cand["ss4_hfm2"]["accepted"] and cand["ss3_hfm2"]["accepted"] and cand["ss5_hfm8p200"]["accepted"]
     rows = [r for r in S["rows"] if r["case"] in cand and r["target"] in ("closing", "oblique")]
     assert all(r["predicted_before_run"] is not None for r in rows)
