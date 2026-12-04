@@ -105,10 +105,14 @@ def table(names=None):
         if fix == "per_path":
             continue                                   # needs the simulation: `full`
         for name in names or list_configs("scenarios"):
-            on, off = _expanded(name), _expanded(name, opt_out)
-            if on.get("propagation") == off.get("propagation") and on.get("time_spread") == off.get("time_spread"):
+            try:
+                on, off = _expanded(name), _expanded(name, opt_out)
+                if on.get("propagation") == off.get("propagation") and on.get("time_spread") == off.get("time_spread"):
+                    continue
+                a, b = levels(on), levels(off)
+            except Exception as exc:                      # noqa: BLE001 (a scene this tool cannot evaluate: said)
+                rows.append({"fix": fix, "scenario": name, "error": f"{type(exc).__name__}: {str(exc)[:200]}"})
                 continue
-            a, b = levels(on), levels(off)
             if a is None:
                 rows.append({"fix": fix, "scenario": name, "note": "no target scatterers (only seabed, surface or wakes)"})
                 continue
@@ -118,7 +122,7 @@ def table(names=None):
                          "level_change_db": db(a["level"], b["level"]),
                          "strongest_path_change_db": db(a["strongest"], b["strongest"]),
                          "surface_paths_change_db": db(a["surface"], b["surface"])})
-    rows.sort(key=lambda r: (r.get("level_change_db") is None, r.get("level_change_db") or 0.0))
+    rows.sort(key=lambda r: (r.get("level_change_db") is None, r.get("level_change_db") or 0.0, r["scenario"]))
     return rows
 
 
