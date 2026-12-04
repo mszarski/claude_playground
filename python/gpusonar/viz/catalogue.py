@@ -24,11 +24,14 @@ FAMILIES = [
         "fls_170k_transit", "fls_330k_transit", "fls_120k_cluttered_seabed", "fls_120k_rough_surface",
         "fls_170k_traffic", "fls_glints_on_sediment", "fls_highlight_target_aspect", "fls_120k_quay_multipath",
         "pool_fls_p4_2v_walls", "fls_120k_mesh_shipwreck", "fls_330k_mesh_shipwreck", "fls_400k_mesh_shipwreck",
-        "fls_750k_mesh_harbour_hull", "fls_170k_ship_wake_curtain", "fls_330k_3d_avoidance")),
+        "fls_750k_mesh_harbour_hull", "fls_170k_ship_wake_curtain", "fls_330k_3d_avoidance",
+        "fls_120k_thermocline", "fls_120k_thermocline_iso", "fls_120k_thermocline_mesh", "fls_120k_thermocline_mesh_iso",
+        "fls_120k_thermocline_obj", "fls_120k_thermocline_obj_iso")),
     ("Synthetic aperture sonar and buried objects", "sas", (
         "wreck_sas", "minefield_sas", "sas_minsas_survey", "sas_minsas_boulder_field", "sas_minsas_rocky_ripples",
         "sas_minsas_speckle", "rail_objects", "rail_cylinder_glint", "buried_cylinder", "buried_objects",
-        "sas_auv_multipath", "sas_auv_multipath_free", "sas_minsas_mesh_shipwreck", "sas_uhf_mesh_shipwreck")),
+        "sas_auv_multipath", "sas_auv_multipath_free", "sas_minsas_mesh_shipwreck", "sas_uhf_mesh_shipwreck",
+        "sas_auv_thermocline", "sas_auv_thermocline_iso")),
     ("Flank array, 32 hydrophones", "flank", (
         "flank_target_1km", "flank_target_5km", "flank_target_10km", "flank_seamount_3d", "flank_patrol",
         "flank_patrol_doppler", "flank_patrol_doppler_underway", "flank_patrol_doppler_tone", "flank_sst_shallow",

@@ -33,8 +33,8 @@ def _points(n=400, seed=3):
 
 def test_constant_gradient_travel_time_is_the_hyperbolic_distance():
     """c = c0 + g z: rays are circles and the travel time between two points is acosh(1 + g^2 rho^2 / (2 c1 c2)) / g
-    (rho the straight distance; PHYSICS_NOTES 42.2, ours), for paths that turn and paths that do not.
-    Measured worst 2.7e-11 s (a point at the source's depth, moved 1 um: 42.3); tolerance 1e-10 s."""
+    (rho the straight distance; PHYSICS_NOTES 47.2, ours), for paths that turn and paths that do not.
+    Measured worst 2.7e-11 s (a point at the source's depth, moved 1 um on its direct family: PHYSICS_NOTES 47.3); tolerance 1e-10 s."""
     g, c0 = 0.5, 1500.0
     prof = rf.LayeredProfile([0.0, 400.0], [c0, c0 + g * 400.0], 400.0)
     zs = 50.0
@@ -116,10 +116,9 @@ def test_two_layer_snell_path_is_fermats():
                                     {"speed": 1700.0, "density": 1.8, "attenuation": 0.5,
                                      "layers": [{"thickness_m": 0.4, "speed": 1560.0, "density": 1.5, "attenuation": 0.2}]}])
 def test_isovelocity_equals_image_source(bottom):
-    """A constant profile gives the image-source tier's eigenrays: same paths and bounce counts, delays within 1e-9 s
-    (measured 4.2e-10 s, from moving a point at the source's depth by 1 um; 2.4x margin), amplitudes (fluid, elastic,
-    layered bottoms) within 2e-5 relative (measured 5.0e-6; 4x), launch and arrival directions within 1e-7
-    (measured 1.0e-8; 10x)."""
+    """A constant profile gives the image-source tier's eigenrays: same paths and bounce counts, delays within 1e-11 s
+    (measured 1.1e-12 s; 9x margin), amplitudes (fluid, elastic, layered bottoms) within 2e-5 relative (measured
+    5.2e-6, the central difference for dX/da; 4x), launch and arrival directions within 1e-7 (measured 1.0e-8; 10x)."""
     pts = _points()
     src = np.array([0.0, 0.0, 20.0])
     kw = dict(bottom_z=60.0, bottom=dict(bottom), max_order=1, frequency=120.0e3)
@@ -136,7 +135,7 @@ def test_isovelocity_equals_image_source(bottom):
             k = k[0]
             worst = np.maximum(worst, [abs(b.delay[i, k] - a.delay[i, j]), abs(b.amplitude[i, k] - a.amplitude[i, j]) / abs(a.amplitude[i, j]),
                                        max(np.abs(b.launch[i, k] - a.launch[i, j]).max(), np.abs(b.arrival[i, k] - a.arrival[i, j]).max())])
-    assert worst[0] < 1e-9 and worst[1] < 2e-5 and worst[2] < 1e-7, worst
+    assert worst[0] < 1e-11 and worst[1] < 2e-5 and worst[2] < 1e-7, worst
 
 
 def test_isovelocity_order_follows_the_image_source_energy_rule():

@@ -1,0 +1,37 @@
+# Stripmap SAS across a sound-speed gradient (sonar-xp9i; the owner, 2026-12-03: SAS supported in the same work,
+# after FLS): the `refracted` tier (NumPy engine only in phase 1). The sonar of sas_auv_multipath flies 10 m deep
+# along +x at 1.6 m/s in 25 m of water; between it and the bed a thermocline (12-18 m) loses 10 m/s.
+# Water (ILLUSTRATIVE, ours: no measured site): 1505.0 to 1505.12 m/s over 0-12 m, 1495.12 m/s at 18 m, 1495.0 m/s at
+# the bed (25 m, medium sand); the speed at the sonar is 1505.1 m/s, what a record carries and today's chain uses.
+# Targets: points 1 m and 3 m above the bed and a seabed of Lambert scatterers, all seen through the thermocline at
+# 20-25 degrees below the horizontal.
+# Twin: sas_auv_thermocline_iso (1505.1 m/s everywhere). Bounces to first order (max_order 1; sas_auv_multipath keeps
+# 3 by the energy rule) to keep the NumPy tier's cost down.
+name: sas_auv_thermocline
+sonar: sas_auv
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [38.0, 52.0]}}
+environment:
+  base: coastal_12c
+  water_depth_m: 25.0
+  bottom: medium_sand
+  reference_depth_m: 10.0
+  absorption: none
+  profile: {depth_m: [0.0, 12.0, 18.0, 25.0], speed_m_s: [1505.0, 1505.12, 1495.12, 1495.0]}
+  illustrative: true
+  note: "thermocline profile illustrative (ours), sonar-xp9i"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 10.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [1.6, 0.0, 0.0]
+pings: {count: 90, interval: 0.2}
+scene:
+  - {type: seafloor, label: seabed, x_range: [-3.0, 32.0], y_range: [34.0, 52.0], density: 1.0, lambert_mu_db: -27.0, depth: 25.0,
+     slope: [0.0, 0.0]}
+  - {type: points, label: point_1m, positions: [[8.0, 38.0, 24.0]], target_strength_db: 0.0}
+  - {type: points, label: point_3m, positions: [[14.0, 44.0, 22.0]], target_strength_db: 0.0}
+receiver: {noise_rms: 0.0, adc: false}
+seed: 2317

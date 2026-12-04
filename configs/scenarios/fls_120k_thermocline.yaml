@@ -1,0 +1,44 @@
+# 120 kHz forward-looking sonar in transit at the base of a strong thermocline (sonar-xp9i, phase 1): the `refracted`
+# tier traces curved paths through the environment's depth profile. Opt-in, NumPy engine only in phase 1
+# (run_scenario(..., engine="numpy"); the C++ engine refuses the tier).
+# Water (ILLUSTRATIVE, ours: no measured site): a mixed layer 0-18 m (1512.0 to 1512.3 m/s, the pressure gradient), a
+# thermocline 18-25 m losing 15 m/s (-2.1 /s, a strong seasonal one), slowly slower below (1497.3 to 1497.0 m/s at
+# the bed, 60 m). The sonar is at 24 m, in the thermocline's lowest metre, moving ahead at 2 m/s.
+# Three spheres: one below the thermocline (45 m deep, 200 m ahead), one above it in the mixed layer (8 m deep,
+# 150 m ahead), and one at the sonar's own depth 260 m ahead, beyond the longest upward ray that turns in the
+# thermocline and comes back (183 m at 24 m: tests/python/test_refraction.py, against Bellhop): no direct path
+# reaches it (a shadow zone); its echoes come by the surface and the bed.
+# Twin: fls_120k_thermocline_iso (the same scene in water of the sonar's speed, 1499.443 m/s, everywhere).
+# Limits: a depth-only profile (no change with range, no internal waves); walls and sloping beds are not carried over
+# to curved paths; the chain that images it is today's, with one sound speed (docs/tasks/FLS_REFRACTION.md).
+name: fls_120k_thermocline
+sonar: fls_120k
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [20.0, 300.0]}}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 60.0
+  reference_depth_m: 24.0
+  profile: {depth_m: [0.0, 18.0, 25.0, 60.0], speed_m_s: [1512.0, 1512.3, 1497.3, 1497.0]}
+  absorption: francois_garrison
+  illustrative: true
+  note: "thermocline profile illustrative (ours), sonar-xp9i"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 24.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 3, interval: 0.5}
+scene:
+  - {type: sphere, label: below_thermocline, centre: [200.0, -20.0, 45.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+  - {type: sphere, label: above_thermocline, centre: [150.0, 20.0, 8.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+  - {type: sphere, label: shadow_zone, centre: [260.0, 0.0, 24.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+reverberation:
+  - {mu_db: -27.0}
+receiver:
+  adc: false
+truth:
+  shadow_boundary_m: 183.0       # last range with a direct path at the sonar's depth (Bellhop and ours, 1 m spacing)
+seed: 4417

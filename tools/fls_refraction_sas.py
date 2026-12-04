@@ -1,0 +1,67 @@
+"""The SAS part of item 7 of sonar-xp9i (docs/tasks/FLS_REFRACTION.md): stripmap SAS across a thermocline, imaged by
+today's chain (recon.sas_image, one sound speed: the record's, the speed at the sonar), against the isovelocity twin.
+
+The scene's point targets alone (no seabed), all 90 pings, no noise; each imaged on the horizontal plane at its own
+depth on a 1 cm grid. Per target: the peak's along-track (x) and ground-range (y) position against the truth and the
+twin's, the peak power against the twin's (focus loss, dB) and the -3 dB area against the twin's (defocus). Simulated
+at an illustrative profile (ours). Called by tools/fls_refraction_study.py `measure`.
+"""
+
+from __future__ import annotations
+
+import copy
+import warnings
+
+import numpy as np
+
+
+def _cfg(name):
+    from gpusonar.config import load_scenario_config
+    cfg = copy.deepcopy(load_scenario_config(name, None, expand=False))
+    pts = {i["label"]: i["positions"][0] for i in cfg["scene"] if i["type"] == "points"}
+    cfg["scene"] = [i for i in cfg["scene"] if i["type"] == "points"]
+    return cfg, pts
+
+
+def measure_sas(name: str = "sas_auv_thermocline", pings: int | None = None) -> list[dict]:
+    import gpusonar as gs
+    from gpusonar import recon
+    from gpusonar.sim.simulator import run_scenario
+    from scipy import ndimage
+    host = gs.core.Backend.Host
+    images = {}
+    for which in (name, name + "_iso"):
+        cfg, pts = _cfg(which)
+        if pings is not None:
+            cfg["pings"] = dict(cfg["pings"], count=int(pings))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            res = run_scenario(cfg, engine="numpy")
+        recon.prepare(res.records, backend=host)
+        images[which] = {}
+        for label, p in pts.items():
+            x = np.arange(p[0] - 0.5, p[0] + 0.5, 0.01)
+            y = np.arange(p[1] - 1.5, p[1] + 1.5, 0.01)
+            X, Y = np.meshgrid(x, y, indexing="ij")
+            plane = np.stack([X, Y, np.full_like(X, float(p[2]))], axis=-1)
+            images[which][label] = (X, Y, np.abs(recon.sas_image(res.records, plane, interp="linear", backend=host)) ** 2)
+    rows = []
+    for label, p in _cfg(name)[1].items():
+        out = {"scene": name, "target": label, "position_m": p}
+        for which, key in ((name + "_iso", "iso"), (name, "profile")):
+            X, Y, im = images[which][label]
+            i = int(np.argmax(im))
+            half = im >= 0.5 * im.flat[i]
+            lab, _ = ndimage.label(half)
+            area = float(np.sum(lab == lab.flat[i]) * 1e-4)
+            out[key] = {"x_m": round(float(X.flat[i]), 3), "y_m": round(float(Y.flat[i]), 3), "peak": float(im.flat[i]), "area_m2": round(area, 5)}
+        out["along_track_shift_m"] = round(out["profile"]["x_m"] - out["iso"]["x_m"], 3)
+        out["ground_range_shift_m"] = round(out["profile"]["y_m"] - out["iso"]["y_m"], 3)
+        out["iso_error_vs_truth_m"] = [round(out["iso"]["x_m"] - p[0], 3), round(out["iso"]["y_m"] - p[1], 3)]
+        out["focus_loss_db"] = round(10.0 * np.log10(out["profile"]["peak"] / out["iso"]["peak"]), 2)
+        out["defocus_area_ratio"] = round(out["profile"]["area_m2"] / out["iso"]["area_m2"], 2)
+        for key in ("iso", "profile"):
+            out[key].pop("peak")
+        rows.append(out)
+    rows.sort(key=lambda r: -abs(r["focus_loss_db"]))
+    return rows

@@ -3,6 +3,7 @@
 
     python3 tools/fls_refraction_study.py routes  [--json out.json]   # item 1: Bellhop tier vs the refracted provider
     python3 tools/fls_refraction_study.py measure [--json out.json]   # item 7: what today's chain loses (FLS, then SAS)
+    python3 tools/fls_refraction_study.py all --json docs/tasks/fls_refraction_measurement.json   # both
 
 Everything here is simulated at an illustrative profile (status `ours`): the numbers say how large the effects are on
 the shipped sonars' geometry, not what any real water does. Needs GPUSONAR_BELLHOP for the Bellhop parts (they are
@@ -42,10 +43,10 @@ def routes(out: dict) -> None:
     from gpusonar.sim.bellhop import BellhopProvider, OceanEnvironment
     f = 120.0e3
     lam = 1500.0 / f
-    zs = 10.0
+    zs = 24.0                                         # the scenes' sonar depth, in the thermocline's base
     rng = np.random.default_rng(7)
     pts = np.column_stack([rng.uniform(5.0, 300.0, 2000), rng.uniform(-150.0, 150.0, 2000), rng.uniform(0.5, 59.5, 2000)])
-    prov = rf.RefractedProvider(1512.17, {"depth": PROFILE_DEPTH, "speed": PROFILE_SPEED}, bottom_z=WATER_DEPTH,
+    prov = rf.RefractedProvider(1499.443, {"depth": PROFILE_DEPTH, "speed": PROFILE_SPEED}, bottom_z=WATER_DEPTH,
                                 bottom=BOTTOM, max_order=1, engine="numpy")
     t0 = time.perf_counter()
     es = prov.eigenrays([0.0, 0.0, zs], pts)
@@ -124,14 +125,14 @@ def routes(out: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("routes", "measure"))
+    ap.add_argument("what", choices=("routes", "measure", "all"))
     ap.add_argument("--json", help="write the results here")
     args = ap.parse_args()
     warnings.simplefilter("ignore")
     out: dict = {"status": "ours: simulated, illustrative profile", "profile": {"depth_m": PROFILE_DEPTH, "speed_m_s": PROFILE_SPEED}}
-    if args.what == "routes":
+    if args.what in ("routes", "all"):
         routes(out)
-    else:
+    if args.what in ("measure", "all"):
         from fls_refraction_measure import measure      # noqa: E402 (tools/ beside this file)
         measure(out)
     text = json.dumps(out, indent=1)

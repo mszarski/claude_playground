@@ -6,13 +6,13 @@ keeps) for water whose sound speed changes with depth, and hands each path to th
 `EigenraySet`: delay, amplitude, launch and arrival directions, bounce counts. Everything downstream (the apparent
 positions of the synthesis kernel, beam patterns, the moving platform and Doppler, reverberation, time spreading)
 takes the curved path from there. docs/tasks/FLS_REFRACTION.md has what is built, what is not, and what phase 2 ports;
-docs/PHYSICS_NOTES.md Sec. 42 has the formulas and their status.
+docs/PHYSICS_NOTES.md Sec. 47 has the formulas and their status.
 
 The profile is piecewise linear in depth, so in every layer a ray is an arc of a circle and every quantity is closed
 form (no numerical integration). z is depth (down positive), a the grazing angle, p = cos(a) / c the ray parameter
 (Snell's constant), s = sin(a) = sqrt(1 - p^2 c^2). Across a layer from z_a to z_b (c_a, c_b at its ends, both on the
 ray, p c <= 1) the horizontal distance, the travel time and the arc length are, in forms that stay exact as the
-gradient goes to 0 (`layer_terms`; derived in PHYSICS_NOTES Sec. 42.1, `ours`):
+gradient goes to 0 (`layer_terms`; derived in PHYSICS_NOTES Sec. 47.1, `ours`):
 
     x = p (c_a + c_b) dz / (s_a + s_b)
     t = dz [ L(u) / c_a + L(v) w ],    w = p^2 (c_a + c_b) / ((s_a + s_b)(1 + s_b)),  u = (c_b - c_a) / c_a,
@@ -148,7 +148,7 @@ def _ends(ray, ca, cb, zero_a, zero_b, shape):
     sa = sin_at(ray, ca) * np.ones(shape)
     sb = sin_at(ray, cb) * np.ones(shape)
     # At a turning point s is 0 by definition; recovered from the computed turning depth it is ~1e-8 instead, which
-    # puts a 1e-5 relative error into x for a ray launched at 1e-3 rad (PHYSICS_NOTES Sec. 42.3).
+    # puts a 1e-5 relative error into x for a ray launched at 1e-3 rad (PHYSICS_NOTES Sec. 47.3).
     if zero_a is not None:
         sa = np.where(zero_a, 0.0, sa)
     if zero_b is not None:
@@ -279,6 +279,10 @@ def family_terms(prof: LayeredProfile, zs: float, a, d0, m, zt, absorption=None)
     ztc = np.clip(zt, top, bot)
     to_t = leg_terms(prof, ray, top, ztc, absorption, turn1=top_turn, turn2=bot_turn & (ztc >= bot))  # top -> zt
     inside = (zt >= top - 1e-9) & (zt <= bot + 1e-9)
+    # the direct family (m = 0) between its two depths in one go: as the difference of two legs from the channel's
+    # top it loses everything for a nearly horizontal ray (each leg ~ dz / a, 6e9 m at a = 4e-9 rad)
+    lo_d, hi_d = np.minimum(zs, ztc), np.maximum(zs, ztc)
+    between = leg_terms(prof, ray, lo_d, hi_d, absorption, turn1=top_turn & (lo_d <= top), turn2=bot_turn & (hi_d >= bot))
     n_top, n_bot, last_top = _contacts(d0, m)
     out = {}
     names = ("x", "t", "l", "att") if want_att else ("x", "t", "l")
@@ -286,7 +290,7 @@ def family_terms(prof: LayeredProfile, zs: float, a, d0, m, zt, absorption=None)
         s_top, s_bot, t_top = up_leg[k], down_leg[k], to_t[k]
         whole = s_top + s_bot
         t_bot = whole - t_top
-        direct = np.where(d0 < 0, s_top - t_top, t_top - s_top)
+        direct = between[k]
         first = np.where(d0 < 0, s_top, s_bot)
         last = np.where(last_top, t_top, t_bot)
         out[name] = np.where(m == 0, direct, first + np.maximum(m - 1, 0) * whole + last)
@@ -304,7 +308,8 @@ def family_terms(prof: LayeredProfile, zs: float, a, d0, m, zt, absorption=None)
 
 # --- the eigenray solver -------------------------------------------------------------------------------------------
 
-def _grid_brackets(prof: LayeredProfile, zs: float, zt: np.ndarray, rng: np.ndarray, families, grid=ANGLE_GRID):
+def _grid_brackets(prof: LayeredProfile, zs: float, zt: np.ndarray, rng: np.ndarray, families, grid=ANGLE_GRID,
+                   zt_direct: np.ndarray | None = None):
     """(index of point, family index, lower angle, upper angle) of every sign change of x - range on the fan."""
     c_s = float(prof.c(zs))
     ray = make_ray(grid, c_s)
@@ -319,18 +324,26 @@ def _grid_brackets(prof: LayeredProfile, zs: float, zt: np.ndarray, rng: np.ndar
                                 turn2=bot_turn & (dk >= bot))[0] for dk in prof.depth], axis=1)
     ray_row = (p[None, :], ray[1][None, :], c_s)
     out = []
-    for lo_i in range(0, len(zt), 512):
-        z = zt[lo_i:lo_i + 512, None]
-        r = rng[lo_i:lo_i + 512, None]
+    zt_direct = zt if zt_direct is None else zt_direct
+
+    def from_top(z):
         li = prof.layer_index(z[:, 0])
         start = np.clip(prof.depth[li][:, None], top[None, :], bot[None, :])
         ztc = np.clip(z, top[None, :], bot[None, :])
         end = np.maximum(ztc, start)
         part = layer_x(ray_row, start, end, prof.c(start), prof.c(end), top_turn[None, :] & (start == top[None, :]),
                        bot_turn[None, :] & (end >= bot[None, :]))
-        g_zt = nodes[:, li].T + part                                          # x from the top to zt
-        inside = (z >= top[None, :] - 1e-9) & (z <= bot[None, :] + 1e-9)
+        return nodes[:, li].T + part, (z >= top[None, :] - 1e-9) & (z <= bot[None, :] + 1e-9)
+
+    for lo_i in range(0, len(zt), 512):
+        r = rng[lo_i:lo_i + 512, None]
+        z_all = zt[lo_i:lo_i + 512, None]
+        z_dir = zt_direct[lo_i:lo_i + 512, None]
+        g_all, in_all = from_top(z_all)                                       # x from the top to zt
+        moved = bool(np.any(z_dir != z_all))
+        g_dir, in_dir = from_top(z_dir) if moved else (g_all, in_all)
         for f, (d0, m) in enumerate(families):
+            z, g_zt, inside = (z_dir, g_dir, in_dir) if m == 0 else (z_all, g_all, in_all)
             n_top, n_bot, last_top = _contacts(d0, m)
             if m == 0:
                 x = (xs_top[None, :] - g_zt) if d0 < 0 else (g_zt - xs_top[None, :])
@@ -384,31 +397,41 @@ def solve(prof: LayeredProfile, zs: float, zt, horizontal_range, max_order: int,
     the caller keeps them inside the water."""
     zt = np.asarray(zt, dtype=float).ravel()
     rng = np.maximum(np.asarray(horizontal_range, dtype=float).ravel(), 1e-6)
-    zt = np.where(np.abs(zt - zs) < 1e-6, zs + 1e-6 if zs + 1e-6 <= prof.bottom else zs - 1e-6, zt)   # PHYSICS_NOTES 42.3
+    # A point at the source's own depth: on the family that touches no channel end (m = 0) its distance is 0 for every
+    # angle but the horizontal one (isovelocity water), so for that family alone it is moved 1 um off the source's
+    # depth (PHYSICS_NOTES 47.3); the families with contacts take it where it is.
+    zt_direct = np.where(np.abs(zt - zs) < 1e-6, zs + 1e-6 if zs + 1e-6 <= prof.bottom else zs - 1e-6, zt)
     families = [(d0, m) for m in range(0, max_order + max_turns + 1) for d0 in (-1, 1)]
-    br = _grid_brackets(prof, zs, zt, rng, families)
+    br = _grid_brackets(prof, zs, zt, rng, families, zt_direct=zt_direct)
     if len(br) == 0:
         return None
     pt = br[:, 0].astype(int)
     fam = np.asarray(families)[br[:, 1].astype(int)]
     d0, m = fam[:, 0], fam[:, 1]
     lo, hi = br[:, 2], br[:, 3]
+    zt_root = np.where(m == 0, zt_direct[pt], zt[pt])
 
     def f(a):
-        return family_terms(prof, zs, a, d0, m, zt[pt])["x"] - rng[pt]
+        return family_terms(prof, zs, a, d0, m, zt_root)["x"] - rng[pt]
 
     a = _illinois(f, lo.copy(), hi.copy(), f(lo), f(hi), tol=tol * np.maximum(1.0, rng[pt]))
-    ft = family_terms(prof, zs, a, d0, m, zt[pt], absorption)
-    keep = ft["valid"] & (np.abs(ft["x"] - rng[pt]) < 1e-6 * np.maximum(1.0, rng[pt])) \
+    ft = family_terms(prof, zs, a, d0, m, zt_root, absorption)
+    # A path that turns within 1 um of the source's depth is the horizontal launch, where the turning depth is lost to
+    # rounding: a copy of the real turning path found at a ~ 1e-13 rad (seen 9e-8 s after it). Dropped.
+    ray_r = make_ray(a, float(prof.c(zs)))
+    top_r, bot_r, tt_r, bt_r = channel(prof, ray_r, zs, a)
+    n_top_r, n_bot_r, _ = _contacts(d0, m)
+    degenerate = ((n_top_r > 0) & tt_r & (zs - top_r < 1e-6)) | ((n_bot_r > 0) & bt_r & (bot_r - zs < 1e-6))
+    keep = ft["valid"] & ~degenerate & (np.abs(ft["x"] - rng[pt]) < 1e-6 * np.maximum(1.0, rng[pt])) \
         & (ft["n_surface"] + ft["n_bottom"] <= max_order) & (ft["turns"] <= max_turns)
     # dX/da on the closed form, central where both sides stay in the family
     h = np.clip(1e-4 * a, 1e-11, 1e-6)
     h = np.minimum(h, 0.25 * np.minimum(a, 0.5 * np.pi - a))
-    xp = family_terms(prof, zs, a + h, d0, m, zt[pt])
-    xm = family_terms(prof, zs, a - h, d0, m, zt[pt])
+    xp = family_terms(prof, zs, a + h, d0, m, zt_root)
+    xm = family_terms(prof, zs, a - h, d0, m, zt_root)
     deriv = np.where(xp["valid"] & xm["valid"], (xp["x"] - xm["x"]) / (2.0 * h),
                      np.where(xp["valid"], (xp["x"] - ft["x"]) / h, (ft["x"] - xm["x"]) / h))
-    c_s, c_r = float(prof.c(zs)), prof.c(zt[pt])
+    c_s, c_r = float(prof.c(zs)), prof.c(zt_root)
     signed_a = d0 * a
     # tube width J = dX/d(signed a) sin(arrival), with the sign flip of each contact (reflection or turning point)
     # undone: negative on every caustic-free path (isovelocity: always)
@@ -416,7 +439,7 @@ def solve(prof: LayeredProfile, zs: float, zt, horizontal_range, max_order: int,
     kmah = (j_tube > 0.0).astype(int)
     denom = rng[pt] * np.abs(deriv) * np.abs(ft["sin_arrival"])
     intensity = np.where(denom > 0.0, (c_r / c_s) * np.cos(a) / np.where(denom > 0.0, denom, 1.0), np.inf)
-    slant = np.hypot(rng[pt], zt[pt] - zs)
+    slant = np.hypot(rng[pt], zt_root - zs)
     cap = (caustic_clip / slant) ** 2
     caustic = intensity > cap
     amp = np.sqrt(np.minimum(intensity, cap))
@@ -473,7 +496,7 @@ def ray_points(prof: LayeredProfile, zs: float, a, d0, m, zt, horizontal_range, 
     tt, bt = top_turn[:, None] & np.ones(r.shape, dtype=bool), bot_turn[:, None] & np.ones(r.shape, dtype=bool)
     tz, bz = top[:, None] * np.ones_like(r), bot[:, None] * np.ones_like(r)
     lo, hi = np.zeros_like(r), np.ones_like(r)                               # fraction of the way from z_a to z_b
-    for _ in range(50):
+    for _ in range(32):                                                      # 2^-32 of a leg's depth span
         mid = 0.5 * (lo + hi)
         z = z_a + mid * (z_b - z_a)
         z1, z2 = np.minimum(z_a, z), np.maximum(z_a, z)
@@ -550,6 +573,7 @@ class RefractedProvider(EigenrayProvider):
             kernel = float(acoustics.absorption(fc, water[0], water[1], water[2], water[3], model))
             self._absorption = (per_layer, kernel)
         self._warned_clamp = False
+        self._recent = []
         self.last = None                     # the solver's output of the last call (for tests and the measurement)
 
     def speed_at(self, z) -> float:
@@ -576,6 +600,18 @@ class RefractedProvider(EigenrayProvider):
         _engine.ran("eigenrays", "numpy")
         source = np.asarray(source, dtype=float).reshape(3)
         points = np.atleast_2d(np.asarray(points, dtype=float))
+        # The simulator asks for the same (source, points) several times a ping (the pairing, the curved shadows):
+        # the last few answers are kept (keyed on the exact numbers).
+        key = (source.tobytes(), points.shape, hash(points.tobytes()))
+        for k, es, sol in self._recent:
+            if k == key:
+                self.last = sol
+                return es
+        es = self._eigenrays(source, points)
+        self._recent = (self._recent + [(key, es, self.last)])[-4:]
+        return es
+
+    def _eigenrays(self, source, points) -> EigenraySet:
         if points.ndim != 2 or points.shape[1] != 3:
             raise ValueError(f"refracted: field points [S, 3] (or one point [3]) are needed, not shape {points.shape}")
         prof = self.profile
@@ -655,7 +691,7 @@ class RefractedProvider(EigenrayProvider):
         out.path_length[pt, slot] = sol["l"]
         return out
 
-    def earliest_paths(self, source, points, n: int = 24):
+    def earliest_paths(self, source, points, n: int = 16):
         """[S, n + 1, 3] points along the earliest eigenray to each field point (None rows: NaN, no path), for walking
         a curved path through occluders; and [S] bool, whether a path exists."""
         source = np.asarray(source, dtype=float).reshape(3)
@@ -688,3 +724,20 @@ class RefractedProvider(EigenrayProvider):
         have[rows] = True
         del es
         return out, have
+
+    def apparent_sensor(self, source, points) -> np.ndarray:
+        """[S, 3] where a straight-line model must put the sensor for each field point to see it as the curved path does:
+        back along the earliest eigenray's arrival direction at the point, at the travel-time distance c * delay. The
+        scene's per-ping models (aspect-dependent targets, mesh targets, seabed scattering laws) take their incidence
+        directions from it (Scene.evaluate `apparent_sensor`). In isovelocity water it is the sensor itself (to
+        rounding); where no path reaches a point, the sensor itself (today's straight line)."""
+        source = np.asarray(source, dtype=float).reshape(3)
+        points = np.atleast_2d(np.asarray(points, dtype=float))
+        es = self.eigenrays(source, points)
+        d = np.where(es.valid, es.delay, np.inf)
+        k = np.argmin(d, axis=1)
+        rows = np.arange(len(points))
+        have = es.valid[rows, k]
+        arrival = es.arrival[rows, k]
+        out = points - (self.sound_speed * es.delay[rows, k])[:, None] * arrival
+        return np.where(have[:, None], out, source[None, :])
