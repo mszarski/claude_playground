@@ -10,7 +10,8 @@ v1.0 `Apache-2.0` C ABI, `NVIDIA/cuRF` v0.1.0 `Apache-2.0` architectural inspira
 `krakenc.exe` / `scooter.exe` / `bellhopcxx` wave oracles, and public `WOA23` / `Argo` /
 `GEBCO` / `CRUST1.0` ocean-feed terms), and section 3.16 (2026-12-03 completeness pass: `bellhopcxx` fallback
 made explicit, Python libraries and vendored files not listed before, every data set from which committed files are
-derived, with the licence questions that are still open).
+derived, with the licence questions that are still open), and section 3.17 (2026-12-04, sonar-249n: `bellhopcuda`, the CUDA
+build, as an opt-in program beside `bellhopcxx`; both compared with Fortran Bellhop).
 
 Status: first-hand verification pass, 2026-11-16 (extended through 2026-12-02), from an x86_64 Ubuntu 24.04 container
 (no GPU, Python 3.13.18 / 3.12, gcc 13.3, cmake 3.28.3, restricted network).
@@ -194,6 +195,8 @@ are CC BY-NC 4.0 (not in the repo). `pyproject.toml`: Python >= 3.10, extras `cu
 - The wrapper shells out to a literal `bellhop.exe` on PATH (`uwapm.py` line 887); `pm.models()` was `[]` without it and `['bellhop']` with it.
   Both the Fortran `bellhop.exe` built here and a symlink `bellhop.exe -> bellhopcxx2d` were accepted and returned arrivals for the default environment.
   The two returned different arrival counts (36 vs 68) for that default environment; this was **not investigated**.
+  (Pointer, 2026-12-04: explained in section 3.17. Multi-threaded bellhopcxx does not join the two steps of a pair into one
+  arrival, Fortran does; the counts roughly double. Measured on our runs, not on that environment.)
 
 ### 3.6 Bellhop / Acoustics Toolbox build
 
@@ -518,6 +521,7 @@ file under `docs/` is derived. Licences marked "metadata" were read from the ins
 | Program | Licence | How it is used |
 |---|---|---|
 | `bellhopcxx` (`github.com/A-New-BellHope/bellhopcuda`, CPU build) | GPL-3 | separate process only, never linked, optional. Named explicitly in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently, as before. Taken as a **fallback** (no Bellhop configured and only `bellhopcxx` on PATH, or a configured program that is missing replaced by one found on PATH): one `UserWarning` names the program used; `BellhopProvider.program`, `Bellhop3DProvider.program` and each `Bellhop3DProvider.runs` entry (`program`) record it; `GPUSONAR_BELLHOP_NO_FALLBACK=1` refuses any substitute (`find_bellhop` / `find_bellhop3d` return None). A configured `bellhop.exe` that exists is used exactly as before (`tests/python/test_bellhop_program_choice.py`) |
+| `bellhopcuda` (same repository, CUDA build; since 2026-12-04, sonar-249n, section 3.17) | GPL-3 | as `bellhopcxx`: separate process only, never linked, optional; named in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently; on PATH it is a fallback after Fortran and after `bellhopcxx`, warned once, recorded as `program`, refused under `GPUSONAR_BELLHOP_NO_FALLBACK=1`; a failure (no usable GPU among them) is a `BellhopError` naming it, never a substitute |
 | `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`, `scooter.exe` (Acoustics Toolbox) | GPL-3 | separate processes (2c, 3.6, 3.13, 3.15) |
 
 **Vendored files and patches** (all under `third_party/`, listed in `third_party/README.md`).
@@ -559,6 +563,32 @@ the fuller rows).
 | Schmidt Ocean FKt231024 InSAS, Zenodo 17393662 | CC BY 4.0 | `docs/calibration/open_sas_insas_picmus.*`, figure |
 | PICMUS (`zeahub/picmus` mirror) | free of use with citation (open item 3) | `docs/calibration/open_sas_insas_picmus.*`, figure |
 
+
+### 3.17 bellhopcuda beside bellhopcxx, 2026-12-04 (sonar-249n)
+
+**Decision (proposed; the owner asked for it):** `bellhopcuda`, the CUDA build of github.com/A-New-BellHope/bellhopcuda
+(**GPL-3.0**, LICENSE; README: GPLv3 or later), is an optional program of the `eigenray` and `eigenray3d` tiers under
+exactly the rules of `bellhopcxx` (section 3.16 table): a separate process, never linked, nothing of it copied or
+committed; named in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently; found on PATH it is a fallback after
+Fortran and after `bellhopcxx` (nothing new preferred silently), warned once, recorded as `program`, refused under
+`GPUSONAR_BELLHOP_NO_FALLBACK=1`. Fortran Bellhop stays the default: with it configured nothing changes.
+
+- **Pinned commit:** d28b2173c51281905963ccd6612c36015da4b623 (the HEAD of section 2c's row). It built as it is, CPU and
+  CUDA, in `nvidia/cuda:12.6.3-devel-ubuntu24.04` on an A10G (`tools/build_oracles.sh --bhc`; jobs
+  `6b120ff2eac0109646acf3af`, `6b120ff29a452457e1866d43`; the coordinator's `6b1204ee9a452457e18657ef` too). Default
+  double precision. The programs land in the source tree's `bin/` (its `config/SetupCommon.cmake`), not the build tree.
+- **Built and run:** `bellhopcxx`, `bellhopcuda` (generic, dimension by flag) for 2-D and 3-D; here (no GPU) `bellhopcxx`,
+  `bellhopcxx2d`, `bellhopcxx3d` at `-j1` in 1219 s.
+- **Compared:** with Fortran Bellhop on two closed cases, on the captured Bellhop runs of the 36 shipped `eigenray`
+  scenes, on the `eigenray3d` level bed, and through the chain on four scenes (`docs/tasks/BELLHOP_PROGRAMS.md`,
+  `docs/RESULTS.md` "Bellhop programs").
+- **Found (from their source, opened, and measured):** on more than one thread neither build merges the two steps of a pair
+  into one arrival (`src/mode/arr.hpp`: `AllowMerging = numThreads == 1`), so they write about twice Fortran's arrivals
+  (this explains section 3.5's 36 against 68) and their output changes run to run; `bellhopcxx -1` merges and was
+  repeatable; `bellhopcuda -1` merges without a guard on the GPU and was not (refused by the suite). The binary 3-D arrivals
+  file stores the amplitude in 4 bytes where Fortran writes 8 (`src/mode/arr.cpp`); the suite's reader now takes both.
+  Each run allocates 4 GiB of arrival memory by default (`include/bhc/structs.hpp`, `maxMemory`); `-mem=` lowers it.
+- **Not done:** macOS (their documentation names Linux and Windows; no CUDA there); any GPU but the A10G.
 
 ## 4. ASASIN coverage map
 
@@ -605,6 +635,6 @@ no release statement, and the test data is only described as "a small SAS datase
 | GitHub REST repo endpoint, GitHub web search/topics | api.github.com (direct), github.com/search | not enabled / 403; `gh api search/repositories` worked and was used |
 | HoloOcean main repository and Unreal EULA text | github.com/byu-holoocean/HoloOcean | not accessible anonymously (Epic account linking) |
 | `apl-ocean-engineering/marine_acoustic_msgs`, `creatis-ULTIM/MUST`, `ustb/ustb` on GitHub | github.com | do not resolve; correct locations are `apl-ocean-engineering/marine_msgs` and `unioslo/USTB`; MUST has no GitHub repo that was found |
-| Any CUDA execution (bellhopcuda, torchbp, gotcha-back, Holoscan, CuPy backends) | — | no GPU in this container |
+| Any CUDA execution (bellhopcuda, torchbp, gotcha-back, Holoscan, CuPy backends) | — | no GPU in this container (bellhopcuda has since been built and run on an A10G in Hugging Face jobs: section 3.17) |
 | aarch64 behaviour of anything | — | x86_64 container; only PyPI wheel tags were checked |
 | isce3, other SAR processors, yaml-cpp / kissfft / z5 C++ / TensorStore C++ builds | — | not attempted |

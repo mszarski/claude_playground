@@ -2702,6 +2702,47 @@ shipped, 0.62 to 0.72 s with multipath through rays, 0.84 to 0.88 s with coverag
 forms: in isovelocity water the fan's times equal the image solution to nanoseconds and
 its amplitudes 1/R to 0.2 %.
 
+## Bellhop programs: Fortran, bellhopcxx, bellhopcuda (sonar-249n)
+
+Status `ours`. A10G (Hugging Face a10g-small, 8 vCPUs), simulator and chain on the device, C++ chain engine, 4 pings,
+each scene's own seed. Jobs: `6b120ff29a452457e1866d43` (every row but the one marked "coordinator") and the
+coordinator's `6b1204ee9a452457e18657ef` (`popoto_12km_3row` with the 120-channel sonar). Seconds inside the Bellhop program
+(two runs a scene), whole simulation, and the chain a ping (median after the first). Programs as the simulator runs them
+unless stated: bellhopcxx and bellhopcuda on all cores but one, with their default 4 GiB of arrival memory.
+
+| Scene | Program | In Bellhop (s) | Simulation (s) | Chain a ping (s) |
+| --- | --- | --- | --- | --- |
+| `popoto_12km` | Fortran | 10.2 | 71.6 | 0.0195 |
+| | bellhopcxx | 17.9 | 84.2 | 0.0189 |
+| | bellhopcxx `-mem=1GB` | 14.2 | 80.5 | 0.0189 |
+| | bellhopcxx `-1 -mem=1GB` | 10.0 | 70.4 | 0.0198 |
+| | bellhopcuda | 17.3 | 84.3 | 0.0189 |
+| | bellhopcuda `-mem=1GB` | 14.4 | 80.8 | 0.0186 |
+| `popoto_12km_3row` | Fortran | 10.1 | 113.5 | 0.0303 |
+| | bellhopcxx | 18.0 | 127.2 | 0.0294 |
+| | bellhopcxx `-1 -mem=1GB` | 9.9 | 113.2 | 0.0300 |
+| | bellhopcuda | 17.2 | 127.3 | 0.0290 |
+| | bellhopcuda `-mem=1GB` | 14.5 | 124.1 | 0.0302 |
+| `popoto_12km_3row`, 120 channels (coordinator) | Fortran / bellhopcxx2d / bellhopcuda2d | 10.2 / 17.6 / 17.4 | 130.2 / 144.2 / 144.2 | not given |
+| `popoto_env_gravel_30m` | Fortran | 3.8 | 46.2 | 0.0205 |
+| | bellhopcxx | 8.6 | 52.5 | 0.0199 |
+| | bellhopcxx `-1 -mem=1GB` | 4.6 | 47.2 | 0.0206 |
+| | bellhopcuda | 7.1 | 51.2 | 0.0199 |
+| `flank_patrol` | Fortran | 2.8 | 34.5 | 0.0746 |
+| | bellhopcxx | 8.4 | 42.3 | 0.0782 |
+| | bellhopcxx `-1 -mem=1GB` | 3.6 | 32.9 | 0.0747 |
+| | bellhopcuda | 7.7 | 41.6 | 0.0765 |
+
+What got worse: neither program is faster than Fortran here; as run they are 4 to 6 s slower a scene (the default 4 GiB
+arrival allocation on every run, and twice the arrivals written and paired because they do not merge pairs on more than
+one thread), and they move the chain's results (target SNR -5.0 to +3.3 dB, one target appearing on `flank_patrol`;
+`docs/tasks/BELLHOP_PROGRAMS.md` section 1). bellhopcxx `-1 -mem=1GB` matched Fortran's results within 0.03 dB.
+Arrival comparison of 17 of the 36 `eigenray` scenes' captured runs, two runs a scene (job `6b120ff2eac0109646acf3af`;
+the other 19 scenes one run each in that job's tests): coherent pressure p99 over receivers 0.13 to 1.26 dB from Fortran
+(worst `fjord_static_trial_2row`), joined energy p99 0.009 to 0.6 dB; bellhopcuda's arrivals equal bellhopcxx's after
+joining. Not measured: GPU start-up on its own, the `eigenray3d` tier with bellhopcuda on the device beyond the level-bed
+test, the chain's results on the other 32 scenes, any other GPU.
+
 ## Deployment defaults: before and after
 
 Source: the deployment-defaults work package (`tests/python/test_deployment_defaults.py`;
