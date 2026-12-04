@@ -34,6 +34,7 @@ from ..acoustics import NOMINAL_SOUND_SPEED
 
 from .. import acoustics
 from . import engine as _engine
+from . import stage_timer as _timer
 from .propagation import EigenrayProvider, EigenraySet
 
 
@@ -463,44 +464,74 @@ class Arrivals:
 
 
 def read_arrivals(path: str, reflection_phase: str = "exp_plus_iwt") -> Arrivals:
-    """Parse a Bellhop ASCII arrivals file (2-D, one source depth)."""
+    """Parse a Bellhop ASCII arrivals file (2-D, one source depth).
+
+    Every number is converted by Python's own `float` (as the reader before sonar-0kor did one token at a time; it is
+    kept in tests/python/bellhop_reference.py), all at once; the per-arrival columns are then worked out over the whole file with the
+    same element-wise operations on columns of the same stride and split into the per-node arrays, so the values are
+    the same bit for bit (tests/python/test_bellhop_reader_speed.py)."""
     from .propagation import _check_reflection_phase
     _check_reflection_phase(reflection_phase, "bellhop: reflection_phase")
     sign = -1j if reflection_phase == "legacy_d36" else 1j
     with open(path, "r", encoding="ascii") as f:
         tokens = f.read().replace("'", " ").split()
-    it = iter(tokens)
-    if next(it) != "2D":
+    if not tokens or tokens[0] != "2D":
         raise BellhopError("only 2-D arrivals files are supported")
-    freq = float(next(it))
-    n_sz = int(next(it))
-    source_depths = [float(next(it)) for _ in range(n_sz)]
-    n_rz = int(next(it))
-    depths = np.array([float(next(it)) for _ in range(n_rz)])
-    n_rr = int(next(it))
-    ranges = np.array([float(next(it)) for _ in range(n_rr)])
+    freq = float(tokens[1])
+    pos = 2
+    n_sz = int(tokens[pos])
+    source_depths = [float(t) for t in tokens[pos + 1:pos + 1 + n_sz]]
+    pos += 1 + n_sz
+    n_rz = int(tokens[pos])
+    depths = np.array([float(t) for t in tokens[pos + 1:pos + 1 + n_rz]])
+    pos += 1 + n_rz
+    n_rr = int(tokens[pos])
+    ranges = np.array([float(t) for t in tokens[pos + 1:pos + 1 + n_rr]])
+    pos += 1 + n_rr
     arr = Arrivals(freq, depths, ranges, source_depth=source_depths[0] if source_depths else None)
-    next(it)                                   # largest arrival count
-    for _ in range(n_rz):
-        rows = {k: [] for k in ("amp", "delay", "launch", "arrive", "ns", "nb")}
-        for _ in range(n_rr):
-            n = int(next(it))
-            vals = np.array([float(next(it)) for _ in range(8 * n)]).reshape(n, 8) if n else np.zeros((0, 8))
-            # Bellhop's `.arr` phase column is already +Phi (> 0) for a sub-critical bottom bounce
-            # (phase advance cos(omega (t - tau) + Phi)); in exp(+i omega t) (where delay tau carries
-            # exp(-j 2 pi f tau)) that is exp(+1j * radians(vals[:, 1])) (D-272; `legacy_d36` keeps D-36's -1j).
-            rows["amp"].append(vals[:, 0] * np.exp(sign * np.radians(vals[:, 1])))
-            rows["delay"].append(vals[:, 2])
-            rows["launch"].append(np.radians(vals[:, 4]))
-            rows["arrive"].append(np.radians(vals[:, 5]))
-            rows["ns"].append(vals[:, 6].astype(int))
-            rows["nb"].append(vals[:, 7].astype(int))
-        arr.amplitude.append(rows["amp"])
-        arr.delay.append(rows["delay"])
-        arr.launch_angle.append(rows["launch"])
-        arr.arrival_angle.append(rows["arrive"])
-        arr.n_surface.append(rows["ns"])
-        arr.n_bottom.append(rows["nb"])
+    pos += 1                                   # largest arrival count
+    # Each node: its arrival count, then 8 numbers an arrival. Find the counts (one Python step a node), then
+    # convert every number of the body in one pass.
+    n_nodes = n_rz * n_rr
+    counts = np.empty(n_nodes, dtype=np.int64)
+    starts = np.empty(n_nodes, dtype=np.int64)
+    at = pos
+    for k in range(n_nodes):
+        if at >= len(tokens):
+            raise StopIteration                # a truncated file fails as the token-at-a-time reader did
+        n = int(tokens[at])
+        counts[k], starts[k] = n, at + 1
+        at += 1 + 8 * n
+    if at > len(tokens):
+        raise StopIteration
+    total = int(counts.sum())
+    if total:
+        # The tokens of the arrivals only, in file order: node k's block is tokens[starts[k] : starts[k] + 8 n_k].
+        body = np.fromiter(map(float, tokens[pos:at]), dtype=float, count=at - pos)
+        keep = np.ones(at - pos, dtype=bool)
+        keep[starts - 1 - pos] = False         # drop the count tokens
+        vals = body[keep].reshape(total, 8)
+    else:
+        vals = np.zeros((0, 8))
+    # Bellhop's `.arr` phase column is already +Phi (> 0) for a sub-critical bottom bounce (phase advance
+    # cos(omega (t - tau) + Phi)); in exp(+i omega t) (where delay tau carries exp(-j 2 pi f tau)) that is
+    # exp(+1j * radians(vals[:, 1])) (D-272; `legacy_d36` keeps D-36's -1j).
+    amp = vals[:, 0] * np.exp(sign * np.radians(vals[:, 1]))
+    delay = vals[:, 2].copy()
+    launch = np.radians(vals[:, 4])
+    arrive = np.radians(vals[:, 5])
+    ns = vals[:, 6].astype(int)
+    nb = vals[:, 7].astype(int)
+    cuts = np.cumsum(counts)[:-1]
+    per_node = [np.split(a, cuts) for a in (amp, delay, launch, arrive, ns, nb)]
+    for iz in range(n_rz):
+        lo, hi = iz * n_rr, (iz + 1) * n_rr
+        arr.amplitude.append(per_node[0][lo:hi])
+        arr.delay.append(per_node[1][lo:hi])
+        arr.launch_angle.append(per_node[2][lo:hi])
+        arr.arrival_angle.append(per_node[3][lo:hi])
+        arr.n_surface.append(per_node[4][lo:hi])
+        arr.n_bottom.append(per_node[5][lo:hi])
     return arr
 
 
@@ -528,7 +559,9 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
     with tempfile.TemporaryDirectory(prefix="gpusonar_bellhop_") as tmp:
         write_env(os.path.join(tmp, "run.env"), env, frequency, source_depth, receiver_depths,
                   receiver_ranges, "A", n_beams, angles)
+        _t = _timer.start()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
         proc = _invoke_bellhop_2d(exe, tmp, timeout)
+        _timer.stop("bellhop.program", _t)
         arr_path = os.path.join(tmp, "run.arr")
         if proc.returncode != 0 or not os.path.exists(arr_path) or os.path.getsize(arr_path) == 0:
             log = ""
@@ -537,7 +570,10 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
                 with open(prt, "r", errors="replace") as f:
                     log = f.read()[-800:]
             raise BellhopError(f"Bellhop failed (exit {proc.returncode}): {proc.stderr[-300:]}\n{log}")
-        return read_arrivals(arr_path, reflection_phase=reflection_phase)
+        _t = _timer.start()
+        arrivals = read_arrivals(arr_path, reflection_phase=reflection_phase)
+        _timer.stop("bellhop.read_arrivals", _t)
+        return arrivals
 
 
 class BellhopProvider(EigenrayProvider):
@@ -782,6 +818,7 @@ class BellhopProvider(EigenrayProvider):
         source = np.asarray(source, dtype=float)
         points = np.atleast_2d(np.asarray(points, dtype=float))
         arr = self.arrivals_for(source[2])
+        _t_lookup = _timer.start()
         c_src = self.env.speed_at(source[2])
         c_surface = self.env.speed_at(0.0)
         horiz = points[:, :2] - source[:2]
@@ -833,33 +870,41 @@ class BellhopProvider(EigenrayProvider):
                 c_pts = (1.0 - wr) * c0 + wr * c1
         else:
             c_pts = np.empty(0, dtype=float)
-        for i in range(s):
-            amp = arr.amplitude[iz[i]][ir[i]]
+        # One step a grid node, not a point (sonar-0kor): the points that share a node share its ranked arrivals; the
+        # per-point delay correction and directions are the same element-wise operations as point by point, so the
+        # result is the same bit for bit (tests/python/test_bellhop_reader_speed.py holds it against the loop before).
+        node = iz.astype(np.int64) * len(self.ranges) + ir
+        by_node = np.argsort(node, kind="stable")
+        bounds = np.flatnonzero(np.diff(node[by_node])) + 1
+        for g in np.split(by_node, bounds) if s > 0 else ():
+            jz, jr = iz[g[0]], ir[g[0]]
+            amp = arr.amplitude[jz][jr]
             if len(amp) == 0:
                 continue
             if self.wind_speed > 0.0:
                 # Grazing angle at the surface from the launch angle by Snell's law.
-                cos_s = np.clip(np.cos(arr.launch_angle[iz[i]][ir[i]]) * c_surface / c_src, -1.0, 1.0)
+                cos_s = np.clip(np.cos(arr.launch_angle[jz][jr]) * c_surface / c_src, -1.0, 1.0)
                 loss = acoustics.surface_coherent_reflection(np.arccos(cos_s), self.wind_speed,
                                                              self.frequency, c_surface)
-                amp = amp * loss ** arr.n_surface[iz[i]][ir[i]]
+                amp = amp * loss ** arr.n_surface[jz][jr]
             ranked = np.argsort(-np.abs(amp))
             order = ranked[:k]
             if len(ranked) > k:
                 self.dropped_energy = max(self.dropped_energy, float(np.sum(np.abs(amp[ranked[k:]]) ** 2) / max(np.sum(np.abs(amp) ** 2), 1e-300)))
             n = len(order)
-            la, aa = arr.launch_angle[iz[i]][ir[i]][order], arr.arrival_angle[iz[i]][ir[i]][order]
+            la, aa = arr.launch_angle[jz][jr][order], arr.arrival_angle[jz][jr][order]
+            cos_la, sin_la, cos_aa, sin_aa = np.cos(la), np.sin(la), np.cos(aa), np.sin(aa)
             # First-order delay correction from the grid node to the actual point.
-            c_pt = float(c_pts[i])
-            dr = rng[i] - self.ranges[ir[i]]
-            dz = points[i, 2] - self.depths[iz[i]]
-            out.delay[i, :n] = arr.delay[iz[i]][ir[i]][order] + (dr * np.cos(aa) + dz * np.sin(aa)) / c_pt
-            out.amplitude[i, :n] = amp[order]
-            out.launch[i, :n, :2] = np.cos(la)[:, None] * unit[i]
-            out.launch[i, :n, 2] = np.sin(la)
-            out.arrival[i, :n, :2] = np.cos(aa)[:, None] * unit[i]
-            out.arrival[i, :n, 2] = np.sin(aa)
-            out.n_surface[i, :n] = arr.n_surface[iz[i]][ir[i]][order]
-            out.n_bottom[i, :n] = arr.n_bottom[iz[i]][ir[i]][order]
-            out.valid[i, :n] = True
+            dr = (rng[g] - self.ranges[jr])[:, None]
+            dz = (points[g, 2] - self.depths[jz])[:, None]
+            out.delay[g, :n] = arr.delay[jz][jr][order][None, :] + (dr * cos_aa[None, :] + dz * sin_aa[None, :]) / c_pts[g][:, None]
+            out.amplitude[g, :n] = amp[order][None, :]
+            out.launch[g, :n, :2] = cos_la[None, :, None] * unit[g][:, None, :]
+            out.launch[g, :n, 2] = sin_la[None, :]
+            out.arrival[g, :n, :2] = cos_aa[None, :, None] * unit[g][:, None, :]
+            out.arrival[g, :n, 2] = sin_aa[None, :]
+            out.n_surface[g, :n] = arr.n_surface[jz][jr][order][None, :]
+            out.n_bottom[g, :n] = arr.n_bottom[jz][jr][order][None, :]
+            out.valid[g, :n] = True
+        _timer.stop("bellhop.eigenray_lookup", _t_lookup)
         return out

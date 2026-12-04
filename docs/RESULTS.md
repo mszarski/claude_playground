@@ -2680,6 +2680,100 @@ Source: `tests/python/test_coverage.py`, `test_refraction_rays.py`.
 | `buildspec.budget` and `live.detection_probability` | equal to 1e-6 |
 | `popoto_12km` (sonar at 10 m, 100 m over sand) | without bottom or water depth: under 0.1 probability, yet the chain detects the ship at 20 to 23 dB; with both: probability 1.0. This is why both are required (D-120) |
 
+## Simulator stage timers and speed-ups (sonar-0kor)
+
+Status: **ours** (measured). Source: `tools/sim_stage_timing.py` through `GPUSONAR_JOB=simtiming`
+(`tools/sim_speed_runs.sh`) on Hugging Face Jobs, flavour `a10g-small`, one NVIDIA A10G (23 GB, driver 620.73.04),
+CUDA 12.6 image. Job `6b1235b09a452457e186a909`: the stage timers alone (commit `e47767f`), every scene below.
+Job `6b123cd29a452457e186b04b`: "before" (`e47767f`) and "after" (`a9db491`: the arrivals reader, the eigenray
+lookup, the reverberation setup and the first form of the overlap) in one job on one machine, the same built module
+in both trees. Job `6b12486e9a452457e186bb99`: the same "before", `a9db491`, and the final tree (`5045434`: the
+overlap in two phases) in one job, and the 6-ping and host runs of the final tree.
+Seconds of `simulate_ping` wall time per ping (the stages partition it exactly); "first" holds the one-off Bellhop
+run on the eigenray scenes; "later" is the median of the later pings. Not included: Python start-up and imports,
+scenario loading before `run_scenario`, the chain. Metal: not run (no Apple hardware); the timers and every
+speed-up here are Python-side and reach Metal through the same calls, untimed (`docs/METAL.md`).
+
+**What did not change, or got worse, first.** Nothing made the echo synthesis faster: it was 65 % of a later CUDA
+ping on `popoto_12km_3row` (15.6 s) and is now 93 % of it; it is 96.5 % of a host ping (568.6 s), and its arithmetic
+cannot be changed without changing the record (below). The Bellhop program itself (10.1 to 10.4 s once a run) is
+unchanged. On the host the gain is 2 % of a 12 km ping (`popoto_12km`, one machine); the final tree's host run of
+`popoto_12km_3row` on another job instance was 10.4 s slower a ping than the first job's (599.41 against 588.99 s)
+although its reverberation was 4.7 s faster: the unchanged synthesis call took 15.1 s longer there (583.71 against
+568.59 s), the spread between machines, not the code (the records hash the same). On FLS, SAS and
+`popoto_12km_deep` the gain is within the noise. CUDA records are not bit for
+bit the same from run to run with or without this package (the echo kernel adds with atomic float adds: two runs of
+the same tree differ by 4.5e-7 to 6.3e-7 of the peak on `popoto_12km_3row`, 1.2e-7 on `fls_120k_transit`), so on
+CUDA "the same record" means within that.
+
+**Where the time went before** (job `6b1235b09a452457e186a909`, later ping, s; share of the ping):
+
+| Scene (channels) | Backend | Ping | Echo synthesis | Reverberation (items) | of which power setup | Noise | First ping (Bellhop program + reader) | GPU busy (mean) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `popoto_12km_3row` (96), 2 pings | CUDA | 23.98 | 15.60 (65 %) | 7.74 (32 %) | 7.21 | 0.62 | 43.03 (10.37 + 7.36) | 48 % |
+| the same, 6 pings | CUDA | 23.91 | 15.60 | 7.68 | | 0.59 | 41.88 | 58 % |
+| `popoto_12km` (32), 4 pings | CUDA | 13.11 | 5.20 (40 %) | 7.64 (58 %) | | 0.27 | 30.97 | 28 % |
+| `popoto_12km_3row` with `popoto_long_range_3x40` (120), 2 pings | CUDA | 27.83 | 19.50 (70 %) | 7.56 (27 %) | | 0.75 | 45.92 | 54 % |
+| `popoto_12km_deep` (96, image sources), 4 pings | CUDA | 2.05 | 1.14 (56 %) | 0.28 | | 0.61 (30 %) | 2.15 | 66 % |
+| `fls_120k_transit` (128), 3 pings | CUDA | 1.45 | 0.12 | 0.72 (50 %) | | 0.59 (41 %) | 1.64 | 12 % |
+| `minefield_sas` (16), 2 pings | CUDA | 0.06 | 0.02 | none | | 0.00 | 0.16 | 0 % |
+| `popoto_12km_3row` (96), 2 pings | host | 588.99 | 568.59 (96.5 %) | 19.82 (3.4 %) | 7.22 | 0.57 | 604.29 (10.43 + 7.30) | |
+| `popoto_12km` (32), 2 pings | host | 227.20 | 216.73 (95.4 %) | 10.22 | | 0.24 | 245.19 | |
+| `popoto_12km_deep` (96), 2 pings | host | 44.19 | 37.23 (84 %) | 6.30 (14 %) | | 0.64 | 44.06 | |
+| `fls_120k_transit` (128), 3 pings | host | 7.51 | 3.96 (53 %) | 2.93 (39 %) | | 0.62 | 7.58 | |
+| `minefield_sas` (16), 2 pings | host | 1.16 | 1.10 (95 %) | none | | 0.00 | 1.15 | |
+
+The echo synthesis is one `synthesize_into` call; its host preparation, transfers, kernel and read-back were not
+timed apart (no timer was added inside the C++). It scales with the channel count (0.1625 s a channel on CUDA at
+96, 32 and 120 channels), as the kernel's work does. The reverberation's power setup was a Python loop over every
+pair of 64 arrival slots on every ring (`power.pairs` 2.4 s Lambert, 3.8 s Chapman-Harris), plus a Bellhop eigenray
+lookup per ring point (0.52 s an item); its C++ or CUDA sum was 0.15 to 0.4 s on CUDA and 6.0 s on the host.
+
+**Before -> after, each change bit for bit** (job `6b123cd29a452457e186b04b`, the two trees on one machine):
+
+| Change (commit) | What it times | CUDA, `popoto_12km_3row` | Host, `popoto_12km` | Equality evidence |
+| --- | --- | --- | --- | --- |
+| Arrivals reader, one conversion pass (`ab091c4`) | `bellhop.read_arrivals`, once a run | 7.41 -> 6.26 s | 7.37 -> 6.25 s | values bit for bit against the reader before on a 12 km Bellhop grid and hand-written files (`test_bellhop_reader_speed.py`) |
+| Eigenray lookup one step a grid node (`ceccfbd`) | `bellhop.eigenray_lookup` in each reverberation item, a ping | 0.52 -> 0.06 to 0.11 s an item | 0.53 -> 0.06 s an item | bit for bit against the loop over points (same file) |
+| Power setup over the rings that carry power (`5c58550`) | `power.pairs`, a ping | Lambert 2.71 -> 1.02 s, Chapman-Harris 3.87 -> 1.36 s | 2.35 -> 1.01 s, 3.69 -> 1.40 s | bit for bit against the loop before, six laws, both engines (`test_reverb_setup_speed.py`) |
+| Echo synthesis beside the reverberation on CUDA and Metal (`a9db491`) | the ping | the first item's CPU work hidden behind the kernel: 24.47 -> 18.21 s with the three above (job `6b123cd2`) | not used on the host | bit for bit on the host with it forced on, both engines; CUDA within 1e-5 of the peak (`test_sim_overlap.py`) |
+| The overlap in two phases: every item's setup beside the kernel, then the series in order (`5045434`) | the ping | 18.27 -> 16.79 s (job `6b12486e`) | not used on the host | the same, with K statistics, a bistatic item and a volume layer added |
+
+Whole pings, before -> after (later ping; first ping; `run_scenario` wall). CUDA: job `6b12486e9a452457e186bb99`,
+"before" (`e47767f`) -> first overlap (`a9db491`) -> final (`5045434`) on one machine; host: job
+`6b123cd29a452457e186b04b`, before -> `a9db491` on one machine (the overlap is not used on the host, so `5045434` is
+the same code there):
+
+| Scene (channels) | Backend | Later ping, s | First ping, s | Run, s | GPU busy | Records |
+| --- | --- | --- | --- | --- | --- | --- |
+| `popoto_12km_3row` (96), 2 pings | CUDA | 23.91 -> 18.27 -> 16.79 (-30 %) | 41.83 -> 34.83 -> 33.67 | 65.85 -> 53.14 -> 50.50 | 47 -> 59 -> 62 % | within the device's run-to-run rounding (two runs of one tree: 6.1e-7 to 6.9e-7 of the peak) |
+| the same, 6 pings | CUDA | 23.91 -> 16.71 (-30 %; before: job `6b1235b0`) | 41.88 -> 33.19 | 161.64 -> 116.83 | 58 -> 80 % | as above |
+| `popoto_12km` (32), 4 pings | CUDA | 13.23 -> 7.23 -> 5.79 (-56 %) | 30.78 -> 23.95 -> 22.38 | 70.52 -> 45.72 -> 39.80 | 30 -> 46 -> 52 % | as above |
+| `popoto_12km_3row` with the 120-channel sonar, 2 pings | CUDA | 27.98 -> 22.23 -> 20.75 (-26 %) | 45.84 -> 38.89 -> 37.44 | 73.94 -> 61.16 -> 58.23 | 54 -> 63 -> 65 % | as above |
+| `popoto_12km_deep` (96), 4 pings | CUDA | 2.08 -> 2.07 -> 2.00 | 2.25 -> 2.19 -> 2.17 | 8.51 -> 8.41 -> 8.31 | 57 -> 74 -> 68 % | as above |
+| `fls_120k_transit` (128), 3 pings | CUDA | 1.55 -> 1.43 -> 1.48 (noise) | 1.82 -> 1.46 -> 1.57 | 4.92 -> 4.32 -> 4.54 | under 10 % | as above |
+| `minefield_sas` (16), 2 pings | CUDA | 0.063 -> 0.063 -> 0.063 | 0.16 | 0.24 | 0 % | as above |
+| `popoto_12km` (32), 2 pings | host | 227.92 -> 222.98 (-2.2 %) | 245.28 -> 239.20 | 473.30 -> 462.21 | | SHA-256 of every record equal |
+| `popoto_12km_deep` (96), 2 pings | host | 44.93 -> 45.35 (noise) | 44.49 -> 45.03 | | | SHA-256 equal |
+| `fls_120k_transit` (128), 3 pings | host | 7.45 -> 7.41 | 7.42 -> 7.40 | | | SHA-256 equal (and equal to job `6b1235b0`) |
+| `popoto_12km_3row` (96), 2 pings | host | 588.99 (job `6b1235b0`) -> 599.41 (job `6b12486e`, another machine: synthesis 568.59 -> 583.71, reverberation 19.82 -> 15.08) | 604.29 -> 613.57 | 1193.38 -> 1213.01 | | SHA-256 equal across the two jobs |
+| any | Metal | not run | | | | |
+
+With the overlap on CUDA the reverberation's series waits for the kernel inside its own C++ sum (the device runs one
+thing at a time on the default stream), so in the final tree the stage `reverberation_series` holds the wait (13.4 s
+of a 16.8 s ping on `popoto_12km_3row`) and `echo_synthesis_wait` reads 0. What a later CUDA ping still spends beside
+the kernel's 15.6 s is the noise (0.6 to 0.9 s) and the series' own draws and sums. On the job's CPU the four
+equality test files passed (36 tests in job `6b123cd2`, 38 with the two-phase cases in job `6b12486e`, CUDA tests
+included).
+
+**The next biggest share: the echo kernel, not changed.** Its per-sample work is fixed arithmetic in double
+precision (three phase evaluations and three sine-cosine pairs each re-seed of the phasor, every 4 samples for an
+HFM pulse); a different summation order or precision is a result change. A study outside the build (the kernel
+header compiled on its own on this development CPU, one thread, 64 paths of a 12 km HFM echo, 2 s, 4-6 kHz, baseband
+8 kHz) measured the re-seed interval: 4 samples (today) 26.4 ns a path-sample; 8 samples 20.0 ns (relative rms
+difference 1.3e-7, largest 3.7e-7 of the peak); 16 samples 12.9 ns (8.8e-7 rms, 1.4e-6 of the peak). It is not
+implemented: it moves records, needs the owner, and would change the host, CUDA and Metal kernels together.
+
 ## Ray code and chain timings
 
 One core of the shared development machine (noisy to about 10 %).

@@ -549,3 +549,47 @@ not in these numbers. **No real log has been through `calibrate_sim.py`** (`docs
   1e-7 relative on every number of the report, not bit for bit (`EXAMPLES.md` example 5).
 - **Not reproducible from the repository alone:** anything at the `eigenray` tier without Bellhop;
   the measured-channel comparisons without the fetched data; GPU timings without an L4.
+
+## 7. Where a ping's time goes: the stage timers (sonar-0kor)
+
+**Opt-in; off, nothing is measured and no record changes** (`python/gpusonar/sim/stage_timer.py`; every hook returns
+at its first line when no collection is active). Switch them on with `GPUSONAR_SIM_TIMINGS=1` (then `run_scenario`
+attaches `timings` to its `ScenarioResult`) or around any call with `with stage_timer.collect() as t:` (then
+`t.as_dict()`). The tool prints the table and writes JSON:
+
+```bash
+GPUSONAR_BELLHOP=... tools/sim_stage_timing.py --scene popoto_12km_3row --pings 2 --sim-backend cuda --json t.json
+tools/sim_stage_timing.py --scene fls_120k_transit --pings 3 --check-off --digest   # also: records the same with the timers off?
+GPUSONAR_JOB=simtiming GPUSONAR_ORACLES=1 tools/gpu_job.sh                          # the package's set on a GPU job
+```
+
+- **Stages** are laps of `simulate_ping` that partition the ping's wall time exactly (their sum is the ping's wall by
+  construction): `setup`, `scene_evaluate`, `paths` (eigenrays and pairing; on the first ping of a Bellhop scene it
+  holds the Bellhop run), `beam_floor`, `echo_synthesis`, `echo_taps_and_basin`, one `reverberation_<i>_<model>` per
+  item, `reverberation_series` and `echo_synthesis_wait` (both with the overlap only, below), `cross_ping`, `sources`, `direct_arrival`, `reference_and_clocks`,
+  `noise`, `receiver_gain`, `adc`, `record_assembly`, `other`.
+- **Detail** is timed with its own clock inside a stage and is a split of it, not added to it:
+  `bellhop.program`, `bellhop.read_arrivals`, `bellhop.eigenray_lookup`, `echo_synthesis.synthesize_into` (the whole
+  C++ call: host preparation, transfer, kernel and read-back are not separated: no timer was added inside the C++),
+  and per reverberation item `power_setup` (with `power.eigenrays`, `power.beam_patterns`, `power.pairs`) and
+  `series_cpp` (with `.draws`, `.accumulate`, `.finish`) or `series_numpy`.
+- **Run** laps: `config_and_provider`, `scene_build`, `pings_s`, `between_pings`, `write_output`.
+- **Concurrency.** The stages run one after another on the calling thread; inside a stage OpenMP threads (host
+  synthesis and reverberation sum), `parallel_normal`'s threads (the draws) or the device work while it waits.
+  One exception, on CUDA by default and on Metal only with `GPUSONAR_SIM_OVERLAP=1` (never run on Apple hardware): since the same package (`sim/overlap.py`) the echo synthesis runs on a worker
+  thread while the calling thread works out every reverberation item's power setup (the `reverberation_<i>_*`
+  stages), then each item's series in item order (`reverberation_series`); the series are added after the echoes, so
+  the record is the one made in turn. The synthesis's own seconds are then the detail `echo_synthesis.synthesize_into`;
+  on CUDA the series' C++ sum waits for the kernel (one thing at a time on the device's default stream), so
+  `reverberation_series` holds that wait and `echo_synthesis_wait` is what is left of it (0 in the measured scenes).
+- **Backends.** The timers are Python-side and work the same on host, CUDA and Metal; on Metal they are written to the
+  same interface and have not been run (no Apple hardware here).
+- **Records.** On the host backend the records with the timers on are the records with them off bit for bit
+  (`tests/python/test_stage_timer.py`; `tools/sim_stage_timing.py --check-off`). On CUDA two runs of the same scene
+  are not bit for bit the same whether or not the timers are on: the echo kernel adds with atomic float adds whose
+  order is not fixed (measured: largest difference 6.3e-7 of the peak on `popoto_12km_3row`, 1.2e-7 on
+  `fls_120k_transit`; job `6b1235b09a452457e186a909`, A10G). That was so before this package; the tests hold CUDA
+  records to 1e-5 of the peak.
+
+What the timers measured, and what was made faster without changing a record, is in `docs/RESULTS.md`,
+"Simulator stage timers and speed-ups (sonar-0kor)".

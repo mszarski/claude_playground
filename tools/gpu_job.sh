@@ -70,6 +70,10 @@
 #                                              parts, logs and popoto_trade_study.{json,md} uploaded to GPUSONAR_UPLOAD_PATH,
 #                                              default tradestudy; it needs no GPU: a cpu flavor with
 #                                              SONAR_CMAKE_ARGS=-DSONAR_ENABLE_CUDA=OFF
+#        GPUSONAR_JOB=simtiming tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) the simulator's stage timers on the
+#                                              long-range scenes and others, host and device (tools/sim_speed_runs.sh
+#                                              /work/simtiming; its --help lists GPUSONAR_SIMTIMING_RUNS, _TREES, _LIMIT);
+#                                              log only, nothing uploaded
 #        GPUSONAR_JOB=motion tools/gpu_job.sh  (with GPUSONAR_CERES=1) the motion-estimation tests
 #                                               (tests/python/test_motion*.py), then tools/motion_study.py timing
 #                                               (delay estimation: NumPy, C++ host, CUDA); log only, nothing uploaded
@@ -289,6 +293,12 @@ if [ "${GPUSONAR_JOB:-tests}" = "tradestudy" ]; then
   cp docs/design/popoto_trade_study.json docs/design/popoto_trade_study.md "$W/"
   grep -h "^part \|Traceback\|Error" "$W"/*.log | head -50 || true
   up
+  exit "$status"
+fi
+if [ "${GPUSONAR_JOB:-tests}" = "simtiming" ]; then
+  # Where the simulator's time goes, stage by stage (sonar-0kor; sim/stage_timer.py), host and device.
+  status=0
+  bash tools/sim_speed_runs.sh /work/simtiming || status=$?
   exit "$status"
 fi
 if [ "${GPUSONAR_JOB:-tests}" = "motion" ]; then
