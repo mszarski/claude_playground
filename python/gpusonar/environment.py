@@ -488,6 +488,10 @@ CHAPMAN_HARRIS_BAND_HZ = (400.0, 6400.0)
 CHAPMAN_HARRIS_MAX_WIND_M_S = 15.0
 _SCATTER_TOLD: set = set()
 
+# Tiers whose paths run in one sound speed (the environment's: the speed at the sonar); a depth profile does not act
+# there (sonar-kvjc, finding 1). `refracted`, `eigenray` and `eigenray3d` trace through it.
+ONE_SPEED_TIERS = ("free_field", "image_source", "sediment")
+
 
 def boundary_scattering(env: dict, frequency: float, where: str = "environment") -> dict:
     """The boundaries' scattering of a site at `frequency` (Hz, the band centre), by one rule:
@@ -656,16 +660,37 @@ def absorption_db_per_m(env: dict, frequency, model: str | None = None):
 
 # --- a scenario's use of its environment --------------------------------------------------------------
 
+class SiteNotSimulatedWarning(UserWarning):
+    """A site value (a key of the scenario's `environment`) that the scenario's tier does not put into the simulation
+    (sonar-kvjc, the owner's "equivalence across families", 2026-12-04: an option is honoured, or refused or said
+    loudly, never dropped without a word). Said once per scenario and key; `apply_to_scenario` also lists the keys in
+    the result's `_environment_unused`. Naming the key under `environment_overrides` with its reason states the drop
+    instead (no warning; the key is then listed under `_environment_stated`)."""
+
+
 class _Site:
     """Gives site values to a scenario's blocks and keeps count of what was typed against them."""
 
-    def __init__(self, overrides):
+    def __init__(self, overrides, name: str = ""):
         if isinstance(overrides, list):
             overrides = {str(k): "" for k in overrides}
         self.overrides = dict(overrides or {})
         self.used = set()
         self.problems = []
         self.filled = []
+        self.unused = []                 # site keys the tier does not simulate, said (SiteNotSimulatedWarning)
+        self.stated = []                 # the same, stated under environment_overrides
+        self.name = name
+
+    def not_simulated(self, key: str, text: str) -> None:
+        """The site's `key` does not reach the simulation at this tier: a SiteNotSimulatedWarning naming it (and what
+        to do), unless `environment_overrides` names `key` (the scenario then states the drop with its reason)."""
+        if key in self.overrides:
+            self.used.add(key)
+            self.stated.append(key)
+            return
+        self.unused.append(key)
+        warnings.warn(f"scenario {self.name!r}: {key}: {text}", SiteNotSimulatedWarning, stacklevel=4)
 
     def take(self, block: dict, key: str, value, path: str, what: str) -> None:
         """`block[key]` from the environment's `value` when the block does not give it; when it does and the two
@@ -701,13 +726,36 @@ def _reverb_boundary(item: dict) -> str | None:
     return None
 
 
+def _refuse_above_surface(cfg: dict, top: float, tier: str) -> None:
+    """A platform (start, legs) or a placed scatterer above the sea surface (z < `top`, z down) under a tier with a
+    surface: refused (sonar-kvjc, finding 11; a seabed-origin scene, z = 0 at the bed, run on such a tier)."""
+    plat = cfg.get("platform") or {}
+    zs = [("platform.position", (plat.get("position") or [0.0, 0.0, 0.0])[2])]
+    zs += [(f"platform.legs[{i}].start", leg["start"][2]) for i, leg in enumerate(plat.get("legs") or []) if leg.get("start") is not None]
+    for i, item in enumerate(cfg.get("scene") or []):
+        if item.get("type") in ("sea_surface", "seafloor", "rocks", "ship_wake"):
+            continue
+        for key in ("position", "centre", "center"):
+            if isinstance(item.get(key), (list, tuple)) and len(item[key]) == 3:
+                zs.append((f"scene[{i}].{key}", item[key][2]))
+        if isinstance(item.get("positions"), (list, tuple)):
+            zs += [(f"scene[{i}].positions[{j}]", p[2]) for j, p in enumerate(item["positions"])
+                   if isinstance(p, (list, tuple)) and len(p) == 3]
+    above = [(w, float(z)) for w, z in zs if float(z) < top - 1e-9]
+    if above:
+        raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: fidelity {tier!r} has a sea surface at z = {top:g} m (z down), and "
+                               + ", ".join(f"{w} is at z = {z:g}" for w, z in above[:4]) + (" and more" if len(above) > 4 else "")
+                               + ": above it. A scene written with z = 0 at the seabed (negative z up) must be re-framed to z = 0 at "
+                               "the sea surface before it runs on a tier with a surface")
+
+
 def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
     """A copy of scenario `cfg` in which every block that needs a site value has it from the resolved environment
     `env` (`resolve`), in the explicit form the simulator has always read. Values typed in a block are kept; one that
     contradicts the environment raises `EnvironmentError` unless `environment_overrides` names it. The result's
     `_environment_filled` lists what came from the environment."""
     cfg = dict(cfg)
-    site = _Site(cfg.get("environment_overrides"))
+    site = _Site(cfg.get("environment_overrides"), str(cfg.get("name", "")))
     wind = env.get("wind_speed")
     depth = env.get("site_water_depth", env.get("water_depth"))
     bottom = env.get("bottom")
@@ -720,6 +768,14 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
         warnings.warn(f"scenario {cfg.get('name', '')!r}: the environment's water changes with range (profiles_by_range) and fidelity is {tier!r}, which has one "
                       f"sound speed: {env['sound_speed']:g} m/s (the speed at the sonar) is used everywhere and the change with range is NOT simulated. "
                       "Use fidelity: eigenray (Bellhop)", stacklevel=3)
+    elif (env.get("profile") is not None and tier in ONE_SPEED_TIERS
+          and float(np.ptp(np.asarray(env["profile"]["speed"], dtype=float))) > 0.0):
+        # A depth profile under a tier with one sound speed (sonar-kvjc, finding 1): before, the profile was replaced
+        # by the speed at the sonar without a word. No shipped scene does this (docs/SYSTEM_SUMMARY.md); it is said.
+        site.not_simulated("environment.profile",
+                           f"the environment's depth profile (thermocline) is NOT simulated: fidelity {tier!r} has one sound speed, "
+                           f"{float(env['sound_speed']):g} m/s (the speed at the sonar), everywhere. Use fidelity: refracted (curved paths "
+                           "through the profile, FLS and SAS scales) or eigenray (Bellhop)")
 
     # Absorption model: the environment's unless the scenario names one. A model is a choice of formula, not a
     # property of the site (the water it is evaluated in is: temperature, salinity, depth, pH), so a scenario's own
@@ -728,12 +784,53 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
         cfg["absorption"] = env["absorption"]
 
     # propagation
+    if tier == "free_field" and depth is not None:
+        # sonar-kvjc, finding 3: the free field is the direct path alone; before, a site bed was left out of the paths
+        # without a word (reverberation items and scene `seafloor` items still take it, below and in the scene).
+        site.not_simulated("environment.water_depth_m",
+                           f"the site's bed ({float(depth):g} m" + (f", bottom {bottom!r}" if isinstance(bottom, str) else (", an inline bottom" if bottom else ""))
+                           + ") is NOT in the paths of fidelity 'free_field' (the direct path only: no bottom or surface bounce; "
+                           "reverberation and scene seafloor items still use the bed). Use fidelity: image_source to put the bed and the "
+                           "sea surface in the paths")
+    if tier == "sediment" and bottom is not None and (cfg.get("propagation") or {}).get("penetration", "constant") == "constant":
+        # sonar-kvjc, finding 6: with the default penetration the tier takes `sediment_speed` and a constant
+        # transmission; the site's sediment does not set the buried echo. Said; `penetration: fluid` takes it.
+        site.not_simulated("environment.bottom",
+                           f"the site's bottom ({bottom!r}) is NOT used by fidelity 'sediment' with penetration "
+                           "'constant' (only propagation.sediment_speed and a constant transmission). Set propagation.penetration: "
+                           "fluid (or rough) to take the site's sediment")
+    spread_surface = bool((cfg.get("time_spread") or {}).get("surface"))
     if tier == "image_source":
         prop = dict(cfg.get("propagation") or {})
         surface_z = prop.get("surface_z", 0.0)
         site.take(prop, "bottom_z", depth, "propagation.bottom_z", "environment.water_depth_m")
         if prop.get("bottom_z") is not None and "bottom_coefficient" not in prop and bottom is not None:
             site.take(prop, "bottom", {"sediment": bottom} if isinstance(bottom, str) else bottom, "propagation.bottom", "environment.bottom")
+        # The site's wind on the surface bounces (sonar-kvjc, finding 2; on by default since the owner's decision of
+        # 2026-12-04, "switch them on directly in the existing scenes too"): the eigenray tier's coherent loss at each
+        # surface bounce (sim/propagation.py ImageSourceProvider `wind_speed`). A typed number is checked against the
+        # site, as for the eigenray tier; `site` takes the site's; an explicit null is the flat surface of before
+        # (R = -1, the opt-out, stated in the scenario). With time_spread.surface the wrapper takes the loss and its
+        # spread instead (sim/timespread.py), as before. Tilted planes cannot take it (refused by the provider): said.
+        general = prop.get("bottom_slope") is not None or any("normal" in w for w in prop.get("walls") or [])
+        if prop.get("wind_speed") == "site":
+            if wind is None:
+                raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: propagation.wind_speed: site needs environment.wind_speed_m_s (or sea_state)")
+            prop["wind_speed"] = float(wind)
+            site.filled.append("propagation.wind_speed")
+        elif "wind_speed" in prop:
+            site.take(prop, "wind_speed", wind, "propagation.wind_speed", "environment.wind_speed_m_s")
+        elif wind is not None and float(wind) > 0.0 and surface_z is not None and not spread_surface:
+            if general:
+                site.not_simulated("propagation.wind_speed",
+                                   f"the site's wind ({float(wind):g} m/s) is NOT on the image_source paths: with bottom_slope or a "
+                                   "{point, normal} wall the surface reflects flat (R = -1) with no coherent loss. State it with "
+                                   "propagation.wind_speed: null")
+            else:
+                prop["wind_speed"] = float(wind)
+                site.filled.append("propagation.wind_speed")
+        if sonar is not None and prop.get("wind_speed") is not None and float(prop["wind_speed"]) > 0.0:
+            site.take(prop, "frequency", float(sonar.center_frequency), "propagation.frequency", "the sonar's band centre")
         cfg["propagation"] = prop
     elif tier == "refracted":
         # Curved paths through the environment's depth profile (opt-in, sonar-xp9i phase 1; sim/refraction.py): the
@@ -743,6 +840,12 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
         site.take(prop, "bottom_z", depth, "propagation.bottom_z", "environment.water_depth_m")
         if prop.get("bottom_z") is not None and "bottom_coefficient" not in prop and bottom is not None:
             site.take(prop, "bottom", {"sediment": bottom} if isinstance(bottom, str) else bottom, "propagation.bottom", "environment.bottom")
+        if wind is not None and float(wind) > 0.0 and prop.get("surface_z", 0.0) is not None and not spread_surface:
+            # sonar-kvjc, finding 2: the refracted tier has no coherent surface loss of its own yet (its tracer is being
+            # reworked, sonar-1b94); said.
+            site.not_simulated("propagation.wind_speed",
+                               f"the site's wind ({float(wind):g} m/s) is NOT on the refracted paths: the surface reflects flat (R = -1) with "
+                               "no coherent loss. Add time_spread.surface for the loss and spread at each surface bounce")
         prof = None if env.get("profile") is None else (env["profile"]["depth"], env["profile"]["speed"])
         if prof is None and prop.get("profile") is None:
             raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: fidelity refracted needs a sound-speed profile (environment.profile)")
@@ -804,6 +907,13 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
             else:
                 for key in ("speed", "density", "attenuation"):
                     site.take(ocean, f"bottom_{key}", bottom.get(key), f"{where}.bottom_{key}", "environment.bottom")
+                # sonar-kvjc, finding 5: an inline bottom's shear and layers go to Bellhop (and Bellhop3D) as the
+                # image_source and refracted tiers take them (OceanEnvironment `bottom_shear_speed`,
+                # `bottom_shear_attenuation`, `layers`); before, they were dropped without a word. No shipped scene's
+                # inline bottom has them (tests/python/test_site_equivalence.py holds it), so no shipped record moves.
+                for key, target in (("shear_speed", "bottom_shear_speed"), ("shear_attenuation", "bottom_shear_attenuation"),
+                                    ("layers", "layers")):
+                    site.take(ocean, target, bottom.get(key), f"{where}.{target}", "environment.bottom")
         if ocean:
             prop["environment"] = ocean
         if sonar is not None:
@@ -816,6 +926,13 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
         if tier == "eigenray3d":
             site.take(prop, "bathymetry", cfg.get("bathymetry"), "propagation.bathymetry", "bathymetry")
         cfg["propagation"] = prop
+
+    # sonar-kvjc, finding 11: 22 scenes put z = 0 at the seabed (the platform at negative z); their tiers have no
+    # surface. Under a tier with a sea surface at z = 0 such a scene would put the surface on the seabed: refused.
+    if tier in ("image_source", "refracted", "eigenray", "eigenray3d"):
+        top = 0.0 if tier not in ("image_source", "refracted") else (cfg.get("propagation") or {}).get("surface_z", 0.0)
+        if top is not None:
+            _refuse_above_surface(cfg, float(top), tier)
 
     # `reverberation: site`: the items follow from the environment's bottom and wind by the one rule (`boundary_scattering`),
     # what is not included is said. Opt-in: a scenario that types its items (or none) is read as before.
@@ -867,8 +984,35 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
             if not any(k in surf for k in ("rms_height", "mean_square_slope", "rms_vertical_speed")) or "wind_speed" in surf:
                 site.take(surf, "wind_speed", wind, "time_spread.surface.wind_speed", "environment.wind_speed_m_s")
             site.take(surf, "rms_height", env.get("rms_wave_height"), "time_spread.surface.rms_height", "environment.rms_wave_height_m")
+            loss = surf.get("bubble_loss_db")
+            if "bubble_loss_db" in surf and loss is None:
+                # the opt-out: no bubble loss, stated in the scenario (the time-spread wrapper takes no null)
+                surf.pop("bubble_loss_db")
+                if env.get("bubble_model"):
+                    site.stated.append("environment.bubble_model")
+            elif loss == "site" or (loss is None and "bubble_loss_db" not in surf and env.get("bubble_model")):
+                # sonar-kvjc, finding 4: the environment's bubble law at each surface bounce of the time-spread paths,
+                # as the planners take it. Filled when the scene does not type the loss (`site` says so explicitly;
+                # an explicit null leaves it out). No shipped scene moves: the one with a law and time_spread.surface
+                # (popoto_12km_deep_sea_state_5) types the same law by hand (docs/SYSTEM_SUMMARY.md).
+                if not env.get("bubble_model"):
+                    raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: time_spread.surface.bubble_loss_db: site needs environment.bubble_model")
+                surf["bubble_loss_db"] = {"model": str(env["bubble_model"])}
+                site.filled.append("time_spread.surface.bubble_loss_db")
+            elif loss is not None and env.get("bubble_model") and not (isinstance(loss, dict) and loss.get("model") == env["bubble_model"]):
+                site.differs("time_spread.surface.bubble_loss_db", f"{loss!r} here, model {env['bubble_model']!r} from environment.bubble_model")
             spread["surface"] = surf
         cfg["time_spread"] = spread
+    if env.get("bubble_model") and tier not in ("free_field", "sediment"):
+        # sonar-kvjc, finding 4: the environment's bubble law reaches the simulation only through time_spread.surface
+        # (sim/timespread.py `bubble_loss_db`, filled above); before, a site with one and no such section simulated no
+        # bubble loss without a word (the planners do apply it). Without the section it cannot be applied: said.
+        ts_surf = (cfg.get("time_spread") or {}).get("surface")
+        if not (isinstance(ts_surf, dict) and ts_surf.get("bubble_loss_db") is not None) and "environment.bubble_model" not in site.stated:
+            site.not_simulated("environment.bubble_model",
+                               f"the site's bubble law ({env['bubble_model']!r}) is NOT simulated: no bubble loss at the surface bounces "
+                               "(it is applied with the surface's time spreading). Add time_spread.surface (it then takes the law), "
+                               "or state the drop under environment_overrides")
 
     # reverberation
     if cfg.get("reverberation"):
@@ -922,6 +1066,13 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
         warnings.warn(f"scenario {cfg.get('name', '')!r}: environment_overrides names {stale}, which no longer differ from the environment "
                       "(or are not keys that take a site value)", stacklevel=2)
     cfg["_environment_filled"] = site.filled
+    # Site keys the tier does not simulate (sonar-kvjc): said (`_environment_unused`) or stated under
+    # environment_overrides (`_environment_stated`). Added only when there are some, so that a scenario with none
+    # expands to the mapping it always did.
+    if site.unused:
+        cfg["_environment_unused"] = list(site.unused)
+    if site.stated:
+        cfg["_environment_stated"] = list(site.stated)
     return cfg
 
 

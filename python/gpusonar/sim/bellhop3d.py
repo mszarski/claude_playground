@@ -470,6 +470,10 @@ class Bellhop3DProvider(EigenrayProvider):
         self.reflection_phase = _check_reflection_phase(reflection_phase, "eigenray3d: reflection_phase")
         if getattr(env, "ssp_range", None) is not None:
             raise ValueError("eigenray3d: water that changes with range (ssp_range) is not supported; the 3-D tier takes one profile")
+        if getattr(env, "altimetry", None) is not None:
+            # sonar-kvjc, finding 9: the 3-D writer has no wave-shape field, so a 2-D altimetry was dropped without a word.
+            raise ValueError("eigenray3d: a sea-surface shape (propagation.environment.altimetry) is not supported by the 3-D tier "
+                             "(the 2-D eigenray tier takes it); leave it out, or use fidelity: eigenray")
         if getattr(env, "bathymetry", None) is not None:
             raise ValueError("eigenray3d: the bed is `bathymetry` (a 3-D description), not environment.bathymetry (a range profile of the 2-D tier)")
         if n_alpha < 241:

@@ -1285,11 +1285,12 @@ def wrap(provider: EigenrayProvider, cfg: dict, *, frequency: float) -> Eigenray
         bottom_z = float(env.depth)
         surface_z = 0.0
         c_surface, c_bottom = float(env.speed_at(0.0)), float(env.speed_at(env.depth))
-        if getattr(provider, "wind_speed", 0.0) > 0.0:
-            # The provider was taking the coherent loss itself; the wrapper does the split instead.
-            if surface is None:
-                surface = boundary_parameters({"wind_speed": provider.wind_speed}, surface=True)
-            provider.wind_speed = 0.0
+    if getattr(provider, "wind_speed", 0.0) > 0.0:
+        # The provider was taking the coherent loss itself (the Bellhop tiers; image_source with its opt-in
+        # `wind_speed`, sonar-kvjc); the wrapper does the split instead.
+        if surface is None:
+            surface = boundary_parameters({"wind_speed": provider.wind_speed}, surface=True)
+        provider.wind_speed = 0.0
     return TimeSpreadProvider(provider, frequency=float(cfg.get("frequency", frequency)), surface=surface, bottom=bottom,
                               surface_z=0.0 if surface_z is None else surface_z, bottom_z=bottom_z,
                               taps=int(cfg.get("taps", 6)), min_spacing=float(cfg.get("min_spacing", 0.0)),
