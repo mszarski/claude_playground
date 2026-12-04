@@ -2737,10 +2737,12 @@ What got worse: neither program is faster than Fortran here; as run they are 4 t
 arrival allocation on every run, and twice the arrivals written and paired because they do not merge pairs on more than
 one thread), and they move the chain's results (target SNR -5.0 to +3.3 dB, one target appearing on `flank_patrol`;
 `docs/tasks/BELLHOP_PROGRAMS.md` section 1). bellhopcxx `-1 -mem=1GB` matched Fortran's results within 0.03 dB.
-Arrival comparison of 17 of the 36 `eigenray` scenes' captured runs, two runs a scene (job `6b120ff2eac0109646acf3af`;
-the other 19 scenes one run each in that job's tests): coherent pressure p99 over receivers 0.13 to 1.26 dB from Fortran
-(worst `fjord_static_trial_2row`), joined energy p99 0.009 to 0.6 dB; bellhopcuda's arrivals equal bellhopcxx's after
-joining. Not measured: GPU start-up on its own, the `eigenray3d` tier with bellhopcuda on the device beyond the level-bed
+Arrival comparison on the captured runs of all 36 `eigenray` scenes with bellhopcxx (25 on the device, jobs
+`6b120ff2eac0109646acf3af` and `6b123aa39a452457e186ae6a`, with bellhopcuda too; 11 on this machine's CPU, one run each),
+after joining pairs: coherent pressure p99 over receivers 5.86 dB on `popoto_env_deep_silt_1000m`, 3.45 dB on
+`popoto_12km_ocean_front`, 2.29 dB on `popoto_env_winter_sand_200m` (none explained), 1.26 dB on
+`fjord_static_trial_2row`, 0.30 to 1.20 dB elsewhere; joined energy p99 0.009 to 0.75 dB; bellhopcuda's arrivals equal
+bellhopcxx's on every run compared. Not measured: GPU start-up on its own, the `eigenray3d` tier with bellhopcuda on the device beyond the level-bed
 test, the chain's results on the other 32 scenes, any other GPU.
 
 ## Deployment defaults: before and after

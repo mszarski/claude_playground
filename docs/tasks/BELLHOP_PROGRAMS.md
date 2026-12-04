@@ -56,13 +56,22 @@ processes; `docs/OPEN_SOURCE.md` section 3.17).
    these scenes with Fortran (10.2 of 71.6 s; 10.1 of 113.5 s; 3.8 of 46.2 s; 2.8 of 34.5 s), so even a free Bellhop
    would save at most that. The chain's seconds a ping do not depend on the program (0.019 to 0.030 s on the Popoto
    scenes, 0.075 to 0.078 s on `flank_patrol`).
-5. **Arrivals differ from Fortran's beyond merging.** After joining pairs (`tools/bellhop_programs.py compare`), the
-   coherent pressure at the run's frequency differs at the 99th percentile of receivers by 0.13 to 1.26 dB (worst
-   `fjord_static_trial_2row`, where 8 eigenrays have no counterpart and one is 21 ms away; then
-   `flank_seamount_3d_opening_nx2d` 1.16 to 1.20 dB, over sloping bottoms); Fortran keeps about 4 % more eigenrays
-   (2.20 against 2.11 million on `popoto_12km`), the joined incoherent energy agrees within 0.009 to 0.6 dB (p99).
-   The authors compare against their own modified Fortran Bellhop, not the original, and changed the boundary
-   handling (their `doc/accuracy.md`, opened), which accounts for differences of this kind.
+5. **Arrivals differ from Fortran's beyond merging.** After joining pairs (`tools/bellhop_programs.py`,
+   `compare_arrivals`), the coherent pressure at the run's frequency differs at the 99th percentile of receivers by
+   **5.86 dB on `popoto_env_deep_silt_1000m`** (refracting deep water; bellhopcxx on this machine's CPU, eigenray delays
+   up to 155 us apart, joined energy within 0.12 dB), **3.45 dB on `popoto_12km_ocean_front`** (range-dependent water;
+   max 24.5 dB, eigenray delays p95 10 us; job `6b123aa39a452457e186ae6a`), **2.29 dB on `popoto_env_winter_sand_200m`**
+   (CPU, bellhopcxx); these three are `xfail` with the reason in `test_bellhop_programs_equal.py`, not explained beyond
+   the field near caustics being sensitive to small ray differences; then 1.26 dB on `fjord_static_trial_2row`
+   (8 eigenrays without a counterpart, one 21 ms away), 1.16 to 1.20 dB on `flank_seamount_3d_opening_nx2d`, and 0.30 to
+   0.95 dB on the other scenes (all 36 compared with bellhopcxx: 25 on the device in jobs `6b120ff2eac0109646acf3af` and
+   `6b123aa39a452457e186ae6a`, with bellhopcuda too; 11 on this machine's CPU, one run each, bellhopcxx only). Eigenray by eigenray,
+   95 % agree within 0.19 dB and 1.4 us (10 us on the front; 195 us on the closed Munk case, where several eigenrays share
+   bounce counts and pair differently); about 1 % (steep, many-bounce, at beam edges) differ by several dB. Fortran
+   keeps about 4 % more eigenrays (2.20 against 2.11 million on `popoto_12km`'s two runs); the joined incoherent energy
+   agrees within 0.009 to 0.6 dB (p99). bellhopcxx and bellhopcuda gave identical numbers on every run compared. The
+   authors compare against their own modified Fortran Bellhop, not the original, and changed the boundary handling
+   (their `doc/accuracy.md`, opened), which can account for differences of this kind; it was not shown case by case.
 
 ## 2. Committed results and tests that pin Fortran-Bellhop numbers (not regenerated)
 
