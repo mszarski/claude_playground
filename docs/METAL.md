@@ -4,11 +4,15 @@
 
 - **What has and has not been checked (read first):** nothing here has been compiled by Apple's Metal toolchain (`xcrun metal`) or run on an Apple GPU. The tests run on Linux with `SONAR_HAVE_METAL=OFF`: they compile `ds_float.hpp` as ordinary C++ and run its arithmetic on the x86 CPU against `double` (a host emulation of what the shaders would compute, assuming the Metal compiler honours `MTLMathModeSafe` and contracts nothing), check the `.metal` and `.mm` sources as text (balanced delimiters, no `double`, kernel names matching the names the dispatchers ask for), and check the Linux build's refusals. That is what "verified" means below; this document said "CI-verified" before.
 - **Implemented, host-tested on Linux (`SONAR_HAVE_METAL=OFF`):** The complete Objective-C++ unified-memory runtime (`libs/core/src/metal_runtime.mm`), portable 48-bit double-single header (`libs/core/include/sonar/core/ds_float.hpp`), six standalone Metal 3 compute shader libraries (`*.metal`), Objective-C++ host dispatchers (`*.mm`), Accelerate `vDSP` batched FFT integration, C++20 `Backend::Metal` dispatch hooks, and Python `gpusonar` bindings are written, and `tests/cpp/test_metal.cpp` and `tests/python/test_metal_backend.py` check on the host: 48-bit `ds_float` arithmetic against IEEE-754 `double` (C++ on x86), shader text checks (delimiters, no `double`, entry-point names), and clean runtime error reporting when built without Metal. The Objective-C++ runtime, the dispatchers and the shaders themselves have never been compiled.
-- **Not in the Metal kernel: the sound-speed profile correction (`sonar-xp9i` phase 2, 2026-12-04).** The host and CUDA
-  backprojection kernel take travel times through a depth-only profile (`BpOptions::profile`, `docs/PHYSICS_NOTES.md`
-  Sec. 47.9); `backproject_metal.{metal,mm}` were not changed and `backproject(..., backend=Metal)` refuses the option
-  (tested on Linux). The Metal synthesis of the `refracted` tier's scenes needs nothing new (it receives apparent
-  positions, as CUDA's does, which is held on a CUDA device) but has not been run on Apple hardware.
+- **The sound-speed profile correction is in the Metal kernel, written and host-checked, never compiled or run on
+  Apple hardware (`sonar-cto5`, 2026-12-04; D-332 had refused it there).** `backproject_metal.{metal,mm}` now take
+  the profile's tables (`BpOptions::profile`) through `ds_reference_delay_profile_core` in `ds_float.hpp`: the
+  double-single counterpart of the host and CUDA kernel's profile path. What was checked, on Linux only: that same
+  source compiled for the host against the double kernel (`MetalDsFloat.ProfileCorrectionParityWithDoubleKernel`;
+  `core.debug_delays(arithmetic="metal")` in `tests/python/test_recon_profile.py`), and the shader and dispatcher as
+  text (buffers 10-12 bound, parameter structs field for field, `tests/python/test_metal_backend.py`). The error
+  bound and the first commands to run on a Mac: section "The Sound-Speed Profile Correction" below. The refusal is
+  gone; `test_profile_correction_metal_equals_host` (Metal against host images) skips here and has never run.
 - **Ready for Apple Silicon hardware validation (`M1` / `M2` / `M3` / `M4`):** Native GPU execution has not yet been run on physical macOS hardware because CI runs on Linux. When built on macOS with `-DSONAR_ENABLE_METAL=ON` (or default `AUTO`), both `ctest` and `pytest` automatically run end-to-end `Backend::Metal` parity checks against `Backend::Host`.
 - **Sources (`docs/REFERENCES.md` status words):** Knuth error-free `two_sum` and Dekker-Veltkamp FMA `two_prod` double-word arithmetic (standard algorithms; Joldes et al. 2017 Algorithm 6) and Apple Metal Shading Language 3.0 (`MTLLanguageVersion3_0`, `MTLMathModeSafe`, `MTLResourceStorageModeShared`, `atomic_float`) and Accelerate `vDSP` documentation: `unconfirmed` (none was opened for this repository; `docs/REFERENCES.md` had no row for them, one was added 2026-12-03; this document called them `confirmed` before); travel-time and phase error budgets: `ours`, measured on the host in `test_metal.cpp` and `test_metal_backend.py`.
 
@@ -121,6 +125,77 @@ ctest --test-dir build -R Metal --output-on-failure
 # Python Metal backend tests
 python3 -m pytest tests/python/test_metal_backend.py -q -p no:cacheprovider
 ```
+
+---
+
+## The Sound-Speed Profile Correction (`sonar-cto5`; written and host-checked, never run on Apple hardware)
+
+**Read first.** No Metal compiler has seen this code and no Apple GPU has run it. It is held exactly as the rest of the
+Metal port is held: the double-single arithmetic, which is ordinary C++ in `ds_float.hpp`, compiled and run on x86
+against the double kernel; the `.metal` and `.mm` files checked as text. If the Metal compiler contracts or reorders
+the error-free transforms (it must not under `MTLMathModeSafe`), the host emulation says nothing about the GPU.
+
+**Design.** The rule D-06 sets for the double kernel holds with `double` replaced by `ds_float` (48 bits): every
+quantity the host and CUDA kernel's profile path forms in double (`profile_time`, `apparent_vector`, `profile_speed`,
+the receiver iteration, the split into sample index, fraction and carrier phase) is formed in `ds_float`
+(`ds_profile_time_core`, `ds_apparent_vector`, `ds_profile_speed`, `ds_reference_delay_profile_core`); the element
+differentials stay float32 on the curved receive direction (`ds_element_delay_f`, `ds_element_split`, which the
+kernel now calls for its existing path too, with the same arithmetic as before). The tables are the same float32
+values; their interpolation is written as nested linear blends in `ds_float`, so a weight's rounding multiplies only
+the difference between neighbouring nodes. The header (steps, knots, listed sensor depths) is one constant buffer
+(`DsProfileHeader`, buffer 10), the two tables device buffers 11 and 12, uploaded per call as on CUDA; both beam
+pre-tests are widened by the tables' `angle_margin` as on host and CUDA. Packing is shared by the dispatcher and the
+emulation (`libs/recon/include/sonar/recon/metal_profile.hpp`), so the emulation is fed what the GPU would be.
+
+**Error bound against the double kernel (ours).** (1) Reference delay: each `ds_float` operation errs by at most
+about `2^-47` relative (7.1e-15, the table above); the profile path is some 50 operations deep on a delay `tau`, so
+`|d tau| <~ 50 x 7.1e-15 x tau`, 7e-14 s at `tau` = 0.2 s (150 m); the inputs' conversion to `ds_float` adds the same
+order. The interpolation fractions are rounded to float after being formed in `ds_float`: `|d f| <= 2^-24`, which
+moves the excess by `2^-24` times a neighbour difference of the table (at most 1.4e-6 s along range and 4.5e-6 s along
+depth in the FLS thermocline's default table, measured, ours: under 3e-13 s). (2) The split: the fraction and the phase are each
+rounded once to float in both kernels: they may differ by one unit in the last place (`2^-24` sample or cycle).
+(3) The element differential is float32 in both, from inputs that agree to their float rounding: the sample position
+and the phase move by at most a few `2^-24` relative to `dtau fs` and `fc dtau` (up to 61 cycles of carrier across
+`fls_120k`'s 0.77 m line at 120 kHz: about 7e-6 cycles in the worst case). Together: **sample position within
+`1e-12 fs + 2^-22 (1 + |dtau fs|)` samples and phase within `1e-12 fc + 2^-22 (1 + |fc dtau|)` cycles of the double
+kernel's**, the same pixels dropped. The tests hold 1e-12 s on the delay, 2e-5 samples and 2e-5 cycles.
+
+**Measured (host emulation, x86, ours).** Synthetic table with a moving, turning platform, trajectory tables in all
+three lookup modes, listed and interpolated sensor depths, NaN cells (`ctest -R Metal`, 101 888 element delays):
+reference delay worst 7.3e-14 s, sample position 1.2e-7 samples, phase 1.2e-7 cycles, the same 16 (point, mode) pairs
+dropped. `fls_120k_thermocline` with its real tables (`test_metal_arithmetic_delays_against_the_double_kernel`, 128
+elements x 60 points, moving platform): sample position worst 3.0e-8 samples (median 0), phase worst 2.4e-7 cycles over
+7040 element delays, the same 640 dropped by both; against the exact per-element solve worst 5.7e-9 s. Against the exact per-element solve the Metal arithmetic errs as the double kernel does
+(D-332: worst 9.1e-9 s, 0.39 degree at 120 kHz).
+
+**Not done here.** The CUDA graph limit is lifted on CUDA (`sonar-cto5`; the tables are copied into the session's
+work slab before every replay and the capture key carries their blocks and a hash of their scalars); Metal has no
+graph path. The Metal synthesis of the `refracted` tier's scenes needs nothing new but has not run on Apple hardware.
+
+**A risk the text checks cannot see (ours, unverified).** `ds_float.hpp` declares the group and rotation parameters of
+`ds_reference_position_core`, `ds_trajectory_residual_core`, `ds_reference_delay_core` and `ds_mat3_*mul_vec` as
+`constant` references on Metal (`SONAR_DS_ADDRESS_CONST`), but the kernels pass them thread-local copies (`MetalBpGroup g
+= groups[ig];`, `ds_mat3 rot`). If the Metal compiler refuses to bind a `constant` reference to a thread-space object,
+the backprojection and live-chain shaders fail to compile on their existing paths too, not only the profile path; the
+one-line fix to try is `#define SONAR_DS_ADDRESS_CONST thread` in the Metal branch of `ds_float.hpp` (every caller in
+`backproject_metal.metal` and `live_metal.metal` passes thread-space data; the synthesis shaders do not use the macro).
+The profile header (buffer 10) is a true `constant` buffer and is passed as one.
+
+**What to run first on a Mac (in this order).**
+
+```bash
+cmake -S . -B build-metal -G Ninja -DCMAKE_BUILD_TYPE=Release -DSONAR_ENABLE_METAL=ON -DSONAR_ENABLE_CUDA=OFF \
+  -DSONAR_BUILD_TESTS=ON -DSONAR_BUILD_PYTHON=ON -DOpenMP_ROOT="$(brew --prefix libomp)"
+cmake --build build-metal -j4
+ctest --test-dir build-metal -R Metal --output-on-failure          # the shaders compile at their first dispatch here
+export PYTHONPATH="$PWD/python" OMP_NUM_THREADS=1
+python3 -m pytest tests/python/test_recon_profile.py -q -p no:cacheprovider -k "metal or Metal"   # Metal vs host
+python3 -m pytest tests/python/test_metal_backend.py -q -p no:cacheprovider
+```
+
+A shader compile error appears at the first `Backend::Metal` call (`metal_get_pipeline` compiles the embedded source);
+`test_profile_correction_metal_equals_host` then holds the corrected FLS image on Metal to the host's within 1e-4 of
+the peak, as `tests/python/test_refraction_device.py` holds CUDA.
 
 ---
 

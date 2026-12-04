@@ -18,6 +18,8 @@
 #define SONAR_DS_NO_CONTRACT
 #define SONAR_DS_ADDRESS_CONST constant
 #define SONAR_DS_ADDRESS_DEVICE device
+#define SONAR_DS_ADDRESS_DEVICE_IN device const
+#define SONAR_DS_NAN NAN
 using sonar_ds_int64 = long;
 using sonar_ds_int32 = int;
 #else
@@ -31,6 +33,8 @@ using sonar_ds_int32 = int;
 #define SONAR_DS_INLINE inline
 #define SONAR_DS_ADDRESS_CONST const
 #define SONAR_DS_ADDRESS_DEVICE const
+#define SONAR_DS_ADDRESS_DEVICE_IN const
+#define SONAR_DS_NAN NAN
 using sonar_ds_int64 = std::int64_t;
 using sonar_ds_int32 = std::int32_t;
 #endif
@@ -564,6 +568,9 @@ struct DsRefDelay {
   float frac0;
   float phase0;
   ds_float phase_ds;
+  // Set by ds_reference_delay_profile_core only (the sound-speed profile correction):
+  float c_rx;           ///< speed for the element differentials: the profile's at the array
+  float tdx, tdy, tdz;  ///< transmit direction at the transmitter (world), the curved launch
 };
 
 /// Interpolate platform trajectory residual table (mode: 0 Analytic, 1 SoftwareTable, 2 Texture 8-bit).
@@ -707,6 +714,269 @@ SONAR_DS_INLINE ds_float ds_refracted_time_core(
   const ds_float rem = ds_sub(dist, u);
   return ds_add(ds_div(ds_sqrt(ds_add(ds_mul(u, u), a2)), c_water),
                 ds_div(ds_sqrt(ds_add(ds_mul(rem, rem), b2)), c_sediment));
+}
+
+// ---------------------------------------------------------------------------
+// The imaging correction for a depth-only sound-speed profile (sonar-xp9i; sonar-cto5): the double-single
+// counterpart of recon::profile_time / apparent_vector / reference_delay(profile) in backproject_kernel.hpp.
+// The rule (D-06 kept on Metal): everything the double kernel does in double is done here in ds_float (48 bits);
+// the tables are the same float32 values; the interpolation is written as nested linear blends in ds_float so that
+// the rounding of a weight multiplies only the difference between neighbouring nodes, not the excess itself. The
+// error bound against the double kernel is derived in docs/METAL.md ("The sound-speed profile correction").
+// ---------------------------------------------------------------------------
+
+/// Most knots / listed sensor depths of a profile table (= recon::kMaxProfileKnots).
+#define SONAR_DS_MAX_PROFILE_KNOTS 64
+
+/// recon::BpProfileTable without pointers and without double: one constant buffer. The two tables
+/// (excess, dsin: float [n_zs, nz, nr]) are separate device buffers.
+struct DsProfileHeader {
+  sonar_ds_int32 n_zs;
+  sonar_ds_int32 nz;
+  sonar_ds_int32 nr;
+  sonar_ds_int32 n_knots;
+  sonar_ds_int32 zs_exact;
+  sonar_ds_int32 pad0;
+  float angle_margin;
+  float pad1;
+  ds_float zs0;
+  ds_float dzs;
+  ds_float z0;
+  ds_float dz;
+  ds_float r0;
+  ds_float dr;
+  ds_float c_ref;
+  ds_float pad2;
+  ds_float knot_z[SONAR_DS_MAX_PROFILE_KNOTS];
+  ds_float knot_c[SONAR_DS_MAX_PROFILE_KNOTS];
+  ds_float zs_nodes[SONAR_DS_MAX_PROFILE_KNOTS];
+};
+
+SONAR_DS_INLINE ds_float ds_nan() { return {SONAR_DS_NAN, 0.0f}; }
+
+/// a + f (b - a) in ds_float, f in [0, 1].
+SONAR_DS_INLINE ds_float ds_lerp(ds_float a, ds_float b, float f) {
+  return ds_add(a, ds_mul_f(ds_sub(b, a), f));
+}
+
+/// Speed at depth z from the profile's knots (np.interp: the end speeds beyond them).
+SONAR_DS_INLINE ds_float ds_profile_speed(SONAR_DS_ADDRESS_CONST DsProfileHeader& p, ds_float z) {
+  if (p.n_knots < 1) return p.c_ref;
+  if (!(ds_cmp(z, p.knot_z[0]) > 0)) return p.knot_c[0];
+  for (int i = 1; i < p.n_knots; ++i) {
+    if (ds_cmp(z, p.knot_z[i]) < 0) {
+      const ds_float slope = ds_div(ds_sub(p.knot_c[i], p.knot_c[i - 1]), ds_sub(p.knot_z[i], p.knot_z[i - 1]));
+      return ds_add(ds_mul(slope, ds_sub(z, p.knot_z[i - 1])), p.knot_c[i - 1]);
+    }
+  }
+  return p.knot_c[p.n_knots - 1];
+}
+
+/// One leg through the profile: hypot / c_ref plus the tabulated excess (trilinear), and the curved launch sine minus
+/// the straight one in `dsin_out`. NaN outside the tables or where a corner has no path.
+SONAR_DS_INLINE ds_float ds_profile_time_core(SONAR_DS_ADDRESS_CONST DsProfileHeader& p,
+                                              SONAR_DS_ADDRESS_DEVICE_IN float* excess,
+                                              SONAR_DS_ADDRESS_DEVICE_IN float* dsin_tab, ds_vec3 sensor, ds_vec3 x,
+                                              ds_float& dsin_out) {
+  const ds_float hx = ds_sub(x.x, sensor.x);
+  const ds_float hy = ds_sub(x.y, sensor.y);
+  const ds_float range = ds_sqrt(ds_add(ds_mul(hx, hx), ds_mul(hy, hy)));
+  const ds_float slant = ds_norm(ds_vec3_sub(x, sensor));
+  dsin_out = ds_nan();
+  const ds_float ur = ds_div(ds_sub(range, p.r0), p.dr);
+  const ds_float uz = ds_div(ds_sub(x.z, p.z0), p.dz);
+  ds_float us = ds_nan();
+  if (p.zs_exact != 0) {
+    for (int i = 0; i < p.n_zs; ++i) {
+      if (ds_to_float(ds_abs(ds_sub(sensor.z, p.zs_nodes[i]))) <= 1.0e-4f) {
+        us = ds_from_float(static_cast<float>(i));
+        break;
+      }
+    }
+  } else if (p.n_zs > 1) {
+    us = ds_div(ds_sub(sensor.z, p.zs0), p.dzs);
+  } else if (ds_to_float(ds_abs(ds_sub(sensor.z, p.zs0))) <= 1.0e-4f) {
+    us = ds_from_float(0.0f);
+  }
+  const ds_float zero = {0.0f, 0.0f};
+  const ds_float r_last = ds_from_float(static_cast<float>(p.nr - 1));
+  const ds_float z_last = ds_from_float(static_cast<float>(p.nz - 1));
+  const ds_float s_last = ds_from_float(static_cast<float>(p.n_zs - 1));
+  if (!ds_isfinite(ur) || !ds_isfinite(uz) || !ds_isfinite(us) || ds_cmp(ur, zero) < 0 || ds_cmp(ur, r_last) > 0 ||
+      ds_cmp(uz, zero) < 0 || ds_cmp(uz, z_last) > 0 || ds_cmp(us, zero) < 0 || ds_cmp(us, s_last) > 0) {
+    return ds_nan();
+  }
+  float fr = 0.0f, fz = 0.0f, fs = 0.0f;
+  sonar_ds_int64 ir = ds_floor_int64(ur, fr);
+  sonar_ds_int64 iz = ds_floor_int64(uz, fz);
+  sonar_ds_int64 is = ds_floor_int64(us, fs);
+  if (ir > p.nr - 2) ir = p.nr > 1 ? p.nr - 2 : 0;
+  if (iz > p.nz - 2) iz = p.nz > 1 ? p.nz - 2 : 0;
+  if (p.zs_exact == 0 && is > p.n_zs - 2) is = p.n_zs > 1 ? p.n_zs - 2 : 0;
+  // the fractions after clamping (the last node), as the double kernel takes them: u - floor(u) in ds, then float
+  fr = p.nr > 1 ? ds_to_float(ds_sub(ur, ds_from_float(static_cast<float>(ir)))) : 0.0f;
+  fz = p.nz > 1 ? ds_to_float(ds_sub(uz, ds_from_float(static_cast<float>(iz)))) : 0.0f;
+  fs = (p.n_zs > 1 && p.zs_exact == 0) ? ds_to_float(ds_sub(us, ds_from_float(static_cast<float>(is)))) : 0.0f;
+  const sonar_ds_int64 sr = p.nr > 1 ? 1 : 0;
+  const sonar_ds_int64 sz = p.nz > 1 ? static_cast<sonar_ds_int64>(p.nr) : 0;
+  const sonar_ds_int64 ss =
+      (p.n_zs > 1 && p.zs_exact == 0) ? static_cast<sonar_ds_int64>(p.nz) * static_cast<sonar_ds_int64>(p.nr) : 0;
+  const sonar_ds_int64 base = (is * p.nz + iz) * static_cast<sonar_ds_int64>(p.nr) + ir;
+  ds_float e[2][2][2];
+  ds_float d[2][2][2];
+  for (int cs = 0; cs < 2; ++cs) {
+    for (int cz = 0; cz < 2; ++cz) {
+      for (int cr = 0; cr < 2; ++cr) {
+        const sonar_ds_int64 k = base + cs * ss + cz * sz + cr * sr;
+        const float ek = excess[k];
+        const float dk = dsin_tab[k];
+        if (!(ek == ek) || !(dk == dk)) return ds_nan();  // a corner without a path (a shadow edge, a jump)
+        e[cs][cz][cr] = ds_from_float(ek);
+        d[cs][cz][cr] = ds_from_float(dk);
+      }
+    }
+  }
+  ds_float es[2];
+  ds_float dsv[2];
+  for (int cs = 0; cs < 2; ++cs) {
+    es[cs] = ds_lerp(ds_lerp(e[cs][0][0], e[cs][0][1], fr), ds_lerp(e[cs][1][0], e[cs][1][1], fr), fz);
+    dsv[cs] = ds_lerp(ds_lerp(d[cs][0][0], d[cs][0][1], fr), ds_lerp(d[cs][1][0], d[cs][1][1], fr), fz);
+  }
+  dsin_out = ds_lerp(dsv[0], dsv[1], fs);
+  return ds_add(ds_div(slant, p.c_ref), ds_lerp(es[0], es[1], fs));
+}
+
+/// The vector from a sensor to x as the curved path sees it: the straight vector's azimuth, the curved launch
+/// elevation (straight sine + dsin), length `length` (recon::apparent_vector).
+SONAR_DS_INLINE ds_vec3 ds_apparent_vector(ds_vec3 w, ds_float dsin, ds_float length) {
+  const ds_float h = ds_sqrt(ds_add(ds_mul(w.x, w.x), ds_mul(w.y, w.y)));
+  const ds_float slant = ds_norm(w);
+  ds_float s = ds_add(slant.hi > 0.0f ? ds_div(w.z, slant) : ds_from_float(0.0f), dsin);
+  const ds_float one = {1.0f, 0.0f};
+  if (ds_cmp(s, one) > 0) s = one;
+  if (ds_cmp(s, ds_neg(one)) < 0) s = ds_neg(one);
+  const ds_float c = ds_sqrt(ds_sub(one, ds_mul(s, s)));
+  const ds_float zero = {0.0f, 0.0f};
+  if (!(h.hi > 0.0f)) return {zero, zero, ds_mul(length, s)};
+  const ds_float lc_h = ds_div(ds_mul(length, c), h);
+  return {ds_mul(lc_h, w.x), ds_mul(lc_h, w.y), ds_mul(length, s)};
+}
+
+/// recon::reference_delay with a profile, in ds_float: each leg's time through the profile, the receiver's motion
+/// iterated three times, the receive leg's direction the curved one, D-06's split (sample index, fraction, carrier
+/// phase) in ds_float. Fills the DsRefDelay fields c_rx and td (the transmit direction, curved launch).
+/// tau is NaN (and nothing else is meaningful) where a leg has no path.
+SONAR_DS_INLINE DsRefDelay ds_reference_delay_profile_core(
+    SONAR_DS_ADDRESS_CONST DsBpGroup& g,
+    SONAR_DS_ADDRESS_CONST DsProfileHeader& p,
+    SONAR_DS_ADDRESS_DEVICE_IN float* excess,
+    SONAR_DS_ADDRESS_DEVICE_IN float* dsin_tab,
+    ds_vec3 x,
+    bool stop_and_hop,
+    SONAR_DS_ADDRESS_DEVICE DsTrajEntry* traj_table,
+    sonar_ds_int32 lookup_mode) {
+  DsRefDelay r;
+  r.tau = ds_nan();
+  r.r_tx = ds_nan();
+  r.r_rx = ds_nan();
+  r.vx = r.vy = r.vz = 0.0f;
+  r.wx = r.wy = r.wz = 0.0f;
+  r.n0 = 0;
+  r.frac0 = 0.0f;
+  r.phase0 = 0.0f;
+  r.phase_ds = ds_from_float(0.0f);
+  r.c_rx = ds_to_float(g.sound_speed);
+  r.tdx = r.tdy = r.tdz = 0.0f;
+  const ds_vec3 from_tx = ds_vec3_sub(x, g.tx_pos);
+  ds_float dsin_tx = ds_nan();
+  const ds_float t_tx = ds_profile_time_core(p, excess, dsin_tab, g.tx_pos, x, dsin_tx);
+  if (!ds_isfinite(t_tx)) return r;
+  r.r_tx = ds_mul(p.c_ref, t_tx);
+  const ds_vec3 txd = ds_apparent_vector(from_tx, dsin_tx, ds_from_float(1.0f));
+  r.tdx = ds_to_float(txd.x);
+  r.tdy = ds_to_float(txd.y);
+  r.tdz = ds_to_float(txd.z);
+  ds_mat3 rot;
+  ds_vec3 sensor = ds_reference_position_core(g, ds_float{0.0f, 0.0f}, rot, ds_vec3_from_f3(0.0f, 0.0f, 0.0f));
+  ds_float dsin_rx = ds_nan();
+  ds_float t_rx = ds_profile_time_core(p, excess, dsin_tab, sensor, x, dsin_rx);
+  ds_float tau = ds_add(t_tx, t_rx);
+  if (!ds_isfinite(tau)) return r;
+  ds_vec3 v_ref = ds_vec3_from_f3(0.0f, 0.0f, 0.0f);
+  if (!stop_and_hop) {
+    for (int i = 0; i < 3; ++i) {
+      sensor = ds_reference_position_core(g, tau, rot, ds_trajectory_residual_core(g, traj_table, lookup_mode, tau));
+      t_rx = ds_profile_time_core(p, excess, dsin_tab, sensor, x, dsin_rx);
+      tau = ds_add(t_tx, t_rx);
+      if (!ds_isfinite(tau)) return r;  // a leg left the tables: never look a NaN time up in the trajectory table
+    }
+    sensor = ds_reference_position_core(g, tau, rot, ds_trajectory_residual_core(g, traj_table, lookup_mode, tau));
+    t_rx = ds_profile_time_core(p, excess, dsin_tab, sensor, x, dsin_rx);
+    if (!ds_isfinite(t_rx)) return r;
+    const ds_float h = {1.0e-3f, -4.74974513e-11f};  // 0.001 to 48 bits, as ds_reference_delay_core
+    const ds_float inv_2h = {500.0f, 0.0f};
+    const ds_float t_plus = ds_add(tau, h);
+    const ds_float t_minus = ds_sub(tau, h);
+    ds_mat3 rot_h;
+    const ds_vec3 p_plus = ds_reference_position_core(
+        g, t_plus, rot_h, ds_trajectory_residual_core(g, traj_table, lookup_mode, t_plus));
+    const ds_vec3 p_minus = ds_reference_position_core(
+        g, t_minus, rot_h, ds_trajectory_residual_core(g, traj_table, lookup_mode, t_minus));
+    v_ref = ds_vec3_scale(ds_vec3_sub(p_plus, p_minus), inv_2h);
+  }
+  const ds_float c_rx = ds_profile_speed(p, sensor.z);
+  r.c_rx = ds_to_float(c_rx);
+  const ds_float r_rx = ds_mul(c_rx, t_rx);
+  const ds_vec3 w = ds_apparent_vector(ds_vec3_sub(x, sensor), dsin_rx, r_rx);
+  r.tau = tau;
+  r.r_rx = r_rx;
+  const ds_vec3 w_body = ds_mat3_transpose_mul_vec(rot, w);
+  const ds_vec3 v_body = ds_mat3_transpose_mul_vec(rot, v_ref);
+  r.wx = ds_to_float(w_body.x);
+  r.wy = ds_to_float(w_body.y);
+  r.wz = ds_to_float(w_body.z);
+  r.vx = ds_to_float(v_body.x);
+  r.vy = ds_to_float(v_body.y);
+  r.vz = ds_to_float(v_body.z);
+  const ds_float s = ds_mul(ds_sub(tau, g.start_time), g.sample_rate);
+  r.n0 = ds_floor_int64(s, r.frac0);
+  r.phase_ds = ds_frac_cycles(g.carrier, tau);
+  r.phase0 = r.phase_ds.hi + r.phase_ds.lo;
+  if (r.phase0 >= 1.0f) r.phase0 -= 1.0f;
+  if (r.phase0 < 0.0f) r.phase0 += 1.0f;
+  return r;
+}
+
+/// The Metal kernel's per-element differential delay (D-06: float32 on the group's reference; recon::element_delay):
+/// returns dtau (s), and the body-frame vector from the element to the point and its length. `c_rx` is the speed for
+/// the differentials: the ping's, or with a profile the profile's at the array (DsRefDelay::c_rx).
+SONAR_DS_INLINE float ds_element_delay_f(DsRefDelay ref, float dx, float dy, float dz, float c_rx, float& tpx,
+                                         float& tpy, float& tpz, float& r_elem) {
+  tpx = ref.wx - dx;
+  tpy = ref.wy - dy;
+  tpz = ref.wz - dz;
+  r_elem = ds_sqrt_f(tpx * tpx + tpy * tpy + tpz * tpz);
+  const float r_ref = ds_to_float(ref.r_rx);
+  const float denom = r_elem + r_ref;
+  const float d2 = dx * dx + dy * dy + dz * dz;
+  const float wd = ref.wx * dx + ref.wy * dy + ref.wz * dz;
+  const float dr = denom > 1.0e-12f ? (d2 - 2.0f * wd) / denom : 0.0f;
+  const float range_rate = r_elem > 1.0e-12f ? -(tpx * ref.vx + tpy * ref.vy + tpz * ref.vz) / r_elem : 0.0f;
+  const float c_eff = c_rx - range_rate;
+  return (c_eff > 1.0e-6f || c_eff < -1.0e-6f) ? dr / c_eff : 0.0f;
+}
+
+/// D-06's split of one element's delay: integer sample n, fraction, carrier phase (cycles, not yet reduced).
+/// False when the position is not finite.
+SONAR_DS_INLINE bool ds_element_split(DsRefDelay ref, float dtau, float fs, float fc, sonar_ds_int64& n,
+                                      float& frac, float& cyc) {
+  const float pos = ref.frac0 + dtau * fs;
+  if (!ds_isfinite_f(pos)) return false;
+  const float pos_floor = ds_floor_f(pos);
+  n = ref.n0 + static_cast<sonar_ds_int64>(pos_floor);
+  frac = pos - pos_floor;
+  cyc = fc != 0.0f ? ref.phase0 + fc * dtau : 0.0f;
+  return true;
 }
 
 }  // namespace sonar

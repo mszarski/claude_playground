@@ -49,6 +49,32 @@ std::uint64_t bit_u64(double v) {
   return out;
 }
 
+/// FNV-1a over a sound-speed profile table's scalars and knots, member by member (no padding bytes): with the device
+/// addresses of its two tables in BpGraphKey, a captured graph is replayed only for the same table geometry and
+/// profile; the tables' contents are copied into the same device blocks before every replay (ours).
+void fnv(std::uint64_t& h, const void* p, std::size_t n) {
+  const auto* b = static_cast<const unsigned char*>(p);
+  for (std::size_t i = 0; i < n; ++i) {
+    h ^= b[i];
+    h *= 1099511628211ULL;
+  }
+}
+
+std::uint64_t profile_key(const BpOptions& o) {
+  if (!o.profile) return 0;
+  const BpProfileTable& t = o.profile_table;
+  std::uint64_t h = 1469598103934665603ULL;
+  const std::int32_t ints[5] = {t.n_zs, t.nz, t.nr, t.n_knots, t.zs_exact};
+  const double steps[7] = {t.zs0, t.dzs, t.z0, t.dz, t.r0, t.dr, t.c_ref};
+  fnv(h, ints, sizeof(ints));
+  fnv(h, steps, sizeof(steps));
+  fnv(h, &t.angle_margin, sizeof(t.angle_margin));
+  fnv(h, t.knot_z, sizeof(t.knot_z));
+  fnv(h, t.knot_c, sizeof(t.knot_c));
+  fnv(h, t.zs_nodes, sizeof(t.zs_nodes));
+  return h | 1ULL;  // never 0 (0 means no profile)
+}
+
 // Capture key for steady-state CUDA Graph replay (CUDA Runtime Stream Capture API, `confirmed`).
 // Our design (`ours`): capture once, replay while device pointers, shapes and options are unchanged,
 // re-capture when `BpGraphKey` differs. Related idea: NVIDIA/cuRF v0.1.0 (Apache-2.0), read at README /
@@ -81,6 +107,9 @@ struct BpGraphKey {
   std::int32_t cull_block = 0;
   std::int64_t grid_rows = 0;
   std::int64_t grid_cols = 0;
+  std::uint64_t profile = 0;          ///< profile_key: 0 without the sound-speed profile correction
+  std::uintptr_t d_prof_excess = 0;   ///< its tables' device blocks
+  std::uintptr_t d_prof_dsin = 0;
 
   bool operator==(const BpGraphKey& o) const {
     return d_groups == o.d_groups && d_records == o.d_records && d_samples == o.d_samples &&
@@ -93,7 +122,8 @@ struct BpGraphKey {
            position_lookup == o.position_lookup && fov_bits == o.fov_bits &&
            aperture_bits == o.aperture_bits && interface_z_bits == o.interface_z_bits &&
            sediment_speed_bits == o.sediment_speed_bits && cull_block == o.cull_block &&
-           grid_rows == o.grid_rows && grid_cols == o.grid_cols;
+           grid_rows == o.grid_rows && grid_cols == o.grid_cols && profile == o.profile &&
+           d_prof_excess == o.d_prof_excess && d_prof_dsin == o.d_prof_dsin;
   }
 };
 
@@ -280,10 +310,6 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
   cuda_check(cudaSetDevice(options.device), "select device");
   const std::size_t n_points = points.size();
 
-  if (options.profile && options.cuda_graph) {
-    throw std::invalid_argument("backproject: the sound-speed profile correction does not take cuda_graph (its tables "
-                                "are uploaded per call)");
-  }
   if (options.cuda_graph && resident != nullptr) {
     const std::lock_guard<std::mutex> lock(resident->work_mutex);
     const std::size_t req = backproject_memory_required(inputs, n_points, options, weight_sum != nullptr,
@@ -313,6 +339,19 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
       n_mask = static_cast<std::size_t>(n_groups * br * bc);
       d_mask = resident->work_slab.allocate_array<unsigned char>(n_mask);
     }
+    // The profile's tables (opt-in): fresh blocks of the work slab, refilled before every replay (sonar-cto5).
+    BpOptions graph_options = options;
+    float* d_prof_excess = nullptr;
+    float* d_prof_dsin = nullptr;
+    std::size_t n_prof = 0;
+    if (options.profile) {
+      const BpProfileTable& pt = options.profile_table;
+      n_prof = static_cast<std::size_t>(pt.n_zs) * static_cast<std::size_t>(pt.nz) * static_cast<std::size_t>(pt.nr);
+      d_prof_excess = resident->work_slab.allocate_array<float>(n_prof);
+      d_prof_dsin = resident->work_slab.allocate_array<float>(n_prof);
+      graph_options.profile_table.excess = d_prof_excess;
+      graph_options.profile_table.dsin = d_prof_dsin;
+    }
 
     cudaStream_t stream = resident->graph_runner.ensure_stream(options.device);
     cuda_check(cudaMemcpyAsync(d_points, points.data(), n_points * sizeof(Vec3d), cudaMemcpyHostToDevice, stream),
@@ -329,10 +368,18 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
                                  cudaMemcpyHostToDevice, stream),
                  "upload trajectory");
     }
+    if (n_prof > 0) {
+      cuda_check(cudaMemcpyAsync(d_prof_excess, options.profile_table.excess, n_prof * sizeof(float),
+                                 cudaMemcpyHostToDevice, stream),
+                 "upload profile excess");
+      cuda_check(cudaMemcpyAsync(d_prof_dsin, options.profile_table.dsin, n_prof * sizeof(float),
+                                 cudaMemcpyHostToDevice, stream),
+                 "upload profile dsin");
+    }
     cuda_check(cudaStreamSynchronize(stream), "sync uploads before graph");
 
     BpKernel k{resident->groups, resident->records, resident->samples, d_points, resident->table,
-               d_image, d_wsum, n_groups, options, d_mask, TrajectoryAccess{}, bc, br * bc};
+               d_image, d_wsum, n_groups, graph_options, d_mask, TrajectoryAccess{}, bc, br * bc};
     if (!inputs.trajectory.empty() && options.position_lookup != PositionLookup::Analytic) {
       k.traj.mode = options.position_lookup;
       if (options.position_lookup == PositionLookup::SoftwareTable) {
@@ -374,12 +421,16 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
     key.cull_block = options.cull_block;
     key.grid_rows = options.grid_rows;
     key.grid_cols = options.grid_cols;
+    key.profile = profile_key(options);
+    key.d_prof_excess = reinterpret_cast<std::uintptr_t>(d_prof_excess);
+    key.d_prof_dsin = reinterpret_cast<std::uintptr_t>(d_prof_dsin);
 
     resident->graph_runner.run(options.device, key, [&](cudaStream_t s) {
       if (options.cull_block > 0) {
         const CullKernel ck{resident->groups, resident->records, d_points, d_mask,
                             options.grid_rows, options.grid_cols, options.cull_block,
-                            br, bc, options.fov_factor, ap_rad};
+                            br, bc, options.fov_factor, ap_rad,
+                            options.profile ? options.profile_table.angle_margin : 0.0F};
         parallel_for_cuda_async(n_groups * br * bc, ck, s);
       }
       launch_on_device_stream(k, static_cast<std::int64_t>(n_points), s);

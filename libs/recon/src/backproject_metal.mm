@@ -10,6 +10,7 @@
 #include "backproject_metal_shader_src.hpp"
 #include "sonar/core/ds_float.hpp"
 #include "sonar/core/metal_runtime.hpp"
+#include "sonar/recon/metal_profile.hpp"
 
 namespace sonar::recon {
 
@@ -55,6 +56,8 @@ struct MetalCullParams {
   std::int64_t blocks_c;
   float fov_factor;
   float aperture_radius;
+  float extra_margin;
+  float pad0;
 };
 
 struct MetalBpKernelParams {
@@ -78,28 +81,13 @@ struct MetalBpKernelParams {
   float pad1;
   ds_float interface_z;
   ds_float sediment_speed;
+  std::int32_t profile;
+  float angle_margin;
 };
 
 MetalBpGroup pack_group(const BpGroup& g) {
   MetalBpGroup m{};
-  m.ds.tx_pos = ds_vec3_from_double(g.tx_pos);
-  m.ds.tx_dir = ds_vec3_from_double(g.tx_dir);
-  m.ds.tx_plane_wave = g.tx_plane_wave;
-  m.ds.static_attitude = g.static_attitude;
-  m.ds.rx_pos = ds_vec3_from_double(g.rx_pos);
-  m.ds.rx_vel = ds_vec3_from_double(g.rx_vel);
-  m.ds.rx_rpy = ds_vec3_from_double(g.rx_rpy);
-  m.ds.rx_rates = ds_vec3_from_double(g.rx_rates);
-  m.ds.ref_lever = ds_vec3_from_double(g.ref_lever);
-  m.ds.rot0 = ds_mat3_from_double(g.rot0);
-  m.ds.sound_speed = ds_from_double(g.sound_speed);
-  m.ds.start_time = ds_from_double(g.start_time);
-  m.ds.sample_rate = ds_from_double(g.sample_rate);
-  m.ds.carrier = ds_from_double(g.carrier);
-  m.ds.traj_offset = g.traj_offset;
-  m.ds.traj_count = g.traj_count;
-  m.ds.traj_t0 = ds_from_double(g.traj_t0);
-  m.ds.traj_dt = ds_from_double(g.traj_dt);
+  m.ds = pack_ds_group(g);  // metal_profile.hpp: the same packing the host emulation (debug_delays) uses
 
   m.aperture = g.aperture;
   m.speed = g.speed;
@@ -316,7 +304,8 @@ void backproject_metal(const BpInputs& inputs, const std::vector<Vec3d>& points,
     b_mask = SharedMetalBuffer::alloc(device, total_mask, false);
 
     MetalCullParams cp{n_groups, options.grid_rows, options.grid_cols, options.cull_block,
-                       br, bc, options.fov_factor, aperture_radius(inputs)};
+                       br, bc, options.fov_factor, aperture_radius(inputs),
+                       options.profile ? options.profile_table.angle_margin : 0.0F, 0.0F};
     SharedMetalBuffer b_cp = SharedMetalBuffer::wrap_or_upload(device, &cp, sizeof(cp));
     id<MTLComputePipelineState> pso_cull = metal_get_pipeline(
         device, "recon_metal", metal_shaders::kReconMetalSource, "cull_points_kernel");
@@ -359,6 +348,24 @@ void backproject_metal(const BpInputs& inputs, const std::vector<Vec3d>& points,
   kp.fov_factor = options.fov_factor;
   kp.interface_z = ds_from_double(options.interface_z);
   kp.sediment_speed = ds_from_double(options.sediment_speed);
+  kp.profile = options.profile ? 1 : 0;
+  kp.angle_margin = options.profile ? options.profile_table.angle_margin : 0.0F;
+
+  // The sound-speed profile correction (sonar-cto5): its header as one constant buffer, its two float tables as they
+  // are (uploaded for this call, as on CUDA). Without it, small placeholders keep every declared buffer bound.
+  const DsProfileHeader prof_hdr = options.profile ? pack_profile_header(options.profile_table) : DsProfileHeader{};
+  SharedMetalBuffer b_prof = SharedMetalBuffer::wrap_or_upload(device, &prof_hdr, sizeof(prof_hdr));
+  SharedMetalBuffer b_prof_excess, b_prof_dsin;
+  if (options.profile) {
+    const BpProfileTable& pt = options.profile_table;
+    const std::size_t nt = static_cast<std::size_t>(pt.n_zs) * static_cast<std::size_t>(pt.nz) *
+                           static_cast<std::size_t>(pt.nr);
+    b_prof_excess = SharedMetalBuffer::wrap_or_upload(device, pt.excess, nt * sizeof(float));
+    b_prof_dsin = SharedMetalBuffer::wrap_or_upload(device, pt.dsin, nt * sizeof(float));
+  } else {
+    b_prof_excess = SharedMetalBuffer::alloc(device, 16U, true);
+    b_prof_dsin = SharedMetalBuffer::alloc(device, 16U, true);
+  }
 
   SharedMetalBuffer b_kp = SharedMetalBuffer::wrap_or_upload(device, &kp, sizeof(kp));
   id<MTLComputePipelineState> pso_bp = metal_get_pipeline(
@@ -374,6 +381,9 @@ void backproject_metal(const BpInputs& inputs, const std::vector<Vec3d>& points,
     [enc setBuffer:b_mask.handle() offset:0 atIndex:7];
     [enc setBuffer:b_image.handle() offset:0 atIndex:8];
     [enc setBuffer:b_wsum.handle() offset:0 atIndex:9];
+    [enc setBuffer:b_prof.handle() offset:0 atIndex:10];
+    [enc setBuffer:b_prof_excess.handle() offset:0 atIndex:11];
+    [enc setBuffer:b_prof_dsin.handle() offset:0 atIndex:12];
     metal_encode_1d(enc, pso_bp, static_cast<std::int64_t>(n_points));
   });
 

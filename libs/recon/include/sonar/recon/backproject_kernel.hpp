@@ -164,6 +164,20 @@ SONAR_INLINE Vec3d reference_position(const BpGroup& g, double t, Mat3d& rot,
   return g.rx_pos + g.rx_vel * t + rot * g.ref_lever + residual;
 }
 
+/// A reference delay with no path (a leg outside the tables or in a shadow zone): every field set, the time and the
+/// split NaN, so that whatever reads it (the kernel skips it on tau) gets NaN, never an unset value.
+SONAR_INLINE RefDelay no_path(RefDelay r, double tau) {
+  const float nanf = static_cast<float>(kNaN);
+  r.tau = tau;
+  r.r_rx = kNaN;
+  r.v = Vec3f(0.0F, 0.0F, 0.0F);
+  r.w = Vec3f(0.0F, 0.0F, 0.0F);
+  r.n0 = 0;
+  r.frac0 = nanf;
+  r.phase0 = nanf;
+  return r;
+}
+
 SONAR_INLINE RefDelay reference_delay(const BpGroup& g, const Vec3d& x, bool stop_and_hop,
                                       std::int64_t ig = 0,
                                       const TrajectoryAccess& traj = TrajectoryAccess{},
@@ -183,11 +197,13 @@ SONAR_INLINE RefDelay reference_delay(const BpGroup& g, const Vec3d& x, bool sto
     double t_rx = profile_time(*profile, sensor, x, dsin_rx);
     double tau = t_tx + t_rx;
     Vec3d v_ref{};
+    if (!std::isfinite(tau)) return no_path(r, tau);  // never look a NaN time up in the trajectory table
     if (!stop_and_hop) {
       for (int i = 0; i < 3; ++i) {
         sensor = reference_position(g, tau, rot, trajectory_residual(g, ig, traj, tau));
         t_rx = profile_time(*profile, sensor, x, dsin_rx);
         tau = t_tx + t_rx;
+        if (!std::isfinite(tau)) return no_path(r, tau);
       }
       sensor = reference_position(g, tau, rot, trajectory_residual(g, ig, traj, tau));
       t_rx = profile_time(*profile, sensor, x, dsin_rx);

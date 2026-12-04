@@ -513,7 +513,12 @@ void bind_recon(py::module_& m) {
 
   m.def(
       "debug_delays",
-      [](const py::list& pings, const ArrD& points, bool stop_and_hop, const py::object& refraction) {
+      [](const py::list& pings, const ArrD& points, bool stop_and_hop, const py::object& refraction,
+         const std::string& arithmetic) {
+        if (arithmetic != "double" && arithmetic != "metal") {
+          throw std::invalid_argument("debug_delays: arithmetic must be 'double' (the host and CUDA kernel) or "
+                                      "'metal' (the Metal kernel's double-single arithmetic, run on the host)");
+        }
         const auto ptrs = ping_list(pings);
         const auto pts = point_list(points);
         recon::BpOptions opt;
@@ -525,7 +530,7 @@ void bind_recon(py::module_& m) {
         set_refraction(opt, refraction, prof_excess, prof_dsin);
         const recon::BpInputs in = recon::make_inputs(ptrs);
         std::vector<double> pos, phase;
-        recon::debug_delays(in, pts, opt, pos, phase);
+        recon::debug_delays(in, pts, opt, pos, phase, arithmetic == "metal");
         const std::vector<py::ssize_t> shape{static_cast<py::ssize_t>(pts.size()),
                                              static_cast<py::ssize_t>(in.records.size())};
         py::array_t<double> a(shape), b(shape);
@@ -534,6 +539,9 @@ void bind_recon(py::module_& m) {
         return py::make_tuple(a, b);
       },
       py::arg("pings"), py::arg("points"), py::arg("stop_and_hop") = false, py::arg("refraction") = py::none(),
+      py::arg("arithmetic") = "double",
       "Test hook: (sample position, carrier phase in cycles) per (point, record), exactly\n"
-      "as the kernel computes them. `refraction`: a profile table (gpusonar.recon.profile_table) or None.");
+      "as the kernel computes them. `refraction`: a profile table (gpusonar.recon.profile_table) or None.\n"
+      "`arithmetic`: 'double' (the host and CUDA kernel) or 'metal' (the Metal kernel's double-single\n"
+      "arithmetic from ds_float.hpp compiled for the host: an emulation, NaN where it skips a ping).");
 }

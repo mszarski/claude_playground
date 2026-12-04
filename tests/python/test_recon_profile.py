@@ -127,6 +127,67 @@ def test_kernel_delays_against_the_exact_solve():
     assert worst < 2e-8, worst
 
 
+def test_metal_arithmetic_delays_against_the_double_kernel():
+    """sonar-cto5: the Metal kernel's profile path in its double-single arithmetic (ds_float.hpp, the functions
+    backproject_metal.metal calls, run on the host: core.debug_delays(arithmetic="metal")) against the double kernel
+    (arithmetic="double") on the FLS thermocline's real tables, every element of 128 at 60 points, moving platform.
+    Bound (docs/METAL.md, "The sound-speed profile correction"): the same pixels dropped; sample position within
+    2e-5 samples (5e-10 s at 40 kHz) and carrier phase within 2e-5 cycles; measured worst stated in the print. The
+    Metal path's error against the exact solve is then the double kernel's (test_kernel_delays_against_the_exact_solve,
+    9.1e-9 s) plus at most 5e-10 s, here checked directly on a subset."""
+    rec = _points_records("fls_120k_thermocline", [[150.0, 0.0, 30.0]])
+    recon.prepare(rec, backend=H)
+    rng = np.random.default_rng(5)
+    pts = np.column_stack([rng.uniform(40.0, 280.0, 60), rng.uniform(-60.0, 60.0, 60), rng.uniform(1.0, 59.0, 60)])
+    tab = recon.profile.table_for(rec, pts, FLS_PROFILE)
+    pd, cd = gs.core.debug_delays(rec, pts, refraction=tab)
+    pm, cm = gs.core.debug_delays(rec, pts, refraction=tab, arithmetic="metal")
+    assert np.array_equal(np.isfinite(pd), np.isfinite(pm))
+    ok = np.isfinite(pd)
+    assert ok.sum() > 0.5 * ok.size
+    dpos = np.abs(pm[ok] - pd[ok])
+    dcyc = np.abs((cm[ok] - cd[ok] + 0.5) % 1.0 - 0.5)
+    print(f"Metal arithmetic against double: sample position worst {dpos.max():.2e} (median {np.median(dpos):.2e}), "
+          f"phase worst {dcyc.max():.2e} cycles, {ok.sum()} element delays, {(~ok).sum()} dropped by both")
+    assert dpos.max() < 2e-5 and dcyc.max() < 2e-5, (dpos.max(), dcyc.max())
+    # without a profile the emulation is the existing Metal path: the same bound against the double kernel
+    pd0, cd0 = gs.core.debug_delays(rec, pts)
+    pm0, cm0 = gs.core.debug_delays(rec, pts, arithmetic="metal")
+    assert np.max(np.abs(pm0 - pd0)) < 2e-5 and np.max(np.abs((cm0 - cd0 + 0.5) % 1.0 - 0.5)) < 2e-5
+    # the exact solve on a subset: Metal arithmetic within D-06's budget as the double kernel is
+    r = rec[0]
+    prof = rf.LayeredProfile(FLS_PROFILE["depth"], FLS_PROFILE["speed"], 60.0)
+    worst = 0.0
+    for ip in range(0, len(pts), 3):
+        for ch in range(0, r.samples.n_channels, 16):
+            tau = reference_bp.exact_delay_profile(r, ch, pts[ip], prof)
+            if tau is None or not np.isfinite(pm[ip, ch]):
+                continue
+            want = (float(tau) - r.samples.start_time) * r.samples.sample_rate
+            worst = max(worst, abs(pm[ip, ch] - want) / r.samples.sample_rate)
+    print(f"Metal arithmetic against the exact solve: worst {worst:.2e} s")
+    assert 0.0 < worst < 2e-8, worst
+
+
+@pytest.mark.skipif(not (gs.core.metal_compiled() and gs.core.metal_available()), reason="no Metal device (never run: "
+                    "docs/METAL.md says what to run first on a Mac)")
+def test_profile_correction_metal_equals_host():
+    """sonar-cto5, on Apple hardware only (skips here; it has never run): the FLS fan with the profile correction on the
+    Metal backend against the host, within 1e-4 of the peak, as tests/python/test_refraction_device.py holds CUDA."""
+    rec = _points_records("fls_120k_thermocline", [[200.0, -20.0, 45.0]])
+    ranges, bearings = np.arange(190.0, 215.0, 0.05), np.radians(np.arange(-10.0, 0.0, 0.1))
+    kw = dict(interp="sinc", window="hann", sound_speed_profile=FLS_PROFILE, image_depth=45.0)
+    a = recon.fan_image(rec, ranges, bearings, backend=H, **kw).image
+    b = recon.fan_image(rec, ranges, bearings, backend=gs.core.Backend.Metal, **kw).image
+    assert np.max(np.abs(a - b)) < 1e-4 * np.max(np.abs(a)), np.max(np.abs(a - b)) / np.max(np.abs(a))
+
+
+def test_metal_arithmetic_refuses_an_unknown_name():
+    rec = _points_records("fls_120k_thermocline_iso", [[150.0, 0.0, 30.0]])
+    with pytest.raises(ValueError, match="arithmetic"):
+        gs.core.debug_delays(rec, np.array([[150.0, 0.0, 30.0]]), arithmetic="half")
+
+
 def test_image_against_the_reference_backprojector():
     """A few pixels around a target below the thermocline: the kernel with the profile against reference_bp with the
     exact solve per element (linear interpolation in both). Measured relative difference 2e-4 of the peak; held under
@@ -169,8 +230,11 @@ def test_refusals():
     recon.prepare(rec, backend=H)
     pts = np.array([[150.0, 0.0, 30.0]])
     tab = recon.profile.table_for(rec, pts, FLS_PROFILE)
-    with pytest.raises(ValueError, match="Metal"):
-        gs.core.backproject(rec, pts, refraction=tab, backend=gs.core.Backend.Metal)
+    if not gs.core.metal_compiled():
+        # sonar-cto5: the option is no longer refused on Metal (D-332 refused it there, with "Metal" in the message;
+        # this check replaced that one); a build without Metal still refuses the backend itself
+        with pytest.raises(RuntimeError, match="not compiled"):
+            gs.core.backproject(rec, pts, refraction=tab, backend=gs.core.Backend.Metal)
     with pytest.raises(ValueError, match="missing key"):
         gs.core.backproject(rec, pts, refraction={"excess": tab["excess"]})
     bad = dict(tab, c_ref=-1.0)
