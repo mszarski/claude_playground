@@ -37,7 +37,10 @@ print(f"wide: one ping, {time.perf_counter() - t0:.1f} s; strongest echo at {ran
 # Narrow mode: one steer cycle (four pings), one image a ping, elevation from the levels across the cycle.
 t0 = time.perf_counter()
 records = run_scenario(cfg).records
-images = mills_cross.cycle_images(records, ranges, bearings)     # one fan, fixed in the world: ownship motion out
+# One fan, fixed in the world (ownship motion out). The Hann replica window lowers the range sidelobes: with the
+# three echoes 0.2 m apart, the rectangular replica lets the level echo's sidelobes into the others' pixels and the
+# float read 8.94 deg for 7.50 (measured here); with Hann 7.62.
+images = mills_cross.cycle_images(records, ranges, bearings, replica_window="hann")
 est = mills_cross.narrow_elevation(images, records)
 both = mills_cross.combine_steers(images)
 print(f"narrow: {len(records)} pings (steers {est.steers_deg} deg), {time.perf_counter() - t0:.1f} s")

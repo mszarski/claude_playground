@@ -509,5 +509,163 @@
     "at_window_edge": false
    }
   }
- ]
+ ],
+ "narrow": {
+  "status": "ours: simulated, illustrative profile; platform stopped for the steer cycle",
+  "rows": [
+   {
+    "scene": "fls_120k_cross_narrow_thermocline",
+    "target": "below_thermocline",
+    "centre_m": [
+     200.0,
+     -20.0,
+     45.0
+    ],
+    "true_range_m": 202.092,
+    "true_bearing_deg": -5.68,
+    "true_elevation_deg": 5.965,
+    "iso": {
+     "peak_range_m": 202.092,
+     "peak_bearing_deg": -5.68,
+     "elevation_deg": 5.929,
+     "elevation_error_deg": -0.036,
+     "fit_residual": 0.0,
+     "depth_straight_m": 44.975,
+     "depth_straight_error_m": -0.025,
+     "depth_traced_m": 44.975,
+     "depth_traced_error_m": -0.025
+    },
+    "profile": {
+     "peak_range_m": 202.372,
+     "peak_bearing_deg": -5.68,
+     "elevation_deg": 5.162,
+     "elevation_error_deg": -0.802,
+     "fit_residual": 0.0,
+     "depth_straight_m": 42.31,
+     "depth_straight_error_m": -2.69,
+     "depth_traced_m": 44.995,
+     "depth_traced_error_m": -0.005
+    },
+    "corrected_at_narrow_depth": {
+     "image_depth_m": 44.995,
+     "range_error_m": 0.0,
+     "bearing_error_deg": 0.0,
+     "peak_loss_db": 0.25999999046325684
+    },
+    "corrected_at_true_depth": {
+     "image_depth_m": 45.0,
+     "range_error_m": 0.0,
+     "bearing_error_deg": 0.0,
+     "peak_loss_db": 0.25999999046325684
+    },
+    "uncorrected": {
+     "range_error_m": 0.28,
+     "bearing_error_deg": 0.0,
+     "peak_loss_db": -0.39
+    }
+   },
+   {
+    "scene": "fls_120k_cross_narrow_thermocline",
+    "target": "above_thermocline",
+    "centre_m": [
+     150.0,
+     20.0,
+     8.0
+    ],
+    "true_range_m": 152.171,
+    "true_bearing_deg": 7.552,
+    "true_elevation_deg": -6.036,
+    "iso": {
+     "peak_range_m": 152.171,
+     "peak_bearing_deg": 7.552,
+     "elevation_deg": -6.067,
+     "elevation_error_deg": -0.031,
+     "fit_residual": 0.0,
+     "depth_straight_m": 8.018,
+     "depth_straight_error_m": 0.018,
+     "depth_traced_m": 8.018,
+     "depth_traced_error_m": 0.018
+    },
+    "profile": {
+     "peak_range_m": 151.091,
+     "peak_bearing_deg": 7.502,
+     "elevation_deg": -9.246,
+     "elevation_error_deg": -3.21,
+     "fit_residual": 0.0,
+     "depth_straight_m": -0.176,
+     "depth_straight_error_m": -8.176,
+     "depth_traced_m": 8.189,
+     "depth_traced_error_m": 0.189
+    },
+    "corrected_at_narrow_depth": {
+     "image_depth_m": 8.189,
+     "range_error_m": 0.0,
+     "bearing_error_deg": 0.0,
+     "peak_loss_db": -5.28000020980835
+    },
+    "corrected_at_true_depth": {
+     "image_depth_m": 8.0,
+     "range_error_m": 0.0,
+     "bearing_error_deg": 0.0,
+     "peak_loss_db": -5.25
+    },
+    "uncorrected": {
+     "range_error_m": -1.08,
+     "bearing_error_deg": -0.05,
+     "peak_loss_db": -5.83
+    }
+   },
+   {
+    "scene": "fls_120k_cross_narrow_thermocline",
+    "target": "shadow_zone",
+    "centre_m": [
+     260.0,
+     0.0,
+     24.0
+    ],
+    "true_range_m": 260.0,
+    "true_bearing_deg": 0.0,
+    "true_elevation_deg": 0.0,
+    "iso": {
+     "peak_range_m": 260.0,
+     "peak_bearing_deg": -0.0,
+     "elevation_deg": -0.022,
+     "elevation_error_deg": -0.022,
+     "fit_residual": 0.0,
+     "depth_straight_m": 24.0,
+     "depth_straight_error_m": 0.0,
+     "depth_traced_m": 24.0,
+     "depth_traced_error_m": 0.0
+    },
+    "profile": {
+     "peak_range_m": 262.44,
+     "peak_bearing_deg": -0.0,
+     "elevation_deg": -12.559,
+     "elevation_error_deg": -12.559,
+     "fit_residual": 0.0027,
+     "depth_straight_m": -32.968,
+     "depth_straight_error_m": -56.968,
+     "depth_traced_m": 23.476,
+     "depth_traced_error_m": -0.524
+    },
+    "corrected_at_narrow_depth": {
+     "image_depth_m": 23.476,
+     "range_error_m": null,
+     "bearing_error_deg": null,
+     "peak_loss_db": null
+    },
+    "corrected_at_true_depth": {
+     "image_depth_m": 24.0,
+     "range_error_m": null,
+     "bearing_error_deg": null,
+     "peak_loss_db": null
+    },
+    "uncorrected": {
+     "range_error_m": 2.44,
+     "bearing_error_deg": 0.0,
+     "peak_loss_db": -24.31
+    }
+   }
+  ]
+ }
 }

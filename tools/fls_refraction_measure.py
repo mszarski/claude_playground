@@ -272,9 +272,11 @@ def measure_scene_narrow(name: str, window_m=3.0, window_deg=3.0) -> list[dict]:
                            ("corrected_at_true_depth", float(centre[2]))):
             i, j, both, _ = _narrow_peak(rec_p, ranges, bearings, ri, bi, 1.0, 1.0,
                                          sound_speed_profile=prof, image_depth=depth)
-            row[key] = {"image_depth_m": round(depth, 3), "range_error_m": round(float(ranges[i]) - ri, 3),
-                        "bearing_error_deg": round(float(bearings[j]) - bi, 3),
-                        "peak_loss_db": round(10.0 * np.log10(both[i, j] / wi), 2)}
+            seen = both[i, j] > 0.0
+            row[key] = {"image_depth_m": round(depth, 3), "range_error_m": round(float(ranges[i]) - ri, 3) if seen else None,
+                        "bearing_error_deg": round(float(bearings[j]) - bi, 3) if seen else None,
+                        # None: nothing within 1 m and 1 deg of the twin's peak (no direct path: a shadow zone)
+                        "peak_loss_db": round(10.0 * np.log10(both[i, j] / wi), 2) if both[i, j] > 0.0 else None}
         rp, bp, wp = peaks["profile"]
         row["uncorrected"] = {"range_error_m": round(rp - ri, 3), "bearing_error_deg": round(bp - bi, 3),
                               "peak_loss_db": round(10.0 * np.log10(wp / wi), 2)}

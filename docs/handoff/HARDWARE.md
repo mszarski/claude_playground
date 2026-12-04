@@ -59,6 +59,7 @@ value, the file and key, the code that reads it, and how to confirm it.
 | 20 | Sensor Bridge: run only as software loopback with Sensor Bridge's own emulator, version 2.7.0. At the 32-channel 64 kHz test stream it loses nothing; **at the Popoto builds' 32, 64 and 96 channels and 102.4 kHz it lost frames at start-up** (the 3 x 40 alternate's 120 channels on 15 boards were not run through it) in containers with `212,992 B` socket buffers (D-186–D-188: first 12 to 20 ms while receiver allocates its queue). Since D-291 (`sonar-sjvq`, `sonar-4zx`, `sonar-6rs` closed): the Python `HsbLiveApp` (`python/gpusonar/sources/hsb.py`; there is no C++ `HsbSourceOp`) clamps `LinuxReceiverOp(..., pages=min(self._queue, 4096))` so 8- and 12-board per-board Popoto streams run alongside 4-board (`0.089 ms` median delay, D-285), pre-connect `warm_chain` warms the chain before opening the socket, and opt-in `source.min_lead_s` warns/counts pings inside the lead window. A deployed host still needs `rmem_max >= 31,326,208` and an isolated receiver core (`tools/hsb_host_check.py`, D-189), untested on bare metal; a physical board speaking Sensor Bridge does not exist | the Holoscan capture path | HN-12, S-25 |
 | 21 | FLS and SAS front ends: no array, projector or converter is chosen for any FLS or SAS sonar config (including `fls_400k` and `sas_uhf_600k`, D-303, and `fls_330k_3d`, D-304). Whether the ultrasound reference's front end works at sonar frequencies is not determinable from its source | every `fls_*` and `sas_*` file | HN-5, HN-2 |
 | 22 | Power, depth rating (500 m stated by the owner), connectors, mounting and fairing: no figure exists | the mechanical and electrical design | no numbered question (parts list, "Power", "Mounting") |
+| 23 | The FLS transmit line of the Mills-cross sonars (`fls_*_cross`, `sonar-v3at`): 24 elements per line, pitch, the driven sub-apertures, the steers and the source level of each beam are design values; no projector line, transmitter or per-element delay hardware is chosen | every FLS scene (default beam: the records are the line-array sonar's, so nothing rests on the line there); narrow mode's elevation and depth (opt-in) | none yet (section 4.7) |
 
 ## 2. System block diagram
 
@@ -748,6 +749,32 @@ held by `tests/python/test_design.py`).
 | `flank_32` | the plan's later flank array with its own capture board | 32 at 0.094 m, 3.0 m | 6 to 10 kHz, 1 s, 200 dB | 64 kHz, 24 bit, 2.5 V, 28 dB gain | 100 m to 10 km | 49.2 Mbit/s | ours; "a flank array nobody has designed" (audit G-10). Many tests use it as a fixture |
 | `popoto_8`, `popoto_8_low`, `popoto_4x7`, `popoto_4x8`, `popoto_array` | the first Popoto stages: one board of 8, the low band, four boards batched two ways, any count | 8 at 27 mm or sparse over 3 m; 28 or 32 over 3 m | 20 to 35 kHz or 6 to 10 kHz | section 3, group C | 50 to 2000 m | 19.7 Mbit/s a board | section 3 |
 | `subbottom` | a downward-looking near-field example | 4 at 50 mm | 10 to 30 kHz | 100 kHz | 1 to 3 m | — | ours; not one of the plan's stages |
+
+**The FLS scenes run a classic Mills cross since `sonar-v3at` (2026-12-04, the owner: "make all the fls scenes use
+a mills cross").** Each 2-D FLS file above has a twin `fls_*_cross` (`configs/sonars/fls_<f>_cross.yaml`, `base:` the
+line-array file): the same horizontal receive line, crossed by a **vertical transmit line** that sends one of a list of
+transmit beams a ping (`transmit.line`, `transmit.beams`, `transmit.schedule`; `docs/FLS_3D_DESIGN.md` Sec. 7,
+`docs/CONFIGURATION.md`). Every value of the lines is ours and `unconfirmed`; nothing of the projector line is
+chosen, and nothing of it is on any board (no FPGA or board change: the boards capture the receive line; the transmit
+line needs a multi-channel transmitter with per-element delays, which no part of this tree drives).
+
+| Cross | Transmit line (vertical) | Default beam (as the line-array sonar) | Opt-in beams | Note |
+| --- | --- | --- | --- | --- |
+| `fls_120k_cross` | 24 at 5.288 mm = 126.9 mm | `wide`: 6 middle elements, 20° (the file's `fov.vertical_deg`) | `n1`–`n4`: whole line, 5.0°, steered −7.5, −2.5, +2.5, +7.5° | |
+| `fls_170k_cross` | 24 at 3.733 mm = 89.6 mm | `full`: whole line, 5° (the file's field, tilted 2° up) | `wide` (6 elements, 20°), `n1`–`n4` | default NOT widened: a point for the owner |
+| `fls_300k_cross` | 24 at 2.115 mm = 50.8 mm | `today`: 9 elements, 12.7° (the file's `aperture_height: 0.02`) | `n1`–`n3`: −5, 0, +5° | no `fov` block in the file |
+| `fls_330k_cross` | 24 at 1.923 mm = 46.2 mm | `full`: whole line, 5° (tilted 3.5° up) | `wide` (20°), `n1`–`n4` | default NOT widened |
+| `fls_400k_cross` | 24 at 1.586 mm = 38.1 mm | `wide`: 6 elements, 20° | `n1`–`n4` | |
+| `fls_750k_cross` | 24 at 0.8461 mm = 20.3 mm | `today`: 12 elements, 10.2° (`aperture_height: 0.01`) | `n1`, `n2`: −2.5, +2.5° | no `fov` block |
+
+Line lengths: `0.886 lambda / L = 5°` at the band centre, `lambda = 1500 / f_c` (ours, Sec. 7.2); pitch below half a
+wavelength at the top of each band, so no grating lobe at any steer (the config refuses a steer whose grating lobe
+would enter real angles). **What this rests on and nobody has checked:** (1) every beam is given the sonar's
+configured source level (210 dB re 1 µPa at 1 m rms on the 120/170/330 kHz files): a quarter of the line at the whole
+line's per-element drive would give about 12 dB less (ours, 20 log10 4), so either the drive per element is raised for
+the wide beam or its link budget loses 12 dB (`docs/DESIGN.md` has not been redone); (2) the steering is by time delay
+(the steer does not move across the band); (3) a real line's pattern (element patterns, mutual coupling, shading) is
+unknown: the simulator uses a continuous line's sinc on a cone about the axis.
 
 What the FLS and SAS front ends would need that the Popoto path does not: a transmit chain at sonar
 frequencies (the ultrasound reference transmits 5, 6.25 or 8.33 MHz only: `docs/STATUS.md`, "Discrepancies

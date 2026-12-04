@@ -167,6 +167,44 @@ the right, and the rocks on the left, each with a shadow. The script is `run_sce
 mapping `core.drc`. The gallery's version of this scene, with its numbers, is in `OUTPUTS.md`.
 The larger FLS scenes with tracking are example 8.
 
+## 3a. Wide or narrow on a Mills-cross FLS
+
+Every FLS scene runs a Mills cross since `sonar-v3at` (`fls_*_cross`: the line-array sonar's horizontal receive line
+crossed by a vertical transmit line; `docs/FLS_3D_DESIGN.md` Sec. 7.0). The transmit beam of each ping is chosen by the
+sonar's `transmit.schedule`:
+
+- **Wide (the default):** `schedule: [[wide]]` (`[[full]]` on `fls_170k_cross` and `fls_330k_cross`, `[[today]]` on
+  `fls_300k_cross` and `fls_750k_cross`): one unsteered beam with the vertical field the line-array sonar has, every
+  ping. Range and bearing, no elevation; the records are the line-array sonar's. Image with `recon.fan_image` as in
+  example 3.
+- **Narrow (opt-in):** `schedule: [[n1], [n2], [n3], [n4]]`: the whole line's 5 degree beam steered across a cycle of
+  pings. Image the cycle with `recon.mills_cross.cycle_images` (one fan, fixed in the world) and read each pixel's
+  elevation with `narrow_elevation`; `combine_steers` gives the 2-D picture of the cycle. Use it when the elevation of
+  an echo matters (an obstacle above or below the vehicle, a depth for the profile correction) and the scene is still
+  enough over a cycle (a target that moves between pings smears its elevation).
+
+In a scenario file: `sonar_overrides: {transmit: {schedule: [[n1], [n2], [n3], [n4]]}}`
+(`configs/scenarios/fls_120k_cross_narrow_avoidance.yaml`); in Python,
+`SonarModel.load("fls_120k_cross", {"transmit": {"schedule": [["n1"], ["n2"], ["n3"], ["n4"]]}})`.
+
+```bash
+python3 docs/handoff/examples/fls_mills_cross.py
+```
+
+**2 s** on one CPU core (measured here). The narrow lines with the Hann replica window, as the script runs it:
+
+```
+wide: one ping, 0.1 s; strongest echo at 59.94 m, +0.0 deg: range and bearing only, no elevation
+narrow: 4 pings (steers [-7.5, -2.5, 2.5, 7.5] deg), 1.5 s
+  mooring_float    range 60.15 m: elevation +7.62 deg up (truth +7.50), depth 12.15 m (truth 12.14)
+  midwater_hazard  range 59.95 m: elevation +0.10 deg up (truth +0.00), depth 19.99 m (truth 20.00)
+  seabed_boulder   range 59.75 m: elevation -7.37 deg up (truth -7.50), depth 27.74 m (truth 27.80)
+```
+
+Without the Hann replica window (`replica_window="none"`, `cycle_images`' default) the three echoes 0.2 m apart leak
+into each other's pixels through the range sidelobes and the float reads 8.94 deg, the boulder -6.98 deg (measured
+here): with close echoes, use the window.
+
 ## 4. A SAS image with and without motion estimation
 
 ```bash
@@ -738,6 +776,7 @@ file, `tools/sonar_run.py configs/chains/stripmap_points.yaml`.
 | 1 Build and test files | yes | the two skipped tests | no | no | no | 84 s + 53 s |
 | 2 Record file | yes | no | no | no | no | 1.5 s + 12 s |
 | 3 FLS image | yes | no | no | no | no | 3 to 5 s |
+| 3a Mills cross, wide and narrow | yes | no | no | no | no | 2 s |
 | 4 SAS and motion | yes (with Ceres) | only `sas_minsas_speckle` | no | no | no | 11 s; full 70 s |
 | 5a Live chain, test AUV | yes | no | no | no | no | 8 s per engine |
 | 5b Live chain, 12 km | yes | optional (52 s on an L4 in the gallery) | **yes** | no | no | 5 min 42 s |
