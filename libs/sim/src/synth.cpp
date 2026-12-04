@@ -135,7 +135,8 @@ void synthesize(Backend backend, const SynthParams& params, const std::vector<Sy
   }
   if (!hfm_reseed_interval_valid(params.hfm_reseed_interval)) {
     throw std::invalid_argument("synthesize: hfm_reseed_interval " + std::to_string(params.hfm_reseed_interval) +
-                                " is not one of 1, 2, 4, 8, 16 samples (4 is the default)");
+                                " is not one of 1, 2, 4, 8, 16 samples (0: the backend's default, 8 on host and "
+                                "CUDA, 4 on Metal)");
   }
   if (params.waveform.type == 3) {
     const EnvelopeTable& t = params.envelope;
@@ -168,9 +169,12 @@ void synthesize(Backend backend, const SynthParams& params, const std::vector<Sy
           " rad). Raise arrival_passes (arrival_passes_for gives the count; \"auto\" in the Python binding)");
     }
   }
+  // The backend's default HFM re-seed interval (sonar-td8u), resolved here so that no kernel ever sees 0.
+  SynthParams resolved = params;
+  if (resolved.hfm_reseed_interval == 0) resolved.hfm_reseed_interval = hfm_reseed_default(backend);
   if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
-    synthesize_cuda(params, rx, paths, out);
+    synthesize_cuda(resolved, rx, paths, out);
     return;
 #else
     throw std::runtime_error("synthesize: built without the CUDA backend");
@@ -178,13 +182,13 @@ void synthesize(Backend backend, const SynthParams& params, const std::vector<Sy
   }
   if (backend == Backend::Metal) {
 #if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
-    synthesize_metal(params, rx, paths, out);
+    synthesize_metal(resolved, rx, paths, out);
     return;
 #else
     throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
 #endif
   }
-  SynthKernel<HostAccumulate> k{params, rx.data(), paths.data(), out,
+  SynthKernel<HostAccumulate> k{resolved, rx.data(), paths.data(), out,
                                static_cast<std::int64_t>(rx.size()),
                                static_cast<std::int64_t>(paths.size()), HostAccumulate{}};
   // One thread per channel, so plain adds into a channel's samples never race.

@@ -211,7 +211,7 @@ ground truth:
    pairs outbound and return eigenrays, applies APL-UW TR 0702 time/angle/frequency spreading
    (`timespread.py`), element directivity and continuous ownship motion, and sums every
    `(scatterer, path_pair, channel)` in `synth_kernel.hpp` (OpenMP, CUDA, or Metal). Analytic waveforms
-   (`Cw`, `Lfm`, `Gaussian`, and `WaveformType::Hfm = 4` with `block = 4` phasor re-seeding, `D-283`,
+   (`Cw`, `Lfm`, `Gaussian`, and `WaveformType::Hfm = 4` with phasor re-seeding every `hfm_reseed_interval` samples, 8 on host and CUDA and 4 on Metal since `sonar-td8u` (4 everywhere from `D-283`),
    speeding up 2 s HFM CPU simulation `5x–17x`) evaluate in closed form; `Arbitrary` handles sampled
    waveforms and `CW + sweep` pulse trains (`D-231`).
 5. **Boundary & cross-ping reverberation (`libs/sim/src/reverb_cuda.cu`, `sim/reverb.py`):**

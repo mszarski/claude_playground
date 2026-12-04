@@ -93,6 +93,7 @@ from .. import _gpusonar as core
 from .. import acoustics
 from .. import environment as site
 from . import engine as _engine
+from . import reseed as _reseed
 from . import waveform as wf_mod
 from .targets import HighlightTarget
 
@@ -770,8 +771,10 @@ def _pulse(record, sonar, source, sig, provider, env, absorption_model, scenario
                                   spreading=spreading, platform_acceleration=tuple(float(a) for a in acceleration),
                                   backend=backend, engine=engine)
             else:
+                # the ping's HFM re-seed interval when simulate_ping was given one (sim/reseed.py, sonar-td8u)
                 core.synthesize_into(work, q[rays], p_kernel[rays], amp[rays], vq[rays], w[rays], absorption=table, spreading=spreading,
-                                     backend=backend, platform_acceleration=tuple(float(a) for a in acceleration))
+                                     backend=backend, platform_acceleration=tuple(float(a) for a in acceleration),
+                                     **_reseed.kw())
 
         if ray_gain is None:
             run(slice(None))

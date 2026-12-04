@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""The echo kernel's HFM re-seed interval (opt-in, sonar-td8u): time a ping, record difference and chain results.
+"""The echo kernel's HFM re-seed interval (sonar-td8u; default 8 on host and CUDA, 4 on Metal): time a ping, record difference and chain results.
 
-    tools/hfm_reseed_study.py --scene popoto_12km_3row --pings 4 --sim-backend cuda --intervals 4 8 16 --chain --json out.json
-    tools/hfm_reseed_study.py --scene popoto_12km --pings 2 --sim-backend host --intervals 4 8 16
+    tools/hfm_reseed_study.py --scene popoto_12km_3row --pings 4 --sim-backend cuda --intervals 4 default 16 --chain --json out.json
+    tools/hfm_reseed_study.py --scene popoto_12km --pings 2 --sim-backend host --intervals 4 default
 
 For each interval the scene (`configs/scenarios/NAME.yaml`, its own seed, `--pings` pings; the eigenray scenes need
-GPUSONAR_BELLHOP) is simulated with `synthesis.hfm_reseed_interval` set (4: the key left out, today's records) and the
-stage timers on. Printed per interval: the median seconds of the later pings (the first holds the Bellhop run), the
-synthesis call's seconds (`echo_synthesis.synthesize_into`), and each ping's difference from the interval-4 records:
-the largest |x - x4| over the largest |x4| of that ping, and the rms of x - x4 over the rms of x4. `--repeat-default`
-simulates interval 4 a second time: on CUDA that is the kernel's own run-to-run rounding (atomic adds), the floor any
-other difference is read against; on the host it must be 0.
+GPUSONAR_BELLHOP) is simulated with `synthesis.hfm_reseed_interval` set and the stage timers on. `--intervals` takes
+1, 2, 4, 8, 16 and `default` (the key left out: the backend's own, 8 on host and CUDA, 4 on Metal since the owner's
+decision of 2026-12-04; printed with the value it resolves to). The reference is always interval 4 given explicitly,
+the records every backend made before that decision. Printed per interval: the median seconds of the later pings (the
+first holds the Bellhop run), the synthesis call's seconds (`echo_synthesis.synthesize_into`), and each ping's
+difference from the interval-4 records: the largest |x - x4| over the largest |x4| of that ping, and the rms of x - x4
+over the rms of x4. `--repeat-default` simulates interval 4 a second time ("4_repeat"): on CUDA that is the kernel's
+own run-to-run rounding (atomic adds), the floor any other difference is read against; on the host it must be 0.
+`--set KEY=VALUE` changes the scene (dotted key, YAML value; as tools/sim_stage_timing.py), e.g. an HFM pulse on a
+sonar that ships another.
 
 `--chain` runs the records of every interval through the C++ chain with the deployment file of the scene's row count
 and scores the ship as tools/popoto_12km_study.py `measure` does (the same function, given these records): pings
 detected, SNR over the local background, detections, the ping a track is confirmed, the track's kind and speed error.
-Popoto 12 km scenes only (popoto_12km, popoto_12km_2row, popoto_12km_3row). `--json FILE` writes everything.
+Popoto 12 km scenes only (popoto_12km, popoto_12km_2row, popoto_12km_3row, popoto_12km_deep; on the deep scene the
+scored mover is the scene's first, `closing`). `--json FILE` writes everything.
 """
 from __future__ import annotations
 
@@ -67,6 +72,8 @@ def simulate(cfg: dict, interval: int | None, backend: str):
     cfg = copy.deepcopy(cfg)
     if interval is not None:
         cfg.setdefault("synthesis", {})["hfm_reseed_interval"] = int(interval)
+    else:
+        (cfg.get("synthesis") or {}).pop("hfm_reseed_interval", None)
     os.environ["GPUSONAR_SIM_TIMINGS"] = "1"
     be = {"host": core.Backend.Host, "cuda": core.Backend.Cuda, "metal": core.Backend.Metal}[backend]
     t0 = time.time()
@@ -89,7 +96,8 @@ def main(argv=None) -> int:
     ap.add_argument("--scene", required=True)
     ap.add_argument("--pings", type=int, default=2)
     ap.add_argument("--sim-backend", choices=("host", "cuda", "metal"), default="host")
-    ap.add_argument("--intervals", type=int, nargs="+", default=[4, 8, 16])
+    ap.add_argument("--intervals", nargs="+", default=["4", "default", "16"], help="1, 2, 4, 8, 16 or default")
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="change the scene (dotted key, YAML value)")
     ap.add_argument("--repeat-default", action="store_true", help="simulate interval 4 twice (run-to-run floor)")
     ap.add_argument("--chain", action="store_true", help="the records through the chain (Popoto 12 km scenes)")
     ap.add_argument("--json", type=Path)
@@ -97,23 +105,31 @@ def main(argv=None) -> int:
     warnings.simplefilter("ignore")
 
     from gpusonar.config import load_scenario_config
-    cfg = load_scenario_config(args.scene, expand=False)
+    from gpusonar import core
+    sys.path.insert(0, str(ROOT / "tools"))
+    from sim_stage_timing import apply_sets
+    cfg = apply_sets(load_scenario_config(args.scene, expand=False), args.set)
     cfg["pings"] = dict(cfg.get("pings") or {}, count=args.pings)
+    be = {"host": core.Backend.Host, "cuda": core.Backend.Cuda, "metal": core.Backend.Metal}[args.sim_backend]
+    used_default = int(core.synth_hfm_reseed_default(be))
     runs = {}
-    order = [4] + [i for i in args.intervals if i != 4]
+    order = ["4"] + [str(i) for i in args.intervals if str(i) != "4"]
     if args.repeat_default:
         order.insert(1, "4_repeat")
     for key in order:
-        interval = None if key in (4, "4_repeat") else int(key)       # 4: the key left out, the records as made today
+        interval = None if key == "default" else 4 if key == "4_repeat" else int(key)   # 4: given explicitly
         records, ping_s, synth_s, wall = simulate(cfg, interval, args.sim_backend)
         runs[key] = {"records": records, "ping_s": ping_s, "synth_s": synth_s, "wall_s": wall}
         later = ping_s[1:] or ping_s
         later_synth = synth_s[1:] or synth_s
-        print(f"RESEED {args.scene} {args.sim_backend} interval {key}: later ping {_median(later):.2f} s "
+        if key == "default":
+            runs[key]["resolves_to"] = used_default
+        print(f"RESEED {args.scene} {args.sim_backend} interval {key}{f' (= {used_default})' if key == 'default' else ''}: later ping {_median(later):.2f} s "
               f"(synthesis call {_median(later_synth):.2f} s); pings {[round(s, 2) for s in ping_s]}; "
               f"digests {[_digest(r.samples.array)[:16] for r in records]}", flush=True)
-    ref = runs[4]["records"]
-    summary = {"scene": args.scene, "pings": args.pings, "sim_backend": args.sim_backend, "intervals": {}}
+    ref = runs["4"]["records"]
+    summary = {"scene": args.scene, "pings": args.pings, "sim_backend": args.sim_backend, "set": args.set,
+               "default_resolves_to": used_default, "intervals": {}}
     for key, run in runs.items():
         diff = differences(run["records"], ref)
         later, later_synth = run["ping_s"][1:] or run["ping_s"], run["synth_s"][1:] or run["synth_s"]
@@ -127,18 +143,31 @@ def main(argv=None) -> int:
               flush=True)
     if args.chain:
         study = _study()
-        rows = {"popoto_12km": 1, "popoto_12km_2row": 2, "popoto_12km_3row": 3}[args.scene]
+        rows = {"popoto_12km": 1, "popoto_12km_2row": 2, "popoto_12km_3row": 3, "popoto_12km_deep": 3}[args.scene]
         study.SIM_BACKEND = args.sim_backend
         summary["chain"] = {}
+        scored = [copy.deepcopy(cfg)]
+        if args.scene == "popoto_12km_deep":
+            # No bottom at the deep site: the chain is told no water depth (study.water_depth reads bottom_z None). Each
+            # of the scene's two movers is scored in turn (measure scores the scene's first item).
+            scored[0].setdefault("propagation", {})["bottom_z"] = None
+            other = copy.deepcopy(scored[0])
+            other["scene"] = [other["scene"][1], other["scene"][0]] + other["scene"][2:]
+            scored.append(other)
         for key, run in runs.items():
             # measure() simulates with run_scenario; hand it these records instead (the same scene, the same seeds).
             study.run_scenario = lambda _cfg, backend=None, _r=run["records"]: type("R", (), {"records": _r})()
-            m = study.measure(copy.deepcopy(cfg), rows)
-            summary["chain"][str(key)] = m
-            print(f"RESEED_CHAIN {args.scene} interval {key}: pings detected {m['pings_detected']}/{m['pings']}, "
-                  f"SNR {[None if r['snr_db'] is None else round(r['snr_db'], 3) for r in m['per_ping']]} dB, "
-                  f"detections {[r['detections'] for r in m['per_ping']]}, track confirmed at ping {m['track_confirmed_at_ping']}, "
-                  f"track {m.get('track')}, track kinds {m['track_kinds']}", flush=True)
+            ms = []
+            for c in scored:
+                m = study.measure(copy.deepcopy(c), rows)
+                ms.append(m)
+                label = c["scene"][0].get("label", "target")
+                print(f"RESEED_CHAIN {args.scene} interval {key} [{label}]: pings detected {m['pings_detected']}/{m['pings']}, "
+                      f"SNR {[None if r['snr_db'] is None else round(r['snr_db'], 4) for r in m['per_ping']]} dB, "
+                      f"detections {[r['detections'] for r in m['per_ping']]}, depth {[r.get('depth_m') for r in m['per_ping']]}, "
+                      f"track confirmed at ping {m['track_confirmed_at_ping']}, track {m.get('track')}, "
+                      f"track kinds {m['track_kinds']}", flush=True)
+            summary["chain"][str(key)] = ms[0] if len(ms) == 1 else ms
     if args.json:
         args.json.write_text(json.dumps(summary, indent=1, default=str))
     return 0

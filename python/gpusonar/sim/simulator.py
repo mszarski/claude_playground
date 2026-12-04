@@ -23,6 +23,7 @@ from ..sonar import (
 from . import engine as _engine
 from . import receiver
 from . import overlap as _overlap
+from . import reseed as _reseed
 from . import stage_timer as _timer
 from .propagation import EigenrayProvider, make_provider, two_way_paths
 from .scene import Scene, build_scene
@@ -158,29 +159,12 @@ def reverberation_item_strength(item: dict, fc: float, env: dict, provider=None)
     return item, strength, offset
 
 
-# The echo kernel re-seeds the phase of a hyperbolic sweep (HFM) exactly every 4 samples and steps it by a recurrence in
-# between (libs/sim/include/sonar/sim/synth_kernel.hpp). Opt-in (sonar-td8u; the owner, 2026-12-04): a longer interval,
-# scenario key `synthesis.hfm_reseed_interval`, `simulate_ping(hfm_reseed_interval=)`. None keeps the kernel's own 4 and
-# makes the calls exactly as before. Other pulses ignore it (their phase is quadratic and is re-seeded every 16).
-HFM_RESEED_INTERVALS = (1, 2, 4, 8, 16)
-
-
-def check_hfm_reseed_interval(value, where: str = "synthesis.hfm_reseed_interval") -> int | None:
-    """None, or the interval as an int: a power of two from 1 to 16 (C++ `sim::hfm_reseed_interval_valid`); anything else
-    is refused here, before a run starts."""
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer, float)) or float(value) != int(value) \
-            or int(value) not in HFM_RESEED_INTERVALS:
-        raise ValueError(f"{where}: {value!r} is not an HFM re-seed interval; give one of "
-                         f"{', '.join(map(str, HFM_RESEED_INTERVALS))} samples (4 is the kernel's own)")
-    return int(value)
-
-
-def _reseed_kw(interval: int | None) -> dict:
-    """The keyword for core.synthesize_into: nothing at all when the interval is not set, so that the call is the one
-    made before the switch existed."""
-    return {} if interval is None else {"hfm_reseed_interval": int(interval)}
+# The echo kernel's HFM re-seed interval (sonar-td8u): sim/reseed.py. Its default is per backend (C++
+# sim::hfm_reseed_default: 8 on host and CUDA, 4 on Metal); `synthesis.hfm_reseed_interval` and
+# `simulate_ping(hfm_reseed_interval=)` override it. Kept here under their first names for callers of the first form.
+HFM_RESEED_INTERVALS = _reseed.INTERVALS
+check_hfm_reseed_interval = _reseed.check
+_reseed_kw = _reseed.kw
 
 
 def _curved(provider):
@@ -212,11 +196,13 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                   hfm_reseed_interval: int | None = None) -> "core.PingRecord":
     """Simulate one transmit and return its record.
 
-    `hfm_reseed_interval` (opt-in, sonar-td8u): samples between exact phase evaluations of a hyperbolic sweep in the
-    echo kernel, for the two-way echoes of this ping and of earlier pings heard in it (`cross_ping`); one of
-    HFM_RESEED_INTERVALS. None (default) is the kernel's own 4: the record is the one made without the argument, bit
-    for bit. Other pulses and the one-way sound of `sources` and the direct arrival are not affected. A value other
-    than 4 on an HFM pulse is written to the record's extra_json as gpusonar.hfm_reseed_interval.
+    `hfm_reseed_interval` (sonar-td8u; sim/reseed.py): samples between exact phase evaluations of a hyperbolic sweep in
+    the echo kernel, for every kernel call of this ping (the two-way echoes, `cross_ping`, one-way `sources`, the
+    direct arrival, a basin's own-ping pulse); one of HFM_RESEED_INTERVALS. None (default): the backend's own,
+    `core.synth_hfm_reseed_default(backend)`: 8 on host and CUDA, 4 on Metal. 4 makes the records made before the
+    owner's decision of 2026-12-04, bit for bit on the host. Other pulses ignore it. On an HFM pulse the interval used,
+    when it is not 4, is written to the record's extra_json as gpusonar.hfm_reseed_interval (so records made at 4,
+    before or after the change, carry no note, and the others say what they used).
 
     `engine` ("cpp" or "numpy"; default: sim/engine.py) chooses the implementation of the
     path pairing, of reverberation and of echo synthesis for a sampled pulse (analytic pulses
@@ -242,7 +228,10 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
     a dict passed in, also the flags, gain and offset of every sample, and "direct", the
     direct arrival alone).
     """
-    hfm_reseed_interval = check_hfm_reseed_interval(hfm_reseed_interval, "simulate_ping: hfm_reseed_interval")
+    hfm_reseed_interval = _reseed.check(hfm_reseed_interval, "simulate_ping: hfm_reseed_interval")
+    # Every kernel call of this ping takes it, sim/sources.py's included (reset at the end; a ping that raises leaves
+    # it until the next ping sets its own, as sim/engine.py's collection).
+    _reseed_token = _reseed._ping.set(hfm_reseed_interval)
     _timer.ping_begin()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
     ran = _engine.begin_ping()           # what each stage ran on, into extra_json at the end (sim/engine.py, a-engrec)
     env = resolve_environment(environment, depth=pose.position[2])
@@ -530,9 +519,11 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
     s.kind = kind
     record.samples = s
     _engine.end_ping(record, ran)
-    if hfm_reseed_interval not in (None, 4) and record.transmit.waveform.type == core.WaveformType.Hfm:
+    _reseed._ping.reset(_reseed_token)
+    used = _reseed.used(hfm_reseed_interval, backend) if record.transmit.waveform.type == core.WaveformType.Hfm else None
+    if used is not None and used != _reseed.LEGACY:
         extra = json.loads(record.metadata.extra_json or "{}")
-        extra.setdefault("gpusonar", {})["hfm_reseed_interval"] = int(hfm_reseed_interval)
+        extra.setdefault("gpusonar", {})["hfm_reseed_interval"] = used
         meta = record.metadata
         meta.extra_json = json.dumps(extra)
         record.metadata = meta
