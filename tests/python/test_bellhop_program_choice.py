@@ -34,8 +34,11 @@ def clean(monkeypatch, tmp_path):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     monkeypatch.setenv("PATH", str(bin_dir))
-    for var in ("GPUSONAR_BELLHOP", "GPUSONAR_BELLHOP3D", "GPUSONAR_BELLHOP_NO_FALLBACK"):
+    for var in ("GPUSONAR_BELLHOP", "GPUSONAR_BELLHOP3D", "GPUSONAR_BELLHOP_NO_FALLBACK", "GPUSONAR_BHC_ARGS"):
         monkeypatch.delenv(var, raising=False)
+    # The built-in Bellhop (python/gpusonar/_bin, put there by the CMake build, sonar-vuey) is pointed at an empty
+    # directory, so that these tests see only the programs they make, whether or not this checkout was built with it.
+    monkeypatch.setattr(bellhop, "BUILTIN_DIR", str(tmp_path / "builtin"), raising=False)
     getattr(bellhop, "_FALLBACK_WARNED", set()).clear()
     yield bin_dir
     getattr(bellhop, "_FALLBACK_WARNED", set()).clear()
@@ -338,3 +341,132 @@ def test_one_thread_is_refused_for_bellhopcuda(clean, monkeypatch, tmp_path):
     monkeypatch.setenv("GPUSONAR_BHC_ARGS", "-mem=1GB")
     bellhop.run_bellhop(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 10.0, [20.0], [100.0], executable=cuda)
     assert log.read_text().splitlines() == ["-mem=1GB run"]
+
+
+# --- bellhopcxx runs single-threaded by default (sonar-vuey; the owner, 2026-12-04: "yes single-threaded bellhopcxx
+# fallback") ----------------------------------------------------------------------------------------------------------
+# Multi-threaded bellhopcxx does not join the two steps of an arrival pair (AllowMerging = numThreads == 1, its
+# src/mode/arr.hpp at d28b217, opened), which moved chain results by up to 5 dB and was not repeatable (D-331); on one
+# thread with 1 GB of arrival memory it matched Fortran within 0.03 dB and was byte-repeatable. So whenever the
+# simulator runs bellhopcxx (found as a fallback or named), it passes `-1 -mem=1GB`, 2-D and 3-D. GPUSONAR_BHC_ARGS, when
+# set (even to the empty string), replaces that default entirely. bellhopcuda gets no default (-1 races there) and
+# Fortran never gets these arguments.
+
+_WRITE_ARR = f"pathlib.Path(sys.argv[-1] + '.arr').write_text({ARR_2D})\n"
+
+
+def _runs(exe, tmp_path):
+    """One 2-D run through run_bellhop and one 3-D invocation through bellhop3d._run of program `exe`."""
+    bellhop.run_bellhop(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 10.0, [20.0], [100.0],
+                        executable=exe)
+    run3d = tmp_path / f"run3d_{os.path.basename(exe)}_{len(list(tmp_path.iterdir()))}"
+    run3d.mkdir()
+    bellhop3d._run(exe, str(run3d), 10.0)
+
+
+def test_bellhopcxx_default_arguments_are_one_thread_and_1GB():
+    assert bellhop.BHC_DEFAULT_ARGS == ("-1", "-mem=1GB")
+    assert bellhop.program_args("/x/bellhopcxx") == ["-1", "-mem=1GB"]
+    assert bellhop.program_args("/x/bellhopcxx2d") == ["-1", "-mem=1GB"]
+    assert bellhop.program_args("/x/bellhopcxx3d") == ["-1", "-mem=1GB"]
+    assert bellhop.program_args("/x/bellhopcuda") == []
+    assert bellhop.program_args("/x/bellhop.exe") == [] and bellhop.program_args("/x/bellhop3d.exe") == []
+
+
+def test_bellhopcxx_fallback_runs_single_threaded_by_default(clean, tmp_path):
+    cxx, log = _script(clean, "bellhopcxx", _WRITE_ARR)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        assert bellhop.find_bellhop() == cxx                  # a fallback: nothing else on PATH
+    assert any("-1 -mem=1GB" in str(w.message) for w in caught)   # the warning says how it runs
+    _runs(cxx, tmp_path)
+    assert log.read_text().splitlines() == ["-1 -mem=1GB run", "-1 -mem=1GB -3 run"]
+
+
+def test_named_bellhopcxx_runs_single_threaded_by_default(clean, monkeypatch, tmp_path):
+    cxx, log = _script(clean, "bellhopcxx", _WRITE_ARR)
+    monkeypatch.setenv("GPUSONAR_BELLHOP", cxx)
+    out, warned = _call(bellhop.find_bellhop)
+    assert out == cxx and warned == []                        # named: silent, as before
+    bellhop.run_bellhop(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 10.0, [20.0], [100.0])
+    assert log.read_text().splitlines() == ["-1 -mem=1GB run"]
+
+
+def test_bellhopcxx_retry_with_the_2d_flag_keeps_the_default_arguments(clean, tmp_path):
+    body = ("if '-2' in sys.argv:\n"
+            f"    pathlib.Path(sys.argv[-1] + '.arr').write_text({ARR_2D})\n"
+            "    sys.exit(0)\n"
+            "sys.exit(2)\n")
+    cxx, log = _script(clean, "bellhopcxx2d", body)
+    bellhop.run_bellhop(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 10.0, [20.0], [100.0],
+                        executable=cxx)
+    assert log.read_text().splitlines() == ["-1 -mem=1GB run", "-1 -mem=1GB -2 run"]
+
+
+def test_bellhopcuda_gets_no_default_arguments(clean, tmp_path):
+    cuda, log = _script(clean, "bellhopcuda", _WRITE_ARR)
+    _runs(cuda, tmp_path)
+    assert log.read_text().splitlines() == ["run", "-3 run"]
+
+
+def test_fortran_never_gets_the_bhc_arguments(clean, monkeypatch, tmp_path):
+    native, log = _script(clean, "bellhop.exe", _WRITE_ARR)
+    native3, log3 = _script(clean, "bellhop3d.exe", _WRITE_ARR)
+    for value in (None, "-1 -mem=1GB"):
+        if value is None:
+            monkeypatch.delenv("GPUSONAR_BHC_ARGS", raising=False)
+        else:
+            monkeypatch.setenv("GPUSONAR_BHC_ARGS", value)
+        bellhop.run_bellhop(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 10.0, [20.0], [100.0],
+                            executable=native)
+        run3d = tmp_path / f"f3d_{value is None}"
+        run3d.mkdir()
+        bellhop3d._run(native3, str(run3d), 10.0)
+    assert log.read_text().splitlines() == ["run", "run"] and log3.read_text().splitlines() == ["run", "run"]
+
+
+@pytest.mark.parametrize("value, expected", [("-mem=2GB", "-mem=2GB"),          # multi-threaded, less memory
+                                             ("", ""),                          # set but empty: no arguments at all
+                                             ("-1 -mem=200MB", "-1 -mem=200MB")])
+def test_bhc_args_replaces_the_default_entirely(clean, monkeypatch, tmp_path, value, expected):
+    """GPUSONAR_BHC_ARGS set (even to the empty string) replaces `-1 -mem=1GB`; the empty value runs the program with
+    no arguments, as before this package: multi-threaded, its own 4 GiB of arrival memory."""
+    cxx, log = _script(clean, "bellhopcxx", _WRITE_ARR)
+    monkeypatch.setenv("GPUSONAR_BHC_ARGS", value)
+    assert bellhop.program_args(cxx) == expected.split()
+    _runs(cxx, tmp_path)
+    pre = (expected + " ") if expected else ""
+    assert log.read_text().splitlines() == [f"{pre}run", f"{pre}-3 run"]
+
+
+def test_providers_record_the_arguments_used(clean, monkeypatch, tmp_path):
+    cxx, log = _script(clean, "bellhopcxx", _WRITE_ARR)
+    monkeypatch.setenv("GPUSONAR_BELLHOP", cxx)
+    p = bellhop.BellhopProvider(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 200.0,
+                                range_step=100.0, depth_step=20.0)
+    assert p.program_args is None
+    p.arrivals_for(10.0)
+    assert p.program == cxx and p.program_args == ["-1", "-mem=1GB"]
+    monkeypatch.setenv("GPUSONAR_BHC_ARGS", "")
+    p2 = bellhop.BellhopProvider(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 200.0,
+                                 range_step=100.0, depth_step=20.0)
+    p2.arrivals_for(10.0)
+    assert p2.program_args == []
+    # Bellhop3D: the provider and each run entry (the fake 3-D program writes nothing readable, so the run fails after
+    # the entry naming the program and its arguments is set).
+    monkeypatch.delenv("GPUSONAR_BHC_ARGS")
+    monkeypatch.setenv("GPUSONAR_BELLHOP3D", cxx)
+    p3 = bellhop3d.Bellhop3DProvider(bellhop.OceanEnvironment(depth=100.0, sediment="medium_sand"), 1000.0, 1000.0)
+    with pytest.raises(Exception):
+        p3._trace((0.0, 0.0, 10.0), np.array([0]), np.array([0]), np.array([0]))
+    assert p3.program == cxx and p3.program_args == ["-1", "-mem=1GB"]
+
+
+def test_bellhopcuda_fallback_warning_says_its_results_differ_and_are_not_repeatable(clean):
+    cuda = _fake_exe(clean, "bellhopcuda")
+    out, warned = _call(bellhop.find_bellhop)
+    assert out == cuda and len(warned) == 1
+    msg = str(warned[0].message)
+    assert "differ from Fortran" in msg and "not repeatable" in msg and "docs/tasks/BELLHOP_PROGRAMS.md" in msg
+    out, warned = _call(bellhop3d.find_bellhop3d)
+    assert out == cuda and "not repeatable" in str(warned[0].message)

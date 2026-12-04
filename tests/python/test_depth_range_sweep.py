@@ -247,7 +247,6 @@ def test_surface_pair_ghost_detection_is_honest_and_withholds_secondary_multipat
 # reading): a ship 4 m deep read 88.3 +- 40.7, 124.7 +- 54.5 and 258.8 +- 38.4 m "submerged" at 1.7, 2 and 3 km from 225 m;
 # timing 238.3 +- 10.0 (the ship at 3 km), 410.2 +- 28.0 and 350.7 +- 14.5 m (300 m targets at 3 and 2 km). All dishonest.
 
-import os  # noqa: E402
 
 THREE_WATERS = [  # range, target depth, own depth, water depth, pings, target strength, multipath
     (1700.0, 4.0, 225.0, None, 1, 25.0, True), (2000.0, 4.0, 225.0, None, 1, 25.0, True), (3000.0, 4.0, 225.0, None, 1, 25.0, True),
@@ -317,7 +316,7 @@ def test_the_deployed_chain_without_a_profile_is_honest(case):
     assert got["cpp"]["pings"][0]["profile"] is None or got["cpp"]["pings"][0]["profile"]["rung"] in ("local", "prior")
 
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP): the water is the profile's")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP): the water is the profile's")
 @pytest.mark.parametrize("case", [THREE_WATERS[0], THREE_WATERS[3], THREE_WATERS[4]])
 def test_the_deployed_chain_is_honest_and_tighter_in_water_its_cast_describes(case):
     """(i) Water the profile describes (Bellhop through it), the chain told it is a cast by this vehicle (`measured`, the
@@ -329,7 +328,7 @@ def test_the_deployed_chain_is_honest_and_tighter_in_water_its_cast_describes(ca
     assert got["cpp"]["pings"][0]["depth_sigma_m"] < wide["cpp"]["pings"][0]["depth_sigma_m"]
 
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP): the water is the profile's")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP): the water is the profile's")
 def test_a_cast_s_sigma_grows_with_range_and_with_distance_from_the_cast():
     """The range-from-cast rule on Bellhop pings (150 m target, vehicle at 225 m, the face's profile): the same detection's
     refraction sigma grows from no growth to the cast at the vehicle to the cast 10 km away, and with range (1.7 to 5 km).

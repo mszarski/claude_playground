@@ -13,7 +13,6 @@ Conventions [N3 2.1]: exp(-i w t); grazing angles; a_rho = rho / rho_w, a_q = nu
 q = p (compressional), t (shear); nu_q is the speed ratio to the WATER's sound speed.
 """
 import math
-import os
 import warnings
 
 import numpy as np
@@ -306,7 +305,7 @@ def test_bellhop_writes_the_shear_column(tmp_path):
     assert " 50.0000  3600.0000 0.0 2.5000 0.1000 /" in (tmp_path / "y.env").read_text().splitlines()
 
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not installed (GPUSONAR_BELLHOP)")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not installed (GPUSONAR_BELLHOP)")
 def test_bellhop_reflects_off_rock_as_ours():
     """Bellhop (GPL, run as a separate process) over the elastic rock row, isovelocity 1528 m/s water 200 m deep,
     source and receiver at 100 m, 2 kHz: the one-bottom-bounce arrival's amplitude x path length and phase against

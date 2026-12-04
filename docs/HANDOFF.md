@@ -146,7 +146,7 @@ one test process at a time, or a wide build, exhausts it.
 ```bash
 cd <repository root>                               # the checkout (or a worktree)
 export OMP_NUM_THREADS=2 PYTHONPATH=$PWD/python
-export GPUSONAR_BELLHOP=<path to bellhop.exe>     # see below
+export GPUSONAR_BELLHOP=<path to bellhop.exe>     # optional since sonar-vuey: the build makes one (below)
 cmake --build build -j2                            # build/ is the CPU build
 ctest --test-dir build --output-on-failure         # the entry named `pytest` is the whole pytest run
 ```
@@ -175,11 +175,22 @@ built module in the main checkout can be older than the C++ sources**: on 2026-1
 dated from 2026-11-22 and `tools/sonar_live.py --scenario ...` failed there with
 `KeyError: 'classify_max_fit_rms_bearing'`. Rebuild before trusting a local failure.
 
-Bellhop (GPL, run as a separate program) was built in the session scratchpad at
-`<scratchpad>/at/Bellhop/bellhop.exe`. The scratchpad is not durable. If it is gone,
-`tools/build_oracles.sh` rebuilds Bellhop, Bellhop3D and KRAKEN.
-Without `GPUSONAR_BELLHOP` the Bellhop-dependent tests skip, and the run ends with a line counting
-those skips; with `GPUSONAR_REQUIRE_ORACLES=1` they fail instead. Other switches (the full table is
+**Bellhop is part of the build (sonar-vuey).** With `gfortran` and `make` installed, the CMake build
+(option `SONAR_BUILD_BELLHOP`, default ON; `cmake/BellhopProgram.cmake`) fetches the Acoustics Toolbox
+(GPL-3) at the revision `tools/build_oracles.sh` pins, builds Fortran `bellhop.exe` and `bellhop3d.exe` as
+separate programs (never linked) into `<build>/bin`, and copies them to `<worktree>/python/gpusonar/_bin`
+(git-ignored). That adds a shallow fetch of the toolbox (its `.git` is about 40 MB) and, measured here, 9 s for the `bellhop` target (fetch and build) to a fresh build. The package
+finds them with no environment variable. The search order is `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D`, then
+that built-in place, then PATH. Without `gfortran`, or offline, the build goes on and prints one loud
+warning that the `eigenray` tiers will be unavailable. The fixes are `apt-get install gfortran make`, or
+`-DSONAR_BELLHOP_SOURCE_DIR=<local Acoustics Toolbox checkout>` for an offline machine.
+`-DSONAR_BUILD_BELLHOP=OFF` switches it off. Licence notes: `docs/OPEN_SOURCE.md` 3.18. bellhopcxx and
+bellhopcuda are not built by default; they stay behind `tools/build_oracles.sh --bhc`.
+A Bellhop also exists in the session scratchpad at `<scratchpad>/at/Bellhop/bellhop.exe` (the scratchpad
+is not durable). `tools/build_oracles.sh` still builds Bellhop, Bellhop3D and KRAKEN for the oracle tests.
+With a built-in Bellhop the Bellhop-dependent tests run on a plain `pytest` instead of skipping,
+which makes a whole CPU run longer (see `docs/handoff/TESTS.md` section 1). Without any Bellhop they skip,
+and the run ends with a line counting those skips; with `GPUSONAR_REQUIRE_ORACLES=1` they fail instead. Other switches (the full table is
 `docs/handoff/TESTS.md` section 1): `GPUSONAR_BELLHOP3D` (Bellhop3D; else `bellhop3d.exe` beside
 Bellhop), `GPUSONAR_SLOW_ORACLES=1` (the 8-minute acceptance of the `eigenray3d` tier, not part of
 the suite; its skip names no oracle variable, so `GPUSONAR_REQUIRE_ORACLES=1` does not fail it),

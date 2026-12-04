@@ -23,6 +23,10 @@ endif()
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
+# Fortran Bellhop / Bellhop3D (GPL-3) fetched at the pinned revision and built as separate programs (never linked):
+# options SONAR_BUILD_BELLHOP (default ON) and SONAR_BELLHOP_SOURCE_DIR; cmake/BellhopProgram.cmake (sonar-vuey).
+include(BellhopProgram)
+
 # ---------------------------------------------------------------------------
 # CUDA backend. The kernels are written once and compiled for host and device;
 # see docs/DECISIONS.md A-03.

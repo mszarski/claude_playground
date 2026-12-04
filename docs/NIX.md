@@ -2,9 +2,26 @@
 
 ## Verification Status & Limitations
 
+**sonar-8dq8 (2026-12-04), not evaluated or built anywhere.** The default outputs now come with Bellhop (below). Nix
+2.34 is installed on the development machine, but evaluating the flake there failed before any of this file's
+changes were reached: fetching `nixpkgs` (`github:NixOS/nixpkgs/nixos-unstable`) was refused by that machine's network
+proxy (HTTP 403 on the GitHub API). What was checked there: `nix-instantiate --parse` of every `.nix` file and the text
+tests of `tests/python/test_nix_flake.py`. Run these first, on a machine with Nix and network access, in this order:
+
+```bash
+nix flake lock                                   # writes flake.lock (commit it)
+nix flake show                                   # evaluates every output
+nix build .#acoustics-toolbox                    # the separate GPL-3 programs (gfortran)
+nix build .#gpusonar-core                        # the core, Bellhop-free; runs its own checkPhase
+nix build                                        # the default: core joined with Bellhop
+ls -l result/bin/bellhop.exe result/lib/python3*/site-packages/gpusonar/_bin/
+nix flake check                                  # includes checks.<system>.default: Bellhop tests, oracle skips fail
+nix develop -c python3 -c 'import os; print(os.environ["GPUSONAR_BELLHOP"])'
+```
+
 - **Verification status (`docs/REFERENCES.md` status words):**
   - **Audited and verified in this Linux container (`confirmed` / `ours`):**
-    - The `nix` / `nix-instantiate` CLI is **not installed** in the Ubuntu 24.04 development container where this flake was written. Live `nix build` / `nix flake check` store evaluation is therefore **`unconfirmed`** here and ready to run on any Linux or macOS machine with Nix (`>= 2.18` with `experimental-features = nix-command flakes`).
+    - The `nix` / `nix-instantiate` CLI was **not installed** in the Ubuntu 24.04 development container where this flake was written (Nix 2.34 is there since; `nix-instantiate --parse` now runs in `test_nix_flake.py`, and evaluation fails for want of `nixpkgs`, see above). Live `nix build` / `nix flake check` store evaluation is therefore **`unconfirmed`** here and ready to run on any Linux or macOS machine with Nix (`>= 2.18` with `experimental-features = nix-command flakes`).
     - Every CMake cache variable (`SONAR_ENABLE_CUDA`, `SONAR_ENABLE_METAL`, `SONAR_BUILD_TESTS`, `SONAR_BUILD_PYTHON`, `SONAR_BUILD_HOLOSCAN`, `SONAR_ALLOW_SUITESPARSE`, `SONAR_CERES_DIR`), build artifact path (`bin/sonar_live`, `libs/*/libsonar_*.a`, `python/gpusonar/_gpusonar*.so`), and `gpusonar.config.config_dir()` lookup (`Path(__file__).resolve().parents[2] / "configs"`) was audited 1-for-1 against `CMakeLists.txt`, `libs/*/CMakeLists.txt`, `python/bindings/CMakeLists.txt`, and `python/gpusonar/config.py` (`confirmed`).
     - `Acoustics-Toolbox` commit `8b4682bd719d5d17f5a1c798039d6be8235e3859` (2025-10-08) NAR SHA-256 (`sha256-MuRERPZJDoB6BrUfJBquwIShv3ZPOBvaM0Xbk7Pvjco=`) was computed directly from the clean `git archive` tree of a local clone of the toolbox at that commit, and portable `gfortran -O3 -ffree-line-length-none -std=gnu -fallow-argument-mismatch` compilation was verified first-hand across all eight executables (`bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `bounce.exe`, `scooter.exe`, `field.exe`, `field3d.exe`) (`ours`).
     - `PyRAM` `1.3.0` universal wheel SHA-256 (`sha256-aJ0BbB0yTEkE7bMnJK+gAQAlOklK1yEH3JQux8flgBk=`) was verified directly from PyPI release metadata (`pypi.org/pypi/pyram/1.3.0/json`, `confirmed`).
@@ -30,11 +47,26 @@
 
 | Attribute | Source File | License | Contents |
 | --- | --- | --- | --- |
-| `default` / `gpusonar` | `nix/gpusonar.nix` | **None declared: the project's licence is undecided** (no `LICENSE` file; owner's decision). Its dependencies are permissive (`BSD-3` / `MIT` / `Apache-2.0` / header-only `MPL-2.0`) | `$out/bin/sonar_live`, `$out/lib/libsonar_*.a`, `$out/include/sonar/`, `$out/share/gpusonar/configs`, and `$out/lib/python3.X/site-packages/gpusonar` (pure `.py` + `_gpusonar*.so`) |
-| `gpusonar-cuda` *(Linux)* | `nix/gpusonar.nix` | None declared for the project (undecided, as above) + NVIDIA CUDA redistributables (unfree) | Same layout compiled with `nvcc`, `libcufft`, `libcurand`, `libcublas` for `CMAKE_CUDA_ARCHITECTURES=80;86;87;89;90` |
+| `default` / `gpusonar` *(since sonar-8dq8)* | `flake.nix` `withBellhop` | as `gpusonar-core`, plus the GPL-3 programs of `acoustics-toolbox` beside it | `gpusonar-core` joined by symlinks (`symlinkJoin`) with `acoustics-toolbox`'s `bellhop.exe` and `bellhop3d.exe` in `bin/` and in `site-packages/gpusonar/_bin/`, where `find_bellhop` / `find_bellhop3d` look after the environment variables: the `eigenray` tiers run with no variable set. Aggregation of two derivations, nothing linked |
+| `gpusonar-core` | `nix/gpusonar.nix` | **None declared: the project's licence is undecided** (no `LICENSE` file; owner's decision). Its dependencies are permissive (`BSD-3` / `MIT` / `Apache-2.0` / header-only `MPL-2.0`) | `$out/bin/sonar_live`, `$out/lib/libsonar_*.a`, `$out/include/sonar/`, `$out/share/gpusonar/configs`, and `$out/lib/python3.X/site-packages/gpusonar` (pure `.py` + `_gpusonar*.so`) |
+| `gpusonar-cuda` / `gpusonar-cuda-core` *(Linux)* | `flake.nix` `withBellhop` / `nix/gpusonar.nix` | None declared for the project (undecided, as above) + NVIDIA CUDA redistributables (unfree) | Same layout compiled with `nvcc`, `libcufft`, `libcurand`, `libcublas` for `CMAKE_CUDA_ARCHITECTURES=80;86;87;89;90` |
 | `ceres-bsd` | `nix/ceres-bsd.nix` | `BSD-3-Clause` | `ceres-solver` built strictly with `-DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON` |
 | `acoustics-toolbox` | `nix/acoustics-toolbox.nix` | `GPL-3.0-or-later` *(separate-process tools only)* | `$out/bin/{bellhop,bellhop3d,kraken,krakenc,bounce,scooter,field,field3d}.exe` pinned at `8b4682bd719d5d17f5a1c798039d6be8235e3859` |
 | `pyram` | `nix/pyram.nix` | `BSD-3-Clause` *(test-only oracle)* | `PyRAM` `1.3.0` parabolic-equation solver (`numpy`, `scipy`, `numba`) |
+
+The core derivation is built with `-DSONAR_BUILD_BELLHOP=OFF`, passed from `flake.nix` through `nix/gpusonar.nix`'s
+`extraCmakeFlags` (that file must not name Bellhop: `test_nix_flake.py`'s GPL firewall). Without it the CMake build
+would try to fetch the Acoustics Toolbox in the network-less sandbox and print its warning.
+
+### Development shells and checks (since sonar-8dq8)
+
+| Attribute | What it has |
+| --- | --- |
+| `devShells.default` | the core's build inputs, Python, and `acoustics-toolbox` on PATH with `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` set to its programs. An in-tree CMake build there needs no gfortran: with `GPUSONAR_BELLHOP` naming a program it builds none and says so in one status line |
+| `devShells.core` | the former default: no GPL-3 program |
+| `devShells.with-oracles` | as before: also KRAKEN and the rest, PyRAM, `GPUSONAR_KRAKEN_DIR` |
+| `checks.default` | the default package's Python with no variable set and `GPUSONAR_REQUIRE_ORACLES=1`: asserts `find_bellhop()` / `find_bellhop3d()` return the joined `_bin` programs, then runs `test_bellhop_builtin.py`, `test_raytrace.py::test_arrival_times_against_bellhop` and `test_long_range.py` (minutes; chosen for build time, not the whole suite) |
+| `checks.gpusonar-core` | the core package (its build runs its own `checkPhase`) |
 
 ---
 
@@ -46,14 +78,14 @@ Generate `flake.lock` once on a machine with Nix enabled (`experimental-features
 nix flake lock
 ```
 
-### 1. Build Pure Default Package (OpenMP on Linux, Metal 3 on Apple Silicon)
+### 1. Build the Default Package (OpenMP on Linux, Metal 3 on Apple Silicon; with Bellhop)
 
 ```bash
-nix build .#gpusonar
+nix build .#gpusonar             # .#gpusonar-core for the package without the GPL-3 programs
 ./result/bin/sonar_live --help
 ```
 
-### 2. Pure Permissive Development Shell (No Copyleft Tools)
+### 2. Development Shell (`nix develop`: with Bellhop; `nix develop .#core`: no copyleft tools)
 
 ```bash
 nix develop
@@ -114,6 +146,6 @@ tools/build_oracles.sh --portable /opt/acoustics-toolbox
 1. **SuiteSparse firewall (`nix/ceres-bsd.nix`):**
    Standard Linux/nixpkgs `ceres-solver` builds link GPL-2.0+ `SuiteSparse` (`CHOLMOD/Supernodal`, `SPQR`). `nix/ceres-bsd.nix` overrides `ceres-solver` with explicit SuiteSparse-free `buildInputs` and `-DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON`, while `nix/gpusonar.nix` passes `-DSONAR_ALLOW_SUITESPARSE=OFF` (`docs/OPEN_SOURCE.md` Sec. 3.8).
 2. **GPL-3.0+ oracle firewall (`nix/acoustics-toolbox.nix`):**
-   `acoustics-toolbox` (`meta.license = lib.licenses.gpl3Plus`) is **never** passed to `nix/gpusonar.nix` and never enters the Nix store closure of `packages.<system>.default` or `packages.<system>.gpusonar-cuda`. It is wired solely into `devShells.<system>.with-oracles` as separate child-process executables (`AGENTS.md`).
+   `acoustics-toolbox` (`meta.license = lib.licenses.gpl3Plus`) is **never** passed to `nix/gpusonar.nix` and never enters the closure of `packages.<system>.gpusonar-core` or `gpusonar-cuda-core`. Since sonar-8dq8 (the owner: "we need nix to build all the things") it IS in the closure of `packages.<system>.default` / `gpusonar` / `gpusonar-cuda` and of `devShells.<system>.default`, as separate executables joined beside the core package by symlinks, never linked or copied into it. Whoever passes the default package on passes GPL-3 programs on and owes their source (`docs/OPEN_SOURCE.md` 3.18); `gpusonar-core` is the output without them.
 3. **Why NVIDIA Holoscan stays outside the pure Nix derivation (`-DSONAR_BUILD_HOLOSCAN=OFF`):**
    As documented in `docs/OPEN_SOURCE.md` Sec. 3.1, Holoscan SDK (4.6 on CUDA 12 / 5.0 breaking redesign on CUDA 13) and Holoscan Sensor Bridge ship binary/apt/wheel artifacts tied to specific Ubuntu glibc versions, CMake `>= 3.30` / `>= 4.0`, and L4T/JetPack kernel-bypass NIC drivers, and are unavailable on `aarch64-darwin`. Keeping `-DSONAR_BUILD_HOLOSCAN=OFF` is meant to let `flake.nix` build from source on all three target architectures (never run: see the top of this document); Holoscan C++ and Sensor Bridge workflows continue to run through `GPUSONAR_HOLOSCAN_CPP=1` / `GPUSONAR_HSB=1 tools/gpu_job.sh`.

@@ -7,7 +7,6 @@ depth, the combination with a stacked-row depth, and the two chain engines repor
 """
 
 import copy
-import os
 
 import numpy as np
 import pytest
@@ -447,7 +446,7 @@ def test_two_rows_multipath_depth_selects_the_elevation():
 
 # --- refracting water: Bellhop as the oracle ------------------------------------------------------------------------------
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP)")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP)")
 def test_depth_in_refracting_water_from_bellhop_arrivals():
     """Bellhop's eigenrays through a mixed layer over a thermocline, 1000 m of water whose bottom returns little: the
     flat, straight-ray pattern still finds the depth within the model error the ray code predicts for this water

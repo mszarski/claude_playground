@@ -4,7 +4,6 @@ constant gradient, an adaptive Runge-Kutta integration of the ray equations thro
 and reflections, the chain's own `ray_depth`, and Bellhop's arrival times as an outside oracle (skipped without it).
 """
 
-import os
 
 import numpy as np
 import pytest
@@ -128,7 +127,7 @@ def test_surface_delay_isovelocity_and_its_inversion():
     assert raytrace.surface_delay(prof, 60.0, 65.0, 12000.0) is None
 
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP)")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP)")
 def test_arrival_times_against_bellhop():
     """Bellhop (run as a separate program) through the same thermocline: every arrival of ours with at most two bounces
     has one of Bellhop's with the same bounce counts within 20 microseconds, and its amplitude within 1.5 dB where

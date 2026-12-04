@@ -7,7 +7,7 @@
 #                                        runs ctest and then pytest on tests/python with these args appended
 #        GPUSONAR_TARBALL_REPO=<user>/<dataset> tools/gpu_job.sh    fetch gpusonar.tar.gz from that dataset first
 #        SONAR_CMAKE_ARGS="..." tools/gpu_job.sh    extra arguments for the CMake configure step
-#        GPUSONAR_ORACLES=1 tools/gpu_job.sh    also build Bellhop, Bellhop3D and KRAKEN and install the PE oracle PyRAM
+#        GPUSONAR_ORACLES=1 tools/gpu_job.sh    also build Bellhop, Bellhop3D and KRAKEN and install the PE oracle PyRAM (the CMake build's own Bellhop, SONAR_BUILD_BELLHOP, is then off)
 #                                               1.3.0 for the tests that need them, and set GPUSONAR_REQUIRE_ORACLES=1 so
 #                                               that an oracle test that skips fails instead
 #        GPUSONAR_BHC_ORACLES=1 tools/gpu_job.sh  (implies GPUSONAR_ORACLES=1; sonar-249n) also build bellhopcxx and
@@ -132,10 +132,15 @@ if [ "${GPUSONAR_HOLOSCAN_CPP:-0}" = "1" ]; then
   holoscan_flag="-DSONAR_BUILD_HOLOSCAN=ON"
 fi
 nvcc --version | tail -1
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSONAR_ENABLE_CUDA=ON \
-      -DPython3_EXECUTABLE="$(which python3)" $holoscan_flag ${SONAR_CMAKE_ARGS:-}
-cmake --build build
 [ "${GPUSONAR_BHC_ORACLES:-0}" = "1" ] && GPUSONAR_ORACLES=1
+# Bellhop is built once: with GPUSONAR_ORACLES=1 by tools/build_oracles.sh below (with KRAKEN and the rest, exported as
+# GPUSONAR_BELLHOP), so the CMake build's own Bellhop (SONAR_BUILD_BELLHOP, sonar-vuey) is switched off; without it the
+# CMake option stays as configured (gfortran is not installed here then, so it says once that it is not built).
+bellhop_flag=""
+[ "${GPUSONAR_ORACLES:-0}" = "1" ] && bellhop_flag="-DSONAR_BUILD_BELLHOP=OFF"
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSONAR_ENABLE_CUDA=ON \
+      -DPython3_EXECUTABLE="$(which python3)" $holoscan_flag $bellhop_flag ${SONAR_CMAKE_ARGS:-}
+cmake --build build
 if [ "${GPUSONAR_ORACLES:-0}" = "1" ]; then
   # External GPL-3 propagation programs, run as separate processes (docs/OPEN_SOURCE.md).
   apt-get install -y -qq gfortran make > /dev/null
