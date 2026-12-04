@@ -465,6 +465,17 @@ PyYAML reads the second as a string (D-180; `tests/python/test_yaml_numbers.py`)
 write to `build/gallery_quick/`, never to `docs/figures`. A thinned scene is a different random
 draw, so its numbers are not the full-size numbers (section 6).
 
+### An environment built in Python (sonar-z5oc)
+
+A scenario's `environment:` can be built in Python and handed in with `envbuild.scenario(env, "<scenario>")`: the
+scenario's own environment is REPLACED (not merged) and the result is expanded as the YAML path expands it, so values the
+scenario types against the new site are reported as for a file. Opt-in noise: `receiver.ambient_noise.components` and
+`.extra` (docs/CONFIGURATION.md); a ship with its own source spectrum: `ship_signature.source_spectrum_db`. Bellhop
+can be given a surface shape (`altimetry`), a bottom that changes with range (`geoacoustics_by_range`) and the profile
+interpolation (`ssp_interpolation`) through `envbuild.ocean(...)`; a scenario's `propagation.environment` takes the same
+keys. What is not modelled (rain noise, moraine/chalk/limestone rows, vacuum and rigid bottoms, KRAKEN outside the tests):
+`docs/tasks/ENVIRONMENT_NOISE_VIZ.md`.
+
 ## 5. Validation and calibration
 
 **What is missing first:** no comparison with data from the project's own sonars; no measured

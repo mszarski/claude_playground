@@ -82,7 +82,7 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | RAM (Collins, Fortran) | oalib (blocked) | **unverified** | unverified | — | NOT verified — host blocked; not part of the Acoustics-Toolbox tree | reference reading only | — |
 | PyRAM | github.com/marcuskd/pyram | BSD-style, 3 clauses (LICENSE.md; "Copyright 2000 Dr. Michael D. Collins, Copyright 2017 Marcus Donnelly") | 2024-12-10 (HEAD 78249c9); PyPI 1.3.0 | none cited in README | **pinned 1.3.0**; pip + import OK on 3.13; **run here** as the PE oracle of `tests/python/test_ram_crosscheck.py` and `tests/python/test_wave_oracles.py` (`0.010 dB` `1/B` broadband TL). Dependencies: numba 0.68.1 (BSD-2) and llvmlite 0.50.0 (`BSD-2-Clause AND Apache-2.0 WITH LLVM-exception`) | test-oracle only (PE cross-check); imported by `tests/python` only, never by the library (a test checks it) | Python/Numba port of RAM v1.5 (its docstring) |
 | pyat | github.com/hunterakins/pyat | GPL-3.0 (license.txt) | 2025-08-02 (HEAD 53aac95) | — | cloned only | reject (env-file I/O is easy to write; GPL) | — |
-| uacpy (`ErVuL/uacpy`) | github.com/ErVuL/uacpy | **GPL-3.0-or-later** (`pyproject.toml` / `LICENSE` audited via GitHub metadata & docs) | 2026 | wraps Acoustics Toolbox & ocean/bathymetry helpers | metadata & docs audited read-only (not installed, zero code copied) | **reject** for core linking/copying (copyleft GPL-3.0-or-later; see 3.15) | All ocean/bathymetry/crustal feeds (`environment_feeds.py`) and wave-oracle wrappers (`test_wave_oracles.py`) implemented 100 % clean-room from public specifications |
+| uacpy (`ErVuL/uacpy`) | github.com/ErVuL/uacpy | **GPL-3.0-or-later** (`pyproject.toml` / `LICENSE` audited via GitHub metadata & docs) | 2026 | wraps Acoustics Toolbox & ocean/bathymetry helpers | metadata & docs audited read-only (not installed, zero code copied) | **reject** for core linking/copying (copyleft GPL-3.0-or-later; see 3.15) | All ocean/bathymetry/crustal feeds (`environment_feeds.py`) and wave-oracle wrappers (`test_wave_oracles.py`) implemented 100 % clean-room from public specifications; 2026-12-04 (sonar-z5oc): environment builder, ambient noise and figures written from its public feature list only (3.15 item 3) |
 | acoular | github.com/acoular/acoular | BSD 3-Clause (LICENSE) | 2026-11-11 (HEAD 0521af3); PyPI 26.8 2026-08-17 | CITATION.cff; doi 10.1016/j.apacoust.2016.09.015 | cloned; pip + import OK on 3.13 (`BeamformerCapon`, `BeamformerCleansc`, `BeamformerDamas`, … present) | test-oracle only (Capon/MVDR, CLEAN-SC, DAMAS references) | Requires Python >= 3.11 |
 | pyroomacoustics | github.com/LCAV/pyroomacoustics | MIT text (LICENSE, EPFL-LCAV) | 2026-10-30 (HEAD 08d1696); PyPI 0.10.1 2026-05-01 | README cites arXiv:1710.04196 | cloned; pip + import OK on 3.13; DOA algorithms present: MUSIC, NormMUSIC, SRP, CSSM, TOPS, WAVES, FRIDA; `rake_mvdr_filters` present | test-oracle only (MUSIC/MVDR references) | cp313 wheels for x86_64 and aarch64 |
 
@@ -454,6 +454,15 @@ Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-30
    code into `libs/` or `python/gpusonar/`. Zero lines of `uacpy` were copied or installed; all ocean/seabed feed loaders
    (`python/gpusonar/environment_feeds.py`, `tools/fetch_environment.py`) and Acoustics-Toolbox oracle runners
    (`tests/python/test_wave_oracles.py`) were written clean-room from public file-format specifications and literature.
+   **2026-12-04 (sonar-z5oc, environment construction, ambient noise and figures; `docs/tasks/ENVIRONMENT_NOISE_VIZ.md`):**
+   the owner asked for uacpy's environment construction, ambient noise and visualisation. Used from uacpy: **its public
+   feature list only** (the names of its features as the repository describes them at README level, taken by the
+   orchestrating session and handed over as a list). Not opened, fetched, cloned, installed or read by the package: its
+   source code, `DOCUMENTATION.md`, `docs/` pages and examples. Our API names are our own (`gpusonar.envbuild`,
+   `gpusonar.ambient`, `gpusonar.metocean_feeds`, `gpusonar.viz.environment`); every formula names its own source in
+   `docs/PHYSICS_NOTES.md` (Sec. 50, "Environment construction in Python ...", 50.1 to 50.6). The Bellhop
+   file-format facts used (`.ati`, long-format `.bty`, TOPOPT letters) were read in the Acoustics Toolbox's own format
+   pages (`doc/EnvironmentalFile.htm`, `doc/ATI_BTY_File.htm`), as before: format descriptions, no code.
 4. **Acoustics Toolbox wave oracles (`bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`) & `bellhopcxx` (`GPL-3.0`,
    separate processes only):**
    `tools/build_oracles.sh` compiles `Kraken/bounce.exe`, `Kraken/krakenc.exe`, `KrakenField/field.exe`, and
@@ -463,6 +472,15 @@ Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-30
    Every binary is invoked strictly as a separate child process via `subprocess` over temporary `.env`, `.brc`, `.shd`, and
    `.grn` files (`tests/python/test_wave_oracles.py`); nothing is linked into `libs/` or `python/gpusonar/`.
 5. **Public ocean, bathymetry & crustal datasets (`WOA23`, `Argo` GDAC, `GEBCO`, `CRUST1.0`):**
+   - **Wind and wave feeds (2026-12-04, sonar-z5oc; `python/gpusonar/metocean_feeds.py`, `tools/fetch_metocean.py`):**
+     NOAA NDBC realtime2 standard meteorological files (`www.ndbc.noaa.gov`; US Government data, public domain) and
+     Open-Meteo hourly JSON (`api.open-meteo.com`, `archive-api.open-meteo.com`, `marine-api.open-meteo.com`; no key for
+     non-commercial use, data CC BY 4.0 with attribution, commercial use needs their paid plan: the owner decides).
+     Both as remembered from the services' public descriptions; their terms pages were NOT opened in this package
+     (`unconfirmed`). Not usable (account or key needed): Copernicus Marine, ERA5 / CDS, Stormglass. Offline by default,
+     `--live` to fetch, a generic client name, cached locally; nothing fetched is committed; the tests read synthetic files
+     written in the tree. The fetchers have not been run against the live services (this session's network does not
+     reach those hosts).
    - **NOAA World Ocean Atlas 2023 (`WOA23`, Reagan et al. 2024, NOAA NCEI):** US Government work (public domain / `CC0`).
    - **Argo Global Data Assembly Centre (`Argo` GDAC, Wong et al. 2020):** `CC BY 4.0` ("These data were collected and made
      freely available by the International Argo Program and the national programs that contribute to it").

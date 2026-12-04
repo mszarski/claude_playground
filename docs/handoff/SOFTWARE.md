@@ -876,11 +876,13 @@ Examples are from each tool's docstring or its argument list.
 | `popoto_elevation_bench.py` | the chain's cost with one, two and three rows at the boards' full rate | `PYTHONPATH=python python3 tools/popoto_elevation_bench.py --full-rate --backend cuda` |
 | `detector_search_factor.py` | the detector's false detections on noise-only pings: where its constants come from | `tools/detector_search_factor.py --verify --pings 200 --budgets 3,1` |
 | `fetch_picmus.py`, `fetch_channels.py` | download public data sets into a directory (never committed) | `tools/fetch_picmus.py <directory> --reference` |
+| `fetch_metocean.py` | wind and wave conditions of a site (NDBC buoy file, Open-Meteo JSON) as environment fields `wind_speed_m_s`, `rms_wave_height_m` (sonar-z5oc; offline by default, `--live` fetches; not yet run live) | `tools/fetch_metocean.py --file 46026.txt --out site.yaml` |
 
 ### Studies (each writes a table, a JSON or a figure named in its docstring)
 
 | Tool | Question it answers |
 | --- | --- |
+| `environment_overview.py` | an environment built in Python (`gpusonar.envbuild`), its TL field (image-source tier; Bellhop with `GPUSONAR_BELLHOP`), its ambient noise and decidecade levels, and the overview figures (`gpusonar.viz.environment`; sonar-z5oc; `docs/handoff/EXAMPLES.md` section 14) |
 | `popoto_range_study.py`, `popoto_12km_study.py` | which frequency and source level reach a range; the 12 km design point through the chain (`tools/popoto_12km_study.py --quick`) |
 | `popoto_elevation_study.py`, `popoto_stage2_study.py`, `multipath_depth_study.py`, `refraction_depth_study.py` | what stacked rows, the sound-speed ladder, decimation and multipath timing buy (`tools/popoto_stage2_study.py --no-write`) |
 | `popoto_bearing_study.py` | the gallery's Popoto bearing estimate from `--profiles` captures (D-176) |
@@ -900,6 +902,20 @@ Examples are from each tool's docstring or its argument list.
 | `depth_range_sweep.py` | depth against range on the three-row face (D-266, D-268; `docs/tasks/DEPTH_RANGE.md`, `docs/tasks/depth_range_sweep.json`): `--physics` the closed forms, a sweep through both chain engines (`--ranges`, `--depths`, `--own`, `--water`, `--waveform`, `--multipath`, `--json`), `--table` the pooled tables; `--backend cuda` in the GPU job `GPUSONAR_JOB=depthrange` |
 | `short_range_study.py` | the short-range mode's model figures and cross-ping reverberation carryover (`carryover`, D-265, D-271; `docs/design/short_range_mode.json`; `--no-bellhop` skips the sites with a profile, `--sections`) |
 | `reflection_phase_study.py` | read-only diagnostic comparing `rayleigh_reflection`'s sub-critical fluid reflection phase (`exp(-i omega t)`) against the conjugated `exp(+i omega t)` convention across `configs/sediments.yaml` and a 4-path Pekeris coherent TL sweep (`M-1`, D-270) |
+
+### Environment, ambient noise and figures from Python (sonar-z5oc)
+
+Four opt-in modules; none is imported by the simulator's default path or by the chains.
+
+| Module | What | One example |
+| --- | --- | --- |
+| `gpusonar/envbuild.py` | an environment built from Python: the `environment.FIELDS` mapping (equal to the YAML path's, field for field), profile factories (`isovelocity`, `pairs`, `munk`, `linear`, `from_temperature_salinity` with Mackenzie / TEOS-10 / Medwin, `by_range`, `stacked_casts`), `sample_profile` (linear, n2-linear, PCHIP, spline), the seabed catalogue (`seabed`, `seabed_parameters`), `rough_surface`; hand-off `propagation_options`, `ocean` (a Bellhop `OceanEnvironment`, with `bathymetry`, `altimetry`, `ssp_interpolation`, `geoacoustics_by_range`), `scenario` | `env = envbuild.build("site", water_depth_m=50.0, water=envbuild.munk(), bottom=envbuild.seabed("sand"), wind_speed_m_s=5.0)` |
+| `gpusonar/ambient.py` | the Wenz terms one by one and any subset summed with given spectra; decidecade bands and band levels; the merchant-ship spectrum; a ship's monopole source level from a radiated-noise level (`monopole_source_level_db`) | `ambient.band_spectrum_level_db(lambda f: ambient.ambient_spectrum_db(f, 5.0, 0.5, include=["wind", "thermal"]), 8e3, 12e3)` |
+| `gpusonar/metocean_feeds.py` | wind and wave feeds (NDBC, Open-Meteo) parsed into `wind_speed_m_s`, `rms_wave_height_m`; offline by default | `metocean_feeds.build_environment_fields(metocean_feeds.conditions(metocean_feeds.parse_ndbc_stdmet(text)))` |
+| `gpusonar/viz/environment.py` | one-call figures: `environment_section`, `profile`, `transmission_loss_grid` + `tl_field`, `arrivals_stick`, `transfer_function` / `impulse_response`, `noise_spectrum`, `compare_cuts`, `compare_maps`, `overview` | `viz.environment.overview(env, r, z, viz.environment.transmission_loss_grid(env, 1e3, 15.0, r, z))` |
+
+Bellhop opt-ins on `sim.bellhop.OceanEnvironment` (defaults write the same `.env` byte for byte): `ssp_interpolation`
+(C/N/P/S), `altimetry` (`.ati`), `geoacoustics_by_range` (long-format `.bty`). Gap analysis: `docs/tasks/ENVIRONMENT_NOISE_VIZ.md`.
 
 ## 9. How to add things without breaking the rules
 

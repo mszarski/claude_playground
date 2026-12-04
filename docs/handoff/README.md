@@ -61,7 +61,7 @@ where two documents disagree, trust in this order: code and configs, `docs/DECIS
 2. [SOFTWARE.md](SOFTWARE.md), [`docs/METAL.md`](../METAL.md), and [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md): the
    architecture, simulation vs real chains (`docs/architecture/*.png`), CUDA (`DLPack` + `cuda_graph`) and Apple Metal GPU backends, and where each thing lives.
 3. [TESTS.md](TESTS.md): what is tested, how, and what is not. Then
-   [EXAMPLES.md](EXAMPLES.md), thirteen worked examples to run on the CPU (13: own depth by reach, D-336), with what failed
+   [EXAMPLES.md](EXAMPLES.md), fourteen worked examples to run on the CPU (13: own depth by reach, D-336; 14: environment, noise and figures, D-342), with what failed
    first, and [SIMULATION.md](SIMULATION.md) (with [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md))
    for the simulator's models, scenarios and limits.
 4. [`docs/STATUS.md`](../STATUS.md), "Open and known wrong", then
@@ -173,7 +173,7 @@ commit" dates of those files are a day or less older than their present state.
 | `handoff/SOFTWARE.md` | layers, data flow, CUDA (`10` `.cu` files, zero-copy `DLPack` v1.0, `cuda_graph`) & Apple Metal (`6` `.metal`/`.mm` pairs) backends, dual live-chain engines, all D-291–D-337 defaults and opt-ins | 2026-12-04 | written with this set | current to D-337 |
 | `handoff/TESTS.md` | CPU, 3-shard CUDA GPU, Apple Metal, and wave-oracle (`bounce.exe`, `krakenc.exe`, `scooter.exe`) test execution, switches, Cgroup diagnostics, and test inventory | 2026-12-04 | written with this set | current to D-337 |
 | `handoff/SIMULATION.md` | simulator limits, pipeline, ocean feeds, N-layer & elastic bottoms, 3-D mesh Kirchhoff/SBR/shadows, analog filter/impairments, scenarios, and pointer to 9 remaining Bucket 3 specs | 2026-12-04 | written with this set | current to D-337 (the `refracted` tier, Bellhop in the build, stage timers, re-seed interval) |
-| `handoff/EXAMPLES.md` (with `handoff/examples/`: scripts, pictures, saved outputs) | thirteen worked examples run on the CPU with their commands, run times, real outputs and pictures (13: own depth by reach, D-336) | 2026-12-04 | written with this set | current |
+| `handoff/EXAMPLES.md` (with `handoff/examples/`: scripts, pictures, saved outputs) | fourteen worked examples run on the CPU with their commands, run times, real outputs and pictures (13: own depth by reach, D-336) | 2026-12-04 | written with this set | current |
 | `handoff/OUTPUTS.md` | regenerated gallery, `122 × 4` scenario views, formed-beam layouts, depth-range & Doppler evaluations | 2026-12-04 | yes | current to D-337; the gallery is D-297's (`sonar-tmvu`) |
 | `HANDOFF.md` | rules, build and test, GPU jobs, open work, how to work here | 2026-12-04 | yes | current to D-337 |
 | `STATUS.md` | what works, how it was checked, what is wrong, owner questions | 2026-12-04 | yes (to D-337) | current to D-337 |

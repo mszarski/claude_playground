@@ -761,6 +761,10 @@ def _noise_spectrum(cfg):
     if "level_db" in cfg:
         level = float(cfg["level_db"])
         return lambda f: np.full_like(np.asarray(f, dtype=float), level)
+    if cfg.get("components") is not None or cfg.get("extra"):
+        # Opt-in (sonar-z5oc): a subset of the Wenz terms and/or given spectra, summed in power (gpusonar/ambient.py).
+        from .. import ambient
+        return ambient.spectrum_from_config(cfg)
     return lambda f: noise_models.wenz_spectrum_db(f, float(cfg.get("wind_speed", site.DEFAULT_WIND_SPEED_M_S)),
                                                     float(cfg.get("shipping", site.DEFAULT_SHIPPING)))
 
