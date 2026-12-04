@@ -7002,3 +7002,108 @@ otherwise. Amends D-293 (the sea-state-5 "met") and D-322 (the 3 x 40 builds' `s
 - **Held by:** `tests/python/test_pop3_evidence.py::test_the_alternates_five_seeds_are_said_beside_met`,
   `tests/python/test_deep12_eval.py::test_the_shipped_position_moves_the_predictions_by_less_than_a_tenth_of_a_decibel`,
   `tests/python/test_face3x40.py`, `tests/python/test_buildspec.py`.
+
+### D-326 The multipath depth term is continuous in its inputs (`sonar-winu`)
+
+2026-12-03. Ours. The owner: "do all of them" (2026-12-03), and of the before -> after numbers: "that all seems fine,
+its honest and correct". Amends D-324's 10 % cross-backend comparison by pointer. Detail: `docs/tasks/DEPTH_RANGE.md`
+DR.11; derivation in `docs/PHYSICS_NOTES.md` Sec. 29.1.
+
+- **Worse or uncertain first:** a default result moves: the deployed face builds' depth sigma moves by up to 11.7 m
+  on DR.11's 64 depths (19 wider, 28 narrower, 17 unchanged; worst `measured/timing_2000_4_own225` 72.14 -> 83.83 m;
+  the reference case `THREE_WATERS[0]` 109.45 -> 106.88 m). Honesty and calls are unchanged (64 of 64 honest, 8 right
+  "submerged", per engine). The term is still uncertain by a few per cent from the ray fan's density (94 to 99 m for
+  420 to 3392 rays on the reference case; a prototype, held by no test). `explained` and `direct` stay hard switches.
+  The cross-backend comparison is 1 %, still looser than the 0.01 m used before D-324. The CUDA-build result of
+  `ab04ce5` (the C++ engine on the host backend giving the CUDA figure) is explained by the old term's sensitivity to
+  the last digit, not reproduced on the old code. Metal not run.
+- **What changed:** the ray stepper (`libs/live/src/raytrace.cpp`, `python/gpusonar/raytrace.py`) no longer stalls a
+  ray that turns exactly on an inner knot; `multipath_depth_limit` (`libs/live/src/elevation_multipath.cpp`, shared by
+  both engines) launches at +-(k + 1/2) d with d continuous in the inputs, blends the two neighbouring depth counts,
+  widens with the unrounded step, and integrates over depth by a trapezoid rule with each change of the stage's
+  choice found by bisection; `MULTIPATH_TERM_JITTER` 0.10 -> 0.01; `tools/gpu_job.sh` gains `GPUSONAR_ONLY`.
+- **Why:** a 17 mm change of range moved the term by 8.8 %, so host and CUDA landed on different sides (D-324).
+  After: a 1e-5 step of any input moves it by at most 0.023 %.
+- **Held by:** `tests/python/test_multipath_sigma.py::test_the_term_is_continuous_in_its_inputs` and
+  `::test_the_ship_s_term_is_the_integral_it_was_meant_to_be`, `Depth.TheMultipathTermIsContinuousInTheSlantRange`,
+  `tests/python/test_raytrace_cpp.py::test_a_ray_launched_a_hair_above_level_from_a_knot_gets_there`, the CUDA
+  comparison of `tests/python/test_depth_range_sweep.py` (L4 job `6b11e21ceac0109646acb499`: 234 tests, 23 C++ cases).
+
+### D-327 Committed results and figures regenerated at the face projector's bottom-centre position (`sonar-uz3i`)
+
+2026-12-04. Ours. The owner: "do all of them" (2026-12-03). Amends D-321, D-323 and D-324 by pointer: the files
+those entries left at `[4, 0, 0]` are now at the shipped position, and the tests that compared at `[4, 0, 0]` compare
+at the shipped position again.
+
+- **Worse first (shipped depth plan, `docs/design/popoto_depth_planner.json`, before -> after):**
+  - Over the 100 m shelf the +5 dB `xl_auv` plan on the shipped 3 x 32 is own depth 33 m, -3.29 dB, reach 1.80 km; it
+    was 5 m, -1.06 dB, 9.07 km. The planner's terms: with the projector 1 m below the array the surface-image two-way
+    factor at the worst target depth fell from +15.61 to +13.09 dB at 5 m and from +13.90 to +13.39 dB at 33 m, so
+    33 m now has the better worst-depth margin and holds it only to 1.80 km. The same on 2 x 32 (9.07 -> 1.80 km) and
+    1 x 32 (4.71 -> 1.80 km). The trade study's 1 s variant: 4.90 -> 1.78 km.
+  - Shelf `large_submerged` +18.94 -> +16.71 dB; deep `large_submerged` +11.36 -> +10.39 dB (own depth 245 -> 130 m);
+    deep `xl_auv` reach 8.03 -> 7.72 km (3 x 32).
+  - Least energy: sea state 5 without the bubble law needs 206 dB for a still target (203 before).
+  - Measured at 12 km, one seed (`docs/tasks/doppler_deep12_eval.json`, L4 job `6b11d909eac0109646acabb5`): the
+    baseline's hulls +1.28 / +0.73 -> +1.20 / +0.53 dB, `crossing` 6 -> 5 of 6 (still accepted); `ss4_hfm1` `crossing`
+    now fails; `ss5_hfm8p200` and `ss3_hfm1` `closing` now pass; margins move by up to 1.3 dB a target.
+  - The projector's direct sound at the nearest hydrophone (`docs/design/projector_requirements.json`, rms
+    convention): 3 x 32 +25.1 -> +41.3 dB over full scale (1.69 -> 0.26 m); the sea-state-5 alternate +28.1 -> +47.3 dB.
+  - `tools/popoto_trade_study.py --measure-rows` and `--crosscheck` had crashed since D-256 (their replica builds CW
+    and linear sweeps only); they now state the 1 s linear sweep they were made with.
+  - Tests changed, said plainly: `test_deep12_eval::test_the_prediction_is_the_trade_studys_at_the_scenes_geometry`
+    1.0 -> 1.5 dB (the two figures are 1.43 dB apart); `test_face3x40_study_doc`'s control is checked against the
+    D-262 figures it recorded; `test_popoto_trade_study::test_plan_by_reach...` uses the shipped 2 s build; pins in
+    `test_deep12_eval`, `test_design`, `test_alternate_design`, `test_pop3_evidence`, `test_rows_reverberation_gain`
+    and `test_popoto_trade_study` follow the regenerated values.
+- **Regenerated:** `popoto_depth_planner.{json,png}`, `popoto_trade_study.{json,md}`, `projector_requirements.json`
+  (now with the five 3 x 40 builds), `doppler_deep12_eval.json`, `docs/DESIGN.md` and `derived.json`, the eight face
+  build diagrams, the ten face-sonar scenes' figures, and `docs/tasks/depth_range_sweep.json` (A10G job
+  `6b11fc9a9a452457e1864f5f`; `docs/tasks/DEPTH_RANGE.md` DR.12: rows dishonest 66 -> 62 and timing dishonest 30 -> 24
+  of 540 pings, wrong calls 6 -> 0; two shelf timing cases 0 -> 6 dishonest).
+- **Not regenerated:** `docs/tasks/deep12_round3_predictions.json` (kept as written; D-325's test ties it to the
+  planner); the 3 x 32 control runs inside `docs/tasks/face3x40_deep12_eval.json` (still at `[4, 0, 0]`);
+  `docs/design/projector_selection.md`'s body tables (a dated note points to the regenerated JSON).
+- **Also:** `tools/popoto_trade_study.py --merge` and the `tradestudy` job mode; the `environment_feeds` runtime
+  provenance string says `via secondary` for the 75-term polynomial (D-315) where it said confirmed.
+
+### D-328 The audit's measurements on the deployed chain: the false-alarm requirement is not met at the deep 12 km site (`sonar-esy9`)
+
+2026-12-04. Ours, simulated; NVIDIA L4 and A10G (`a10g-small`, approved by the owner 2026-12-03); job ids, flavors
+and tables in `docs/tasks/AUDIT_MEASUREMENTS.md`, data in `docs/tasks/audit_measurements.json`.
+
+- **Worse first:**
+  - Neither deployed build holds `false_alarms_per_ping <= 0.001` at `popoto_12km_deep_sea_state_5` with its targets
+    removed (the scene's own window, 11.3 to 12.7 km; the deployed chain, hull scale on, 9 dB floor): `popoto_face_3x32`
+    at sea state 3, 49 false detections in 6000 pings, 8.2e-3 a ping (exact 95 % interval 6.0e-3 to 1.1e-2);
+    `popoto_face_3x32_ss5` at sea state 5, 45 in 6000, 7.5e-3 (5.5e-3 to 1.0e-2).
+  - The hull scale is about two thirds of the excess: on the same 3000 pings 31 with it and 12 without (baseline),
+    22 and 7 (alternate); without it the rate is 4.0e-3 and 2.3e-3 a ping, still over. Boundary reverberation is not
+    the cause (27 and 9 with it removed). The cause is not established: the detector's constants were measured on
+    white noise.
+  - POP-3's "met" is contradicted at this site. The word is not changed by this entry: the owner decides; the measured
+    counts are printed beside it (`tools/reference_plan.py`, `docs/DESIGN.md`).
+  - D-260's 0 in 4 and D-322's 0 in 20 target-free pings are not in conflict: at 8e-3 a ping, 20 pings show nothing
+    with probability 0.85.
+  - The deployed chain's depth at 12 km, isovelocity water read through the builds' climatology profile (DR.10's
+    case ii), five seeds, own depth 225 m: median absolute error 918 to 1023 m a target, stated sigma 0.9 to 3.1 km,
+    truth within 2 sigma on 26 to 30 of 30 pings, no wrong call, almost every call "undecided". The
+    `148.8 -> 16.4 m` figure is not what the deployed chain gives there. Measured before D-326's term; a water the
+    profile describes was not measured at 12 km.
+  - The earlier acceptance runs (D-260, D-322) and `detector_search_factor.py --at-default` did not run the deployed
+    chain (no hull scale, `elevation={}`, white noise, a 0.8 km window).
+  - Not run: the four shallower sites through the chain, the 3 x 40 builds on the deployed chain, Metal.
+- **Better:** on the deployed chain both builds hold every target on every seed 61 to 65, the sea-state-5 alternate
+  included (D-322's failure at seed 62 was on the default chain at `[4, 0, 0]`). The hull scale is what holds the
+  resolved hulls at sea state 5 (30 of 30 against 21 and 22 of 30 without it); at sea state 3 they are held either way
+  (28 and 30 of 30). One own depth for both classes holds every target on every seed: 225 m (baseline), 190 m
+  (alternate), the planner's `together` depths.
+- **Changed (all opt-in; no default, config, record schema or live-chain code moved):**
+  `tools/detector_search_factor.py --at-default --scene --builds [--attribute]`, `tools/doppler_bank_eval.py
+  --chain-build`, `tools/doppler_gpu_runs.sh` (`GPUSONAR_DOPPLER_DEEP12_CHAIN`, `_ARMS`), new
+  `tools/audit_measurements.py`, the evidence text beside POP-3 in `tools/reference_plan.py`. Test pins changed, said
+  plainly: in `tests/python/test_pop3_evidence.py` "about 3000 pings are needed" and "one seed gives no spread" became
+  the measured text, and one `endswith` became `in`.
+- **Held by:** `tests/python/test_audit_measurements.py`, `tests/python/test_pop3_evidence.py`.
+- **Timing by-product (A10G, job `6b12030feac0109646acdaa0`):** a target-free ping of the deep scene simulates in
+  0.63 s; four chains take 0.13 s.

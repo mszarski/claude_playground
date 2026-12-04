@@ -647,3 +647,143 @@ Held by `tests/python/test_multipath_sigma.py::test_the_term_is_continuous_in_it
 `::test_the_ship_s_term_is_the_integral_it_was_meant_to_be`, `Depth.TheMultipathTermIsContinuousInTheSlantRange`,
 `tests/python/test_raytrace_cpp.py::test_a_ray_launched_a_hair_above_level_from_a_knot_gets_there`, and the 1 % comparison in
 `tests/python/test_depth_range_sweep.py` (`_sigma_equal`, both engines, host and CUDA).
+
+## DR.12 The 90-case sweep regenerated on the current tree (sonar-uz3i, sonar-winu, 2026-12-04)
+
+`docs/tasks/depth_range_sweep.json` is regenerated: A10G (`a10g-small`), job `6b11fc9a9a452457e1864f5f`,
+`GPUSONAR_JOB=depthrange GPUSONAR_ORACLES=1`, tree `1d9167e` (the audit-fix batch D-321 to D-325 with the
+multipath term of DR.11). Ours. The file it replaces was D-280's (2026-11-30), so the differences below are those of
+everything merged since, not of one change: the projector at the bottom centre (D-321), the profile's provenance
+(D-324), the multipath term (DR.11) and the rest. A run of the same sweep before DR.11's fix, at the new projector
+position (L4 job `6b11dc71eac0109646acaf0e`, not committed), gave the same four totals marked * below, so DR.11
+moved none of them. The tables of DR.4 and DR.8 stand as the record of their dates; the current table is below.
+
+### Worse first
+
+- **Timing depth is now dishonest on two shelf cases where it was honest:** 100 m water, own depth 30 m, target at
+  150 m, ranges 1.7 and 2.0 km: 0 -> 6 dishonest pings of 6 each (it reads 95.4 +- 0.5 m and 50.3 +- 0.6 m).
+- **Rows depth, shelf, 3 km, target 300 m:** 4 -> 6 dishonest (it is now detected on 6 of 6 pings, 4 before).
+- **Rows depth, deep, own depth 225 m, 12 km, target 30 m:** 0 -> 1 dishonest of 6.
+- The targets at 150 and 300 m in 100 m of water are below the bed: they are the sweep's out-of-water cases, kept as
+  D-266 defined them.
+
+### Better
+
+- Rows: honest 452 -> 459, dishonest 66 -> 62 * of 540 pings; wrong calls 6 -> 0 (shelf, 5 km, 4 m: 6 dishonest and
+  6 wrong -> 0 and 0).
+- Timing: honest 264 -> 270, dishonest 30 -> 24 *; wrong calls 9 -> 6; wrong calls at the deployed sigma 6 -> 0;
+  dishonest ghosts 2 -> 0. Shelf 3 km / 150 m, 3 km / 30 m and 8 km / 30 m: 6 -> 0 dishonest each.
+- Detected 518 -> 521 of 540. The two engines are equal on all 90 cases, as before.
+
+### The table (the job's `tables.md`, unedited)
+
+| Water, own depth, pulse | Range (m) | Target (m) | Detected | Rows: depth +- sigma (median) | Honest / dishonest | Call (wrong) | Call, deployed sigma (wrong) | Ghosts dishonest | Timing: depth +- sigma | Timing honest / dishonest; no depth | Timing call (wrong) | Timing call, deployed sigma (wrong) | Engines equal |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 100 m, 30 m, hfm2 | 3000 | 150 | 6/6 | 8.6 +- 44.6 | 0 / 6 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 5000 | 300 | 6/6 | 31.3 +- 42.3 | 0 / 6 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 8000 | 150 | 6/6 | 21.6 +- 43.9 | 0 / 6 | undecided 6 (0) | undecided 6 (0) | 0 | 10.3 +- 2.5 | 0 / 6; - | surface 6 (6) | undecided 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 12000 | 150 | 6/6 | 11.9 +- 57.8 | 0 / 6 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 12000 | 300 | 6/6 | 37.1 +- 54.5 | 0 / 6 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 8000 | 300 | 6/6 | 96.2 +- 45.8 | 0 / 6 | submerged 2, undecided 4 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 1700 | 150 | 6/6 | 46.7 +- 13.0 | 0 / 6 | submerged 6 (0) | undecided 6 (0) | 0 | 95.4 +- 0.5 | 0 / 6; - | submerged 6 (0) | submerged 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 2000 | 150 | 6/6 | 52.8 +- 12.1 | 0 / 6 | submerged 6 (0) | undecided 6 (0) | 0 | 50.3 +- 0.6 | 0 / 6; - | submerged 6 (0) | undecided 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 3000 | 300 | 6/6 | 93.3 +- 17.0 | 0 / 6 | submerged 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 5000 | 150 | 6/6 | 82.8 +- 31.7 | 1 / 5 | submerged 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 12000 | 30 | 6/6 | 47.7 +- 66.6 | 5 / 1 | submerged 1, undecided 5 (0) | undecided 6 (0) | 0 | 30.0 +- 1.2 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 12000 | 150 | 6/6 | 160.7 +- 66.1 | 5 / 1 | submerged 4, undecided 2 (0) | undecided 6 (0) | 0 | 150.0 +- 1.2 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 12000 | 300 | 6/6 | 306.9 +- 67.4 | 5 / 1 | submerged 6 (0) | undecided 6 (0) | 0 | 300.0 +- 1.2 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 1700 | 4 | 6/6 | 0.1 +- 18.1 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 1700 | 30 | 6/6 | 0.1 +- 18.1 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; below_search_floor 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 1700 | 4 | 6/6 | 0.6 +- 40.2 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 3.9 +- 0.5 | 6 / 0; - | surface 6 (0) | surface 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 1700 | 30 | 6/6 | 1.0 +- 40.0 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 2000 | 4 | 6/6 | 0.0 +- 21.3 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 2000 | 30 | 6/6 | 16.3 +- 9.7 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; below_search_floor 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 2000 | 4 | 6/6 | 1.9 +- 41.0 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 4.0 +- 0.6 | 6 / 0; - | surface 6 (0) | surface 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 2000 | 30 | 6/6 | 20.1 +- 29.5 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 3000 | 4 | 6/6 | 0.2 +- 32.0 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 3000 | 30 | 6/6 | 21.5 +- 14.8 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; below_search_floor 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 3000 | 4 | 6/6 | 1.1 +- 49.1 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 3.9 +- 1.0 | 6 / 0; - | surface 6 (0) | undecided 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 3000 | 30 | 6/6 | 12.0 +- 42.1 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 3000 | 60 | 6/6 | 37.0 +- 28.0 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 60.2 +- 1.0 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 5000 | 4 | 6/6 | 1.3 +- 17.7 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 5000 | 30 | 6/6 | 26.2 +- 17.7 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 30.0 +- 0.5 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 5000 | 4 | 6/6 | 2.2 +- 52.1 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 5000 | 30 | 6/6 | 0.9 +- 52.8 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 5000 | 60 | 6/6 | 1.1 +- 52.7 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 5000 | 4 | 6/6 | 7.5 +- 49.6 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 5000 | 30 | 6/6 | 22.4 +- 39.3 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 8000 | 4 | 6/6 | 4.5 +- 28.4 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 8000 | 30 | 6/6 | 16.3 +- 30.2 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 30.1 +- 0.8 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 8000 | 4 | 6/6 | 18.9 +- 73.4 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 8000 | 30 | 6/6 | 2.6 +- 84.2 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 8000 | 60 | 6/6 | 3.6 +- 83.4 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 8000 | 4 | 6/6 | 83.9 +- 40.9 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 2.7 +- 2.5 | 6 / 0; - | surface 6 (0) | undecided 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 8000 | 30 | 6/6 | 15.7 +- 47.3 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 29.9 +- 2.5 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 8000 | 60 | 6/6 | 32.4 +- 36.9 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 38.6 +- 2.5 | 0 / 6; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 12000 | 4 | 6/6 | 12.9 +- 44.2 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 12000 | 60 | 6/6 | 69.4 +- 63.5 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | 59.9 +- 1.2 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 12000 | 30 | 6/6 | 14.0 +- 121.1 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 30 m, hfm2 | 12000 | 150 | 6/6 | 30.4 +- 110.7 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 12000 | 4 | 6/6 | 16.7 +- 52.8 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 12000 | 30 | 6/6 | 31.5 +- 46.6 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 12000 | 60 | 6/6 | 67.4 +- 53.7 | 6 / 0 | undecided 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 8000 | 60 | 6/6 | 56.5 +- 30.4 | 6 / 0 | submerged 2, undecided 4 (0) | undecided 6 (0) | 0 | 60.1 +- 0.8 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 12000 | 60 | 5/6 | 190.1 +- 132.8 | 5 / 0 | submerged 2, undecided 3 (0) | undecided 5 (0) | 0 | - +- - | 0 / 0; below_search_floor 1, single_arrival 4 | none 5 (0) | none 5 (0) | yes |
+| deep, 225 m, hfm2 | 1700 | 4 | 6/6 | 0.1 +- 5.9 | 6 / 0 | surface 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; below_search_floor 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 1700 | 30 | 6/6 | 29.7 +- 6.0 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 30.0 +- 0.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 225 m, hfm2 | 1700 | 60 | 6/6 | 60.7 +- 6.0 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 60.0 +- 0.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 225 m, hfm2 | 1700 | 150 | 6/6 | 150.1 +- 5.9 | 6 / 0 | submerged 6 (0) | submerged 6 (0) | 0 | 149.9 +- 0.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 225 m, hfm2 | 1700 | 300 | 6/6 | 300.0 +- 5.9 | 6 / 0 | submerged 6 (0) | submerged 6 (0) | 0 | 299.9 +- 0.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 30 m, hfm2 | 1700 | 60 | 6/6 | 69.2 +- 8.4 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 60.2 +- 1.2 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 1700 | 150 | 6/6 | 146.7 +- 6.5 | 6 / 0 | submerged 6 (0) | submerged 6 (0) | 0 | 150.2 +- 1.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 30 m, hfm2 | 1700 | 300 | 6/6 | 300.1 +- 6.0 | 6 / 0 | submerged 6 (0) | submerged 6 (0) | 0 | 299.9 +- 1.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 1700 | 60 | 6/6 | 66.9 +- 9.9 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; single_arrival 6 | none 6 (0) | none 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 1700 | 300 | 0/6 | - +- - | 0 / 0 | - (0) | - (0) | 0 | - +- - | 0 / 0; - | - (0) | - (0) | yes |
+| deep, 225 m, hfm2 | 2000 | 4 | 6/6 | 2.4 +- 7.0 | 6 / 0 | surface 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; below_search_floor 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 2000 | 30 | 6/6 | 28.8 +- 7.0 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 30.0 +- 0.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 225 m, hfm2 | 2000 | 60 | 6/6 | 59.0 +- 7.0 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 60.0 +- 0.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 225 m, hfm2 | 2000 | 150 | 6/6 | 150.0 +- 7.0 | 6 / 0 | submerged 6 (0) | submerged 6 (0) | 0 | 150.0 +- 0.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 225 m, hfm2 | 2000 | 300 | 6/6 | 299.9 +- 7.0 | 6 / 0 | submerged 6 (0) | submerged 6 (0) | 0 | 299.9 +- 0.2 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 30 m, hfm2 | 2000 | 60 | 6/6 | 57.6 +- 10.5 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 60.1 +- 1.4 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 2000 | 150 | 6/6 | 144.6 +- 7.9 | 6 / 0 | submerged 6 (0) | submerged 6 (0) | 0 | 149.9 +- 1.4 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 30 m, hfm2 | 2000 | 300 | 6/6 | 300.3 +- 7.1 | 6 / 0 | submerged 6 (0) | submerged 6 (0) | 0 | 300.0 +- 1.4 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 2000 | 60 | 6/6 | 57.9 +- 11.6 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 60.0 +- 0.6 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 2000 | 300 | 0/6 | - +- - | 0 / 0 | - (0) | - (0) | 0 | - +- - | 0 / 0; - | - (0) | - (0) | yes |
+| deep, 225 m, hfm2 | 3000 | 4 | 6/6 | 2.6 +- 10.6 | 6 / 0 | surface 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; below_search_floor 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 3000 | 30 | 6/6 | 28.3 +- 10.6 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 30.0 +- 0.3 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 3000 | 60 | 6/6 | 58.8 +- 10.6 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 59.9 +- 0.3 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 3000 | 150 | 6/6 | 149.8 +- 10.5 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 150.0 +- 0.3 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 225 m, hfm2 | 3000 | 300 | 6/6 | 299.9 +- 10.5 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 300.0 +- 0.3 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 30 m, hfm2 | 3000 | 60 | 6/6 | 40.8 +- 15.5 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 60.2 +- 2.1 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 3000 | 150 | 6/6 | 139.6 +- 14.7 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 149.6 +- 2.1 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 3000 | 300 | 6/6 | 298.4 +- 11.2 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 299.9 +- 2.1 | 6 / 0; - | submerged 6 (0) | submerged 6 (0) | yes |
+| deep, 225 m, hfm2 | 5000 | 60 | 6/6 | 66.1 +- 17.8 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 60.0 +- 0.5 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 5000 | 150 | 6/6 | 150.0 +- 17.8 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 149.9 +- 0.5 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 5000 | 300 | 6/6 | 302.1 +- 17.7 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 299.9 +- 0.5 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 5000 | 150 | 6/6 | 145.5 +- 26.3 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 149.8 +- 3.5 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 5000 | 300 | 6/6 | 316.1 +- 20.7 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 300.3 +- 3.5 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| 100 m, 30 m, hfm2 | 5000 | 60 | 6/6 | 62.0 +- 25.4 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | - +- - | 0 / 0; unresolvable 6 | none 6 (0) | none 6 (0) | yes |
+| deep, 225 m, hfm2 | 8000 | 150 | 6/6 | 149.7 +- 30.8 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 149.9 +- 0.8 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 225 m, hfm2 | 8000 | 300 | 6/6 | 295.7 +- 30.4 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 300.1 +- 0.8 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 8000 | 150 | 6/6 | 147.4 +- 44.7 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 151.0 +- 5.7 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 8000 | 300 | 6/6 | 278.2 +- 41.8 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 300.9 +- 5.7 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+| deep, 30 m, hfm2 | 12000 | 4 | 0/6 | - +- - | 0 / 0 | - (0) | - (0) | 0 | - +- - | 0 / 0; - | - (0) | - (0) | yes |
+| deep, 30 m, hfm2 | 12000 | 300 | 6/6 | 274.1 +- 77.6 | 6 / 0 | submerged 6 (0) | undecided 6 (0) | 0 | 300.2 +- 8.5 | 6 / 0; - | submerged 6 (0) | undecided 6 (0) | yes |
+
+| Water, own depth, pulse | Target (m) | Rows tell it at (km) | Rows, deployed sigma | Timing tells it at | Timing, deployed sigma | Rows dishonest at (m) | Timing dishonest at (m) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 100 m, 30 m, hfm2 | 4 | none | none | 1.7 2 3 8 | 1.7 2 | none | none |
+| 100 m, 30 m, hfm2 | 30 | none | none | 8 | none | none | none |
+| 100 m, 30 m, hfm2 | 60 | 1.7 2 5 | none | 2 3 8 | none | none | 8000 |
+| 100 m, 30 m, hfm2 | 150 | 1.7 2 5 | none | 1.7 2 | 1.7 | 1700, 2000, 3000, 5000, 8000, 12000 | 1700, 2000, 8000 |
+| 100 m, 30 m, hfm2 | 300 | 3 | none | none | none | 3000, 5000, 8000, 12000 | none |
+| deep, 30 m, hfm2 | 4 | none | none | none | none | none | none |
+| deep, 30 m, hfm2 | 30 | none | none | none | none | none | none |
+| deep, 30 m, hfm2 | 60 | 1.7 2 3 | none | 1.7 2 3 | none | none | none |
+| deep, 30 m, hfm2 | 150 | 1.7 2 3 5 8 | 1.7 2 | 1.7 2 3 5 8 | 1.7 2 | none | none |
+| deep, 30 m, hfm2 | 300 | 1.7 2 3 5 8 12 | 1.7 2 | 1.7 2 3 5 8 12 | 1.7 2 3 | none | none |
+| deep, 225 m, hfm2 | 4 | 1.7 2 3 | none | none | none | none | none |
+| deep, 225 m, hfm2 | 30 | 1.7 2 3 | none | 1.7 2 3 5 8 12 | 1.7 2 | 12000 | none |
+| deep, 225 m, hfm2 | 60 | 1.7 2 3 5 | none | 1.7 2 3 5 8 12 | 1.7 2 | none | none |
+| deep, 225 m, hfm2 | 150 | 1.7 2 3 5 8 | 1.7 2 | 1.7 2 3 5 8 12 | 1.7 2 3 | 12000 | none |
+| deep, 225 m, hfm2 | 300 | 1.7 2 3 5 8 12 | 1.7 2 | 1.7 2 3 5 8 12 | 1.7 2 3 | 12000 | none |
