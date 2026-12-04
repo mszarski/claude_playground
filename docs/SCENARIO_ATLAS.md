@@ -1,15 +1,15 @@
-# Scenario Visual Atlas (All 122 Scenarios)
+# Scenario Visual Atlas (All 128 Scenarios)
 
-Complete visual catalogue of all **122** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
+Complete visual catalogue of all **128** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
 
 ## Four visual artefacts per scenario
 
 | Artefact | Path | Generator | What it shows |
 | --- | --- | --- | --- |
-| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`122 / 122`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`); `refracted` scenarios add their depth profile (since the 2026-12-04 sweep). |
-| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`122 / 122`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
-| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`122 / 122`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
-| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`122 / 122`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
+| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`128 / 128`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`); `refracted` scenarios add their depth profile (since the 2026-12-04 sweep). |
+| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`128 / 128`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
+| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`128 / 128`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
+| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`128 / 128`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
 
 ## 3-D Kirchhoff/SBR Triangle-Mesh Shipwreck & Multi-Band Showcase (D-303)
 
@@ -25,7 +25,7 @@ Rendered on NVIDIA A10G CUDA (`a10g-large`, Hugging Face job `6b10aaf52568543f63
 ## Families
 
 1. [Point targets (`point_targets`, 14 scenarios)](#1-point-targets)
-2. [Forward-looking sonar (`fls`, 20 scenarios)](#2-forward-looking-sonar)
+2. [Forward-looking sonar (`fls`, 34 scenarios)](#2-forward-looking-sonar)
 3. [Synthetic aperture sonar and buried objects (`sas`, 14 scenarios)](#3-synthetic-aperture-sonar-and-buried-objects)
 4. [Flank array, 32 hydrophones (`flank`, 19 scenarios)](#4-flank-array-32-hydrophones)
 5. [TR 0702 validation and ASIAEX (`validation`, 5 scenarios)](#5-tr-0702-validation-and-asiaex)
@@ -43,8 +43,8 @@ Rendered on NVIDIA A10G CUDA (`a10g-large`, Hugging Face job `6b10aaf52568543f63
 | --- | --- | --- | --- | --- | --- |
 | [`point_grid_l12_5d`](#point_grid_l12_5d) | `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) | `free_field` | 2 | free field, 1 scene item | [Geometry](scenarios/point_grid_l12_5d.png) · [3-D](figures/scenes/point_grid_l12_5d_3d.png) · [Page](figures/scenes/point_grid_l12_5d.png) · [WebGL](figures/scenes/point_grid_l12_5d.html) |
 | [`point_grid_p4_2v`](#point_grid_p4_2v) | `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_p4_2v.png) · [3-D](figures/scenes/point_grid_p4_2v_3d.png) · [Page](figures/scenes/point_grid_p4_2v.png) · [WebGL](figures/scenes/point_grid_p4_2v.html) |
-| [`point_grid_fls_300k`](#point_grid_fls_300k) | `fls_300k` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_fls_300k.png) · [3-D](figures/scenes/point_grid_fls_300k_3d.png) · [Page](figures/scenes/point_grid_fls_300k.png) · [WebGL](figures/scenes/point_grid_fls_300k.html) |
-| [`point_grid_fls_750k`](#point_grid_fls_750k) | `fls_750k` (fls, 64 ch, 650–850 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_fls_750k.png) · [3-D](figures/scenes/point_grid_fls_750k_3d.png) · [Page](figures/scenes/point_grid_fls_750k.png) · [WebGL](figures/scenes/point_grid_fls_750k.html) |
+| [`point_grid_fls_300k`](#point_grid_fls_300k) | `fls_300k_cross` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_fls_300k.png) · [3-D](figures/scenes/point_grid_fls_300k_3d.png) · [Page](figures/scenes/point_grid_fls_300k.png) · [WebGL](figures/scenes/point_grid_fls_300k.html) |
+| [`point_grid_fls_750k`](#point_grid_fls_750k) | `fls_750k_cross` (fls, 64 ch, 650–850 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_fls_750k.png) · [3-D](figures/scenes/point_grid_fls_750k_3d.png) · [Page](figures/scenes/point_grid_fls_750k.png) · [WebGL](figures/scenes/point_grid_fls_750k.html) |
 | [`point_grid_sas_auv`](#point_grid_sas_auv) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_sas_auv.png) · [3-D](figures/scenes/point_grid_sas_auv_3d.png) · [Page](figures/scenes/point_grid_sas_auv.png) · [WebGL](figures/scenes/point_grid_sas_auv.html) |
 | [`point_grid_sas_rail`](#point_grid_sas_rail) | `sas_rail` (sas, 64 ch, 1.71–3.73 MHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_sas_rail.png) · [3-D](figures/scenes/point_grid_sas_rail_3d.png) · [Page](figures/scenes/point_grid_sas_rail.png) · [WebGL](figures/scenes/point_grid_sas_rail.html) |
 | [`point_grid_flank_32`](#point_grid_flank_32) | `flank_32` (flank, 32 ch, 6–10 kHz) | `free_field` | 1 | free field, 1 scene item | [Geometry](scenarios/point_grid_flank_32.png) · [3-D](figures/scenes/point_grid_flank_32_3d.png) · [Page](figures/scenes/point_grid_flank_32.png) · [WebGL](figures/scenes/point_grid_flank_32.html) |
@@ -82,7 +82,7 @@ Point grid for the P4-2v phased array (2.7 MHz), pool water.
 
 Point grid for the 300 kHz, 128-element forward-looking sonar.
 
-- **Sonar:** `fls_300k` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Sonar:** `fls_300k_cross` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_fls_300k.html) · [2-D Geometry PNG](scenarios/point_grid_fls_300k.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_fls_300k_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_fls_300k.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -93,7 +93,7 @@ Point grid for the 300 kHz, 128-element forward-looking sonar.
 
 Point grid for the 750 kHz sonar (the plan's Phase 3; every value a placeholder), 5 to 45 m.
 
-- **Sonar:** `fls_750k` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Sonar:** `fls_750k_cross` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 12 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/point_grid_fls_750k.html) · [2-D Geometry PNG](scenarios/point_grid_fls_750k.png) · [3-D Scene & Beam PNG](figures/scenes/point_grid_fls_750k_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/point_grid_fls_750k.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -216,32 +216,38 @@ Rail SAS past point targets with the P4-2v stepped along a motorised rail.
 | --- | --- | --- | --- | --- | --- |
 | [`pool_fls_l12_5d`](#pool_fls_l12_5d) | `l12_5d` (fls, 128 ch, 3.75–6.25 MHz) | `free_field` | 2 | free field, 7 scene items | [Geometry](scenarios/pool_fls_l12_5d.png) · [3-D](figures/scenes/pool_fls_l12_5d_3d.png) · [Page](figures/scenes/pool_fls_l12_5d.png) · [WebGL](figures/scenes/pool_fls_l12_5d.html) · [Gallery](figures/pool_fls_l12_5d.png) |
 | [`pool_fls_p4_2v`](#pool_fls_p4_2v) | `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) | `free_field` | 1 | free field, 12 scene items | [Geometry](scenarios/pool_fls_p4_2v.png) · [3-D](figures/scenes/pool_fls_p4_2v_3d.png) · [Page](figures/scenes/pool_fls_p4_2v.png) · [WebGL](figures/scenes/pool_fls_p4_2v.html) · [Gallery](figures/pool_fls_p4_2v.png) |
-| [`harbour_fls_750k`](#harbour_fls_750k) | `fls_750k` (fls, 64 ch, 650–850 kHz) | `free_field` | 1 | free field, 10 scene items | [Geometry](scenarios/harbour_fls_750k.png) · [3-D](figures/scenes/harbour_fls_750k_3d.png) · [Page](figures/scenes/harbour_fls_750k.png) · [WebGL](figures/scenes/harbour_fls_750k.html) · [Gallery](figures/harbour_fls_750k.png) |
-| [`seafloor_objects_fls`](#seafloor_objects_fls) | `fls_300k` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 4 scene items | [Geometry](scenarios/seafloor_objects_fls.png) · [3-D](figures/scenes/seafloor_objects_fls_3d.png) · [Page](figures/scenes/seafloor_objects_fls.png) · [WebGL](figures/scenes/seafloor_objects_fls.html) · [Gallery](figures/seafloor_objects_fls.png) |
-| [`fls_120k_transit`](#fls_120k_transit) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_transit.png) · [3-D](figures/scenes/fls_120k_transit_3d.png) · [Page](figures/scenes/fls_120k_transit.png) · [WebGL](figures/scenes/fls_120k_transit.html) · [Gallery](figures/fls_120k_transit.png) |
-| [`fls_170k_transit`](#fls_170k_transit) | `fls_170k` (fls, 128 ch, 160–180 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_170k_transit.png) · [3-D](figures/scenes/fls_170k_transit_3d.png) · [Page](figures/scenes/fls_170k_transit.png) · [WebGL](figures/scenes/fls_170k_transit.html) · [Gallery](figures/fls_170k_transit.png) |
-| [`fls_330k_transit`](#fls_330k_transit) | `fls_330k` (fls, 128 ch, 315–345 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_330k_transit.png) · [3-D](figures/scenes/fls_330k_transit_3d.png) · [Page](figures/scenes/fls_330k_transit.png) · [WebGL](figures/scenes/fls_330k_transit.html) · [Gallery](figures/fls_330k_transit.png) |
-| [`fls_120k_cluttered_seabed`](#fls_120k_cluttered_seabed) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | depth 40 m, 6 scene items | [Geometry](scenarios/fls_120k_cluttered_seabed.png) · [3-D](figures/scenes/fls_120k_cluttered_seabed_3d.png) · [Page](figures/scenes/fls_120k_cluttered_seabed.png) · [WebGL](figures/scenes/fls_120k_cluttered_seabed.html) · [Gallery](figures/fls_120k_cluttered_seabed.png) |
-| [`fls_120k_rough_surface`](#fls_120k_rough_surface) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_rough_surface.png) · [3-D](figures/scenes/fls_120k_rough_surface_3d.png) · [Page](figures/scenes/fls_120k_rough_surface.png) · [WebGL](figures/scenes/fls_120k_rough_surface.html) · [Gallery](figures/fls_120k_rough_surface.png) |
-| [`fls_170k_traffic`](#fls_170k_traffic) | `fls_170k` (fls, 128 ch, 160–180 kHz) | `image_source` | 8 | depth 60 m, 3 scene items | [Geometry](scenarios/fls_170k_traffic.png) · [3-D](figures/scenes/fls_170k_traffic_3d.png) · [Page](figures/scenes/fls_170k_traffic.png) · [WebGL](figures/scenes/fls_170k_traffic.html) · [Gallery](figures/fls_170k_traffic.png) |
-| [`fls_glints_on_sediment`](#fls_glints_on_sediment) | `fls_300k` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 3 scene items | [Geometry](scenarios/fls_glints_on_sediment.png) · [3-D](figures/scenes/fls_glints_on_sediment_3d.png) · [Page](figures/scenes/fls_glints_on_sediment.png) · [WebGL](figures/scenes/fls_glints_on_sediment.html) |
-| [`fls_highlight_target_aspect`](#fls_highlight_target_aspect) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | free field, 1 scene item | [Geometry](scenarios/fls_highlight_target_aspect.png) · [3-D](figures/scenes/fls_highlight_target_aspect_3d.png) · [Page](figures/scenes/fls_highlight_target_aspect.png) · [WebGL](figures/scenes/fls_highlight_target_aspect.html) |
-| [`fls_120k_quay_multipath`](#fls_120k_quay_multipath) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `image_source` | 6 | depth 12 m, 1 wall, 4 scene items | [Geometry](scenarios/fls_120k_quay_multipath.png) · [3-D](figures/scenes/fls_120k_quay_multipath_3d.png) · [Page](figures/scenes/fls_120k_quay_multipath.png) · [WebGL](figures/scenes/fls_120k_quay_multipath.html) |
+| [`harbour_fls_750k`](#harbour_fls_750k) | `fls_750k_cross` (fls, 64 ch, 650–850 kHz) | `free_field` | 1 | free field, 10 scene items | [Geometry](scenarios/harbour_fls_750k.png) · [3-D](figures/scenes/harbour_fls_750k_3d.png) · [Page](figures/scenes/harbour_fls_750k.png) · [WebGL](figures/scenes/harbour_fls_750k.html) · [Gallery](figures/harbour_fls_750k.png) |
+| [`seafloor_objects_fls`](#seafloor_objects_fls) | `fls_300k_cross` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 4 scene items | [Geometry](scenarios/seafloor_objects_fls.png) · [3-D](figures/scenes/seafloor_objects_fls_3d.png) · [Page](figures/scenes/seafloor_objects_fls.png) · [WebGL](figures/scenes/seafloor_objects_fls.html) · [Gallery](figures/seafloor_objects_fls.png) |
+| [`fls_120k_transit`](#fls_120k_transit) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_transit.png) · [3-D](figures/scenes/fls_120k_transit_3d.png) · [Page](figures/scenes/fls_120k_transit.png) · [WebGL](figures/scenes/fls_120k_transit.html) · [Gallery](figures/fls_120k_transit.png) |
+| [`fls_170k_transit`](#fls_170k_transit) | `fls_170k_cross` (fls, 128 ch, 160–180 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_170k_transit.png) · [3-D](figures/scenes/fls_170k_transit_3d.png) · [Page](figures/scenes/fls_170k_transit.png) · [WebGL](figures/scenes/fls_170k_transit.html) · [Gallery](figures/fls_170k_transit.png) |
+| [`fls_330k_transit`](#fls_330k_transit) | `fls_330k_cross` (fls, 128 ch, 315–345 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_330k_transit.png) · [3-D](figures/scenes/fls_330k_transit_3d.png) · [Page](figures/scenes/fls_330k_transit.png) · [WebGL](figures/scenes/fls_330k_transit.html) · [Gallery](figures/fls_330k_transit.png) |
+| [`fls_120k_cluttered_seabed`](#fls_120k_cluttered_seabed) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | depth 40 m, 6 scene items | [Geometry](scenarios/fls_120k_cluttered_seabed.png) · [3-D](figures/scenes/fls_120k_cluttered_seabed_3d.png) · [Page](figures/scenes/fls_120k_cluttered_seabed.png) · [WebGL](figures/scenes/fls_120k_cluttered_seabed.html) · [Gallery](figures/fls_120k_cluttered_seabed.png) |
+| [`fls_120k_rough_surface`](#fls_120k_rough_surface) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_rough_surface.png) · [3-D](figures/scenes/fls_120k_rough_surface_3d.png) · [Page](figures/scenes/fls_120k_rough_surface.png) · [WebGL](figures/scenes/fls_120k_rough_surface.html) · [Gallery](figures/fls_120k_rough_surface.png) |
+| [`fls_170k_traffic`](#fls_170k_traffic) | `fls_170k_cross` (fls, 128 ch, 160–180 kHz) | `image_source` | 8 | depth 60 m, 3 scene items | [Geometry](scenarios/fls_170k_traffic.png) · [3-D](figures/scenes/fls_170k_traffic_3d.png) · [Page](figures/scenes/fls_170k_traffic.png) · [WebGL](figures/scenes/fls_170k_traffic.html) · [Gallery](figures/fls_170k_traffic.png) |
+| [`fls_glints_on_sediment`](#fls_glints_on_sediment) | `fls_300k_cross` (fls, 128 ch, 270–330 kHz) | `free_field` | 1 | free field, 3 scene items | [Geometry](scenarios/fls_glints_on_sediment.png) · [3-D](figures/scenes/fls_glints_on_sediment_3d.png) · [Page](figures/scenes/fls_glints_on_sediment.png) · [WebGL](figures/scenes/fls_glints_on_sediment.html) |
+| [`fls_highlight_target_aspect`](#fls_highlight_target_aspect) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | free field, 1 scene item | [Geometry](scenarios/fls_highlight_target_aspect.png) · [3-D](figures/scenes/fls_highlight_target_aspect_3d.png) · [Page](figures/scenes/fls_highlight_target_aspect.png) · [WebGL](figures/scenes/fls_highlight_target_aspect.html) |
+| [`fls_120k_quay_multipath`](#fls_120k_quay_multipath) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `image_source` | 6 | depth 12 m, 1 wall, 4 scene items | [Geometry](scenarios/fls_120k_quay_multipath.png) · [3-D](figures/scenes/fls_120k_quay_multipath_3d.png) · [Page](figures/scenes/fls_120k_quay_multipath.png) · [WebGL](figures/scenes/fls_120k_quay_multipath.html) |
 | [`pool_fls_p4_2v_walls`](#pool_fls_p4_2v_walls) | `p4_2v` (fls, 64 ch, 1.71–3.73 MHz) | `image_source` | 1 | deep (no bottom), 3 walls, 9 scene items | [Geometry](scenarios/pool_fls_p4_2v_walls.png) · [3-D](figures/scenes/pool_fls_p4_2v_walls_3d.png) · [Page](figures/scenes/pool_fls_p4_2v_walls.png) · [WebGL](figures/scenes/pool_fls_p4_2v_walls.html) |
-| [`fls_120k_mesh_shipwreck`](#fls_120k_mesh_shipwreck) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `free_field` | 12 | free field, 4 scene items | [Geometry](scenarios/fls_120k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_120k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_120k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_120k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_120k_mesh_shipwreck.png) |
-| [`fls_330k_mesh_shipwreck`](#fls_330k_mesh_shipwreck) | `fls_330k` (fls, 128 ch, 315–345 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_330k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_330k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_330k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_330k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_330k_mesh_shipwreck.png) |
-| [`fls_400k_mesh_shipwreck`](#fls_400k_mesh_shipwreck) | `fls_400k` (fls, 256 ch, 370–430 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_400k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_400k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_400k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_400k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_400k_mesh_shipwreck.png) |
-| [`fls_750k_mesh_harbour_hull`](#fls_750k_mesh_harbour_hull) | `fls_750k` (fls, 64 ch, 650–850 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_750k_mesh_harbour_hull.png) · [3-D](figures/scenes/fls_750k_mesh_harbour_hull_3d.png) · [Page](figures/scenes/fls_750k_mesh_harbour_hull.png) · [WebGL](figures/scenes/fls_750k_mesh_harbour_hull.html) · [Showcase](figures/mesh_showcase/fls_750k_mesh_harbour_hull.png) |
-| [`fls_170k_ship_wake_curtain`](#fls_170k_ship_wake_curtain) | `fls_170k` (fls, 128 ch, 160–180 kHz) | `free_field` | 4 | depth 40 m, crossing wake curtain + 2 buoys | [Geometry](scenarios/fls_170k_ship_wake_curtain.png) · [3-D](figures/scenes/fls_170k_ship_wake_curtain_3d.png) · [Page](figures/scenes/fls_170k_ship_wake_curtain.png) · [WebGL](figures/scenes/fls_170k_ship_wake_curtain.html) |
+| [`fls_120k_mesh_shipwreck`](#fls_120k_mesh_shipwreck) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 12 | free field, 4 scene items | [Geometry](scenarios/fls_120k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_120k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_120k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_120k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_120k_mesh_shipwreck.png) |
+| [`fls_330k_mesh_shipwreck`](#fls_330k_mesh_shipwreck) | `fls_330k_cross` (fls, 128 ch, 315–345 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_330k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_330k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_330k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_330k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_330k_mesh_shipwreck.png) |
+| [`fls_400k_mesh_shipwreck`](#fls_400k_mesh_shipwreck) | `fls_400k_cross` (fls, 256 ch, 370–430 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_400k_mesh_shipwreck.png) · [3-D](figures/scenes/fls_400k_mesh_shipwreck_3d.png) · [Page](figures/scenes/fls_400k_mesh_shipwreck.png) · [WebGL](figures/scenes/fls_400k_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/fls_400k_mesh_shipwreck.png) |
+| [`fls_750k_mesh_harbour_hull`](#fls_750k_mesh_harbour_hull) | `fls_750k_cross` (fls, 64 ch, 650–850 kHz) | `free_field` | 12 | free field, 5 scene items | [Geometry](scenarios/fls_750k_mesh_harbour_hull.png) · [3-D](figures/scenes/fls_750k_mesh_harbour_hull_3d.png) · [Page](figures/scenes/fls_750k_mesh_harbour_hull.png) · [WebGL](figures/scenes/fls_750k_mesh_harbour_hull.html) · [Showcase](figures/mesh_showcase/fls_750k_mesh_harbour_hull.png) |
+| [`fls_170k_ship_wake_curtain`](#fls_170k_ship_wake_curtain) | `fls_170k_cross` (fls, 128 ch, 160–180 kHz) | `free_field` | 4 | depth 40 m, crossing wake curtain + 2 buoys | [Geometry](scenarios/fls_170k_ship_wake_curtain.png) · [3-D](figures/scenes/fls_170k_ship_wake_curtain_3d.png) · [Page](figures/scenes/fls_170k_ship_wake_curtain.png) · [WebGL](figures/scenes/fls_170k_ship_wake_curtain.html) |
 | [`fls_330k_3d_avoidance`](#fls_330k_3d_avoidance) | `fls_330k_3d` (fls, 1024 ch, 310–350 kHz) | `free_field` | 4 | depth 24 m, surface/midwater/seabed triad | [Geometry](scenarios/fls_330k_3d_avoidance.png) · [3-D](figures/scenes/fls_330k_3d_avoidance_3d.png) · [Page](figures/scenes/fls_330k_3d_avoidance.png) · [WebGL](figures/scenes/fls_330k_3d_avoidance.html) |
-| [`fls_120k_thermocline`](#fls_120k_thermocline) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `refracted` | 3 | depth 60 m, illustrative thermocline, 3 spheres | [Geometry](scenarios/fls_120k_thermocline.png) · [3-D](figures/scenes/fls_120k_thermocline_3d.png) · [Page](figures/scenes/fls_120k_thermocline.png) · [WebGL](figures/scenes/fls_120k_thermocline.html) |
-| [`fls_120k_thermocline_iso`](#fls_120k_thermocline_iso) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `refracted` | 3 | depth 60 m, isovelocity 1499.443 m/s, 3 spheres | [Geometry](scenarios/fls_120k_thermocline_iso.png) · [3-D](figures/scenes/fls_120k_thermocline_iso_3d.png) · [Page](figures/scenes/fls_120k_thermocline_iso.png) · [WebGL](figures/scenes/fls_120k_thermocline_iso.html) |
-| [`fls_120k_thermocline_mesh`](#fls_120k_thermocline_mesh) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `refracted` | 2 | depth 60 m, thermocline, 2 meshes + seabed | [Geometry](scenarios/fls_120k_thermocline_mesh.png) · [3-D](figures/scenes/fls_120k_thermocline_mesh_3d.png) · [Page](figures/scenes/fls_120k_thermocline_mesh.png) · [WebGL](figures/scenes/fls_120k_thermocline_mesh.html) |
-| [`fls_120k_thermocline_mesh_iso`](#fls_120k_thermocline_mesh_iso) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `refracted` | 2 | depth 60 m, isovelocity, 2 meshes + seabed | [Geometry](scenarios/fls_120k_thermocline_mesh_iso.png) · [3-D](figures/scenes/fls_120k_thermocline_mesh_iso_3d.png) · [Page](figures/scenes/fls_120k_thermocline_mesh_iso.png) · [WebGL](figures/scenes/fls_120k_thermocline_mesh_iso.html) |
-| [`fls_120k_thermocline_obj`](#fls_120k_thermocline_obj) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `refracted` | 2 | depth 60 m, thermocline, OBJ mesh + seabed | [Geometry](scenarios/fls_120k_thermocline_obj.png) · [3-D](figures/scenes/fls_120k_thermocline_obj_3d.png) · [Page](figures/scenes/fls_120k_thermocline_obj.png) · [WebGL](figures/scenes/fls_120k_thermocline_obj.html) |
-| [`fls_120k_thermocline_obj_iso`](#fls_120k_thermocline_obj_iso) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `refracted` | 2 | depth 60 m, isovelocity, OBJ mesh + seabed | [Geometry](scenarios/fls_120k_thermocline_obj_iso.png) · [3-D](figures/scenes/fls_120k_thermocline_obj_iso_3d.png) · [Page](figures/scenes/fls_120k_thermocline_obj_iso.png) · [WebGL](figures/scenes/fls_120k_thermocline_obj_iso.html) |
+| [`fls_120k_thermocline`](#fls_120k_thermocline) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 3 | depth 60 m, illustrative thermocline, 3 spheres | [Geometry](scenarios/fls_120k_thermocline.png) · [3-D](figures/scenes/fls_120k_thermocline_3d.png) · [Page](figures/scenes/fls_120k_thermocline.png) · [WebGL](figures/scenes/fls_120k_thermocline.html) |
+| [`fls_120k_thermocline_iso`](#fls_120k_thermocline_iso) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 3 | depth 60 m, isovelocity 1499.443 m/s, 3 spheres | [Geometry](scenarios/fls_120k_thermocline_iso.png) · [3-D](figures/scenes/fls_120k_thermocline_iso_3d.png) · [Page](figures/scenes/fls_120k_thermocline_iso.png) · [WebGL](figures/scenes/fls_120k_thermocline_iso.html) |
+| [`fls_120k_thermocline_mesh`](#fls_120k_thermocline_mesh) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 2 | depth 60 m, thermocline, 2 meshes + seabed | [Geometry](scenarios/fls_120k_thermocline_mesh.png) · [3-D](figures/scenes/fls_120k_thermocline_mesh_3d.png) · [Page](figures/scenes/fls_120k_thermocline_mesh.png) · [WebGL](figures/scenes/fls_120k_thermocline_mesh.html) |
+| [`fls_120k_thermocline_mesh_iso`](#fls_120k_thermocline_mesh_iso) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 2 | depth 60 m, isovelocity, 2 meshes + seabed | [Geometry](scenarios/fls_120k_thermocline_mesh_iso.png) · [3-D](figures/scenes/fls_120k_thermocline_mesh_iso_3d.png) · [Page](figures/scenes/fls_120k_thermocline_mesh_iso.png) · [WebGL](figures/scenes/fls_120k_thermocline_mesh_iso.html) |
+| [`fls_120k_thermocline_obj`](#fls_120k_thermocline_obj) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 2 | depth 60 m, thermocline, OBJ mesh + seabed | [Geometry](scenarios/fls_120k_thermocline_obj.png) · [3-D](figures/scenes/fls_120k_thermocline_obj_3d.png) · [Page](figures/scenes/fls_120k_thermocline_obj.png) · [WebGL](figures/scenes/fls_120k_thermocline_obj.html) |
+| [`fls_120k_thermocline_obj_iso`](#fls_120k_thermocline_obj_iso) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 2 | depth 60 m, isovelocity, OBJ mesh + seabed | [Geometry](scenarios/fls_120k_thermocline_obj_iso.png) · [3-D](figures/scenes/fls_120k_thermocline_obj_iso_3d.png) · [Page](figures/scenes/fls_120k_thermocline_obj_iso.png) · [WebGL](figures/scenes/fls_120k_thermocline_obj_iso.html) |
 | [`fls_330k_3d_thermocline`](#fls_330k_3d_thermocline) | `fls_330k_3d` (fls, 1024 ch, 310–350 kHz) | `refracted` | 2 | depth 60 m, illustrative thermocline, 3 spheres | [Geometry](scenarios/fls_330k_3d_thermocline.png) · [3-D](figures/scenes/fls_330k_3d_thermocline_3d.png) · [Page](figures/scenes/fls_330k_3d_thermocline.png) · [WebGL](figures/scenes/fls_330k_3d_thermocline.html) |
 | [`fls_330k_3d_thermocline_iso`](#fls_330k_3d_thermocline_iso) | `fls_330k_3d` (fls, 1024 ch, 310–350 kHz) | `refracted` | 2 | depth 60 m, isovelocity 1499.443 m/s, 3 spheres | [Geometry](scenarios/fls_330k_3d_thermocline_iso.png) · [3-D](figures/scenes/fls_330k_3d_thermocline_iso_3d.png) · [Page](figures/scenes/fls_330k_3d_thermocline_iso.png) · [WebGL](figures/scenes/fls_330k_3d_thermocline_iso.html) |
+| [`fls_120k_transit_line`](#fls_120k_transit_line) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `image_source` | 10 | depth 60 m, 4 scene items | [Geometry](scenarios/fls_120k_transit_line.png) · [3-D](figures/scenes/fls_120k_transit_line_3d.png) · [Page](figures/scenes/fls_120k_transit_line.png) · [WebGL](figures/scenes/fls_120k_transit_line.html) |
+| [`fls_120k_cluttered_seabed_line`](#fls_120k_cluttered_seabed_line) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `free_field` | 8 | free field, as `fls_120k_cluttered_seabed` | [Geometry](scenarios/fls_120k_cluttered_seabed_line.png) · [3-D](figures/scenes/fls_120k_cluttered_seabed_line_3d.png) · [Page](figures/scenes/fls_120k_cluttered_seabed_line.png) · [WebGL](figures/scenes/fls_120k_cluttered_seabed_line.html) |
+| [`fls_120k_thermocline_line`](#fls_120k_thermocline_line) | `fls_120k` (fls, 128 ch, 110–130 kHz) | `refracted` | 3 | depth 60 m, illustrative thermocline, 3 spheres | [Geometry](scenarios/fls_120k_thermocline_line.png) · [3-D](figures/scenes/fls_120k_thermocline_line_3d.png) · [Page](figures/scenes/fls_120k_thermocline_line.png) · [WebGL](figures/scenes/fls_120k_thermocline_line.html) |
+| [`fls_120k_cross_narrow_avoidance`](#fls_120k_cross_narrow_avoidance) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `free_field` | 4 | depth 40 m, 3 points 0.2 m apart in slant range | [Geometry](scenarios/fls_120k_cross_narrow_avoidance.png) · [3-D](figures/scenes/fls_120k_cross_narrow_avoidance_3d.png) · [Page](figures/scenes/fls_120k_cross_narrow_avoidance.png) · [WebGL](figures/scenes/fls_120k_cross_narrow_avoidance.html) |
+| [`fls_120k_cross_narrow_thermocline`](#fls_120k_cross_narrow_thermocline) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 4 | depth 60 m, illustrative thermocline, 3 spheres | [Geometry](scenarios/fls_120k_cross_narrow_thermocline.png) · [3-D](figures/scenes/fls_120k_cross_narrow_thermocline_3d.png) · [Page](figures/scenes/fls_120k_cross_narrow_thermocline.png) · [WebGL](figures/scenes/fls_120k_cross_narrow_thermocline.html) |
+| [`fls_120k_cross_narrow_thermocline_iso`](#fls_120k_cross_narrow_thermocline_iso) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `refracted` | 4 | depth 60 m, isovelocity 1499.443 m/s, 3 spheres | [Geometry](scenarios/fls_120k_cross_narrow_thermocline_iso.png) · [3-D](figures/scenes/fls_120k_cross_narrow_thermocline_iso_3d.png) · [Page](figures/scenes/fls_120k_cross_narrow_thermocline_iso.png) · [WebGL](figures/scenes/fls_120k_cross_narrow_thermocline_iso.html) |
 
 ### `pool_fls_l12_5d`
 
@@ -269,7 +275,7 @@ Phase 2 pool or dock, 5 to 10 m: wall, steps, ladder, lane floats.
 
 Phase 3 harbour: sandy floor, quay wall, six pilings, mooring block, rocks.
 
-- **Sonar:** `fls_750k` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 10 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Sonar:** `fls_750k_cross` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 10 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/harbour_fls_750k.html) · [2-D Geometry PNG](scenarios/harbour_fls_750k.png) · [3-D Scene & Beam PNG](figures/scenes/harbour_fls_750k_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/harbour_fls_750k.png) · [Gallery Output PNG](figures/harbour_fls_750k.png) · [Gallery GIF](figures/harbour_fls_750k.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -280,7 +286,7 @@ Phase 3 harbour: sandy floor, quay wall, six pilings, mooring block, rocks.
 
 A sphere, a box and rocks on a flat seafloor, with shadows.
 
-- **Sonar:** `fls_300k` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 4 scene items · **Simulated (`scenes/index.json`):** 6 eigenrays
+- **Sonar:** `fls_300k_cross` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 4 scene items · **Simulated (`scenes/index.json`):** 6 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/seafloor_objects_fls.html) · [2-D Geometry PNG](scenarios/seafloor_objects_fls.png) · [3-D Scene & Beam PNG](figures/scenes/seafloor_objects_fls_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/seafloor_objects_fls.png) · [Gallery Output PNG](figures/seafloor_objects_fls.png) · [Gallery GIF](figures/seafloor_objects_fls.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -291,7 +297,7 @@ A sphere, a box and rocks on a flat seafloor, with shadows.
 
 The 120 kHz design under way at 2 m/s: boat under way, boat at anchor, buoy, pinnacle; reverberation with ownship Doppler; 10 pings.
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_transit.html) · [2-D Geometry PNG](scenarios/fls_120k_transit.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_transit_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_transit.png) · [Gallery Output PNG](figures/fls_120k_transit.png) · [Gallery GIF](figures/fls_120k_transit.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -302,7 +308,7 @@ The 120 kHz design under way at 2 m/s: boat under way, boat at anchor, buoy, pin
 
 The same objects with the 170 kHz design out to 450 m.
 
-- **Sonar:** `fls_170k` (fls, 128 ch, 160–180 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Sonar:** `fls_170k_cross` (fls, 128 ch, 160–180 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_170k_transit.html) · [2-D Geometry PNG](scenarios/fls_170k_transit.png) · [3-D Scene & Beam PNG](figures/scenes/fls_170k_transit_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_170k_transit.png) · [Gallery Output PNG](figures/fls_170k_transit.png) · [Gallery GIF](figures/fls_170k_transit.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -313,7 +319,7 @@ The same objects with the 170 kHz design out to 450 m.
 
 The same with the 330 kHz design out to 300 m. Its surface reverberation is Chapman-Harris at 330 kHz: fitted at 0.4-6.4 kHz, so an extrapolation that no read source covers (`docs/references/CONFORMANCE.md`).
 
-- **Sonar:** `fls_330k` (fls, 128 ch, 315–345 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
+- **Sonar:** `fls_330k_cross` (fls, 128 ch, 315–345 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 24 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_330k_transit.html) · [2-D Geometry PNG](scenarios/fls_330k_transit.png) · [3-D Scene & Beam PNG](figures/scenes/fls_330k_transit_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_330k_transit.png) · [Gallery Output PNG](figures/fls_330k_transit.png) · [Gallery GIF](figures/fls_330k_transit.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -324,7 +330,7 @@ The same with the 330 kHz design out to 300 m. Its surface reverberation is Chap
 
 Boat with keel, propeller and wake over sand, boulders, debris and a pipeline.
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** depth 40 m, 6 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** depth 40 m, 6 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_cluttered_seabed.html) · [2-D Geometry PNG](scenarios/fls_120k_cluttered_seabed.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_cluttered_seabed_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_cluttered_seabed.png) · [Gallery Output PNG](figures/fls_120k_cluttered_seabed.png) · [Gallery GIF](figures/fls_120k_cluttered_seabed.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -335,7 +341,7 @@ Boat with keel, propeller and wake over sand, boulders, debris and a pipeline.
 
 A wind sea of wave facets at 10 m/s, boat with wake, kayak, buoy.
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** depth 60 m, 4 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_rough_surface.html) · [2-D Geometry PNG](scenarios/fls_120k_rough_surface.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_rough_surface_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_rough_surface.png) · [Gallery Output PNG](figures/fls_120k_rough_surface.png) · [Gallery GIF](figures/fls_120k_rough_surface.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -346,7 +352,7 @@ A wind sea of wave facets at 10 m/s, boat with wake, kayak, buoy.
 
 Three boats: closing, crossing, at anchor. Its thinned test form carries the loosened anchored-boat limit (D-121).
 
-- **Sonar:** `fls_170k` (fls, 128 ch, 160–180 kHz) · **Tier:** `image_source` · **Pings:** 8 · **Scene:** depth 60 m, 3 scene items · **Simulated (`scenes/index.json`):** 36 eigenrays
+- **Sonar:** `fls_170k_cross` (fls, 128 ch, 160–180 kHz) · **Tier:** `image_source` · **Pings:** 8 · **Scene:** depth 60 m, 3 scene items · **Simulated (`scenes/index.json`):** 36 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_170k_traffic.html) · [2-D Geometry PNG](scenarios/fls_170k_traffic.png) · [3-D Scene & Beam PNG](figures/scenes/fls_170k_traffic_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_170k_traffic.png) · [Gallery Output PNG](figures/fls_170k_traffic.png) · [Gallery GIF](figures/fls_170k_traffic.gif)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -357,7 +363,7 @@ Three boats: closing, crossing, at anchor. Its thinned test form carries the loo
 
 A smooth sphere and cylinder that glint, on a seabed whose scatterers follow the bottom scattering model.
 
-- **Sonar:** `fls_300k` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 3 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
+- **Sonar:** `fls_300k_cross` (fls, 128 ch, 270–330 kHz) · **Tier:** `free_field` · **Pings:** 1 · **Scene:** free field, 3 scene items · **Simulated (`scenes/index.json`):** 12 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_glints_on_sediment.html) · [2-D Geometry PNG](scenarios/fls_glints_on_sediment.png) · [3-D Scene & Beam PNG](figures/scenes/fls_glints_on_sediment_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_glints_on_sediment.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -368,7 +374,7 @@ A smooth sphere and cylinder that glint, on a seabed whose scatterers follow the
 
 A five-highlight target crossing ahead while turning, strength against aspect from an illustrative table.
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 10 eigenrays
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** free field, 1 scene item · **Simulated (`scenes/index.json`):** 10 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_highlight_target_aspect.html) · [2-D Geometry PNG](scenarios/fls_highlight_target_aspect.png) · [3-D Scene & Beam PNG](figures/scenes/fls_highlight_target_aspect_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_highlight_target_aspect.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -379,7 +385,7 @@ A five-highlight target crossing ahead while turning, strength against aspect fr
 
 The 120 kHz design along a quay wall over a bed sloping 5 degrees across the look direction (image sources off the wall and the tilted bed, `sonar-0nsi`): a moored sphere and its ghosts, a block on the bed; truth entries for the ghosts.
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `image_source` · **Pings:** 6 · **Scene:** depth 12 m, 1 wall, 4 scene items · **Simulated (`scenes/index.json`):** 38 eigenrays
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `image_source` · **Pings:** 6 · **Scene:** depth 12 m, 1 wall, 4 scene items · **Simulated (`scenes/index.json`):** 38 eigenrays
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_quay_multipath.html) · [2-D Geometry PNG](scenarios/fls_120k_quay_multipath.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_quay_multipath_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_quay_multipath.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -401,7 +407,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 120 kHz long-range FLS (`fls_120k`, 128 ch, 20 kHz BW, 3.75 cm range res, 0.83° beam) approaching an 18 m × 4.5 m × 3.0 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) and two proud `manta_mine`s from ~95 m down to ~56 m over 12 pings at 14 m altitude (D-303; `ours`).
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 4 scene items (240,558 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+71.2 dB` re sunlit seabed, `13` confirmed `LiveChain` tracks (`deploy/fls_120k.yaml`), `0` warnings
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 4 scene items (240,558 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+71.2 dB` re sunlit seabed, `13` confirmed `LiveChain` tracks (`deploy/fls_120k.yaml`), `0` warnings
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_mesh_shipwreck.html) · [2-D Geometry PNG](scenarios/fls_120k_mesh_shipwreck.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_mesh_shipwreck_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_mesh_shipwreck.png) · [CUDA FLS Showcase PNG](figures/mesh_showcase/fls_120k_mesh_shipwreck.png) · [Multi-Band FLS Comparison PNG](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -412,7 +418,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 330 kHz medium-range FLS (`fls_330k`, 128 ch, 30 kHz BW, 2.50 cm range res, 0.92° beam) approaching the 18 m faceted `ship_hull`, two proud `manta_mine`s, and a 90° `dihedral` corner reflector from ~65 m down to ~38 m over 12 pings at 10 m altitude (D-303; `ours`).
 
-- **Sonar:** `fls_330k` (fls, 128 ch, 315–345 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (250,006 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+76.8 dB` re sunlit seabed, `10` confirmed `LiveChain` tracks (`deploy/fls_330k.yaml`), `0` warnings
+- **Sonar:** `fls_330k_cross` (fls, 128 ch, 315–345 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (250,006 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+76.8 dB` re sunlit seabed, `10` confirmed `LiveChain` tracks (`deploy/fls_330k.yaml`), `0` warnings
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_330k_mesh_shipwreck.html) · [2-D Geometry PNG](scenarios/fls_330k_mesh_shipwreck.png) · [3-D Scene & Beam PNG](figures/scenes/fls_330k_mesh_shipwreck_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_330k_mesh_shipwreck.png) · [CUDA FLS Showcase PNG](figures/mesh_showcase/fls_330k_mesh_shipwreck.png) · [Multi-Band FLS Comparison PNG](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -423,7 +429,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 400 kHz 256-element multibeam inspection FLS (`fls_400k`, 256 ch, 60 kHz BW, 1.25 cm range res, 0.43° beam) approaching the 18 m faceted `ship_hull`, two proud `manta_mine`s, and a 3-bounce `trihedral` calibration marker from ~50 m down to ~28 m over 12 pings at 8 m altitude (D-303; `ours`).
 
-- **Sonar:** `fls_400k` (fls, 256 ch, 370–430 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (294,078 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+83.3 dB` re sunlit seabed, `92` confirmed `LiveChain` tracks (`deploy/fls_400k.yaml`), `0` warnings
+- **Sonar:** `fls_400k_cross` (fls, 256 ch, 370–430 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (294,078 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** close-in peak `+83.3 dB` re sunlit seabed, `92` confirmed `LiveChain` tracks (`deploy/fls_400k.yaml`), `0` warnings
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_400k_mesh_shipwreck.html) · [2-D Geometry PNG](scenarios/fls_400k_mesh_shipwreck.png) · [3-D Scene & Beam PNG](figures/scenes/fls_400k_mesh_shipwreck_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_400k_mesh_shipwreck.png) · [CUDA FLS Showcase PNG](figures/mesh_showcase/fls_400k_mesh_shipwreck.png) · [Multi-Band FLS Comparison PNG](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -434,7 +440,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 750 kHz harbour inspection FLS (`fls_750k`, 64 ch, 200 kHz BW, 0.375 cm range res, 1.60° beam) approaching (~28 m down to ~16 m over 12 pings at 4 m altitude) a 14 m × 3.6 m × 2.2 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) beside a 90° `dihedral` harbour quay corner (`sbr_bounces: 2`) and two harbour pilings on high-density harbour mud (D-303; `ours`).
 
-- **Sonar:** `fls_750k` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (288,070 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** mid-approach peak `+74.8 dB`, close-in `+57.4 dB`, `39` confirmed `LiveChain` tracks (`deploy/fls_750k.yaml`), `0` warnings
+- **Sonar:** `fls_750k_cross` (fls, 64 ch, 650–850 kHz) · **Tier:** `free_field` · **Pings:** 12 · **Scene:** free field, 5 scene items (288,070 scatterers) · **Simulated (`scenes/index.json`):** 12 eigenrays · **CUDA showcase (`a10g-large`, job `6b10aaf52568543f63de1ad7`):** mid-approach peak `+74.8 dB`, close-in `+57.4 dB`, `39` confirmed `LiveChain` tracks (`deploy/fls_750k.yaml`), `0` warnings
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_750k_mesh_harbour_hull.html) · [2-D Geometry PNG](scenarios/fls_750k_mesh_harbour_hull.png) · [3-D Scene & Beam PNG](figures/scenes/fls_750k_mesh_harbour_hull_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_750k_mesh_harbour_hull.png) · [CUDA FLS Showcase PNG](figures/mesh_showcase/fls_750k_mesh_harbour_hull.png) · [Multi-Band FLS Comparison PNG](figures/mesh_showcase/fls_multiband_mesh_comparison.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -445,7 +451,7 @@ The P4-2v in a 4 m pool lane whose side and far walls are mirrors (`sonar-0nsi`)
 
 170 kHz forward-looking sonar encountering a crossing vessel trailing a 3-D aerated microbubble `ShipWake` (`Hall 1989` / `Trevorrow et al. 1994` / `Medwin & Clay 1998`): volumetric wake backscatter plus `60.6 dB` two-way excess bubble wake-curtain attenuation on a target behind the wake (D-308; `ours`).
 
-- **Sonar:** `fls_170k` (fls, 128 ch, 160–180 kHz) · **Tier:** `free_field` · **Pings:** 4 · **Scene:** depth 40 m, crossing vessel + `ShipWake` + shadowed & clear reference targets
+- **Sonar:** `fls_170k_cross` (fls, 128 ch, 160–180 kHz) · **Tier:** `free_field` · **Pings:** 4 · **Scene:** depth 40 m, crossing vessel + `ShipWake` + shadowed & clear reference targets
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_170k_ship_wake_curtain.html) · [2-D Geometry PNG](scenarios/fls_170k_ship_wake_curtain.png) · [3-D Scene & Beam PNG](figures/scenes/fls_170k_ship_wake_curtain_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_170k_ship_wake_curtain.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -467,7 +473,7 @@ Steerable-elevation 3-D forward-looking sonar (`fls_330k_3d`, `16 × 64` = `1024
 
 120 kHz FLS at 24 m in the base of an illustrative thermocline (ours; `sonar-xp9i`): spheres below it, above it and at its own depth in the shadow zone beyond 183 m (no direct path; Bellhop agrees); curved paths by the `refracted` tier (both simulator engines).
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 3 · **Scene:** depth 60 m, illustrative thermocline, 3 spheres
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 3 · **Scene:** depth 60 m, illustrative thermocline, 3 spheres
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -478,7 +484,7 @@ Steerable-elevation 3-D forward-looking sonar (`fls_330k_3d`, `16 × 64` = `1024
 
 Isovelocity twin of `fls_120k_thermocline` (the speed at its sonar everywhere).
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 3 · **Scene:** depth 60 m, isovelocity 1499.443 m/s, 3 spheres
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 3 · **Scene:** depth 60 m, isovelocity 1499.443 m/s, 3 spheres
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline_iso.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline_iso.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_iso_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline_iso.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -489,7 +495,7 @@ Isovelocity twin of `fls_120k_thermocline` (the speed at its sonar everywhere).
 
 The thermocline water with a Manta-shaped mine on the bed and a drifting box (Kirchhoff PO, 2-bounce SBR, MeshBVH shadows on the bed walked along the curved paths; `sonar-xp9i`).
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 2 · **Scene:** depth 60 m, thermocline, 2 meshes + seabed
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 2 · **Scene:** depth 60 m, thermocline, 2 meshes + seabed
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline_mesh.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline_mesh.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_mesh_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline_mesh.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -500,7 +506,7 @@ The thermocline water with a Manta-shaped mine on the bed and a drifting box (Ki
 
 Isovelocity twin of `fls_120k_thermocline_mesh`.
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 2 · **Scene:** depth 60 m, isovelocity, 2 meshes + seabed
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 2 · **Scene:** depth 60 m, isovelocity, 2 meshes + seabed
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline_mesh_iso.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline_mesh_iso.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_mesh_iso_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline_mesh_iso.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -511,7 +517,7 @@ Isovelocity twin of `fls_120k_thermocline_mesh`.
 
 The thermocline water with a mesh read from a Wavefront file, `configs/meshes/finned_cylinder.obj` (1464 triangles, ours; the loader reads vertices and faces only), hanging at 40 m, its shadow on the bed (`sonar-xp9i`; the owner's addition).
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 2 · **Scene:** depth 60 m, thermocline, OBJ mesh + seabed
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 2 · **Scene:** depth 60 m, thermocline, OBJ mesh + seabed
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline_obj.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline_obj.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_obj_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline_obj.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -522,7 +528,7 @@ The thermocline water with a mesh read from a Wavefront file, `configs/meshes/fi
 
 Isovelocity twin of `fls_120k_thermocline_obj`.
 
-- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 2 · **Scene:** depth 60 m, isovelocity, OBJ mesh + seabed
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 2 · **Scene:** depth 60 m, isovelocity, OBJ mesh + seabed
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline_obj_iso.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline_obj_iso.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_obj_iso_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline_obj_iso.png)
 
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
@@ -550,6 +556,72 @@ Isovelocity twin of `fls_330k_3d_thermocline` (the speed at its sonar everywhere
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![fls_330k_3d_thermocline_iso geometry](scenarios/fls_330k_3d_thermocline_iso.png)](scenarios/fls_330k_3d_thermocline_iso.png) | [![fls_330k_3d_thermocline_iso 3-D scene and beam](figures/scenes/fls_330k_3d_thermocline_iso_3d.png)](figures/scenes/fls_330k_3d_thermocline_iso_3d.png) | [![fls_330k_3d_thermocline_iso 2-D rays and signal](figures/scenes/fls_330k_3d_thermocline_iso.png)](figures/scenes/fls_330k_3d_thermocline_iso.png) |
+
+### `fls_120k_transit_line`
+
+Line-array twin of `fls_120k_transit` (`sonar-v3at`): the same scene on `fls_120k`, the horizontal receive line with one projector, as before the scenes moved to the Mills cross; the cross's default beam makes the same records.
+
+- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `image_source` · **Pings:** 10 · **Scene:** depth 60 m, 4 scene items
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_transit_line.html) · [2-D Geometry PNG](scenarios/fls_120k_transit_line.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_transit_line_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_transit_line.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_transit_line geometry](scenarios/fls_120k_transit_line.png)](scenarios/fls_120k_transit_line.png) | [![fls_120k_transit_line 3-D scene and beam](figures/scenes/fls_120k_transit_line_3d.png)](figures/scenes/fls_120k_transit_line_3d.png) | [![fls_120k_transit_line 2-D rays and signal](figures/scenes/fls_120k_transit_line.png)](figures/scenes/fls_120k_transit_line.png) |
+
+### `fls_120k_cluttered_seabed_line`
+
+Line-array twin of `fls_120k_cluttered_seabed` (`sonar-v3at`).
+
+- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 8 · **Scene:** free field, as `fls_120k_cluttered_seabed`
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_cluttered_seabed_line.html) · [2-D Geometry PNG](scenarios/fls_120k_cluttered_seabed_line.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_cluttered_seabed_line_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_cluttered_seabed_line.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_cluttered_seabed_line geometry](scenarios/fls_120k_cluttered_seabed_line.png)](scenarios/fls_120k_cluttered_seabed_line.png) | [![fls_120k_cluttered_seabed_line 3-D scene and beam](figures/scenes/fls_120k_cluttered_seabed_line_3d.png)](figures/scenes/fls_120k_cluttered_seabed_line_3d.png) | [![fls_120k_cluttered_seabed_line 2-D rays and signal](figures/scenes/fls_120k_cluttered_seabed_line.png)](figures/scenes/fls_120k_cluttered_seabed_line.png) |
+
+### `fls_120k_thermocline_line`
+
+Line-array twin of `fls_120k_thermocline` (`sonar-v3at`).
+
+- **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 3 · **Scene:** depth 60 m, illustrative thermocline, 3 spheres
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline_line.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline_line.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_line_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline_line.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_thermocline_line geometry](scenarios/fls_120k_thermocline_line.png)](scenarios/fls_120k_thermocline_line.png) | [![fls_120k_thermocline_line 3-D scene and beam](figures/scenes/fls_120k_thermocline_line_3d.png)](figures/scenes/fls_120k_thermocline_line_3d.png) | [![fls_120k_thermocline_line 2-D rays and signal](figures/scenes/fls_120k_thermocline_line.png)](figures/scenes/fls_120k_thermocline_line.png) |
+
+### `fls_120k_cross_narrow_avoidance`
+
+Narrow mode of the Mills cross (`sonar-v3at`, opt-in): the whole transmit line's 5° beam steered −7.5, −2.5, +2.5, +7.5° across four pings; three obstacles dead ahead, 0.2 m apart in slant range, at 7.5° up, level and 7.5° down, which the receive line alone puts in one 0.48 m chain cell; `recon/mills_cross.py` gives each its elevation.
+
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `free_field` · **Pings:** 4 · **Scene:** depth 40 m, 3 points 0.2 m apart in slant range
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_cross_narrow_avoidance.html) · [2-D Geometry PNG](scenarios/fls_120k_cross_narrow_avoidance.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_cross_narrow_avoidance_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_cross_narrow_avoidance.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_cross_narrow_avoidance geometry](scenarios/fls_120k_cross_narrow_avoidance.png)](scenarios/fls_120k_cross_narrow_avoidance.png) | [![fls_120k_cross_narrow_avoidance 3-D scene and beam](figures/scenes/fls_120k_cross_narrow_avoidance_3d.png)](figures/scenes/fls_120k_cross_narrow_avoidance_3d.png) | [![fls_120k_cross_narrow_avoidance 2-D rays and signal](figures/scenes/fls_120k_cross_narrow_avoidance.png)](figures/scenes/fls_120k_cross_narrow_avoidance.png) |
+
+### `fls_120k_cross_narrow_thermocline`
+
+Narrow mode on `fls_120k_thermocline` (`sonar-v3at`): one steer cycle; the measured elevation gives the profile correction a depth (`tools/fls_refraction_study.py narrow`).
+
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 4 · **Scene:** depth 60 m, illustrative thermocline, 3 spheres
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_cross_narrow_thermocline.html) · [2-D Geometry PNG](scenarios/fls_120k_cross_narrow_thermocline.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_cross_narrow_thermocline_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_cross_narrow_thermocline.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_cross_narrow_thermocline geometry](scenarios/fls_120k_cross_narrow_thermocline.png)](scenarios/fls_120k_cross_narrow_thermocline.png) | [![fls_120k_cross_narrow_thermocline 3-D scene and beam](figures/scenes/fls_120k_cross_narrow_thermocline_3d.png)](figures/scenes/fls_120k_cross_narrow_thermocline_3d.png) | [![fls_120k_cross_narrow_thermocline 2-D rays and signal](figures/scenes/fls_120k_cross_narrow_thermocline.png)](figures/scenes/fls_120k_cross_narrow_thermocline.png) |
+
+### `fls_120k_cross_narrow_thermocline_iso`
+
+Isovelocity twin of `fls_120k_cross_narrow_thermocline`.
+
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 4 · **Scene:** depth 60 m, isovelocity 1499.443 m/s, 3 spheres
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_cross_narrow_thermocline_iso.html) · [2-D Geometry PNG](scenarios/fls_120k_cross_narrow_thermocline_iso.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_cross_narrow_thermocline_iso_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_cross_narrow_thermocline_iso.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_cross_narrow_thermocline_iso geometry](scenarios/fls_120k_cross_narrow_thermocline_iso.png)](scenarios/fls_120k_cross_narrow_thermocline_iso.png) | [![fls_120k_cross_narrow_thermocline_iso 3-D scene and beam](figures/scenes/fls_120k_cross_narrow_thermocline_iso_3d.png)](figures/scenes/fls_120k_cross_narrow_thermocline_iso_3d.png) | [![fls_120k_cross_narrow_thermocline_iso 2-D rays and signal](figures/scenes/fls_120k_cross_narrow_thermocline_iso.png)](figures/scenes/fls_120k_cross_narrow_thermocline_iso.png) |
 
 ## 3. Synthetic aperture sonar and buried objects
 

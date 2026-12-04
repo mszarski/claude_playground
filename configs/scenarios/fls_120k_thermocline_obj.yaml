@@ -5,7 +5,7 @@
 # ignored, and the mesh has one reflection coefficient. Paths relative to the config roots (meshes/...).
 # Water and sonar as fls_120k_thermocline (illustrative profile, ours). Twin: fls_120k_thermocline_obj_iso.
 name: fls_120k_thermocline_obj
-sonar: fls_120k
+sonar: fls_120k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_120k's, record for record
 fidelity: refracted
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [20.0, 300.0]}}

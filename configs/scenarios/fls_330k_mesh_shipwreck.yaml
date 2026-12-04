@@ -3,11 +3,11 @@
 # Manta bottom mines, and a 90-degree dihedral calibration corner reflector from ~65 m down to ~38 m range
 # over 12 pings at 10 m altitude (`ours`).
 name: fls_330k_mesh_shipwreck
-sonar: fls_330k
+sonar: fls_330k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_330k's, record for record
 fidelity: free_field
 sonar_overrides:
   fov: {vertical_deg: 20.0, tilt_up_deg: -10.0}
-  transmit: {waveform: {duration: 2.0e-3}}
+  transmit: {waveform: {duration: 2.0e-3}, schedule: [[wide]]}   # sonar-v3at: the cross's 20 deg beam for the 20 deg field above (as fls_330k with this fov did)
   receive: {kind: baseband, sample_rate: 60.0e+3, window: {range: [20.0, 98.0]}}
 environment: {base: coastal_12c, absorption: francois_garrison}
 platform:

@@ -1,0 +1,27 @@
+# fls_750k as a classic Mills cross (sonar-v3at; docs/FLS_3D_DESIGN.md Sec. 7): a vertical transmit LINE crossed with
+# fls_750k's horizontal receive line, which is unchanged (everything not below comes from `base: fls_750k`).
+# Default (today): the projector's vertical width as fls_750k gives it today (transmit.aperture_height, no fov
+# block), unsteered; the record is fls_750k's bit for bit but for metadata.array_id. Narrow mode (opt-in): the
+# whole line, about 5 deg, steered across pings.
+# Line (ours, Sec. 7.2): 24 elements at 0.8461 mm = 20.31 mm, 0.886 lambda / L = 5.00 deg at the band
+# centre (lambda = 1500 / f_c); pitch / lambda at the top of the band below 0.5, so no grating lobe at any steer.
+# Every beam radiates the sonar's configured source level (ours: the drive per element is set so; a quarter of the
+# line at the whole line's per-element drive would be about 12 dB lower, 20 log10 4). Every value here: unconfirmed.
+base: fls_750k
+name: fls_750k_cross
+
+transmit:
+  line:
+    axis: [0, 0, 1]               # vertical (made perpendicular to the transmit boresight: a mount tilt tilts it)
+    count: 24
+    pitch: 0.8461e-3               # m (ours): 0.886 lambda / (24 pitch) = 5 deg at the band centre
+  beams:
+    - {id: today, steer_deg: 0.0, elements: {first: 6, count: 12}, beamwidth_el_deg: transmit}   # default; 12 elements give 10.00 deg
+    - {id: n1, steer_deg: -2.5}
+    - {id: n2, steer_deg: 2.5}
+  schedule: [[today]]            # narrow mode: [[n1], [n2]]; coded mode (several beams a ping): not built
+
+unconfirmed:
+  - transmit.line                  # no projector line built: count, pitch, axis are design values (ours)
+  - transmit.beams                 # steers, driven sub-apertures and widths: design values (ours)
+  - transmit.schedule

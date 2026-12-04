@@ -60,7 +60,7 @@ def test_every_sonar_yaml_is_covered_and_matches_sonar_model():
     all_stems = sorted(p.stem for p in (ROOT / "configs" / "sonars").glob("*.yaml"))
     base_names, clock_names = hld.discover_sonars()
     assert sorted(base_names + clock_names) == all_stems
-    assert len(base_names) == 33 and len(clock_names) >= 12      # 28 -> 33: the five 3 x 40 candidates (sonar-qr88)
+    assert len(base_names) == 39 and len(clock_names) >= 12      # 33 -> 39: the six Mills-cross FLS (sonar-v3at); 28 -> 33: the five 3 x 40 candidates (sonar-qr88)
     assert all(not s.endswith("_clocks") for s in base_names)
     assert all(s.endswith("_clocks") for s in clock_names)
 

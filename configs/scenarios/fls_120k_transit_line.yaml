@@ -1,0 +1,6 @@
+# Line-array twin of fls_120k_transit (sonar-v3at): the same scene on fls_120k, the horizontal receive line with one
+# projector, as every FLS scene was before the scenes moved to the Mills cross (fls_120k_cross). The cross's default
+# beam makes the same records (tests/python/test_mills_cross.py); this twin keeps the comparison runnable.
+base: fls_120k_transit
+name: fls_120k_transit_line
+sonar: fls_120k

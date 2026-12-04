@@ -1,0 +1,31 @@
+# Narrow mode of the Mills-cross FLS (sonar-v3at, opt-in; docs/FLS_3D_DESIGN.md Sec. 7.3), ours: fls_120k_cross sends
+# its whole transmit line, about 5 deg in elevation, steered to -7.5, -2.5, +2.5 and +7.5 deg on four pings in turn,
+# and recon/mills_cross.py `narrow_elevation` measures each pixel's elevation from its levels across the cycle.
+# An AUV at z = 20 m in 40 m of water, moving ahead slowly (1 m/s, pings 0.15 s apart: 0.45 m over the cycle), meets
+# three obstacles dead ahead whose slant ranges differ by 0.2 m (59.8, 60.0, 60.2 m: one 0.48 m cell of the FLS chain,
+# configs/deploy/fls_120k.yaml), so the horizontal receive line alone cannot say which is the hazard at its depth:
+#   1. `mooring_float`: 7.5 deg UP (z = 12.14 m), slant 60.2 m;
+#   2. `midwater_hazard`: at the sonar's depth (z = 20 m), slant 60.0 m;
+#   3. `seabed_boulder`: 7.5 deg DOWN (z = 27.81 m), slant 59.8 m.
+# Each sits on one narrow beam's axis. Wide mode (the cross's default) images them as the line-array sonar did.
+# Free field (no Bellhop needed); every value illustrative (ours).
+name: fls_120k_cross_narrow_avoidance
+sonar: fls_120k_cross
+fidelity: free_field
+sonar_overrides:
+  transmit: {schedule: [[n1], [n2], [n3], [n4]]}      # narrow mode
+  receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [40.0, 80.0]}}
+environment: {base: coastal_12c_sand, water_depth_m: 40.0, absorption: francois_garrison}
+platform:
+  position: [0.0, 0.0, 20.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [1.0, 0.0, 0.0]
+pings: {count: 4, interval: 0.15}
+scene:
+  - {type: points, label: mooring_float, positions: [[59.685, 0.0, 12.142]], target_strength_db: 0.0}
+  - {type: points, label: midwater_hazard, positions: [[60.0, 0.0, 20.0]], target_strength_db: 0.0}
+  - {type: points, label: seabed_boulder, positions: [[59.288, 0.0, 27.805]], target_strength_db: 0.0}
+receiver:
+  noise_rms: 1.0e-5
+  adc: false
+seed: 2512

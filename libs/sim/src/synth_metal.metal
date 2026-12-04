@@ -58,6 +58,8 @@ struct MetalSynthParams {
   ds_float env_carrier;
   float knot_frequency[33];
   int hfm_reseed_interval;  // sonar-td8u: HFM phase re-seed interval (samples); in the slot of the former pad_end
+  // A steered transmit line (core/directivity.hpp line_directivity): its unit axis (world) and b.a; NaN x: none.
+  float tx_line_x, tx_line_y, tx_line_z, tx_line_offset;
 };
 
 inline float synth_sinc_pi(float x) {
@@ -79,6 +81,26 @@ inline float synth_directivity(float bx, float by, float bz,
   float d = 1.0f;
   if (!omni_az) d *= synth_sinc_pi(0.886f * freq_ratio * (dx * ax + dy * ay + dz * az) / bw_az);
   if (!omni_el) d *= synth_sinc_pi(0.886f * freq_ratio * (dx * ex + dy * ey + dz * ez) / bw_el);
+  return d;
+}
+
+// The transmitter's pattern: a steered line's cone when tx_line_x is set (core/directivity.hpp line_directivity),
+// else the element's.
+inline float synth_tx_directivity(constant MetalSynthParams& p, float dx, float dy, float dz, float freq_ratio) {
+  if (!(p.tx_line_x == p.tx_line_x)) {
+    return synth_directivity(p.tx.bx, p.tx.by, p.tx.bz, p.tx.ax, p.tx.ay, p.tx.az, p.tx.ex, p.tx.ey, p.tx.ez,
+                             p.tx.beamwidth_az, p.tx.beamwidth_el, dx, dy, dz, freq_ratio);
+  }
+  const bool omni_az = !(p.tx.beamwidth_az == p.tx.beamwidth_az);
+  const bool omni_el = !(p.tx.beamwidth_el == p.tx.beamwidth_el);
+  if (omni_az && omni_el) return 1.0f;
+  if (dx * p.tx.bx + dy * p.tx.by + dz * p.tx.bz <= 0.0f) return 0.0f;
+  float d = 1.0f;
+  if (!omni_az) d *= synth_sinc_pi(0.886f * freq_ratio * (dx * p.tx.ax + dy * p.tx.ay + dz * p.tx.az) / p.tx.beamwidth_az);
+  if (!omni_el) {
+    const float along = dx * p.tx_line_x + dy * p.tx_line_y + dz * p.tx_line_z - p.tx_line_offset;
+    d *= synth_sinc_pi(0.886f * freq_ratio * along / p.tx.beamwidth_el);
+  }
   return d;
 }
 
@@ -211,11 +233,7 @@ inline void synth_pair_sampled(constant MetalSynthParams& params,
   for (int i = 0; i < n_bands; ++i) {
     const float freq = params.knot_frequency[i];
     const float ratio = f_ref > 0.0f ? freq / f_ref : 1.0f;
-    const float d_tx = synth_directivity(params.tx.bx, params.tx.by, params.tx.bz,
-                                         params.tx.ax, params.tx.ay, params.tx.az,
-                                         params.tx.ex, params.tx.ey, params.tx.ez,
-                                         params.tx.beamwidth_az, params.tx.beamwidth_el,
-                                         odx, ody, odz, ratio);
+    const float d_tx = synth_tx_directivity(params, odx, ody, odz, ratio);
     const float d_rx = synth_directivity(e.bx, e.by, e.bz, e.ax, e.ay, e.az, e.ex, e.ey, e.ez,
                                          e.beamwidth_az, e.beamwidth_el, bdx, bdy, bdz, ratio);
     knot[i] = gain * d_tx * d_rx * pow(10.0f, -synth_absorption_db_per_m(params, freq) * path_len * 0.05f);
@@ -419,11 +437,7 @@ kernel void synth_pairs_kernel(constant MetalSynthParams& params [[buffer(0)]],
                  : 0.5f * (f0_f + f1_f);
     }
     const float ratio = f_ref > 0.0f ? freq / f_ref : 1.0f;
-    const float d_tx = synth_directivity(params.tx.bx, params.tx.by, params.tx.bz,
-                                         params.tx.ax, params.tx.ay, params.tx.az,
-                                         params.tx.ex, params.tx.ey, params.tx.ez,
-                                         params.tx.beamwidth_az, params.tx.beamwidth_el,
-                                         odx, ody, odz, ratio);
+    const float d_tx = synth_tx_directivity(params, odx, ody, odz, ratio);
     const float d_rx = synth_directivity(e.bx, e.by, e.bz, e.ax, e.ay, e.az, e.ex, e.ey, e.ez,
                                          e.beamwidth_az, e.beamwidth_el, bdx, bdy, bdz, ratio);
     knot[i] = gain * d_tx * d_rx * pow(10.0f, -synth_absorption_db_per_m(params, freq) * path_len * 0.05f);

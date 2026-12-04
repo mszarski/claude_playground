@@ -2,7 +2,7 @@
 # 1499.443 m/s (the thermocline scene's speed at its sonar, 24 m), so that the two differ only in the profile.
 # The `refracted` tier in isovelocity water gives the image-source tier's paths (tests/python/test_refraction.py).
 name: fls_120k_thermocline_iso
-sonar: fls_120k
+sonar: fls_120k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_120k's, record for record
 fidelity: refracted
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [20.0, 300.0]}}

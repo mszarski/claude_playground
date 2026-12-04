@@ -177,9 +177,17 @@ void bind_sim(py::module_& m) {
          const py::object& q_velocity, const py::object& p_velocity,
          const py::object& absorption, bool spreading, Backend backend,
          const Vec3d& platform_acceleration, const py::object& envelope, const py::object& arrival_passes,
-         const py::object& arrival_residual_limit, const py::object& hfm_reseed_interval) {
+         const py::object& arrival_residual_limit, const py::object& hfm_reseed_interval,
+         const py::object& tx_line) {
         const auto paths = make_paths(q, p, amplitude, q_velocity, p_velocity);
         sim::SynthParams params = sim::params_from_record(record);
+        if (!tx_line.is_none()) {
+          // A steered transmit line (python/gpusonar/transmit_beams.py): its body-frame axis; the pattern is the
+          // line's cone (core/directivity.hpp line_directivity), not the tilted element's plane.
+          const Vec3d axis = normalized(world_direction(record.geometry.tx_pose, tx_line.cast<Vec3d>()));
+          params.tx.line_axis = axis;
+          params.tx.line_offset = dot(params.tx.axes.boresight, axis);
+        }
         params.spreading = spreading;
         params.platform_acceleration = platform_acceleration;
         if (!absorption.is_none()) {
@@ -277,11 +285,14 @@ void bind_sim(py::module_& m) {
       py::arg("platform_acceleration") = Vec3d{}, py::arg("envelope") = py::none(),
       py::arg("arrival_passes") = py::none(), py::arg("arrival_residual_limit") = py::none(),
       py::arg("hfm_reseed_interval") = py::none(),
+      py::arg("tx_line") = py::none(),
       "Add the echoes of two-way paths into record.samples. The record supplies geometry,\n"
       "waveform, sampling and board clocks; its samples must already be allocated.\n"
       "A sampled (Arbitrary) waveform also needs `envelope` = (table [n_fine, n_bands + 1] complex,\n"
       "fine samples per second, fine index of emission time 0, carrier Hz, knot frequencies [n_bands]):\n"
       "gpusonar.sim.waveform.SampledWaveform.kernel_table() builds it.\n"
+      "`tx_line`: the body-frame axis of a steered transmit line (gpusonar.transmit_beams.transmit_line_of): the\n"
+      "transmit pattern is then the line's cone about it, not the tilted element's.\n"
       "`arrival_passes` = (outbound, return) passes of the arrival-time solve; default (4, 4) for\n"
       "analytic pulses and (8, 8) for sampled ones; \"auto\" takes the fewest that leave under 1e-4 rad.\n"
       "The call raises when the bound on the phase the passes leave, T_end (v / c)^n 2 pi f_top, exceeds\n"

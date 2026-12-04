@@ -12,6 +12,7 @@ import numpy as np
 
 from . import _gpusonar as core
 from . import acoustics
+from . import transmit_beams
 from .config import load_sonar_config
 
 _MODES = {"fls": core.Mode.Fls, "sas": core.Mode.Sas, "flank": core.Mode.Flank}
@@ -251,6 +252,7 @@ class SonarModel:
     boards: list[dict] = field(default_factory=list)
     nominal_sound_speed: float = acoustics.NOMINAL_SOUND_SPEED
     sampled_waveform: object = None  # sim.waveform.SampledWaveform when transmit.waveform.type is `sampled`
+    beam_plan: dict | None = None  # transmit.line/beams/schedule parsed (transmit_beams.py); None: one fixed transmit
 
     # --- construction -------------------------------------------------------
 
@@ -349,6 +351,7 @@ class SonarModel:
             boards=boards,
             nominal_sound_speed=c,
             sampled_waveform=sampled,
+            beam_plan=transmit_beams.validate(cfg),
         )
 
     # --- derived quantities -------------------------------------------------
@@ -499,6 +502,17 @@ class SonarModel:
         wavelength = c / self.center_frequency
         txe.beamwidth_az = _beamwidth(txc, "beamwidth_az", "aperture_width", wavelength)
         txe.beamwidth_el = _beamwidth(txc, "beamwidth_el", "aperture_height", wavelength)
+        beam_block = None
+        if self.beam_plan is not None:
+            # A transmit line (docs/FLS_3D_DESIGN.md Sec. 7): this ping's beam steers the boresight and sets the width;
+            # an unsteered beam keeps the boresight the transmit block gives, bit for bit.
+            beam, slot = transmit_beams.beam_for(self.beam_plan, sequence)
+            txe.beamwidth_el = transmit_beams.beam_width_rad(beam, self.beam_plan["line"], wavelength, txe.beamwidth_el)
+            if beam["steer_deg"] != 0.0:
+                txe.boresight = tuple(float(v) for v in transmit_beams.steered_boresight(
+                    txe.boresight, self.beam_plan["line"]["axis"], np.radians(beam["steer_deg"])))
+            if transmit_beams.records_beam(self.beam_plan, beam):
+                beam_block = transmit_beams.beam_block(self.beam_plan, beam, slot, txe.beamwidth_el)
         geo.tx = txe
         if env.get("frame_origin_lla") is not None:
             geo.frame_origin_lla = tuple(env["frame_origin_lla"])
@@ -539,6 +553,11 @@ class SonarModel:
             m.tvg_gain_db = [float(x) for x in tvg["gain_db"]]
         m.adc_bits = int(rx.get("adc_bits", 0))
         m.adc_full_scale = float(rx["adc_full_scale"]) if rx.get("adc_full_scale") is not None else float("nan")
+        if beam_block is not None:
+            import json
+            extra = json.loads(m.extra_json or "{}")
+            extra.setdefault("gpusonar", {})[transmit_beams.EXTRA_KEY] = beam_block
+            m.extra_json = json.dumps(extra)
         r.metadata = m
         return r
 

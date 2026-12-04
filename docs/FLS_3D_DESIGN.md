@@ -126,12 +126,101 @@ is today's bit for bit (`tests/python/test_fls3d_profile.py`).
 
 ---
 
-## 7. Proposal (for the owner, not built): a Classic Mills Cross for the FLS Sonars (`sonar-v3at`)
+## 7. A Classic Mills Cross for the FLS Sonars (`sonar-v3at`): wide and narrow modes BUILT 2026-12-04; coded mode not built
 
 Written 2026-12-04 at the owner's request ("why isn't the fls scene a mills cross?"; then: a classic Mills cross for
 the FLS sonars, a vertical transmit line crossed with the existing horizontal receive line, wide by default, narrow
-opt-in, coded transmit later; today's line-array sonars kept as opt-in and `fls_330k_3d` unchanged). A proposal: no
-sonar, scene or code of it is in the tree, and nothing below is a shipped value. Every number is ours (`0.886 lambda /
+opt-in, coded transmit later; today's line-array sonars kept as opt-in and `fls_330k_3d` unchanged). Sections 7.1 to
+7.6 are the proposal as written before it was built (7.1 describes the tree before `sonar-v3at`); Sec. 7.0 says what
+was built and where it differs.
+
+### 7.0 What was built (`sonar-v3at`, 2026-12-04), and what differs from the proposal
+
+**Worse, approximate or not done first.** (1) The tilted-element approximation of Sec. 7.4 was measured and is
+**wrong for a steered line**: a line's beam is a cone about its axis, a tilted element's a plane through its boresight,
+at `atan(cos(az) tan(steer))`; at 7.5 deg steer the plane is 1.0 deg off at 30 deg azimuth, 2.2 deg at 45 and 3.7 deg
+at the sector's 60 deg edge (0.75 of a 5 deg beam; ours, `tests/python/test_mills_cross.py`), and the line's width
+grows as `1 / cos(steer)` (1.5 % at 10 deg). So synthesis got a new directivity form (kernel code: host and CUDA share
+it, the Metal shader has it **unrun on Apple hardware**, NumPy mirrors it). (2) The imaging kernel was not changed: its
+transmit weighting (`directivity_weight`, `fov_factor`, both off by default) still treats a steered ping's transmit as
+a tilted element. (3) Every beam radiates the sonar's configured source level (ours); a quarter of the line at the
+whole line's per-element drive would give about 12 dB less (20 log10 4), so the wide beam's link budget is not
+re-derived. (4) Narrow mode's elevation assumes the same scatterer in a pixel on every ping of a cycle: a target or
+platform that moves between pings smears it (measured below); the profile correction takes the narrow-mode depth per
+target in the measurement tool and per pixel in `fan_image`, but no chain or gallery runs narrow mode. (5) Coded
+transmit (Sec. 7.5) is not built (`sonar-j530`): the config refuses several beams a ping or a per-beam waveform.
+
+**Config** (`python/gpusonar/transmit_beams.py`, `docs/CONFIGURATION.md`): `transmit.line {axis, count, pitch}`,
+`transmit.beams [{id, steer_deg, elements: {first, count}, beamwidth_el_deg, waveform}]`, `transmit.schedule [[id],
+...]` (one set of beams a ping, cycled with the ping's `sequence`). Differences from Sec. 7.5's sketch: a beam names
+its **driven elements** (`elements`) instead of `aperture_m`; its width is `0.886 lambda / (count pitch)` of the driven
+elements, or a stated `beamwidth_el_deg`, or `transmit` (the width the transmit block gives as before: `fov.vertical_deg`,
+`transmit.beamwidth_el` or `aperture_height`); `waveform` is a reference and only `transmit` exists (coded mode). The
+checks: unknown or repeated ids, a schedule entry of more than one beam, a steer whose grating lobe enters real angles
+at the top of the band (`pitch <= lambda_min / (1 + |sin steer|)`, refused with the largest steer the pitch allows),
+driven elements outside the line, a stated width more than 20 % from the driven elements' own, a line that is not
+vertical. The line axis is made perpendicular to the transmit boresight, so a mount tilt (`fov.tilt_up_deg`) tilts the
+line with it; steers are positive up, about that boresight.
+
+**Sonars** (`configs/sonars/fls_<f>_cross.yaml`, `base:` the line-array file, which is untouched): 24 elements a line
+at `L / 24` with `L = 0.886 lambda / 5 deg` (the proposal had 22 to 24 at `lambda_min / 2`; 24 lets a quarter, 6
+elements, give exactly 20 deg). Default beams keep the vertical field each sonar has today, by `beamwidth_el_deg:
+transmit`, so that a default record is the line-array sonar's bit for bit (all but `metadata.array_id`):
+`fls_120k_cross`, `fls_400k_cross`: `wide` (6 elements, 20 deg); `fls_170k_cross`, `fls_330k_cross`: `full` (the whole
+line, today's 5 deg, **not widened**; `wide` at 20 deg is opt-in there); `fls_300k_cross`, `fls_750k_cross` (no `fov`
+block; their projector is `aperture_height` 0.02 and 0.01 m): `today` (12.7 and 10.2 deg; 9 and 12 driven elements
+give 13.3 and 10.0 deg). Narrow beams: the whole line, about 5 deg, at -7.5, -2.5, +2.5, +7.5 deg (`n1`..`n4`) on the
+20 and 5 deg sonars, at -5, 0, +5 deg on `fls_300k_cross` and -2.5, +2.5 deg on `fls_750k_cross` (covering each
+sonar's default field; ours). `docs/HYDROPHONE_LAYOUTS.md` Sec. 4.1 tabulates them from the files.
+
+**Records** (schema 1.1.0 unchanged): each ping's transmit element takes its beam's boresight and width; a steered
+beam, or any beam of a schedule of more than one entry, writes `{"gpusonar": {"transmit_beam": {id, slot, slots,
+steer_deg, beamwidth_el, line_axis, elements}}}` into `metadata.extra_json` (a free-form field). The default beam
+writes nothing.
+
+**Synthesis** (both engines; host, CUDA, Metal): `core/directivity.hpp` `line_directivity` is the steered line's pattern,
+`sinc(0.886 r (d . a - b . a) / bw)` (a cone about the line axis `a` through the steered boresight `b`, time-delay
+steered so the axis does not move across the band; `bw` the broadside FWHM, `r = f / f_c`) times the element's
+azimuth factor. The synthesis kernel uses it when its transmitter carries a line axis (`SynthElement.line_axis`,
+`synthesize_into(tx_line=)`, set from the record's beam block); the Metal shader's `synth_tx_directivity` does the same
+(`MetalSynthParams.tx_line_*`, held by text checks only). NumPy mirrors (`transmit_beams.line_pattern`): sampled-pulse
+synthesis, reverberation and the beam floor. An unsteered beam uses the element pattern, which equals the cone there.
+Checked: against a line of 24 point projectors summed (axis within 0.01 deg, -3 dB width within 2 %, main-lobe level
+within 0.2 dB); a point on the cone at 45 deg azimuth echoes as the model says (1.0021 against 1.0027; the tilted element
+would give 0.776); NumPy against C++ on a sampled pulse; CUDA against host (GPU job).
+
+**Imaging** (`python/gpusonar/recon/mills_cross.py`): wide mode is `recon.fan_image` as before. Narrow mode images each
+ping of a cycle on one fan and `narrow_elevation(images, records)` fits the beams' known patterns (from each record's
+beam block) to each pixel's levels across the cycle (least squares over elevation on a 0.05 deg grid, parabola
+refinement; `cell` takes each ping's maximum over a window for a target that shifts); `combine_steers` gives the 2-D
+product (maximum or power sum); `launch_depth` traces the measured elevation, as the launch angle, through a profile
+to the pixel's travel time; `fan_image(image_depth=)` takes one depth a pixel. Measured (ours, `tests/python/test_mills_cross.py`,
+`fls_120k_cross`, one point at 50 m, 10 deg bearing, four pings): noise free, the elevation at the cycle's peak pixel is
+within 0.007 deg of the truth at -6, -1, +3 and +8 deg (depth within 6 mm); with receiver noise at 31 and 50 dB of
+weakest-ping peak over the image's median power, 0.002 deg rms over six seeds (the fit is limited by the model, not by
+noise, at those levels; lower SNR is not measured); a target closing at 0.5 m/s (0.25 m between pings, 0.75 m over the
+cycle) reads +2.52 deg for +3.00 without a window and +2.97 with a per-ping maximum over +-1 m (`cell`). Not measured:
+clutter, two scatterers in one cell, a real line's pattern.
+
+**Scenes**: the 24 scenes that used a 2-D FLS sonar name its cross (`fls_330k_mesh_shipwreck`, whose override widens the
+field to 20 deg, selects `wide`); three line-array twins keep the comparison runnable (`fls_120k_transit_line`,
+`fls_120k_cluttered_seabed_line`, `fls_120k_thermocline_line`); three narrow-mode scenes are new and opt-in
+(`fls_120k_cross_narrow_avoidance`: three obstacles 0.2 m apart in slant range at -7.5, 0, +7.5 deg;
+`fls_120k_cross_narrow_thermocline` and its `_iso` twin). The FLS deployment files name the crosses. No default result
+moved: every moved scene's record template is the old one bit for bit (test), and whole pings are bit for bit on three
+scenes in both engines here and on every moved scene (up to three pings, both engines, CUDA) in the GPU job.
+**Narrow mode supplies the profile correction's depth** (`tools/fls_refraction_study.py narrow`, key `narrow` of
+`docs/tasks/fls_refraction_measurement.json`; `fls_120k_cross_narrow_thermocline` and its twin, the scene's spheres as
+0 dB points, one steer cycle, platform stopped, no noise; ours, illustrative profile). In the isovelocity twin the
+measured elevation is within 0.04 deg of the straight-line truth. Through the thermocline the measured elevation is the
+launch angle, not the straight-line one: -0.80 deg off for the sphere below the thermocline, -3.21 deg for the one in
+the mixed layer, and -12.6 deg for the one in the shadow zone (whose echo comes by the surface); `range sin(elevation)`
+is then 2.69, 8.18 and 57 m off in depth, while the launch angle traced through the profile (`launch_depth`) gives
+the depth within 0.005, 0.19 and 0.52 m. With that depth the profile correction puts the two lit spheres' peaks exactly
+where the correction at the true depth does (range and bearing error 0 against the twin, the same peak loss: +0.26 and
+-5.28 dB against -5.25 at the true depth; uncorrected 0.28 and -1.08 m in range); the shadow-zone sphere has no direct
+echo to correct either way. A thin result: three targets, one profile, no noise, a stopped platform.
+Every number is ours (`0.886 lambda /
 L`, Urick 1983 Ch. 3, `via secondary`; `c = 1500 m/s`) and every hardware value `unconfirmed`.
 
 ### 7.1 What the tree has today (read first)
@@ -243,7 +332,7 @@ new, wider mode, and "narrow" is today's beam.
   element and waveform, and the imaging combines images indexed by beam, not by ping. Then coded mode is a schedule
   with several beams per ping plus the post-reception split.
 
-### 7.6 Proposed configuration for `fls_120k` as a cross (text only; not under `configs/`)
+### 7.6 Proposed configuration for `fls_120k` as a cross (the proposal; the built file is `configs/sonars/fls_120k_cross.yaml`, Sec. 7.0)
 
 ```yaml
 # PROPOSAL (ours; sonar-v3at): fls_120k as a classic Mills cross. Not a shipped sonar. Every value ours/unconfirmed.

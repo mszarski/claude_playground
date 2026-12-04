@@ -24,7 +24,7 @@ All element positions (`SonarModel.positions`, record `geometry/rx_lever_arm`) a
 
 ## 3. Master Comparison of All Base Sonars in `configs/sonars/`
 
-There are **45** YAML files under `configs/sonars/`: **33** base sonar configurations and **12** `*_clocks.yaml` board-clock rehearsal variants.
+There are **51** YAML files under `configs/sonars/`: **39** base sonar configurations and **12** `*_clocks.yaml` board-clock rehearsal variants.
 
 ![Overview of all base sonar configurations](layouts/overview_all_sonars.png)
 
@@ -39,6 +39,12 @@ There are **45** YAML files under `configs/sonars/`: **33** base sonar configura
 | `fls_300k` | `fls` | 128 | 1 | 2.50 mm (`0.55`) | 0.32 m | 270–330 kHz (300 kHz) | LFM, 1 ms | 0.79° x 12.7° | ±54.9° | `[0, 0, 0.05]` | uncal. | 1.25 MHz, 16b |
 | `fls_170k` | `fls` | 128 | 1 | 4.20 mm (`0.50`) | 0.53 m | 160–180 kHz (170 kHz) | LFM, 20 ms | 0.83° x 5.0° | ±79.8° | `[0, 0, 0.1]` | 210 dB | 750 kHz, 16b |
 | `fls_120k` | `fls` | 128 | 1 | 6.00 mm (`0.52`) | 0.76 m | 110–130 kHz (120 kHz) | LFM, 10 ms | 0.83° x 20.0° | ±67.4° | `[0, 0, 0.1]` | 210 dB | 500 kHz, 16b |
+| `fls_120k_cross` | `fls` | 128 | 1 | 6.00 mm (`0.52`) | 0.76 m | 110–130 kHz (120 kHz) | LFM, 10 ms | 0.83° x 20.0° | ±67.4° | `[0, 0, 0.1]` | 210 dB | 500 kHz, 16b |
+| `fls_170k_cross` | `fls` | 128 | 1 | 4.20 mm (`0.50`) | 0.53 m | 160–180 kHz (170 kHz) | LFM, 20 ms | 0.83° x 5.0° | ±79.8° | `[0, 0, 0.1]` | 210 dB | 750 kHz, 16b |
+| `fls_300k_cross` | `fls` | 128 | 1 | 2.50 mm (`0.55`) | 0.32 m | 270–330 kHz (300 kHz) | LFM, 1 ms | 0.79° x 12.7° | ±54.9° | `[0, 0, 0.05]` | uncal. | 1.25 MHz, 16b |
+| `fls_330k_cross` | `fls` | 128 | 1 | 2.20 mm (`0.51`) | 0.28 m | 315–345 kHz (330 kHz) | LFM, 10 ms | 0.82° x 5.0° | ±77.5° | `[0, 0, 0.1]` | 210 dB | 1.5 MHz, 16b |
+| `fls_400k_cross` | `fls` | 256 | 1 | 1.75 mm (`0.50`) | 0.45 m | 370–430 kHz (400 kHz) | LFM, 2 ms | 0.42° x 20.0° | ±83.4° | `[0, 0, 0.06]` | 210 dB | 2 MHz, 16b |
+| `fls_750k_cross` | `fls` | 64 | 1 | 1.00 mm (`0.57`) | 63.0 mm | 650–850 kHz (750 kHz) | LFM, 0.5 ms | 1.59° x 10.2° | ±49.9° | `[0, 0, 0.03]` | uncal. | 3 MHz, 12b |
 | `sas_rail` | `sas` | 64 | 1 | 0.30 mm (`0.76`) | 18.9 mm | 1.71–3.73 MHz (2.72 MHz) | GAUSSIAN, 0.003 ms | 1.44° x 2.0° | ±18.9° | `[0, 0, 0]` | uncal. | 50 MHz, 12b |
 | `sas_uhf_600k` | `sas` | 96 | 1 | 11.3 mm (`4.91`) | 1.08 m | 550–650 kHz (600 kHz) | LFM, 4 ms | 0.12° x 15.9° | 0° (gated) | `[0, 0, 0]` | 214 dB | 2.5 MHz, 16b |
 | `sas_minsas120` | `sas` | 48 | 1 | 22.7 mm (`5.29`) | 1.07 m | 310–350 kHz (330 kHz) | LFM, 5 ms | 0.21° x 19.2° | 0° (gated) | `[0, 0, 0]` | 215 dB | 1.5 MHz, 16b |
@@ -90,6 +96,19 @@ All eight FLS configurations place a uniform linear array athwartships along bod
 - **AUV design FLS (`fls_120k`, `fls_170k`, `fls_330k`, `fls_400k`) and plan steps (`fls_300k`, `fls_750k`):** Half-wavelength pitch at the top of the band (`d / lambda_top = 0.50` to `0.57`) keeps the `+-60 deg` (`120 deg` horizontal) sector free of grating lobes (`fls_400k` packs `256` elements at `1.75 mm` pitch = `0.45 m` for a `0.43 deg` azimuth beam and `1.25 cm` range resolution across `370–430 kHz`). Every FLS array, projector, and converter parameter on the sonar-frequency files is a design value (`ours`, `unconfirmed`).
 
 ![Forward-looking sonar physical layouts](layouts/fls_arrays.png)
+
+### 4.1 Mills-Cross FLS: Vertical Transmit Lines (`sonar-v3at`)
+
+Each `fls_*_cross` sonar is its line-array sonar's horizontal receive line (`base:`, unchanged) crossed with a vertical transmit line (`transmit.line`) that sends one of its `transmit.beams` a ping, in the order of `transmit.schedule` (`docs/FLS_3D_DESIGN.md` Sec. 7). The default schedule is one unsteered beam with the line-array sonar's vertical field (`beamwidth_el_deg: transmit`): records the same as the line-array sonar's. Narrow mode (opt-in) steers the whole line across pings; a steered line's pattern is a cone about its axis (`core/directivity.hpp` `line_directivity`). Line lengths: `0.886 lambda / L = 5 deg` at the band centre (ours); every value `unconfirmed`. Beams: id, steer (positive up) / FWHM at the band centre, driven elements.
+
+| Sonar | Receive line of | Transmit line | Beams | Default schedule |
+| --- | --- | --- | --- | --- |
+| `fls_120k_cross` | `fls_120k` | 24 x 5.29 mm = 0.13 m | `wide` +0° / 20.0° (6 el.); `n1` -7.5° / 5.0° (24 el.); `n2` -2.5° / 5.0° (24 el.); `n3` +2.5° / 5.0° (24 el.); `n4` +7.5° / 5.0° (24 el.) | `[wide]` |
+| `fls_170k_cross` | `fls_170k` | 24 x 3.73 mm = 89.6 mm | `full` +0° / 5.0° (24 el.); `wide` +0° / 20.0° (6 el.); `n1` -7.5° / 5.0° (24 el.); `n2` -2.5° / 5.0° (24 el.); `n3` +2.5° / 5.0° (24 el.); `n4` +7.5° / 5.0° (24 el.) | `[full]` |
+| `fls_300k_cross` | `fls_300k` | 24 x 2.12 mm = 50.8 mm | `today` +0° / 12.7° (9 el.); `n1` -5° / 5.0° (24 el.); `n2` +0° / 5.0° (24 el.); `n3` +5° / 5.0° (24 el.) | `[today]` |
+| `fls_330k_cross` | `fls_330k` | 24 x 1.92 mm = 46.2 mm | `full` +0° / 5.0° (24 el.); `wide` +0° / 20.0° (6 el.); `n1` -7.5° / 5.0° (24 el.); `n2` -2.5° / 5.0° (24 el.); `n3` +2.5° / 5.0° (24 el.); `n4` +7.5° / 5.0° (24 el.) | `[full]` |
+| `fls_400k_cross` | `fls_400k` | 24 x 1.59 mm = 38.1 mm | `wide` +0° / 20.0° (6 el.); `n1` -7.5° / 5.0° (24 el.); `n2` -2.5° / 5.0° (24 el.); `n3` +2.5° / 5.0° (24 el.); `n4` +7.5° / 5.0° (24 el.) | `[wide]` |
+| `fls_750k_cross` | `fls_750k` | 24 x 0.85 mm = 20.3 mm | `today` +0° / 10.2° (12 el.); `n1` -2.5° / 5.0° (24 el.); `n2` +2.5° / 5.0° (24 el.) | `[today]` |
 
 ## 5. Synthetic Aperture Sonar (SAS) & Sub-bottom Layouts (`sas_and_subbottom_arrays.png`)
 
@@ -177,7 +196,7 @@ Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, 
 ### 7.5 Interactive Offline 3-D WebGL Beam Explorer (`beams_3d_viewer.html`)
 
 - **Interactive Explorer:** [layouts/beams_3d_viewer.html](layouts/beams_3d_viewer.html) (self-contained offline HTML/WebGL1 application, `< 80 KB`, zero network dependencies; works directly via `file://` or any static HTTP server).
-- **Capabilities:** Live selection of all `33` base sonars in `configs/sonars/`, pattern mode (`RX array`, `Two-way TX x RX`, `TX projector`), continuous frequency slider (`f_start` to `f_stop`) plus `Band-averaged` wideband quadrature (`1/f^2`-weighted for HFM), azimuth steering (`-60..+60 deg`), elevation steering (`-45..+45 deg`), `Hann` / `Uniform` shading, dynamic range (`-20` to `-50 dB`), `-3 dB` 3-D contour overlay, board-coloured 3-D hydrophone & projector markers, and live `-3 dB` azimuth/elevation FWHM readout.
+- **Capabilities:** Live selection of all `39` base sonars in `configs/sonars/`, pattern mode (`RX array`, `Two-way TX x RX`, `TX projector`), continuous frequency slider (`f_start` to `f_stop`) plus `Band-averaged` wideband quadrature (`1/f^2`-weighted for HFM), azimuth steering (`-60..+60 deg`), elevation steering (`-45..+45 deg`), `Hann` / `Uniform` shading, dynamic range (`-20` to `-50 dB`), `-3 dB` 3-D contour overlay, board-coloured 3-D hydrophone & projector markers, and live `-3 dB` azimuth/elevation FWHM readout.
 
 ## 8. Unconfirmed Hardware Flags Register Across `configs/sonars/`
 
@@ -192,6 +211,12 @@ Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, 
 | `fls_300k` | `array`, `transmit`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.tvg` |
 | `fls_170k` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive` |
 | `fls_120k` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive` |
+| `fls_120k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
+| `fls_170k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
+| `fls_300k_cross` | `array`, `transmit`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.tvg`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
+| `fls_330k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
+| `fls_400k_cross` | `array`, `transmit`, `fov`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
+| `fls_750k_cross` | `array`, `transmit`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
 | `sas_rail` | `array.element_width`, `array.element_height`, `transmit.waveform`, `transmit.beamwidth_az`, `receive.adc_full_scale`, `array.axis`, `array.boresight`, `transmit.boresight`, `rail.step` |
 | `sas_uhf_600k` | `array`, `transmit`, `receive` |
 | `sas_minsas120` | `array`, `transmit`, `receive` |
