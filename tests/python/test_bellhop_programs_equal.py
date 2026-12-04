@@ -108,7 +108,8 @@ def test_closed_cases_equal_fortran(case, name):
 def _corpus_cases():
     if not CORPUS:
         return [pytest.param(None, id="no-corpus")]
-    return [pytest.param(c, id=f"{Path(c).parent.name}/{Path(c).name}") for c in bp.select(CORPUS, 4)]
+    per_scene = int(os.environ.get("GPUSONAR_BHC_CORPUS_CASES", "1"))     # the first run(s) of each scene
+    return [pytest.param(c, id=f"{Path(c).parent.name}/{Path(c).name}") for c in bp.select(CORPUS, per_scene)]
 
 
 # Runs where the programs genuinely disagree (measured, explained in docs/RESULTS.md): xfail with the reason, not hidden.

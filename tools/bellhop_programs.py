@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fortran Bellhop, bellhopcxx and bellhopcuda side by side on the suite's own Bellhop runs (sonar-249n).
 
-    tools/bellhop_programs.py capture SCENE... --out DIR [--pings 1] [--sim-backend host|cuda]
+    tools/bellhop_programs.py capture SCENE... --out DIR [--pings 1] [--sim-backend host|cuda] [--scene-limit 900]
     tools/bellhop_programs.py compare DIR --program cxx=PATH --program cxx1=PATH,-1 --program cuda=PATH [--json FILE] [--max-cases N]
     tools/bellhop_programs.py repeat DIR --program cxx=PATH [--times 3] [--max-cases N] [--json FILE]
     tools/bellhop_programs.py results SCENE... --program fortran=PATH --program cxx=PATH ... [--pings 6] [--json FILE]
@@ -22,7 +22,8 @@ What each step measures (ours):
   bellhopcxx / bellhopcuda's command line, which also switches its arrival merging on: src/mode/arr.hpp merges arrivals
   only when it runs on one thread), and says whether the arrivals files are byte-identical run to run and across thread counts, and if not how far
   apart (the same comparison).
-- `results` simulates each scene once per program (GPUSONAR_BELLHOP set to it; the same seed) and runs the pings
+- `results` simulates each scene once per program (GPUSONAR_BELLHOP set to it, and GPUSONAR_BHC_ARGS to its
+  arguments, e.g. cxxm=PATH,-mem=1GB; the same seed) and runs the pings
   through the deployment chain (`LiveChain`, C++ engine, the evaluation tools' defaults: tools/doppler_tone_eval.py
   without the Doppler path); per program: detections a ping, and per target its detections, SNR a ping, track and class
   (tools/doppler_tone_eval.py `per_target`), and the seconds inside the Bellhop program, the simulation and the chain a
@@ -57,8 +58,14 @@ def say(text: str) -> None:
 
 # --- capture ----------------------------------------------------------------------------------------------------------
 
-def capture(scenes, out: str, pings: int, sim_backend: str) -> dict:
-    """Simulate each scene with the configured Bellhop and keep every 2-D Bellhop run's inputs and arrivals."""
+class _SceneLimit(Exception):
+    pass
+
+
+def capture(scenes, out: str, pings: int, sim_backend: str, limit_s: float = 900.0) -> dict:
+    """Simulate each scene with the configured Bellhop and keep every 2-D Bellhop run's inputs and arrivals. A scene
+    still simulating after `limit_s` is stopped (its runs so far are kept; the summary says so)."""
+    import signal
     from gpusonar.sim import bellhop
     import doppler_tone_eval as tone_eval
     from gpusonar.config import load_scenario_config
@@ -90,11 +97,21 @@ def capture(scenes, out: str, pings: int, sim_backend: str) -> dict:
             cfg["pings"] = dict(cfg.get("pings", {}), count=int(pings))
             tone_eval.CACHE, tone_eval.SIM_BACKEND = None, sim_backend
             t0 = time.perf_counter()
+
+            def stop(signum, frame):
+                raise _SceneLimit()
+            old_handler = signal.signal(signal.SIGALRM, stop)
+            signal.alarm(int(limit_s))
             try:
                 tone_eval.simulate(cfg)
                 status = "ok"
+            except _SceneLimit:
+                status = f"stopped at the limit of {limit_s:.0f} s (the runs before it are kept)"
             except Exception as exc:                     # a scene that cannot run here is reported, not hidden
                 status = f"failed: {type(exc).__name__}: {str(exc)[:300]}"
+            finally:
+                signal.alarm(0)
+                signal.signal(signal.SIGALRM, old_handler)
             summary[scene] = {"runs": state["n"], "seconds": round(time.perf_counter() - t0, 1), "status": status}
             say(f"capture {scene}: {state['n']} Bellhop runs, {summary[scene]['seconds']} s, {status}")
     finally:
@@ -387,7 +404,12 @@ def results(scenes, programs: dict, pings: int | None, sim_backend: str, backend
                 cfg = load_scenario_config(scene, expand=False)
                 if pings:
                     cfg["pings"] = dict(cfg.get("pings", {}), count=int(pings))
-                os.environ["GPUSONAR_BELLHOP"] = exe
+                path, args = _split(exe)
+                os.environ["GPUSONAR_BELLHOP"] = path
+                if args:
+                    os.environ["GPUSONAR_BHC_ARGS"] = " ".join(args)
+                else:
+                    os.environ.pop("GPUSONAR_BHC_ARGS", None)
                 tone_eval.CACHE, tone_eval.SIM_BACKEND, tone_eval.BACKEND = None, sim_backend, backend
                 acc.clear()
                 t0 = time.perf_counter()
@@ -486,6 +508,7 @@ def main(argv=None) -> int:
     c.add_argument("--out", required=True)
     c.add_argument("--pings", type=int, default=1)
     c.add_argument("--sim-backend", default="host", choices=["host", "cuda"])
+    c.add_argument("--scene-limit", type=float, default=900.0, help="seconds a scene may simulate before it is stopped")
     c.add_argument("--json")
     m = sub.add_parser("compare")
     m.add_argument("dir")
@@ -507,7 +530,7 @@ def main(argv=None) -> int:
     s.add_argument("--json")
     a = ap.parse_args(argv)
     if a.cmd == "capture":
-        res = capture(a.scenes, a.out, a.pings, a.sim_backend)
+        res = capture(a.scenes, a.out, a.pings, a.sim_backend, a.scene_limit)
     elif a.cmd == "compare":
         res = compare(a.dir, _programs(a.program), a.max_cases)
     elif a.cmd == "repeat":

@@ -76,7 +76,9 @@
 #                                               bellhopcxx run to run and single-threaded (repeat), then the chain's results
 #                                               per program on GPUSONAR_BHPROG_RESULTS (default popoto_12km popoto_12km_3row
 #                                               popoto_env_gravel_30m flank_patrol), then the comparison tests on the capture;
-#                                               JSONs uploaded to GPUSONAR_UPLOAD_PATH, default bhprograms
+#                                               JSONs uploaded to GPUSONAR_UPLOAD_PATH, default bhprograms;
+#                                               GPUSONAR_BHPROG_STEPS picks steps (default capture,compare,repeat,results,
+#                                               tests), GPUSONAR_BHPROG_PINGS the results' pings (default 4)
 #        GPUSONAR_JOB=motion tools/gpu_job.sh  (with GPUSONAR_CERES=1) the motion-estimation tests
 #                                               (tests/python/test_motion*.py), then tools/motion_study.py timing
 #                                               (delay estimation: NumPy, C++ host, CUDA); log only, nothing uploaded
@@ -280,14 +282,20 @@ if [ "${GPUSONAR_JOB:-tests}" = "bhprograms" ]; then
   # Fortran), and bellhopcuda.
   programs="--program cxx=$GPUSONAR_BELLHOPCXX --program cxx1=$GPUSONAR_BELLHOPCXX,-1"
   [ -n "${GPUSONAR_BELLHOPCUDA:-}" ] && programs="$programs --program cuda=$GPUSONAR_BELLHOPCUDA"
+  steps=",${GPUSONAR_BHPROG_STEPS:-capture,compare,repeat,results,tests},"
+  if [[ "$steps" == *,capture,* ]]; then
   # shellcheck disable=SC2086
   PYTHONPATH=python timeout "${GPUSONAR_BHPROG_CAPTURE_LIMIT:-3600}" python3 tools/bellhop_programs.py capture $scenes --out "$out/corpus" \
-      --sim-backend cuda --json "$out/capture.json" || status=$?
+      --sim-backend cuda --scene-limit "${GPUSONAR_BHPROG_SCENE_LIMIT:-300}" --json "$out/capture.json" || status=$?
   up
+  fi
+  if [[ "$steps" == *,compare,* ]]; then
   # shellcheck disable=SC2086
   PYTHONPATH=python timeout "${GPUSONAR_BHPROG_COMPARE_LIMIT:-3600}" python3 tools/bellhop_programs.py compare "$out/corpus" $programs \
       --max-cases "${GPUSONAR_BHPROG_MAX_CASES:-4}" --json "$out/compare.json" || status=$?
   up
+  fi
+  if [[ "$steps" == *,repeat,* ]]; then
   PYTHONPATH=python timeout 1800 python3 tools/bellhop_programs.py repeat "$out/corpus" --program "cxx=$GPUSONAR_BELLHOPCXX" \
       --max-cases 1 --json "$out/repeat_cxx.json" || status=$?
   if [ -n "${GPUSONAR_BELLHOPCUDA:-}" ]; then
@@ -295,16 +303,26 @@ if [ "${GPUSONAR_JOB:-tests}" = "bhprograms" ]; then
         --max-cases 1 --json "$out/repeat_cuda.json" || status=$?
   fi
   up
+  fi
+  if [[ "$steps" == *,results,* ]]; then
+  # Each program as the simulator runs it; bellhopcxx on one thread with less arrival memory (deterministic, joins
+  # pairs as Fortran does); both builds with less arrival memory (GPUSONAR_BHC_ARGS through the NAME=PATH,ARG form).
+  mem="${GPUSONAR_BHPROG_MEM:--mem=1GB}"
   # shellcheck disable=SC2086
   PYTHONPATH=python timeout "${GPUSONAR_BHPROG_RESULTS_LIMIT:-5400}" python3 tools/bellhop_programs.py results \
       ${GPUSONAR_BHPROG_RESULTS:-popoto_12km popoto_12km_3row popoto_env_gravel_30m flank_patrol} \
-      --program "fortran=$GPUSONAR_BELLHOP" --program "cxx=$GPUSONAR_BELLHOPCXX" \
-      ${GPUSONAR_BELLHOPCUDA:+--program "cuda=$GPUSONAR_BELLHOPCUDA"} --sim-backend cuda --backend cuda --json "$out/results.json" || status=$?
+      --program "fortran=$GPUSONAR_BELLHOP" --program "cxx=$GPUSONAR_BELLHOPCXX" --program "cxx1m=$GPUSONAR_BELLHOPCXX,-1,$mem" \
+      --program "cxxm=$GPUSONAR_BELLHOPCXX,$mem" \
+      ${GPUSONAR_BELLHOPCUDA:+--program "cuda=$GPUSONAR_BELLHOPCUDA" --program "cudam=$GPUSONAR_BELLHOPCUDA,$mem"} \
+      --pings "${GPUSONAR_BHPROG_PINGS:-4}" --sim-backend cuda --backend cuda --json "$out/results.json" || status=$?
   up
-  GPUSONAR_BHC_CORPUS="$out/corpus" PYTHONPATH=python python3 -m pytest -q -rs -s tests/python/test_bellhop_programs_equal.py \
-      tests/python/test_bellhop_program_choice.py > "$out/tests.log" 2>&1 || status=$?
-  tail -n 60 "$out/tests.log"
-  up
+  fi
+  if [[ "$steps" == *,tests,* ]]; then
+    GPUSONAR_BHC_CORPUS="$out/corpus" PYTHONPATH=python python3 -m pytest -q -rs -s tests/python/test_bellhop_programs_equal.py \
+        tests/python/test_bellhop_program_choice.py tests/python/test_bellhop3d_reader.py > "$out/tests.log" 2>&1 || status=$?
+    grep -E "bellhop programs|passed|failed|FAILED|XFAIL" "$out/tests.log" | cut -c1-1200 || true
+    up
+  fi
   exit "$status"
 fi
 if [ "${GPUSONAR_JOB:-tests}" = "motion" ]; then
