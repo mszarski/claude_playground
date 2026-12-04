@@ -193,3 +193,38 @@ def test_interactive_3d_viewer_html_is_compact_offline_and_embeds_exact_coordina
             f.write(js)
             f.flush()
             subprocess.run([node, "--check", f.name], check=True)
+
+
+def test_fls_arrays_draws_each_mills_cross_transmit_line_and_no_panel_overlaps(tmp_path, monkeypatch):
+    """`fls_arrays.png` (second documentation sweep, sonar-l9cf): each FLS receive line with a `<name>_cross` sonar shows
+    that cross's vertical transmit line, element for element (`transmit.line.count` patches, the default beam's driven
+    ones filled); and the `look: boresight` panel has its own cell (with nine FLS arrays it was drawn over `fls_120k`
+    from D-304 until this sweep)."""
+    hld = load_tool("hydrophone_layout_diagrams")
+    base, _ = hld.discover_sonars()
+    fls = ["l12_5d", "p4_2v", "fls_750k", "fls_400k", "fls_330k", "fls_330k_3d", "fls_300k", "fls_170k", "fls_120k"]
+    names = [n for n in base if n in fls or n.removesuffix("_cross") in fls]
+    summaries = {n: hld.sonar_summary(n) for n in names}
+    kept = []
+    monkeypatch.setattr(hld.plt, "close", lambda fig=None: kept.append(fig))
+    hld.draw_fls_arrays(summaries, tmp_path / "fls_arrays.png")
+    fig = kept[-1]
+    axes = fig.get_axes()
+    items = [n for n in fls if n in summaries]
+    assert len(axes) == len(items) + 1
+    boxes = [ax.get_position() for ax in axes]
+    for i in range(len(boxes)):
+        for j in range(i + 1, len(boxes)):
+            a, b = boxes[i], boxes[j]
+            assert a.x1 <= b.x0 or b.x1 <= a.x0 or a.y1 <= b.y0 or b.y1 <= a.y0, (i, j)
+    crosses = [n for n in items if f"{n}_cross" in summaries]
+    assert len(crosses) == 6
+    for ax, name in zip(axes, items):
+        orange = [p for p in ax.patches if isinstance(p, hld.Rectangle) and p.get_edgecolor()[:3] == hld.matplotlib.colors.to_rgb(hld.ORANGE)]
+        if name in crosses:
+            plan = SonarModel.load(f"{name}_cross").beam_plan
+            beam = plan["beams"][plan["schedule"][0][0]]
+            assert len(orange) == int(plan["line"]["count"]), name
+            assert sum(p.get_fill() and p.get_facecolor()[3] > 0 for p in orange) == int(beam["count"]), name
+        else:
+            assert orange == [], name

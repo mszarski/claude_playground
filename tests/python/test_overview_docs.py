@@ -154,3 +154,80 @@ def test_every_decision_cited_exists(name):
     decided = {int(n) for n in re.findall(r"^### D-(\d+)\b", (DOCS / "DECISIONS.md").read_text(encoding="utf-8"), re.M)}
     cited = {int(n) for n in re.findall(r"\bD-(\d{1,3})\b", (ROOT / name).read_text(encoding="utf-8"))}
     assert sorted(cited - decided) == []
+
+
+# --- Second sweep (2026-12-04, after D-338 to D-344; sonar-l9cf) ---------------------------------------------------
+
+def last_decision() -> int:
+    return max(int(n) for n in re.findall(r"^### D-(\d+)\b", (DOCS / "DECISIONS.md").read_text(encoding="utf-8"), re.M))
+
+
+SINCE_DOCS = ["README.md", "docs/ARCHITECTURE.md", "docs/FUTURE_WORK.md", "docs/HANDOFF.md", "docs/handoff/README.md"]
+
+
+def test_the_since_paragraph_runs_to_the_last_decision_and_is_one_text():
+    # It said "D-323 to D-337" after D-338 to D-344 had merged (Nix "never evaluated", SPARC and the Mills cross absent).
+    paras = []
+    for name in SINCE_DOCS:
+        text = (ROOT / name).read_text(encoding="utf-8")
+        found = re.findall(r"^- \*\*Since 2026-12-04 \(D-323 to D-(\d+)\).*$", text, re.M)
+        assert len(found) == 1, name
+        assert int(found[0]) == last_decision(), (name, found[0])
+        paras.append(re.search(r"^- \*\*Since 2026-12-04 \(D-323.*$", text, re.M).group(0))
+    assert len(set(paras)) == 1, "the five copies differ"
+
+
+RESEED_DOCS = OVERVIEW + ["docs/STATUS.md", "tools/architecture_diagrams.py"]
+
+
+@pytest.mark.parametrize("name", RESEED_DOCS)
+def test_the_hfm_reseed_interval_is_not_called_opt_in(name):
+    # D-338 made 8 the host and CUDA default; the simulation-chain figure still read "opt-in HFM re-seed 8/16 (D-335)".
+    text = (ROOT / name).read_text(encoding="utf-8")
+    assert not re.search(r"opt-in HFM re-seed|re-seed 8/16|opt-in re-seed interval", text), name
+
+
+# Where the documents list the separate-process wave oracles, SPARC (D-343) is among them.
+ORACLE_LISTS = {
+    "CLAUDE.md": "`scooter.exe`, `sparc.exe`",
+    "AGENTS.md": "`scooter.exe`, `sparc.exe`",
+    "README.md": "`scooter.exe`, `sparc.exe`",
+    "docs/HANDOFF.md": "`scooter.exe`, `sparc.exe`",
+    "docs/ARCHITECTURE.md": "`sparc.exe`",
+    "docs/ASSUMPTIONS_AND_REFERENCES.md": "`SCOOTER`, `SPARC`",
+    "docs/RAYS_VS_WAVES_ENGINEERING.md": "`Scooter/sparc.exe`",
+    "docs/OPEN_SOURCE.md": "### 3.19 SPARC",
+    "docs/handoff/SIMULATION.md": "`sparc.exe`",
+    "docs/handoff/TESTS.md": "`test_sparc_oracle.py`",
+}
+
+
+@pytest.mark.parametrize("name", sorted(ORACLE_LISTS))
+def test_sparc_is_named_where_the_oracles_are_listed(name):
+    assert ORACLE_LISTS[name] in (ROOT / name).read_text(encoding="utf-8"), name
+
+
+def test_the_simulation_chain_figure_names_sparc_and_the_reseed_default():
+    src = (ROOT / "tools" / "architecture_diagrams.py").read_text(encoding="utf-8")
+    body = src.split("def draw_simulation_chain", 1)[1].split("\ndef ", 1)[0]
+    assert "sparc" in body and "SPARC" in body
+    assert "HFM re-seed 8 host/CUDA, 4 Metal (D-338)" in body
+
+
+def test_every_scenario_has_a_row_in_the_scenario_list():
+    # sas_auv_thermocline and its twin sat in the mesh-results table above it, not in "Every scenario file".
+    text = (DOCS / "SCENARIOS.md").read_text(encoding="utf-8")
+    sec = text.split("## Every scenario file", 1)[1].split("\n## ", 1)[0]
+    first_cells = re.findall(r"^\| ([^|]+) \|", sec, re.M)
+    named = {n for cell in first_cells for n in re.findall(r"`([a-z0-9_]+)`", cell)}
+    scenes = {p.stem for p in (ROOT / "configs" / "scenarios").glob("*.yaml")}
+    assert sorted(scenes - named) == []
+    assert f"All {len(scenes)} files in `configs/scenarios`" in sec
+
+
+def test_the_physics_notes_range_stated_is_the_last_section():
+    last = max(int(n) for n in re.findall(r"^## (\d+)\. ", (DOCS / "PHYSICS_NOTES.md").read_text(encoding="utf-8"), re.M))
+    for name in ("CLAUDE.md", "AGENTS.md"):
+        assert f"Secs. 1–{last}" in (ROOT / name).read_text(encoding="utf-8"), name
+    assert f"Secs. 1 to {last}" in (DOCS / "STATUS.md").read_text(encoding="utf-8")
+    assert f"current through Sec. {last}" in (DOCS / "handoff" / "README.md").read_text(encoding="utf-8")

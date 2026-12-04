@@ -308,7 +308,8 @@ def test_caustic_airy_bound_kmah_hilbert_duct_cutoff_and_oracle_summary(diag_mod
 
     # 5. Every verified wave-oracle residual entry points to a real file in the repo and passes its gate
     rows = diag_mod.verified_wave_oracle_residuals()
-    assert len(rows) == 8
+    assert len(rows) == 9   # 8 before D-343; SPARC (Lloyd-mirror image level, tests/python/test_sparc_oracle.py) added
+    assert any(r["oracle"] == "Scooter/sparc.exe" and r["decision"] == "D-343" for r in rows)
     for row in rows:
         assert (ROOT / row["test_file"]).is_file(), f"Missing referenced oracle test/tool {row['test_file']}"
         assert row["measured_db"] < row["gate_db"]

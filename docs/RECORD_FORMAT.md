@@ -58,10 +58,14 @@ Version **1.1.0** (`sonar-o6tv`, owner-approved) adds `waveform_type = 4` (`Wave
   an engine choice ran on, e.g. `{"gpusonar": {"engine": {"eigenrays": "cpp", "pairing":
   "cpp", "synthesis": "cpp_host", "reverberation": "cpp_host"}}}` (a-engrec; the values
   and their meaning: `python/gpusonar/sim/engine.py` and `CONFIGURATION.md`). Readers
-  ignore it. Since D-335 a simulated HFM echo made with an opt-in re-seed interval other than 4
-  says so as `{"gpusonar": {"hfm_reseed_interval": 8}}`. The record does not say which Bellhop program
+  ignore it. Since D-335 a simulated HFM echo made with a re-seed interval other than 4
+  says so as `{"gpusonar": {"hfm_reseed_interval": 8}}`; since D-338 that is every default host or CUDA
+  HFM record (the default there is 8; a Metal default record, at 4, carries none). Since D-344 a
+  Mills-cross ping of a steered beam, or of a schedule of more than one beam, carries its beam as
+  `{"gpusonar": {"transmit_beam": {...}}}` (`python/gpusonar/transmit_beams.py`); the default beam
+  writes nothing, and its record differs from the line-array sonar's only in `metadata.array_id`. The record does not say which Bellhop program
   (Fortran, bellhopcxx, bellhopcuda) made its arrivals (D-331; the provider's `program` and `program_args` do).
-  Checked 2026-12-04 (`sonar-ho7w`): no decision from D-314 to D-337 changed the schema (`kSchemaMinor = 1`).
+  Checked 2026-12-04 (`sonar-ho7w`, `sonar-l9cf`): no decision from D-314 to D-344 changed the schema (`kSchemaMinor = 1`).
 - **`metadata/tvg_time` and `tvg_gain_db`** also hold a reported gain switch during
   transmit when the simulator's overload model is asked to report one (D-125). The
   simulator's truth about overload is never written into the record.

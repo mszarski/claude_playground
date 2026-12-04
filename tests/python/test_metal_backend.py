@@ -269,20 +269,51 @@ def test_metal_shaders_text_check_and_mm_entry_point_parity():
         assert requested <= defined, f"{mm_rel} requests undefined kernels {requested - defined}"
 
 
-def _struct_fields(code: str, name: str) -> list[str]:
-    """Field names of `struct name { ... };` in declaration order (types and comments dropped)."""
-    m = re.search(r"struct\s+" + name + r"\s*\{(.*?)\};", code, re.S)
-    assert m, f"struct {name} not found"
+_STRUCT_TYPES = {"int": "i32", "std::int32_t": "i32", "long": "i64", "std::int64_t": "i64", "float": "f32",
+                 "ds_float": "ds", "ds_vec3": "ds3", "MetalSynthElement": "elem"}
+
+
+def _struct_fields(text: str, name: str) -> list[tuple[str, str]]:
+    """(field name, type) of `struct name { ... };` in declaration order, comments dropped; arrays as `type[size]`.
+    One helper for every struct check in this file and in test_mills_cross.py. It was defined twice until 2026-12-04
+    (sonar-l9cf): a names-only copy above a (name, type) copy, which shadowed it at import, so every caller already ran
+    the (name, type) form; the names-only copy was removed and nothing a test compares changed."""
+    body = re.search(r"struct\s+" + name + r"\s*\{(.*?)\};", _strip_comments(text), flags=re.DOTALL)
+    assert body, f"struct {name} not found"
     fields = []
-    for decl in m.group(1).split(";"):
-        decl = decl.strip()
+    for decl in body.group(1).split(";"):
+        decl = " ".join(decl.split())
         if not decl:
             continue
-        type_and_names = re.sub(r"\[[^\]]*\]", "", decl)
-        head, *rest = type_and_names.split(",")
-        fields.append(head.split()[-1])
-        fields += [r.strip() for r in rest]
+        m = re.match(r"([A-Za-z_:][A-Za-z0-9_:]*)\s+(.+)$", decl)
+        assert m, f"cannot read {decl!r} in {name}"
+        kind = _STRUCT_TYPES.get(m.group(1), m.group(1))
+        for var in m.group(2).split(","):
+            var = var.strip()
+            arr = re.match(r"([A-Za-z0-9_]+)\s*\[\s*([A-Za-z0-9_]+)\s*\]", var)
+            if arr:
+                size = {"kAbsorptionTableSize": "16", "kMaxEnvelopeBands": "33"}.get(arr.group(2), arr.group(2))
+                fields.append((arr.group(1), f"{kind}[{size}]"))
+            else:
+                fields.append((var, kind))
     return fields
+
+
+def test_no_test_module_defines_a_top_level_name_twice():
+    """A second top-level `def` of one name shadows the first at import with no warning: `_struct_fields` was defined
+    twice in this file until 2026-12-04 (sonar-l9cf), and a test function defined twice would never run. Held for
+    every file under tests/python."""
+    import ast
+    import collections
+    twice = {}
+    for path in sorted((REPO_ROOT / "tests" / "python").glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names = collections.Counter(n.name for n in tree.body
+                                    if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)))
+        dup = sorted(k for k, v in names.items() if v > 1)
+        if dup:
+            twice[path.name] = dup
+    assert twice == {}
 
 
 def _type_of(code: str, name: str) -> list[str]:
@@ -426,32 +457,6 @@ def test_metal_backend_error_on_unavailable_or_end_to_end_on_macos():
 # Linux: the host-side struct and the shader's struct carry the same fields in the same order (the buffer is copied
 # byte for byte), the shader reads the interval where it steps an HFM phase, the .mm fills it, and the shader's float32
 # stepping is emulated here in NumPy float32 (as the ds_float checks above emulate its double-single arithmetic).
-
-_STRUCT_TYPES = {"int": "i32", "std::int32_t": "i32", "long": "i64", "std::int64_t": "i64", "float": "f32",
-                 "ds_float": "ds", "ds_vec3": "ds3", "MetalSynthElement": "elem"}
-
-
-def _struct_fields(text: str, name: str) -> list[tuple[str, str]]:
-    body = re.search(r"struct\s+" + name + r"\s*\{(.*?)\};", _strip_comments(text), flags=re.DOTALL)
-    assert body, f"struct {name} not found"
-    fields = []
-    for decl in body.group(1).split(";"):
-        decl = " ".join(decl.split())
-        if not decl:
-            continue
-        m = re.match(r"([A-Za-z_:][A-Za-z0-9_:]*)\s+(.+)$", decl)
-        assert m, f"cannot read {decl!r} in {name}"
-        kind = _STRUCT_TYPES.get(m.group(1), m.group(1))
-        for var in m.group(2).split(","):
-            var = var.strip()
-            arr = re.match(r"([A-Za-z0-9_]+)\s*\[\s*([A-Za-z0-9_]+)\s*\]", var)
-            if arr:
-                size = {"kAbsorptionTableSize": "16", "kMaxEnvelopeBands": "33"}.get(arr.group(2), arr.group(2))
-                fields.append((arr.group(1), f"{kind}[{size}]"))
-            else:
-                fields.append((var, kind))
-    return fields
-
 
 def test_metal_synth_params_struct_matches_the_host_copy_field_for_field():
     metal = (REPO_ROOT / "libs/sim/src/synth_metal.metal").read_text(encoding="utf-8")

@@ -471,6 +471,7 @@ Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-30
    (since 2026-12-03 a fallback to it is warned and recorded and can be refused: 3.16).
    Every binary is invoked strictly as a separate child process via `subprocess` over temporary `.env`, `.brc`, `.shd`, and
    `.grn` files (`tests/python/test_wave_oracles.py`); nothing is linked into `libs/` or `python/gpusonar/`.
+   (Since 2026-12-04 `Scooter/sparc.exe` too, the time-marched pulse code, as a test oracle: section 3.19, D-343.)
 5. **Public ocean, bathymetry & crustal datasets (`WOA23`, `Argo` GDAC, `GEBCO`, `CRUST1.0`):**
    - **Wind and wave feeds (2026-12-04, sonar-z5oc; `python/gpusonar/metocean_feeds.py`, `tools/fetch_metocean.py`):**
      NOAA NDBC realtime2 standard meteorological files (`www.ndbc.noaa.gov`; US Government data, public domain) and
