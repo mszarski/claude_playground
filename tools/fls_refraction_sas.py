@@ -81,3 +81,10 @@ def measure_sas(name: str = "sas_auv_thermocline", pings: int | None = None) -> 
         rows.append(out)
     rows.sort(key=lambda r: -abs(r["focus_loss_db"]))
     return rows
+
+
+if __name__ == "__main__":
+    import argparse
+    argparse.ArgumentParser(description=__doc__ + "\nA helper module: run tools/fls_refraction_study.py measure.",
+                            formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+    raise SystemExit("a helper module: run tools/fls_refraction_study.py measure")

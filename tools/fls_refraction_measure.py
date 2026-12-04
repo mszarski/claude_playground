@@ -159,3 +159,10 @@ def measure(out: dict) -> None:
     except ImportError:
         return
     out["sas"] = measure_sas()
+
+
+if __name__ == "__main__":
+    import argparse
+    argparse.ArgumentParser(description=__doc__ + "\nA helper module: run tools/fls_refraction_study.py measure.",
+                            formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
+    raise SystemExit("a helper module: run tools/fls_refraction_study.py measure")
