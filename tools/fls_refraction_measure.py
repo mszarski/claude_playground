@@ -213,10 +213,9 @@ def _narrow_peak(records, ranges, bearings, r0, b0, dr, db, **kw):
     """One steer cycle (records of n1..n4) imaged on one fan; the cycle's peak (maximum over steers) near (r0, b0) and
     the narrow-mode elevation there (recon/mills_cross.py)."""
     import gpusonar as gs
-    from gpusonar import recon
     from gpusonar.recon import mills_cross
-    imgs = [recon.fan_image([r], ranges, np.radians(bearings), interp="sinc", window="hann", backend=gs.core.Backend.Host, **kw)
-            for r in records]
+    imgs = mills_cross.cycle_images(records, ranges, np.radians(bearings), interp="sinc", window="hann",
+                                    backend=gs.core.Backend.Host, **kw)
     both = mills_cross.combine_steers(imgs)
     m = (np.abs(ranges - r0) <= dr)[:, None] & (np.abs(bearings - b0) <= db)[None, :]
     i, j = np.unravel_index(np.argmax(np.where(m, both, -1.0)), both.shape)

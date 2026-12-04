@@ -3,19 +3,20 @@ one steer cycle.
 
 A cross sonar in narrow mode sends one narrow vertical beam a ping, steered across a cycle of pings
 (`transmit.schedule: [[n1], [n2], [n3], [n4]]`, python/gpusonar/transmit_beams.py). Each ping is imaged on the same
-range x bearing fan as wide mode (`recon.fan_image`); the receive line is the same for every ping, so a pixel's levels
-across the cycle differ only by the transmit beams' levels towards the pixel's elevation. `narrow_elevation` fits the
-known transmit patterns (the steered line's cone, `transmit_beams.line_pattern`, read from each record's beam block
-and transmit element) to those levels: the least-squares scale and elevation per pixel on a grid, refined by a
-parabola. `combine_steers` gives the 2-D product of a cycle (the maximum or the power sum over its pings).
+range x bearing fan as wide mode (`cycle_images`: `recon.fan_image`'s fan of the first ping, held fixed in the world);
+the receive line is the same for every ping, so a pixel's levels across the cycle differ only by the transmit beams'
+levels towards the pixel's elevation. `narrow_elevation` fits the known transmit patterns (the steered line's cone,
+`transmit_beams.line_pattern`, read from each record's beam block and transmit element) to those levels: the least-
+squares scale and elevation per pixel on a grid, refined by a parabola. `combine_steers` gives the 2-D product of a
+cycle (the maximum or the power sum over its pings).
 
 What it assumes (ours): the pixel holds the same scatterer in every ping of the cycle (a target that moves between
-pings, or a platform that moves, puts different parts of its response into the pixel: `cell` takes each ping's
-maximum over a small window to allow for a shift of a few cells); one scatterer per pixel (two at different
-elevations in one range-bearing cell give a level-weighted elevation between them); the beams' patterns as modelled
-(the pattern a real line has would have to be measured). The elevation is the LAUNCH angle at the transmitter: through
-a sound-speed profile the depth of the pixel is where the ray launched there is after the pixel's travel time
-(`launch_depth`), not `range sin(elevation)`.
+pings puts different parts of its response into the pixel: `cell` takes each ping's maximum over a small window to
+allow for a shift of a few cells; the platform's own motion is taken out by `cycle_images`); one scatterer per pixel
+(two at different elevations in one range-bearing cell give a level-weighted elevation between them); the beams'
+patterns as modelled (the pattern a real line has would have to be measured). The elevation is the LAUNCH angle at the
+transmitter: through a sound-speed profile the depth of the pixel is where the ray launched there is after the pixel's
+travel time (`launch_depth`), not `range sin(elevation)`.
 
 Elevation convention: radians, positive DOWN (fls3d.py Sec. 4.1 of docs/FLS_3D_DESIGN.md), from the horizontal
 plane through the transmitter.
@@ -64,6 +65,30 @@ def _levels(images, cell):
         dr, db = (cell, cell) if np.isscalar(cell) else cell
         p = np.stack([ndimage.maximum_filter(x, size=(2 * int(dr) + 1, 2 * int(db) + 1), mode="nearest") for x in p])
     return p
+
+
+def cycle_images(records, ranges, bearings_rad, *, interp: str = "sinc", window: str = "hann", replica_window: str = "none",
+                 backend=core.Backend.Host, sound_speed_profile: dict | None = None, image_depth=None) -> list:
+    """One image a ping of a steer cycle, every one on the FIRST ping's fan points (fixed in the world), so that a
+    static scatterer stays in its pixel while the platform moves between pings (ownship motion compensated; a target's
+    own motion is not). The first image is `recon.fan_image([records[0]], ...)`; the others image their ping on its
+    points with the same weights rule. `sound_speed_profile` and `image_depth` as `fan_image`."""
+    from .fls import FanImage, aperture_weights, fan_image, prepare
+    records = list(records)
+    first = fan_image([records[0]], ranges, bearings_rad, interp=interp, window=window, replica_window=replica_window,
+                      backend=backend, sound_speed_profile=sound_speed_profile, image_depth=image_depth)
+    out = [first]
+    pts = np.asarray(first.points, dtype=float)
+    for r in records[1:]:
+        prepare([r], compress=True, window=replica_window, backend=backend)
+        extra = {}
+        if sound_speed_profile is not None:
+            from .profile import table_for
+            extra["refraction"] = table_for([r], pts, sound_speed_profile)
+        w = aperture_weights(r, window, np.asarray(r.rx_positions())).tolist()
+        flat = core.backproject([r], pts.reshape(-1, 3), interp=interp, weights=[w], backend=backend, **extra)
+        out.append(FanImage(np.asarray(flat).reshape(pts.shape[:2]), first.ranges, first.bearings, pts))
+    return out
 
 
 def combine_steers(images, how: str = "max") -> np.ndarray:

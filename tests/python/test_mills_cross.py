@@ -423,11 +423,10 @@ def _cycle(up_deg, az_deg=10.0, noise_rms=0.0, velocity=(0.0, 0.0, 0.0), seed=3)
 
 
 def _estimate(records, r, az, cell=0):
-    from gpusonar import recon
     from gpusonar.recon import mills_cross
     ranges = np.arange(r - 2.0, r + 2.0, 0.025)
     bearings = np.radians(np.arange(az - 4.0, az + 4.0, 0.1))
-    imgs = [recon.fan_image([rec], ranges, bearings, window="hann") for rec in records]
+    imgs = mills_cross.cycle_images(records, ranges, bearings)
     est = mills_cross.narrow_elevation(imgs, records, cell=cell)
     both = mills_cross.combine_steers(imgs)
     i, j = np.unravel_index(np.argmax(both), both.shape)

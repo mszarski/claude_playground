@@ -229,8 +229,9 @@ def transmit_line_of(record):
 def line_pattern(direction, boresight, line_axis_v, bw_az: float, bw_el: float, ratio=1.0):
     """Amplitude pattern of a steered transmit line towards unit `direction` [..., 3] (all vectors in one frame):
     sinc(0.886 r (d.a - b.a) / bw_el) for the line (a cone about its axis, time-delay steered; the uniform line's
-    pattern in sin-space, Urick 1983 Ch. 3, via secondary; the cone form is ours) times the element's azimuth factor sinc(0.886 r d.az / bw_az), front half-space of the
-    boresight. `bw_el` is the line's broadside FWHM. Mirrors libs/core directivity.hpp `line_directivity`."""
+    pattern in sin-space, Urick 1983 Ch. 3, via secondary; the cone form is ours) times the element's azimuth
+    factor sinc(0.886 r d.az / bw_az), front half-space of the boresight. `bw_el` is the line's broadside FWHM.
+    Mirrors libs/core directivity.hpp `line_directivity`."""
     d = np.asarray(direction, dtype=float)
     b = _unit(boresight)
     a = _unit(line_axis_v)

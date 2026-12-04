@@ -38,7 +38,10 @@ def quick(name, pings=None):
 
 def test_every_mode_has_a_realistic_scenario():
     modes = {name: load_scenario_config(name)["sonar"] for name in gallery.RUNNERS}
-    sonars = set(modes.values())
+    # Since sonar-v3at the FLS scenes run each 2-D FLS sonar's Mills cross (fls_*_cross: the same receive line, whose
+    # default beam makes the same records); the receive line's sonar is what is counted here.
+    assert {"fls_120k_cross", "fls_170k_cross", "fls_330k_cross", "fls_300k_cross", "fls_750k_cross"} <= set(modes.values())
+    sonars = {s.removesuffix("_cross") for s in modes.values()}
     assert {"l12_5d", "p4_2v", "fls_300k", "fls_750k"} <= sonars            # forward-looking, phases 1 to 4
     assert {"fls_120k", "fls_170k", "fls_330k", "sas_minsas120", "popoto_array"} <= sonars   # the owner's designs
     assert {"sas_auv", "sas_rail", "subbottom"} <= sonars                   # SAS, rail SAS, 3D
