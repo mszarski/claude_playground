@@ -1,0 +1,35 @@
+# fls_120k_thermocline with a mesh target read from a Wavefront .obj file (sonar-xp9i; the owner, 2026-12-03: "add an
+# obj based scene"): configs/meshes/finned_cylinder.obj, a 2 m capped cylinder with a fin, authored here (ours), 1464
+# triangles, hanging at 40 m 120 m ahead; its MeshBVH shadow falls on the bed about 270 m ahead (straight line from the
+# sonar at 24 m). The loader reads vertices and faces only: materials, normals and texture coordinates in a file are
+# ignored, and the mesh has one reflection coefficient. Paths relative to the config roots (meshes/...).
+# Water and sonar as fls_120k_thermocline (illustrative profile, ours). Twin: fls_120k_thermocline_obj_iso.
+name: fls_120k_thermocline_obj
+sonar: fls_120k
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [20.0, 300.0]}}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 60.0
+  reference_depth_m: 24.0
+  profile: {depth_m: [0.0, 18.0, 25.0, 60.0], speed_m_s: [1512.0, 1512.3, 1497.3, 1497.0]}
+  absorption: francois_garrison
+  illustrative: true
+  note: "thermocline profile illustrative (ours), sonar-xp9i"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 24.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 2, interval: 0.5}
+scene:
+  - {type: mesh, label: finned_cylinder, obj: meshes/finned_cylinder.obj, origin: [120.0, 0.0, 40.0], heading_deg: 60.0,
+     reflection: 0.85, sbr_bounces: 2, cast_shadow: true}
+  - {type: seafloor, label: seabed_behind, x_range: [230.0, 298.0], y_range: [-10.0, 10.0], density: 0.5, lambert_mu_db: -27.0, depth: 60.0}
+reverberation:
+  - {mu_db: -27.0}
+receiver:
+  adc: false
+seed: 4417

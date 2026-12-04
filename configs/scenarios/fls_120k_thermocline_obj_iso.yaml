@@ -1,0 +1,30 @@
+# Isovelocity twin of fls_120k_thermocline_obj (sonar-xp9i): the same scene in water of the sonar's speed (1499.443 m/s) everywhere.
+name: fls_120k_thermocline_obj_iso
+sonar: fls_120k
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [20.0, 300.0]}}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 60.0
+  reference_depth_m: 24.0
+  profile: {depth_m: [0.0, 18.0, 25.0, 60.0], speed_m_s: [1499.443, 1499.443, 1499.443, 1499.443]}
+  absorption: francois_garrison
+  illustrative: true
+  note: "isovelocity twin of fls_120k_thermocline_obj: the speed at its sonar everywhere (ours)"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 24.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 2, interval: 0.5}
+scene:
+  - {type: mesh, label: finned_cylinder, obj: meshes/finned_cylinder.obj, origin: [120.0, 0.0, 40.0], heading_deg: 60.0,
+     reflection: 0.85, sbr_bounces: 2, cast_shadow: true}
+  - {type: seafloor, label: seabed_behind, x_range: [230.0, 298.0], y_range: [-10.0, 10.0], density: 0.5, lambert_mu_db: -27.0, depth: 60.0}
+reverberation:
+  - {mu_db: -27.0}
+receiver:
+  adc: false
+seed: 4417

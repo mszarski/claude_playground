@@ -28,10 +28,39 @@ std::uint64_t bp_resident_graph_captures(const BpResident* resident);
 
 namespace {
 
-void check_options(const BpOptions& o) {
+void check_options(const BpOptions& o, const BpInputs* inputs = nullptr) {
   if (o.refraction && (!(o.sediment_speed > 0.0) || !std::isfinite(o.sediment_speed) || !std::isfinite(o.interface_z))) {
     throw std::invalid_argument(
         "backproject: refraction needs the sediment's sound speed and the interface depth; there is no default");
+  }
+  if (!o.profile) return;
+  const BpProfileTable& p = o.profile_table;
+  if (o.refraction) {
+    throw std::invalid_argument("backproject: the sound-speed profile correction and the sediment interface "
+                                "(refraction) cannot be combined");
+  }
+  if (p.excess == nullptr || p.dsin == nullptr || p.n_zs < 1 || p.nz < 1 || p.nr < 1 || !(p.dzs > 0.0) ||
+      !(p.dz > 0.0) || !(p.dr > 0.0) || !(p.c_ref > 0.0) || !std::isfinite(p.c_ref) || p.n_knots < 1 ||
+      p.n_knots > kMaxProfileKnots || !(p.angle_margin >= 0.0F) || (p.zs_exact != 0 && p.n_zs > kMaxProfileKnots)) {
+    throw std::invalid_argument("backproject: the sound-speed profile table is incomplete (tables, sizes > 0, "
+                                "steps > 0, c_ref > 0, 1 to kMaxProfileKnots knots)");
+  }
+  if (inputs != nullptr) {
+    for (const BpGroup& g : inputs->groups) {
+      if (g.tx_plane_wave != 0) {
+        throw std::invalid_argument("backproject: the sound-speed profile correction does not take a plane-wave "
+                                    "transmit");
+      }
+    }
+  }
+}
+
+/// The profile correction is in the host and CUDA kernel (backproject_kernel.hpp); the Metal kernel
+/// (backproject_metal.metal, a separate double-single port) does not have it yet: refused, never ignored.
+void check_backend(Backend backend, const BpOptions& o) {
+  if (o.profile && backend == Backend::Metal) {
+    throw std::invalid_argument("backproject: the sound-speed profile correction is not in the Metal kernel yet "
+                                "(sonar-xp9i): use the host or CUDA backend");
   }
 }
 
@@ -67,7 +96,8 @@ std::vector<unsigned char> cull_mask(const BpInputs& inputs, const std::vector<V
   std::vector<unsigned char> mask(static_cast<std::size_t>(n_groups * br * bc));
   const CullKernel k{inputs.groups.data(), inputs.records.data(), points.data(), mask.data(),
                      options.grid_rows, options.grid_cols, options.cull_block, br, bc,
-                     options.fov_factor, aperture_radius(inputs)};
+                     options.fov_factor, aperture_radius(inputs),
+                     options.profile ? options.profile_table.angle_margin : 0.0F};
   parallel_for_host(n_groups * br * bc, k);
   return mask;
 }
@@ -284,7 +314,8 @@ void backproject(Backend backend, const BpInputs& inputs, const std::vector<Vec3
     }
   }
   if (points.empty() || inputs.groups.empty()) return;
-  check_options(options);
+  check_options(options, &inputs);
+  check_backend(backend, options);
   (void)culling_enabled(options, points.size());
   const std::vector<float> table = make_sinc_table();
   if (backend == Backend::Cuda) {
@@ -443,7 +474,8 @@ void BpSession::backproject(Backend backend, const std::vector<Vec3d>& points, c
     }
   }
   if (points.empty() || inputs_.groups.empty()) return;
-  check_options(run_opt);
+  check_options(run_opt, &inputs_);
+  check_backend(backend, run_opt);
   (void)culling_enabled(run_opt, points.size());
   if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
@@ -491,11 +523,13 @@ void BpSession::backproject(Backend backend, const std::vector<Vec3d>& points, c
 void debug_delays(const BpInputs& inputs, const std::vector<Vec3d>& points, const BpOptions& options,
                   std::vector<double>& sample_position, std::vector<double>& phase_cycles) {
   const std::size_t n_rec = inputs.records.size();
+  check_options(options, &inputs);
   sample_position.assign(points.size() * n_rec, 0.0);
   phase_cycles.assign(points.size() * n_rec, 0.0);
   for (std::size_t ip = 0; ip < points.size(); ++ip) {
     for (const BpGroup& g : inputs.groups) {
-      const RefDelay ref = reference_delay(g, points[ip], options.stop_and_hop);  // analytic path
+      const RefDelay ref = reference_delay(g, points[ip], options.stop_and_hop, 0, TrajectoryAccess{},
+                                           options.profile ? &options.profile_table : nullptr);  // analytic path
       for (std::int64_t ir = 0; ir < g.n_records; ++ir) {
         const auto rec = static_cast<std::size_t>(g.first_record + ir);
         Vec3f to_point;

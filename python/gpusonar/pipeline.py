@@ -158,7 +158,7 @@ def _stage(name, params, state: RunResult, backend):
         stats = {}
         state.points = grid.points
         image_keys = ("interp", "fov_factor", "cull_block", "directivity_weight", "replica_window", "position_lookup",
-                      "trajectory_allowance")
+                      "trajectory_allowance", "sound_speed_profile")
         state.image = recon.sas_image(r, grid.points, stats=stats, backend=backend,
                                       **{k: params[k] for k in image_keys if k in params})
         # The plane used, and the seabed the records themselves imply (None: they do not say).
@@ -171,7 +171,8 @@ def _stage(name, params, state: RunResult, backend):
     if name == "fan_image":
         ranges = np.linspace(*params["ranges"])
         bearings = np.radians(np.linspace(*params["bearings_deg"]))
-        fan_keys = ("interp", "window", "fov_factor", "directivity_weight", "stop_and_hop", "replica_window")
+        fan_keys = ("interp", "window", "fov_factor", "directivity_weight", "stop_and_hop", "replica_window",
+                    "sound_speed_profile", "image_depth")
         fan = recon.fan_image(r, ranges, bearings, backend=backend, **{k: params[k] for k in fan_keys if k in params})
         state.image, state.points = fan.image, fan.points
         return {"shape": list(fan.image.shape)}

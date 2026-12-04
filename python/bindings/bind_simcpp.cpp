@@ -11,6 +11,7 @@
 #include <optional>
 
 #include "sonar/sim/paths.hpp"
+#include "sonar/sim/refraction.hpp"
 #include "sonar/sim/reverb.hpp"
 #include "sonar/sim/reverb_batched.hpp"
 #include "vec_caster.hpp"
@@ -660,4 +661,96 @@ void bind_simcpp(py::module_& m) {
       "The reverberation of every channel in the record's window from the accumulated spectrum: [channels, "
       "n_samples] complex64, or float32 with real_output. On the CUDA backend the interpolation to the record's rate "
       "runs on the device; `batched=True` runs the device's formulation on the host.");
+
+  // --- the refracted tier (sonar-xp9i phase 2): sonar/sim/refraction.hpp, python/gpusonar/sim/refraction.py
+  const auto make_profile = [](const ArrD& depth, const ArrD& speed, bool has_bottom) {
+    return sim::refraction::Profile(std::vector<double>(depth.data(), depth.data() + depth.size()),
+                                    std::vector<double>(speed.data(), speed.data() + speed.size()), has_bottom);
+  };
+  m.def(
+      "sim_refracted_solve",
+      [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& zt, const ArrD& rng,
+                     int max_order, int max_turns, double caustic_clip, const py::object& absorption, double tol,
+                     const ArrD& angle_grid) -> py::object {
+        const sim::refraction::Profile prof = make_profile(depth, speed, has_bottom);
+        std::vector<double> att;
+        if (!absorption.is_none()) {
+          const auto a = absorption.cast<ArrD>();
+          att.assign(a.data(), a.data() + a.size());
+          if (static_cast<int>(att.size()) != prof.n_layers) throw std::invalid_argument("absorption: one value per layer");
+        }
+        const std::vector<double> z(zt.data(), zt.data() + zt.size()), r(rng.data(), rng.data() + rng.size());
+        const std::vector<double> grid(angle_grid.data(), angle_grid.data() + angle_grid.size());
+        sim::refraction::Solution s;
+        {
+          py::gil_scoped_release release;
+          s = sim::refraction::solve(prof, zs, z, r, max_order, max_turns, caustic_clip,
+                                     absorption.is_none() ? nullptr : att.data(), tol, grid);
+        }
+        if (!s.any_bracket) return py::none();
+        const auto n = static_cast<py::ssize_t>(s.size());
+        py::dict d;
+        d["point"] = to_array(std::move(s.point), {n});
+        d["a"] = to_array(std::move(s.a), {n});
+        d["t"] = to_array(std::move(s.t), {n});
+        d["l"] = to_array(std::move(s.l), {n});
+        d["x"] = to_array(std::move(s.x), {n});
+        d["amplitude"] = to_array(std::move(s.amplitude), {n});
+        d["sin_arrival"] = to_array(std::move(s.sin_arrival), {n});
+        d["n_surface"] = to_array(std::move(s.n_surface), {n});
+        d["n_bottom"] = to_array(std::move(s.n_bottom), {n});
+        d["turns"] = to_array(std::move(s.turns), {n});
+        d["caustic"] = to_array<std::uint8_t, bool>(std::move(s.caustic), {n});
+        d["kmah"] = to_array(std::move(s.kmah), {n});
+        d["p"] = to_array(std::move(s.p), {n});
+        d["family_d0"] = to_array(std::move(s.family_d0), {n});
+        d["family_m"] = to_array(std::move(s.family_m), {n});
+        if (s.has_att) d["att"] = to_array(std::move(s.att), {n});
+        return std::move(d);
+      },
+      py::arg("depth"), py::arg("speed"), py::arg("has_bottom"), py::arg("zs"), py::arg("zt"), py::arg("horizontal_range"),
+      py::arg("max_order"), py::arg("max_turns"), py::arg("caustic_clip"), py::arg("absorption"), py::arg("tol"),
+      py::arg("angle_grid"),
+      "refraction.py `solve` in C++: eigenrays through the profile with knots (depth, speed) (the provider's "
+      "LayeredProfile, built in Python) from depth zs to (zt, horizontal_range); a dict of flat arrays, or None "
+      "when no root is bracketed. `angle_grid` is refraction.ANGLE_GRID.");
+  m.def(
+      "sim_refracted_ray_points",
+      [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& a, const ArrD& d0,
+                     const py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>& fam_m, const ArrD& zt,
+                     const ArrD& rng, int n) {
+        const sim::refraction::Profile prof = make_profile(depth, speed, has_bottom);
+        const auto vec = [](const ArrD& v) { return std::vector<double>(v.data(), v.data() + v.size()); };
+        const std::vector<std::int64_t> mm(fam_m.data(), fam_m.data() + fam_m.size());
+        std::vector<double> out;
+        {
+          py::gil_scoped_release release;
+          out = sim::refraction::ray_points(prof, zs, vec(a), vec(d0), mm, vec(zt), vec(rng), n);
+        }
+        return to_array(std::move(out), {static_cast<py::ssize_t>(a.size()), static_cast<py::ssize_t>(n) + 1, 2});
+      },
+      py::arg("depth"), py::arg("speed"), py::arg("has_bottom"), py::arg("zs"), py::arg("a"), py::arg("d0"), py::arg("m"),
+      py::arg("zt"), py::arg("horizontal_range"), py::arg("n"),
+      "refraction.py `ray_points` in C++: [R, n + 1, 2] (horizontal distance, depth) along each eigenray.");
+  m.def(
+      "sim_refracted_first_arrival_table",
+      [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, double c_ref, double r0, double dr,
+                     std::int64_t nr, double z0, double dz, std::int64_t nz, int max_turns, const ArrD& angle_grid,
+                     double tol) {
+        const sim::refraction::Profile prof = make_profile(depth, speed, has_bottom);
+        const std::vector<double> grid(angle_grid.data(), angle_grid.data() + angle_grid.size());
+        sim::refraction::ArrivalTable t;
+        {
+          py::gil_scoped_release release;
+          t = sim::refraction::first_arrival_table(prof, zs, c_ref, r0, dr, nr, z0, dz, nz, max_turns, grid, tol);
+        }
+        return py::make_tuple(to_array(std::move(t.excess), {static_cast<py::ssize_t>(nz), static_cast<py::ssize_t>(nr)}),
+                              to_array(std::move(t.dsin), {static_cast<py::ssize_t>(nz), static_cast<py::ssize_t>(nr)}));
+      },
+      py::arg("depth"), py::arg("speed"), py::arg("has_bottom"), py::arg("zs"), py::arg("c_ref"), py::arg("r0"),
+      py::arg("dr"), py::arg("nr"), py::arg("z0"), py::arg("dz"), py::arg("nz"), py::arg("max_turns"),
+      py::arg("angle_grid"), py::arg("tol"),
+      "The earliest path without a boundary contact from depth zs to every node of a (depth z0 + i dz, range "
+      "r0 + k dr) grid: (excess [nz, nr], dsin [nz, nr]) = travel time minus hypot(R, dz) / c_ref, and the launch "
+      "sine minus the straight line's; NaN where no such path exists (the imaging correction's table).");
 }

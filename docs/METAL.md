@@ -4,6 +4,11 @@
 
 - **What has and has not been checked (read first):** nothing here has been compiled by Apple's Metal toolchain (`xcrun metal`) or run on an Apple GPU. The tests run on Linux with `SONAR_HAVE_METAL=OFF`: they compile `ds_float.hpp` as ordinary C++ and run its arithmetic on the x86 CPU against `double` (a host emulation of what the shaders would compute, assuming the Metal compiler honours `MTLMathModeSafe` and contracts nothing), check the `.metal` and `.mm` sources as text (balanced delimiters, no `double`, kernel names matching the names the dispatchers ask for), and check the Linux build's refusals. That is what "verified" means below; this document said "CI-verified" before.
 - **Implemented, host-tested on Linux (`SONAR_HAVE_METAL=OFF`):** The complete Objective-C++ unified-memory runtime (`libs/core/src/metal_runtime.mm`), portable 48-bit double-single header (`libs/core/include/sonar/core/ds_float.hpp`), six standalone Metal 3 compute shader libraries (`*.metal`), Objective-C++ host dispatchers (`*.mm`), Accelerate `vDSP` batched FFT integration, C++20 `Backend::Metal` dispatch hooks, and Python `gpusonar` bindings are written, and `tests/cpp/test_metal.cpp` and `tests/python/test_metal_backend.py` check on the host: 48-bit `ds_float` arithmetic against IEEE-754 `double` (C++ on x86), shader text checks (delimiters, no `double`, entry-point names), and clean runtime error reporting when built without Metal. The Objective-C++ runtime, the dispatchers and the shaders themselves have never been compiled.
+- **Not in the Metal kernel: the sound-speed profile correction (`sonar-xp9i` phase 2, 2026-12-04).** The host and CUDA
+  backprojection kernel take travel times through a depth-only profile (`BpOptions::profile`, `docs/PHYSICS_NOTES.md`
+  Sec. 47.9); `backproject_metal.{metal,mm}` were not changed and `backproject(..., backend=Metal)` refuses the option
+  (tested on Linux). The Metal synthesis of the `refracted` tier's scenes needs nothing new (it receives apparent
+  positions, as CUDA's does, which is held on a CUDA device) but has not been run on Apple hardware.
 - **Ready for Apple Silicon hardware validation (`M1` / `M2` / `M3` / `M4`):** Native GPU execution has not yet been run on physical macOS hardware because CI runs on Linux. When built on macOS with `-DSONAR_ENABLE_METAL=ON` (or default `AUTO`), both `ctest` and `pytest` automatically run end-to-end `Backend::Metal` parity checks against `Backend::Host`.
 - **Sources (`docs/REFERENCES.md` status words):** Knuth error-free `two_sum` and Dekker-Veltkamp FMA `two_prod` double-word arithmetic (standard algorithms; Joldes et al. 2017 Algorithm 6) and Apple Metal Shading Language 3.0 (`MTLLanguageVersion3_0`, `MTLMathModeSafe`, `MTLResourceStorageModeShared`, `atomic_float`) and Accelerate `vDSP` documentation: `unconfirmed` (none was opened for this repository; `docs/REFERENCES.md` had no row for them, one was added 2026-12-03; this document called them `confirmed` before); travel-time and phase error budgets: `ours`, measured on the host in `test_metal.cpp` and `test_metal_backend.py`.
 
@@ -142,4 +147,14 @@ res_metal = pipeline.run("configs/pipelines/fls_point_grid.yaml", backend="metal
 ### Simulator & Multi-Tile Reconstruction
 
 - **Simulator (`gpusonar.sim`):** Pass `backend=gs.core.Backend.Metal` to `simulate_scenario(...)` or `simulate_ping(...)`. Simulated records record `"cpp_metal"` under `metadata.extra_json["gpusonar"]["engine"]`.
+- **Simulator stage timers and speed-ups (sonar-0kor): written for Metal, not run or timed on Apple hardware.** The
+  stage timers (`sim/stage_timer.py`, `GPUSONAR_SIM_TIMINGS=1`, `tools/sim_stage_timing.py --sim-backend metal`) are
+  Python-side and time the Metal backend through the same interface as host and CUDA. The package's speed-ups are all
+  Python-side and reach every backend: the Bellhop arrivals reader and eigenray lookup, and the reverberation power
+  setup, are the same code on every backend; the echo synthesis beside the reverberation (`sim/overlap.py`) is used
+  on CUDA by default and on Metal only when `GPUSONAR_SIM_OVERLAP=1` asks for it (a worker thread makes the same `synthesize_into` call; `metal_runtime.mm` guards its registry
+  and plan cache with mutexes, but two threads using the Metal backend at once has never been run). No Metal source
+  (`synth_metal.{metal,mm}`, `reverb_metal.{metal,mm}`) was changed, so the existing Metal checks
+  (`ctest -R Metal`, `tests/python/test_metal_backend.py`) are unaffected; on the first Apple run, time a 12 km scene with and
+  without `GPUSONAR_SIM_OVERLAP=1`, compare the records, and only then consider making it the default there.
 - **Tiled backprojection (`gpusonar.recon.multigpu`):** `backproject_tiles(records, grid_points, backend="metal")` reuses Unified Memory `BpSession` buffers across tiles.

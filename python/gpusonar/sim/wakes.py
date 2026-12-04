@@ -549,25 +549,46 @@ def apply_wake_curtain(
     *,
     sound_speed: float = NOMINAL_SOUND_SPEED,
     exclude_slices: Sequence[slice | None] | None = None,
+    tx_paths=None,
+    rx_paths=None,
 ) -> np.ndarray:
     """Attenuate scatterer `amplitudes` by two-way wake curtain loss
-    `10^(-TL_wake(tx -> x) / 20) * 10^(-TL_wake(x -> rx) / 20)` for all `wakes` with `cast_curtain=True`."""
+    `10^(-TL_wake(tx -> x) / 20) * 10^(-TL_wake(x -> rx) / 20)` for all `wakes` with `cast_curtain=True`.
+
+    `tx_paths`, `rx_paths` (opt-in; the `refracted` tier, sonar-xp9i phase 2): (paths [S, n + 1, 3], have [S]) from
+    RefractedProvider.earliest_paths, sensor to scatterer. A scatterer with a path takes the line integral along its
+    chords (the integral is additive over them), one without keeps the straight line."""
     if not wakes or len(amplitudes) == 0:
         return amplitudes
     total_loss_db = np.zeros(len(amplitudes), dtype=float)
     slices = list(exclude_slices) if exclude_slices is not None else [None] * len(wakes)
     tx_arr = np.broadcast_to(np.asarray(tx_position, dtype=float).reshape(1, 3), (len(points), 3))
     rx_arr = np.broadcast_to(np.asarray(rx_position, dtype=float).reshape(1, 3), (len(points), 3))
+    def leg(w, sensor_arr, paths, forward):
+        loss = (w._segment_loss_db(sensor_arr, points, float(t), float(frequency_hz), sound_speed=float(sound_speed))
+                if forward else
+                w._segment_loss_db(points, sensor_arr, float(t), float(frequency_hz), sound_speed=float(sound_speed)))
+        if paths is None:
+            return loss
+        pth, have = paths
+        rows = np.flatnonzero(have)
+        if len(rows):
+            n_seg = pth.shape[1] - 1
+            a = pth[rows, :-1].reshape(-1, 3)
+            b = pth[rows, 1:].reshape(-1, 3)
+            per = w._segment_loss_db(a, b, float(t), float(frequency_hz), sound_speed=float(sound_speed))
+            loss = loss.copy()
+            loss[rows] = per.reshape(len(rows), n_seg).sum(axis=1)
+        return loss
+
     for w, own_sl in zip(wakes, slices):
         if not w.cast_curtain:
             continue
-        loss_two_way = w._segment_loss_db(tx_arr, points, float(t), float(frequency_hz), sound_speed=float(sound_speed))
-        if np.allclose(tx_position, rx_position, atol=1.0e-6):
+        loss_two_way = leg(w, tx_arr, tx_paths, True)
+        if np.allclose(tx_position, rx_position, atol=1.0e-6) and rx_paths is None:
             loss_two_way = 2.0 * loss_two_way
         else:
-            loss_two_way = loss_two_way + w._segment_loss_db(
-                points, rx_arr, float(t), float(frequency_hz), sound_speed=float(sound_speed)
-            )
+            loss_two_way = loss_two_way + leg(w, rx_arr, rx_paths, False)
         if own_sl is not None:
             loss_two_way[own_sl] = 0.0
         total_loss_db += loss_two_way

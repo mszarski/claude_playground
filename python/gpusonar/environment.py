@@ -735,6 +735,27 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
         if prop.get("bottom_z") is not None and "bottom_coefficient" not in prop and bottom is not None:
             site.take(prop, "bottom", {"sediment": bottom} if isinstance(bottom, str) else bottom, "propagation.bottom", "environment.bottom")
         cfg["propagation"] = prop
+    elif tier == "refracted":
+        # Curved paths through the environment's depth profile (opt-in, sonar-xp9i phase 1; sim/refraction.py): the
+        # image-source tier's boundaries, the profile, and what the provider needs to correct the kernel's absorption
+        # to the one along the arc (the kernel's water and model; the band centre).
+        prop = dict(cfg.get("propagation") or {})
+        site.take(prop, "bottom_z", depth, "propagation.bottom_z", "environment.water_depth_m")
+        if prop.get("bottom_z") is not None and "bottom_coefficient" not in prop and bottom is not None:
+            site.take(prop, "bottom", {"sediment": bottom} if isinstance(bottom, str) else bottom, "propagation.bottom", "environment.bottom")
+        prof = None if env.get("profile") is None else (env["profile"]["depth"], env["profile"]["speed"])
+        if prof is None and prop.get("profile") is None:
+            raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: fidelity refracted needs a sound-speed profile (environment.profile)")
+        if prof is not None:
+            site.take(prop, "profile", {"depth": [float(v) for v in prof[0]], "speed": [float(v) for v in prof[1]]},
+                      "propagation.profile", "environment.profile")
+        if sonar is not None:
+            site.take(prop, "frequency", float(sonar.center_frequency), "propagation.frequency", "the sonar's band centre")
+            if "absorption" not in prop and (cfg.get("absorption") or env.get("absorption")) not in (None, "none"):
+                prop["absorption"] = {"model": cfg.get("absorption") or env.get("absorption"), "water": list(water(env)),
+                                      "frequency": float(sonar.center_frequency)}
+                site.filled.append("propagation.absorption")
+        cfg["propagation"] = prop
     elif tier == "sediment" and (cfg.get("propagation") or {}).get("penetration") in ("fluid", "rough"):
         # Opt-in fluid penetration (G-3; `rough`, G-13, adds roughness scattering): the sediment is the environment's
         # bottom unless the scenario gives one, and the attenuation is taken at the sonar's band centre, as for the

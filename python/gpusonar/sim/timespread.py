@@ -890,6 +890,12 @@ class TimeSpreadProvider(EigenrayProvider):
                 # Grazing angle at the boundary from the launch angle by Snell's law.
                 cos_g = np.clip(cos_launch * ((c_b or c) / c), 0.0, 1.0)
                 grazing = np.arccos(cos_g)
+                # A provider that knows each ray's grazing angle at the boundary (the refracted tier: the curved ray's
+                # own, arccos(p c) there) gives it; Snell's law from the launch angle above assumes the source speed is
+                # the set's `sound_speed`. Absent (every other provider), nothing changes.
+                exact = getattr(base, "surface_grazing" if surface else "bottom_grazing", None)
+                if exact is not None:
+                    grazing = np.where(np.isfinite(exact), exact, grazing)
                 height = par["rms_height"]
                 if surface and self.coherent_phase is not None:
                     # The long waves heave the coherent reflection (module docstring, 8); the rest of the height scatters.
@@ -1272,6 +1278,9 @@ def wrap(provider: EigenrayProvider, cfg: dict, *, frequency: float) -> Eigenray
         import warnings
         warnings.warn("time_spread.bottom with fidelity eigenray3d over relief: bottom-bounce grazing angles are taken as over a level "
                       "bed (from the launch angle); on sloping facets they differ", RuntimeWarning, stacklevel=2)
+    if getattr(provider, "tier", "") == "refracted":     # curved paths in a depth profile (sim/refraction.py)
+        c_surface = provider.speed_at(0.0)
+        c_bottom = None if bottom_z is None else provider.speed_at(bottom_z)
     if env is not None:                       # a ray-traced ocean: its depth and the speeds at its boundaries
         bottom_z = float(env.depth)
         surface_z = 0.0

@@ -86,6 +86,36 @@ struct BpRecord {
   float weight = 1.0F;               ///< aperture weighting
 };
 
+/// Most knots a sound-speed profile of the imaging correction may have (BpProfileTable).
+inline constexpr int kMaxProfileKnots = 64;
+
+/// A depth-only sound-speed profile for the imaging correction (sonar-xp9i phase 2; opt-in, `BpOptions::profile`).
+/// The kernel takes each leg's travel time from a table of the earliest path without a surface or bottom contact
+/// (direct, or turning in the profile), built on the host by python/gpusonar/recon/profile.py from libs/sim
+/// refraction.cpp: per sensor depth zs (n_zs nodes zs0 + i dzs), point depth z (nz nodes z0 + j dz) and horizontal
+/// range R (nr nodes r0 + k dr), `excess` = travel time minus hypot(R, z - zs) / c_ref and `dsin` = the sine of the
+/// launch grazing angle (+ down) minus the straight line's. Each leg is then hypot / c_ref in double (D-06's split
+/// keeps that part exact) plus the small excess interpolated (trilinear, float tables, double weights); the receive
+/// leg's direction at the array is the curved one, so the per-element differential delay keeps D-06's float32 form
+/// on the apparent geometry. NaN in a table (a shadow zone: no such path) drops the contribution. The interpolation
+/// error is bounded in docs/PHYSICS_NOTES.md Sec. 47 and tested against the exact solve
+/// (tests/python/test_recon_profile.py). Pointers are host memory; the CUDA and Metal backends upload the tables.
+struct BpProfileTable {
+  const float* excess = nullptr;  ///< [n_zs, nz, nr], s
+  const float* dsin = nullptr;    ///< [n_zs, nz, nr]
+  std::int32_t n_zs = 0, nz = 0, nr = 0;
+  double zs0 = 0.0, dzs = 1.0, z0 = 0.0, dz = 1.0, r0 = 0.0, dr = 1.0;
+  double c_ref = kNaN;            ///< m/s: the speed of the tables' straight part
+  std::int32_t n_knots = 0;       ///< the profile's knots, for the speed at the array (element differentials)
+  double knot_z[kMaxProfileKnots] = {};
+  double knot_c[kMaxProfileKnots] = {};
+  float angle_margin = 0.0F;      ///< rad: largest |curved - straight| launch angle in the tables (beam pre-tests)
+  /// 1: the sensor-depth nodes are the listed depths `zs_nodes` (at most kMaxProfileKnots), each sensor must be within
+  /// 1e-4 m of one (else no contribution), no interpolation in sensor depth; 0: nodes zs0 + i dzs, linear between.
+  std::int32_t zs_exact = 0;
+  double zs_nodes[kMaxProfileKnots] = {};
+};
+
 struct BpOptions {
   Interp interp = Interp::Sinc;
   bool stop_and_hop = false;       ///< freeze the receiver at its transmit-time position
@@ -99,6 +129,11 @@ struct BpOptions {
   bool refraction = false;
   double interface_z = 0.0;      ///< m, NED (z down)
   double sediment_speed = kNaN;  ///< m/s; no default: required when `refraction` is set
+  /// The imaging correction for a depth-only sound-speed profile (sonar-xp9i phase 2): travel times through the
+  /// profile in place of range over each ping's one speed. Opt-in; off, the kernel is unchanged bit for bit. Not
+  /// with `refraction` (the sediment interface) or a plane-wave transmit (refused).
+  bool profile = false;
+  BpProfileTable profile_table;
   /// Ray culling (ASASIN Sec. II-C, DECISIONS.md D-09). The output points must form a
   /// grid of grid_rows x grid_cols in row-major order. Blocks of cull_block x cull_block
   /// points whose corners all lie outside a ping's transmit or receive beam are skipped

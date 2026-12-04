@@ -50,6 +50,29 @@ def polar_points(origin, forward, across, ranges, bearings_rad) -> np.ndarray:
     return np.asarray(origin) + r * (np.cos(b) * np.asarray(forward) + np.sin(b) * np.asarray(across))
 
 
+def cone_points(origin, forward, across, ranges, bearings_rad, depth: float) -> np.ndarray:
+    """[n_range, n_bearing, 3] points at depth `depth` (z, down) on the cone of each bearing about the array axis
+    `across`: slant range r from `origin`, sin(bearing) = the direction's component along `across`, the rest in the
+    plane of `forward` and the vertical. NaN where the depth cannot be reached at that range and bearing."""
+    origin, forward, across = (np.asarray(v, dtype=float) for v in (origin, forward, across))
+    vert = np.cross(forward, across)
+    vert = vert / np.linalg.norm(vert)
+    if vert[2] < 0:
+        vert = -vert
+    if abs(vert[2]) < 1e-9:
+        raise ValueError("cone_points: the array's plane is vertical; an image depth cannot be placed on it")
+    r = np.asarray(ranges, dtype=float)[:, None, None]
+    sb = np.sin(np.asarray(bearings_rad, dtype=float))[None, :, None]
+    # along `vert` by h and along `forward` by f, with across s: z = origin.z + r (f forward.z + s across.z + q vert.z)
+    h = (depth - origin[2] - r * sb * across[2]) / r                   # what the vertical direction must add, per r
+    q = h / vert[2]                                                     # with forward horizontal (forward.z = 0)
+    if abs(forward[2]) > 1e-9:
+        raise ValueError("cone_points: the array's boresight is tilted; image_depth needs a level boresight")
+    with np.errstate(invalid="ignore"):
+        f = np.sqrt(1.0 - sb ** 2 - q ** 2)
+    return origin + r * (f * forward + sb * across + q * vert)
+
+
 def aperture_weights(record: "core.PingRecord", window: str = "rect",
                      full_positions: np.ndarray | None = None) -> np.ndarray:
     """Per-channel aperture weights. The window is laid across the full aperture
@@ -121,11 +144,20 @@ def prepare(records, *, compress: bool = True, window: str = "none", backend=cor
 def fan_image(records, ranges, bearings_rad, *, interp: str = "sinc", window: str = "rect",
               fov_factor: float = 0.0, directivity_weight: bool = False,
               stop_and_hop: bool = False, compress: bool = True, replica_window: str = "none",
-              backend=core.Backend.Host) -> FanImage:
+              backend=core.Backend.Host, sound_speed_profile: dict | None = None,
+              image_depth: float | None = None) -> FanImage:
     """Image one or more pings (e.g. both mux halves) onto a range x bearing fan.
 
     The fan is centred on the mean position of all receive elements used and lies in the
     plane of the array axis and the boresight.
+
+    `sound_speed_profile` (opt-in; sonar-xp9i phase 2): {depth_m: [...], speed_m_s: [...], water_depth_m} (or
+    depth / speed / water_depth): travel times through that depth-only profile in place of range over the record's
+    one speed (recon/profile.py; the kernel's BpProfileTable). A line array measures range and cone angle, not depth,
+    and the curved travel time depends on depth, so the correction needs a depth for each pixel: `image_depth` (m,
+    down) puts the fan on the cones of its bearings at that depth (range = slant range from the array centre); without
+    it the fan stays in the array's plane, which is right only for targets at the array's depth. `image_depth`
+    without a profile moves nothing a straight-line delay sees (the cone of a line array), but changes the points.
     """
     records = list(records)
     prepare(records, compress=compress, window=replica_window, backend=backend)
@@ -139,11 +171,18 @@ def fan_image(records, ranges, bearings_rad, *, interp: str = "sinc", window: st
     first = records[0].rx_positions()
     if (first[-1] - first[0]) @ across < 0:
         across = -across
-    pts = polar_points(origin, forward, across, ranges, bearings_rad)
+    if image_depth is None:
+        pts = polar_points(origin, forward, across, ranges, bearings_rad)
+    else:
+        pts = cone_points(origin, forward, across, ranges, bearings_rad, float(image_depth))
     weights = [aperture_weights(r, window, all_pos).tolist() for r in records]
+    extra = {}
+    if sound_speed_profile is not None:
+        from .profile import table_for
+        extra["refraction"] = table_for(records, pts, sound_speed_profile)
     flat = core.backproject(records, pts.reshape(-1, 3), interp=interp, stop_and_hop=stop_and_hop,
                             fov_factor=fov_factor, directivity_weight=directivity_weight,
-                            weights=weights, backend=backend)
+                            weights=weights, backend=backend, **extra)
     return FanImage(flat.reshape(pts.shape[:2]), np.asarray(ranges, dtype=float),
                     np.asarray(bearings_rad, dtype=float), pts)
 

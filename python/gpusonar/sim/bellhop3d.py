@@ -47,13 +47,15 @@ class Bellhop3DError(RuntimeError):
 def find_bellhop3d() -> str | None:
     """Path of the Bellhop3D executable, or None.
 
-    GPUSONAR_BELLHOP3D when it exists; else GPUSONAR_BELLHOP itself when it names `bellhopcxx` (one program for 2-D and
-    3-D, named by the user); else `bellhop3d.exe` beside GPUSONAR_BELLHOP; else `bellhop3d.exe` or `bellhop3d` on PATH;
-    else `bellhopcxx` on PATH. As for Bellhop (sim/bellhop.py, sonar-6wai): a program on PATH in place of a missing
-    GPUSONAR_BELLHOP3D, or a `bellhopcxx` the user did not name, is a fallback, warned once and refused under
-    GPUSONAR_BELLHOP_NO_FALLBACK=1.
+    GPUSONAR_BELLHOP3D when it exists; else GPUSONAR_BELLHOP itself when it names a generic or 3-D `bellhopcxx` /
+    `bellhopcuda` (one program for 2-D and 3-D, named by the user); else, when GPUSONAR_BELLHOP names a 2-D (or Nx2D)
+    only one of those, the 3-D program of the same build beside it (`bellhopcxx3d` beside `bellhopcxx2d`; sonar-249n:
+    the 2-D program refuses -3); else `bellhop3d.exe` beside GPUSONAR_BELLHOP; else `bellhop3d.exe` or `bellhop3d` on
+    PATH; else `bellhopcxx`, then `bellhopcuda`, on PATH. As for Bellhop (sim/bellhop.py, sonar-6wai): a program on
+    PATH in place of a missing GPUSONAR_BELLHOP3D, or a `bellhopcxx` / `bellhopcuda` the user did not name, is a
+    fallback, warned once and refused under GPUSONAR_BELLHOP_NO_FALLBACK=1.
     """
-    from .bellhop import find_configured, is_bellhopcxx, no_fallback, warn_fallback
+    from .bellhop import bhc_on_path, bhc_program, find_configured, no_fallback, warn_fallback
     found, configured = find_configured("GPUSONAR_BELLHOP3D")
     if found:
         return found
@@ -62,10 +64,17 @@ def find_bellhop3d() -> str | None:
     why = f"GPUSONAR_BELLHOP3D={os.environ.get('GPUSONAR_BELLHOP3D')} was not found" if configured else None
     bh = os.environ.get("GPUSONAR_BELLHOP", "")
     if bh:
-        if os.path.exists(bh) and is_bellhopcxx(bh):
+        kind = bhc_program(bh)
+        if os.path.exists(bh) and kind is not None and kind[1] in ("", "3d"):
             if why:
                 warn_fallback("Bellhop3D", bh, why + "; using GPUSONAR_BELLHOP")
             return bh
+        if kind is not None:
+            sibling = os.path.join(os.path.dirname(bh), f"bellhop{kind[0]}3d")
+            if os.path.exists(sibling):
+                if why:
+                    warn_fallback("Bellhop3D", sibling, why + "; using the 3-D program beside GPUSONAR_BELLHOP")
+                return sibling
         beside = os.path.join(os.path.dirname(bh or "."), "bellhop3d.exe")
         if os.path.exists(beside):
             if why:
@@ -78,10 +87,7 @@ def find_bellhop3d() -> str | None:
         return native
     if no_fallback():
         return None
-    cxx = shutil.which("bellhopcxx")
-    if cxx:
-        warn_fallback("Bellhop3D", cxx, (why or "no bellhop3d.exe or bellhop3d found") + "; bellhopcxx is a separate GPL-3 program")
-    return cxx
+    return bhc_on_path("Bellhop3D", why or "no bellhop3d.exe or bellhop3d found")
 
 
 def _vector(values, scale=1.0, fmt="{:.6f}") -> str:
@@ -279,14 +285,16 @@ def _read_binary(path: str, sign: complex = 1j) -> Arrivals3D:
         for k in range(n):
             r = next(it)
             # A (real*8: an 8-byte factor times a real), phase (real*4), delay (complex*8), four angles (real*4),
-            # two bounce counts written as real*4: 8 + 4 + 8 + 16 + 8 = 44 bytes.
-            if len(r) != 44:
+            # two bounce counts written as real*4: 8 + 4 + 8 + 16 + 8 = 44 bytes. bellhopcxx / bellhopcuda write A as a
+            # real*4 (their src/mode/arr.cpp at d28b217, opened; sonar-249n): 40 bytes, the rest the same.
+            if len(r) not in (44, 40):
                 raise Bellhop3DError(f"unexpected binary arrival record of {len(r)} bytes")
-            rows[k, 0] = np.frombuffer(r, "<f8", 1, 0)[0]
-            rows[k, 1] = np.frombuffer(r, "<f4", 1, 8)[0]
-            rows[k, 2:4] = np.frombuffer(r, "<f4", 2, 12)
-            rows[k, 4:8] = np.frombuffer(r, "<f4", 4, 20)
-            rows[k, 8:10] = np.frombuffer(r, "<f4", 2, 36)
+            o = len(r) - 40
+            rows[k, 0] = np.frombuffer(r, "<f8" if o else "<f4", 1, 0)[0]
+            rows[k, 1] = np.frombuffer(r, "<f4", 1, 4 + o)[0]
+            rows[k, 2:4] = np.frombuffer(r, "<f4", 2, 8 + o)
+            rows[k, 4:8] = np.frombuffer(r, "<f4", 4, 16 + o)
+            rows[k, 8:10] = np.frombuffer(r, "<f4", 2, 32 + o)
         _store(arr, key, rows, sign=sign)
     return arr
 
@@ -378,12 +386,18 @@ BYTES_PER_RECEIVER = 10_000
 
 
 def _run(exe: str, tmp: str, timeout: float) -> None:
-    """Invoke `bellhop3d.exe` or `bellhopcxx` (`-3` 3-D flag, ours CLI wrapper) as a separate GPL-3 process."""
+    """Invoke `bellhop3d.exe`, `bellhopcxx` or `bellhopcuda` (`-3` 3-D flag, ours CLI wrapper) as a separate GPL-3
+    process."""
     import subprocess
-    if os.path.basename(exe).lower().startswith("bellhopcxx"):
-        proc = subprocess.run([exe, "-3", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+    from .bellhop import BellhopError, bhc_args_for, failure_note, is_bhc
+    if is_bhc(exe):
+        try:
+            extra = bhc_args_for(exe)
+        except BellhopError as err:
+            raise Bellhop3DError(str(err)) from None
+        proc = subprocess.run([exe, *extra, "-3", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
         if proc.returncode != 0 and not (os.path.exists(os.path.join(tmp, "run.arr")) or os.path.exists(os.path.join(tmp, "run.shd"))):
-            alt = subprocess.run([exe, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
+            alt = subprocess.run([exe, *extra, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
             if alt.returncode == 0:
                 proc = alt
     else:
@@ -391,7 +405,8 @@ def _run(exe: str, tmp: str, timeout: float) -> None:
     if proc.returncode != 0:
         prt = os.path.join(tmp, "run.prt")
         log = open(prt, errors="replace").read()[-800:] if os.path.exists(prt) else ""
-        raise Bellhop3DError(f"Bellhop3D failed (exit {proc.returncode}): {proc.stderr[-300:]}\n{log}")
+        raise Bellhop3DError(f"Bellhop3D failed (exit {proc.returncode}; {failure_note(exe)}): {proc.stderr[-300:]}"
+                             f"{(chr(10) + proc.stdout[-300:]) if is_bhc(exe) and proc.stdout else ''}\n{log}")
 
 
 def _read_tl(path: str) -> np.ndarray:

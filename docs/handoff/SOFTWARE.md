@@ -195,6 +195,18 @@ and for Apple Metal in `backproject_metal.mm`, and reached from Python as `core.
 The far-field and MVDR beamformers (`libs/live/src/beamform.cpp`) are alternatives the chain
 can select (`beamformer: farfield | mvdr`); the default is the kernel.
 
+The kernel's options that change the travel time (`BpOptions`, `libs/recon/include/sonar/recon/backproject.hpp`), all
+off by default: `refraction` (a flat water-sediment interface, D-23; Newton per path and element in double) and, since
+`sonar-xp9i` phase 2 (2026-12-04), `profile` with a `BpProfileTable`: travel times through a depth-only sound-speed
+profile, each leg hypot / c_ref in double plus an excess interpolated from tables of the earliest boundary-free path
+(built on the host by `python/gpusonar/recon/profile.py` from `libs/sim/src/refraction.cpp`), the receive leg's
+direction the curved one so the element differentials keep D-06's float32 form. Host and CUDA (the tables uploaded per
+call; CUDA graphs refused with it); refused on Metal (its kernel is a separate double-single port, not changed).
+From Python: `core.backproject(..., refraction=<the table dict>)`, `recon.fan_image(sound_speed_profile=,
+image_depth=)`, `recon.sas_image(sound_speed_profile=)`. Error bound and design: `docs/PHYSICS_NOTES.md` Sec. 47.9;
+oracle `tests/python/reference_bp.py` (`profile`); tests `tests/python/test_recon_profile.py`,
+`test_refraction_device.py` (host against CUDA).
+
 ### What has a CUDA build
 
 Drawn from the tree by `tools/software_diagrams.py` (it fails if a `.cu` file under `libs/` is

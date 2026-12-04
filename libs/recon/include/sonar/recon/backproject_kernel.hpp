@@ -23,7 +23,93 @@ struct RefDelay {
   std::int64_t n0;  ///< integer part of the sample position
   float frac0;      ///< fractional part of the sample position
   float phase0;     ///< carrier phase, cycles, in [0, 1)
+  float c_rx;       ///< speed for the element differentials: the ping's, or the profile's at the array
+  Vec3f tx_dir;     ///< transmit direction at the transmitter (world); with a profile, the curved launch
 };
+
+/// Speed at depth z from the profile's knots (np.interp: the end speeds beyond them).
+SONAR_INLINE double profile_speed(const BpProfileTable& p, double z) {
+  if (p.n_knots < 1) return p.c_ref;
+  if (!(z > p.knot_z[0])) return p.knot_c[0];
+  for (int i = 1; i < p.n_knots; ++i) {
+    if (z < p.knot_z[i]) {
+      const double slope = (p.knot_c[i] - p.knot_c[i - 1]) / (p.knot_z[i] - p.knot_z[i - 1]);
+      return slope * (z - p.knot_z[i - 1]) + p.knot_c[i - 1];
+    }
+  }
+  return p.knot_c[p.n_knots - 1];
+}
+
+/// One leg through the profile (BpProfileTable): the travel time from `sensor` to `x`, hypot / c_ref in double plus
+/// the tabulated excess (trilinear: sensor depth, point depth, horizontal range), and the curved launch sine minus the
+/// straight one in `dsin`. NaN outside the tables or where a corner has no path (a shadow zone).
+SONAR_INLINE double profile_time(const BpProfileTable& p, const Vec3d& sensor, const Vec3d& x, double& dsin) {
+  const double hx = x.x - sensor.x, hy = x.y - sensor.y;
+  const double range = std::sqrt(hx * hx + hy * hy);
+  const double slant = norm(x - sensor);
+  const double nan = kNaN;
+  dsin = nan;
+  const double ur = (range - p.r0) / p.dr;
+  const double uz = (x.z - p.z0) / p.dz;
+  // Listed sensor depths (zs_exact): the sensor must be within 1e-4 m of one (the excess changes by under 3e-9 s
+  // there; PHYSICS_NOTES 47.9). Else nodes zs0 + i dzs, linear between.
+  double us = nan;
+  if (p.zs_exact != 0) {
+    for (int i = 0; i < p.n_zs; ++i) {
+      if (std::abs(sensor.z - p.zs_nodes[i]) <= 1e-4) {
+        us = static_cast<double>(i);
+        break;
+      }
+    }
+  } else {
+    us = p.n_zs > 1 ? (sensor.z - p.zs0) / p.dzs : (std::abs(sensor.z - p.zs0) <= 1e-4 ? 0.0 : nan);
+  }
+  if (!(ur >= 0.0 && ur <= static_cast<double>(p.nr - 1)) || !(uz >= 0.0 && uz <= static_cast<double>(p.nz - 1)) ||
+      !(us >= 0.0 && us <= static_cast<double>(p.n_zs - 1))) {
+    return nan;
+  }
+  auto ir = static_cast<std::int64_t>(ur);
+  auto iz = static_cast<std::int64_t>(uz);
+  auto is = static_cast<std::int64_t>(us);
+  if (ir > p.nr - 2) ir = p.nr > 1 ? p.nr - 2 : 0;
+  if (iz > p.nz - 2) iz = p.nz > 1 ? p.nz - 2 : 0;
+  if (p.zs_exact == 0 && is > p.n_zs - 2) is = p.n_zs > 1 ? p.n_zs - 2 : 0;
+  const double fr = p.nr > 1 ? ur - static_cast<double>(ir) : 0.0;
+  const double fz = p.nz > 1 ? uz - static_cast<double>(iz) : 0.0;
+  const double fs = (p.n_zs > 1 && p.zs_exact == 0) ? us - static_cast<double>(is) : 0.0;
+  const std::int64_t sr = p.nr > 1 ? 1 : 0, sz = p.nz > 1 ? p.nr : 0;
+  const std::int64_t ss = (p.n_zs > 1 && p.zs_exact == 0) ? static_cast<std::int64_t>(p.nz) * p.nr : 0;
+  double e = 0.0, d = 0.0;
+  for (int cs = 0; cs < 2; ++cs) {
+    const double ws = cs == 0 ? 1.0 - fs : fs;
+    for (int cz = 0; cz < 2; ++cz) {
+      const double wz = cz == 0 ? 1.0 - fz : fz;
+      for (int cr = 0; cr < 2; ++cr) {
+        const double wr = cr == 0 ? 1.0 - fr : fr;
+        const std::int64_t k = (is * p.nz + iz) * static_cast<std::int64_t>(p.nr) + ir + cs * ss + cz * sz + cr * sr;
+        const double w = ws * wz * wr;
+        const double ek = static_cast<double>(p.excess[k]), dk = static_cast<double>(p.dsin[k]);
+        if (!(ek == ek) || !(dk == dk)) return nan;  // a corner without a path: no contribution near a shadow edge
+        e += w * ek;
+        d += w * dk;
+      }
+    }
+  }
+  dsin = d;
+  return slant / p.c_ref + e;
+}
+
+/// The vector from a sensor to x as the curved path sees it: the straight vector's azimuth, the curved launch
+/// elevation (straight sine + dsin), length `length` (the speed at the sensor times the travel time).
+SONAR_INLINE Vec3d apparent_vector(const Vec3d& w, double dsin, double length) {
+  const double h = std::sqrt(w.x * w.x + w.y * w.y);
+  const double slant = norm(w);
+  double s = (slant > 0.0 ? w.z / slant : 0.0) + dsin;
+  s = s > 1.0 ? 1.0 : (s < -1.0 ? -1.0 : s);
+  const double c = std::sqrt(1.0 - s * s);
+  if (!(h > 0.0)) return Vec3d(0.0, 0.0, length * s);
+  return Vec3d(length * c * w.x / h, length * c * w.y / h, length * s);
+}
 
 /// Where the kernel reads trajectory residuals from.
 struct TrajectoryAccess {
@@ -80,10 +166,54 @@ SONAR_INLINE Vec3d reference_position(const BpGroup& g, double t, Mat3d& rot,
 
 SONAR_INLINE RefDelay reference_delay(const BpGroup& g, const Vec3d& x, bool stop_and_hop,
                                       std::int64_t ig = 0,
-                                      const TrajectoryAccess& traj = TrajectoryAccess{}) {
+                                      const TrajectoryAccess& traj = TrajectoryAccess{},
+                                      const BpProfileTable* profile = nullptr) {
   RefDelay r;
   const Vec3d from_tx = x - g.tx_pos;
+  r.c_rx = static_cast<float>(g.sound_speed);
+  if (profile != nullptr) {
+    // Each leg's travel time through the depth-only profile (BpProfileTable); D-06's split below is unchanged.
+    double dsin_tx;
+    const double t_tx = profile_time(*profile, g.tx_pos, x, dsin_tx);
+    r.r_tx = profile->c_ref * t_tx;
+    r.tx_dir = Vec3f(apparent_vector(from_tx, dsin_tx, 1.0));
+    Mat3d rot;
+    Vec3d sensor = reference_position(g, 0.0, rot);
+    double dsin_rx;
+    double t_rx = profile_time(*profile, sensor, x, dsin_rx);
+    double tau = t_tx + t_rx;
+    Vec3d v_ref{};
+    if (!stop_and_hop) {
+      for (int i = 0; i < 3; ++i) {
+        sensor = reference_position(g, tau, rot, trajectory_residual(g, ig, traj, tau));
+        t_rx = profile_time(*profile, sensor, x, dsin_rx);
+        tau = t_tx + t_rx;
+      }
+      sensor = reference_position(g, tau, rot, trajectory_residual(g, ig, traj, tau));
+      t_rx = profile_time(*profile, sensor, x, dsin_rx);
+      Mat3d rot_h;
+      const double h = 1e-3;
+      v_ref = (reference_position(g, tau + h, rot_h, trajectory_residual(g, ig, traj, tau + h)) -
+               reference_position(g, tau - h, rot_h, trajectory_residual(g, ig, traj, tau - h))) /
+              (2.0 * h);
+    }
+    const double c_rx = profile_speed(*profile, sensor.z);
+    r.c_rx = static_cast<float>(c_rx);
+    const Vec3d w = apparent_vector(x - sensor, dsin_rx, c_rx * t_rx);
+    r.tau = tau;
+    r.r_rx = c_rx * t_rx;
+    r.w = Vec3f(rot.transposed() * w);
+    r.v = Vec3f(rot.transposed() * v_ref);
+    const double s = (tau - g.start_time) * g.sample_rate;
+    const double s_floor = std::floor(s);
+    r.n0 = static_cast<std::int64_t>(s_floor);
+    r.frac0 = static_cast<float>(s - s_floor);
+    const double cyc = g.carrier * tau;
+    r.phase0 = static_cast<float>(cyc - std::floor(cyc));
+    return r;
+  }
   r.r_tx = g.tx_plane_wave != 0 ? dot(from_tx, g.tx_dir) : norm(from_tx);
+  r.tx_dir = g.tx_plane_wave != 0 ? Vec3f(g.tx_dir) : Vec3f(from_tx / (r.r_tx > 1e-12 ? r.r_tx : 1e-12));
   Mat3d rot;
   Vec3d w = x - reference_position(g, 0.0, rot);
   double r_rx = norm(w);
@@ -135,7 +265,8 @@ SONAR_INLINE float element_delay(const BpGroup& g, const BpRecord& e, const RefD
   // The receiver moves on during the differential delay too. Each element has its own
   // range rate, -u_e . v, because it sees the point from a slightly different direction.
   const float range_rate = r_elem > 1e-12F ? -dot(to_point, ref.v) / r_elem : 0.0F;
-  const float c_eff = static_cast<float>(g.sound_speed) - range_rate;
+  (void)g;
+  const float c_eff = ref.c_rx - range_rate;
   return std::abs(c_eff) > 1e-6F ? dr / c_eff : 0.0F;
 }
 
@@ -230,6 +361,7 @@ struct CullKernel {
   std::int64_t blocks_r, blocks_c;
   float fov_factor;
   float aperture_radius;  ///< largest element offset from a group's reference, m
+  float extra_margin = 0.0F;  ///< rad added to every angular margin (a profile's bending: BpProfileTable::angle_margin)
 
   SONAR_HD void operator()(std::int64_t idx) const {
     const std::int64_t n_blocks = blocks_r * blocks_c;
@@ -266,7 +398,7 @@ struct CullKernel {
         const double drift = norm(g.rx_vel) * flight;        // receiver motion before arrival
         const double turn = norm(g.rx_rates) * flight;       // attitude change before arrival
         const double a = std::asin((reach + drift) / dist_rx < 1.0 ? (reach + drift) / dist_rx : 1.0) + turn +
-                         static_cast<double>(kFovRoundingMargin);
+                         static_cast<double>(kFovRoundingMargin) + static_cast<double>(extra_margin);
         margin_rx = a < static_cast<double>(half_pi) ? static_cast<float>(a) : half_pi;
       }
       const Vec3f dir_rx = Vec3f(rot.transposed() * (to_rx / (dist_rx > 1e-12 ? dist_rx : 1e-12)));
@@ -283,7 +415,8 @@ struct CullKernel {
       const double dist_tx = norm(to_tx);
       float margin_tx = half_pi;
       if (dist_tx > radius) {
-        const double a_tx = std::asin(radius / dist_tx) + static_cast<double>(kFovRoundingMargin);
+        const double a_tx = std::asin(radius / dist_tx) + static_cast<double>(kFovRoundingMargin) +
+                            static_cast<double>(extra_margin);
         margin_tx = a_tx < static_cast<double>(half_pi) ? static_cast<float>(a_tx) : half_pi;
       }
       const Vec3f dir_tx = Vec3f(to_tx / (dist_tx > 1e-12 ? dist_tx : 1e-12));
@@ -372,7 +505,8 @@ struct BpKernel {
       const float reach = g.aperture + g.speed * flight + g.traj_allowance;  // + trajectory residual allowance
       if (dist > reach) {
         const float ratio = reach / dist;
-        const float margin = std::asin(ratio < 1.0F ? ratio : 1.0F) + g.turn_rate * flight + kFovRoundingMargin;
+        const float margin = std::asin(ratio < 1.0F ? ratio : 1.0F) + g.turn_rate * flight + kFovRoundingMargin +
+                             (opt.profile ? opt.profile_table.angle_margin : 0.0F);
         const BpRecord& e0 = records[g.first_record];  // elements of a ping share their pattern
         if (!in_field_of_view_margin(e0.boresight, e0.az, e0.el, e0.bw_az, e0.bw_el, wb / dist,
                                      opt.fov_factor, margin)) {
@@ -380,13 +514,12 @@ struct BpKernel {
         }
       }
     }
-    const RefDelay ref = reference_delay(g, x, opt.stop_and_hop, ig, traj);
+    const RefDelay ref = reference_delay(g, x, opt.stop_and_hop, ig, traj, opt.profile ? &opt.profile_table : nullptr);
     if (!std::isfinite(ref.tau)) return 0.0F;
 
     float tx_gain = 1.0F;
     if (opt.fov_factor > 0.0F || opt.directivity_weight) {
-      const Vec3f tx_dir = g.tx_plane_wave != 0 ? Vec3f(g.tx_dir)
-                                                : Vec3f((x - g.tx_pos) / (r_tx_safe(ref.r_tx)));
+      const Vec3f tx_dir = ref.tx_dir;
       if (opt.fov_factor > 0.0F &&
           !in_field_of_view(g.tx_boresight, g.tx_az, g.tx_el, g.tx_bw_az, g.tx_bw_el, tx_dir,
                             opt.fov_factor)) {
