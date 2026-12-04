@@ -55,7 +55,7 @@ under `docs/` and check the decision that last moved it. Current counts and timi
 - GPL/LGPL code is used only as a separate test oracle or a separately run tool, never linked or copied
   into the core. As used now: Bellhop (GPL-3) is the `eigenray` tier's program and Bellhop3D (GPL-3) the
   opt-in `eigenray3d` tier's (approved by the owner 2026-11-26), both run as separate processes;
-  KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, and optional `bellhopcxx` (all GPL-3) are test oracles run as separate processes; PyRAM (BSD-3) is a test oracle imported by
+  KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, and optional `bellhopcxx` and `bellhopcuda` (its CUDA build; all GPL-3, opt-in programs of the tiers too, never the default) are test oracles run as separate processes; PyRAM (BSD-3) is a test oracle imported by
   `tests/python` only. Record every open-source decision in `docs/OPEN_SOURCE.md`.
 - Unconfirmed hardware facts live in config, not code.
 - Do not invent a number a paper reports.
@@ -106,7 +106,9 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
 | --- | --- |
 | `GPUSONAR_BELLHOP=<path>/bellhop.exe` | the `eigenray` tier and the Bellhop-dependent tests (else they skip) |
 | `GPUSONAR_BELLHOP3D=<path>/bellhop3d.exe` | Bellhop3D: the `eigenray3d` tier and its tests (else `bellhop3d.exe` beside `GPUSONAR_BELLHOP`) |
-| `GPUSONAR_BELLHOP_NO_FALLBACK=1` | refuse a substitute Bellhop program (including `bellhopcxx`); without it a fallback warns once and is recorded on the provider as `program` (from the oracle audit-fix package, 2026-12-03) |
+| `GPUSONAR_BELLHOP_NO_FALLBACK=1` | refuse a substitute Bellhop program (including `bellhopcxx`, `bellhopcuda`; on PATH in that order, after Fortran); without it a fallback warns once and is recorded on the provider as `program` (from the oracle audit-fix package, 2026-12-03) |
+| `GPUSONAR_BELLHOPCXX=<path>/bellhopcxx`, `GPUSONAR_BELLHOPCUDA=<path>/bellhopcuda` | the program comparison tests against Fortran (`test_bellhop_programs_equal.py`; `tools/build_oracles.sh --bhc` builds both, CUDA where a GPU is); not the simulator's program, which only `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` name. `GPUSONAR_REQUIRE_BHC=1` turns their skips into failures; `GPUSONAR_BHC_CORPUS=<dir>` the scene runs captured by `tools/bellhop_programs.py capture` (sonar-249n) |
+| `GPUSONAR_BHC_ORACLES=1` (GPU job) | also build bellhopcxx and bellhopcuda (implies `GPUSONAR_ORACLES=1`, sets `GPUSONAR_REQUIRE_BHC=1`); `GPUSONAR_JOB=bhprograms` compares the programs on the shipped scenes |
 | `GPUSONAR_KRAKEN_DIR=<dir>` | the KRAKEN normal-mode cross-checks |
 | `GPUSONAR_REQUIRE_ORACLES=1` | an oracle test that would skip fails instead (`tests/python/oracle_gate.py`) |
 | `GPUSONAR_SLOW_ORACLES=1` | the slow `eigenray3d` acceptance against Bellhop3D (not part of the suite) |

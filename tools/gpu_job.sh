@@ -10,6 +10,12 @@
 #        GPUSONAR_ORACLES=1 tools/gpu_job.sh    also build Bellhop, Bellhop3D and KRAKEN and install the PE oracle PyRAM
 #                                               1.3.0 for the tests that need them, and set GPUSONAR_REQUIRE_ORACLES=1 so
 #                                               that an oracle test that skips fails instead
+#        GPUSONAR_BHC_ORACLES=1 tools/gpu_job.sh  (implies GPUSONAR_ORACLES=1; sonar-249n) also build bellhopcxx and
+#                                               bellhopcuda (GPL-3, separate programs) at the pinned commit
+#                                               (tools/build_oracles.sh --bhc), export GPUSONAR_BELLHOPCXX and
+#                                               GPUSONAR_BELLHOPCUDA for tests/python/test_bellhop_programs_equal.py and set
+#                                               GPUSONAR_REQUIRE_BHC=1 so that those tests fail instead of skipping; the
+#                                               simulator's program stays GPUSONAR_BELLHOP (Fortran)
 #        GPUSONAR_CERES=1 tools/gpu_job.sh      also build Ceres, so motion estimation is built and tested
 #        GPUSONAR_HOLOSCAN_CPP=1 tools/gpu_job.sh  also install the Holoscan C++ package and build the C++ operators
 #        GPUSONAR_NVUS=1 tools/gpu_job.sh       also build the ultrasound reference's native module (no SDK)
@@ -63,10 +69,18 @@
 #                                               GPUSONAR_DEPTHRANGE_ARGS replaces the sweeps' common arguments; one JSON a
 #                                               sweep, uploaded after each to GPUSONAR_UPLOAD_PATH, default depthrange,
 #                                               then the pooled tables (tables.md, pooled.json)
+#        GPUSONAR_JOB=bhprograms tools/gpu_job.sh  (with GPUSONAR_BHC_ORACLES=1) Fortran Bellhop, bellhopcxx and bellhopcuda
+#                                               on the suite's own Bellhop runs (tools/bellhop_programs.py): capture the runs
+#                                               of GPUSONAR_BHPROG_SCENES (default every eigenray-tier scene; one ping each),
+#                                               compare the arrivals (GPUSONAR_BHPROG_MAX_CASES runs a scene, default 4),
+#                                               bellhopcxx run to run and single-threaded (repeat), then the chain's results
+#                                               per program on GPUSONAR_BHPROG_RESULTS (default popoto_12km popoto_12km_3row
+#                                               popoto_env_gravel_30m flank_patrol), then the comparison tests on the capture;
+#                                               JSONs uploaded to GPUSONAR_UPLOAD_PATH, default bhprograms
 #        GPUSONAR_JOB=motion tools/gpu_job.sh  (with GPUSONAR_CERES=1) the motion-estimation tests
 #                                               (tests/python/test_motion*.py), then tools/motion_study.py timing
 #                                               (delay estimation: NumPy, C++ host, CUDA); log only, nothing uploaded
-# Uploads (gallery, elevbench, liveablate, benchall, clseval, falsealarm, doppler, depthrange) happen only when GPUSONAR_UPLOAD_REPO names a Hugging Face
+# Uploads (gallery, elevbench, liveablate, benchall, clseval, falsealarm, doppler, depthrange, bhprograms) happen only when GPUSONAR_UPLOAD_REPO names a Hugging Face
 # dataset (the job needs a token that may write to it).
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0;; esac
 set -euo pipefail
@@ -108,10 +122,19 @@ nvcc --version | tail -1
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSONAR_ENABLE_CUDA=ON \
       -DPython3_EXECUTABLE="$(which python3)" $holoscan_flag ${SONAR_CMAKE_ARGS:-}
 cmake --build build
+[ "${GPUSONAR_BHC_ORACLES:-0}" = "1" ] && GPUSONAR_ORACLES=1
 if [ "${GPUSONAR_ORACLES:-0}" = "1" ]; then
   # External GPL-3 propagation programs, run as separate processes (docs/OPEN_SOURCE.md).
   apt-get install -y -qq gfortran make > /dev/null
-  eval "$(tools/build_oracles.sh /opt/at | tail -1)"
+  bhc_flag=""
+  if [ "${GPUSONAR_BHC_ORACLES:-0}" = "1" ]; then
+    # bellhopcxx and bellhopcuda too (sonar-249n); their comparison tests must then run, not skip.
+    bhc_flag="--bhc"
+    export GPUSONAR_REQUIRE_BHC="${GPUSONAR_REQUIRE_BHC:-1}"
+    bhc_start=$(date +%s)
+  fi
+  eval "$(SONAR_BHC_JOBS="${SONAR_BHC_JOBS:-$(nproc)}" tools/build_oracles.sh $bhc_flag /opt/at | tail -1)"
+  [ -n "$bhc_flag" ] && echo "oracles with bellhopcxx/bellhopcuda built in $(( $(date +%s) - bhc_start )) s: GPUSONAR_BELLHOPCXX=${GPUSONAR_BELLHOPCXX:-} GPUSONAR_BELLHOPCUDA=${GPUSONAR_BELLHOPCUDA:-}"
   # PyRAM (BSD-3, docs/OPEN_SOURCE.md): a parabolic-equation test oracle, imported by tests/python only. The numpy
   # the suite was built against is held (numba bounds numpy); a failure does not stop the job: the oracle gate
   # then fails the PyRAM tests, which name `pyram`, under GPUSONAR_REQUIRE_ORACLES.
@@ -243,6 +266,45 @@ if [ "${GPUSONAR_JOB:-tests}" = "depthrange" ]; then
   if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then
     hf upload "$GPUSONAR_UPLOAD_REPO" /work/depthrange "${GPUSONAR_UPLOAD_PATH:-depthrange}" --type dataset > /dev/null || true
   fi
+  exit "$status"
+fi
+if [ "${GPUSONAR_JOB:-tests}" = "bhprograms" ]; then
+  # Fortran Bellhop, bellhopcxx and bellhopcuda on the suite's own runs (tools/bellhop_programs.py, sonar-249n).
+  out=/work/bhprograms
+  mkdir -p "$out"
+  status=0
+  up() { if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then
+           hf upload "$GPUSONAR_UPLOAD_REPO" "$out" "${GPUSONAR_UPLOAD_PATH:-bhprograms}" --type dataset --exclude "corpus/*" > /dev/null || true; fi; }
+  scenes="${GPUSONAR_BHPROG_SCENES:-$(grep -l '^fidelity: eigenray$' configs/scenarios/*.yaml | xargs -n1 basename | sed 's/\.yaml$//' | tr '\n' ' ')}"
+  # bellhopcxx as the simulator would run it (all cores but one: no arrival merging), on one thread (-1: merging, as
+  # Fortran), and bellhopcuda.
+  programs="--program cxx=$GPUSONAR_BELLHOPCXX --program cxx1=$GPUSONAR_BELLHOPCXX,-1"
+  [ -n "${GPUSONAR_BELLHOPCUDA:-}" ] && programs="$programs --program cuda=$GPUSONAR_BELLHOPCUDA"
+  # shellcheck disable=SC2086
+  PYTHONPATH=python timeout "${GPUSONAR_BHPROG_CAPTURE_LIMIT:-3600}" python3 tools/bellhop_programs.py capture $scenes --out "$out/corpus" \
+      --sim-backend cuda --json "$out/capture.json" || status=$?
+  up
+  # shellcheck disable=SC2086
+  PYTHONPATH=python timeout "${GPUSONAR_BHPROG_COMPARE_LIMIT:-3600}" python3 tools/bellhop_programs.py compare "$out/corpus" $programs \
+      --max-cases "${GPUSONAR_BHPROG_MAX_CASES:-4}" --json "$out/compare.json" || status=$?
+  up
+  PYTHONPATH=python timeout 1800 python3 tools/bellhop_programs.py repeat "$out/corpus" --program "cxx=$GPUSONAR_BELLHOPCXX" \
+      --max-cases 1 --json "$out/repeat_cxx.json" || status=$?
+  if [ -n "${GPUSONAR_BELLHOPCUDA:-}" ]; then
+    PYTHONPATH=python timeout 1800 python3 tools/bellhop_programs.py repeat "$out/corpus" --program "cuda=$GPUSONAR_BELLHOPCUDA" \
+        --max-cases 1 --json "$out/repeat_cuda.json" || status=$?
+  fi
+  up
+  # shellcheck disable=SC2086
+  PYTHONPATH=python timeout "${GPUSONAR_BHPROG_RESULTS_LIMIT:-5400}" python3 tools/bellhop_programs.py results \
+      ${GPUSONAR_BHPROG_RESULTS:-popoto_12km popoto_12km_3row popoto_env_gravel_30m flank_patrol} \
+      --program "fortran=$GPUSONAR_BELLHOP" --program "cxx=$GPUSONAR_BELLHOPCXX" \
+      ${GPUSONAR_BELLHOPCUDA:+--program "cuda=$GPUSONAR_BELLHOPCUDA"} --sim-backend cuda --backend cuda --json "$out/results.json" || status=$?
+  up
+  GPUSONAR_BHC_CORPUS="$out/corpus" PYTHONPATH=python python3 -m pytest -q -rs -s tests/python/test_bellhop_programs_equal.py \
+      tests/python/test_bellhop_program_choice.py > "$out/tests.log" 2>&1 || status=$?
+  tail -n 60 "$out/tests.log"
+  up
   exit "$status"
 fi
 if [ "${GPUSONAR_JOB:-tests}" = "motion" ]; then
