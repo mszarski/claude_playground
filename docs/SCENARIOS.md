@@ -8,7 +8,7 @@ from its YAML file:
 
 | What | Where | Made by |
 | --- | --- | --- |
-| Geometry diagram: plan and side view (including one-way sources, mirror walls, short-range windows, range-dependent beds/SSPs and 3-D seabed contours); for Bellhop scenarios the sound-speed profile and transmission loss | `docs/scenarios/<name>.png` (**all 122 of 122** scenario files) and `docs/scenarios/transmission_loss.json` | `tools/scenario_diagrams.py` |
+| Geometry diagram: plan and side view (including one-way sources, mirror walls, short-range windows, range-dependent beds/SSPs and 3-D seabed contours); for Bellhop scenarios the sound-speed profile and transmission loss; for `refracted` scenarios the depth profile | `docs/scenarios/<name>.png` (**all 122 of 122** scenario files) and `docs/scenarios/transmission_loss.json` | `tools/scenario_diagrams.py` |
 | 3-D scene, multipath & formed-beam-sector diagram: 3-D perspective of the water column, boundaries/relief, depth drop-lines, 3-D specular surface/bottom bounce paths, target trajectories, sloped 3-D formed sector corridor + target-bearing `-3 dB` lobe (`D-297`, `sonar-08sh`), 3-D array geometry, and 2-D Az × El `-3 dB` pattern | `docs/figures/scenes/<name>_3d.png` (**all 122 of 122** scenario files) | `tools/scenario_beams_3d.py` |
 | Result figure: the image, detections, tracks | `docs/figures/<name>.png` | `tools/gallery.py` |
 | Animation | `docs/figures/<name>.gif` | `tools/gallery.py` |

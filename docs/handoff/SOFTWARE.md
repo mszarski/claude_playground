@@ -202,8 +202,7 @@ off by default: `refraction` (a flat water-sediment interface, D-23; Newton per 
 profile, each leg hypot / c_ref in double plus an excess interpolated from tables of the earliest boundary-free path
 (built on the host by `python/gpusonar/recon/profile.py` from `libs/sim/src/refraction.cpp`), the receive leg's
 direction the curved one so the element differentials keep D-06's float32 form. Host and CUDA (the tables uploaded per
-call; CUDA graphs refused with it); refused on Metal (its kernel is a separate double-single port, not changed).
-Since `sonar-cto5`: on Metal too (`ds_reference_delay_profile_core` in `ds_float.hpp`; written and host-checked only,
+call). At D-332 CUDA graphs and Metal refused it; since `sonar-cto5` (D-337): on Metal too (`ds_reference_delay_profile_core` in `ds_float.hpp`; written and host-checked only,
 `docs/METAL.md`), with CUDA graphs (the tables in the session's work slab, refilled before each replay), and in the
 3-D FLS volume (`fls3d.image_fls3d(sound_speed_profile=)`, `method="backproject"` only).
 From Python: `core.backproject(..., refraction=<the table dict>)`, `recon.fan_image(sound_speed_profile=,
