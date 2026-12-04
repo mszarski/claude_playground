@@ -33,6 +33,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEPLOY = ROOT / "configs" / "deploy"
 EXE = ROOT / "build" / "bin" / "sonar_live"
 FLS_FILES = {"fls_120k", "fls_170k", "fls_300k", "fls_330k", "fls_330k_3d", "fls_400k", "fls_750k", "l12_5d", "p4_2v"}
+CROSSED = {"fls_120k", "fls_170k", "fls_300k", "fls_330k", "fls_400k", "fls_750k"}
 GALLERY_FILES = ("fls_120k", "fls_170k", "fls_330k")      # the transit sonars: the gallery's settings
 STRIP = ("processing_seconds",)
 
@@ -68,7 +69,8 @@ def test_every_fls_deployment_file_loads_and_holds_only_keys_both_engines_read()
         src = dict(cfg["source"])
         kind = src.pop("type")
         assert set(src) <= set(inspect.signature(_REGISTRY[kind].__init__).parameters) - {"self"}, name   # the source takes them
-        assert src["sonar"] == name and cfg["unconfirmed"] == ["source"]
+        # the six 2-D FLS files name their Mills crosses since sonar-v3at (same receive line, same chain)
+        assert src["sonar"] == (name + "_cross" if name in CROSSED else name) and cfg["unconfirmed"] == ["source"]
         chain = cfg["chain"]
         assert chain["look"] == "boresight", name
         o = live.cpp_chain_options(chain)                 # the Python engine's key and word checks (check_keys, check_choices)
@@ -92,6 +94,7 @@ def test_the_gallery_reads_its_fls_settings_from_the_files_and_they_are_the_numb
                           process_noise=0.3)
     for sonar in GALLERY_FILES:
         s = g.fls_settings(sonar)
+        assert g.fls_settings(sonar + "_cross") == s          # the scenes' Mills cross and its line-array twin: one file
         assert s["tracker"] == before_tracker
         assert (s["pfa"], s["guard_m"], s["train_m"], s["min_snr_db"]) == (1e-7, 6.0, 30.0, 13.0)
         assert s["classify"] == {"min_speed": 0.5, "static_speed": 0.5, "max_fit_rms": 2.5}   # static_speed: classify_tracks' default

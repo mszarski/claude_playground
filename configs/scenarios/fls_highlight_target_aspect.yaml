@@ -5,7 +5,7 @@
 # the table as the aspect changes; the highlights keep their places on the body.
 # The table is illustrative (a beam-aspect maximum, weaker bow and stern), not a measured target.
 name: fls_highlight_target_aspect
-sonar: fls_120k
+sonar: fls_120k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_120k's, record for record
 fidelity: free_field
 sonar_overrides:
   receive: {window: {range: [60.0, 140.0]}}

@@ -258,6 +258,20 @@ def element_power_pattern(element, rotation: np.ndarray, frequency_ratio: float 
     return gain
 
 
+def tx_power_pattern(record, rotation: np.ndarray, frequency_ratio: float = 1.0):
+    """`element_power_pattern` of a record's transmitter, or, for a ping of a STEERED transmit line
+    (gpusonar/transmit_beams.py), the line's cone about its axis (core/directivity.hpp `line_directivity`)."""
+    from ..transmit_beams import line_pattern, transmit_line_of
+    axis = transmit_line_of(record)
+    if axis is None:
+        return element_power_pattern(record.geometry.tx, rotation, frequency_ratio)
+    tx = record.geometry.tx
+    b = rotation @ np.asarray(tx.boresight, dtype=float)
+    a = rotation @ np.asarray(axis, dtype=float)
+    bw_az, bw_el = float(tx.beamwidth_az), float(tx.beamwidth_el)
+    return lambda d: line_pattern(d, b, a, bw_az, bw_el, frequency_ratio) ** 2
+
+
 def _pattern_key(element):
     """What distinguishes one element's beam pattern from another's."""
     widths = tuple(None if not np.isfinite(w) else round(float(w), 9) for w in (element.beamwidth_az, element.beamwidth_el))
@@ -773,7 +787,7 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
     # shape the reverberation in azimuth and select paths by elevation.
     rotation = np.asarray(core.rotation_ned(*record.geometry.rx_pose.rpy))
     tx_rotation = np.asarray(core.rotation_ned(*record.geometry.tx_pose.rpy))
-    tx_gain = element_power_pattern(record.geometry.tx, tx_rotation)
+    tx_gain = tx_power_pattern(record, tx_rotation)
     rx_gain = element_power_pattern(record.geometry.rx[0], rotation)
     if len({_pattern_key(e) for e in record.geometry.rx}) > 1:
         # One sequence per direction is shared by all channels, with a delay each: a gain per

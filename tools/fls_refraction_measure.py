@@ -209,6 +209,86 @@ def measure_fls3d(out: dict) -> None:
     out["fls3d"] = measure_scene_3d("fls_330k_3d_thermocline")
 
 
+def _narrow_peak(records, ranges, bearings, r0, b0, dr, db, **kw):
+    """One steer cycle (records of n1..n4) imaged on one fan; the cycle's peak (maximum over steers) near (r0, b0) and
+    the narrow-mode elevation there (recon/mills_cross.py)."""
+    import gpusonar as gs
+    from gpusonar import recon
+    from gpusonar.recon import mills_cross
+    imgs = [recon.fan_image([r], ranges, np.radians(bearings), interp="sinc", window="hann", backend=gs.core.Backend.Host, **kw)
+            for r in records]
+    both = mills_cross.combine_steers(imgs)
+    m = (np.abs(ranges - r0) <= dr)[:, None] & (np.abs(bearings - b0) <= db)[None, :]
+    i, j = np.unravel_index(np.argmax(np.where(m, both, -1.0)), both.shape)
+    est = mills_cross.narrow_elevation(imgs, records) if not kw else None
+    return i, j, both, est
+
+
+def measure_scene_narrow(name: str, window_m=3.0, window_deg=3.0) -> list[dict]:
+    """sonar-v3at: narrow mode of the Mills-cross FLS supplies the depth the profile correction needs (D-332 used the
+    true depth, which a line array cannot measure). The scene's targets as 0 dB points, one steer cycle (four pings,
+    n1..n4) with the platform STOPPED (a moving platform shifts the targets between pings: tests/python/
+    test_mills_cross.py), no noise; for the thermocline and its isovelocity twin. Per target: the elevation measured
+    at the cycle's peak (positive down) against the straight-line truth; the depth from it on a straight ray
+    (range sin(elevation)) and traced along the launch angle through the profile (`launch_depth`); then the cycle
+    imaged with the profile correction at the narrow-mode depth, against the correction at the true depth and against
+    no correction (peak range and bearing against the twin's)."""
+    from gpusonar.recon import mills_cross
+    rows = []
+    cfg, targets = _points_cfg(name)
+    twin, _ = _points_cfg(name + "_iso")
+    for c_ in (cfg, twin):
+        c_["pings"] = {"count": 4, "interval": 0.5}
+        c_["platform"] = {**c_.get("platform", {}), "velocity": [0.0, 0.0, 0.0]}
+    rec_p = _run(cfg).records
+    rec_i = _run(twin).records
+    sonar = np.asarray(rec_i[0].rx_positions()).mean(axis=0)
+    z_tx = float(np.asarray(rec_p[0].tx_position(0.0))[2])
+    prof = _profile(cfg)
+    c_rec = float(rec_p[0].environment.sound_speed)
+    for label, centre in targets.items():
+        d = np.asarray(centre, dtype=float) - sonar
+        r_true = float(np.linalg.norm(d))
+        b_true = float(np.degrees(np.arcsin(d[1] / r_true)))
+        e_true = float(np.degrees(np.arcsin(d[2] / r_true)))
+        ranges = np.arange(r_true - window_m, r_true + 3.0 * window_m, 0.02)
+        bearings = np.arange(b_true - window_deg, b_true + window_deg, 0.05)
+        row = {"scene": name, "target": label, "centre_m": centre, "true_range_m": round(r_true, 3),
+               "true_bearing_deg": round(b_true, 3), "true_elevation_deg": round(e_true, 3)}
+        peaks = {}
+        for key, recs in (("iso", rec_i), ("profile", rec_p)):
+            i, j, both, est = _narrow_peak(recs, ranges, bearings, r_true, b_true, window_m, window_deg)
+            el = float(np.degrees(est.elevation_rad[i, j]))
+            straight = float(est.depth_m[i, j])
+            traced = mills_cross.launch_depth(prof if key == "profile" else _profile(twin), z_tx, np.radians(el),
+                                              float(ranges[i]), c_rec)
+            peaks[key] = (float(ranges[i]), float(bearings[j]), float(both[i, j]))
+            row[key] = {"peak_range_m": round(float(ranges[i]), 3), "peak_bearing_deg": round(float(bearings[j]), 3),
+                        "elevation_deg": round(el, 3), "elevation_error_deg": round(el - e_true, 3),
+                        "fit_residual": round(float(est.residual[i, j]), 4),
+                        "depth_straight_m": round(straight, 3), "depth_straight_error_m": round(straight - centre[2], 3),
+                        "depth_traced_m": round(traced, 3), "depth_traced_error_m": round(traced - centre[2], 3)}
+        ri, bi, wi = peaks["iso"]
+        for key, depth in (("corrected_at_narrow_depth", row["profile"]["depth_traced_m"]),
+                           ("corrected_at_true_depth", float(centre[2]))):
+            i, j, both, _ = _narrow_peak(rec_p, ranges, bearings, ri, bi, 1.0, 1.0,
+                                         sound_speed_profile=prof, image_depth=depth)
+            row[key] = {"image_depth_m": round(depth, 3), "range_error_m": round(float(ranges[i]) - ri, 3),
+                        "bearing_error_deg": round(float(bearings[j]) - bi, 3),
+                        "peak_loss_db": round(10.0 * np.log10(both[i, j] / wi), 2)}
+        rp, bp, wp = peaks["profile"]
+        row["uncorrected"] = {"range_error_m": round(rp - ri, 3), "bearing_error_deg": round(bp - bi, 3),
+                              "peak_loss_db": round(10.0 * np.log10(wp / wi), 2)}
+        rows.append(row)
+    return rows
+
+
+def measure_narrow(out: dict) -> None:
+    """sonar-v3at: the Mills-cross narrow-mode scene (fls_120k_cross_narrow_thermocline), as `narrow`."""
+    out["narrow"] = {"status": "ours: simulated, illustrative profile; platform stopped for the steer cycle",
+                     "rows": measure_scene_narrow("fls_120k_cross_narrow_thermocline")}
+
+
 def shadow_boundary(out: dict) -> None:
     """The last range with a direct path at the sonar's depth (24 m) and at 22 m: the refracted provider, the fan
     code (python/gpusonar/raytrace.py) and Bellhop (when GPUSONAR_BELLHOP is set), on 1 m spacing."""

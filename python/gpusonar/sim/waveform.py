@@ -999,6 +999,17 @@ def synthesize_into(record: "core.PingRecord", waveform: SampledWaveform | None,
     tx_p = np.asarray(record.tx_position(0.0))
     tx_v = (np.asarray(record.tx_position(h)) - np.asarray(record.tx_position(-h))) / (2.0 * h)
     rot_tx = np.asarray(core.rotation_ned(*geo.tx_pose.rpy))
+    from ..transmit_beams import line_pattern, transmit_line_of
+    _line = transmit_line_of(record)
+    if _line is None:
+        def tx_pattern(d, r):
+            return _directivity(geo.tx, rot_tx, d, r)
+    else:
+        # A steered transmit line: the cone about its axis (core/directivity.hpp line_directivity).
+        _b, _a = rot_tx @ np.asarray(geo.tx.boresight, dtype=float), rot_tx @ np.asarray(_line, dtype=float)
+
+        def tx_pattern(d, r):
+            return line_pattern(d, _b, _a, geo.tx.beamwidth_az, geo.tx.beamwidth_el, np.asarray(r, dtype=float))
     rot_rx = np.asarray(core.rotation_ned(*geo.rx_pose.rpy))
     n_ch = rx_p.shape[0]
     meta = record.metadata
@@ -1051,7 +1062,7 @@ def synthesize_into(record: "core.PingRecord", waveform: SampledWaveform | None,
         gain = np.full(rbm.shape, amp0)
         if spreading:
             gain = gain / (rom[:, None] * rbm)
-        knots = gain[..., None] * _directivity(geo.tx, rot_tx, out_dir, ratio)[:, None, :]
+        knots = gain[..., None] * tx_pattern(out_dir, ratio)[:, None, :]
         for ic in range(n_ch):
             knots[:, ic, :] *= _directivity(geo.rx[ic], rot_rx, back_dir[:, ic, :], ratio)
         knots = knots * 10.0 ** (-alpha * (rom[:, None] + rbm)[..., None] / 20.0)
@@ -1136,7 +1147,7 @@ def synthesize(record: "core.PingRecord", waveform: SampledWaveform | None, q, p
             core.synthesize_into(record, q, p, amplitude, q_velocity, p_velocity, absorption=absorption,
                                  spreading=spreading, backend=backend,
                                  platform_acceleration=tuple(float(a) for a in platform_acceleration),
-                                 envelope=waveform.kernel_table())
+                                 envelope=waveform.kernel_table(), **_tx_line_kwargs(record))
             return "cpp"
         global _warned
         if not _warned:
@@ -1149,6 +1160,12 @@ def synthesize(record: "core.PingRecord", waveform: SampledWaveform | None, q, p
     synthesize_into(record, waveform, q, p, amplitude, q_velocity, p_velocity, absorption=absorption,
                     spreading=spreading, platform_acceleration=platform_acceleration)
     return "numpy"
+
+
+def _tx_line_kwargs(record) -> dict:
+    from ..transmit_beams import transmit_line_of
+    axis = transmit_line_of(record)
+    return {} if axis is None else {"tx_line": axis}
 
 
 def _note_numpy(record: "core.PingRecord") -> None:

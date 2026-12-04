@@ -1,6 +1,6 @@
 # Point-target grid for `fls_300k`: targets on a range x bearing fan about the boresight.
 name: point_grid_fls_300k
-sonar: fls_300k
+sonar: fls_300k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_300k's, record for record
 fidelity: free_field
 environment: {temperature_c: 12.0, salinity_psu: 35.0}
 platform:

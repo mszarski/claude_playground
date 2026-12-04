@@ -122,9 +122,10 @@ def _records(cfg, eng):
     return np.stack([np.asarray(r.samples.array) for r in res.records])
 
 
-@pytest.mark.parametrize("name", ["fls_120k_thermocline", "fls_120k_thermocline_iso"])
+@pytest.mark.parametrize("name", ["fls_120k_thermocline", "fls_120k_thermocline_iso", "fls_120k_cross_narrow_thermocline"])
 def test_point_scene_records_are_the_same_on_both_engines(name):
-    """The scene's three spheres as points (the measurement's set-up), one ping: within REVERB_TOL of the peak."""
+    """The scene's three spheres as points (the measurement's set-up), one ping: within REVERB_TOL of the peak. The
+    Mills cross's narrow mode (sonar-v3at): ping 0 is its -7.5 deg steered line, the cone pattern on curved paths."""
     cfg = _points_only(name, [[200.0, -20.0, 45.0], [150.0, 20.0, 8.0], [260.0, 0.0, 24.0]])
     a, b = _records(cfg, "numpy"), _records(cfg, "cpp")
     assert np.max(np.abs(a)) > 0.0

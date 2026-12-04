@@ -43,6 +43,14 @@ SONAR_INLINE double absorption_db_per_m(const SynthParams& p, double f) {
   return (1.0 - w) * p.absorption_db_per_m[i] + w * p.absorption_db_per_m[i + 1];
 }
 
+/// The transmitter's pattern: a steered line's cone when `line_axis` is set, else the element's.
+SONAR_INLINE double tx_directivity(const SynthElement& tx, const Vec3d& dir, double ratio) {
+  if (tx.line_axis.x == tx.line_axis.x) {
+    return line_directivity(tx.axes, tx.beamwidth_az, tx.beamwidth_el, dir, tx.line_axis, tx.line_offset, ratio);
+  }
+  return directivity(tx.axes, tx.beamwidth_az, tx.beamwidth_el, dir, ratio);
+}
+
 /// Adds `value` to `*dst`. Host: plain add (the caller guarantees one thread per
 /// channel). Device: atomic add.
 struct HostAccumulate {
@@ -135,7 +143,7 @@ struct SynthKernel {
       }
       const double ratio = f_ref > 0.0 ? freq / f_ref : 1.0;
       knot[i] = gain *
-                directivity(params.tx.axes, params.tx.beamwidth_az, params.tx.beamwidth_el, out_dir, ratio) *
+                tx_directivity(params.tx, out_dir, ratio) *
                 directivity(e.axes, e.beamwidth_az, e.beamwidth_el, back_dir, ratio) *
                 std::pow(10.0, -absorption_db_per_m(params, freq) * path_len / 20.0);
     }
@@ -242,7 +250,7 @@ struct SynthKernel {
       const double freq = tb.knot_frequency[i];
       const double ratio = f_ref > 0.0 ? freq / f_ref : 1.0;
       knot[i] = gain *
-                directivity(params.tx.axes, params.tx.beamwidth_az, params.tx.beamwidth_el, out_dir, ratio) *
+                tx_directivity(params.tx, out_dir, ratio) *
                 directivity(e.axes, e.beamwidth_az, e.beamwidth_el, back_dir, ratio) *
                 std::pow(10.0, -absorption_db_per_m(params, freq) * path_len / 20.0);
     }

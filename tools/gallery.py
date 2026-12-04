@@ -1080,10 +1080,14 @@ def fls_settings(sonar: str) -> dict:
     not move (tests/python/test_fls_deploy.py). What has no chain key stays here: the image's range span and sampling,
     the two-cell minimum, the scoring gate, the row test and merging."""
     from gpusonar.config import load_yaml
-    ch = load_yaml(DEPLOY_DIR / f"{sonar}.yaml")["chain"]
+    # The file whose source names the sonar (the FLS files name the Mills crosses since sonar-v3at), else <sonar>.yaml
+    # (a line-array twin takes its cross's file: the same receive line and chain).
+    path = next((p for p in sorted(DEPLOY_DIR.glob("*.yaml")) if (load_yaml(p).get("source") or {}).get("sonar") == sonar),
+                DEPLOY_DIR / f"{sonar}.yaml")
+    ch = load_yaml(path)["chain"]
     t, cf, c = ch["tracker"], ch["cfar"], ch["classify"]
     if ch.get("cell_statistic") != "mean":
-        raise ValueError(f"configs/deploy/{sonar}.yaml: the gallery's detector tests cell means (cell_statistic: mean)")
+        raise ValueError(f"configs/deploy/{path.name}: the gallery's detector tests cell means (cell_statistic: mean)")
     return {"bearings_deg": [float(v) for v in ch["bearings_deg"]], "range_cell_m": float(ch["range_cell_m"]),
             "pfa": float(cf["pfa"]), "guard_m": float(cf["guard_m"]), "train_m": float(cf["train_m"]), "min_snr_db": float(ch["min_snr_db"]),
             "tracker": dict(range_sigma=float(t["range_sigma"]), bearing_sigma=np.radians(float(t["bearing_sigma_deg"])),

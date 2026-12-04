@@ -10,7 +10,7 @@
 source:
   type: container                # no front end is chosen for this sonar (its receive block is unconfirmed): recordings
   path: /data/sonar/fls_400k.h5  # are replayed. A stream source is a follow-up once the front end is known.
-  sonar: fls_400k
+  sonar: fls_400k_cross          # the Mills cross (sonar-v3at): fls_400k's receive line; this file serves both (gallery, viewer)
 
 chain:
   # Cross-bow array (`array.axis` athwartships, `array.boresight` forward): `boresight` selects ahead, bearings positive

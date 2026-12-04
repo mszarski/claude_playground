@@ -3,7 +3,7 @@
 # faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) beside a 90-degree L-shaped `dihedral` harbour
 # quay wall corner (`sbr_bounces: 2`, `cast_shadow: true`) and two harbour pilings on high-density harbour mud (`ours`).
 name: fls_750k_mesh_harbour_hull
-sonar: fls_750k
+sonar: fls_750k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_750k's, record for record
 fidelity: free_field
 sonar_overrides:
   array: {boresight: [0.9876883, 0.0, 0.1564345]}       # forward, tilted 9 degrees down towards harbour floor

@@ -170,6 +170,30 @@ def _curved(provider):
     return None
 
 
+def _tx_line_kwargs(record) -> dict:
+    """`tx_line=` for core.synthesize_into when the record's ping is a steered transmit line (transmit_beams.py); {}
+    otherwise, so a call for any other sonar is what it was."""
+    from ..transmit_beams import transmit_line_of
+    axis = transmit_line_of(record)
+    return {} if axis is None else {"tx_line": axis}
+
+
+def _copy_beam_block(source, target) -> None:
+    """A cross-ping ghost takes the earlier ping's transmit: its beam block (extra_json) goes with it."""
+    from ..transmit_beams import EXTRA_KEY, beam_of
+    block = beam_of(source)
+    extra = json.loads(target.metadata.extra_json or "{}")
+    if block is None and EXTRA_KEY not in extra.get("gpusonar", {}):
+        return
+    if block is None:
+        extra["gpusonar"].pop(EXTRA_KEY)
+    else:
+        extra.setdefault("gpusonar", {})[EXTRA_KEY] = block
+    meta = target.metadata
+    meta.extra_json = json.dumps(extra)
+    target.metadata = meta
+
+
 def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                   environment: dict | None = None, provider: EigenrayProvider | None = None,
                   sequence: int = 0, sub_sequence: int = 0, time_ns: int = 0,
@@ -283,8 +307,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
             # beams most scatterers contribute nothing measurable to most pings.
             from . import reverb
             keep = np.ones(len(amp), dtype=bool)
-            tx_gain = reverb.element_power_pattern(record.geometry.tx,
-                                                   np.asarray(core.rotation_ned(*record.geometry.tx_pose.rpy)))
+            tx_gain = reverb.tx_power_pattern(record, np.asarray(core.rotation_ned(*record.geometry.tx_pose.rpy)))
             rx_gain = reverb.element_power_pattern(record.geometry.rx[0],
                                                    np.asarray(core.rotation_ned(*record.geometry.rx_pose.rpy)))
             gain = np.ones(len(amp))
@@ -311,14 +334,16 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
             # On a device: the kernel runs on a worker thread while the reverberation is worked out (sim/overlap.py).
             _overlap.start(core.synthesize_into, record, q, p, amp, vq, vp,
                            absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
-                           backend=backend, platform_acceleration=tuple(float(a) for a in acceleration))
+                           backend=backend, platform_acceleration=tuple(float(a) for a in acceleration),
+                           **_tx_line_kwargs(record))
             _engine.ran("synthesis", _engine.on_backend(backend))
         else:
             _t_synth = _timer.start()
             core.synthesize_into(record, q, p, amp, vq, vp,
                                  absorption=absorption_table(sonar, env, absorption_model),
                                  spreading=spreading, backend=backend,
-                                 platform_acceleration=tuple(float(a) for a in acceleration))
+                                 platform_acceleration=tuple(float(a) for a in acceleration),
+                                 **_tx_line_kwargs(record))
             _timer.stop("echo_synthesis.synthesize_into", _t_synth)
             _engine.ran("synthesis", _engine.on_backend(backend))
         _timer.lap("echo_synthesis")
@@ -610,6 +635,7 @@ def _synthesize_cross_ping_into(
             rx_pose_at_tj, sequence=int(record.metadata.sequence), sub_sequence=int(record.metadata.sub_sequence),
             time_ns=int(prev.get("time_ns", 0)), environment=env, tx_pose=tx_pose_j)
         ghost.transmit = tx_template.transmit
+        _copy_beam_block(tx_template, ghost)
         g_geo = ghost.geometry
         g_geo.tx = tx_template.geometry.tx
         g_geo.tx_pose = tx_template.geometry.tx_pose
@@ -658,8 +684,8 @@ def _synthesize_cross_ping_into(
                 scene.normals_at(prev_t) if len(scene.normals) == len(scene) else None, engine=engine)
             if beam_floor_db is not None and len(amp):
                 from . import reverb
-                tx_gain = reverb.element_power_pattern(
-                    ghost.geometry.tx, np.asarray(core.rotation_ned(*ghost.geometry.tx_pose.rpy)))
+                tx_gain = reverb.tx_power_pattern(
+                    ghost, np.asarray(core.rotation_ned(*ghost.geometry.tx_pose.rpy)))
                 rx_gain = reverb.element_power_pattern(
                     record.geometry.rx[0], np.asarray(core.rotation_ned(*rx_pose.rpy)))
                 gain = np.ones(len(amp))
@@ -684,7 +710,8 @@ def _synthesize_cross_ping_into(
                     ghost, q, p, amp, vq, vp,
                     absorption=absorption_table(prev_sonar, env, absorption_model),
                     spreading=spreading, backend=backend,
-                    platform_acceleration=tuple(float(a) for a in acceleration))
+                    platform_acceleration=tuple(float(a) for a in acceleration),
+                    **_tx_line_kwargs(ghost))
                 _engine.ran("synthesis", _engine.on_backend(backend))
             if getattr(provider, "basin", None) is not None:
                 provider.basin.after_echoes(

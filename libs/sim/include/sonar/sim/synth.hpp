@@ -43,6 +43,10 @@ struct SynthElement {
   /// start_time + clock_offset + n / (sample_rate * (1 + clock_drift)).
   double clock_offset = 0.0;
   double clock_drift = 0.0;  ///< fractional frequency error (ppm * 1e-6)
+  /// Transmitter only: a steered transmit line's unit axis (world frame) and b.a, the steered boresight's component
+  /// along it (core/directivity.hpp `line_directivity`). NaN axis: the element pattern, as before.
+  Vec3d line_axis{kNaN, kNaN, kNaN};
+  double line_offset = 0.0;
 };
 
 /// One two-way propagation path. Outbound sound travels in a straight line from the

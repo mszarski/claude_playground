@@ -13,7 +13,7 @@
 # Not modelled: diffraction at the wall's ends (the wall is an infinite plane), scattering from the wall's
 # face beyond Lambert's law, shadowing of a bounce path by an object (straight lines, as for direct paths).
 name: fls_120k_quay_multipath
-sonar: fls_120k
+sonar: fls_120k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_120k's, record for record
 fidelity: image_source
 sonar_overrides:
   fov: {tilt_up_deg: -10.0}

@@ -65,4 +65,22 @@ SONAR_INLINE T directivity(const ElementAxes<T>& axes, T beamwidth_az, T beamwid
   return d;
 }
 
+/// A transmit LINE steered along its own axis (time-delay steering; a Mills cross's vertical projector line,
+/// docs/FLS_3D_DESIGN.md Sec. 7): the elevation factor is sinc(k (dir.a - b.a)), a cone about the unit line axis `a`
+/// through the steered boresight `b` (the uniform line's pattern in sin-space; Urick 1983 Ch. 3, via secondary; the
+/// cone form ours), not the plane a tilted element pattern gives. `beamwidth_el` is the line's broadside FWHM; the
+/// azimuth factor and the front half-space are the element's. With b.a = 0 (unsteered) this equals `directivity`.
+template <typename T>
+SONAR_INLINE T line_directivity(const ElementAxes<T>& axes, T beamwidth_az, T beamwidth_el, const Vec3<T>& dir,
+                                const Vec3<T>& line_axis, T line_offset, T freq_ratio = T(1)) {
+  const bool omni_az = !(beamwidth_az == beamwidth_az);
+  const bool omni_el = !(beamwidth_el == beamwidth_el);
+  if (omni_az && omni_el) return T(1);
+  if (dot(dir, axes.boresight) <= T(0)) return T(0);
+  T d = T(1);
+  if (!omni_az) d *= sinc_pi(T(0.886) * freq_ratio * dot(dir, axes.az) / beamwidth_az);
+  if (!omni_el) d *= sinc_pi(T(0.886) * freq_ratio * (dot(dir, line_axis) - line_offset) / beamwidth_el);
+  return d;
+}
+
 }  // namespace sonar

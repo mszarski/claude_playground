@@ -1,0 +1,29 @@
+# fls_120k as a classic Mills cross (sonar-v3at; docs/FLS_3D_DESIGN.md Sec. 7): a vertical transmit LINE crossed with
+# fls_120k's horizontal receive line, which is unchanged (everything not below comes from `base: fls_120k`).
+# Default (wide): the centre quarter of the line driven, unsteered, keeping today's 20 deg vertical field; the
+# record is fls_120k's bit for bit but for metadata.array_id. Narrow mode (opt-in): the whole line, about 5 deg,
+# steered across four pings (transmit.schedule: [[n1], [n2], [n3], [n4]]).
+# Line (ours, Sec. 7.2): 24 elements at 5.288 mm = 126.91 mm, 0.886 lambda / L = 5.00 deg at the band
+# centre (lambda = 1500 / f_c); pitch / lambda at the top of the band below 0.5, so no grating lobe at any steer.
+# Every beam radiates the sonar's configured source level (ours: the drive per element is set so; a quarter of the
+# line at the whole line's per-element drive would be about 12 dB lower, 20 log10 4). Every value here: unconfirmed.
+base: fls_120k
+name: fls_120k_cross
+
+transmit:
+  line:
+    axis: [0, 0, 1]               # vertical (made perpendicular to the transmit boresight: a mount tilt tilts it)
+    count: 24
+    pitch: 5.288e-3               # m (ours): 0.886 lambda / (24 pitch) = 5 deg at the band centre
+  beams:
+    - {id: wide, steer_deg: 0.0, elements: {first: 9, count: 6}, beamwidth_el_deg: transmit}   # today's field (default)
+    - {id: n1, steer_deg: -7.5}
+    - {id: n2, steer_deg: -2.5}
+    - {id: n3, steer_deg: 2.5}
+    - {id: n4, steer_deg: 7.5}
+  schedule: [[wide]]            # narrow mode: [[n1], [n2], [n3], [n4]]; coded mode (several beams a ping): not built
+
+unconfirmed:
+  - transmit.line                  # no projector line built: count, pitch, axis are design values (ours)
+  - transmit.beams                 # steers, driven sub-apertures and widths: design values (ours)
+  - transmit.schedule

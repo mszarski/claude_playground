@@ -3,7 +3,7 @@
 # Manta bottom mines from ~95 m down to ~55 m range over 12 pings at 14 m altitude above a sandy seabed (`ours`).
 # Frame: +x ahead, +y starboard, z = 0 on the seabed (+z down).
 name: fls_120k_mesh_shipwreck
-sonar: fls_120k
+sonar: fls_120k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_120k's, record for record
 fidelity: free_field
 sonar_overrides:
   fov: {vertical_deg: 20.0, tilt_up_deg: -9.0}

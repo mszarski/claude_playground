@@ -3,7 +3,7 @@
 # Limit: the floor has 60 scatterers per square metre, well under one per resolution cell
 # beyond a few metres, so it shows as separate points, not developed speckle.
 name: harbour_fls_750k
-sonar: fls_750k
+sonar: fls_750k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_750k's, record for record
 fidelity: free_field
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 400.0e+3, window: {range: [4.0, 34.0]}, tvg: null}
