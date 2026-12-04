@@ -7422,3 +7422,81 @@ cross?". Amends D-332's "not in the Metal kernel" and "CUDA graphs are refused" 
   it (45 m, 100 m) depth -0.52 -> +0.18 m. An FLS that measures elevation removes D-332's "depth per pixel" limit.
 - **Proposal written, built separately (`sonar-v3at`):** a classic Mills cross for the FLS sonars, wide by default,
   narrow steered opt-in, coded transmit later (`docs/FLS_3D_DESIGN.md` Sec. 7).
+
+### D-338 The echo kernel's HFM re-seed interval defaults to 8 on host and CUDA; Metal stays at 4 (`sonar-td8u`; amends D-335)
+
+2026-12-04. The owner: "yes 8 for cpu and cuda, metal stays at 4". Numbers are ours, simulated; job
+`6b12a52a5f905d98005528a4` (a10g-small) and `docs/RESULTS.md`, "The default moved".
+
+- **Worse first:**
+  - Every default host or CUDA record with a two-way HFM pulse moves. Host, one ping, largest change over the peak:
+    `popoto_12km_3row` 2.1e-7, `popoto_12km` 1.8e-7, `flank_patrol` sent as HFM 6.3e-8, `popoto_12km_deep` 4.4e-8. On
+    CUDA the move is the size of the device's own run-to-run spread (`popoto_12km_3row` 6.7e-7 against 7.1e-7 between
+    two runs at 4).
+  - A Metal record and a host or CUDA record of one HFM scene now differ by the 4-against-8 stepping besides float32;
+    compare them at one interval.
+  - Default host and CUDA HFM records now carry `gpusonar.hfm_reseed_interval: 8` in `extra_json`.
+  - The committed JSONs of earlier HFM runs were not regenerated (`docs/design/popoto_12km.json`,
+    `popoto_stage2.json`, `multipath_depth_study.json`, the Doppler and depth-range evaluations, `face3x40_*`,
+    `docs/figures/gallery.json`): they are records of the commits and jobs that made them, and the measured moves
+    (4e-7 dB of SNR and 1.6 mm of depth at most) are below what the documents print. Regenerating is the owner's call.
+  - Metal has still never been compiled or run.
+- **What changed:** one C++ default, `sim::hfm_reseed_default(Backend)` (`core.synth_hfm_reseed_default`);
+  `SynthParams::hfm_reseed_interval` 0 means it, resolved on the host before any kernel. `synthesis.hfm_reseed_interval`
+  and `simulate_ping(hfm_reseed_interval=)` override it on every backend and for every kernel call of the ping
+  (`python/gpusonar/sim/reseed.py`: echoes, cross-ping, one-way sources, the direct arrival, a basin's own pulse).
+  Interval 4 reproduces the earlier host records bit for bit (`popoto_12km`, the hash recorded before the switch).
+- **Effect:** a ping of `popoto_12km_3row` on CUDA 16.72 -> 12.40 s; `popoto_12km` on the host 220.5 -> 147.9 s. The
+  chain on `popoto_12km_3row` and `popoto_12km_deep` (4 pings): detections, SNR to four decimals, confirmation and
+  track kinds unchanged; depth reads within 1.6 mm, inside CUDA's run-to-run spread (3.3 mm).
+- **Tests:** `Synth.HfmReseedDefaultIsEightOnHostAndCudaAndFourOnMetal`, `tests/python/test_hfm_reseed.py` (28). No
+  other test changed; 43 test files that simulate an HFM pulse pass with their tolerances as they were.
+- **Waiting:** 8 on Metal after the first Apple run (`docs/METAL.md` lists the runs).
+
+### D-339 The false alarms at the deep site: the cell mean's looks and the hull scale's draws; opt-in `cfar.noise_model: map` (`sonar-cl0q`)
+
+2026-12-04. Ours, simulated; jobs and tables in `docs/tasks/AUDIT_MEASUREMENTS.md`, derivation in
+`docs/PHYSICS_NOTES.md` Sec. 49.
+
+- **Worse or uncertain first:**
+  - No configuration is shown to hold POP-3's 1e-3 false alarms a ping at 95 %. The fix alone: baseline
+    `popoto_face_3x32` 7.3e-3 -> 3.2e-3 (6000 pings, interval 1.9e-3 to 4.9e-3); the sea-state-5 alternate 1.2e-2 ->
+    4.3e-3 (3000 pings) and 7.4e-3 -> 2.6e-3 (3500 pings, other seeds).
+  - The fix with `cfar.false_alarms_per_ping: 2.0e-4`: baseline 4 in 6000 (6.7e-4, interval 1.8e-4 to 1.7e-3),
+    alternate 9 in 6500 (1.4e-3). With 1e-4: alternate 4 in 3500 (1.1e-3); the baseline was not run. These counts
+    cannot tell 5e-4 from 1.5e-3; about 10 000 pings a build would.
+  - The hull scale's remaining excess on this noise field, 6 to 9 times its share, is not explained.
+  - The alternate's rate on new seeds is above D-328's (pooled 108 in 12 500, 8.6e-3). The code reproduces D-328's
+    detections exactly on its seeds; whether the seed sets differ by more than chance is not settled.
+  - The fix costs: the alternate's `oblique` target 30 -> 28 of 30 (every seed still accepted), margins -0.15 dB (-0.34
+    dB with the budget at 1e-4); thresholds: cell mean 4.94 -> about 5.3 to 5.4 dB, hull 6.88 -> 7.00 dB.
+  - The hull scale's search count had been the cell mean's since D-288 and was never measured.
+  - Not done: recorded noise, the shallower sites, the 3 x 40 builds, Metal.
+- **Found:** the beams' noise is not white across 4 to 6 kHz (the Wenz slope and the array's frequency-dependent
+  rejection of isotropic noise), so a 2 m cell mean holds 4.56 looks a row, not the replica's 5.54. On the same pings
+  white noise drops the detector's own count 13 times. The hull scale's top-K model draws from 283 looks where its
+  window has about 400 chances, on any noise.
+- **Changed (opt-in, both engines, default `replica` unchanged):** `cfar.noise_model: replica | map`. `map` measures a
+  row's looks on the ping's own map, stretches the replica's correlation to match when they are fewer, and counts
+  every map sample of the hull's window as a draw. Tools: `tools/detector_search_factor.py --variant`,
+  `GPUSONAR_FA_RUNS`, `tools/audit_measurements.py --noise-*`.
+- **Held by:** `tests/python/test_noise_model.py`, the engine-equality, plan-cache and refusal tests in
+  `tests/python/test_live_cpp.py`, `Detector.TheMeasuredNoiseModelStretchesTheCellsCorrelationAndCountsTheHullsSamples`.
+  No test was weakened.
+- **The owner decides:** whether `map` becomes the long-range default and with which budget, or whether POP-3 is
+  restated as false tracks.
+
+### D-340 Nix: the flake was evaluated and two derivations built on the development machine (`sonar-8dq8`; amends D-334)
+
+2026-12-04. D-334 said the flake had never been evaluated. Since then, here:
+
+- **Still not done:** the default package (with Bellhop) and `nix flake check` were not built; no `flake.lock` is
+  committed (locking is the owner's); the CUDA outputs were not tried (no GPU); nixpkgs came from the channel tarball
+  (`--override-input nixpkgs https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz`), not the flake's own input,
+  because the GitHub fetch is refused on this machine.
+- **Built:** `acoustics-toolbox` (gfortran; `bellhop.exe`, `bellhop3d.exe`, KRAKEN, `scooter.exe`), which then passes
+  `tests/python/test_raytrace.py` as `GPUSONAR_BELLHOP`; and `gpusonar-core`, whose check phase ran: 251 of 251 ctest
+  cases, and 253 passed, 5 skipped of its three pytest files.
+- **Three errors the builds found, fixed in batch 4:** the toolbox derivation called sub-makes without the top
+  Makefile's exported variables (now built through a `sonar-nix` target appended to that Makefile); 17 sources used
+  `std::copy_n` and others without `<algorithm>` (gcc 16); two test shims named `/usr/bin/env`, which the sandbox lacks.
