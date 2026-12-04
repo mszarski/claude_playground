@@ -7,7 +7,7 @@
 #                                        runs ctest and then pytest on tests/python with these args appended
 #        GPUSONAR_TARBALL_REPO=<user>/<dataset> tools/gpu_job.sh    fetch gpusonar.tar.gz from that dataset first
 #        SONAR_CMAKE_ARGS="..." tools/gpu_job.sh    extra arguments for the CMake configure step
-#        GPUSONAR_ORACLES=1 tools/gpu_job.sh    also build Bellhop, Bellhop3D and KRAKEN and install the PE oracle PyRAM (the CMake build's own Bellhop, SONAR_BUILD_BELLHOP, is then off)
+#        GPUSONAR_ORACLES=1 tools/gpu_job.sh    also build Bellhop, Bellhop3D, KRAKEN (with SCOOTER and SPARC) and install the PE oracle PyRAM (the CMake build's own Bellhop, SONAR_BUILD_BELLHOP, is then off)
 #                                               1.3.0 for the tests that need them, and set GPUSONAR_REQUIRE_ORACLES=1 so
 #                                               that an oracle test that skips fails instead
 #        GPUSONAR_BHC_ORACLES=1 tools/gpu_job.sh  (implies GPUSONAR_ORACLES=1; sonar-249n) also build bellhopcxx and

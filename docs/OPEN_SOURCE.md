@@ -11,7 +11,8 @@ v1.0 `Apache-2.0` C ABI, `NVIDIA/cuRF` v0.1.0 `Apache-2.0` architectural inspira
 `GEBCO` / `CRUST1.0` ocean-feed terms), and section 3.16 (2026-12-03 completeness pass: `bellhopcxx` fallback
 made explicit, Python libraries and vendored files not listed before, every data set from which committed files are
 derived, with the licence questions that are still open), and section 3.17 (2026-12-04, sonar-249n: `bellhopcuda`, the CUDA
-build, as an opt-in program beside `bellhopcxx`; both compared with Fortran Bellhop).
+build, as an opt-in program beside `bellhopcxx`; both compared with Fortran Bellhop), and section 3.19 (2026-12-04: SPARC,
+the toolbox's time-domain pulse code, as a separate-process test oracle).
 
 Status: first-hand verification pass, 2026-11-16 (extended through 2026-12-02), from an x86_64 Ubuntu 24.04 container
 (no GPU, Python 3.13.18 / 3.12, gcc 13.3, cmake 3.28.3, restricted network).
@@ -74,10 +75,10 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | Project | URL | Licence (as read) | Last activity | Validation evidence | Verified here | PROPOSED role | Notes |
 |---|---|---|---|---|---|---|---|
 | arlpy | github.com/org-arl/arlpy | BSD 3-clause (LICENSE; header says "Simplified BSD") | 2026-09-06 (HEAD 2627a8c); PyPI 1.9.3 2026-07-18 | wide use as Bellhop front-end (GitHub search hits); no paper cited in README | cloned; **`pip install arlpy` fails on Python 3.13**; works with `--no-deps` on numpy 2.2.6 / scipy 1.15.3 for the functions tried | reference reading only; small formulas (absorption, sound speed) may be ported with citation | Maintenance mode; needs external `bellhop.exe`; see 3.5 |
-| Acoustics Toolbox (BELLHOP, BELLHOP3D, KRAKEN, KRAKENC, SCOOTER, SPARC, BOUNCE, FIELD) | github.com/oalib-acoustics/Acoustics-Toolbox | **GPL-3.0** (LICENSE) | 2025-10-08 (HEAD 8b4682b) | de-facto community reference codes (OALIB); not independently re-validated | cloned; **built and run here** (`tools/build_oracles.sh` builds `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`) | test-oracle only, separate process (copyleft: sign-off); BELLHOP is also the `eigenray` tier's program and BELLHOP3D the opt-in `eigenray3d` tier's, all separate processes (sections 3.13, 3.15) | `tools/build_oracles.sh` clones `8b4682b`. Since 2026-12-02 (`sonar-3k1`, `sonar-hpzg`), `bounce.exe` (`2.1e-6` N-layer match), `krakenc.exe` + `field.exe`, and `scooter.exe` (`.grn` Hankel quadrature, `0.008 dB` `1/B` broadband TL) are wired in `tests/python/test_wave_oracles.py` strictly as separate child processes |
+| Acoustics Toolbox (BELLHOP, BELLHOP3D, KRAKEN, KRAKENC, SCOOTER, SPARC, BOUNCE, FIELD) | github.com/oalib-acoustics/Acoustics-Toolbox | **GPL-3.0** (LICENSE) | 2025-10-08 (HEAD 8b4682b) | de-facto community reference codes (OALIB); not independently re-validated | cloned; **built and run here** (`tools/build_oracles.sh` builds `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`, `sparc.exe`) | test-oracle only, separate process (copyleft: sign-off); BELLHOP is also the `eigenray` tier's program and BELLHOP3D the opt-in `eigenray3d` tier's, all separate processes (sections 3.13, 3.15) | `tools/build_oracles.sh` clones `8b4682b`. Since 2026-12-02 (`sonar-3k1`, `sonar-hpzg`), `bounce.exe` (`2.1e-6` N-layer match), `krakenc.exe` + `field.exe`, and `scooter.exe` (`.grn` Hankel quadrature, `0.008 dB` `1/B` broadband TL) are wired in `tests/python/test_wave_oracles.py` strictly as separate child processes |
 | A-New-BellHope/bellhop | github.com/A-New-BellHope/bellhop | GPL-3.0 (LICENSE) | 2023-03-30 (HEAD ae1a477) | — | cloned only | reject (superseded by the two rows around it) | Fortran fork used as the bellhopcuda comparison baseline |
 | bellhopcxx / bellhopcuda | github.com/A-New-BellHope/bellhopcuda | **GPL-3.0** (LICENSE; README states GPLv3-or-later) | 2026-04-29 (HEAD d28b217) | repo ships comparison scripts and pass/fail lists against Fortran BELLHOP (`tl_match.txt`, `ray_tests_pass.txt`, `ray_tests_fail.txt`, `doc/accuracy.md`) | cloned; **CPU build (`-DBHC_ENABLE_CUDA=OFF`) built and run here**; optional `-2` / `-3` separate-process dispatch in `bellhop.py` / `bellhop3d.py` | test-oracle / optional separate-process binary (`GPUSONAR_BELLHOP=bellhopcxx`) | 2D / 3D / Nx2D executables; never linked into core (section 3.15). Used as a fallback when no Bellhop is configured: warned once, recorded on the provider, refusable with `GPUSONAR_BELLHOP_NO_FALLBACK=1` (3.16) |
-| KRAKEN | (inside Acoustics Toolbox) | GPL-3.0 (same tree) | as above | as above | built here (`kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`) | test-oracle only, separate process (copyleft: sign-off) | — |
+| KRAKEN | (inside Acoustics Toolbox) | GPL-3.0 (same tree) | as above | as above | built here (`kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`, `sparc.exe`) | test-oracle only, separate process (copyleft: sign-off) | — |
 | RAM (Collins, Fortran) | oalib (blocked) | **unverified** | unverified | — | NOT verified — host blocked; not part of the Acoustics-Toolbox tree | reference reading only | — |
 | PyRAM | github.com/marcuskd/pyram | BSD-style, 3 clauses (LICENSE.md; "Copyright 2000 Dr. Michael D. Collins, Copyright 2017 Marcus Donnelly") | 2024-12-10 (HEAD 78249c9); PyPI 1.3.0 | none cited in README | **pinned 1.3.0**; pip + import OK on 3.13; **run here** as the PE oracle of `tests/python/test_ram_crosscheck.py` and `tests/python/test_wave_oracles.py` (`0.010 dB` `1/B` broadband TL). Dependencies: numba 0.68.1 (BSD-2) and llvmlite 0.50.0 (`BSD-2-Clause AND Apache-2.0 WITH LLVM-exception`) | test-oracle only (PE cross-check); imported by `tests/python` only, never by the library (a test checks it) | Python/Numba port of RAM v1.5 (its docstring) |
 | pyat | github.com/hunterakins/pyat | GPL-3.0 (license.txt) | 2025-08-02 (HEAD 53aac95) | — | cloned only | reject (env-file I/O is easy to write; GPL) | — |
@@ -522,7 +523,7 @@ file under `docs/` is derived. Licences marked "metadata" were read from the ins
 |---|---|---|
 | `bellhopcxx` (`github.com/A-New-BellHope/bellhopcuda`, CPU build) | GPL-3 | separate process only, never linked, optional. Named explicitly in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently, as before. Taken as a **fallback** (no Bellhop configured and only `bellhopcxx` on PATH, or a configured program that is missing replaced by one found on PATH): one `UserWarning` names the program used; `BellhopProvider.program`, `Bellhop3DProvider.program` and each `Bellhop3DProvider.runs` entry (`program`) record it; `GPUSONAR_BELLHOP_NO_FALLBACK=1` refuses any substitute (`find_bellhop` / `find_bellhop3d` return None). A configured `bellhop.exe` that exists is used exactly as before (`tests/python/test_bellhop_program_choice.py`) |
 | `bellhopcuda` (same repository, CUDA build; since 2026-12-04, sonar-249n, section 3.17) | GPL-3 | as `bellhopcxx`: separate process only, never linked, optional; named in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently; on PATH it is a fallback after Fortran and after `bellhopcxx`, warned once, recorded as `program`, refused under `GPUSONAR_BELLHOP_NO_FALLBACK=1`; a failure (no usable GPU among them) is a `BellhopError` naming it, never a substitute |
-| `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`, `scooter.exe` (Acoustics Toolbox) | GPL-3 | separate processes (2c, 3.6, 3.13, 3.15) |
+| `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`, `scooter.exe`, `sparc.exe` (Acoustics Toolbox) | GPL-3 | separate processes (2c, 3.6, 3.13, 3.15, 3.19) |
 
 **Vendored files and patches** (all under `third_party/`, listed in `third_party/README.md`).
 
@@ -638,6 +639,40 @@ program without any environment variable. What does not change:
   checkout that was built gains a Bellhop where it had none before. Scenes on the `eigenray` tiers then run instead of
   failing, the Bellhop tests run instead of skipping, and `depthplan` or a tool that used to report "no Bellhop" now
   runs it.
+
+### 3.19 SPARC, the toolbox's time-domain pulse code, as a test oracle, 2026-12-04 (sonar-1a0t)
+
+**Decision (the owner: "yes add sparc as a test oracle"):** `Scooter/sparc.exe` of the Acoustics Toolbox (M. Porter,
+**GPL-3**, the same pinned tree 8b4682b) is built by `tools/build_oracles.sh` with the other oracles (required there;
+not by `--bellhop-only`, so not by the CMake build), installed by `nix/acoustics-toolbox.nix`, and run by the tests as a
+separate process. Nothing changes in `libs/` or `python/gpusonar/`.
+
+- **What it is** (read in the tree: `doc/sparc.htm` and the header and code of `Scooter/sparc.f90`, `confirmed`):
+  "SACLANTCEN Pulse Acoustic Research Code", an "experimental time-marched FFP": linear finite elements in depth, a
+  time march for each horizontal wavenumber, and the far-field Bessel form to sum the wavenumbers into receiver time
+  series. Range-independent and **fluid only** (the matrices hold the compressional speed and density, no shear),
+  **top and bottom vacuum or rigid only** (no half-space: a bottom is a thick layer whose floor echo arrives after the
+  compared window), attenuation as a damping term fixed at the file's nominal frequency, single precision. The
+  method's paper (Porter, JASA 87, 2013-2023, 1990) is named by the toolbox's page; it was not read here
+  (`unconfirmed`).
+- **How it is run** (`tests/python/sparc_oracle.py`, ours): the environment file written from `doc/sparc.htm`; our
+  own pulse in `STSFIL` (pulse option `FN+N`: from the file, no Hilbert transform, no flip, no filter); the `.rts` text
+  file read back. No toolbox reader or wavelet is copied. Found as `scooter.exe` is: `GPUSONAR_KRAKEN_DIR`
+  (`Scooter/sparc.exe`), so the oracle gate already covers it.
+- **What we found about running it** (measured, `tests/python/test_sparc_oracle.py`): the documentation's example
+  integration parameters (explicit, lumped mass: `alpha = beta = 0`) give a time-step dispersion that makes pulses
+  arrive early in proportion to range (-67 deg of phase at 150 m and 1 kHz with 20 points a wavelength at fmax);
+  `alpha = 0.5`, `beta = 1/12` (our choice: half lumped, half consistent mass with the Fox-Goodwin step) brings it to
+  -5.7 deg at 8 points a wavelength and converges under halving. Mode 'D' carries 1/sqrt(pi) relative to mode 'R'.
+- **Cost, measured on this machine (one core):** about 6.5e7 node-steps a second (wavenumbers x time steps x depth
+  nodes). Free space 80 m deep, 150 m, fmax 1.9 kHz: 16 s; the 30 m waveguide to 200 m: 50 s; the duct to 500 m: 7.3
+  minutes; the channel to 600 m: 9.6 minutes (the largest run made). Cost grows as fmax^3 x range^2 x depth at a fixed
+  accuracy per wavelength, and the scheme's phase error grows with range in wavelengths. A 12 km, 5-8 kHz run is out of
+  reach: extrapolated for 100 m of water over 50 m of bottom, about 78 days at 8 points a wavelength of fmax (with
+  thousands of degrees of phase error), about 3.4 years at the mesh needed for an error like the runs above, whose 27000
+  depth nodes would also exceed the program's fixed 17000 (`MaxN`); 5600 to 90000 times a 20-minute run. A flank-array
+  case was therefore not run beyond the 30 m waveguide at 1 kHz.
+- **Licence:** as for the other toolbox programs (3.6, 3.18): a separate executable, never linked, never committed.
 
 ## 4. ASASIN coverage map
 

@@ -55,7 +55,7 @@ under `docs/` and check the decision that last moved it. Current counts and timi
 - GPL/LGPL code is used only as a separate test oracle or a separately run tool, never linked or copied
   into the core. As used now: Bellhop (GPL-3) is the `eigenray` tier's program and Bellhop3D (GPL-3) the
   opt-in `eigenray3d` tier's (approved by the owner 2026-11-26), both run as separate processes;
-  KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, and optional `bellhopcxx` and `bellhopcuda` (its CUDA build; all GPL-3, opt-in programs of the tiers too, never the default) are test oracles run as separate processes; PyRAM (BSD-3) is a test oracle imported by
+  KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, `sparc.exe` (time-domain pulses; owner 2026-12-04), and optional `bellhopcxx` and `bellhopcuda` (its CUDA build; all GPL-3, opt-in programs of the tiers too, never the default) are test oracles run as separate processes; PyRAM (BSD-3) is a test oracle imported by
   `tests/python` only. Record every open-source decision in `docs/OPEN_SOURCE.md`.
 - Unconfirmed hardware facts live in config, not code.
 - Do not invent a number a paper reports.
@@ -106,7 +106,7 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
   skipping. Without `gfortran`, or offline, the build carries on with one loud warning
   (`-DSONAR_BELLHOP_SOURCE_DIR=<local checkout>` builds offline; `-DSONAR_BUILD_BELLHOP=OFF` switches it off).
   bellhopcxx / bellhopcuda are not built by default (`tools/build_oracles.sh --bhc`). `docs/OPEN_SOURCE.md` 3.18.
-- Oracles: `tools/build_oracles.sh <out-dir>` builds Bellhop, Bellhop3D, KRAKEN (`kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`), and `Scooter/scooter.exe` (needs `gfortran`) and
+- Oracles: `tools/build_oracles.sh <out-dir>` builds Bellhop, Bellhop3D, KRAKEN (`kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`), `Scooter/scooter.exe` and `Scooter/sparc.exe` (needs `gfortran`) and
   prints the `export` line as its last line.
 
 | Variable | What it enables |
@@ -117,9 +117,9 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
 | `GPUSONAR_BELLHOPCXX=<path>/bellhopcxx`, `GPUSONAR_BELLHOPCUDA=<path>/bellhopcuda` | the program comparison tests against Fortran (`test_bellhop_programs_equal.py`; `tools/build_oracles.sh --bhc` builds both, CUDA where a GPU is); not the simulator's program, which only `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` name. `GPUSONAR_REQUIRE_BHC=1` turns their skips into failures; `GPUSONAR_BHC_CORPUS=<dir>` the scene runs captured by `tools/bellhop_programs.py capture` (sonar-249n) |
 | `GPUSONAR_BHC_ARGS="-mem=1GB"` | the arguments for `bellhopcxx` / `bellhopcuda` (never Fortran), before the dimension flag. Unset: `bellhopcxx` gets `-1 -mem=1GB` (one thread: merges pairs as Fortran does, repeatable; sonar-vuey) and `bellhopcuda` none. Set, even empty, it replaces that default (`GPUSONAR_BHC_ARGS=` runs bellhopcxx multi-threaded as before). `-1` is refused for `bellhopcuda` (`docs/tasks/BELLHOP_PROGRAMS.md`) |
 | `GPUSONAR_BHC_ORACLES=1` (GPU job) | also build bellhopcxx and bellhopcuda (implies `GPUSONAR_ORACLES=1`, sets `GPUSONAR_REQUIRE_BHC=1`); `GPUSONAR_JOB=bhprograms` compares the programs on the shipped scenes |
-| `GPUSONAR_KRAKEN_DIR=<dir>` | the KRAKEN normal-mode cross-checks |
+| `GPUSONAR_KRAKEN_DIR=<dir>` | the KRAKEN normal-mode cross-checks, and `scooter.exe` / `sparc.exe` under its `Scooter/` |
 | `GPUSONAR_REQUIRE_ORACLES=1` | an oracle test that would skip fails instead (`tests/python/oracle_gate.py`) |
-| `GPUSONAR_SLOW_ORACLES=1` | the slow `eigenray3d` acceptance against Bellhop3D (not part of the suite) |
+| `GPUSONAR_SLOW_ORACLES=1` | the slow `eigenray3d` acceptance against Bellhop3D and the SPARC pulse comparisons (`test_sparc_oracle.py`; not part of the suite) |
 | `GPUSONAR_DOPPLER_CHAIN=1` | the chain's acceptance on `flank_patrol_doppler_tone` in `test_doppler_scenes.py` (needs Bellhop; not part of the suite; the test itself never run: the scene's simulation did not finish in 4 h 40 min on a CPU, D-237; its tool ran end to end on an L4 in `GPUSONAR_JOB=doppler`, D-241) |
 | `GPUSONAR_DOPPLER_JOB_QUICK=1` | `test_doppler_gpu_job.py`'s run of the `doppler` job mode in its quick host form (needs Bellhop; about ten minutes; not part of the suite; it measures nothing). The mode's own variables: `bash tools/doppler_gpu_runs.sh --help` |
 | `GPUSONAR_HSB_STUDY=1`, `GPUSONAR_HSB_TIMING=1` | Sensor Bridge measurements in `test_hsb.py` (opt-in studies, not tests) |
