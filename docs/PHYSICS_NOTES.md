@@ -5531,3 +5531,19 @@ powers are added either way) and the bearing span is in the beam count. What is 
 on this noise, not the count: the cell mean's looks (5.54 planned, 4.4 to 4.6 measured) and the hull's draws (283 planned,
 400 to 450 measured). With `noise_model: map` at the measured 4.6 looks: the cell mean 57 705 tests at 5.78e-9, 5.34 dB; the
 hull 7 075 tests at 4.71e-8, 7.00 dB, 408 draws; the sample test unchanged.
+
+**The hull test's own count, not measured until now.** D-288 gave the hull test the cell mean's search constant (0.598)
+and growth law (sqrt(u) x hazard). Measured alone on the deployed face build's map at the deep scene's window, white noise on
+every hydrophone at the scene's level, 350 pings (`tools/detector_search_factor.py`'s white pings through the Python chain's
+map, the hull test alone at 3, 1, 0.3 and 0.1 a ping): with the replica's draws it ran 1.17, 1.41, 1.66 and 1.89 times what
+was asked (1225, 493, 174 and 66 found), with every sample a draw 0.40, 0.44, 0.50 and 0.54 times (419, 155, 52, 19). Both
+rise as the budget tightens, about 1.3 to 1.5 times a decade: the borrowed law counts too few tests at high thresholds, as
+D-134 found for the three-row cell mean. Carried on that slope to the default share (3.3e-4 a ping, 2.5 decades further), the
+replica's hull would run about five times its share on white noise and the sample-draw hull about once; on the deep scene's
+noise the sample-draw hull ran 6.5 and 9 times its share (the GPU counts in `docs/tasks/AUDIT_MEASUREMENTS.md`, "The false
+alarms at the deep site"). The rest of the hull's excess on this noise field is not explained here: the slow level
+fluctuation that would compound five highlights was looked for and not found (the variance of 51-cell means over what
+independent and adjacent-cell correlation give: 1.1e-4 on white noise, 0.8e-4 on the scene's, about 1 % in level either
+way), and the cells' strongest samples on the scene's noise are drawn from fewer, not more, independent samples than on
+white noise. What is left is the dependence between the window's highlights (adjacent cells correlate more on this noise,
+0.070 against 0.045 at one cell) and the reverberation's own statistics; neither is modelled.
