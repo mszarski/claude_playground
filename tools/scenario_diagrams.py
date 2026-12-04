@@ -12,7 +12,9 @@ For each scenario this builds the scene exactly as the simulator does and draws
   for Bellhop (`eigenray`) and Bellhop3D (`eigenray3d`) scenarios, the sound-speed profile
   (including range-dependent endpoints where `ssp_range` is set) and the one-way transmission
   loss from the sonar's depth (incoherent sum of 2-D Bellhop arrivals, with any range-dependent
-  seabed profile overlaid; on `eigenray3d`, a 2-D section along the first target's bearing).
+  seabed profile overlaid; on `eigenray3d`, a 2-D section along the first target's bearing);
+  for `refracted` scenarios (curved paths through a depth-only profile, D-332), the depth profile the tier
+  traces through (no transmission loss: the tier runs no outside program).
 
     tools/scenario_diagrams.py                 # all scenarios -> docs/scenarios/<name>.png
     tools/scenario_diagrams.py --only popoto_12km,fls_170k_traffic
@@ -250,7 +252,8 @@ def draw(name, path):
     tier = cfg.get("fidelity", "free_field")
     eigen = tier == "eigenray"
     eigen3d = tier == "eigenray3d"
-    has_ssp_panel = eigen or eigen3d
+    refracted = tier == "refracted"
+    has_ssp_panel = eigen or eigen3d or refracted
     p3 = make_provider("eigenray3d", float(cfg["environment"]["sound_speed"]), cfg["propagation"]) if eigen3d else None
     info = {}
     use_km = r_far > 2000.0
@@ -466,7 +469,22 @@ def draw(name, path):
     side.set_ylabel("z, depth (m); down is positive")
 
     # --- sound-speed profile -----------------------------------------------------------------
-    if has_ssp_panel:
+    if refracted:
+        prof = cfg["propagation"]["profile"]
+        z_p, c_p = np.asarray(prof["depth"], dtype=float), np.asarray(prof["speed"], dtype=float)
+        ax = axes[2]
+        ax.plot(c_p, z_p, color="#2a78d6", lw=2)
+        ax.plot(c_p, z_p, "o", color="#2a78d6", ms=4)
+        z_bot = cfg["propagation"].get("bottom_z")
+        ax.set_ylim(float(z_bot) if z_bot is not None else float(z_p.max()), 0.0)
+        ax.margins(x=0.3)
+        ax.set_xlabel("sound speed (m/s)")
+        ax.set_ylabel("depth (m)")
+        ax.set_title("Depth profile (refracted tier)", loc="left", fontsize=9)
+        ax.text(0.04, 0.03, "depth-only, piecewise linear;\nthe same at every range", transform=ax.transAxes, fontsize=8,
+                va="bottom", bbox=dict(fc=SURFACE, ec=GRID))
+        ax.ticklabel_format(useOffset=False)
+    elif has_ssp_panel:
         from gpusonar.sim.bellhop import OceanEnvironment
         env = p3.env if p3 is not None else OceanEnvironment(**cfg["propagation"]["environment"])
         ax = axes[2]

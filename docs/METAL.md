@@ -13,16 +13,25 @@
   text (buffers 10-12 bound, parameter structs field for field, `tests/python/test_metal_backend.py`). The error
   bound and the first commands to run on a Mac: section "The Sound-Speed Profile Correction" below. The refusal is
   gone; `test_profile_correction_metal_equals_host` (Metal against host images) skips here and has never run.
-- **The HFM re-seed interval (`sonar-td8u`, opt-in): written for Metal, never compiled or run on Apple hardware.**
-  `synth_metal.metal` steps an HFM phase over `MetalSynthParams::hfm_reseed_interval` samples (the field takes the slot
-  of the former `pad_end`, same size and offset; `synth_metal.mm` fills it from `SynthParams`; `synthesize` refuses any
-  value but 1, 2, 4, 8, 16 on the host before dispatch). Held on Linux: the three structs field for field between the
-  `.metal` and the `.mm` (`test_metal_synth_params_struct_matches_the_host_copy_field_for_field`), the shader reading the
-  field (`test_metal_synth_kernel_reads_the_hfm_reseed_interval`), and the shader's float32 stepping emulated in NumPy
-  (`test_metal_float32_hfm_stepping_error_at_each_interval`): at 16 samples the float32 rounding of the recurrence is of
-  the same order as the stepping error itself (`docs/PHYSICS_NOTES.md` Sec. 48.5), so on Metal 16 is expected to differ
-  from 4 by more than on host or CUDA. On macOS, `MetalRuntime.QueriesAndDispatchContracts` now also compares an HFM echo
-  at 4 and 16 against the host (1e-4); on the first Apple run, time a 12 km scene at 4, 8 and 16 and compare the records.
+- **The HFM re-seed interval (`sonar-td8u`): Metal's default stays 4; host and CUDA moved to 8 (the owner, 2026-12-04:
+  "yes 8 for cpu and cuda, metal stays at 4").** Why: the Metal kernel steps the phasor in float32 (host and CUDA in
+  double), so its own rounding grows along a block (emulated: 7.3e-7 rad at 4, 9.7e-7 at 8, 5.0e-6 at 16 on the 12 km
+  sweep at 8 kHz; `docs/PHYSICS_NOTES.md` Sec. 48.5), and it has never been compiled or run on Apple hardware. The
+  default lives in one place, C++ `sim::hfm_reseed_default(Backend)` (`core.synth_hfm_reseed_default`); `synthesize`
+  resolves it on the host before dispatch, so the shader always receives a value, 4 unless a scenario's
+  `synthesis.hfm_reseed_interval` (or `simulate_ping(hfm_reseed_interval=)`) asks for another. **A Metal record and a
+  host or CUDA record of the same HFM scene now differ by the 4-against-8 stepping (about 2e-7 of the peak) besides
+  float32: compare them at the same interval** (`MetalRuntime.QueriesAndDispatchContracts` on macOS compares at 4 and 16,
+  and Metal's default against the host at 4). `synth_metal.metal` reads `MetalSynthParams::hfm_reseed_interval` (the slot
+  of the former `pad_end`, same size and offset; `synth_metal.mm` fills it). Held on Linux: the three structs field for
+  field between `.metal` and `.mm` (`test_metal_synth_params_struct_matches_the_host_copy_field_for_field`), the shader
+  reading the field (`test_metal_synth_kernel_reads_the_hfm_reseed_interval`), and the float32 stepping emulated in
+  NumPy (`test_metal_float32_hfm_stepping_error_at_each_interval`). **Before considering 8 on Metal, on the first Apple
+  run:** (1) `ctest -R Metal` and `tests/python/test_metal_backend.py` on the device; (2) one 12 km HFM scene
+  (`popoto_12km`, a few pings) on Metal at 4 and at 8 and on the host at 4 and 8 (`tools/hfm_reseed_study.py --scene
+  popoto_12km --sim-backend metal --intervals 4 8 --repeat-default`): the Metal-against-host difference at each
+  interval, Metal's run-to-run spread (its `atomic_float` adds), and the time a ping; (3) the chain on those records
+  (`--chain`). 8 there is worth it only if Metal at 8 stays within its own float32 floor of the host at 8.
 - **Ready for Apple Silicon hardware validation (`M1` / `M2` / `M3` / `M4`):** Native GPU execution has not yet been run on physical macOS hardware because CI runs on Linux. When built on macOS with `-DSONAR_ENABLE_METAL=ON` (or default `AUTO`), both `ctest` and `pytest` automatically run end-to-end `Backend::Metal` parity checks against `Backend::Host`.
 - **Sources (`docs/REFERENCES.md` status words):** Knuth error-free `two_sum` and Dekker-Veltkamp FMA `two_prod` double-word arithmetic (standard algorithms; Joldes et al. 2017 Algorithm 6) and Apple Metal Shading Language 3.0 (`MTLLanguageVersion3_0`, `MTLMathModeSafe`, `MTLResourceStorageModeShared`, `atomic_float`) and Accelerate `vDSP` documentation: `unconfirmed` (none was opened for this repository; `docs/REFERENCES.md` had no row for them, one was added 2026-12-03; this document called them `confirmed` before); travel-time and phase error budgets: `ours`, measured on the host in `test_metal.cpp` and `test_metal_backend.py`.
 
@@ -86,7 +95,7 @@ Rather than maintaining a custom MSL radix-N FFT for arbitrary prime/composite s
 
 | Library | Metal Shader & Host Dispatcher | Accelerated Kernels |
 | --- | --- | --- |
-| `libs/sim` | `synth_metal.{metal,mm}`, `reverb_metal.{metal,mm}` | `synth_pairs_kernel` (`CW`, `LFM`, `Gaussian`, `Arbitrary` cubic envelope, `D-283` `HFM` `ds_log1p` + 4-sample phasor re-seed, `atomic_float` accumulation); scattering-function reverberation (`D-251` $2 \times 8$ Blackman-sinc per-frequency Doppler + `vDSP` batched FFT/IFFT) |
+| `libs/sim` | `synth_metal.{metal,mm}`, `reverb_metal.{metal,mm}` | `synth_pairs_kernel` (`CW`, `LFM`, `Gaussian`, `Arbitrary` cubic envelope, `D-283` `HFM` `ds_log1p` + phasor re-seed every `hfm_reseed_interval` samples (Metal's default 4, `sonar-td8u`), `atomic_float` accumulation); scattering-function reverberation (`D-251` $2 \times 8$ Blackman-sinc per-frequency Doppler + `vDSP` batched FFT/IFFT) |
 | `libs/dsp` | `pulse_compression_metal.{metal,mm}` | `to_baseband` (`prepare_ping`) and matched-filter `pulse_compress` (`compress_ping`) via Metal band/taper/multiply kernels + `vDSP` batched FFTs |
 | `libs/recon` | `backproject_metal.{metal,mm}` | `cull_points_kernel` (FOV cone + motion/aperture margin) and `backproject_points_kernel` (`ds_float` 3-pass `reference_delay`, `Analytic`/`SoftwareTable`/`Texture` trajectory lookup, Snell refraction, `Nearest`/`Linear`/`Sinc` interpolation, `BpSession` resident unified buffers) |
 | `libs/detect` | `cfar_metal.{metal,mm}` | `cell_averaging_cfar_kernel` (2-D range $\times$ bearing CA-CFAR with `ds_float` sums) |

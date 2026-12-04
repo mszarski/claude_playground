@@ -7,7 +7,7 @@
 #                                        runs ctest and then pytest on tests/python with these args appended
 #        GPUSONAR_TARBALL_REPO=<user>/<dataset> tools/gpu_job.sh    fetch gpusonar.tar.gz from that dataset first
 #        SONAR_CMAKE_ARGS="..." tools/gpu_job.sh    extra arguments for the CMake configure step
-#        GPUSONAR_ORACLES=1 tools/gpu_job.sh    also build Bellhop, Bellhop3D and KRAKEN and install the PE oracle PyRAM (the CMake build's own Bellhop, SONAR_BUILD_BELLHOP, is then off)
+#        GPUSONAR_ORACLES=1 tools/gpu_job.sh    also build Bellhop, Bellhop3D, KRAKEN (with SCOOTER and SPARC) and install the PE oracle PyRAM (the CMake build's own Bellhop, SONAR_BUILD_BELLHOP, is then off)
 #                                               1.3.0 for the tests that need them, and set GPUSONAR_REQUIRE_ORACLES=1 so
 #                                               that an oracle test that skips fails instead
 #        GPUSONAR_BHC_ORACLES=1 tools/gpu_job.sh  (implies GPUSONAR_ORACLES=1; sonar-249n) also build bellhopcxx and
@@ -54,7 +54,10 @@
 #        GPUSONAR_JOB=falsealarm tools/gpu_job.sh  run tools/detector_search_factor.py --at-default --backend cuda: the
 #                                               detector's false detections at the default budget on noise-only pings
 #                                               (issue sonar-ydi; GPUSONAR_FA_ARGS appended, e.g. "--maps long_range");
-#                                               uploads at_default.json to GPUSONAR_UPLOAD_PATH, default falsealarm
+#                                               uploads at_default.json to GPUSONAR_UPLOAD_PATH, default falsealarm;
+#                                               GPUSONAR_FA_RUNS (opt-in, sonar-cl0q): `|`-separated runs <name>:<arguments>,
+#                                               one call each (GPUSONAR_FA_ARGS appended to every one), its JSON and log
+#                                               under <name>/, uploaded after each run
 #        GPUSONAR_JOB=doppler tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop for the eigenray scenes) the Doppler
 #                                               measurements a CPU cannot finish (docs/tasks/DOPPLER.md D3.1, table 9.5):
 #                                               tools/doppler_gpu_runs.sh /work/doppler, simulator and chain on the device;
@@ -80,11 +83,12 @@
 #                                              long-range scenes and others, host and device (tools/sim_speed_runs.sh
 #                                              /work/simtiming; its --help lists GPUSONAR_SIMTIMING_RUNS, _TREES, _LIMIT);
 #                                              log only, nothing uploaded
-#        GPUSONAR_JOB=hfmreseed tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) the opt-in HFM re-seed interval of
-#                                              the echo kernel (sonar-td8u): tools/hfm_reseed_study.py on each of
-#                                              GPUSONAR_HFMRESEED_RUNS (";"-separated "scene|backend|pings|extra arguments";
-#                                              default popoto_12km_3row on cuda with the chain, popoto_12km on cuda and on
-#                                              host), each under GPUSONAR_HFMRESEED_LIMIT s (3000); GPUSONAR_HFMRESEED_CTEST
+#        GPUSONAR_JOB=hfmreseed tools/gpu_job.sh  (with GPUSONAR_ORACLES=1: Bellhop) the HFM re-seed interval of the
+#                                              echo kernel (sonar-td8u; default 8 on host and CUDA, 4 on Metal):
+#                                              tools/hfm_reseed_study.py on each of GPUSONAR_HFMRESEED_RUNS (";"-separated
+#                                              "scene|backend|pings|extra arguments"; default popoto_12km_3row and
+#                                              popoto_12km_deep on cuda with the chain, popoto_12km on cuda and on host;
+#                                              4 against the default), each under GPUSONAR_HFMRESEED_LIMIT s (3000); GPUSONAR_HFMRESEED_CTEST
 #                                              (a ctest regex) and GPUSONAR_HFMRESEED_PYTEST (test files) run first; the
 #                                              JSONs printed to the log (HFMRESEED_JSON lines), nothing uploaded
 #        GPUSONAR_JOB=bhprograms tools/gpu_job.sh  (with GPUSONAR_BHC_ORACLES=1) Fortran Bellhop, bellhopcxx and bellhopcuda
@@ -254,6 +258,23 @@ if [ "${GPUSONAR_JOB:-tests}" = "falsealarm" ]; then
   # "--maps long_range --pings 100000"); the JSON is uploaded to GPUSONAR_UPLOAD_PATH, default falsealarm, when a repo is set.
   mkdir -p /work/falsealarm
   status=0
+  if [ -n "${GPUSONAR_FA_RUNS:-}" ]; then
+    IFS='|' read -r -a fa_runs <<< "$GPUSONAR_FA_RUNS"
+    for fa_run in "${fa_runs[@]}"; do
+      fa_name="${fa_run%%:*}"; fa_args="${fa_run#*:}"
+      mkdir -p "/work/falsealarm/$fa_name"
+      echo "falsealarm run $fa_name: $fa_args"
+      set -f                     # the arguments are split on spaces but never globbed ([-40.0,40.0,0.5] stays as written)
+      # shellcheck disable=SC2086
+      PYTHONPATH=python python3 tools/detector_search_factor.py --at-default --backend cuda --json "/work/falsealarm/$fa_name/at_default.json" \
+          $fa_args ${GPUSONAR_FA_ARGS:-} 2>&1 | tee "/work/falsealarm/$fa_name/run.log" || status=1
+      set +f
+      if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then
+        hf upload "$GPUSONAR_UPLOAD_REPO" "/work/falsealarm/$fa_name" "${GPUSONAR_UPLOAD_PATH:-falsealarm}/$fa_name" --type dataset > /dev/null || true
+      fi
+    done
+    exit "$status"
+  fi
   PYTHONPATH=python python3 tools/detector_search_factor.py --at-default --backend cuda --json /work/falsealarm/at_default.json ${GPUSONAR_FA_ARGS:-} || status=$?
   if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ] && [ -f /work/falsealarm/at_default.json ]; then
     hf upload "$GPUSONAR_UPLOAD_REPO" /work/falsealarm "${GPUSONAR_UPLOAD_PATH:-falsealarm}" --type dataset > /dev/null
@@ -339,7 +360,7 @@ if [ "${GPUSONAR_JOB:-tests}" = "simtiming" ]; then
   exit "$status"
 fi
 if [ "${GPUSONAR_JOB:-tests}" = "hfmreseed" ]; then
-  # The echo kernel's HFM re-seed interval, opt-in (sonar-td8u; tools/hfm_reseed_study.py): time a ping, the records'
+  # The echo kernel's HFM re-seed interval (sonar-td8u; tools/hfm_reseed_study.py): time a ping, the records'
   # difference from interval 4 and the chain's results at each interval, host and device. Log only.
   out=/work/hfmreseed
   mkdir -p "$out"
@@ -347,7 +368,7 @@ if [ "${GPUSONAR_JOB:-tests}" = "hfmreseed" ]; then
   [ -n "${GPUSONAR_HFMRESEED_CTEST:-}" ] && { ctest --test-dir build -R "$GPUSONAR_HFMRESEED_CTEST" --output-on-failure 2>&1 | tail -30 || status=1; }
   # shellcheck disable=SC2086
   [ -n "${GPUSONAR_HFMRESEED_PYTEST:-}" ] && { PYTHONPATH=python python3 -m pytest -q -rs -p no:cacheprovider $GPUSONAR_HFMRESEED_PYTEST 2>&1 | tail -40 || status=1; }
-  runs="${GPUSONAR_HFMRESEED_RUNS:-popoto_12km_3row|cuda|4|--chain --repeat-default;popoto_12km|cuda|4|--repeat-default;popoto_12km|host|2|}"
+  runs="${GPUSONAR_HFMRESEED_RUNS:-popoto_12km_3row|cuda|4|--chain --repeat-default --intervals 4 default;popoto_12km_deep|cuda|4|--chain --repeat-default --intervals 4 default;popoto_12km|cuda|4|--repeat-default --intervals 4 default;popoto_12km|host|2|--intervals 4 default}"
   IFS=';' read -ra run_list <<< "$runs"
   for run in "${run_list[@]}"; do
     IFS='|' read -r scene backend pings extra <<< "$run"

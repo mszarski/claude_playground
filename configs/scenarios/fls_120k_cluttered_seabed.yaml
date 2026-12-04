@@ -7,7 +7,7 @@
 # far fewer scatterers than resolution cells, and the wake is a fixed cloud laid down at
 # the start (it does not grow as the boat moves on).
 name: fls_120k_cluttered_seabed
-sonar: fls_120k
+sonar: fls_120k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_120k's, record for record
 fidelity: free_field
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 40000.0, window: {range: [20.0, 300.0]}}

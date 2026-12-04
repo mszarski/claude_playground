@@ -10,7 +10,7 @@
 # surface-bounce paths to targets are first order only, and the receive chain is taken as
 # already at baseband (the config's ADC rate is 170 kHz-band real sampling).
 name: fls_170k_transit
-sonar: fls_170k
+sonar: fls_170k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_170k's, record for record
 fidelity: image_source
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 40000.0, window: {range: [30.0, 450.0]}}

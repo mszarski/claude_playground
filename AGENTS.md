@@ -17,14 +17,14 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
 
 1. `docs/handoff/README.md`: reading orders, current state, risks, what waits on the owner.
    `docs/FUTURE_WORK.md`: complete takeover roadmap — applied owner recommendations (`D-291`–`D-303`), completed
-   software & physics packages, all 10 remaining open acoustic/3-D extensions (of 13), and hardware/Metal/real-data bring-up.
+   software & physics packages, all 9 remaining open acoustic/3-D extensions (of 13), and hardware/Metal/real-data bring-up.
 2. `docs/HANDOFF.md`, all of it. Sections 2 (rules), 3 (build and test on this machine) and 11 (how to
    work here) are binding. Then `docs/handoff/SOFTWARE.md` (and `docs/METAL.md`), `TESTS.md`, `SIMULATION.md`,
    `HARDWARE.md`, `EXAMPLES.md`, `OUTPUTS.md` as the task needs.
 3. Visual & system overviews: `docs/ARCHITECTURE.md` (how simulation and real chains work end to end),
    `docs/POPOTO_PHYSICS_PRIMER.md` (wave-to-beam Popoto physics primer),
-   `docs/HYDROPHONE_LAYOUTS.md` (all 33 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
-   `docs/SCENARIO_ATLAS.md` (all 122 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
+   `docs/HYDROPHONE_LAYOUTS.md` (all 39 base sonars, Popoto/flank builds, formed sector banks, and 3-D beam patterns), and
+   `docs/SCENARIO_ATLAS.md` (all 128 scenarios with geometry diagrams, 2-D ray views, and 3-D formed-beam views).
 4. `docs/STATUS.md`: what works, what is wrong, and "Open questions for the project owner".
    `docs/DECISIONS.md`: why. It is append-only: later entries amend earlier ones; add a new entry or a
    pointer, never rewrite an old one. Before changing a file, `grep -n "<file or key>" docs/DECISIONS.md`.
@@ -32,7 +32,7 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
    `docs/tasks/VEHICLE_ADAPTERS.md`, `docs/tasks/REAL_DATA.md`, `docs/tasks/PROPAGATION_3D.md`,
    `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/` and Section 7 of
    `docs/ASSUMPTIONS_AND_REFERENCES.md`).
-6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md`, `docs/PHYSICS_NOTES.md` (Secs. 1–48), and `docs/REFERENCES.md`, with status words
+6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md`, `docs/PHYSICS_NOTES.md` (Secs. 1–50), and `docs/REFERENCES.md`, with status words
    `confirmed` (read in the source), `via secondary`, `ours`, `unconfirmed`. Every change names its source
    in those words.
 
@@ -55,7 +55,7 @@ under `docs/` and check the decision that last moved it. Current counts and timi
 - GPL/LGPL code is used only as a separate test oracle or a separately run tool, never linked or copied
   into the core. As used now: Bellhop (GPL-3) is the `eigenray` tier's program and Bellhop3D (GPL-3) the
   opt-in `eigenray3d` tier's (approved by the owner 2026-11-26), both run as separate processes;
-  KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, and optional `bellhopcxx` and `bellhopcuda` (its CUDA build; all GPL-3, opt-in programs of the tiers too, never the default) are test oracles run as separate processes; PyRAM (BSD-3) is a test oracle imported by
+  KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, `sparc.exe` (time-domain pulses; owner 2026-12-04), and optional `bellhopcxx` and `bellhopcuda` (its CUDA build; all GPL-3, opt-in programs of the tiers too, never the default) are test oracles run as separate processes; PyRAM (BSD-3) is a test oracle imported by
   `tests/python` only. Record every open-source decision in `docs/OPEN_SOURCE.md`.
 - Unconfirmed hardware facts live in config, not code.
 - Do not invent a number a paper reports.
@@ -98,7 +98,7 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
   (and the others known) are in `docs/handoff/TESTS.md` section 4.
 - GPU: the full GPU suite runs through `tools/gpu_job.sh` in the GPU job (`docs/handoff/TESTS.md`; launch
   mechanics in `docs/HANDOFF.md` section 4) and is run before every merge. `bash tools/gpu_job.sh --help`
-  lists its switches and job modes (`GPUSONAR_JOB=benchmark|gallery|elevbench|liveablate|benchall|clseval|falsealarm|doppler|depthrange|motion`).
+  lists its switches and job modes (`GPUSONAR_JOB=benchmark|gallery|elevbench|liveablate|benchall|clseval|falsealarm|doppler|depthrange|motion|tradestudy|bhprograms|simtiming|hfmreseed`).
 - Bellhop is part of the build (sonar-vuey): with `gfortran` and `make`, CMake option `SONAR_BUILD_BELLHOP` (default
   ON) fetches the Acoustics Toolbox (GPL-3) at the revision `tools/build_oracles.sh` pins and builds `bellhop.exe` and
   `bellhop3d.exe` as separate programs (never linked) into `<build>/bin` and `python/gpusonar/_bin` (git-ignored, never
@@ -106,7 +106,7 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
   skipping. Without `gfortran`, or offline, the build carries on with one loud warning
   (`-DSONAR_BELLHOP_SOURCE_DIR=<local checkout>` builds offline; `-DSONAR_BUILD_BELLHOP=OFF` switches it off).
   bellhopcxx / bellhopcuda are not built by default (`tools/build_oracles.sh --bhc`). `docs/OPEN_SOURCE.md` 3.18.
-- Oracles: `tools/build_oracles.sh <out-dir>` builds Bellhop, Bellhop3D, KRAKEN (`kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`), and `Scooter/scooter.exe` (needs `gfortran`) and
+- Oracles: `tools/build_oracles.sh <out-dir>` builds Bellhop, Bellhop3D, KRAKEN (`kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`), `Scooter/scooter.exe` and `Scooter/sparc.exe` (needs `gfortran`) and
   prints the `export` line as its last line.
 
 | Variable | What it enables |
@@ -117,9 +117,9 @@ ctest --test-dir <build dir> -R 'Tracker\.' --output-on-failure    # one GoogleT
 | `GPUSONAR_BELLHOPCXX=<path>/bellhopcxx`, `GPUSONAR_BELLHOPCUDA=<path>/bellhopcuda` | the program comparison tests against Fortran (`test_bellhop_programs_equal.py`; `tools/build_oracles.sh --bhc` builds both, CUDA where a GPU is); not the simulator's program, which only `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` name. `GPUSONAR_REQUIRE_BHC=1` turns their skips into failures; `GPUSONAR_BHC_CORPUS=<dir>` the scene runs captured by `tools/bellhop_programs.py capture` (sonar-249n) |
 | `GPUSONAR_BHC_ARGS="-mem=1GB"` | the arguments for `bellhopcxx` / `bellhopcuda` (never Fortran), before the dimension flag. Unset: `bellhopcxx` gets `-1 -mem=1GB` (one thread: merges pairs as Fortran does, repeatable; sonar-vuey) and `bellhopcuda` none. Set, even empty, it replaces that default (`GPUSONAR_BHC_ARGS=` runs bellhopcxx multi-threaded as before). `-1` is refused for `bellhopcuda` (`docs/tasks/BELLHOP_PROGRAMS.md`) |
 | `GPUSONAR_BHC_ORACLES=1` (GPU job) | also build bellhopcxx and bellhopcuda (implies `GPUSONAR_ORACLES=1`, sets `GPUSONAR_REQUIRE_BHC=1`); `GPUSONAR_JOB=bhprograms` compares the programs on the shipped scenes |
-| `GPUSONAR_KRAKEN_DIR=<dir>` | the KRAKEN normal-mode cross-checks |
+| `GPUSONAR_KRAKEN_DIR=<dir>` | the KRAKEN normal-mode cross-checks, and `scooter.exe` / `sparc.exe` under its `Scooter/` |
 | `GPUSONAR_REQUIRE_ORACLES=1` | an oracle test that would skip fails instead (`tests/python/oracle_gate.py`) |
-| `GPUSONAR_SLOW_ORACLES=1` | the slow `eigenray3d` acceptance against Bellhop3D (not part of the suite) |
+| `GPUSONAR_SLOW_ORACLES=1` | the slow `eigenray3d` acceptance against Bellhop3D and the SPARC pulse comparisons (`test_sparc_oracle.py`; not part of the suite) |
 | `GPUSONAR_DOPPLER_CHAIN=1` | the chain's acceptance on `flank_patrol_doppler_tone` in `test_doppler_scenes.py` (needs Bellhop; not part of the suite; the test itself never run: the scene's simulation did not finish in 4 h 40 min on a CPU, D-237; its tool ran end to end on an L4 in `GPUSONAR_JOB=doppler`, D-241) |
 | `GPUSONAR_DOPPLER_JOB_QUICK=1` | `test_doppler_gpu_job.py`'s run of the `doppler` job mode in its quick host form (needs Bellhop; about ten minutes; not part of the suite; it measures nothing). The mode's own variables: `bash tools/doppler_gpu_runs.sh --help` |
 | `GPUSONAR_HSB_STUDY=1`, `GPUSONAR_HSB_TIMING=1` | Sensor Bridge measurements in `test_hsb.py` (opt-in studies, not tests) |

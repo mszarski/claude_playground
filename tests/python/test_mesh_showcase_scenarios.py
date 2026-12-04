@@ -98,7 +98,7 @@ def test_new_base_sonars_resolution_and_unconfirmed_flags():
 def test_fls_400k_deploy_parity_and_zero_warnings():
     deploy = load_yaml(ROOT / "configs" / "deploy" / "fls_400k.yaml")
     assert "source" in deploy.get("unconfirmed", [])
-    assert deploy["source"]["sonar"] == "fls_400k"
+    assert deploy["source"]["sonar"] == "fls_400k_cross"   # the Mills cross on fls_400k's receive line (sonar-v3at, D-344)
     assert deploy["chain"]["look"] == "boresight"
 
     cfg = load_scenario_config("fls_400k_mesh_shipwreck")

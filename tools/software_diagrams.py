@@ -23,6 +23,8 @@ ROWS = [
     ("Simulator", "Boundary reverberation: time series from the power stage", "libs/sim/src/reverb.cpp", "libs/sim/src/reverb_cuda.cu",
      "sim.reverb add_reverberation(backend=)"),
     ("Simulator", "Path geometry: free field, images, sediment", "libs/sim/src/paths.cpp", None, "host only"),
+    ("Simulator", "Curved paths: the refracted tier (opt-in, D-332)", "libs/sim/src/refraction.cpp", None,
+     "host only (fidelity: refracted)"),
     ("Conditioning", "Baseband conversion, pulse compression", "libs/dsp/src/pulse_compression.cpp", "libs/dsp/src/dsp_cuda.cu",
      "recon.prepare(backend=)"),
     ("Conditioning", "Whitening, TVG, median TVG, DRC", "libs/dsp/src/conditioning.cpp", None, "host only"),
@@ -95,7 +97,8 @@ def draw(path: Path) -> None:
         ax.text(12.5, y, how, fontsize=7.6, color=muted, va="center")
     n = sum(1 for *_, cuda, _ in ROWS if cuda)
     ax.text(0.2, 0.25, f"{n} CUDA translation units under libs/ (every *.cu file in the tree is on this table; tools/software_diagrams.py checks it). "
-            "Paths are under libs/, without src/.", fontsize=8, color=muted)
+            "Paths are under libs/, without src/.\nMetal: six *_metal.{metal,mm} pairs (synth, reverb, pulse_compression, backproject, cfar, live) "
+            "written for Apple Silicon and never compiled or run there (docs/METAL.md).", fontsize=8, color=muted)
     fig.savefig(path, dpi=115, bbox_inches="tight")
     plt.close(fig)
 

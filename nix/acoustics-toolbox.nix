@@ -5,7 +5,7 @@
 # - This derivation MUST NEVER appear in `gpusonar`'s `buildInputs`, `nativeBuildInputs`, or
 #   `propagatedBuildInputs`, and nothing in `gpusonar` links against or copies from it.
 # - It is exposed ONLY as standalone executables (`bellhop.exe`, `bellhop3d.exe`, `kraken.exe`,
-#   `krakenc.exe`, `bounce.exe`, `scooter.exe`, `field.exe`, `field3d.exe`) in
+#   `krakenc.exe`, `bounce.exe`, `scooter.exe`, `sparc.exe`, `field.exe`, `field3d.exe`) in
 #   `packages.<system>.acoustics-toolbox` and `devShells.<system>.with-oracles` (`GPUSONAR_BELLHOP`,
 #   `GPUSONAR_BELLHOP3D`, `GPUSONAR_KRAKEN_DIR`), invoked as separate child processes.
 #
@@ -74,6 +74,7 @@ stdenv.mkDerivation {
       Kraken/krakenc.exe \
       Kraken/bounce.exe \
       Scooter/scooter.exe \
+      Scooter/sparc.exe \
       KrakenField/field.exe \
       KrakenField/field3d.exe
     do
@@ -83,7 +84,7 @@ stdenv.mkDerivation {
   '';
 
   meta = with lib; {
-    description = "OALIB Acoustics Toolbox (BELLHOP, BELLHOP3D, KRAKEN, KRAKENC, BOUNCE, SCOOTER, FIELD) — separate-process GPL-3.0+ acoustic programs";
+    description = "OALIB Acoustics Toolbox (BELLHOP, BELLHOP3D, KRAKEN, KRAKENC, BOUNCE, SCOOTER, SPARC, FIELD) — separate-process GPL-3.0+ acoustic programs";
     homepage = "https://github.com/oalib-acoustics/Acoustics-Toolbox";
     license = licenses.gpl3Plus;
     mainProgram = "bellhop.exe";

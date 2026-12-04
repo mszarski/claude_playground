@@ -60,6 +60,13 @@ def chain_config(sonar_name: str) -> tuple[dict, str]:
             continue
         if (cfg.get("source") or {}).get("sonar") == sonar_name:
             return copy.deepcopy(cfg.get("chain") or {}), f"the chain block of {os.path.relpath(path, _ROOT)}"
+    own = os.path.join(_ROOT, "configs", "deploy", f"{sonar_name}.yaml")
+    if os.path.isfile(own):
+        # a line-array FLS (sonar-v3at's twins): the file named after it, whose source names its Mills cross (same chain)
+        try:
+            return copy.deepcopy(load_yaml(own).get("chain") or {}), f"the chain block of {os.path.relpath(own, _ROOT)}"
+        except Exception:                                    # noqa: BLE001
+            pass
     return {}, "the live chain's defaults (gpusonar/live.py DEFAULTS): no deployment file under configs/deploy names this sonar"
 
 

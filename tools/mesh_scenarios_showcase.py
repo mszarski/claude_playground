@@ -434,7 +434,9 @@ def simulate_and_image_fls(name: str, backend, quick: bool) -> dict:
     t_bp = time.perf_counter() - t1
 
     # Run the sonar's tuned deployment file across all pings to verify 0 warnings & record tracks
-    deploy_cfg = load_yaml(ROOT / "configs" / "deploy" / f"{cfg['sonar']}.yaml")
+    # A Mills cross sonar (`<name>_cross`) shares the deployment file of its receive line `<name>` (sonar-v3at)
+    deploy_name = str(cfg["sonar"]).removesuffix("_cross")
+    deploy_cfg = load_yaml(ROOT / "configs" / "deploy" / f"{deploy_name}.yaml")
     b_str = "cuda" if str(backend).endswith("Cuda") else "host"
     with LiveChain(dict(deploy_cfg["chain"], engine="cpp", backend=b_str)) as lc:
         reports = [lc.process(r.copy()) for r in res.records]
@@ -722,7 +724,7 @@ def render_fls_individual(data: dict, out_path: Path) -> Path:
     ax1.set_ylabel("world x, ahead (m)", fontsize=9.0)
     ax1.set_title(
         f"Close-In Inspection Zoom (ping {data['ping_close']+1}/{data['pings']}, sonar x={o1[0]:.1f} m)\n"
-        f"Peak +{data['peak_db_close']:.1f} dB · LiveChain (`deploy/{data['sonar']}.yaml`): {data['confirmed_tracks']} tracks, 0 warnings",
+        f"Peak +{data['peak_db_close']:.1f} dB · LiveChain (`deploy/{data['sonar'].removesuffix('_cross')}.yaml`): {data['confirmed_tracks']} tracks, 0 warnings",
         fontsize=9.1, fontweight="bold", loc="left", color=ACCENT_CYAN, pad=6,
     )
 

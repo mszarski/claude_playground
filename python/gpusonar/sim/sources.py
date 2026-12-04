@@ -93,6 +93,7 @@ from .. import _gpusonar as core
 from .. import acoustics
 from .. import environment as site
 from . import engine as _engine
+from . import reseed as _reseed
 from . import waveform as wf_mod
 from .targets import HighlightTarget
 
@@ -101,6 +102,7 @@ SHIP_SIGNATURE_KEYS = {
     "type", "speed_kts", "length_m", "speed_ref_kts", "length_ref_m", "level_offset_db",
     "shaft_rpm", "n_blades", "demon_depth", "demon_harmonics", "shaft_asymmetry",
     "shaft_phase_deg", "demon_phases_deg", "cavitation_band", "machinery", "tonals",
+    "source_spectrum_db",
 }
 MACHINERY_KEYS = {"fundamental_hz", "fundamental", "harmonics_db", "phases_deg", "lines"}
 KERNEL_LEG = 1.0                # m: the constant first leg of the kernel's path for a one-way pulse
@@ -261,6 +263,11 @@ def _prepare_ship_signature(sig: dict, rng) -> None:
     band = sig.get("cavitation_band", (200.0, 20.0e+3))
     if len(band) != 2 or not (0.0 <= float(band[0]) < float(band[1])):
         raise ValueError("ship_signature: cavitation_band must be [f_lo, f_hi] with 0 <= f_lo < f_hi")
+    table = sig.get("source_spectrum_db")
+    if table is not None:
+        rows = np.asarray(table, dtype=float)
+        if rows.ndim != 2 or rows.shape[1] != 2 or rows.shape[0] < 2 or np.any(rows[:, 0] <= 0.0) or np.any(np.diff(rows[:, 0]) <= 0.0):
+            raise ValueError("ship_signature: source_spectrum_db must be [[frequency_hz, level_db], ...], two rows or more, frequencies increasing and positive")
     harmonics = [float(v) for v in sig.get("demon_harmonics", (1.0, 0.35))]
     psi0 = (np.radians(float(sig["shaft_phase_deg"]))
             if sig.get("shaft_phase_deg") is not None else float(rng.uniform(0.0, 2.0 * np.pi)))
@@ -466,7 +473,24 @@ def ross_cavitation_offset_db(speed_kts: float = 12.0, length_m: float = 120.0, 
 
 
 def ship_cavitation_psd_db(sig: dict):
-    """f (Hz) -> ship cavitation spectrum level, dB re 1 uPa^2/Hz at 1 m (-inf outside `cavitation_band`)."""
+    """f (Hz) -> ship cavitation spectrum level, dB re 1 uPa^2/Hz at 1 m (-inf outside `cavitation_band`).
+
+    Opt-in `source_spectrum_db: [[f_hz, level_db], ...]` (sonar-z5oc): this ship's own monopole source spectrum (e.g.
+    from a measured radiated-noise level, gpusonar.ambient.monopole_source_level_db) in place of the Wales-Heitmeyer
+    ensemble, linear in log10 frequency between rows and held at the end rows; the speed and length scaling does not
+    apply to it (the table is the ship at its own speed), only `level_offset_db`."""
+    if sig.get("source_spectrum_db") is not None:
+        rows = np.asarray(sig["source_spectrum_db"], dtype=float)
+        lf, lv = np.log10(rows[:, 0]), rows[:, 1] + float(sig.get("level_offset_db", 0.0))
+        band = sig.get("cavitation_band", (200.0, 20.0e+3))
+        t_lo, t_hi = float(band[0]), float(band[1])
+
+        def table_psd(f):
+            fa = np.asarray(f, dtype=float)
+            inside = (fa >= t_lo) & (fa <= t_hi)
+            return np.where(inside, np.interp(np.log10(np.where(inside, fa, 1.0)), lf, lv), -np.inf)
+
+        return table_psd
     offset = ross_cavitation_offset_db(
         float(sig.get("speed_kts", 12.0)),
         float(sig.get("length_m", 120.0)),
@@ -770,8 +794,10 @@ def _pulse(record, sonar, source, sig, provider, env, absorption_model, scenario
                                   spreading=spreading, platform_acceleration=tuple(float(a) for a in acceleration),
                                   backend=backend, engine=engine)
             else:
+                # the ping's HFM re-seed interval when simulate_ping was given one (sim/reseed.py, sonar-td8u)
                 core.synthesize_into(work, q[rays], p_kernel[rays], amp[rays], vq[rays], w[rays], absorption=table, spreading=spreading,
-                                     backend=backend, platform_acceleration=tuple(float(a) for a in acceleration))
+                                     backend=backend, platform_acceleration=tuple(float(a) for a in acceleration),
+                                     **_reseed.kw())
 
         if ray_gain is None:
             run(slice(None))

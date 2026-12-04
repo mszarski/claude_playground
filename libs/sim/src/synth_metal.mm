@@ -65,6 +65,8 @@ struct MetalSynthParams {
   ds_float env_carrier;
   float knot_frequency[kMaxEnvelopeBands];
   std::int32_t hfm_reseed_interval;  // sonar-td8u; the slot of the former pad_end (same size and offset)
+  // A steered transmit line (core/directivity.hpp line_directivity): its unit axis (world) and b.a; NaN x: none.
+  float tx_line_x, tx_line_y, tx_line_z, tx_line_offset;
 };
 
 MetalSynthElement pack_element(const SynthElement& e) {
@@ -131,6 +133,10 @@ void synthesize_metal(const SynthParams& params, const std::vector<SynthElement>
     mp.absorption_db_per_m[i] = static_cast<float>(params.absorption_db_per_m[i]);
   }
   mp.tx = pack_element(params.tx);
+  mp.tx_line_x = static_cast<float>(params.tx.line_axis.x);
+  mp.tx_line_y = static_cast<float>(params.tx.line_axis.y);
+  mp.tx_line_z = static_cast<float>(params.tx.line_axis.z);
+  mp.tx_line_offset = static_cast<float>(params.tx.line_offset);
   mp.env_rate = ds_from_double(params.envelope.rate);
   mp.env_offset = ds_from_double(params.envelope.offset);
   mp.env_carrier = ds_from_double(params.envelope.carrier);

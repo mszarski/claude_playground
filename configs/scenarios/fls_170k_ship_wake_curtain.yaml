@@ -5,7 +5,7 @@
 # excess bubble extinction along both ray legs (`cast_curtain: true`), whereas a reference target at 233 m on an
 # unobstructed starboard bearing ahead of the vessel (`target_clear`) is unaffected.
 name: fls_170k_ship_wake_curtain
-sonar: fls_170k
+sonar: fls_170k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_170k's, record for record
 fidelity: image_source
 sonar_overrides:
   transmit:

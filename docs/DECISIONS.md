@@ -7422,3 +7422,210 @@ cross?". Amends D-332's "not in the Metal kernel" and "CUDA graphs are refused" 
   it (45 m, 100 m) depth -0.52 -> +0.18 m. An FLS that measures elevation removes D-332's "depth per pixel" limit.
 - **Proposal written, built separately (`sonar-v3at`):** a classic Mills cross for the FLS sonars, wide by default,
   narrow steered opt-in, coded transmit later (`docs/FLS_3D_DESIGN.md` Sec. 7).
+
+### D-338 The echo kernel's HFM re-seed interval defaults to 8 on host and CUDA; Metal stays at 4 (`sonar-td8u`; amends D-335)
+
+2026-12-04. The owner: "yes 8 for cpu and cuda, metal stays at 4". Numbers are ours, simulated; job
+`6b12a52a5f905d98005528a4` (a10g-small) and `docs/RESULTS.md`, "The default moved".
+
+- **Worse first:**
+  - Every default host or CUDA record with a two-way HFM pulse moves. Host, one ping, largest change over the peak:
+    `popoto_12km_3row` 2.1e-7, `popoto_12km` 1.8e-7, `flank_patrol` sent as HFM 6.3e-8, `popoto_12km_deep` 4.4e-8. On
+    CUDA the move is the size of the device's own run-to-run spread (`popoto_12km_3row` 6.7e-7 against 7.1e-7 between
+    two runs at 4).
+  - A Metal record and a host or CUDA record of one HFM scene now differ by the 4-against-8 stepping besides float32;
+    compare them at one interval.
+  - Default host and CUDA HFM records now carry `gpusonar.hfm_reseed_interval: 8` in `extra_json`.
+  - The committed JSONs of earlier HFM runs were not regenerated (`docs/design/popoto_12km.json`,
+    `popoto_stage2.json`, `multipath_depth_study.json`, the Doppler and depth-range evaluations, `face3x40_*`,
+    `docs/figures/gallery.json`): they are records of the commits and jobs that made them, and the measured moves
+    (4e-7 dB of SNR and 1.6 mm of depth at most) are below what the documents print. Regenerating is the owner's call.
+  - Metal has still never been compiled or run.
+- **What changed:** one C++ default, `sim::hfm_reseed_default(Backend)` (`core.synth_hfm_reseed_default`);
+  `SynthParams::hfm_reseed_interval` 0 means it, resolved on the host before any kernel. `synthesis.hfm_reseed_interval`
+  and `simulate_ping(hfm_reseed_interval=)` override it on every backend and for every kernel call of the ping
+  (`python/gpusonar/sim/reseed.py`: echoes, cross-ping, one-way sources, the direct arrival, a basin's own pulse).
+  Interval 4 reproduces the earlier host records bit for bit (`popoto_12km`, the hash recorded before the switch).
+- **Effect:** a ping of `popoto_12km_3row` on CUDA 16.72 -> 12.40 s; `popoto_12km` on the host 220.5 -> 147.9 s. The
+  chain on `popoto_12km_3row` and `popoto_12km_deep` (4 pings): detections, SNR to four decimals, confirmation and
+  track kinds unchanged; depth reads within 1.6 mm, inside CUDA's run-to-run spread (3.3 mm).
+- **Tests:** `Synth.HfmReseedDefaultIsEightOnHostAndCudaAndFourOnMetal`, `tests/python/test_hfm_reseed.py` (28). No
+  other test changed; 43 test files that simulate an HFM pulse pass with their tolerances as they were.
+- **Waiting:** 8 on Metal after the first Apple run (`docs/METAL.md` lists the runs).
+
+### D-339 The false alarms at the deep site: the cell mean's looks and the hull scale's draws; opt-in `cfar.noise_model: map` (`sonar-cl0q`)
+
+2026-12-04. Ours, simulated; jobs and tables in `docs/tasks/AUDIT_MEASUREMENTS.md`, derivation in
+`docs/PHYSICS_NOTES.md` Sec. 49.
+
+- **Worse or uncertain first:**
+  - No configuration is shown to hold POP-3's 1e-3 false alarms a ping at 95 %. The fix alone: baseline
+    `popoto_face_3x32` 7.3e-3 -> 3.2e-3 (6000 pings, interval 1.9e-3 to 4.9e-3); the sea-state-5 alternate 1.2e-2 ->
+    4.3e-3 (3000 pings) and 7.4e-3 -> 2.6e-3 (3500 pings, other seeds).
+  - The fix with `cfar.false_alarms_per_ping: 2.0e-4`: baseline 4 in 6000 (6.7e-4, interval 1.8e-4 to 1.7e-3),
+    alternate 9 in 6500 (1.4e-3). With 1e-4: alternate 4 in 3500 (1.1e-3); the baseline was not run. These counts
+    cannot tell 5e-4 from 1.5e-3; about 10 000 pings a build would.
+  - The hull scale's remaining excess on this noise field, 6 to 9 times its share, is not explained.
+  - The alternate's rate on new seeds is above D-328's (pooled 108 in 12 500, 8.6e-3). The code reproduces D-328's
+    detections exactly on its seeds; whether the seed sets differ by more than chance is not settled.
+  - The fix costs: the alternate's `oblique` target 30 -> 28 of 30 (every seed still accepted), margins -0.15 dB (-0.34
+    dB with the budget at 1e-4); thresholds: cell mean 4.94 -> about 5.3 to 5.4 dB, hull 6.88 -> 7.00 dB.
+  - The hull scale's search count had been the cell mean's since D-288 and was never measured.
+  - Not done: recorded noise, the shallower sites, the 3 x 40 builds, Metal.
+- **Found:** the beams' noise is not white across 4 to 6 kHz (the Wenz slope and the array's frequency-dependent
+  rejection of isotropic noise), so a 2 m cell mean holds 4.56 looks a row, not the replica's 5.54. On the same pings
+  white noise drops the detector's own count 13 times. The hull scale's top-K model draws from 283 looks where its
+  window has about 400 chances, on any noise.
+- **Changed (opt-in, both engines, default `replica` unchanged):** `cfar.noise_model: replica | map`. `map` measures a
+  row's looks on the ping's own map, stretches the replica's correlation to match when they are fewer, and counts
+  every map sample of the hull's window as a draw. Tools: `tools/detector_search_factor.py --variant`,
+  `GPUSONAR_FA_RUNS`, `tools/audit_measurements.py --noise-*`.
+- **Held by:** `tests/python/test_noise_model.py`, the engine-equality, plan-cache and refusal tests in
+  `tests/python/test_live_cpp.py`, `Detector.TheMeasuredNoiseModelStretchesTheCellsCorrelationAndCountsTheHullsSamples`.
+  No test was weakened.
+- **The owner decides:** whether `map` becomes the long-range default and with which budget, or whether POP-3 is
+  restated as false tracks.
+
+### D-340 Nix: the flake was evaluated and two derivations built on the development machine (`sonar-8dq8`; amends D-334)
+
+2026-12-04. D-334 said the flake had never been evaluated. Since then, here:
+
+- **Still not done:** the default package (with Bellhop) and `nix flake check` were not built; no `flake.lock` is
+  committed (locking is the owner's); the CUDA outputs were not tried (no GPU); nixpkgs came from the channel tarball
+  (`--override-input nixpkgs https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz`), not the flake's own input,
+  because the GitHub fetch is refused on this machine.
+- **Built:** `acoustics-toolbox` (gfortran; `bellhop.exe`, `bellhop3d.exe`, KRAKEN, `scooter.exe`), which then passes
+  `tests/python/test_raytrace.py` as `GPUSONAR_BELLHOP`; and `gpusonar-core`, whose check phase ran: 251 of 251 ctest
+  cases, and 253 passed, 5 skipped of its three pytest files.
+- **Three errors the builds found, fixed in batch 4:** the toolbox derivation called sub-makes without the top
+  Makefile's exported variables (now built through a `sonar-nix` target appended to that Makefile); 17 sources used
+  `std::copy_n` and others without `<algorithm>` (gcc 16); two test shims named `/usr/bin/env`, which the sandbox lacks.
+
+### D-341 The overview documents and diagrams swept against the tree after D-337 (`sonar-ho7w`)
+
+2026-12-04. Ours. No code path, config, default, result or schema moved.
+
+- **Worse or uncertain first:**
+  - Four read-first documents still said POP-3 "met" with `--check` exiting 0, the profile package not merged and the
+    3 x 40 builds unlabelled (now: partly met and exit 1, D-329; D-324; D-325).
+  - `docs/FUTURE_WORK.md` row 3.12 called `sonar-pup` open. D-308 closed its per-bearing (N x 2-D) part, so 9 of the
+    13 Bucket 3 extensions are open, not 10. A front in Bellhop3D's own 3-D grid is not built and has no issue.
+  - The `refracted` tier was missing from the tier lists, the simulation-chain diagram and the backend table.
+  - The how-it-works figure showed only the 16.4 m best case for depth at 12 km; it now also shows the deployed
+    chain's median error at the deep site, 918 to 1023 m (D-328).
+  - About 25 issues the documents call closed are open in the tracker, and 18 cited labels were never filed (D-314);
+    the labels are now cited by decision number outside this file. Reconciling the tracker is not done.
+  - Stale code comments are left: `python/gpusonar/sim/propagation.py` says the `refracted` tier is "NumPy only", and
+    never-filed labels remain in some code, test and data files.
+  - The diagram generators are not byte-stable across machines' fonts; only figures whose content changed were
+    committed. Most of the 122 scene pages were not looked at, only tested.
+  - The sweep was written against D-337; D-338 to D-340 landed with it. The re-seed statements were brought to D-338
+    by hand in the same batch; the simulation-chain figure still reads "opt-in HFM re-seed 8/16 (D-335)". A second
+    sweep follows the packages still in progress (Mills cross, environment and noise, SPARC).
+- **Changed:** `README.md`, the handoff set, `docs/ARCHITECTURE.md`, `FUTURE_WORK.md`, `ASSUMPTIONS_AND_REFERENCES.md`,
+  `CONFIGURATION.md`, `POPOTO_PHYSICS_PRIMER.md`, `RECORD_FORMAT.md`, `JETSON.md`, `REFERENCES.md`, `CLAUDE.md` and
+  `AGENTS.md` (job modes); `tools/{architecture,software,scenario}_diagrams.py`; five architecture figures,
+  `docs/handoff/img/backends_head.png`, and the ten thermocline scene figures (a profile panel).
+- **Held by:** `tests/python/test_overview_docs.py` (new, 86 cases): tiers named, job modes listed, counts, paths and
+  decision numbers exist, no never-filed label cited.
+
+### D-342 Environments built in Python, ambient noise by component, a ship's source level, wind and wave feeds, and environment figures (`sonar-z5oc`)
+
+2026-12-04. The owner asked for the environment construction, ambient noise and visualisation that the public feature
+list of uacpy (GPL-3) names, then for ship source level and wind and wave fetchers. Clean room: only that feature list
+was read, never its source, documentation or examples (`docs/OPEN_SOURCE.md`). Gap table:
+`docs/tasks/ENVIRONMENT_NOISE_VIZ.md`; derivations: `docs/PHYSICS_NOTES.md` Sec. 50.
+
+- **Worse or uncertain first:**
+  - The wind and wave fetchers have never run against the live services: this machine cannot reach
+    `www.ndbc.noaa.gov`, `api.open-meteo.com`, `archive-api.open-meteo.com` or `marine-api.open-meteo.com`. Their column
+    and variable names and terms are from memory of their public descriptions (`unconfirmed`). Open-Meteo is free for
+    non-commercial use only; using it is the owner's call.
+  - ISO 17208-2 was not read (paywalled; two open papers that state its correction were refused by the network).
+    `ambient.monopole_source_level_db` uses the tree's own surface-image model (ours), with the standard's source
+    depth and hydrophone geometry as inputs; the averaging over hydrophones and band is ours.
+  - Decidecade bands are the base-10 definition as we wrote it; IEC 61260-1 and ISO 18405 were not read
+    (`unconfirmed`). "granite" is our name for CRUST1.0's continental upper crust row.
+  - Missing: a rain-noise law, the Del Grosso and Chen-Millero sound-speed formulas, seabed rows for moraine, chalk and
+    limestone (refused by name), vacuum and rigid bottoms, layered columns that change with range, a KRAKEN runner
+    outside the tests, a coastline map, mode plots, a ray fan plot, GMRT, EMODnet and sea-ice fetchers. Marine-mammal
+    weighting was left out as outside a sonar suite.
+  - The image-source tier has one sound speed, so its transmission-loss map over a profile is the isovelocity field.
+- **Added, all opt-in, no default moved** (the Wenz spectrum and Bellhop's default `.env` are held bit for bit):
+  `gpusonar.envbuild` (an environment built in Python resolves equal to the YAML path; profile factories; a seabed
+  catalogue whose values carry their sources); `OceanEnvironment` fields `ssp_interpolation`, `altimetry` and
+  `geoacoustics_by_range` for Bellhop (formats read in the Acoustics Toolbox format pages, confirmed);
+  `gpusonar.ambient` (Wenz terms one by one, given spectra, decidecade levels, a merchant-ship spectrum, a monopole
+  source level); scenario keys `receiver.ambient_noise.components` / `.extra` and `ship_signature.source_spectrum_db`;
+  `gpusonar.metocean_feeds` and `tools/fetch_metocean.py` (offline by default, `--live` behind a host allowlist);
+  `gpusonar.viz.environment`; `tools/environment_overview.py` (`docs/handoff/EXAMPLES.md` section 14).
+- **Tests:** `test_envbuild.py` (13), `test_ambient.py` (7), `test_metocean_feeds.py` (4), `test_viz_environment.py` (5).
+  The live chain is not touched.
+
+### D-343 SPARC as a separate-process test oracle; two faults it found in the `refracted` tier are not fixed (`sonar-1a0t`)
+
+2026-12-04. The owner: "yes add sparc as a test oracle". SPARC is the Acoustics Toolbox's time-marched FFP (GPL-3, a
+separate process, never linked; `docs/OPEN_SOURCE.md` 3.19). Numbers are ours, at frequencies scaled to 1 to 1.5 kHz,
+profiles illustrative.
+
+- **Worse or uncertain first:**
+  - **The `refracted` tier's arrival after two caustic passages has the wrong sign**: 178.9 degrees from SPARC's
+    (a compact channel, 1620 m/s at 0 and 60 m, 1500 m/s at 30 m; 20 m to 20 m; 600 m; the 3-turn path). One passage
+    is right (-6.3 degrees, -0.33 dB). D-332 stated this limit; a wave solution now confirms it. Not fixed;
+    `xfail(strict=True)`.
+  - **New: a near-grazing group in a gradient duct is 15.9 dB too loud** (1500 to 1530 m/s over 60 m, 10 m to 10 m,
+    500 m; two surface-reflected 1-turn paths at 0.93 degrees and a 2-turn path at 0.09 degrees). No path there is
+    flagged as a caustic. Cause not traced. Not fixed; `xfail(strict=True)`.
+  - The image-source tier has no head wave (SPARC: -40.7 dB relative to the direct arrival at 200 m); its plane-wave
+    bottom coefficient is off in phase by up to -14 degrees near 17 degrees grazing (level within 0.43 dB); the layered
+    coefficient taken at one frequency correlates 0.83 to 0.88 with SPARC over a 60 ms window.
+  - SPARC carries energy the tier has no path for: 17 to 34 % of the window in the duct, 37 to 53 % in the channel.
+  - SPARC is fluid-only with vacuum or rigid boundaries (no elastic comparison; a half-space is a thick layer), single
+    precision, and 12 km at 5 to 8 kHz is out of reach (about 78 days coarse, about 3.4 years at the accuracy used).
+  - The documentation's example integration settings put pulses early in proportion to range; we use
+    `alpha=0.5, beta=1/12` (ours), checked by halving the step.
+  - The thermocline's three +j arrivals of D-332 were not compared (they lie within 0.01 ms of another path).
+- **Where it agrees:** free space (phase within 5.7 degrees at 150 m, 0.73 at the halved step), a Lloyd mirror, a fluid
+  waveguide against the image-source tier (window correlation 0.9970 / 0.9756), a caustic-free thermocline case.
+- **What changed:** `tools/build_oracles.sh` requires `Scooter/sparc.exe`; `nix/acoustics-toolbox.nix` installs it; it
+  is found through `GPUSONAR_KRAKEN_DIR`. The runner and reader are `tests/python/sparc_oracle.py` (ours, test side
+  only); `tests/python/test_sparc_oracle.py` holds 13 tests, 6 of them slow (`GPUSONAR_SLOW_ORACLES=1`, about 25 min);
+  about 1.6 min is added to the suite when the oracles are built.
+
+### D-344 The FLS scenes run a classic Mills cross; the default beam makes the line-array records; narrow steered beams are opt-in (`sonar-v3at`)
+
+2026-12-04. The owner: "make all the fls scenes use a mills cross"; "classic mills cross ... the default vfov is like 20
+degrees and it could be narrower like 5degrees"; coded transmit "eventually" (`sonar-j530`, not built). Every line
+dimension is ours and unconfirmed (config, not code).
+
+- **Worse or uncertain first:**
+  - **The echo synthesis kernel changed.** A steered line's beam is a cone about its axis, not the tilted plane the
+    record's single transmit element gives: for a 7.5 degree steer the plane is off by 1.00 degree at 30 degrees
+    azimuth, 2.18 at 45 and 3.73 at 60. `line_directivity` (`core/directivity.hpp`) is used by the host and CUDA
+    kernel and mirrored in NumPy; the Metal shader has it, held by text checks only, never compiled or run.
+  - The imaging kernel's optional transmit weighting (off by default) still treats a steered ping as a tilted element.
+  - Every beam radiates the sonar's configured source level (ours). A quarter of the line at the whole line's
+    per-element drive would be about 12 dB lower; the link budget in `docs/DESIGN.md` was not redone.
+  - Narrow mode needs a scene that is still across a cycle, and a Hann replica window when echoes are close in range:
+    three echoes 0.2 m apart read 8.94 for a true 7.50 degrees with the default window, within 0.13 degrees with Hann.
+    A target closing at 0.5 m/s reads +2.52 for +3.00 degrees (+2.97 with the `cell` option). Low SNR, clutter and a
+    real line's pattern were not measured.
+  - On CUDA the cross and the line-array records are equal only to the rounding two runs of one sonar already show
+    (relative rms 2.36e-8 on `fls_120k_transit`, 5.27e-7 on `harbour_fls_750k`).
+  - `fls_170k_cross` and `fls_330k_cross` keep 5 degrees as the default vertical field (20 degrees opt-in);
+    `fls_300k_cross` and `fls_750k_cross` keep what their apertures give (12.7 and 10.2 degrees). Questions to the owner.
+  - The 24 moved scenes' figures were not redrawn (a label may still print the old sonar name); `fls_arrays.png` does
+    not draw the transmit lines.
+- **No default result moved:** all 24 scenes that used a 2-D FLS sonar name its cross; record templates and whole pings
+  (up to 3 each) are bit for bit the line-array sonar's on the host in both engines, in every field but
+  `metadata.array_id`. No committed result was regenerated.
+- **Built:** `transmit.line {axis, count, pitch}`, `transmit.beams`, `transmit.schedule` (one beam a ping; more than
+  one, or a per-beam waveform, is refused as coded mode; a steer whose grating lobe would enter is refused)
+  (`python/gpusonar/transmit_beams.py`); six `fls_*_cross` sonars, each a 24-element vertical line of pitch L/24,
+  L = 0.886 lambda / 5 degrees; a steered beam writes `gpusonar.transmit_beam` into `extra_json` (schema 1.1.0
+  unchanged); `recon/mills_cross.py` (`cycle_images`, `narrow_elevation`, `combine_steers`, `launch_depth`);
+  `fan_image(image_depth=)` takes a depth per pixel. Scenes 122 -> 128, base sonars 33 -> 39.
+- **Measured (ours):** narrow-mode elevation within 0.007 degrees on a point at 50 m without noise; through the
+  thermocline the traced launch angle gives depth within 0.005, 0.19 and 0.52 m where range times sin(elevation) is off
+  by 2.69, 8.18 and 57 m (three targets, one profile, no noise).
+- **Tests:** `tests/python/test_mills_cross.py` (107; job `6b12b2eedccc34da944d6822`).

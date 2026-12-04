@@ -43,6 +43,10 @@ struct SynthElement {
   /// start_time + clock_offset + n / (sample_rate * (1 + clock_drift)).
   double clock_offset = 0.0;
   double clock_drift = 0.0;  ///< fractional frequency error (ppm * 1e-6)
+  /// Transmitter only: a steered transmit line's unit axis (world frame) and b.a, the steered boresight's component
+  /// along it (core/directivity.hpp `line_directivity`). NaN axis: the element pattern, as before.
+  Vec3d line_axis{kNaN, kNaN, kNaN};
+  double line_offset = 0.0;
 };
 
 /// One two-way propagation path. Outbound sound travels in a straight line from the
@@ -62,15 +66,25 @@ inline constexpr int kAbsorptionTableSize = 16;
 /// Most knot frequencies of the frequency-dependent gain of a sampled pulse.
 inline constexpr int kMaxEnvelopeBands = 33;
 
-/// The HFM phase re-seed interval (samples) of the kernel before the option existed, and its default.
-inline constexpr int kHfmReseedDefault = 4;
+/// The HFM phase re-seed interval (samples) of the kernel before the option existed (D-283 to D-335): what every
+/// backend used until the owner's decision of 2026-12-04, and what Metal still uses.
+inline constexpr int kHfmReseedLegacy = 4;
 /// Largest interval `synthesize` takes: the longest a standalone study measured (D-330; 16 samples at 8 kHz on the
 /// 12 km sweep: 8.8e-7 relative rms). Longer intervals grow the stepping error as the cube.
 inline constexpr int kHfmReseedMax = 16;
 
-/// Whether `n` is an HFM re-seed interval `synthesize` takes: a power of two from 1 to kHfmReseedMax.
+/// The HFM re-seed interval a backend uses when SynthParams::hfm_reseed_interval is 0 (its default). THE one place the
+/// per-backend default lives (the Python binding `synth_hfm_reseed_default` reads it). The owner, 2026-12-04: "yes 8
+/// for cpu and cuda, metal stays at 4". Host and CUDA step in double (8: 3.2e-7 rad at most on the 12 km sweep at
+/// 8 kHz, docs/PHYSICS_NOTES.md Sec. 48); Metal steps in float32 and has never run on Apple hardware (Sec. 48.5).
+constexpr int hfm_reseed_default(Backend backend) {
+  return backend == Backend::Metal ? kHfmReseedLegacy : 8;
+}
+
+/// Whether `n` is an HFM re-seed interval `synthesize` takes: 0 (the backend's default, hfm_reseed_default) or a
+/// power of two from 1 to kHfmReseedMax.
 constexpr bool hfm_reseed_interval_valid(int n) {
-  return n >= 1 && n <= kHfmReseedMax && (n & (n - 1)) == 0;
+  return n == 0 || (n >= 1 && n <= kHfmReseedMax && (n & (n - 1)) == 0);
 }
 
 /// The complex envelope b(u) of a sampled (arbitrary) pulse, on a grid fine enough to be
@@ -128,9 +142,10 @@ struct SynthParams {
   EnvelopeTable envelope;
   /// Waveform type 4 (HFM) only: samples between exact evaluations of the phase; in between the phasor is stepped by
   /// a second-order recurrence, which is off at step k of a block by phi''' k (k - 1) (k - 2) / 6 cycles
-  /// (docs/PHYSICS_NOTES.md Sec. 48). 4 (default) is the kernel as it was before the option (sonar-td8u); 8 and 16
-  /// are opt-in, faster and change records. `hfm_reseed_interval_valid` says which values `synthesize` takes.
-  int hfm_reseed_interval = kHfmReseedDefault;
+  /// (docs/PHYSICS_NOTES.md Sec. 48). 0 (default): the backend's own, hfm_reseed_default (8 on host and CUDA, 4 on
+  /// Metal; sonar-td8u). 4 is the kernel as it was before the option, on every backend. `synthesize` resolves 0
+  /// before the kernel runs; `hfm_reseed_interval_valid` says which values it takes.
+  int hfm_reseed_interval = 0;
 };
 
 /// Pass count used for sampled pulses (the NumPy reference engine runs the same number).

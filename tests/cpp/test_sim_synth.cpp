@@ -284,19 +284,27 @@ double worst_diff(const std::vector<float>& a, const std::vector<float>& b) {
 
 }  // namespace
 
-TEST(Synth, HfmReseedIntervalDefaultsToFourAndFourIsTheSameRecord) {
+TEST(Synth, HfmReseedDefaultIsEightOnHostAndCudaAndFourOnMetal) {
+  // The owner, 2026-12-04: "yes 8 for cpu and cuda, metal stays at 4". Before: 4 on every backend (D-335).
+  EXPECT_EQ(sim::hfm_reseed_default(Backend::Host), 8);
+  EXPECT_EQ(sim::hfm_reseed_default(Backend::Cuda), 8);
+  EXPECT_EQ(sim::hfm_reseed_default(Backend::Metal), 4);
+  EXPECT_EQ(sim::kHfmReseedLegacy, 4);
   sim::SynthParams p = hfm_params();
-  EXPECT_EQ(p.hfm_reseed_interval, 4);
-  EXPECT_EQ(sim::kHfmReseedDefault, 4);
-  const auto base = run_hfm(p);
-  EXPECT_GT(peak_of(base), 0.0);
+  EXPECT_EQ(p.hfm_reseed_interval, 0);              // 0: the backend's default, resolved by synthesize
+  const auto by_default = run_hfm(p);
+  EXPECT_GT(peak_of(by_default), 0.0);
+  p.hfm_reseed_interval = 8;
+  EXPECT_EQ(run_hfm(p), by_default);                // the host's default is 8, bit for bit
   p.hfm_reseed_interval = 4;
-  EXPECT_EQ(run_hfm(p), base);
+  const auto legacy = run_hfm(p);
+  EXPECT_NE(legacy, by_default);                    // 4 is still selectable and is not the default record
+  EXPECT_LE(worst_diff(legacy, by_default) / peak_of(legacy), stepping_bound(8) + stepping_bound(4) + std::pow(2.0, -23));
 }
 
 TEST(Synth, HfmReseedIntervalOtherThanAPowerOfTwoUpToSixteenIsRefused) {
-  for (int n : {1, 2, 4, 8, 16}) EXPECT_TRUE(sim::hfm_reseed_interval_valid(n)) << n;
-  for (int n : {-4, 0, 3, 5, 6, 12, 32, 64}) {
+  for (int n : {0, 1, 2, 4, 8, 16}) EXPECT_TRUE(sim::hfm_reseed_interval_valid(n)) << n;
+  for (int n : {-4, 3, 5, 6, 12, 32, 64}) {
     EXPECT_FALSE(sim::hfm_reseed_interval_valid(n)) << n;
     sim::SynthParams p = hfm_params();
     p.hfm_reseed_interval = n;
@@ -341,7 +349,7 @@ TEST(Synth, HfmReseedIntervalLeavesOtherPulsesAlone) {
 
 TEST(Synth, CudaHonoursTheHfmReseedInterval) {
   if (!cuda_available()) GTEST_SKIP() << "no CUDA device";
-  for (int b : {4, 8, 16}) {
+  for (int b : {0, 4, 8, 16}) {                     // 0: each backend's default, 8 on both
     sim::SynthParams p = hfm_params();
     p.hfm_reseed_interval = b;
     const auto host = run_hfm(p, Backend::Host);

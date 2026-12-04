@@ -1,0 +1,10 @@
+# Narrow mode (sonar-v3at, opt-in) of fls_120k_thermocline_iso: the same scene on fls_120k_cross with its transmit line
+# steered across four pings (-7.5, -2.5, +2.5, +7.5 deg), one steer cycle, so that the elevation of each echo is
+# measured (recon/mills_cross.py) and gives the profile correction (D-332) a depth per pixel in place of an assumed
+# one. tools/fls_refraction_study.py `narrow` measures it against the twin fls_120k_cross_narrow_thermocline
+# and against the correction at the true depth. Water and targets: the base scene's (illustrative, ours).
+base: fls_120k_thermocline_iso
+name: fls_120k_cross_narrow_thermocline_iso
+sonar_overrides:
+  transmit: {schedule: [[n1], [n2], [n3], [n4]]}      # narrow mode
+pings: {count: 4, interval: 0.5}

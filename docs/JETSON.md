@@ -16,6 +16,10 @@ things on the first try and please record what changed.
 - Python: `python3 -m venv venv && . venv/bin/activate && pip install numpy scipy h5py
   pyyaml pytest pybind11 hdf5plugin`
 - Motion estimation: Ceres built without SuiteSparse, as in the README.
+- Bellhop (the `eigenray` tiers): since D-333 the CMake build fetches the Acoustics Toolbox and builds
+  `bellhop.exe` / `bellhop3d.exe` when `gfortran` and `make` are installed (`sudo apt install gfortran make`;
+  a network fetch, or `-DSONAR_BELLHOP_SOURCE_DIR=<checkout>`). Without them the build warns once and the
+  Bellhop-dependent tests skip. Not tried on aarch64.
 
 ## Build and test
 
@@ -41,8 +45,8 @@ x86_64 numbers to compare with.
 - Capture: per the Sensor Bridge source, AGX Orin receives over Linux sockets only and AGX
   Thor is built without RoCE (`HOLOSCAN_NOTES.md`). The 49 Mbit/s flank
   source (`flank_32`: 32 channels, 24 bits, 64 kHz) fits either; the 38.4 Gbit/s ultrasound capture
-  does not. The Popoto builds send 78.6, 157 and 236 Mbit/s for one, two and three rows
-  (`docs/handoff/hardware_builds.json`, `rate_total_bit_s`): 1.6 to 4.8 times the flank source and
+  does not. The Popoto builds send 78.6, 157 and 236 Mbit/s for one, two and three rows of 32, and 294.9 Mbit/s
+  for the 3 x 40 alternate (`docs/handoff/hardware_builds.json`, `rate_total_bit_s`): 1.6 to 6.0 times the flank source and
   far below the ultrasound capture, so the rate alone does not rule either receiver out; no stream
   has been received on a Jetson at any of these rates.
 - At those rates the socket receiver needs Sensor Bridge's own host setup (`net.core.rmem_max`

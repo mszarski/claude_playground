@@ -3,7 +3,7 @@
 # acoustic shadow on the floor behind it. Frame: the seafloor is z = 0, the sonar is 1 m
 # above it (z = -1, z is down).
 name: seafloor_objects_fls
-sonar: fls_300k
+sonar: fls_300k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_300k's, record for record
 fidelity: free_field
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 150.0e+3, window: {range: [3.0, 10.5]}, tvg: null}

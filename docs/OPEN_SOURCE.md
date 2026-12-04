@@ -11,7 +11,8 @@ v1.0 `Apache-2.0` C ABI, `NVIDIA/cuRF` v0.1.0 `Apache-2.0` architectural inspira
 `GEBCO` / `CRUST1.0` ocean-feed terms), and section 3.16 (2026-12-03 completeness pass: `bellhopcxx` fallback
 made explicit, Python libraries and vendored files not listed before, every data set from which committed files are
 derived, with the licence questions that are still open), and section 3.17 (2026-12-04, sonar-249n: `bellhopcuda`, the CUDA
-build, as an opt-in program beside `bellhopcxx`; both compared with Fortran Bellhop).
+build, as an opt-in program beside `bellhopcxx`; both compared with Fortran Bellhop), and section 3.19 (2026-12-04: SPARC,
+the toolbox's time-domain pulse code, as a separate-process test oracle).
 
 Status: first-hand verification pass, 2026-11-16 (extended through 2026-12-02), from an x86_64 Ubuntu 24.04 container
 (no GPU, Python 3.13.18 / 3.12, gcc 13.3, cmake 3.28.3, restricted network).
@@ -53,7 +54,7 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | Holoscan Sensor Bridge | github.com/nvidia-holoscan/holoscan-sensor-bridge | Apache-2.0 (LICENSE); `third_party_licenses/` dir present, not audited | 2026-11-09 (HEAD 41cecaa); VERSION 3.0.0 | NVIDIA product | cloned only | depend (capture, optional) | README: needs Holoscan SDK >= 5.0.0, CUDA 13, L4T R38.4+ |
 | holoscan-ultrasound-imaging | github.com/nvidia-holoscan/holoscan-ultrasound-imaging | Apache-2.0 (LICENSE) for NVIDIA source; Altera FPGA IP and MimickNet weights under separate terms | HEAD cabbbde 2026-11-13; pinned commit 24d405e exists, dated 2026-10-22 ("fix-pgx-link (#7)"); 8 commits total, first 2026-09-16 | none found in README | cloned (full history) | reference reading only | See 3.2 |
 | HoloHub | github.com/nvidia-holoscan/holohub | Apache-2.0 (LICENSE) | 2026-11-13 (HEAD 7c44aa7) | — | cloned only | reference reading only | Per-application licences not audited |
-| NVIDIA cuRF | github.com/NVIDIA/cuRF | Apache-2.0 (LICENSE, v0.1.0) | 2026-11 (v0.1.0) | NVIDIA RF simulation & DSP toolkit | README / architecture docs read only (not cloned into core, zero code copied) | reference reading only (see 3.15) | Requires CUDA 13, MatX, CCCL, OptiX — **not** depended on. Related ideas to our own `DLPack` views, `CudaGraphRunner`, ray-tube `SBR` and I/Q impairments (`sonar-gmlv`, `sonar-vfxf`). Not a documented clean-room process: code comments named cuRF source files and classes; whether those were opened is not recorded (3.15 item 2) |
+| NVIDIA cuRF | github.com/NVIDIA/cuRF | Apache-2.0 (LICENSE, v0.1.0) | 2026-11 (v0.1.0) | NVIDIA RF simulation & DSP toolkit | README / architecture docs read only (not cloned into core, zero code copied) | reference reading only (see 3.15) | Requires CUDA 13, MatX, CCCL, OptiX — **not** depended on. Related ideas to our own `DLPack` views, `CudaGraphRunner`, ray-tube `SBR` and I/Q impairments (D-302, D-301). Not a documented clean-room process: code comments named cuRF source files and classes; whether those were opened is not recorded (3.15 item 2) |
 
 ### 2b. Ultrasound beamforming and benchmark
 
@@ -74,14 +75,14 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | Project | URL | Licence (as read) | Last activity | Validation evidence | Verified here | PROPOSED role | Notes |
 |---|---|---|---|---|---|---|---|
 | arlpy | github.com/org-arl/arlpy | BSD 3-clause (LICENSE; header says "Simplified BSD") | 2026-09-06 (HEAD 2627a8c); PyPI 1.9.3 2026-07-18 | wide use as Bellhop front-end (GitHub search hits); no paper cited in README | cloned; **`pip install arlpy` fails on Python 3.13**; works with `--no-deps` on numpy 2.2.6 / scipy 1.15.3 for the functions tried | reference reading only; small formulas (absorption, sound speed) may be ported with citation | Maintenance mode; needs external `bellhop.exe`; see 3.5 |
-| Acoustics Toolbox (BELLHOP, BELLHOP3D, KRAKEN, KRAKENC, SCOOTER, SPARC, BOUNCE, FIELD) | github.com/oalib-acoustics/Acoustics-Toolbox | **GPL-3.0** (LICENSE) | 2025-10-08 (HEAD 8b4682b) | de-facto community reference codes (OALIB); not independently re-validated | cloned; **built and run here** (`tools/build_oracles.sh` builds `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`) | test-oracle only, separate process (copyleft: sign-off); BELLHOP is also the `eigenray` tier's program and BELLHOP3D the opt-in `eigenray3d` tier's, all separate processes (sections 3.13, 3.15) | `tools/build_oracles.sh` clones `8b4682b`. Since 2026-12-02 (`sonar-3k1`, `sonar-hpzg`), `bounce.exe` (`2.1e-6` N-layer match), `krakenc.exe` + `field.exe`, and `scooter.exe` (`.grn` Hankel quadrature, `0.008 dB` `1/B` broadband TL) are wired in `tests/python/test_wave_oracles.py` strictly as separate child processes |
+| Acoustics Toolbox (BELLHOP, BELLHOP3D, KRAKEN, KRAKENC, SCOOTER, SPARC, BOUNCE, FIELD) | github.com/oalib-acoustics/Acoustics-Toolbox | **GPL-3.0** (LICENSE) | 2025-10-08 (HEAD 8b4682b) | de-facto community reference codes (OALIB); not independently re-validated | cloned; **built and run here** (`tools/build_oracles.sh` builds `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`, `sparc.exe`) | test-oracle only, separate process (copyleft: sign-off); BELLHOP is also the `eigenray` tier's program and BELLHOP3D the opt-in `eigenray3d` tier's, all separate processes (sections 3.13, 3.15) | `tools/build_oracles.sh` clones `8b4682b`. Since 2026-12-02 (`sonar-3k1`, `sonar-hpzg`), `bounce.exe` (`2.1e-6` N-layer match), `krakenc.exe` + `field.exe`, and `scooter.exe` (`.grn` Hankel quadrature, `0.008 dB` `1/B` broadband TL) are wired in `tests/python/test_wave_oracles.py` strictly as separate child processes |
 | A-New-BellHope/bellhop | github.com/A-New-BellHope/bellhop | GPL-3.0 (LICENSE) | 2023-03-30 (HEAD ae1a477) | — | cloned only | reject (superseded by the two rows around it) | Fortran fork used as the bellhopcuda comparison baseline |
 | bellhopcxx / bellhopcuda | github.com/A-New-BellHope/bellhopcuda | **GPL-3.0** (LICENSE; README states GPLv3-or-later) | 2026-04-29 (HEAD d28b217) | repo ships comparison scripts and pass/fail lists against Fortran BELLHOP (`tl_match.txt`, `ray_tests_pass.txt`, `ray_tests_fail.txt`, `doc/accuracy.md`) | cloned; **CPU build (`-DBHC_ENABLE_CUDA=OFF`) built and run here**; optional `-2` / `-3` separate-process dispatch in `bellhop.py` / `bellhop3d.py` | test-oracle / optional separate-process binary (`GPUSONAR_BELLHOP=bellhopcxx`) | 2D / 3D / Nx2D executables; never linked into core (section 3.15). Used as a fallback when no Bellhop is configured: warned once, recorded on the provider, refusable with `GPUSONAR_BELLHOP_NO_FALLBACK=1` (3.16) |
-| KRAKEN | (inside Acoustics Toolbox) | GPL-3.0 (same tree) | as above | as above | built here (`kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`) | test-oracle only, separate process (copyleft: sign-off) | — |
+| KRAKEN | (inside Acoustics Toolbox) | GPL-3.0 (same tree) | as above | as above | built here (`kraken.exe`, `krakenc.exe`, `field.exe`, `bounce.exe`, `scooter.exe`, `sparc.exe`) | test-oracle only, separate process (copyleft: sign-off) | — |
 | RAM (Collins, Fortran) | oalib (blocked) | **unverified** | unverified | — | NOT verified — host blocked; not part of the Acoustics-Toolbox tree | reference reading only | — |
 | PyRAM | github.com/marcuskd/pyram | BSD-style, 3 clauses (LICENSE.md; "Copyright 2000 Dr. Michael D. Collins, Copyright 2017 Marcus Donnelly") | 2024-12-10 (HEAD 78249c9); PyPI 1.3.0 | none cited in README | **pinned 1.3.0**; pip + import OK on 3.13; **run here** as the PE oracle of `tests/python/test_ram_crosscheck.py` and `tests/python/test_wave_oracles.py` (`0.010 dB` `1/B` broadband TL). Dependencies: numba 0.68.1 (BSD-2) and llvmlite 0.50.0 (`BSD-2-Clause AND Apache-2.0 WITH LLVM-exception`) | test-oracle only (PE cross-check); imported by `tests/python` only, never by the library (a test checks it) | Python/Numba port of RAM v1.5 (its docstring) |
 | pyat | github.com/hunterakins/pyat | GPL-3.0 (license.txt) | 2025-08-02 (HEAD 53aac95) | — | cloned only | reject (env-file I/O is easy to write; GPL) | — |
-| uacpy (`ErVuL/uacpy`) | github.com/ErVuL/uacpy | **GPL-3.0-or-later** (`pyproject.toml` / `LICENSE` audited via GitHub metadata & docs) | 2026 | wraps Acoustics Toolbox & ocean/bathymetry helpers | metadata & docs audited read-only (not installed, zero code copied) | **reject** for core linking/copying (copyleft GPL-3.0-or-later; see 3.15) | All ocean/bathymetry/crustal feeds (`environment_feeds.py`) and wave-oracle wrappers (`test_wave_oracles.py`) implemented 100 % clean-room from public specifications |
+| uacpy (`ErVuL/uacpy`) | github.com/ErVuL/uacpy | **GPL-3.0-or-later** (`pyproject.toml` / `LICENSE` audited via GitHub metadata & docs) | 2026 | wraps Acoustics Toolbox & ocean/bathymetry helpers | metadata & docs audited read-only (not installed, zero code copied) | **reject** for core linking/copying (copyleft GPL-3.0-or-later; see 3.15) | All ocean/bathymetry/crustal feeds (`environment_feeds.py`) and wave-oracle wrappers (`test_wave_oracles.py`) implemented 100 % clean-room from public specifications; 2026-12-04 (sonar-z5oc): environment builder, ambient noise and figures written from its public feature list only (3.15 item 3) |
 | acoular | github.com/acoular/acoular | BSD 3-Clause (LICENSE) | 2026-11-11 (HEAD 0521af3); PyPI 26.8 2026-08-17 | CITATION.cff; doi 10.1016/j.apacoust.2016.09.015 | cloned; pip + import OK on 3.13 (`BeamformerCapon`, `BeamformerCleansc`, `BeamformerDamas`, … present) | test-oracle only (Capon/MVDR, CLEAN-SC, DAMAS references) | Requires Python >= 3.11 |
 | pyroomacoustics | github.com/LCAV/pyroomacoustics | MIT text (LICENSE, EPFL-LCAV) | 2026-10-30 (HEAD 08d1696); PyPI 0.10.1 2026-05-01 | README cites arXiv:1710.04196 | cloned; pip + import OK on 3.13; DOA algorithms present: MUSIC, NormMUSIC, SRP, CSSM, TOPS, WAVES, FRIDA; `rake_mvdr_filters` present | test-oracle only (MUSIC/MVDR references) | cp313 wheels for x86_64 and aarch64 |
 
@@ -132,7 +133,7 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | KISS FFT | github.com/mborgerding/kissfft | BSD-3-Clause (COPYING) | 2026-11-15 (HEAD 57a7017) | — | cloned only; apt `libkissfft-dev` candidate 131.1.0 | reject (pocketfft preferred) or fallback | — |
 | FFTW | github.com/FFTW/fftw3 | **GPL-2.0-or-later** (COPYING) | 2026-10-17 (HEAD a7b679c) | — | cloned only; apt candidate 3.3.10 | reject for core; test-oracle only with sign-off | pyFFTW's own wrapper is BSD-3 per PyPI but it still links FFTW |
 | cuFFT | NVIDIA CUDA toolkit | proprietary: PyPI `nvidia-cufft-cu12` metadata says `LicenseRef-NVIDIA-Proprietary`; EULA text unverified | PyPI 11.4.1.4 | — | in use since D-42: the toolkit's `libcufft` (11.x with CUDA 12), run on T4 and A10G | depend (GPU FFT, dynamic link, CUDA build only) | Baseband conversion and pulse compression; pocketfft stays the host FFT |
-| DMLC DLPack | github.com/dmlc/dlpack | Apache-2.0 (LICENSE; `include/dlpack/dlpack.h` v1.0) | v1.0 standard C ABI | Python Array API / PyTorch / CuPy / NumPy interchange standard | C ABI struct definitions verified & tested against `numpy.from_dlpack` (`tests/python/test_dlpack_and_graph.py`, `tests/cpp/test_dlpack.cpp`) | vendor C ABI header (`libs/core/include/sonar/core/dlpack_abi.hpp`) | Zero-copy `kDLCPU` / `kDLCUDA` borrowed tensor views (`sonar-gmlv`; see 3.15) |
+| DMLC DLPack | github.com/dmlc/dlpack | Apache-2.0 (LICENSE; `include/dlpack/dlpack.h` v1.0) | v1.0 standard C ABI | Python Array API / PyTorch / CuPy / NumPy interchange standard | C ABI struct definitions verified & tested against `numpy.from_dlpack` (`tests/python/test_dlpack_and_graph.py`, `tests/cpp/test_dlpack.cpp`) | vendor C ABI header (`libs/core/include/sonar/core/dlpack_abi.hpp`) | Zero-copy `kDLCPU` / `kDLCUDA` borrowed tensor views (D-302; see 3.15) |
 
 ### 2g. Visualisation (since 2026-11-26)
 
@@ -425,7 +426,7 @@ installed (not a dependency of the suite: the test skips without them).
 
 ### 3.15 Wave 1/2 open-source, wave-oracle and public ocean-feed ledger (2026-12-02)
 
-Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-vfxf`, and `sonar-gmlv`:
+Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-302:
 
 1. **DMLC `DLPack` v1.0 C ABI (`github.com/dmlc/dlpack`, `Apache-2.0`, `confirmed`):**
    `libs/core/include/sonar/core/dlpack_abi.hpp` embeds the standard self-contained `DLPack` v1.0 C ABI struct and enum
@@ -435,7 +436,7 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    `PingRecord.samples` (`kDLCPU`), `BackprojectSession.samples_dlpack()` (`kDLCPU` / `kDLCUDA`), and
    `LiveChain.fine_power_dlpack()` (`kDLCUDA` / `kDLCPU`).
 2. **`NVIDIA/cuRF` v0.1.0 (`github.com/NVIDIA/cuRF`, `Apache-2.0`, licence `confirmed`; related ideas only):**
-   Surveyed read-only at the README / architectural level (`sonar-vfxf`, `sonar-gmlv`). `cuRF` itself requires CUDA 13,
+   Surveyed read-only at the README / architectural level (D-301, D-302). `cuRF` itself requires CUDA 13,
    `MatX`, `CCCL`, and `OptiX` and is **not** depended on, vendored, or copied anywhere in this repository. Four patterns
    it demonstrates — zero-copy `DLPack` device views, steady-state `CUDA Graph` stream capture/replay (`CudaGraphRunner<Key>`
    in `libs/core/include/sonar/core/cuda_graph.hpp`), multi-bounce ray-tube `SBR` on triangle meshes (`sim/mesh_targets.py`),
@@ -448,11 +449,20 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    and point here. The licence is Apache-2.0 either way, which allows reading and reuse with attribution; the open
    point is only the accuracy of the record, for the owner.
 3. **`ErVuL/uacpy` (`github.com/ErVuL/uacpy`, `GPL-3.0-or-later`, **rejected** for linking, vendoring, or porting):**
-   Audited via public GitHub repository metadata and documentation (`sonar-cbu9`, `sonar-3k1`). Because `uacpy` is licensed
+   Audited via public GitHub repository metadata and documentation (D-299, `sonar-3k1`). Because `uacpy` is licensed
    under **`GPL-3.0-or-later`**, Rule 2 of Section 1 strictly forbids linking, vendoring, or translating any of its source
    code into `libs/` or `python/gpusonar/`. Zero lines of `uacpy` were copied or installed; all ocean/seabed feed loaders
    (`python/gpusonar/environment_feeds.py`, `tools/fetch_environment.py`) and Acoustics-Toolbox oracle runners
    (`tests/python/test_wave_oracles.py`) were written clean-room from public file-format specifications and literature.
+   **2026-12-04 (sonar-z5oc, environment construction, ambient noise and figures; `docs/tasks/ENVIRONMENT_NOISE_VIZ.md`):**
+   the owner asked for uacpy's environment construction, ambient noise and visualisation. Used from uacpy: **its public
+   feature list only** (the names of its features as the repository describes them at README level, taken by the
+   orchestrating session and handed over as a list). Not opened, fetched, cloned, installed or read by the package: its
+   source code, `DOCUMENTATION.md`, `docs/` pages and examples. Our API names are our own (`gpusonar.envbuild`,
+   `gpusonar.ambient`, `gpusonar.metocean_feeds`, `gpusonar.viz.environment`); every formula names its own source in
+   `docs/PHYSICS_NOTES.md` (Sec. 50, "Environment construction in Python ...", 50.1 to 50.6). The Bellhop
+   file-format facts used (`.ati`, long-format `.bty`, TOPOPT letters) were read in the Acoustics Toolbox's own format
+   pages (`doc/EnvironmentalFile.htm`, `doc/ATI_BTY_File.htm`), as before: format descriptions, no code.
 4. **Acoustics Toolbox wave oracles (`bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`) & `bellhopcxx` (`GPL-3.0`,
    separate processes only):**
    `tools/build_oracles.sh` compiles `Kraken/bounce.exe`, `Kraken/krakenc.exe`, `KrakenField/field.exe`, and
@@ -462,6 +472,15 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    Every binary is invoked strictly as a separate child process via `subprocess` over temporary `.env`, `.brc`, `.shd`, and
    `.grn` files (`tests/python/test_wave_oracles.py`); nothing is linked into `libs/` or `python/gpusonar/`.
 5. **Public ocean, bathymetry & crustal datasets (`WOA23`, `Argo` GDAC, `GEBCO`, `CRUST1.0`):**
+   - **Wind and wave feeds (2026-12-04, sonar-z5oc; `python/gpusonar/metocean_feeds.py`, `tools/fetch_metocean.py`):**
+     NOAA NDBC realtime2 standard meteorological files (`www.ndbc.noaa.gov`; US Government data, public domain) and
+     Open-Meteo hourly JSON (`api.open-meteo.com`, `archive-api.open-meteo.com`, `marine-api.open-meteo.com`; no key for
+     non-commercial use, data CC BY 4.0 with attribution, commercial use needs their paid plan: the owner decides).
+     Both as remembered from the services' public descriptions; their terms pages were NOT opened in this package
+     (`unconfirmed`). Not usable (account or key needed): Copernicus Marine, ERA5 / CDS, Stormglass. Offline by default,
+     `--live` to fetch, a generic client name, cached locally; nothing fetched is committed; the tests read synthetic files
+     written in the tree. The fetchers have not been run against the live services (this session's network does not
+     reach those hosts).
    - **NOAA World Ocean Atlas 2023 (`WOA23`, Reagan et al. 2024, NOAA NCEI):** US Government work (public domain / `CC0`).
    - **Argo Global Data Assembly Centre (`Argo` GDAC, Wong et al. 2020):** `CC BY 4.0` ("These data were collected and made
      freely available by the International Argo Program and the national programs that contribute to it").
@@ -473,11 +492,11 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    Raw NetCDF4 / `.asc` / GDAC archives are **never committed or redistributed** in this repository (`python/gpusonar/environment_feeds.py`
    reads user-supplied local files offline by default, and `tools/fetch_environment.py` performs network downloads only when
    explicitly passed `--live`).
-6. **Multi-architecture Nix flake (`flake.nix`, `nix/*.nix`, `docs/NIX.md`, `sonar-6wzk`):**
+6. **Multi-architecture Nix flake (`flake.nix`, `nix/*.nix`, `docs/NIX.md`, D-307):**
    - `nix/ceres-bsd.nix` overrides `ceres-solver` with `-DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON` (`BSD-3-Clause`), matching `-DSONAR_ALLOW_SUITESPARSE=OFF`.
    - `nix/acoustics-toolbox.nix` (`GPL-3.0-or-later`, pinned `8b4682bd719d5d17f5a1c798039d6be8235e3859`) is a standalone separate-process CLI derivation that is **never** referenced in `nix/gpusonar.nix`'s `buildInputs` (`tests/python/test_nix_flake.py` enforces this firewall); it is placed on `PATH` only in the opt-in `devShells.<system>.with-oracles` shell.
    - `nix/pyram.nix` packages `PyRAM 1.3.0` (`BSD-3-Clause`) for test-only PE cross-checks.
-7. **Clean-room `.oculus` / `.aris` / `.sio` / `EK80 .raw` binary readers & executed open-dataset calibrations (`python/gpusonar/{simcal,simcal_array,fls_open_cal}.py`, `tools/calibrate_open_*.py`, `docs/OPEN_DATASETS_FOR_CALIBRATION.md`, `sonar-bgz7`, `sonar-jqzq`, `sonar-izl7`):**
+7. **Clean-room `.oculus` / `.aris` / `.sio` / `EK80 .raw` binary readers & executed open-dataset calibrations (`python/gpusonar/{simcal,simcal_array,fls_open_cal}.py`, `tools/calibrate_open_*.py`, `docs/OPEN_DATASETS_FOR_CALIBRATION.md`, D-310, D-311, D-313):**
    - `read_oculus_frames` / `scan_real_oculus_log` (`.oculus` `0x4f53`), `read_aris_frames` (`.aris` `0x00534c46`), `read_sio_array` (Scripps MPL `.sio`), and the Simrad `EK80` `.raw` (`XML0`/`FIL1`/`RAW3`) reader in `tools/calibrate_open_4hydrophone.py` are clean-room pure-Python (`struct` + `numpy`) parsers written from public packet/header layouts; zero external SDK code (`liboculus` `BSD-3`, `echopype` `Apache-2.0`) is linked or copied.
    - Public open datasets executed in `D-313` (`Curtin/Parnum 2024` `Zenodo 10830407` `CC0`, `Sailbuoy PolarFront EK80` `Zenodo 14617117` & `7463348` `CC0`, `Schmidt Ocean FKt231024 InSAS` `Zenodo 17393662` `CC BY 4.0`, `UACR` `Zenodo 21287414` `CC BY 4.0`, `SWellEx-96` public academic archive, `FFI Watermark`, `zeahub/picmus`, and `Marine Debris FLS` `Zenodo 15101686` `CC BY-NC-SA 4.0`) are downloaded transiently into `/tmp/open_data_cal/` by `--fetch-and-run --cleanup` and **never committed or redistributed**; only derived calibration statistics and comparison plots (`docs/calibration/open_*.{json,yaml}`, `docs/figures/calibration/open_*.png`) are stored in git.
 
@@ -522,7 +541,7 @@ file under `docs/` is derived. Licences marked "metadata" were read from the ins
 |---|---|---|
 | `bellhopcxx` (`github.com/A-New-BellHope/bellhopcuda`, CPU build) | GPL-3 | separate process only, never linked, optional. Named explicitly in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently, as before. Taken as a **fallback** (no Bellhop configured and only `bellhopcxx` on PATH, or a configured program that is missing replaced by one found on PATH): one `UserWarning` names the program used; `BellhopProvider.program`, `Bellhop3DProvider.program` and each `Bellhop3DProvider.runs` entry (`program`) record it; `GPUSONAR_BELLHOP_NO_FALLBACK=1` refuses any substitute (`find_bellhop` / `find_bellhop3d` return None). A configured `bellhop.exe` that exists is used exactly as before (`tests/python/test_bellhop_program_choice.py`) |
 | `bellhopcuda` (same repository, CUDA build; since 2026-12-04, sonar-249n, section 3.17) | GPL-3 | as `bellhopcxx`: separate process only, never linked, optional; named in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` it runs silently; on PATH it is a fallback after Fortran and after `bellhopcxx`, warned once, recorded as `program`, refused under `GPUSONAR_BELLHOP_NO_FALLBACK=1`; a failure (no usable GPU among them) is a `BellhopError` naming it, never a substitute |
-| `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`, `scooter.exe` (Acoustics Toolbox) | GPL-3 | separate processes (2c, 3.6, 3.13, 3.15) |
+| `bellhop.exe`, `bellhop3d.exe`, `kraken.exe`, `krakenc.exe`, `bounce.exe`, `field.exe`, `scooter.exe`, `sparc.exe` (Acoustics Toolbox) | GPL-3 | separate processes (2c, 3.6, 3.13, 3.15, 3.19) |
 
 **Vendored files and patches** (all under `third_party/`, listed in `third_party/README.md`).
 
@@ -638,6 +657,40 @@ program without any environment variable. What does not change:
   checkout that was built gains a Bellhop where it had none before. Scenes on the `eigenray` tiers then run instead of
   failing, the Bellhop tests run instead of skipping, and `depthplan` or a tool that used to report "no Bellhop" now
   runs it.
+
+### 3.19 SPARC, the toolbox's time-domain pulse code, as a test oracle, 2026-12-04 (sonar-1a0t)
+
+**Decision (the owner: "yes add sparc as a test oracle"):** `Scooter/sparc.exe` of the Acoustics Toolbox (M. Porter,
+**GPL-3**, the same pinned tree 8b4682b) is built by `tools/build_oracles.sh` with the other oracles (required there;
+not by `--bellhop-only`, so not by the CMake build), installed by `nix/acoustics-toolbox.nix`, and run by the tests as a
+separate process. Nothing changes in `libs/` or `python/gpusonar/`.
+
+- **What it is** (read in the tree: `doc/sparc.htm` and the header and code of `Scooter/sparc.f90`, `confirmed`):
+  "SACLANTCEN Pulse Acoustic Research Code", an "experimental time-marched FFP": linear finite elements in depth, a
+  time march for each horizontal wavenumber, and the far-field Bessel form to sum the wavenumbers into receiver time
+  series. Range-independent and **fluid only** (the matrices hold the compressional speed and density, no shear),
+  **top and bottom vacuum or rigid only** (no half-space: a bottom is a thick layer whose floor echo arrives after the
+  compared window), attenuation as a damping term fixed at the file's nominal frequency, single precision. The
+  method's paper (Porter, JASA 87, 2013-2023, 1990) is named by the toolbox's page; it was not read here
+  (`unconfirmed`).
+- **How it is run** (`tests/python/sparc_oracle.py`, ours): the environment file written from `doc/sparc.htm`; our
+  own pulse in `STSFIL` (pulse option `FN+N`: from the file, no Hilbert transform, no flip, no filter); the `.rts` text
+  file read back. No toolbox reader or wavelet is copied. Found as `scooter.exe` is: `GPUSONAR_KRAKEN_DIR`
+  (`Scooter/sparc.exe`), so the oracle gate already covers it.
+- **What we found about running it** (measured, `tests/python/test_sparc_oracle.py`): the documentation's example
+  integration parameters (explicit, lumped mass: `alpha = beta = 0`) give a time-step dispersion that makes pulses
+  arrive early in proportion to range (-67 deg of phase at 150 m and 1 kHz with 20 points a wavelength at fmax);
+  `alpha = 0.5`, `beta = 1/12` (our choice: half lumped, half consistent mass with the Fox-Goodwin step) brings it to
+  -5.7 deg at 8 points a wavelength and converges under halving. Mode 'D' carries 1/sqrt(pi) relative to mode 'R'.
+- **Cost, measured on this machine (one core):** about 6.5e7 node-steps a second (wavenumbers x time steps x depth
+  nodes). Free space 80 m deep, 150 m, fmax 1.9 kHz: 16 s; the 30 m waveguide to 200 m: 50 s; the duct to 500 m: 7.3
+  minutes; the channel to 600 m: 9.6 minutes (the largest run made). Cost grows as fmax^3 x range^2 x depth at a fixed
+  accuracy per wavelength, and the scheme's phase error grows with range in wavelengths. A 12 km, 5-8 kHz run is out of
+  reach: extrapolated for 100 m of water over 50 m of bottom, about 78 days at 8 points a wavelength of fmax (with
+  thousands of degrees of phase error), about 3.4 years at the mesh needed for an error like the runs above, whose 27000
+  depth nodes would also exceed the program's fixed 17000 (`MaxN`); 5600 to 90000 times a 20-minute run. A flank-array
+  case was therefore not run beyond the 30 m waveguide at 1 kHz.
+- **Licence:** as for the other toolbox programs (3.6, 3.18): a separate executable, never linked, never committed.
 
 ## 4. ASASIN coverage map
 

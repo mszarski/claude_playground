@@ -240,6 +240,47 @@ def background(cell_mean: np.ndarray, guard: int, train: int) -> tuple[np.ndarra
     return mean, worth
 
 
+def map_cell_looks(cell_mean: np.ndarray, guard: int, train: int, rows: int = 1, clip: float = 4.0) -> float:
+    """Opt-in (cfar.noise_model map, sonar-cl0q; libs/live detector.hpp map_cell_looks, the same arithmetic): the equivalent
+    looks of one row's cell mean on a map of cell means [n_bearing, n_cells]: mean^2 / variance of each cell over its
+    background (the plain mean of the `train` cells either side beyond `guard`), over the cells whose training window is
+    whole and holds no echo (no cell at or above `clip` over its own background within guard + train either side, itself
+    included), divided by `rows`. NaN when fewer than 100 cells are left or there is no variance."""
+    p = np.asarray(cell_mean, dtype=np.float32).astype(float)
+    if p.ndim != 2 or train < 1 or guard < 0 or rows < 1:
+        return float("nan")
+    n_c = p.shape[1]
+    first, last = guard + train, n_c - guard - train
+    if last <= first:
+        return float("nan")
+    reach = guard + train
+    prefix = np.concatenate([np.zeros((p.shape[0], 1)), np.cumsum(p, axis=1)], axis=1)
+    j = np.arange(first, last)
+    lo = prefix[:, j - guard] - prefix[:, j - guard - train]
+    hi = prefix[:, j + guard + 1 + train] - prefix[:, j + guard + 1]
+    bg = (lo + hi) / (2.0 * train)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = np.where(bg > 0.0, p[:, first:last] / np.where(bg > 0.0, bg, 1.0), -1.0)
+    hot = np.zeros(p.shape, dtype=np.int64)
+    hot[:, first:last] = ~(r < clip)
+    hot_prefix = np.concatenate([np.zeros((p.shape[0], 1), dtype=np.int64), np.cumsum(hot, axis=1)], axis=1)
+    a, e = np.maximum(j - reach, 0), np.minimum(j + reach + 1, n_c)
+    clean = (hot_prefix[:, e] - hot_prefix[:, a] == 0) & (r >= 0.0)
+    r = r[clean]
+    if r.size < 100:
+        return float("nan")
+    mean = float(r.sum()) / r.size
+    var = float((r * r).sum()) / r.size - mean * mean
+    if not var > 0.0:
+        return float("nan")
+    return mean * mean / var / rows
+
+
+def rounded_looks(looks: float) -> float:
+    """The looks the chain plans with: map_cell_looks rounded to 0.01 (libs/live rounded_looks)."""
+    return float(np.floor(looks * 100.0 + 0.5) / 100.0) if np.isfinite(looks) else looks
+
+
 def check_plan(plan: dict) -> None:
     """Refuses a plan whose first scale is not the single-sample test (`cells` 0) or whose other scales are not means of
     one cell or more: `multiscale` reads scale 0 as the single sample in its flag test, its arrivals and its leading

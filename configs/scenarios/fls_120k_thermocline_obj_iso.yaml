@@ -1,6 +1,6 @@
 # Isovelocity twin of fls_120k_thermocline_obj (sonar-xp9i): the same scene in water of the sonar's speed (1499.443 m/s) everywhere.
 name: fls_120k_thermocline_obj_iso
-sonar: fls_120k
+sonar: fls_120k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_120k's, record for record
 fidelity: refracted
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [20.0, 300.0]}}

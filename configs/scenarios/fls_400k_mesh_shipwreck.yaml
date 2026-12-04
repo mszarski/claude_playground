@@ -2,7 +2,7 @@
 # approaching a faceted 18 m x 4.5 m x 3.0 m shipwreck (`sbr_bounces: 2`, `cast_shadow: true`), two proud
 # Manta bottom mines, and a 3-bounce trihedral marker from ~50 m down to ~28 m range over 12 pings (`ours`).
 name: fls_400k_mesh_shipwreck
-sonar: fls_400k
+sonar: fls_400k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_400k's, record for record
 fidelity: free_field
 sonar_overrides:
   fov: {vertical_deg: 20.0, tilt_up_deg: -10.0}

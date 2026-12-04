@@ -50,8 +50,8 @@ def polar_points(origin, forward, across, ranges, bearings_rad) -> np.ndarray:
     return np.asarray(origin) + r * (np.cos(b) * np.asarray(forward) + np.sin(b) * np.asarray(across))
 
 
-def cone_points(origin, forward, across, ranges, bearings_rad, depth: float) -> np.ndarray:
-    """[n_range, n_bearing, 3] points at depth `depth` (z, down) on the cone of each bearing about the array axis
+def cone_points(origin, forward, across, ranges, bearings_rad, depth) -> np.ndarray:
+    """[n_range, n_bearing, 3] points at depth `depth` (z, down; one value, or one per pixel [n_range, n_bearing]) on the cone of each bearing about the array axis
     `across`: slant range r from `origin`, sin(bearing) = the direction's component along `across`, the rest in the
     plane of `forward` and the vertical. NaN where the depth cannot be reached at that range and bearing."""
     origin, forward, across = (np.asarray(v, dtype=float) for v in (origin, forward, across))
@@ -63,6 +63,9 @@ def cone_points(origin, forward, across, ranges, bearings_rad, depth: float) -> 
         raise ValueError("cone_points: the array's plane is vertical; an image depth cannot be placed on it")
     r = np.asarray(ranges, dtype=float)[:, None, None]
     sb = np.sin(np.asarray(bearings_rad, dtype=float))[None, :, None]
+    depth = np.asarray(depth, dtype=float)
+    if depth.ndim == 2:
+        depth = depth[..., None]        # one depth per pixel [n_range, n_bearing] (e.g. a Mills cross's narrow mode)
     # along `vert` by h and along `forward` by f, with across s: z = origin.z + r (f forward.z + s across.z + q vert.z)
     h = (depth - origin[2] - r * sb * across[2]) / r                   # what the vertical direction must add, per r
     q = h / vert[2]                                                     # with forward horizontal (forward.z = 0)
@@ -158,6 +161,8 @@ def fan_image(records, ranges, bearings_rad, *, interp: str = "sinc", window: st
     down) puts the fan on the cones of its bearings at that depth (range = slant range from the array centre); without
     it the fan stays in the array's plane, which is right only for targets at the array's depth. `image_depth`
     without a profile moves nothing a straight-line delay sees (the cone of a line array), but changes the points.
+    `image_depth` may also be one depth per pixel [n_range, n_bearing]: a Mills cross's narrow mode measures one
+    (recon/mills_cross.py `narrow_elevation`, `depth_m`); a NaN depth gives a NaN point, as an unreachable one does.
     """
     records = list(records)
     prepare(records, compress=compress, window=replica_window, backend=backend)
@@ -174,7 +179,8 @@ def fan_image(records, ranges, bearings_rad, *, interp: str = "sinc", window: st
     if image_depth is None:
         pts = polar_points(origin, forward, across, ranges, bearings_rad)
     else:
-        pts = cone_points(origin, forward, across, ranges, bearings_rad, float(image_depth))
+        pts = cone_points(origin, forward, across, ranges, bearings_rad,
+                          float(image_depth) if np.ndim(image_depth) == 0 else np.asarray(image_depth, dtype=float))
     weights = [aperture_weights(r, window, all_pos).tolist() for r in records]
     extra = {}
     if sound_speed_profile is not None:

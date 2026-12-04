@@ -16,6 +16,7 @@
 #include <array>
 #include <complex>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -138,6 +139,11 @@ struct ChainOptions {
   /// The multiscale detector's settings, except its range estimate and range edge correction (`range_estimate` and
   /// `range_edge` below): the chain refuses non-default values set on `detector` directly.
   DetectorOptions detector;
+  /// cfar_noise_model (opt-in, sonar-cl0q): false ("replica", default) plans the cell statistics on the replica's
+  /// correlation, as always; true ("map") measures each ping's cell-mean looks on its own map (map_cell_looks, rounded
+  /// to 0.01) and plans with them (DetectorOptions::noise_looks), and counts every sample of the hull window as a draw
+  /// (DetectorOptions::hull_sample_draws). `detector.noise_looks` and `hull_sample_draws` set directly are refused.
+  bool cfar_noise_map = false;
   /// cfar_range_estimate, when given (the parser sets it; RangeEstimate in detector.hpp). Unset: the leading edge
   /// (`first`) with cell_multiscale, else the centroid (chain_range_estimate). Given: `first` is refused without
   /// cell_multiscale; `centroid` is always accepted. Ours (D-158, the owner's choice after sonar-1p2). The elevation
@@ -399,6 +405,10 @@ class LiveChain {
   bool planned_ = false;
   std::int64_t plan_cells_ = 0, plan_train_ = 0, plan_rows_ = 0;
   double plan_offset_db_ = 0.0;     ///< the threshold offset the plan was made with (the Doppler bank's)
+  double plan_noise_looks_ = kDerive;   ///< the measured looks the plan was made with (cfar_noise_map; NaN otherwise)
+  /// cfar_noise_map: the plans made for each measured looks value (rounded; -1 for NaN) while nothing else moved, so that
+  /// a value seen before is not planned again (live.py _looks_plans the same). Cleared when anything else moves.
+  std::map<double, DetectorPlan> looks_plans_;
   double plan_divisor_ = 1.0;       ///< the budget divisor the plan was made with (the Doppler bank's, combine cfar)
   /// The pulse the plan was made for (type, f_start, f_stop, duration, window_alpha, replica_hash): a stream of two kinds
   /// of ping (the short-range mode, or two distinct sampled replicas of equal band/duration) is planned for each ping's own pulse.

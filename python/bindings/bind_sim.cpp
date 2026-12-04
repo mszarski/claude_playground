@@ -177,9 +177,17 @@ void bind_sim(py::module_& m) {
          const py::object& q_velocity, const py::object& p_velocity,
          const py::object& absorption, bool spreading, Backend backend,
          const Vec3d& platform_acceleration, const py::object& envelope, const py::object& arrival_passes,
-         const py::object& arrival_residual_limit, const py::object& hfm_reseed_interval) {
+         const py::object& arrival_residual_limit, const py::object& hfm_reseed_interval,
+         const py::object& tx_line) {
         const auto paths = make_paths(q, p, amplitude, q_velocity, p_velocity);
         sim::SynthParams params = sim::params_from_record(record);
+        if (!tx_line.is_none()) {
+          // A steered transmit line (python/gpusonar/transmit_beams.py): its body-frame axis; the pattern is the
+          // line's cone (core/directivity.hpp line_directivity), not the tilted element's plane.
+          const Vec3d axis = normalized(world_direction(record.geometry.tx_pose, tx_line.cast<Vec3d>()));
+          params.tx.line_axis = axis;
+          params.tx.line_offset = dot(params.tx.axes.boresight, axis);
+        }
         params.spreading = spreading;
         params.platform_acceleration = platform_acceleration;
         if (!absorption.is_none()) {
@@ -233,12 +241,13 @@ void bind_sim(py::module_& m) {
         }
         if (!arrival_residual_limit.is_none()) params.arrival_residual_limit = arrival_residual_limit.cast<double>();
         if (!hfm_reseed_interval.is_none()) {
-          // Opt-in (sonar-td8u): an int that is a power of two from 1 to 16; checked here so that a float or a bool
-          // is refused rather than truncated, and again by sim::synthesize.
+          // sonar-td8u: an int that is a power of two from 1 to 16; checked here so that a float or a bool is
+          // refused rather than truncated, and again by sim::synthesize. None: the backend's default.
           if (!py::isinstance<py::int_>(hfm_reseed_interval) || py::isinstance<py::bool_>(hfm_reseed_interval) ||
-              !sim::hfm_reseed_interval_valid(hfm_reseed_interval.cast<int>())) {
+              hfm_reseed_interval.cast<int>() == 0 || !sim::hfm_reseed_interval_valid(hfm_reseed_interval.cast<int>())) {
             throw std::invalid_argument("synthesize_into: hfm_reseed_interval must be one of 1, 2, 4, 8, 16 samples "
-                                        "(4 is the default), not " + py::repr(hfm_reseed_interval).cast<std::string>());
+                                        "(None: the backend's default, synth_hfm_reseed_default), not " +
+                                        py::repr(hfm_reseed_interval).cast<std::string>());
           }
           params.hfm_reseed_interval = hfm_reseed_interval.cast<int>();
         }
@@ -276,11 +285,14 @@ void bind_sim(py::module_& m) {
       py::arg("platform_acceleration") = Vec3d{}, py::arg("envelope") = py::none(),
       py::arg("arrival_passes") = py::none(), py::arg("arrival_residual_limit") = py::none(),
       py::arg("hfm_reseed_interval") = py::none(),
+      py::arg("tx_line") = py::none(),
       "Add the echoes of two-way paths into record.samples. The record supplies geometry,\n"
       "waveform, sampling and board clocks; its samples must already be allocated.\n"
       "A sampled (Arbitrary) waveform also needs `envelope` = (table [n_fine, n_bands + 1] complex,\n"
       "fine samples per second, fine index of emission time 0, carrier Hz, knot frequencies [n_bands]):\n"
       "gpusonar.sim.waveform.SampledWaveform.kernel_table() builds it.\n"
+      "`tx_line`: the body-frame axis of a steered transmit line (gpusonar.transmit_beams.transmit_line_of): the\n"
+      "transmit pattern is then the line's cone about it, not the tilted element's.\n"
       "`arrival_passes` = (outbound, return) passes of the arrival-time solve; default (4, 4) for\n"
       "analytic pulses and (8, 8) for sampled ones; \"auto\" takes the fewest that leave under 1e-4 rad.\n"
       "The call raises when the bound on the phase the passes leave, T_end (v / c)^n 2 pi f_top, exceeds\n"
@@ -288,8 +300,12 @@ void bind_sim(py::module_& m) {
       "`arrival_passes` left out the count is raised to what the bound needs and a RuntimeWarning says so.\n"
       "It also raises when the pulse holds frequencies outside the absorption table by enough to change a\n"
       "level by more than 0.1 dB.\n"
-      "`hfm_reseed_interval` (opt-in; HFM pulses only): samples between exact phase evaluations, one of 1, 2, 4,\n"
-      "8, 16; None keeps the kernel's own 4 (docs/PHYSICS_NOTES.md Sec. 48).");
+      "`hfm_reseed_interval` (HFM pulses only): samples between exact phase evaluations, one of 1, 2, 4, 8, 16;\n"
+      "None: the backend's default, synth_hfm_reseed_default(backend) (8 on host and CUDA, 4 on Metal; 4 is the\n"
+      "kernel before sonar-td8u; docs/PHYSICS_NOTES.md Sec. 48).");
+  m.def("synth_hfm_reseed_default", [](Backend backend) { return sim::hfm_reseed_default(backend); }, py::arg("backend"),
+        "The HFM re-seed interval (samples) the echo kernel uses on `backend` when none is given (sonar-td8u):\n"
+        "8 on host and CUDA, 4 on Metal. The one place it is set is sim::hfm_reseed_default (C++).");
   m.def("synth_arrival_residual_bound", &sim::arrival_residual_bound, py::arg("window_end"), py::arg("speed"),
         py::arg("sound_speed"), py::arg("frequency"), py::arg("passes"),
         "Upper bound (rad) on the phase one arrival-time solve leaves: window_end (speed / c)^passes 2 pi f.");

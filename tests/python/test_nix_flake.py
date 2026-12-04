@@ -291,6 +291,7 @@ def test_strict_gpl_firewall_between_gpusonar_and_acoustics_toolbox():
         "krakenc.exe",
         "bounce.exe",
         "scooter.exe",
+        "sparc.exe",
         "field.exe",
         "field3d.exe",
     ):
@@ -407,7 +408,7 @@ def _make_fake_oracle_toolchain(bin_dir: pathlib.Path) -> None:
         "set -euo pipefail\n"
         "mkdir -p Bellhop Kraken KrakenField Scooter\n"
         "for exe in Bellhop/bellhop.exe Bellhop/bellhop3d.exe Kraken/kraken.exe Kraken/krakenc.exe "
-        "Kraken/bounce.exe KrakenField/field.exe Scooter/scooter.exe; do\n"
+        "Kraken/bounce.exe KrakenField/field.exe Scooter/scooter.exe Scooter/sparc.exe; do\n"
         '  printf "#!/bin/sh\\nexit 0\\n" > "$exe"\n'
         '  chmod +x "$exe"\n'
         "done\n",

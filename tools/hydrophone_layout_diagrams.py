@@ -2168,6 +2168,41 @@ def _build_spec(build: str) -> dict:
     return yaml.safe_load((ROOT / "configs" / "builds" / f"{build}.yaml").read_text())
 
 
+def mills_cross_section(base_names: list[str]) -> str:
+    """Section 4.1: the Mills-cross FLS sonars (sonar-v3at): each one's vertical transmit line, beams and schedule, read
+    from its config (transmit.line / beams / schedule; python/gpusonar/transmit_beams.py)."""
+    from gpusonar import transmit_beams as tb
+    rows = []
+    for name in base_names:
+        m = SonarModel.load(name)
+        if m.beam_plan is None:
+            continue
+        plan = m.beam_plan
+        line = plan["line"]
+        lam = m.nominal_sound_speed / m.center_frequency
+        tx_width = _beamwidth(m.config["transmit"], "beamwidth_el", "aperture_height", lam)   # what `transmit` keeps
+        beams = []
+        for bid in plan["order"]:
+            b = plan["beams"][bid]
+            w = math.degrees(tb.beam_width_rad(b, line, lam, tx_width))
+            beams.append(f"`{bid}` {b['steer_deg']:+g}° / {w:.1f}° ({b['count']} el.)")
+        sched = ", ".join("[" + ", ".join(e) + "]" for e in plan["schedule"])
+        rows.append(f"| `{name}` | `{name.removesuffix('_cross')}` | {line['count']} x {_fmt_len(line['pitch'])} = "
+                    f"{_fmt_len(line['count'] * line['pitch'])} | {'; '.join(beams)} | `{sched}` |")
+    if not rows:
+        return ""
+    return ("### 4.1 Mills-Cross FLS: Vertical Transmit Lines (`sonar-v3at`)\n\n"
+            "Each `fls_*_cross` sonar is its line-array sonar's horizontal receive line (`base:`, unchanged) crossed with a "
+            "vertical transmit line (`transmit.line`) that sends one of its `transmit.beams` a ping, in the order of "
+            "`transmit.schedule` (`docs/FLS_3D_DESIGN.md` Sec. 7). The default schedule is one unsteered beam with the line-array "
+            "sonar's vertical field (`beamwidth_el_deg: transmit`): records the same as the line-array sonar's. Narrow mode "
+            "(opt-in) steers the whole line across pings; a steered line's pattern is a cone about its axis "
+            "(`core/directivity.hpp` `line_directivity`). Line lengths: `0.886 lambda / L = 5 deg` at the band centre "
+            "(ours); every value `unconfirmed`. Beams: id, steer (positive up) / FWHM at the band centre, driven elements.\n\n"
+            "| Sonar | Receive line of | Transmit line | Beams | Default schedule |\n| --- | --- | --- | --- | --- |\n"
+            + "\n".join(rows) + "\n")
+
+
 def markdown_reference() -> str:
     """Programmatically build `docs/HYDROPHONE_LAYOUTS.md` from `configs/sonars/*.yaml` and `configs/builds/*.yaml`."""
     base_names, clock_names = discover_sonars()
@@ -2326,6 +2361,7 @@ def markdown_reference() -> str:
         "Every FLS array, projector, and converter parameter on the sonar-frequency files is a design value (`ours`, `unconfirmed`).\n"
     )
     L.append("![Forward-looking sonar physical layouts](layouts/fls_arrays.png)\n")
+    L.append(mills_cross_section(base_names))
 
     L.append("## 5. Synthetic Aperture Sonar (SAS) & Sub-bottom Layouts (`sas_and_subbottom_arrays.png`)\n")
     L.append(

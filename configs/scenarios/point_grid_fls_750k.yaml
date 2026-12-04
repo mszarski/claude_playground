@@ -1,6 +1,6 @@
 # Point-target grid for `fls_750k` (plan Phase 3): targets from 5 to 45 m over a wide sector.
 name: point_grid_fls_750k
-sonar: fls_750k
+sonar: fls_750k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_750k's, record for record
 fidelity: free_field
 environment: {temperature_c: 12.0, salinity_psu: 35.0}
 platform:

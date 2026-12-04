@@ -34,8 +34,8 @@ def _load_tool(relpath: str, modname: str):
     return mod
 
 
-def test_all_122_scenarios_have_four_visual_artefacts():
-    assert len(SCENARIOS) == 122  # 120 before sonar-cto5's fls_330k_3d_thermocline and its twin
+def test_all_128_scenarios_have_four_visual_artefacts():
+    assert len(SCENARIOS) == 128  # 122 before sonar-v3at's three line-array twins and three narrow-mode Mills-cross scenes; 120 before sonar-cto5's fls_330k_3d_thermocline and its twin
     diag_dir = os.path.join(ROOT, "docs", "scenarios")
     scenes_dir = os.path.join(ROOT, "docs", "figures", "scenes")
     for name in SCENARIOS:
@@ -55,14 +55,14 @@ def test_all_122_scenarios_have_four_visual_artefacts():
         assert 'id="trace"' in text and "polarLobe" in text, f"missing 3-D beam script in {p_html}"
 
 
-def test_scenes_index_covers_all_122_without_errors_or_stray_sidecars():
+def test_scenes_index_covers_all_128_without_errors_or_stray_sidecars():
     scenes_dir = os.path.join(ROOT, "docs", "figures", "scenes")
     idx_json = os.path.join(scenes_dir, "index.json")
     idx_html = os.path.join(scenes_dir, "index.html")
     assert os.path.isfile(idx_json) and os.path.isfile(idx_html)
 
     rows = json.load(open(idx_json, encoding="utf-8"))
-    assert [r["scenario"] for r in rows] == sorted(r["scenario"] for r in rows) or len(rows) == 122
+    assert [r["scenario"] for r in rows] == sorted(r["scenario"] for r in rows) or len(rows) == 128
     assert sorted(r["scenario"] for r in rows) == SCENARIOS
     for r in rows:
         assert "error" not in r, f"scene page error in {r['scenario']}: {r.get('error')}"

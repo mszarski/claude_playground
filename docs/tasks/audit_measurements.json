@@ -2649,5 +2649,2384 @@
     "cpp": 0.11
    }
   }
- ]
+ ],
+ "noise_model": {
+  "what": "sonar-cl0q: the false alarms at the deep site, their cause by controlled replay, and cfar.noise_model map (opt-in); ours, simulated; tree a3fd4af",
+  "runs": [
+   {
+    "build": "popoto_face_3x32",
+    "background": "as the scene has it",
+    "set": [
+     "environment.sea_state=3"
+    ],
+    "pings": 6000,
+    "asked": 6000,
+    "seeds": [
+     50000,
+     50239
+    ],
+    "stopped_early": false,
+    "job": "6b1248399a452457e186bb6c",
+    "flavor": "l4x1",
+    "window_m": [
+     11300.0,
+     12700.0
+    ],
+    "simulate_seconds": 3215.8,
+    "chain_seconds": 1778.9,
+    "chains_a_ping": 9,
+    "floor_check": {
+     "found": 44,
+     "floor_0db_above_floor": 44
+    },
+    "chains": {
+     "deployed": {
+      "sets": [],
+      "at_floor": {
+       "found": 44,
+       "pings": 6000,
+       "per_ping": 0.007333333333333333,
+       "rate_95": [
+        0.005328411226357389,
+        0.009844657713384622
+       ],
+       "rate_upper_95_one_sided": 0.009428772511879617
+      },
+      "at_0db": {
+       "found": 258,
+       "pings": 6000,
+       "per_ping": 0.043,
+       "rate_95": [
+        0.037912650499371904,
+        0.04857980798631549
+       ],
+       "rate_upper_95_one_sided": 0.04767127010210574
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ]
+     },
+     "nohull": {
+      "sets": [
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 13,
+       "pings": 6000,
+       "per_ping": 0.0021666666666666666,
+       "rate_95": [
+        0.0011536587485006335,
+        0.003705065986359812
+       ],
+       "rate_upper_95_one_sided": 0.003444761512618949
+      },
+      "at_0db": {
+       "found": 290,
+       "pings": 6000,
+       "per_ping": 0.04833333333333333,
+       "rate_95": [
+        0.04293000413858728,
+        0.054228554325861066
+       ],
+       "rate_upper_95_one_sided": 0.053269335011685834
+      }
+     },
+     "fix": {
+      "sets": [
+       "cfar.noise_model=map"
+      ],
+      "at_floor": {
+       "found": 19,
+       "pings": 6000,
+       "per_ping": 0.0031666666666666666,
+       "rate_95": [
+        0.0019065401940611224,
+        0.004945142261930931
+       ],
+       "rate_upper_95_one_sided": 0.004646539939907252
+      },
+      "at_0db": {
+       "found": 35,
+       "pings": 6000,
+       "per_ping": 0.005833333333333334,
+       "rate_95": [
+        0.004063130400419961,
+        0.008112754561513846
+       ],
+       "rate_upper_95_one_sided": 0.0077340225319256425
+      },
+      "thresholds_db": [
+       9.57987,
+       5.29239
+      ],
+      "hull_threshold_db": 7.00389,
+      "extent_over_10_m_at_floor": 13,
+      "noise_looks": {
+       "mean": 4.558708333333334,
+       "min": 4.26,
+       "max": 4.94,
+       "pings": 6000,
+       "dilation_mean": 1.2514123733333333
+      }
+     },
+     "fix_nohull": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 7,
+       "pings": 6000,
+       "per_ping": 0.0011666666666666668,
+       "rate_95": [
+        0.0004690605085866445,
+        0.002403779226950396
+       ],
+       "rate_upper_95_one_sided": 0.0021913523004053526
+      },
+      "at_0db": {
+       "found": 36,
+       "pings": 6000,
+       "per_ping": 0.006,
+       "rate_95": [
+        0.004202326236219205,
+        0.008306529081539366
+       ],
+       "rate_upper_95_one_sided": 0.00792345555577027
+      },
+      "thresholds_db": [
+       9.50674,
+       5.23768
+      ],
+      "hull_threshold_db": null,
+      "extent_over_10_m_at_floor": 0,
+      "noise_looks": {
+       "mean": 4.558708333333334,
+       "min": 4.26,
+       "max": 4.94,
+       "pings": 6000,
+       "dilation_mean": 1.2514123733333333
+      }
+     },
+     "fix_b5e4": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=5.0e-4"
+      ],
+      "at_floor": {
+       "found": 9,
+       "pings": 6000,
+       "per_ping": 0.0015,
+       "rate_95": [
+        0.0006858955162297223,
+        0.0028474672419031943
+       ],
+       "rate_upper_95_one_sided": 0.0026175360703525764
+      },
+      "at_0db": {
+       "found": 20,
+       "pings": 6000,
+       "per_ping": 0.0033333333333333335,
+       "rate_95": [
+        0.002036086597567324,
+        0.0051480629837791
+       ],
+       "rate_upper_95_one_sided": 0.004843669806739002
+      },
+      "thresholds_db": [
+       9.70178,
+       5.3838
+      ],
+      "hull_threshold_db": 7.05878,
+      "extent_over_10_m_at_floor": 7,
+      "noise_looks": {
+       "mean": 4.558708333333334,
+       "min": 4.26,
+       "max": 4.94,
+       "pings": 6000,
+       "dilation_mean": 1.2514123733333333
+      }
+     },
+     "fix_b2e4": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=2.0e-4"
+      ],
+      "at_floor": {
+       "found": 4,
+       "pings": 6000,
+       "per_ping": 0.0006666666666666666,
+       "rate_95": [
+        0.00018164422893772084,
+        0.0017069314459006158
+       ],
+       "rate_upper_95_one_sided": 0.0015255865044395956
+      },
+      "at_0db": {
+       "found": 10,
+       "pings": 6000,
+       "per_ping": 0.0016666666666666668,
+       "rate_95": [
+        0.0007992314493554056,
+        0.0030650593403362962
+       ],
+       "rate_upper_95_one_sided": 0.0028270365392869838
+      },
+      "thresholds_db": [
+       9.85731,
+       5.50078
+      ],
+      "hull_threshold_db": 7.1296,
+      "extent_over_10_m_at_floor": 4,
+      "noise_looks": {
+       "mean": 4.558708333333334,
+       "min": 4.26,
+       "max": 4.94,
+       "pings": 6000,
+       "dilation_mean": 1.2514123733333333
+      }
+     },
+     "b1e4": {
+      "sets": [
+       "cfar.false_alarms_per_ping=1.0e-4"
+      ],
+      "at_floor": {
+       "found": 10,
+       "pings": 6000,
+       "per_ping": 0.0016666666666666668,
+       "rate_95": [
+        0.0007992314493554056,
+        0.0030650593403362962
+       ],
+       "rate_upper_95_one_sided": 0.0028270365392869838
+      },
+      "at_0db": {
+       "found": 70,
+       "pings": 6000,
+       "per_ping": 0.011666666666666667,
+       "rate_95": [
+        0.009094739017990915,
+        0.014740131472006491
+       ],
+       "rate_upper_95_one_sided": 0.014234099807641244
+      },
+      "thresholds_db": [
+       9.97098,
+       5.21505
+      ],
+      "hull_threshold_db": 7.06195,
+      "extent_over_10_m_at_floor": 7
+     }
+    }
+   },
+   {
+    "build": "popoto_face_3x32_ss5",
+    "background": "as the scene has it",
+    "set": [
+     "environment.sea_state=5"
+    ],
+    "pings": 3000,
+    "asked": 3000,
+    "seeds": [
+     60000,
+     60119
+    ],
+    "stopped_early": false,
+    "job": "6b124379eac0109646ad43d8",
+    "flavor": "l4x1",
+    "window_m": [
+     11300.0,
+     12700.0
+    ],
+    "simulate_seconds": 2526.8,
+    "chain_seconds": 4744.2,
+    "chains_a_ping": 9,
+    "floor_check": {
+     "found": 37,
+     "floor_0db_above_floor": 37
+    },
+    "chains": {
+     "deployed": {
+      "sets": [],
+      "at_floor": {
+       "found": 37,
+       "pings": 3000,
+       "per_ping": 0.012333333333333333,
+       "rate_95": [
+        0.00868380485570201,
+        0.016999875380643608
+       ],
+       "rate_upper_95_one_sided": 0.016225161729838827
+      },
+      "at_0db": {
+       "found": 132,
+       "pings": 3000,
+       "per_ping": 0.044,
+       "rate_95": [
+        0.036814436139420814,
+        0.05217838613735233
+       ],
+       "rate_upper_95_one_sided": 0.050840218355218486
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ]
+     },
+     "nohull": {
+      "sets": [
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 13,
+       "pings": 3000,
+       "per_ping": 0.004333333333333333,
+       "rate_95": [
+        0.002307317497001267,
+        0.007410131972719624
+       ],
+       "rate_upper_95_one_sided": 0.006889523025237898
+      },
+      "at_0db": {
+       "found": 128,
+       "pings": 3000,
+       "per_ping": 0.042666666666666665,
+       "rate_95": [
+        0.03559577793100135,
+        0.05073080613895801
+       ],
+       "rate_upper_95_one_sided": 0.04941098502569482
+      }
+     },
+     "fix": {
+      "sets": [
+       "cfar.noise_model=map"
+      ],
+      "at_floor": {
+       "found": 13,
+       "pings": 3000,
+       "per_ping": 0.004333333333333333,
+       "rate_95": [
+        0.002307317497001267,
+        0.007410131972719624
+       ],
+       "rate_upper_95_one_sided": 0.006889523025237898
+      },
+      "at_0db": {
+       "found": 19,
+       "pings": 3000,
+       "per_ping": 0.006333333333333333,
+       "rate_95": [
+        0.003813080388122245,
+        0.009890284523861863
+       ],
+       "rate_upper_95_one_sided": 0.009293079879814503
+      },
+      "thresholds_db": [
+       9.57987,
+       5.38325
+      ],
+      "hull_threshold_db": 7.00389,
+      "extent_over_10_m_at_floor": 9,
+      "noise_looks": {
+       "mean": 4.56008,
+       "min": 4.27,
+       "max": 4.88,
+       "pings": 3000,
+       "dilation_mean": 1.2510228833333334
+      }
+     },
+     "fix_nohull": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 4,
+       "pings": 3000,
+       "per_ping": 0.0013333333333333333,
+       "rate_95": [
+        0.0003632884578754417,
+        0.0034138628918012315
+       ],
+       "rate_upper_95_one_sided": 0.003051173008879191
+      },
+      "at_0db": {
+       "found": 12,
+       "pings": 3000,
+       "per_ping": 0.004,
+       "rate_95": [
+        0.002066858369574073,
+        0.0069871950160589865
+       ],
+       "rate_upper_95_one_sided": 0.006480856443305009
+      },
+      "thresholds_db": [
+       9.50674,
+       5.32773
+      ],
+      "hull_threshold_db": null,
+      "extent_over_10_m_at_floor": 0,
+      "noise_looks": {
+       "mean": 4.56008,
+       "min": 4.27,
+       "max": 4.88,
+       "pings": 3000,
+       "dilation_mean": 1.2510228833333334
+      }
+     },
+     "fix_b5e4": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=5.0e-4"
+      ],
+      "at_floor": {
+       "found": 8,
+       "pings": 3000,
+       "per_ping": 0.0026666666666666666,
+       "rate_95": [
+        0.0011512773922495007,
+        0.005254396406731104
+       ],
+       "rate_upper_95_one_sided": 0.004811549905065437
+      },
+      "at_0db": {
+       "found": 12,
+       "pings": 3000,
+       "per_ping": 0.004,
+       "rate_95": [
+        0.002066858369574073,
+        0.0069871950160589865
+       ],
+       "rate_upper_95_one_sided": 0.006480856443305009
+      },
+      "thresholds_db": [
+       9.70178,
+       5.47599
+      ],
+      "hull_threshold_db": 7.05878,
+      "extent_over_10_m_at_floor": 6,
+      "noise_looks": {
+       "mean": 4.56008,
+       "min": 4.27,
+       "max": 4.88,
+       "pings": 3000,
+       "dilation_mean": 1.2510228833333334
+      }
+     },
+     "fix_b2e4": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=2.0e-4"
+      ],
+      "at_floor": {
+       "found": 4,
+       "pings": 3000,
+       "per_ping": 0.0013333333333333333,
+       "rate_95": [
+        0.0003632884578754417,
+        0.0034138628918012315
+       ],
+       "rate_upper_95_one_sided": 0.003051173008879191
+      },
+      "at_0db": {
+       "found": 6,
+       "pings": 3000,
+       "per_ping": 0.002,
+       "rate_95": [
+        0.000733964751163617,
+        0.0043531580075062285
+       ],
+       "rate_upper_95_one_sided": 0.00394746521747343
+      },
+      "thresholds_db": [
+       9.85731,
+       5.59465
+      ],
+      "hull_threshold_db": 7.1296,
+      "extent_over_10_m_at_floor": 3,
+      "noise_looks": {
+       "mean": 4.56008,
+       "min": 4.27,
+       "max": 4.88,
+       "pings": 3000,
+       "dilation_mean": 1.2510228833333334
+      }
+     },
+     "b1e4": {
+      "sets": [
+       "cfar.false_alarms_per_ping=1.0e-4"
+      ],
+      "at_floor": {
+       "found": 9,
+       "pings": 3000,
+       "per_ping": 0.003,
+       "rate_95": [
+        0.0013717910324594447,
+        0.005694934483806389
+       ],
+       "rate_upper_95_one_sided": 0.005235072140705153
+      },
+      "at_0db": {
+       "found": 24,
+       "pings": 3000,
+       "per_ping": 0.008,
+       "rate_95": [
+        0.005125750951562154,
+        0.011903365864584403
+       ],
+       "rate_upper_95_one_sided": 0.0112508010915902
+      },
+      "thresholds_db": [
+       9.97098,
+       5.21505
+      ],
+      "hull_threshold_db": 7.06195,
+      "extent_over_10_m_at_floor": 6
+     }
+    }
+   },
+   {
+    "build": "popoto_face_3x32_ss5",
+    "background": "as the scene has it",
+    "set": [
+     "environment.sea_state=5"
+    ],
+    "pings": 3500,
+    "asked": 3500,
+    "seeds": [
+     62000,
+     62139
+    ],
+    "stopped_early": false,
+    "job": "6b126ccc9a452457e18701c0",
+    "flavor": "a10g-small",
+    "window_m": [
+     11300.0,
+     12700.0
+    ],
+    "simulate_seconds": 4658.2,
+    "chain_seconds": 1280.1,
+    "chains_a_ping": 5,
+    "floor_check": {
+     "found": 26,
+     "floor_0db_above_floor": 26
+    },
+    "chains": {
+     "deployed": {
+      "sets": [],
+      "at_floor": {
+       "found": 26,
+       "pings": 3500,
+       "per_ping": 0.0074285714285714285,
+       "rate_95": [
+        0.0048525894901703835,
+        0.010884578309464285
+       ],
+       "rate_upper_95_one_sided": 0.010307602309574728
+      },
+      "at_0db": {
+       "found": 128,
+       "pings": 3500,
+       "per_ping": 0.036571428571428574,
+       "rate_95": [
+        0.030510666798001154,
+        0.04348354811910687
+       ],
+       "rate_upper_95_one_sided": 0.042352272879166986
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ]
+     },
+     "fix": {
+      "sets": [
+       "cfar.noise_model=map"
+      ],
+      "at_floor": {
+       "found": 9,
+       "pings": 3500,
+       "per_ping": 0.0025714285714285713,
+       "rate_95": [
+        0.0011758208849652382,
+        0.00488137241469119
+       ],
+       "rate_upper_95_one_sided": 0.004487204692032988
+      },
+      "at_0db": {
+       "found": 17,
+       "pings": 3500,
+       "per_ping": 0.004857142857142857,
+       "rate_95": [
+        0.002829464705602084,
+        0.007776756233116175
+       ],
+       "rate_upper_95_one_sided": 0.0072854943093872354
+      },
+      "thresholds_db": [
+       9.57987,
+       5.39315
+      ],
+      "hull_threshold_db": 7.00389,
+      "extent_over_10_m_at_floor": 6,
+      "noise_looks": {
+       "mean": 4.559425714285715,
+       "min": 4.25,
+       "max": 4.86,
+       "pings": 3500,
+       "dilation_mean": 1.2512145542857143
+      }
+     },
+     "fix_b2e4": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=2.0e-4"
+      ],
+      "at_floor": {
+       "found": 5,
+       "pings": 3500,
+       "per_ping": 0.0014285714285714286,
+       "rate_95": [
+        0.0004638532543195489,
+        0.003333809165520763
+       ],
+       "rate_upper_95_one_sided": 0.0030037242596404386
+      },
+      "at_0db": {
+       "found": 7,
+       "pings": 3500,
+       "per_ping": 0.002,
+       "rate_95": [
+        0.0008041037290056764,
+        0.004120764389057821
+       ],
+       "rate_upper_95_one_sided": 0.0037566039435520332
+      },
+      "thresholds_db": [
+       9.85731,
+       5.60489
+      ],
+      "hull_threshold_db": 7.1296,
+      "extent_over_10_m_at_floor": 4,
+      "noise_looks": {
+       "mean": 4.559425714285715,
+       "min": 4.25,
+       "max": 4.86,
+       "pings": 3500,
+       "dilation_mean": 1.2512145542857143
+      }
+     },
+     "fix_b1e4": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=1.0e-4"
+      ],
+      "at_floor": {
+       "found": 4,
+       "pings": 3500,
+       "per_ping": 0.001142857142857143,
+       "rate_95": [
+        0.0003113901067503786,
+        0.002926168192972484
+       ],
+       "rate_upper_95_one_sided": 0.0026152911504678782
+      },
+      "at_0db": {
+       "found": 5,
+       "pings": 3500,
+       "per_ping": 0.0014285714285714286,
+       "rate_95": [
+        0.0004638532543195489,
+        0.003333809165520763
+       ],
+       "rate_upper_95_one_sided": 0.0030037242596404386
+      },
+      "thresholds_db": [
+       9.97098,
+       5.69202
+      ],
+      "hull_threshold_db": 7.18194,
+      "extent_over_10_m_at_floor": 3,
+      "noise_looks": {
+       "mean": 4.559425714285715,
+       "min": 4.25,
+       "max": 4.86,
+       "pings": 3500,
+       "dilation_mean": 1.2512145542857143
+      }
+     }
+    }
+   },
+   {
+    "build": "popoto_face_3x32",
+    "background": "white: flat spectrum, independent hydrophones (reverberation kept)",
+    "set": [
+     "environment.sea_state=3",
+     "receiver.ambient_noise.coherence=independent",
+     "receiver.ambient_noise.spectrum=flat"
+    ],
+    "pings": 2000,
+    "asked": 2000,
+    "seeds": [
+     50000,
+     50079
+    ],
+    "stopped_early": false,
+    "job": "6b126537eac0109646ad7c4f",
+    "flavor": "a10g-small",
+    "window_m": [
+     11300.0,
+     12700.0
+    ],
+    "simulate_seconds": 834.0,
+    "chain_seconds": 414.4,
+    "chains_a_ping": 6,
+    "floor_check": {
+     "found": 5,
+     "floor_0db_above_floor": 5
+    },
+    "chains": {
+     "deployed": {
+      "sets": [],
+      "at_floor": {
+       "found": 5,
+       "pings": 2000,
+       "per_ping": 0.0025,
+       "rate_95": [
+        0.0008117431950592105,
+        0.005834166039661335
+       ],
+       "rate_upper_95_one_sided": 0.005256517454370767
+      },
+      "at_0db": {
+       "found": 6,
+       "pings": 2000,
+       "per_ping": 0.003,
+       "rate_95": [
+        0.0011009471267454257,
+        0.006529737011259342
+       ],
+       "rate_upper_95_one_sided": 0.005921197826210144
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ]
+     },
+     "nohull": {
+      "sets": [
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 1,
+       "pings": 2000,
+       "per_ping": 0.0005,
+       "rate_95": [
+        1.265890399214495e-05,
+        0.002785821695469449
+       ],
+       "rate_upper_95_one_sided": 0.0023719322591952887
+      },
+      "at_0db": {
+       "found": 2,
+       "pings": 2000,
+       "per_ping": 0.001,
+       "rate_95": [
+        0.00012110463927198253,
+        0.00361234383386198
+       ],
+       "rate_upper_95_one_sided": 0.003147896810935994
+      }
+     },
+     "fix": {
+      "sets": [
+       "cfar.noise_model=map"
+      ],
+      "at_floor": {
+       "found": 1,
+       "pings": 2000,
+       "per_ping": 0.0005,
+       "rate_95": [
+        1.265890399214495e-05,
+        0.002785821695469449
+       ],
+       "rate_upper_95_one_sided": 0.0023719322591952887
+      },
+      "at_0db": {
+       "found": 1,
+       "pings": 2000,
+       "per_ping": 0.0005,
+       "rate_95": [
+        1.265890399214495e-05,
+        0.002785821695469449
+       ],
+       "rate_upper_95_one_sided": 0.0023719322591952887
+      },
+      "thresholds_db": [
+       9.57987,
+       4.98343
+      ],
+      "hull_threshold_db": 7.00389,
+      "extent_over_10_m_at_floor": 0,
+      "noise_looks": {
+       "mean": 5.255975,
+       "min": 4.89,
+       "max": 5.56,
+       "pings": 2000,
+       "dilation_mean": 1.06436476
+      }
+     },
+     "fix_nohull": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 1,
+       "pings": 2000,
+       "per_ping": 0.0005,
+       "rate_95": [
+        1.265890399214495e-05,
+        0.002785821695469449
+       ],
+       "rate_upper_95_one_sided": 0.0023719322591952887
+      },
+      "at_0db": {
+       "found": 2,
+       "pings": 2000,
+       "per_ping": 0.001,
+       "rate_95": [
+        0.00012110463927198253,
+        0.00361234383386198
+       ],
+       "rate_upper_95_one_sided": 0.003147896810935994
+      },
+      "thresholds_db": [
+       9.50674,
+       4.93144
+      ],
+      "hull_threshold_db": null,
+      "extent_over_10_m_at_floor": 0,
+      "noise_looks": {
+       "mean": 5.255975,
+       "min": 4.89,
+       "max": 5.56,
+       "pings": 2000,
+       "dilation_mean": 1.06436476
+      }
+     }
+    }
+   },
+   {
+    "build": "popoto_face_3x32",
+    "background": "flat spectrum (coherence between hydrophones kept)",
+    "set": [
+     "environment.sea_state=3",
+     "receiver.ambient_noise.spectrum=flat"
+    ],
+    "pings": 1175,
+    "asked": 2000,
+    "seeds": [
+     50000,
+     50046
+    ],
+    "stopped_early": true,
+    "job": "6b126537eac0109646ad7c4f",
+    "flavor": "a10g-small",
+    "window_m": [
+     11300.0,
+     12700.0
+    ],
+    "simulate_seconds": 1659.6,
+    "chain_seconds": 252.7,
+    "chains_a_ping": 6,
+    "floor_check": {
+     "found": 5,
+     "floor_0db_above_floor": 5
+    },
+    "chains": {
+     "deployed": {
+      "sets": [],
+      "at_floor": {
+       "found": 5,
+       "pings": 1175,
+       "per_ping": 0.00425531914893617,
+       "rate_95": [
+        0.001381690544781635,
+        0.009930495386657592
+       ],
+       "rate_upper_95_one_sided": 0.008947263752120455
+      },
+      "at_0db": {
+       "found": 14,
+       "pings": 1175,
+       "per_ping": 0.011914893617021277,
+       "rate_95": [
+        0.006513983213872851,
+        0.01999116691220049
+       ],
+       "rate_upper_95_one_sided": 0.01862679652159242
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ]
+     },
+     "nohull": {
+      "sets": [
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 1,
+       "pings": 1175,
+       "per_ping": 0.000851063829787234,
+       "rate_95": [
+        2.1547070624927573e-05,
+        0.00474182416250119
+       ],
+       "rate_upper_95_one_sided": 0.004037331505013257
+      },
+      "at_0db": {
+       "found": 14,
+       "pings": 1175,
+       "per_ping": 0.011914893617021277,
+       "rate_95": [
+        0.006513983213872851,
+        0.01999116691220049
+       ],
+       "rate_upper_95_one_sided": 0.01862679652159242
+      }
+     },
+     "fix": {
+      "sets": [
+       "cfar.noise_model=map"
+      ],
+      "at_floor": {
+       "found": 2,
+       "pings": 1175,
+       "per_ping": 0.001702127659574468,
+       "rate_95": [
+        0.00020613555620762984,
+        0.006148670355509753
+       ],
+       "rate_upper_95_one_sided": 0.005358122231380416
+      },
+      "at_0db": {
+       "found": 2,
+       "pings": 1175,
+       "per_ping": 0.001702127659574468,
+       "rate_95": [
+        0.00020613555620762984,
+        0.006148670355509753
+       ],
+       "rate_upper_95_one_sided": 0.005358122231380416
+      },
+      "thresholds_db": [
+       9.57987,
+       5.18896
+      ],
+      "hull_threshold_db": 7.00389,
+      "extent_over_10_m_at_floor": 1,
+      "noise_looks": {
+       "mean": 4.978195744680852,
+       "min": 4.66,
+       "max": 5.3,
+       "pings": 1175,
+       "dilation_mean": 1.13207605106383
+      }
+     },
+     "fix_nohull": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 1,
+       "pings": 1175,
+       "per_ping": 0.000851063829787234,
+       "rate_95": [
+        2.1547070624927573e-05,
+        0.00474182416250119
+       ],
+       "rate_upper_95_one_sided": 0.004037331505013257
+      },
+      "at_0db": {
+       "found": 1,
+       "pings": 1175,
+       "per_ping": 0.000851063829787234,
+       "rate_95": [
+        2.1547070624927573e-05,
+        0.00474182416250119
+       ],
+       "rate_upper_95_one_sided": 0.004037331505013257
+      },
+      "thresholds_db": [
+       9.50674,
+       5.13515
+      ],
+      "hull_threshold_db": null,
+      "extent_over_10_m_at_floor": 0,
+      "noise_looks": {
+       "mean": 4.978195744680852,
+       "min": 4.66,
+       "max": 5.3,
+       "pings": 1175,
+       "dilation_mean": 1.13207605106383
+      }
+     }
+    }
+   },
+   {
+    "build": "popoto_face_3x32",
+    "background": "independent hydrophones (Wenz shape kept)",
+    "set": [
+     "environment.sea_state=3",
+     "receiver.ambient_noise.coherence=independent"
+    ],
+    "pings": 2000,
+    "asked": 2000,
+    "seeds": [
+     50000,
+     50079
+    ],
+    "stopped_early": false,
+    "job": "6b126537eac0109646ad7c4f",
+    "flavor": "a10g-small",
+    "window_m": [
+     11300.0,
+     12700.0
+    ],
+    "simulate_seconds": 1101.8,
+    "chain_seconds": 417.0,
+    "chains_a_ping": 6,
+    "floor_check": {
+     "found": 8,
+     "floor_0db_above_floor": 8
+    },
+    "chains": {
+     "deployed": {
+      "sets": [],
+      "at_floor": {
+       "found": 8,
+       "pings": 2000,
+       "per_ping": 0.004,
+       "rate_95": [
+        0.001726916088374251,
+        0.007881594610096656
+       ],
+       "rate_upper_95_one_sided": 0.0072173248575981555
+      },
+      "at_0db": {
+       "found": 17,
+       "pings": 2000,
+       "per_ping": 0.0085,
+       "rate_95": [
+        0.004951563234803647,
+        0.013609323407953306
+       ],
+       "rate_upper_95_one_sided": 0.012749615041427662
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ]
+     },
+     "nohull": {
+      "sets": [
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 3,
+       "pings": 2000,
+       "per_ping": 0.0015,
+       "rate_95": [
+        0.00030933606144780074,
+        0.004383636534871162
+       ],
+       "rate_upper_95_one_sided": 0.003876828263966363
+      },
+      "at_0db": {
+       "found": 17,
+       "pings": 2000,
+       "per_ping": 0.0085,
+       "rate_95": [
+        0.004951563234803647,
+        0.013609323407953306
+       ],
+       "rate_upper_95_one_sided": 0.012749615041427662
+      }
+     },
+     "fix": {
+      "sets": [
+       "cfar.noise_model=map"
+      ],
+      "at_floor": {
+       "found": 3,
+       "pings": 2000,
+       "per_ping": 0.0015,
+       "rate_95": [
+        0.00030933606144780074,
+        0.004383636534871162
+       ],
+       "rate_upper_95_one_sided": 0.003876828263966363
+      },
+      "at_0db": {
+       "found": 4,
+       "pings": 2000,
+       "per_ping": 0.002,
+       "rate_95": [
+        0.0005449326868131626,
+        0.005120794337701847
+       ],
+       "rate_upper_95_one_sided": 0.0045767595133187865
+      },
+      "thresholds_db": [
+       9.57987,
+       5.21535
+      ],
+      "hull_threshold_db": 7.00389,
+      "extent_over_10_m_at_floor": 1,
+      "noise_looks": {
+       "mean": 4.896295,
+       "min": 4.65,
+       "max": 5.32,
+       "pings": 2000,
+       "dilation_mean": 1.153628785
+      }
+     },
+     "fix_nohull": {
+      "sets": [
+       "cfar.noise_model=map",
+       "cfar.hull_span_m=0.0"
+      ],
+      "at_floor": {
+       "found": 2,
+       "pings": 2000,
+       "per_ping": 0.001,
+       "rate_95": [
+        0.00012110463927198253,
+        0.00361234383386198
+       ],
+       "rate_upper_95_one_sided": 0.003147896810935994
+      },
+      "at_0db": {
+       "found": 4,
+       "pings": 2000,
+       "per_ping": 0.002,
+       "rate_95": [
+        0.0005449326868131626,
+        0.005120794337701847
+       ],
+       "rate_upper_95_one_sided": 0.0045767595133187865
+      },
+      "thresholds_db": [
+       9.50674,
+       5.16131
+      ],
+      "hull_threshold_db": null,
+      "extent_over_10_m_at_floor": 0,
+      "noise_looks": {
+       "mean": 4.896295,
+       "min": 4.65,
+       "max": 5.32,
+       "pings": 2000,
+       "dilation_mean": 1.153628785
+      }
+     }
+    }
+   },
+   {
+    "build": "popoto_face_3x32",
+    "background": "as the scene has it (map variants)",
+    "set": [
+     "environment.sea_state=3"
+    ],
+    "pings": 775,
+    "asked": 1000,
+    "seeds": [
+     50000,
+     50030
+    ],
+    "stopped_early": true,
+    "job": "6b126537eac0109646ad7c4f",
+    "flavor": "a10g-small",
+    "window_m": [
+     11300.0,
+     12700.0
+    ],
+    "simulate_seconds": 1126.4,
+    "chain_seconds": 88.0,
+    "chains_a_ping": 4,
+    "floor_check": {
+     "found": 5,
+     "floor_0db_above_floor": 5
+    },
+    "chains": {
+     "deployed": {
+      "sets": [],
+      "at_floor": {
+       "found": 5,
+       "pings": 775,
+       "per_ping": 0.0064516129032258064,
+       "rate_95": [
+        0.002094821148539898,
+        0.015055912360416349
+       ],
+       "rate_upper_95_one_sided": 0.013565206333860045
+      },
+      "at_0db": {
+       "found": 26,
+       "pings": 775,
+       "per_ping": 0.03354838709677419,
+       "rate_95": [
+        0.02191492027818883,
+        0.04915616010725806
+       ],
+       "rate_upper_95_one_sided": 0.0465504620432407
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ]
+     },
+     "el0": {
+      "sets": [
+       "elevation={}"
+      ],
+      "at_floor": {
+       "found": 5,
+       "pings": 775,
+       "per_ping": 0.0064516129032258064,
+       "rate_95": [
+        0.002094821148539898,
+        0.015055912360416349
+       ],
+       "rate_upper_95_one_sided": 0.013565206333860045
+      },
+      "at_0db": {
+       "found": 26,
+       "pings": 775,
+       "per_ping": 0.03354838709677419,
+       "rate_95": [
+        0.02191492027818883,
+        0.04915616010725806
+       ],
+       "rate_upper_95_one_sided": 0.0465504620432407
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ],
+      "hull_threshold_db": 6.8781,
+      "extent_over_10_m_at_floor": 5
+     },
+     "b40": {
+      "sets": [
+       "bearings_deg=[-40.0,40.0,0.5]"
+      ],
+      "at_floor": {
+       "found": 2,
+       "pings": 775,
+       "per_ping": 0.0025806451612903226,
+       "rate_95": [
+        0.0003125281013470517,
+        0.009322177635772852
+       ],
+       "rate_upper_95_one_sided": 0.008123604673383212
+      },
+      "at_0db": {
+       "found": 24,
+       "pings": 775,
+       "per_ping": 0.03096774193548387,
+       "rate_95": [
+        0.019841616586692208,
+        0.04607754528226221
+       ],
+       "rate_upper_95_one_sided": 0.04355148809647819
+      },
+      "thresholds_db": [
+       9.52841,
+       4.90119
+      ],
+      "hull_threshold_db": 6.85431,
+      "extent_over_10_m_at_floor": 2
+     }
+    }
+   },
+   {
+    "build": "popoto_face_3x32_ss5",
+    "background": "as the scene has it, D-328's seeds",
+    "set": [
+     "environment.sea_state=5"
+    ],
+    "pings": 675,
+    "asked": 1000,
+    "seeds": [
+     40000,
+     40026
+    ],
+    "stopped_early": true,
+    "job": "6b126537eac0109646ad7c4f",
+    "flavor": "a10g-small",
+    "window_m": [
+     11300.0,
+     12700.0
+    ],
+    "simulate_seconds": 1385.6,
+    "chain_seconds": 145.7,
+    "chains_a_ping": 3,
+    "floor_check": {
+     "found": 5,
+     "floor_0db_above_floor": 5
+    },
+    "chains": {
+     "deployed": {
+      "sets": [],
+      "at_floor": {
+       "found": 5,
+       "pings": 675,
+       "per_ping": 0.007407407407407408,
+       "rate_95": [
+        0.002405165022397661,
+        0.017286417895292845
+       ],
+       "rate_upper_95_one_sided": 0.01557486653146894
+      },
+      "at_0db": {
+       "found": 30,
+       "pings": 675,
+       "per_ping": 0.044444444444444446,
+       "rate_95": [
+        0.029986480031734687,
+        0.06344720799230764
+       ],
+       "rate_upper_95_one_sided": 0.06028223347325859
+      },
+      "thresholds_db": [
+       9.57987,
+       4.93749
+      ]
+     },
+     "fix": {
+      "sets": [
+       "cfar.noise_model=map"
+      ],
+      "at_floor": {
+       "found": 3,
+       "pings": 675,
+       "per_ping": 0.0044444444444444444,
+       "rate_95": [
+        0.0009165512931786689,
+        0.012988552695914554
+       ],
+       "rate_upper_95_one_sided": 0.011486898559900333
+      },
+      "at_0db": {
+       "found": 6,
+       "pings": 675,
+       "per_ping": 0.008888888888888889,
+       "rate_95": [
+        0.003262065560727187,
+        0.019347368922249905
+       ],
+       "rate_upper_95_one_sided": 0.017544289855437465
+      },
+      "thresholds_db": [
+       9.57987,
+       5.3443
+      ],
+      "hull_threshold_db": 7.00389,
+      "extent_over_10_m_at_floor": 3,
+      "noise_looks": {
+       "mean": 4.553274074074074,
+       "min": 4.21,
+       "max": 4.82,
+       "pings": 675,
+       "dilation_mean": 1.2531374222222225
+      }
+     }
+    }
+   }
+  ],
+  "deep12": {
+   "job": "6b1263a49a452457e186e6a6",
+   "runs": {
+    "popoto_face_3x32": {
+     "fix": {
+      "case": "ss3_baseline",
+      "own_depth_m": 225.0,
+      "chain_set": [
+       "cfar.noise_model=map"
+      ],
+      "seeds": [
+       61,
+       62,
+       63,
+       64,
+       65
+      ],
+      "targets": {
+       "closing": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 2.5732461620000007,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 2.69936345,
+         "62": 2.7943032233333334,
+         "63": 2.3430915733333335,
+         "64": 2.4573244450000007,
+         "65": 2.5721481183333337
+        }
+       },
+       "oblique": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 2.28659869,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.9117221033333334,
+         "62": 2.2585877750000005,
+         "63": 2.518569676666667,
+         "64": 2.448532881666667,
+         "65": 2.2955810133333334
+        }
+       },
+       "crossing": {
+        "detected": 27,
+        "pings": 30,
+        "margin_db": 5.874981133296297,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 5,
+         "63": 5,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 6.295100076000001,
+         "62": 6.299032552000001,
+         "63": 6.6031756260000005,
+         "64": 4.975372608166667,
+         "65": 5.464285613333334
+        }
+       },
+       "ship": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 8.145554629666668,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 8.273626705,
+         "62": 8.153391490000002,
+         "63": 8.074229821666668,
+         "64": 8.148474003333334,
+         "65": 8.078051128333334
+        }
+       },
+       "point": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 5.738736205333334,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.804133055,
+         "62": 5.598541266666667,
+         "63": 5.877772583333333,
+         "64": 5.755741376666667,
+         "65": 5.657492745
+        }
+       }
+      },
+      "accepted_by_seed": {
+       "61": true,
+       "62": true,
+       "63": true,
+       "64": true,
+       "65": true
+      },
+      "false_detections": 0,
+      "target_free_pings": 20,
+      "engines_max_difference_db": 1.0262688441287082e-06
+     },
+     "fix_b1e4": {
+      "case": "ss3_baseline",
+      "own_depth_m": 225.0,
+      "chain_set": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=1.0e-4"
+      ],
+      "seeds": [
+       61,
+       62,
+       63,
+       64,
+       65
+      ],
+      "targets": {
+       "closing": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 2.387967659333332,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 2.510236574999999,
+         "62": 2.605404921666666,
+         "63": 2.1665992433333323,
+         "64": 2.275106638333333,
+         "65": 2.3824909183333323
+        }
+       },
+       "oblique": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 2.0967336469999993,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.7205920683333327,
+         "62": 2.068704294999999,
+         "63": 2.3294152399999994,
+         "64": 2.2591577016666657,
+         "65": 2.105798929999999
+        }
+       },
+       "crossing": {
+        "detected": 27,
+        "pings": 30,
+        "margin_db": 5.483871133296294,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 5,
+         "63": 5,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.9039900759999995,
+         "62": 5.907922552,
+         "63": 6.212065625999999,
+         "64": 4.584262608166666,
+         "65": 5.073175613333333
+        }
+       },
+       "ship": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 7.965063234,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 8.093180831666666,
+         "62": 7.972853061666666,
+         "63": 7.893769969999998,
+         "64": 7.9680179550000005,
+         "65": 7.897494351666666
+        }
+       },
+       "point": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 5.347626205333332,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.413023054999999,
+         "62": 5.207431266666665,
+         "63": 5.486662583333332,
+         "64": 5.364631376666665,
+         "65": 5.266382745
+        }
+       }
+      },
+      "accepted_by_seed": {
+       "61": true,
+       "62": true,
+       "63": true,
+       "64": true,
+       "65": true
+      },
+      "false_detections": 0,
+      "target_free_pings": 20,
+      "engines_max_difference_db": 1.0262688441287082e-06
+     },
+     "fix_b2e4": {
+      "case": "ss3_baseline",
+      "own_depth_m": 225.0,
+      "chain_set": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=2.0e-4"
+      ],
+      "seeds": [
+       61,
+       62,
+       63,
+       64,
+       65
+      ],
+      "targets": {
+       "closing": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 2.4411641463333336,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 2.5660499150000002,
+         "62": 2.6611536516666665,
+         "63": 2.2090215166666662,
+         "64": 2.3311420333333333,
+         "65": 2.438453615
+        }
+       },
+       "oblique": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 2.152752907333333,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.7769677933333332,
+         "62": 2.12472868,
+         "63": 2.38523439,
+         "64": 2.3150389516666663,
+         "65": 2.161794721666667
+        }
+       },
+       "crossing": {
+        "detected": 27,
+        "pings": 30,
+        "margin_db": 5.597541133296296,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 5,
+         "63": 5,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 6.017660076,
+         "62": 6.0215925519999995,
+         "63": 6.325735625999999,
+         "64": 4.697932608166667,
+         "65": 5.186845613333333
+        }
+       },
+       "ship": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 8.018447474333334,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 8.146552513333333,
+         "62": 8.0262508,
+         "63": 7.947144949999999,
+         "64": 8.021392066666666,
+         "65": 7.950897041666668
+        }
+       },
+       "point": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 5.4612962053333325,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.526693055,
+         "62": 5.321101266666666,
+         "63": 5.6003325833333335,
+         "64": 5.478301376666667,
+         "65": 5.380052745
+        }
+       }
+      },
+      "accepted_by_seed": {
+       "61": true,
+       "62": true,
+       "63": true,
+       "64": true,
+       "65": true
+      },
+      "false_detections": 0,
+      "target_free_pings": 20,
+      "engines_max_difference_db": 1.0262688441287082e-06
+     },
+     "hull": {
+      "case": "ss3_baseline",
+      "own_depth_m": 225.0,
+      "chain_set": null,
+      "seeds": [
+       61,
+       62,
+       63,
+       64,
+       65
+      ],
+      "targets": {
+       "closing": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 2.733673034666667,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 2.857541391666667,
+         "62": 2.9516286000000007,
+         "63": 2.5136100383333337,
+         "64": 2.616412046666667,
+         "65": 2.729173096666667
+        }
+       },
+       "oblique": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 2.4385693046666663,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 2.06485016,
+         "62": 2.407526535,
+         "63": 2.6731139733333342,
+         "64": 2.6017898383333335,
+         "65": 2.445566016666667
+        }
+       },
+       "crossing": {
+        "detected": 27,
+        "pings": 30,
+        "margin_db": 5.8799585235555565,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 5,
+         "63": 5,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 6.295100076000001,
+         "62": 6.299032552000001,
+         "63": 6.6031756260000005,
+         "64": 4.997770864333334,
+         "65": 5.464285613333334
+        }
+       },
+       "ship": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 8.313650044333333,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 8.441915623333331,
+         "62": 8.321410771666665,
+         "63": 8.241767711666668,
+         "64": 8.317395355,
+         "65": 8.245760760000001
+        }
+       },
+       "point": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 5.738736205333334,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.804133055,
+         "62": 5.598541266666667,
+         "63": 5.877772583333333,
+         "64": 5.755741376666667,
+         "65": 5.657492745
+        }
+       }
+      },
+      "accepted_by_seed": {
+       "61": true,
+       "62": true,
+       "63": true,
+       "64": true,
+       "65": true
+      },
+      "false_detections": 0,
+      "target_free_pings": 20,
+      "engines_max_difference_db": 1.0262688441287082e-06
+     }
+    },
+    "popoto_face_3x32_ss5": {
+     "fix": {
+      "case": "ss5_baseline",
+      "own_depth_m": 225.0,
+      "chain_set": [
+       "cfar.noise_model=map"
+      ],
+      "seeds": [
+       61,
+       62,
+       63,
+       64,
+       65
+      ],
+      "targets": {
+       "closing": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 1.841629850066667,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 2.093751268333334,
+         "62": 1.7052464833333334,
+         "63": 1.7111458466666674,
+         "64": 2.061743418666667,
+         "65": 1.6362622333333336
+        }
+       },
+       "oblique": {
+        "detected": 28,
+        "pings": 30,
+        "margin_db": 1.5602374492857147,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 6,
+         "63": 6,
+         "64": 5,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.6612674900000008,
+         "62": 1.4652461900000002,
+         "63": 1.5080659233333338,
+         "64": 1.5723726820000004,
+         "65": 1.6130958400000004
+        }
+       },
+       "crossing": {
+        "detected": 29,
+        "pings": 30,
+        "margin_db": 4.88171042586207,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.301534676000001,
+         "62": 4.754342628333333,
+         "63": 4.904764910000001,
+         "64": 4.61086337,
+         "65": 4.907017253333334
+        }
+       },
+       "ship": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 6.2273635296666665,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 6.275256779999999,
+         "62": 6.421007156666666,
+         "63": 6.1473038466666665,
+         "64": 6.257992471666667,
+         "65": 6.035257393333333
+        }
+       },
+       "point": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 4.873715742,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.106664266666668,
+         "62": 4.602351963333334,
+         "63": 4.972668511666668,
+         "64": 4.8015640316666675,
+         "65": 4.885329936666667
+        }
+       }
+      },
+      "accepted_by_seed": {
+       "61": true,
+       "62": true,
+       "63": true,
+       "64": true,
+       "65": true
+      },
+      "false_detections": 0,
+      "target_free_pings": 20,
+      "engines_max_difference_db": null
+     },
+     "fix_b1e4": {
+      "case": "ss5_baseline",
+      "own_depth_m": 225.0,
+      "chain_set": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=1.0e-4"
+      ],
+      "seeds": [
+       61,
+       62,
+       63,
+       64,
+       65
+      ],
+      "targets": {
+       "closing": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 1.6494398193333324,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.9024738716666656,
+         "62": 1.5126888683333328,
+         "63": 1.5185043866666657,
+         "64": 1.8703470716666655,
+         "65": 1.4431848983333326
+        }
+       },
+       "oblique": {
+        "detected": 28,
+        "pings": 30,
+        "margin_db": 1.3680698842857133,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 6,
+         "63": 6,
+         "64": 5,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.4693610639999988,
+         "62": 1.272465576666666,
+         "63": 1.3155385716666654,
+         "64": 1.3811326879999992,
+         "65": 1.4209105183333322
+        }
+       },
+       "crossing": {
+        "detected": 29,
+        "pings": 30,
+        "margin_db": 4.492028117241378,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 4.910424676,
+         "62": 4.363232628333332,
+         "63": 4.51365491,
+         "64": 4.226653878333332,
+         "65": 4.515907253333332
+        }
+       },
+       "ship": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 6.045157879666666,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 6.093301418333333,
+         "62": 6.238685026666666,
+         "63": 5.966026468333332,
+         "64": 6.075359378333332,
+         "65": 5.852417106666667
+        }
+       },
+       "point": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 4.482605741999999,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 4.715554266666666,
+         "62": 4.2112419633333324,
+         "63": 4.581558511666666,
+         "64": 4.410454031666666,
+         "65": 4.494219936666666
+        }
+       }
+      },
+      "accepted_by_seed": {
+       "61": true,
+       "62": true,
+       "63": true,
+       "64": true,
+       "65": true
+      },
+      "false_detections": 0,
+      "target_free_pings": 20,
+      "engines_max_difference_db": null
+     },
+     "fix_b2e4": {
+      "case": "ss5_baseline",
+      "own_depth_m": 225.0,
+      "chain_set": [
+       "cfar.noise_model=map",
+       "cfar.false_alarms_per_ping=2.0e-4"
+      ],
+      "seeds": [
+       61,
+       62,
+       63,
+       64,
+       65
+      ],
+      "targets": {
+       "closing": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 1.7060975596666665,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.958893843333333,
+         "62": 1.56946974,
+         "63": 1.5753091416666665,
+         "64": 1.9268006766666665,
+         "65": 1.5000143966666668
+        }
+       },
+       "oblique": {
+        "detected": 28,
+        "pings": 30,
+        "margin_db": 1.4247940014285716,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 6,
+         "63": 6,
+         "64": 5,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.525955518,
+         "62": 1.3293066333333339,
+         "63": 1.372308155,
+         "64": 1.4378526999999999,
+         "65": 1.4775837033333332
+        }
+       },
+       "crossing": {
+        "detected": 29,
+        "pings": 30,
+        "margin_db": 4.604270425862069,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.024094676,
+         "62": 4.476902628333332,
+         "63": 4.62732491,
+         "64": 4.333423369999999,
+         "65": 4.629577253333334
+        }
+       },
+       "ship": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 6.099149617999999,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 6.147289161666666,
+         "62": 6.2925848150000006,
+         "63": 6.020064015,
+         "64": 6.129347238333334,
+         "65": 5.90646286
+        }
+       },
+       "point": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 4.596275742000001,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 4.829224266666667,
+         "62": 4.324911963333333,
+         "63": 4.6952285116666665,
+         "64": 4.524124031666667,
+         "65": 4.607889936666667
+        }
+       }
+      },
+      "accepted_by_seed": {
+       "61": true,
+       "62": true,
+       "63": true,
+       "64": true,
+       "65": true
+      },
+      "false_detections": 0,
+      "target_free_pings": 20,
+      "engines_max_difference_db": null
+     },
+     "hull": {
+      "case": "ss5_baseline",
+      "own_depth_m": 225.0,
+      "chain_set": null,
+      "seeds": [
+       61,
+       62,
+       63,
+       64,
+       65
+      ],
+      "targets": {
+       "closing": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 1.9910146536666669,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 2.250077871666667,
+         "62": 1.8611801283333336,
+         "63": 1.867333696666667,
+         "64": 2.184566126666667,
+         "65": 1.7919154450000006
+        }
+       },
+       "oblique": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 1.6011200756333335,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 1.5215594345000003,
+         "62": 1.6168022183333335,
+         "63": 1.659920746666667,
+         "64": 1.4423792186666669,
+         "65": 1.76493876
+        }
+       },
+       "crossing": {
+        "detected": 29,
+        "pings": 30,
+        "margin_db": 4.88171042586207,
+        "detected_by_seed": {
+         "61": 5,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 5.301534676000001,
+         "62": 4.754342628333333,
+         "63": 4.904764910000001,
+         "64": 4.61086337,
+         "65": 4.907017253333334
+        }
+       },
+       "ship": {
+        "detected": 30,
+        "pings": 30,
+        "margin_db": 6.394009186,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 6
+        },
+        "margin_db_by_seed": {
+         "61": 6.442191556666668,
+         "62": 6.587598951666667,
+         "63": 6.3142830100000005,
+         "64": 6.424441075000001,
+         "65": 6.201531336666666
+        }
+       },
+       "point": {
+        "detected": 29,
+        "pings": 30,
+        "margin_db": 4.901910491379311,
+        "detected_by_seed": {
+         "61": 6,
+         "62": 6,
+         "63": 6,
+         "64": 6,
+         "65": 5
+        },
+        "margin_db_by_seed": {
+         "61": 5.106664266666668,
+         "62": 4.602351963333334,
+         "63": 4.972668511666668,
+         "64": 4.8015640316666675,
+         "65": 5.051182322
+        }
+       }
+      },
+      "accepted_by_seed": {
+       "61": true,
+       "62": true,
+       "63": true,
+       "64": true,
+       "65": true
+      },
+      "false_detections": 0,
+      "target_free_pings": 20,
+      "engines_max_difference_db": null
+     }
+    }
+   }
+  },
+  "deep12_not_run": []
+ }
 }

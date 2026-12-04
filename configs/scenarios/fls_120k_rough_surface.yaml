@@ -19,7 +19,7 @@
 # 330 kHz showed no surface at all: one cell of it is below that sonar's noise floor at
 # 250 m (docs/SCENARIOS.md).
 name: fls_120k_rough_surface
-sonar: fls_120k
+sonar: fls_120k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_120k's, record for record
 fidelity: free_field
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 40000.0, window: {range: [20.0, 300.0]}}

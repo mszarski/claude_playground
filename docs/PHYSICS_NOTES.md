@@ -5017,7 +5017,7 @@ and collapse smoothly (`|W_ps| -> 0`, `W_pp ->` fluid `T_p`) as `c_t -> 0`.
 
 ---
 
-## 38. Singularity-free planar-triangle Kirchhoff (`PO`) integral, 30-bit Morton `MeshBVH` shadows & 2/3-bounce ray-tube `SBR` (`sonar-vfxf`) [CONFIRMED Lavia Eq. 1; VIA SECONDARY Gordon 1975, Ling-Chou-Lee 1989, Knott Eqs. 6.26/6.32, Möller-Trumbore, Lauterbach; OURS symmetric `sinc` + Taylor, heap `MeshBVH` & scalar acoustic `SBR`]
+## 38. Singularity-free planar-triangle Kirchhoff (`PO`) integral, 30-bit Morton `MeshBVH` shadows & 2/3-bounce ray-tube `SBR` (D-301) [CONFIRMED Lavia Eq. 1; VIA SECONDARY Gordon 1975, Ling-Chou-Lee 1989, Knott Eqs. 6.26/6.32, Möller-Trumbore, Lauterbach; OURS symmetric `sinc` + Taylor, heap `MeshBVH` & scalar acoustic `SBR`]
 
 Code: `python/gpusonar/sim/mesh_targets.py` (`triangle_phase_integral`, `TriangleMesh`, `MeshBVH`, `MeshShape`),
 `python/gpusonar/sim/scene.py` (`type: mesh`, `cast_shadow`), `python/gpusonar/sim/simulator.py`. Tests:
@@ -5105,7 +5105,7 @@ centroid `phi_m = q . (v_m - x_c)` (`m in {0, 1, 2}`, `phi_0 + phi_1 + phi_2 = 0
 
 ---
 
-## 39. `TEOS-10` 75-term specific-volume sound speed, `WOA23`/`GEBCO`/`CRUST1.0` feeds & smooth `cast_anchor_local` live CTD blending (`sonar-cbu9`, `sonar-mhu8`) [75-term polynomial: Roquet et al. 2015, coefficients transcribed from the GSW documentation and held to GSW's check values (OURS check); Saunders 1981 & CRUST1.0 CONFIRMED; VIA SECONDARY Hamilton 1980 & UNESCO 1983; OURS adiabatic CT quadrature & `cast_anchor_local` blending]
+## 39. `TEOS-10` 75-term specific-volume sound speed, `WOA23`/`GEBCO`/`CRUST1.0` feeds & smooth `cast_anchor_local` live CTD blending (D-299, `sonar-mhu8`) [75-term polynomial: Roquet et al. 2015, coefficients transcribed from the GSW documentation and held to GSW's check values (OURS check); Saunders 1981 & CRUST1.0 CONFIRMED; VIA SECONDARY Hamilton 1980 & UNESCO 1983; OURS adiabatic CT quadrature & `cast_anchor_local` blending]
 
 Code: `python/gpusonar/environment_feeds.py`, `python/gpusonar/environment.py`, `tools/fetch_environment.py`,
 `configs/sediments.yaml` (`crust1_oceanic_basalt`, `crust1_continental_basement`). Tests:
@@ -5176,7 +5176,7 @@ is exact, the anomaly relaxes monotonically to `c_bg(z)` at abyssal depths `z >>
 
 ---
 
-## 40. Analog front-end filter dispersion (`Butterworth` / `Chebyshev-I` / `Bessel`), Popoto `4–6 kHz` HFM RC sensitivity & quadrature I/Q IRR (`sonar-vfxf`) [VIA SECONDARY Thomson 1949, Butterworth/Chebyshev prototypes & Razavi / Valkama IRR; OURS Popoto HFM / 3-row Vernier RC sensitivity]
+## 40. Analog front-end filter dispersion (`Butterworth` / `Chebyshev-I` / `Bessel`), Popoto `4–6 kHz` HFM RC sensitivity & quadrature I/Q IRR (D-301) [VIA SECONDARY Thomson 1949, Butterworth/Chebyshev prototypes & Razavi / Valkama IRR; OURS Popoto HFM / 3-row Vernier RC sensitivity]
 
 Code: `python/gpusonar/sim/receiver.py` (`apply_analog_filter`, `analog_filter_group_delay_s`,
 `popoto_hfm_filter_sensitivity`, `iq_image_rejection_db`, `apply_iq_impairments`). Tests:
@@ -5315,7 +5315,7 @@ compared with free-field spreading `20 log10 r_direct = 47.966 dB`. Measured (20
 checks that the full-record energy exceeds the gated energy by more than `2 dB` (the multipaths are there) and that the CW TL
 across the band swings by more than `10 dB`.
 
-## 42. Steerable-elevation 3-D forward-looking sonar & slant-to-ground range projection (`python/gpusonar/fls3d.py`, `sonar-8n59`, `sonar-m1r`)
+## 42. Steerable-elevation 3-D forward-looking sonar & slant-to-ground range projection (`python/gpusonar/fls3d.py`, D-304, `sonar-m1r`)
 
 **Sources and epistemic status.** Two-dimensional planar / separable array factor: Mills & Little (1953, *Aust. J. Phys.* 6, 272–278, `via secondary`), Urick (1983, *Principles of Underwater Sound* 3rd ed., Ch. 3, `via secondary`), and Lurton (2010, *An Introduction to Underwater Acoustics* 2nd ed., Ch. 8, `via secondary`). Broadband FFT sub-aperture vertical steering, 3-point log-parabolic elevation disambiguation, and 1-row slant-to-ground projection (`sonar-m1r`, `D-169`): `ours` (`docs/FLS_3D_DESIGN.md`).
 
@@ -5329,7 +5329,7 @@ Delta R_bias = R - r_h = R - sqrt(R^2 - Delta z^2) approx Delta z^2 / (2 R)
 
 (`+0.4707 m` at `R = 400 m, Delta z = 19.4 m`; `+2.0204 m` at `R = 100 m, Delta z = 20.0 m`, `D-169`). On a multi-row 2-D array (`fls_330k_3d`, `16 x 64 = 1024` elements, `d_y = d_z = 2.20 mm < lambda_c / 2 = 2.273 mm`), `image_fls3d` backprojects across elevation slices `phi_k` (`phi > 0` downward), refines the peak elevation `phi_hat(az, R)` by 3-point log-parabolic interpolation, and recovers both vertical depth `z_hat = z_sonar + R sin(phi_hat)` (`"surface"`, `"midwater"`, `"seabed"`) and unbiased ground range `r_h = R cos(phi_hat)` (`<= 0.062 m` depth error and `<= 0.012 m` ground-range error on an exact co-bearing `R = 45.000 m` vertical triad, `test_fls3d.py`). For live `1 x N` compatibility, `steer_vertical_subaperture` coherently delays and sums `active_rows <= M` rows in fast-time frequency (`exp(+i 2 pi f_total tau_m(phi_0))`) with rectangular, Hann, Gaussian, or Dolph-Chebyshev shading to steer vertically and vary effective VFOV (`6.3 deg` to `26.6 deg` FWHM, `> 28 dB` rejection at `15 deg` off-plane).
 
-## 43. Merchant-ship cavitation spectra, `DEMON` blade-rate modulation & C++ streaming passive synthesis (`python/gpusonar/sim/sources.py`, `libs/sim/src/passive_stream.cpp`, `sonar-b2yu`)
+## 43. Merchant-ship cavitation spectra, `DEMON` blade-rate modulation & C++ streaming passive synthesis (`python/gpusonar/sim/sources.py`, `libs/sim/src/passive_stream.cpp`, D-305)
 
 **Sources and epistemic status.** Deep-water merchant-ship ensemble baseline spectrum: Wales & Heitmeyer (2002, *J. Acoust. Soc. Am.* 111(3), 1211–1231, `via secondary`). Speed and vessel-length scaling `60 log10(V / V_ref) + 20 log10(L / L_ref)`: corrected 2026-12-03, these notes credited the form to Ross (1976, *Mechanics of Underwater Noise*) and Urick (1983, Ch. 10), `via secondary`. That form (speed to the sixth power, length squared, relative to a reference ship) is the one of the RANDI ambient-noise model (Breeding, Pflug, Bradley, Walrod and McBride, *Research Ambient Noise Directionality (RANDI) 3.1 Physics Description*, NRL, 1996): `via secondary`, from a search result summarising a later paper that states the RANDI speed and length dependence as V^6 and L^2; the NRL report itself could not be opened (HTTP 403), so its reference speed and length were not read and are `unconfirmed`; they need not equal the `12 kn` and `100 m` used here. Whether Ross (1976) prints this form is `unconfirmed` (not opened). The reference length `L_ref = 100 m` in the code is ours. High-frequency power-law continuation above `1.2 kHz`, propeller blade-passage `DEMON` envelope normalisation, and OpenMP retarded-time streaming synthesis: `ours`.
 
@@ -5370,7 +5370,7 @@ With `bearing_sigma_snr = true`, `sigma_theta(det) = max(0.25 sigma_0, sigma_0 /
 
 On a stave of pitch `d = 0.15 m` (`0.60 lambda` at `6 kHz`) or `0.18 m`, a strong target at `theta_true` produces a spatial-aliasing grating lobe at `sin(theta_g(f)) = sin(theta_true) -/+ c / (f d)`, which disperses across bearing with frequency `f` and vanishes below `f_alias = c / (d (1 + |sin theta_true|))`, whereas a physical broadband target at `theta_det` stays phase-stationary across the entire sweep `[f_min, f_max]`. When `grating_veto.enabled = true` (opt-in), a short Hann-windowed range-gate FFT around each candidate detection's `centroid_range` steers the compressed channel spectra `X(f_k)` to `theta_det` and compares lower-half (`P_lo`) vs upper-half (`P_hi`) sub-band beam power: detections with `10 log10((P_lo + eps) / (P_hi + eps)) < min_ratio_db` (`-8.0 dB` default) are vetoed as grating lobes (`5 -> 0` false grating-lobe detections beyond `-42 deg` while preserving `5/5` real `+50 deg` targets on both `0.15 m` `4–6 kHz` HFM and `0.18 m` `2–6 kHz` LFM staves).
 
-## 45. Per-bearing 2.5-D ocean fronts, Garrett–Munk internal waves & aerated ship bubble wakes (`python/gpusonar/sim/{ocean_fronts,wakes}.py`, `sonar-pup`, `sonar-jgln`)
+## 45. Per-bearing 2.5-D ocean fronts, Garrett–Munk internal waves & aerated ship bubble wakes (`python/gpusonar/sim/{ocean_fronts,wakes}.py`, `sonar-pup`, D-308)
 
 **Sources and epistemic status.** Range-dependent N×2-D frontal ray sections: Jensen et al. (2011, Chs. 1 & 3, `via secondary`). Internal-wave sound-speed perturbations: Garrett & Munk (1972, 1975), Munk & Zachariasen (1976), and Colosi & Brown (1998, *J. Acoust. Soc. Am.* 103(4), 2232–2235, `via secondary`; compact WKB modal synthesis `ours`). Ship microbubble wakes & resonant bubble extinction/scattering: Hall (1989, *J. Acoust. Soc. Am.* 86(3), 1103–1117, `via secondary`), Trevorrow, Vagle & Farmer (1994, *J. Acoust. Soc. Am.* 95(4), 1922–1930, `via secondary`), Medwin & Clay (1998, *Fundamentals of Acoustical Oceanography* Ch. 8, `via secondary`), and Urick (1983, Ch. 8 §8.11, `via secondary`).
 
@@ -5378,7 +5378,7 @@ On a stave of pitch `d = 0.15 m` (`0.60 lambda` at `6 kHz`) or `0.18 m`, a stron
 
 `OceanFront` transitions smoothly across horizontal `(north, east)` coordinates `x_h` via `w(x_h) = 0.5 (1 + tanh(((x_h - x_0) . n_hat) / L_f))`, and `InternalWaveField` superposes deterministic WKB vertical displacement modes `sin(pi j z_hat(z))` weighted by `(j^2 + j_*^2)^(-1)` (`j_* = 3`) and `sqrt(N(z) / N_0) (dc/dz)_pot` (`delta c === 0` at `gm_strength = 0`). `RangeAzimuthOcean` evaluates `c(r, z; psi)` along quantized azimuth sectors `psi` and routes each bearing's quadrilateral `.ssp` table (`SSP Opt 'Q'`) through `BellhopProvider.along_profile` for both eigenrays and `reverb_relief` (`+6.207 ms` travel-time shift and `7.547 dB` reverberation shift across a NE front while unperturbed bearings remain within `< 0.045 dB`, `test_wakes_and_fronts.py`).
 
-### 45.2 `ShipWake` microbubble backscatter & two-way wake-curtain attenuation (`sonar-jgln`)
+### 45.2 `ShipWake` microbubble backscatter & two-way wake-curtain attenuation (D-308)
 
 Behind a vessel moving at speed `V_s`, wake width grows with age `tau = x_aft / V_s` as `W(tau) = W_0 (1 + tau / tau_s)^0.28`, depth shoals by buoyant rise `H(tau) = H_0 exp(-tau / (3 tau_e))`, and local air void fraction decays as `U(tau, y_perp, z) = U_0 exp(-tau / tau_e) exp(-2 y_perp^2 / W(tau)^2) exp(-z / H(tau))` (`Trevorrow et al. 1994`). Integrating Medwin & Clay's resonant bubble scattering and extinction cross sections (`a_r(f, z) = sqrt(3 gamma P_0 (1 + 0.1 z) / rho_w) / (2 pi f)`, `19.08 um` at `170 kHz` surface) over `n(a) propto a^(-3.5)` normalised to `U` yields both 3-D volumetric wake scatterers (`s_v`) and excess bubble extinction `alpha_b(f, r)` (dB/m). When `cast_curtain = true`, 24-point Gauss–Legendre quadrature over each ray's OBB-clipped chord through the plume attenuates targets behind the crossing wake (`60.57 dB` two-way shadowing on `fls_170k_ship_wake_curtain` vs `0.000000 dB` on unobstructed bearings).
 
@@ -5581,8 +5581,9 @@ only; no shipped default).
 n exactly at n0, n0 + 1 and n0 + 2, and steps the phasor between: z[n+1] = z[n] r[n], r[n+1] = r[n] q, with
 z[n0] = e^{2 pi i c0}, r[n0] = e^{2 pi i (c1 - c0)}, q = e^{2 pi i (c2 - 2 c1 + c0)}. Every `block` samples it starts
 again from exact values. For CW, LFM and Gaussian pulses the phase is quadratic in n and the recurrence is exact
-(`block` 16). For HFM it is logarithmic; `block` was 4 (D-283) and is now `SynthParams::hfm_reseed_interval`, default 4,
-opt-in 1, 2, 8 or 16 (the owner, 2026-12-04).
+(`block` 16). For HFM it is logarithmic; `block` was 4 (D-283 to D-335) and is now `SynthParams::hfm_reseed_interval`:
+1, 2, 4, 8 or 16, default per backend (`sim::hfm_reseed_default`): 8 on host and CUDA, 4 on Metal (the owner,
+2026-12-04: "yes 8 for cpu and cuda, metal stays at 4"; Metal steps in float32, 48.5).
 
 **48.2 The error.** Expand the phase about n0 with D1, D2, D3 its first three differences per sample. The recurrence
 puts at step k the phase c0 + k (c1 - c0) + k (k - 1) / 2 (c2 - 2 c1 + c0); with c1 - c0 = D1 + D2 / 2 + D3 / 6 and
@@ -5618,3 +5619,183 @@ products about k^2 / 2 times 2^-24. Emulated in NumPy float32 over the top quart
 5.0e-6 rad at 4, 8 and 16 samples (8 kHz baseband), and 7.7e-7, 1.1e-6 and 3.4e-6 rad at the boards' 102.4 kHz, where
 the stepping itself is 2e-9: on Metal, 16 costs float32 rounding of a few 1e-6 whatever the rate, and 4 already carries
 7e-7 (host and CUDA step in double: 9.1e-8 at 4, the stored float's rounding). Not run on Apple hardware.
+
+## 49. The detector's null on noise that is not white across the band: the cell mean's looks and the hull's draws (`libs/live/src/detector.cpp` `map_cell_looks`, `plan_detector`; `cfar.noise_model: map`, opt-in; `sonar-cl0q`) [OURS]
+
+**Limits first.** (1) Everything here is ours and simulated: the simulator's noise field (the Wenz spectrum, the coherence
+between hydrophones it draws, its boundary reverberation) and the live chain's map; no recorded noise. (2) The fix's cell-mean
+correction is a moment match: one number a ping (the variance of a cell over its background) chooses how far the replica's
+correlation is stretched, and the tail of the stretched model is then trusted far beyond where the number was measured (the
+cell-mean test runs at about 6e-9 a test). On the deep scene's maps the stretched model still under-reads the measured tail by
+1.3, 1.8 and 2.4 times at 1e-3, 1e-4 and 1e-5 a cell (8 pings, 0.6 million cells), where on white noise it is 1.1, 1.3 and 0.7.
+(3) The hull's draws (every sample of the window) are a count, not a derivation of the order statistic of correlated block
+maxima; they match the measured tail of the hull statistic on white noise at 1e-2 and 1e-3 a window (within 1.3 times),
+and on the deep scene's noise the model with m = 400 still under-reads it 1.4 and 2.2 times at 1e-2 and 1e-3. (4) The single-sample test
+is not moved; on the deep scene's maps its tail runs 1.2 to 1.6 times its model at 1e-3 to 1e-5 a sample (8 pings). (5) The
+per-ping measurement needs cells with a whole training window and no echo within it; a map with fewer than 100 of them is
+planned as before (the replica's numbers).
+
+**What was wrong.** The multiscale detector (Sec. 29.3, D-93, D-134) sets each test's threshold from the statistic's null
+distribution and the number of independent tests. The null of a cell mean is a weighted sum of exponentials whose weights
+are the eigenvalues of the correlation matrix of the cell's samples; the plan takes that correlation from the replica's
+autocorrelation, which is the correlation of WHITE noise after compression. The noise a beam holds is not white across the
+band: the ambient spectrum falls across 4 to 6 kHz (the Wenz shape the simulator draws) and the beam's rejection of isotropic
+noise grows with frequency (its directivity), so the beam's noise spectrum is tilted across the band and its correlation
+reaches further along range than the replica's. A cell mean then holds fewer independent looks than planned and its tail is
+heavier. Measured on the deployed chain's own map of the deep scene's target-free pings (`popoto_face_3x32`, sea state 3,
+three rows added; 2 pings a variant, the same seeds, the scene changed one thing at a time with the simulator's own keys;
+equivalent looks of a cell mean over its background, three rows; the replica's plan: 16.65):
+
+| Noise field | Spectrum | Coherence between hydrophones | Boundary reverberation | Cell-mean looks (3 rows) | Single-sample looks (3) | Cell-mean tail / model at 1e-4 a cell |
+| --- | --- | --- | --- | --- | --- | --- |
+| white | flat | independent | none | 15.87 | 3.000 | 1.0 |
+| Wenz shape only | Wenz | independent | none | 14.63 | 2.984 | 1.4 |
+| coherence only | flat | isotropic | none | 15.02 | 2.967 | 1.7 |
+| both | Wenz | isotropic | none | 13.81 | 2.964 | 2.6 |
+| the scene | Wenz | isotropic | Chapman-Harris surface | 13.34 | 2.950 | 8.8 |
+
+(`gpusonar` simulator `receiver.ambient_noise.spectrum: flat` and `coherence: independent`, `reverberation: []`;
+2 pings, about 0.14 million cells a variant: the tails at 1e-4 rest on 14 to 130 cells.) The white figure itself is 5 %
+under the replica's (15.87 against 16.65): D-134's measured constants absorb that for white noise. The spectrum and the
+coherence each take about one and a half looks; together about two and a half; the reverberation adds little to the looks
+and something to the extreme tail (Sec. 49's GPU counts say how much at the operating point).
+
+**The cell mean, corrected.** For a ping, measure the equivalent looks of one row's cell mean on the map itself:
+L = mean^2 / variance of r = cell / background over the cells whose training window is whole and holds no echo (no cell
+with r >= 4 within guard + train cells either side, itself included: an echo raises its neighbours' background and would
+read as variance), divided by the rows. When L is fewer than the replica's looks L0, take the replica's correlation
+stretched along range, r_s(d) = r(d step / s), with s the stretch at which a cell's weights (`mean_power_weights`) hold L
+looks (bisection on s in [1, 16]; the looks fall as s grows), and plan the cell-mean test, the hull's sub-blocks and the
+training looks with it. The stretch is a narrower effective band; it keeps the replica's spectral shape. Never relaxed:
+L >= L0 leaves the plan as it was. On the deep scene's maps (8 pings) L = 4.59 a row, s = 1.24, and the cell-mean
+threshold rises from 4.94 to 5.34 dB (L = 4.6); the measured tail over the stretched model is then 1.28, 1.79 and 2.43 at
+1e-3, 1e-4, 1e-5 a cell, against 2.83, 5.01 and 9.19 over the replica's (white noise: 1.07, 1.27, 0.69 against 1.42,
+1.80, 1.39). On synthetic compressed noise with the replica's spectrum tilted by about 6 dB across the band
+(`tests/python/test_noise_model.py`): 2.19 and 3.09 times what was asked at 1e-3 and 1e-4 with the replica's weights,
+1.22 and 1.38 with the measured looks (4.94 a row against 5.54); on the untilted noise both 1.03 and 1.18.
+
+**The hull's draws.** The hull scale tests the mean of the K = 5 strongest of M = 51 sub-blocks' strongest samples over a
+background outside the span (D-288). Its plan models that as the mean of the K largest of m independent Gamma(rows) draws
+with m = M x (one sub-block's variance-equivalent looks) = 51 x 5.55 = 283. A sub-block's strongest sample is a maximum, and
+the number of independent ways a maximum of a band-limited field reaches a high level grows with the level (Rice; Sec. 29.3:
+the single-sample test's count grows as u): at the levels the hull's threshold sits (each of the five near 4.9 times the
+mean, u = 3 x 4.9 = 15) the single sample's measured law gives 0.192 x 15 = 2.9 maxima a range resolution and beam, more
+than the 1.04 a resolution the variance-equivalent looks give. Measured, on the deep scene's maps (8 pings, 0.48 million
+windows), the m that makes the model's tail the measured one is about 400 on white noise (m = 400: 1.3 times at 1e-2 and
+1e-3 a window) and between 400 and 600 on the scene's noise (m = 400: 1.4 and 2.2 times; m = 600: 0.5 and 0.2); m = 283
+gives 3.3 to 4.7 times what was asked on white noise and 3.4 to 5.9 times on the scene's. The correction counts every
+map sample of the window as a draw, m = M x block cells x samples per cell = 51 x 1 x 8 = 408: the hull threshold rises
+from 6.88 to 7.00 dB on this map. On synthetic white compressed noise (`test_noise_model.py`) the replica's m runs 2.9 and
+2.4 times what was asked at 1e-2 and 1e-3 a window, m = 408 0.83 and 0.61.
+
+**The budget arithmetic for the deployed map** (`popoto_face_3x32` and `_ss5` at the deep scene's window, 11.3 to 12.7 km;
+the deployed chain: bearings -60 to 60 degrees every 0.5, three rows added, 2 m cells of 8 samples, hull on). The record's map
+is 699 cells x 241 bearings, 28.7 independent beams (the sector's width in sin(bearing) over a beamwidth, plus one). The
+budget 1e-3 a ping is shared by three tests, 3.3e-4 each. As the code computes it today (replica):
+the single sample 559 636 tests (0.192 x 28.7 x 1398 m / 0.375 m x u, u = 3 x 9.08) at 5.96e-10 each, threshold 9.58 dB;
+the cell mean 58 796 tests at 5.67e-9, 4.94 dB, 5.54 looks a row; the hull 6 949 tests at 4.80e-8, 6.88 dB, 283 draws.
+The look count is the map's own (the plan is made for the cells the record holds: 1.4 km gives 1.75 times the tests of the
+0.8 km white-noise check, about 0.1 dB of threshold); the elevation settings do not change the detector's map (the rows'
+powers are added either way) and the bearing span is in the beam count. What is wrong is the null of two of the three tests
+on this noise, not the count: the cell mean's looks (5.54 planned, 4.4 to 4.6 measured) and the hull's draws (283 planned,
+400 to 450 measured). With `noise_model: map` at the measured 4.6 looks: the cell mean 57 705 tests at 5.78e-9, 5.34 dB; the
+hull 7 075 tests at 4.71e-8, 7.00 dB, 408 draws; the sample test unchanged.
+
+**The hull test's own count, not measured until now.** D-288 gave the hull test the cell mean's search constant (0.598)
+and growth law (sqrt(u) x hazard). Measured alone on the deployed face build's map at the deep scene's window, white noise on
+every hydrophone at the scene's level, 350 pings (`tools/detector_search_factor.py`'s white pings through the Python chain's
+map, the hull test alone at 3, 1, 0.3 and 0.1 a ping): with the replica's draws it ran 1.17, 1.41, 1.66 and 1.89 times what
+was asked (1225, 493, 174 and 66 found), with every sample a draw 0.40, 0.44, 0.50 and 0.54 times (419, 155, 52, 19). Both
+rise as the budget tightens, about 1.3 to 1.5 times a decade: the borrowed law counts too few tests at high thresholds, as
+D-134 found for the three-row cell mean. Carried on that slope to the default share (3.3e-4 a ping, 2.5 decades further), the
+replica's hull would run about five times its share on white noise and the sample-draw hull about once; on the deep scene's
+noise the sample-draw hull ran 6.5 and 9 times its share (the GPU counts in `docs/tasks/AUDIT_MEASUREMENTS.md`, "The false
+alarms at the deep site"). The rest of the hull's excess on this noise field is not explained here: the slow level
+fluctuation that would compound five highlights was looked for and not found (the variance of 51-cell means over what
+independent and adjacent-cell correlation give: 1.1e-4 on white noise, 0.8e-4 on the scene's, about 1 % in level either
+way), and the cells' strongest samples on the scene's noise are drawn from fewer, not more, independent samples than on
+white noise. What is left is the dependence between the window's highlights (adjacent cells correlate more on this noise,
+0.070 against 0.045 at one cell) and the reverberation's own statistics; neither is modelled.
+
+## 50. Environment construction in Python, ambient noise by component, decidecade bands and a ship's monopole source level (`python/gpusonar/{envbuild,ambient,metocean_feeds}.py`, `sonar-z5oc`) [OURS, with the sources named]
+
+UNNUMBERED until it is made Sec. 48: the section range "Secs. 1-47" is cited in CLAUDE.md, AGENTS.md and docs/STATUS.md,
+which this package may not edit (tests/python/test_both_options_docs.py holds the range). Its parts are cited below and
+elsewhere as "Sec. 50.1" to "Sec. 50.6".
+
+Clean-room against a public feature list only (`docs/tasks/ENVIRONMENT_NOISE_VIZ.md`; `docs/OPEN_SOURCE.md` Sec. 3.15
+item 3). Nothing here moves a default: every path is opt-in, and the defaults are held bit for bit by tests.
+
+### 50.1 One environment, built in Python
+
+`envbuild.build` returns the mapping of `environment.FIELDS` (the YAML schema), checked by `environment.problems`; its
+resolution equals the YAML file's field for field (`test_envbuild.py`, on three shipped environments, one with a
+`base`). The hand-off functions call the scenario layer (`apply_to_scenario`), so a tier, Bellhop or a scenario gets
+what the YAML path gives it. Sound speed from temperature and salinity by a named formula: Mackenzie (1981)
+(`acoustics.sound_speed`), the TEOS-10 75-term polynomial (`environment_feeds`, via secondary, D-315) or Medwin (1975),
+
+    V = 1449.2 + 4.6 T - 0.055 T^2 + 0.00029 T^3 + (1.34 - 0.01 T)(S - 35) + 0.016 z        (m/s; deg C, PSU, m)
+
+as printed in Jackson and Richardson (2007) eq. (4.26), p. 121 (confirmed there; Medwin's paper not opened: via
+secondary), stated within 1 m/s of Chen-Millero for 0-40 deg C, 0-40 PSU, 0-500 m. At 10 deg C, 35 PSU, 0 m it gives
+1489.99 m/s (arithmetic) against Mackenzie's 1489.8. Interpolation of a profile: linear in c, linear in 1/c^2
+(`n2linear`), PCHIP, natural cubic spline: Bellhop's TOPOPT(1:1) `C`, `N`, `P`, `S` (Acoustics Toolbox
+`EnvironmentalFile.htm`, read); Bellhop is told the choice through `OceanEnvironment.ssp_interpolation` (default `C`, the
+`.env` unchanged).
+
+### 50.2 Surface shape and range-dependent bottoms for Bellhop
+
+`OceanEnvironment.altimetry` [[range, height down]] writes the `.ati` file (`'L'`, N, range km, depth m; held flat beyond
+its ends, as the `.bty`; depths 0 <= z < water depth, because the profile starts at 0 m: a mean-zero surface is shifted down by its
+highest crest first, ours) and sets TOPOPT(5:5) to `~`; `geoacoustics_by_range` writes the long-format `.bty` `'LL'` with, after
+range and depth, `cp cs rho ap as` per point (the order of the format page's example, which is the `.env` half-space
+order). Both from `ATI_BTY_File.htm` and `EnvironmentalFile.htm` (read). A frozen wind sea cut along a line
+(`envbuild.rough_surface`) is the `sea_surface` item's Pierson-Moskowitz wave trains (`sim/scene.py`) with spread 0:
+its rms height is the sum of the train amplitudes squared over two, scaled to H_s / 4 when H_s is given; without it the
+trains between 0.6 and 5 times the peak hold most, not all, of the PM variance (a test holds 15 %).
+
+### 50.3 Ambient noise by component
+
+The tree's Wenz fit (Coates 1990 via three open copies; `sim/noise.py`) has four terms, turbulence 17 - 30 log f,
+shipping 40 + 20 (s - 0.5) + 26 log f - 60 log(f + 0.03), wind 50 + 7.5 w^0.5 + 20 log f - 40 log(f + 0.4), thermal
+-15 + 20 log f (f in kHz). `ambient_spectrum_db(include=...)` sums any subset in power, plus `extra` spectra the caller
+gives (a measured rain or shipping spectrum, the field of nearby ships `ship_noise_at_receiver`: source spectrum minus
+20 log r and absorption). With everything and no extra it is `wenz_spectrum_db` itself. No rain law is in the tree: no
+open source with its coefficients was read, and none is invented.
+
+### 50.4 Bands
+
+Base-10 decidecades: centre 10^(n/10) Hz, edges at 10^(+-1/20) of the centre, bandwidth 0.2308 x centre (ours as the
+definition is stated; IEC 61260-1 / ISO 18405 not read). Band level = 10 log10 of the integral of 10^(L(f)/10) over the
+band (trapezoids on a logarithmic grid); the mean spectrum level of a band, the number a sonar equation's noise term
+takes, is the band level minus 10 log10 of the bandwidth. Checked against a flat spectrum (L + 10 log10 B) and S = 1/f^2
+(integral 1/a - 1/b).
+
+### 50.5 A ship's monopole source level from a radiated-noise level
+
+A radiated-noise level is the received level plus 20 log10 of the direct slant range: spherical spreading only. A
+source a few metres under a pressure-release surface radiates with its surface image; in deep water, with no bottom
+return, the field at a hydrophone relative to the direct path alone is lloyd.py's one-way factor (its derivation;
+direct path plus surface image, the rough surface's coherent loss and scattered power kept),
+
+    |H|^2 + S,   flat:  |H|^2 = 1 + m^2 - 2 m cos(k (R_s - R_d)),  m = R_d / R_s,
+
+so the monopole source level is
+
+    SL = RNL - 10 log10 < |H|^2 + S >,
+
+the mean taken in power over the hydrophones and, optionally, over frequencies across the band (ours). Limits held by
+tests: averaged over many wavelengths of path difference, < |H|^2 > -> 1 + m^2 (SL about 3 dB below RNL at long range);
+at k z_s z_h / R << 1, |H|^2 -> (2 k z_s z_h / R_d)^2 (a dipole: SL far above RNL). ISO 17208-2 prescribes its own
+nominal source depth, hydrophone depression angles and correction formulae; they were not read (paywalled; two open
+papers stating them were outside this session's network), so here they are inputs, and a result labelled "ISO 17208-2"
+needs the standard's own geometry and averaging checked by someone who has read it: `unconfirmed`.
+
+### 50.6 Wind and wave feeds -> the suite's inputs
+
+Wind (m/s at 10 m: Open-Meteo `wind_speed_10m`) -> `wind_speed_m_s`. NDBC's WSPD is at the anemometer height (not in
+the file); no height correction is applied and the note says so. Significant wave height -> `rms_wave_height_m` =
+H_s / 4 (the field's definition in `environment.FIELDS`; the same quarter as `acoustics.rms_wave_height`). Peak period
+is not an input; it is reported with the wind of a fully developed sea peaking there, U = 0.877 g T_p / (2 pi) (the PM
+peak of `sim/scene.py`; ours), so a swell-dominated sea shows. Sea state is not derived from H_s (the WMO table was not
+read in a source). Medians over the asked window; a field nobody measured is left out, never defaulted.
