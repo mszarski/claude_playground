@@ -53,31 +53,34 @@ def test_refracted_synthesis_host_equals_cuda(name):
     for ra, rb in zip(a, b):
         x, y = np.asarray(ra.samples.array), np.asarray(rb.samples.array)
         assert np.max(np.abs(x)) > 0.0
+        print(f"{name}: host against CUDA synthesis {np.max(np.abs(x - y)) / np.max(np.abs(x)):.2e} of the peak")
         assert np.max(np.abs(x - y)) < TOL * np.max(np.abs(x)), np.max(np.abs(x - y)) / np.max(np.abs(x))
     assert '"synthesis": "cpp_cuda"' in b[0].metadata.extra_json
 
 
 def test_profile_correction_host_equals_cuda_fls():
     rec = _run(_cfg("fls_120k_thermocline", points_only=True), core.Backend.Host).records
-    env = load_scenario_config("fls_120k_thermocline")["environment"]
+    env = load_scenario_config("fls_120k_thermocline", None, expand=False)["environment"]
     prof = {"depth_m": env["profile"]["depth_m"], "speed_m_s": env["profile"]["speed_m_s"], "water_depth_m": 60.0}
     ranges, bearings = np.arange(190.0, 215.0, 0.05), np.radians(np.arange(-10.0, 0.0, 0.1))
     kw = dict(interp="sinc", window="hann", sound_speed_profile=prof, image_depth=45.0)
     a = recon.fan_image(rec, ranges, bearings, backend=core.Backend.Host, **kw).image
     b = recon.fan_image(rec, ranges, bearings, backend=core.Backend.Cuda, **kw).image
+    print(f"FLS profile correction, host against CUDA: {np.max(np.abs(a - b)) / np.max(np.abs(a)):.2e} of the peak")
     assert np.max(np.abs(a - b)) < TOL * np.max(np.abs(a)), np.max(np.abs(a - b)) / np.max(np.abs(a))
 
 
 def test_profile_correction_host_equals_cuda_sas_with_culling():
     rec = _run(_cfg("sas_auv_thermocline", pings=30, points_only=True), core.Backend.Host).records
     recon.prepare(rec, backend=core.Backend.Host)
-    env = load_scenario_config("sas_auv_thermocline")["environment"]
+    env = load_scenario_config("sas_auv_thermocline", None, expand=False)["environment"]
     prof = {"depth_m": env["profile"]["depth_m"], "speed_m_s": env["profile"]["speed_m_s"], "water_depth_m": 25.0}
     x, y = np.arange(4.0, 12.0, 0.01), np.arange(36.0, 40.0, 0.01)
     X, Y = np.meshgrid(x, y, indexing="ij")
     pts = np.stack([X, Y, np.full_like(X, 24.0)], axis=-1)
     a = recon.sas_image(rec, pts, sound_speed_profile=prof, backend=core.Backend.Host)
     b = recon.sas_image(rec, pts, sound_speed_profile=prof, backend=core.Backend.Cuda)
+    print(f"SAS profile correction, host against CUDA: {np.max(np.abs(a - b)) / np.max(np.abs(a)):.2e} of the peak")
     assert np.max(np.abs(a - b)) < TOL * np.max(np.abs(a)), np.max(np.abs(a - b)) / np.max(np.abs(a))
 
 
