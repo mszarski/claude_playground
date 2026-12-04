@@ -142,4 +142,14 @@ res_metal = pipeline.run("configs/pipelines/fls_point_grid.yaml", backend="metal
 ### Simulator & Multi-Tile Reconstruction
 
 - **Simulator (`gpusonar.sim`):** Pass `backend=gs.core.Backend.Metal` to `simulate_scenario(...)` or `simulate_ping(...)`. Simulated records record `"cpp_metal"` under `metadata.extra_json["gpusonar"]["engine"]`.
+- **Simulator stage timers and speed-ups (sonar-0kor): written for Metal, not run or timed on Apple hardware.** The
+  stage timers (`sim/stage_timer.py`, `GPUSONAR_SIM_TIMINGS=1`, `tools/sim_stage_timing.py --sim-backend metal`) are
+  Python-side and time the Metal backend through the same interface as host and CUDA. The package's speed-ups are all
+  Python-side and reach every backend: the Bellhop arrivals reader and eigenray lookup, and the reverberation power
+  setup, are the same code on every backend; the echo synthesis beside the reverberation (`sim/overlap.py`) is used
+  on CUDA and Metal (a worker thread makes the same `synthesize_into` call; `metal_runtime.mm` guards its registry
+  and plan cache with mutexes, but two threads using the Metal backend at once has never been run). No Metal source
+  (`synth_metal.{metal,mm}`, `reverb_metal.{metal,mm}`) was changed, so the existing Metal checks
+  (`ctest -R Metal`, `tests/python/test_metal_backend.py`) are unaffected; `GPUSONAR_SIM_OVERLAP=0` switches the
+  overlap off if it misbehaves there.
 - **Tiled backprojection (`gpusonar.recon.multigpu`):** `backproject_tiles(records, grid_points, backend="metal")` reuses Unified Memory `BpSession` buffers across tiles.
