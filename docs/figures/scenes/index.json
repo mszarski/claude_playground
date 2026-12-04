@@ -5217,6 +5217,96 @@
   }
  },
  {
+  "scenario": "fls_330k_3d_thermocline",
+  "family": "Forward-looking sonar",
+  "family_short": "fls",
+  "tier": "refracted",
+  "mode": "fls",
+  "note": "ping 0 of 2",
+  "targets": 3,
+  "eigenrays": 18,
+  "eigenrays_drawn": 0,
+  "oneway_sources": 0,
+  "direct": false,
+  "missing": [
+   "18 eigenray(s) not drawn"
+  ],
+  "simulate_s": 23.47,
+  "trace_s": 0.28,
+  "page_s": 6.1,
+  "png_bytes": 98360,
+  "trace_bytes": 358526,
+  "rays": 0,
+  "bounces": 0,
+  "pairs": 27,
+  "marked": 12,
+  "spectrogram_channel": 0,
+  "items": 0,
+  "html": {
+   "bytes": 324706,
+   "embedded": false,
+   "rays": 0,
+   "pairs": 20,
+   "chain": null,
+   "data_bytes": 250618,
+   "limits": {
+    "max_rays": 2,
+    "max_pairs": 20,
+    "tolerance": 8.0
+   },
+   "three_d_rays": 0,
+   "audio": null,
+   "seconds": 0.14,
+   "bellhop3d": null,
+   "notes": []
+  }
+ },
+ {
+  "scenario": "fls_330k_3d_thermocline_iso",
+  "family": "Forward-looking sonar",
+  "family_short": "fls",
+  "tier": "refracted",
+  "mode": "fls",
+  "note": "ping 0 of 2",
+  "targets": 3,
+  "eigenrays": 18,
+  "eigenrays_drawn": 0,
+  "oneway_sources": 0,
+  "direct": false,
+  "missing": [
+   "18 eigenray(s) not drawn"
+  ],
+  "simulate_s": 9.1,
+  "trace_s": 0.25,
+  "page_s": 4.74,
+  "png_bytes": 98114,
+  "trace_bytes": 358447,
+  "rays": 0,
+  "bounces": 0,
+  "pairs": 27,
+  "marked": 12,
+  "spectrogram_channel": 0,
+  "items": 0,
+  "html": {
+   "bytes": 324657,
+   "embedded": false,
+   "rays": 0,
+   "pairs": 20,
+   "chain": null,
+   "data_bytes": 250565,
+   "limits": {
+    "max_rays": 2,
+    "max_pairs": 20,
+    "tolerance": 8.0
+   },
+   "three_d_rays": 0,
+   "audio": null,
+   "seconds": 0.18,
+   "bellhop3d": null,
+   "notes": []
+  }
+ },
+ {
   "scenario": "sas_auv_thermocline",
   "family": "Synthetic aperture sonar and buried objects",
   "family_short": "sas",

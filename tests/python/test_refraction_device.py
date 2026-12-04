@@ -84,10 +84,64 @@ def test_profile_correction_host_equals_cuda_sas_with_culling():
     assert np.max(np.abs(a - b)) < TOL * np.max(np.abs(a)), np.max(np.abs(a - b)) / np.max(np.abs(a))
 
 
-def test_profile_correction_refuses_cuda_graph():
-    rec = _run(_cfg("fls_120k_thermocline_iso", points_only=True), core.Backend.Host).records
+def test_profile_correction_with_cuda_graph():
+    """sonar-cto5: the profile correction under steady-state CUDA graph replay (D-332 refused it; this test replaced
+    the one that held that refusal, said plainly). The tables go into the session's work slab and are copied there
+    before every replay; the capture key carries the tables' device blocks and a hash of their scalars and knots.
+    Held: graph images equal the host's within TOL; a second call replays (no new capture); new table contents with
+    the same geometry are used by the replay (no stale tables); a different profile recaptures."""
+    rec = _run(_cfg("fls_120k_thermocline", points_only=True), core.Backend.Host).records
     recon.prepare(rec, backend=core.Backend.Host)
-    pts = np.array([[150.0, 0.0, 24.0]])
-    tab = recon.profile.table_for(rec, pts, {"depth": [0.0, 60.0], "speed": [1499.443, 1499.443], "water_depth": 60.0})
-    with pytest.raises(ValueError, match="cuda_graph"):
-        core.backproject(rec, pts, refraction=tab, backend=core.Backend.Cuda, cuda_graph=True)
+    env = load_scenario_config("fls_120k_thermocline", None, expand=False)["environment"]
+    prof = {"depth": env["profile"]["depth_m"], "speed": env["profile"]["speed_m_s"], "water_depth": 60.0}
+    r = np.arange(195.0, 205.0, 0.05)
+    b = np.radians(np.arange(-8.0, -4.0, 0.1))
+    R, B = np.meshgrid(r, b, indexing="ij")
+    sonar = np.asarray(rec[0].rx_positions()).mean(axis=0)
+    pts = np.stack([sonar[0] + R * np.cos(B), sonar[1] + R * np.sin(B), np.full_like(R, 45.0)], axis=-1).reshape(-1, 3)
+    tab = recon.profile.table_for(rec, pts, prof)
+    session = core.BackprojectSession(rec, backend=core.Backend.Cuda, cuda_graph=True)
+
+    def both(t):
+        host = core.backproject(rec, pts, interp="linear", refraction=t)
+        dev = session.backproject(pts, interp="linear", refraction=t, backend=core.Backend.Cuda)
+        rel = np.max(np.abs(host - dev)) / np.max(np.abs(host))
+        print(f"profile correction under a CUDA graph, host against CUDA: {rel:.2e} of the peak")
+        assert np.max(np.abs(host)) > 0.0 and rel < TOL, rel
+        return host
+
+    # the runner (core/cuda_graph.hpp): call 1 on a key warms up eagerly, call 2 captures and launches, later calls replay
+    first = both(tab)
+    both(tab)
+    captures, launches = session.cuda_graph_captures(), session.cuda_graph_launches()
+    assert captures >= 1
+    both(tab)
+    assert session.cuda_graph_captures() == captures and session.cuda_graph_launches() == launches + 1   # a replay
+    shifted = dict(tab, excess=(tab["excess"] + np.float32(2.0e-6)).astype(np.float32))   # same geometry, new contents
+    moved = both(shifted)
+    assert session.cuda_graph_captures() == captures                                       # replayed, not recaptured
+    assert session.cuda_graph_launches() == launches + 2
+    assert np.max(np.abs(moved - first)) > 0.1 * np.max(np.abs(first))                     # and the new tables were read
+    iso = recon.profile.table_for(rec, pts, {"depth": [0.0, 60.0], "speed": [1499.443, 1499.443], "water_depth": 60.0})
+    both(iso)                                                                              # a new key: warm-up
+    both(iso)                                                                              # and a new capture
+    assert session.cuda_graph_captures() == captures + 1
+
+
+def test_profile_correction_host_equals_cuda_fls3d():
+    """sonar-cto5: the profile correction in the 3-D FLS volume (`fls3d.image_fls3d`, the 16 x 64 planar
+    fls_330k_3d) on CUDA against the host, within TOL of the peak, around the target below the thermocline; and
+    without the option the CUDA volume is the host's within TOL too (the path the option leaves alone)."""
+    from gpusonar import fls3d
+    cfg = _cfg("fls_330k_3d_thermocline", points_only=True)
+    cfg["scene"] = [i for i in cfg["scene"] if i["label"] == "below_thermocline"]
+    rec = _run(cfg, core.Backend.Host).records
+    env = load_scenario_config("fls_330k_3d_thermocline", None, expand=False)["environment"]
+    prof = {"depth_m": env["profile"]["depth_m"], "speed_m_s": env["profile"]["speed_m_s"], "water_depth_m": 60.0}
+    grid = (np.arange(102.0, 103.4, 0.01), np.arange(-7.0, -4.4, 0.1), np.arange(6.0, 18.0, 0.2))
+    for kw in ({"sound_speed_profile": prof}, {}):
+        a = fls3d.image_fls3d(rec, *grid, backend=core.Backend.Host, **kw).volume
+        b = fls3d.image_fls3d(rec, *grid, backend=core.Backend.Cuda, **kw).volume
+        rel = np.max(np.abs(a - b)) / np.max(np.abs(a))
+        print(f"fls3d {'with' if kw else 'without'} the profile, host against CUDA: {rel:.2e} of the peak")
+        assert np.max(np.abs(a)) > 0.0 and rel < TOL, rel

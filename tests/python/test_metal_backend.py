@@ -269,6 +269,60 @@ def test_metal_shaders_text_check_and_mm_entry_point_parity():
         assert requested <= defined, f"{mm_rel} requests undefined kernels {requested - defined}"
 
 
+def _struct_fields(code: str, name: str) -> list[str]:
+    """Field names of `struct name { ... };` in declaration order (types and comments dropped)."""
+    m = re.search(r"struct\s+" + name + r"\s*\{(.*?)\};", code, re.S)
+    assert m, f"struct {name} not found"
+    fields = []
+    for decl in m.group(1).split(";"):
+        decl = decl.strip()
+        if not decl:
+            continue
+        type_and_names = re.sub(r"\[[^\]]*\]", "", decl)
+        head, *rest = type_and_names.split(",")
+        fields.append(head.split()[-1])
+        fields += [r.strip() for r in rest]
+    return fields
+
+
+def _type_of(code: str, name: str) -> list[str]:
+    m = re.search(r"struct\s+" + name + r"\s*\{(.*?)\};", code, re.S)
+    sizes = {"long": 8, "std::int64_t": 8, "int": 4, "std::int32_t": 4, "float": 4, "ds_float": 8, "DsBpGroup": 0}
+    out = []
+    for decl in m.group(1).split(";"):
+        decl = decl.strip()
+        if decl:
+            t = decl.split()[0]
+            out += [sizes.get(t, -1)] * (decl.count(",") + 1)
+    return out
+
+
+def test_metal_backproject_profile_correction_text():
+    """sonar-cto5: the sound-speed profile correction in the Metal backprojection, as text (Metal is never compiled
+    here): the kernel calls the double-single profile path the host tests run (ds_float.hpp), binds buffers 10-12 the
+    dispatcher sets, widens both beam pre-tests by the table's angle margin, and the parameter structs the .mm fills
+    have the .metal's fields in the same order with the same sizes (a layout mismatch would read garbage on the GPU,
+    with no error)."""
+    metal = _strip_comments((REPO_ROOT / "libs/recon/src/backproject_metal.metal").read_text(encoding="utf-8"))
+    mm = _strip_comments((REPO_ROOT / "libs/recon/src/backproject_metal.mm").read_text(encoding="utf-8"))
+    ds = _strip_comments((REPO_ROOT / "libs/core/include/sonar/core/ds_float.hpp").read_text(encoding="utf-8"))
+    ds_msl = ds.split("BEGIN_SONAR_DS_HOST_ONLY", 1)[0]
+    for fn in ("ds_reference_delay_profile_core", "ds_profile_time_core", "ds_apparent_vector", "ds_profile_speed",
+               "ds_element_delay_f", "ds_element_split"):
+        assert re.search(r"SONAR_DS_INLINE\s+\w+\s+" + fn + r"\s*\(", ds_msl), fn   # in the part Metal compiles
+    assert "ds_reference_delay_profile_core(" in metal and "ds_element_delay_f(" in metal
+    assert "ds_element_split(" in metal
+    for i, what in ((10, "DsProfileHeader"), (11, "prof_excess"), (12, "prof_dsin")):
+        assert re.search(what + r"[^,]*\[\[buffer\(" + str(i) + r"\)\]\]", metal), i
+        assert f"atIndex:{i}]" in mm, i
+    assert "p.angle_margin" in metal and "p.extra_margin" in metal
+    assert "not in the Metal kernel" not in (REPO_ROOT / "libs/recon/src/backproject.cpp").read_text(encoding="utf-8")
+    for struct in ("MetalBpGroup", "MetalBpRecord", "MetalCullParams", "MetalBpKernelParams"):
+        assert _struct_fields(metal, struct) == _struct_fields(mm, struct), struct
+        assert _type_of(metal, struct) == _type_of(mm, struct), struct
+        assert -1 not in _type_of(metal, struct), struct
+
+
 def test_python_backend_selection_and_engine_labels(monkeypatch):
     assert sim_engine.on_backend(core.Backend.Host) == "cpp_host"
     assert sim_engine.on_backend(core.Backend.Cuda) == "cpp_cuda"

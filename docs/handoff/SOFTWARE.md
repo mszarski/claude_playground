@@ -202,6 +202,9 @@ profile, each leg hypot / c_ref in double plus an excess interpolated from table
 (built on the host by `python/gpusonar/recon/profile.py` from `libs/sim/src/refraction.cpp`), the receive leg's
 direction the curved one so the element differentials keep D-06's float32 form. Host and CUDA (the tables uploaded per
 call; CUDA graphs refused with it); refused on Metal (its kernel is a separate double-single port, not changed).
+Since `sonar-cto5`: on Metal too (`ds_reference_delay_profile_core` in `ds_float.hpp`; written and host-checked only,
+`docs/METAL.md`), with CUDA graphs (the tables in the session's work slab, refilled before each replay), and in the
+3-D FLS volume (`fls3d.image_fls3d(sound_speed_profile=)`, `method="backproject"` only).
 From Python: `core.backproject(..., refraction=<the table dict>)`, `recon.fan_image(sound_speed_profile=,
 image_depth=)`, `recon.sas_image(sound_speed_profile=)`. Error bound and design: `docs/PHYSICS_NOTES.md` Sec. 47.9;
 oracle `tests/python/reference_bp.py` (`profile`); tests `tests/python/test_recon_profile.py`,

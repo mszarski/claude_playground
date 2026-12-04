@@ -4,6 +4,8 @@
     python3 tools/fls_refraction_study.py routes  [--json out.json]   # item 1: Bellhop tier vs the refracted provider
     python3 tools/fls_refraction_study.py measure [--json out.json]   # item 7: what today's chain loses (FLS, then SAS)
     python3 tools/fls_refraction_study.py all --json docs/tasks/fls_refraction_measurement.json   # both
+    python3 tools/fls_refraction_study.py fls3d --json docs/tasks/fls_refraction_measurement.json
+        # sonar-cto5: the elevation-measuring FLS (fls_330k_3d_thermocline) only, its key `fls3d` updated in the file
 
 Everything here is simulated at an illustrative profile (status `ours`): the numbers say how large the effects are on
 the shipped sonars' geometry, not what any real water does. Needs GPUSONAR_BELLHOP for the Bellhop parts (they are
@@ -125,11 +127,17 @@ def routes(out: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=("routes", "measure", "all"))
+    ap.add_argument("what", choices=("routes", "measure", "fls3d", "all"))
     ap.add_argument("--json", help="write the results here")
     args = ap.parse_args()
     warnings.simplefilter("ignore")
     out: dict = {"status": "ours: simulated, illustrative profile", "profile": {"depth_m": PROFILE_DEPTH, "speed_m_s": PROFILE_SPEED}}
+    if args.what == "fls3d" and args.json and os.path.exists(args.json):
+        with open(args.json, encoding="utf-8") as fh:   # update the elevation-measuring FLS's part, keep the rest
+            out = json.load(fh)
+    if args.what == "fls3d":
+        from fls_refraction_measure import measure_fls3d   # noqa: E402 (tools/ beside this file)
+        measure_fls3d(out)
     if args.what in ("routes", "all"):
         routes(out)
     if args.what in ("measure", "all"):

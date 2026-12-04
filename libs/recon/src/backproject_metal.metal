@@ -3,6 +3,8 @@
 //   - backproject_points_kernel: 48-bit ds_float 3-iteration reference_delay + trajectory
 //     residual interpolation + FP32 inner element loop (Nearest/Linear/Sinc interpolation,
 //     carrier rotation, separable sinc directivity, spreading, Snell refraction, multi-ping sum)
+//   - the sound-speed profile correction (sonar-cto5): ds_reference_delay_profile_core from ds_float.hpp, the same
+//     source tests/cpp/test_metal.cpp and core.debug_delays(arithmetic="metal") run on the host
 #include <metal_stdlib>
 #include "sonar/core/ds_float.hpp"
 
@@ -47,6 +49,8 @@ struct MetalCullParams {
   long blocks_c;
   float fov_factor;
   float aperture_radius;
+  float extra_margin;  // rad added to every angular margin: the profile's largest bend (0 without one)
+  float pad0;
 };
 
 struct MetalBpKernelParams {
@@ -70,6 +74,8 @@ struct MetalBpKernelParams {
   float pad1;
   ds_float interface_z;
   ds_float sediment_speed;
+  int profile;         // 1: the sound-speed profile correction (buffers 10-12)
+  float angle_margin;  // rad: DsProfileHeader::angle_margin, widens the beam pre-test
 };
 
 inline float bp_sinc_pi(float x) {
@@ -232,7 +238,7 @@ kernel void cull_points_kernel(constant MetalCullParams& p [[buffer(0)]],
       const float drift = g.speed * flight;
       const float turn = g.turn_rate * flight;
       const float arg = min((reach + drift) / dist_rx, 1.0f);
-      const float a = asin(arg) + turn + kFovMargin;
+      const float a = asin(arg) + turn + kFovMargin + p.extra_margin;
       margin_rx = min(a, half_pi);
     }
     const float inv_rx = 1.0f / max(dist_rx, 1.0e-12f);
@@ -252,7 +258,7 @@ kernel void cull_points_kernel(constant MetalCullParams& p [[buffer(0)]],
     const float dist_tx = ds_to_float(ds_norm(to_tx));
     float margin_tx = half_pi;
     if (dist_tx > radius) {
-      margin_tx = min(asin(min(radius / dist_tx, 1.0f)) + kFovMargin, half_pi);
+      margin_tx = min(asin(min(radius / dist_tx, 1.0f)) + kFovMargin + p.extra_margin, half_pi);
     }
     const float inv_tx = 1.0f / max(dist_tx, 1.0e-12f);
     const float dtx = ds_to_float(to_tx.x) * inv_tx;
@@ -277,6 +283,9 @@ kernel void backproject_points_kernel(constant MetalBpKernelParams& p [[buffer(0
                                       device const uchar* mask [[buffer(7)]],
                                       device float* image [[buffer(8)]],
                                       device float* weight_sum [[buffer(9)]],
+                                      constant DsProfileHeader& prof [[buffer(10)]],
+                                      device const float* prof_excess [[buffer(11)]],
+                                      device const float* prof_dsin [[buffer(12)]],
                                       uint gid [[thread_position_in_grid]]) {
   const long ip = long(gid);
   if (ip >= p.n_points) return;
@@ -309,7 +318,8 @@ kernel void backproject_points_kernel(constant MetalBpKernelParams& p [[buffer(0
       const float reach = g.aperture + g.speed * flight + g.traj_allowance;
       if (dist > reach) {
         const float ratio = min(reach / dist, 1.0f);
-        const float margin = asin(ratio) + g.turn_rate * flight + kFovMargin;
+        const float margin = asin(ratio) + g.turn_rate * flight + kFovMargin +
+                             (p.profile != 0 ? p.angle_margin : 0.0f);
         device const MetalBpRecord& e0 = records[g.first_record];
         const float inv_d = 1.0f / dist;
         if (!bp_in_fov_margin(e0.bx, e0.by, e0.bz, e0.ax, e0.ay, e0.az, e0.ex, e0.ey, e0.ez,
@@ -320,14 +330,22 @@ kernel void backproject_points_kernel(constant MetalBpKernelParams& p [[buffer(0
       }
     }
 
-    const DsRefDelay ref = ds_reference_delay_core(
-        g.ds, x, p.stop_and_hop != 0, traj_table, p.position_lookup);
+    const DsRefDelay ref =
+        p.profile != 0
+            ? ds_reference_delay_profile_core(g.ds, prof, prof_excess, prof_dsin, x, p.stop_and_hop != 0, traj_table,
+                                              p.position_lookup)
+            : ds_reference_delay_core(g.ds, x, p.stop_and_hop != 0, traj_table, p.position_lookup);
     if (!ds_isfinite(ref.tau)) continue;
+    const float c_elem = p.profile != 0 ? ref.c_rx : c_sound;  // the speed at the array along the curved path
 
     float tx_gain = 1.0f;
     if (p.fov_factor > 0.0f || p.directivity_weight != 0) {
       float tdx = 0.0f, tdy = 0.0f, tdz = 0.0f;
-      if (g.ds.tx_plane_wave != 0) {
+      if (p.profile != 0) {
+        tdx = ref.tdx;  // the curved launch (a plane-wave transmit is refused with a profile)
+        tdy = ref.tdy;
+        tdz = ref.tdz;
+      } else if (g.ds.tx_plane_wave != 0) {
         tdx = ds_to_float(g.ds.tx_dir.x);
         tdy = ds_to_float(g.ds.tx_dir.y);
         tdz = ds_to_float(g.ds.tx_dir.z);
@@ -353,7 +371,6 @@ kernel void backproject_points_kernel(constant MetalBpKernelParams& p [[buffer(0
 
     const float fs = ds_to_float(g.ds.sample_rate);
     const float fc = ds_to_float(g.ds.carrier);
-    const float r_ref = ds_to_float(ref.r_rx);
     const float r_tx_f = ds_to_float(ref.r_tx);
     float grp_re = 0.0f, grp_im = 0.0f;
 
@@ -370,19 +387,8 @@ kernel void backproject_points_kernel(constant MetalBpKernelParams& p [[buffer(0
 
     for (long ir = 0; ir < g.n_records; ++ir) {
       device const MetalBpRecord& e = records[g.first_record + ir];
-      const float tpx = ref.wx - e.dx;
-      const float tpy = ref.wy - e.dy;
-      const float tpz = ref.wz - e.dz;
-      const float r_elem = sqrt(tpx * tpx + tpy * tpy + tpz * tpz);
-      const float denom = r_elem + r_ref;
-      const float d2 = e.dx * e.dx + e.dy * e.dy + e.dz * e.dz;
-      const float wd = ref.wx * e.dx + ref.wy * e.dy + ref.wz * e.dz;
-      const float dr = denom > 1.0e-12f ? (d2 - 2.0f * wd) / denom : 0.0f;
-      const float range_rate = r_elem > 1.0e-12f
-                                   ? -(tpx * ref.vx + tpy * ref.vy + tpz * ref.vz) / r_elem
-                                   : 0.0f;
-      const float c_eff = c_sound - range_rate;
-      const float dtau = fabs(c_eff) > 1.0e-6f ? dr / c_eff : 0.0f;
+      float tpx = 0.0f, tpy = 0.0f, tpz = 0.0f, r_elem = 0.0f;
+      const float dtau = ds_element_delay_f(ref, e.dx, e.dy, e.dz, c_elem, tpx, tpy, tpz, r_elem);
 
       float wgt = e.weight * tx_gain;
       if (p.fov_factor > 0.0f || p.directivity_weight != 0) {
@@ -419,13 +425,8 @@ kernel void backproject_points_kernel(constant MetalBpKernelParams& p [[buffer(0
         if (!ds_isfinite(sp) || fabs(sp.hi) > 1.0e15f) continue;
         n = ds_floor_int64(sp, frac);
         if (fc != 0.0f) cyc = ds_frac_cycles_f(g.ds.carrier, tau_e);
-      } else {
-        const float pos = ref.frac0 + dtau * fs;
-        if (!isfinite(pos)) continue;
-        const float pos_floor = floor(pos);
-        n = ref.n0 + long(pos_floor);
-        frac = pos - pos_floor;
-        if (fc != 0.0f) cyc = ref.phase0 + fc * dtau;
+      } else if (!ds_element_split(ref, dtau, fs, fc, n, frac, cyc)) {
+        continue;
       }
 
       float re = 0.0f, im = 0.0f;

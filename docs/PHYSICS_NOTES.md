@@ -5530,7 +5530,10 @@ correction uses one path per leg: the earliest one with no surface or bottom con
 profile). Where that path stops existing (a shadow zone) or jumps (it ends on a boundary and becomes a bounce path, or
 its family changes), the pixels within one table cell get nothing from that leg: 0.8 % of random points in the FLS
 window, 0.7 % in the SAS window (measured). A line-array FLS measures no depth, so the correction is given one per
-pixel (`image_depth`): it is right only for targets at that depth. Not in the Metal kernel (refused there).
+pixel (`image_depth`): it is right only for targets at that depth. Not in the Metal kernel (refused there). Since
+`sonar-cto5` (2026-12-04): in the Metal kernel too, in double-single arithmetic (written and host-checked, never run on
+Apple hardware; bound and checks in `docs/METAL.md`), with CUDA graphs on CUDA; and an FLS that measures elevation
+(`fls3d.image_fls3d`) needs no `image_depth` (`docs/tasks/FLS_REFRACTION.md`, "An FLS that measures elevation").
 
 Design. Solving each leg per pixel and per element in the kernel would put an iterative root solve with logarithms and
 arctangents in double into the innermost loop: slow on GPUs with slow float64, and not writable in the Metal kernel's
