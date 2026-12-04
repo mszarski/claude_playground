@@ -264,7 +264,7 @@ def compare_arrivals(ref, other, within_db: float = WITHIN_DB) -> dict:
     }
 
 
-def compare(directory: str, programs: dict, max_cases: int | None = None) -> dict:
+def compare(directory: str, programs: dict, max_cases: int | None = None, json_path: str | None = None) -> dict:
     from gpusonar.sim.bellhop import read_arrivals
     rows = []
     for case in select(directory, max_cases):
@@ -288,6 +288,8 @@ def compare(directory: str, programs: dict, max_cases: int | None = None) -> dic
                        f"p99 {p['energy_db']['p99']:.3f}, pressure p99 {p['pressure_db']['p99']:.2f} dB, delay max {p['delay_s']['max']:.2e} s, "
                        f"amp p99 {p['amp_db']['p99']:.3f} dB, unpaired {p['unpaired']}")
             for n, p in row["programs"].items()))
+        if json_path:                     # what was measured so far survives a time limit
+            Path(json_path).write_text(json.dumps({"cases": rows, "summary": summarise(rows, list(programs))}, default=float) + "\n")
     return {"cases": rows, "summary": summarise(rows, list(programs))}
 
 
@@ -532,7 +534,7 @@ def main(argv=None) -> int:
     if a.cmd == "capture":
         res = capture(a.scenes, a.out, a.pings, a.sim_backend, a.scene_limit)
     elif a.cmd == "compare":
-        res = compare(a.dir, _programs(a.program), a.max_cases)
+        res = compare(a.dir, _programs(a.program), a.max_cases, a.json)
     elif a.cmd == "repeat":
         res = repeat(a.dir, list(_programs([a.program]).values())[0], a.times, a.max_cases)
     else:

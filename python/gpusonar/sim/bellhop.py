@@ -113,6 +113,18 @@ def bhc_args() -> list:
     return os.environ.get("GPUSONAR_BHC_ARGS", "").split()
 
 
+def bhc_args_for(exe: str) -> list:
+    """bhc_args() for this program; refused for bellhopcuda with -1 / -singlethread: that build then switches its
+    arrival merging on while the GPU threads write the same arrivals unguarded (src/mode/arr.hpp, src/arrivals.hpp at
+    d28b217), and its arrivals changed from run to run by up to 38 dB a receiver (measured, sonar-249n, job
+    6b120ff2eac0109646acf3af)."""
+    args = bhc_args()
+    if is_bellhopcuda(exe) and any(a.lstrip("-") in ("1", "singlethread") for a in args):
+        raise BellhopError(f"GPUSONAR_BHC_ARGS={' '.join(args)!r}: -1 (one thread) is refused for {exe}: bellhopcuda then merges "
+                           "arrivals without a guard on the GPU and its output is not repeatable; use it with bellhopcxx only")
+    return args
+
+
 def failure_note(exe: str) -> str:
     """What a failure message adds for the program that failed: its name, and for bellhopcuda that it needs a GPU."""
     note = f"program {exe}"
@@ -565,7 +577,7 @@ def read_arrivals(path: str, reflection_phase: str = "exp_plus_iwt") -> Arrivals
 def _invoke_bellhop_2d(exe: str, tmp: str, timeout: float) -> subprocess.CompletedProcess:
     """Invoke `bellhop.exe`, `bellhopcxx` or `bellhopcuda` on `<tmp>/run.env` in 2-D mode (the bellhopcxx / bellhopcuda
     generic programs assume 2-D without a flag; `-2` is tried when that fails)."""
-    extra = bhc_args() if is_bhc(exe) else []
+    extra = bhc_args_for(exe) if is_bhc(exe) else []
     proc = subprocess.run([exe, *extra, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
     arr_path = os.path.join(tmp, "run.arr")
     if (proc.returncode != 0 or not os.path.exists(arr_path) or os.path.getsize(arr_path) == 0) and is_bhc(exe):

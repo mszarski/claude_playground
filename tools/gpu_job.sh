@@ -318,9 +318,11 @@ if [ "${GPUSONAR_JOB:-tests}" = "bhprograms" ]; then
   up
   fi
   if [[ "$steps" == *,tests,* ]]; then
+    # The measurements go to the log as they come (a time limit keeps them), and to tests.log.
+    set -o pipefail
     GPUSONAR_BHC_CORPUS="$out/corpus" PYTHONPATH=python python3 -m pytest -q -rs -s tests/python/test_bellhop_programs_equal.py \
-        tests/python/test_bellhop_program_choice.py tests/python/test_bellhop3d_reader.py > "$out/tests.log" 2>&1 || status=$?
-    grep -E "bellhop programs|passed|failed|FAILED|XFAIL" "$out/tests.log" | cut -c1-1200 || true
+        tests/python/test_bellhop_program_choice.py tests/python/test_bellhop3d_reader.py 2>&1 | tee "$out/tests.log" \
+        | grep --line-buffered -E "bellhop programs|passed|failed|FAILED|XFAIL|Error" | cut -c1-1200 || status=$?
     up
   fi
   exit "$status"

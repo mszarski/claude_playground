@@ -389,9 +389,12 @@ def _run(exe: str, tmp: str, timeout: float) -> None:
     """Invoke `bellhop3d.exe`, `bellhopcxx` or `bellhopcuda` (`-3` 3-D flag, ours CLI wrapper) as a separate GPL-3
     process."""
     import subprocess
-    from .bellhop import bhc_args, failure_note, is_bhc
+    from .bellhop import BellhopError, bhc_args_for, failure_note, is_bhc
     if is_bhc(exe):
-        extra = bhc_args()
+        try:
+            extra = bhc_args_for(exe)
+        except BellhopError as err:
+            raise Bellhop3DError(str(err)) from None
         proc = subprocess.run([exe, *extra, "-3", "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
         if proc.returncode != 0 and not (os.path.exists(os.path.join(tmp, "run.arr")) or os.path.exists(os.path.join(tmp, "run.shd"))):
             alt = subprocess.run([exe, *extra, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)

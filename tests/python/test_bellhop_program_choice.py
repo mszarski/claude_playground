@@ -323,3 +323,18 @@ def test_bhc_args_reach_bellhopcxx_and_bellhopcuda_but_never_fortran(clean, monk
     bellhop3d._run(cxx, str(run3d), 10.0)
     assert cxx_log.read_text().splitlines() == ["-1 -mem=200MB run", "-1 -mem=200MB -3 run"]
     assert native_log.read_text().splitlines() == ["run"]
+
+
+def test_one_thread_is_refused_for_bellhopcuda(clean, monkeypatch, tmp_path):
+    """bellhopcuda -1 merges arrivals unguarded on the GPU: its output changed run to run (sonar-249n). Refused."""
+    cuda, log = _script(clean, "bellhopcuda", f"pathlib.Path(sys.argv[-1] + '.arr').write_text({ARR_2D})\n")
+    monkeypatch.setenv("GPUSONAR_BHC_ARGS", "-mem=1GB -1")
+    with pytest.raises(bellhop.BellhopError, match="refused"):
+        bellhop.run_bellhop(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 10.0, [20.0], [100.0],
+                            executable=cuda)
+    with pytest.raises(bellhop3d.Bellhop3DError, match="refused"):
+        bellhop3d._run(cuda, str(tmp_path), 10.0)
+    assert not log.exists()
+    monkeypatch.setenv("GPUSONAR_BHC_ARGS", "-mem=1GB")
+    bellhop.run_bellhop(bellhop.OceanEnvironment(depth=50.0, sediment="medium_sand"), 1000.0, 10.0, [20.0], [100.0], executable=cuda)
+    assert log.read_text().splitlines() == ["-mem=1GB run"]

@@ -70,9 +70,14 @@ CLOSED = {
                       ranges=np.arange(5000.0, 50001.0, 5000.0)),
 }
 
-# Bounds (see the module docstring): incoherent energy a receiver, the coherent pressure a receiver (p99 over the
-# receivers), the delay of a paired arrival, its amplitude (p99), per measured case.
-BOUNDS = {"pressure_db_p99": 1.0, "joined_energy_db_p99": 0.5, "delay_s_p95": 1e-5, "amp_db_p95": 0.5}   # PROVISIONAL
+# Bounds, from the measurement (job 6b120ff2eac0109646acf3af, 17 scenes, two runs each, bellhopcxx and bellhopcuda;
+# here the two closed cases): the coherent pressure at the run's frequency, p99 over receivers, worst 1.26 dB
+# (fjord_static_trial_2row) -> bound 2.0 dB; the incoherent energy after joining pairs, p99, worst 0.60 dB
+# (flank_ridge_nx2d) -> bound 1.0 dB. Margins about 1.6 times. Eigenray-by-eigenray delays and amplitudes are printed,
+# not bounded: about 1 % of eigenrays (steep, many-bounce, at beam edges) pair with a different eigenray or split
+# differently (amplitude p99 up to 9 dB, delay max 21 ms on fjord_static_trial_2row), a real difference of the programs'
+# boundary handling (their doc/accuracy.md), reported in docs/tasks/BELLHOP_PROGRAMS.md, not hidden by a loose bound.
+BOUNDS = {"pressure_db_p99": 2.0, "joined_energy_db_p99": 1.0}
 
 
 def _report(label, name, d):
@@ -87,8 +92,6 @@ def _report(label, name, d):
 def _check(d):
     assert d["pressure_db"]["p99"] <= BOUNDS["pressure_db_p99"]
     assert d["joined_energy_db"]["p99"] <= BOUNDS["joined_energy_db_p99"]
-    assert d["delay_s"]["p95"] <= BOUNDS["delay_s_p95"]
-    assert d["amp_db"]["p95"] <= BOUNDS["amp_db_p95"]
 
 
 @pytest.mark.parametrize("name", list(PROGRAMS))
