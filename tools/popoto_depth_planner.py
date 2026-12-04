@@ -6,6 +6,8 @@
     tools/popoto_depth_planner.py --build popoto_static_3x32 --water-depth 80 --bottom medium_sand --sea-state 3 \\
         --rms-height 0.15 --own-depth 5 60 --ts 10 --target-depth 20 60 --range 2500 --out /tmp/plan
     tools/popoto_depth_planner.py --shipped                                      # docs/design/popoto_depth_planner.json and .png
+    tools/popoto_depth_planner.py --build popoto_face_3x32 --environment shelf_100m_sand --by-depth xl_auv --no-figure
+                                                                                 # how the own depth was chosen: reach against own depth
 
 Given a build spec (or `--sonar NAME [--deploy NAME]`), an environment (water depth, bottom by name from
 configs/sediments.yaml or as numbers, wind or sea state and/or rms wave height, bubble law, a sound-speed profile from
@@ -15,6 +17,13 @@ own depths that hold it, the reach there and at reference depths, the target dep
 depths cover every target depth (pinging at two depths, or as the vehicle changes depth, fills the nulls), and the band
 that holds two classes at once. For a static array "own depth" is the hanging depth. `--out PREFIX` writes PREFIX.json
 and PREFIX.png.
+
+Which own depth is recommended (gpusonar.depthplan.OWN_DEPTH_RULE, sonar-9c0x): the one with the best worst-depth margin at
+the range of interest; when that best margin is negative (no own depth holds the class there), the one with the largest
+detection reach (the last range held), and the plan says so ("by reach"; `recommended.criterion`), with the margin-planned
+depth printed beside it. `--by-depth CLASS` prints, for one class, every own depth's margin at the range of interest and
+reach, which depth each criterion picks, and the margin against range at those depths (docs/handoff/EXAMPLES.md, "Own depth
+by reach").
 
 margin = free-field budget of ONE row (buildspec.budget: spherical spreading, absorption, ambient noise at the
 environment's wind, the row's gain against sea noise) + target strength (the class's LOW end) + two-way propagation
@@ -78,6 +87,46 @@ def ladder_environments() -> list:
     return out
 
 
+def criterion_note(c: dict) -> str:
+    """'' when the recommended own depth is the best margin at the range of interest; else ' (by reach; best margin at X m:
+    M dB, reach R km)': the margin-planned alternative printed beside the reach-planned recommendation."""
+    r = c["recommended"]
+    if r.get("criterion", depthplan.CRITERION_MARGIN) == depthplan.CRITERION_MARGIN:
+        return ""
+    m = depthplan.at_range_of_interest(c)
+    return f" (by reach; best margin at {m['own_depth_m']:g} m: {m['margin_db']:+.1f} dB, reach {km(m['reach_m'])} km)"
+
+
+def by_depth_text(P: dict, name: str) -> str:
+    """For class `name` of plan `P`: the own depth chosen and by which criterion (depthplan.OWN_DEPTH_RULE), every own
+    depth's propagation factor, noise-only margin, margin and reach at the range of interest, and the margin against range
+    at the margin-planned, reach-planned and recommended own depths."""
+    c = P["classes"][name]
+    r, mp, rp = c["recommended"], depthplan.at_range_of_interest(c), c["reach_planned"]
+    rk = km(P["range_of_interest_m"])
+    L = [f"{name} in {P['environment'].get('name')}, build {P['build']}: range of interest {rk} km, free-field margin {c['free_field_margin_db']:+.2f} dB "
+         f"(one row's SNR over the {P['threshold_db']:.2f} dB the detector needs, low target strength {c['ts_db'][0]:+g} dB)",
+         f"  criterion: {r['criterion']}; recommended own depth {r['own_depth_m']:g} m: margin at {rk} km {r['margin_db']:+.2f} dB, reach {km(r['reach_m'])} km",
+         f"  margin-planned: {mp['own_depth_m']:g} m, {mp['margin_db']:+.2f} dB, reach {km(mp['reach_m'])} km; reach-planned: {rp['own_depth_m']:g} m, {rp['margin_db']:+.2f} dB, reach {km(rp['reach_m'])} km",
+         f"  rule: {depthplan.OWN_DEPTH_RULE}", "",
+         f"| Own depth (m) | Factor at {rk} km (dB) | Noise-only margin (dB) | Margin at {rk} km (dB) | Reach (km) | Ranges held up to the reach | Picked by |",
+         "| --- | --- | --- | --- | --- | --- | --- |"]
+    grid = np.asarray(c["margin_worst_db"]) if "margin_worst_db" in c else None
+    for i, (row, f) in enumerate(zip(depthplan.by_own_depth(P, name), c["factor_at_range_worst_db"])):
+        picks = [w for w, k in (("margin", "margin_planned"), ("reach", "reach_planned"), ("RECOMMENDED", "recommended")) if row[k]]
+        rr_in = [r for r in P["ranges_m"] if r <= row["reach_m"]] if row["reach_m"] > 0 else []
+        held = "—" if grid is None else (f"{int((grid[i][:len(rr_in)] >= 0.0).sum())} of {len(rr_in)}" if rr_in else "0 of 0")
+        L.append(f"| {row['own_depth_m']:g} | {f:+.2f} | {c['free_field_margin_db'] + f:+.2f} | {row['margin_db']:+.2f} | {km(row['reach_m'])} | {held} | {', '.join(picks)} |")
+    L.append("  (Reach is the LAST range held; nearer ranges may not be held: the column before last counts them. Ours, D-294's definition.)")
+    if grid is not None:
+        own = list(P["own_depths_m"])
+        L += ["", "Margin (dB) against range (km) at the depths picked; reach is the last range at or above 0 dB:",
+              "| Own depth (m) | " + " | ".join(km(x) for x in P["ranges_m"]) + " |", "| --- |" + " --- |" * len(P["ranges_m"])]
+        for z in sorted({mp["own_depth_m"], rp["own_depth_m"], r["own_depth_m"]}):
+            L.append(f"| {z:g} | " + " | ".join(f"{v:+.2f}" for v in grid[own.index(z)]) + " |")
+    return "\n".join(L)
+
+
 def text(P: dict) -> str:
     env = P["environment"]
     L = [f"Build {P['build']} ({P['rows']} row{'s' if P['rows'] > 1 else ''}); environment {env.get('name')}: {env.get('title', '')}",
@@ -93,7 +142,7 @@ def text(P: dict) -> str:
             L.append(f"| {name} | | | {c['skipped']} | | | | | | |")
             continue
         r = c["recommended"]
-        L.append(f"| {name} | {c['ts_db'][0]:+.0f} ({c['ts_status']}) | {c['depth_m'][0]:g}-{c['depth_m'][1]:g} | {c['free_field_margin_db']:+.1f} dB ({c['free_field_detection_probability']:.2f}) | {r['own_depth_m']:g} m | {r['margin_db']:+.1f} dB ({r['detection_probability']:.2f}) | "
+        L.append(f"| {name} | {c['ts_db'][0]:+.0f} ({c['ts_status']}) | {c['depth_m'][0]:g}-{c['depth_m'][1]:g} | {c['free_field_margin_db']:+.1f} dB ({c['free_field_detection_probability']:.2f}) | {r['own_depth_m']:g} m{criterion_note(c)} | {r['margin_db']:+.1f} dB ({r['detection_probability']:.2f}) | "
                  f"{bands(r['held_band_m'])} | {bands(r['within_3db_band_m'])} | {km(r['reach_m'])}" + (" (gaps nearer)" if r["nearer_gaps"] else "") + f" | {bands(r['target_depths_not_held_m'])} |")
     L.append("")
     if P.get("platform_max_depth_m"):
@@ -304,6 +353,8 @@ def main(argv=None):
     ap.add_argument("--threshold", type=float, default=None, help="SNR of one row for detection, dB (default: what the build's own detector needs for its design detection probability, "
                                                                  "buildspec.detection)")
     ap.add_argument("--statistic", default="peak_db", choices=("peak_db", "energy_db", "narrowband_db"), help="which two-way figure of gpusonar.lloyd the margin uses")
+    ap.add_argument("--by-depth", metavar="CLASS", help="also print, for this class, the reach-against-own-depth table and which own depth each criterion picks "
+                                                       "(gpusonar.depthplan.OWN_DEPTH_RULE)")
     ap.add_argument("--out", help="prefix: writes PREFIX.json and PREFIX.png")
     ap.add_argument("--shipped", action="store_true", help="the shipped builds, into docs/design/")
     ap.add_argument("--no-bellhop", action="store_true")
@@ -346,9 +397,13 @@ def main(argv=None):
     if problems or not envs or not classes:
         print("\n".join(f"error: {w}: {m}" for w, m in problems) or "error: no environment or no target class: give them in the spec (targets:, environments:) or on the command line")
         return 2
+    if args.by_depth and args.by_depth not in [c["name"] for c in classes]:
+        ap.error(f"--by-depth {args.by_depth}: not a target class of this plan; it has {[c['name'] for c in classes]}")
     plans = run(d, envs, classes, args.range, args.threshold, args.statistic, {}, bellhop=not args.no_bellhop)
     for P in plans.values():
         print((text(P) if "skipped" not in P else f"{P['environment']['name']}: {P['skipped']}") + "\n")
+        if args.by_depth and "skipped" not in P and "skipped" not in P["classes"].get(args.by_depth, {"skipped": 1}):
+            print(by_depth_text(P, args.by_depth) + "\n")
     print("Source level: " + SOURCE_LEVEL_CONVENTION + ".")
     if args.out:
         out = Path(args.out)

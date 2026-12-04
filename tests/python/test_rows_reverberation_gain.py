@@ -6,7 +6,7 @@ is as before.
 The figures checked against are the trade study's (docs/design/popoto_trade_study.json, `rows_measurement`; ours,
 simulated with the bistatic reverberation generator, one site, 3 pings; run again on 2026-12-03 with the projector at the
 bottom centre of the face, D-321): today's chain gains 2.47 dB (2 rows) and 3.44 dB (3 rows; 3.38 before) against the shelf's
-reverberation, and with that gain the +5 dB class's reach from the 3 x 32 face at its recommended own depth (33 m; 5 m with
+reverberation, and with that gain the +5 dB class's reach from the 3 x 32 face at the own depth of its best 12 km margin (33 m; 5 m with
 the projector at [4, 0, 0]) moves from 1.78 km (bound A) to 5.68 km (4.90 to 8.80 km before D-321; 2.56 to 8.02 km under
 legacy_d36). The gain is an input, not physics of the code.
 
@@ -112,14 +112,19 @@ def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
     3.38 dB, 4.90 -> 8.80 km at 5 m, -2.95 -> -2.24 dB). The ship, noise-limited, barely moves."""
     _, _, _, P, g = shelf3
     want = STUDY["shelf_with_measured_gain"]["3x32"]
+    # sonar-9c0x (the owner, 2026-12-04): the class is held at 12 km at no own depth, so the planner now RECOMMENDS the depth of
+    # the farthest reach; the trade study's bound A is the best 12 km margin, which the plan keeps as `margin_planned`. Changed
+    # 2026-12-04, said plainly: these pins read `recommended` before and read `margin_planned` now, with the same numbers.
     for bound, plan in (("A", P["default"]), ("chain_measured", P["measured"])):
-        r = plan["classes"]["xl_auv"]["recommended"]
+        assert plan["classes"]["xl_auv"]["recommended"]["criterion"] == "reach"
+        assert plan["classes"]["xl_auv"]["recommended"]["reach_m"] >= plan["classes"]["xl_auv"]["margin_planned"]["reach_m"]
+        r = depthplan.at_range_of_interest(plan["classes"]["xl_auv"])
         w = want["xl_auv"][bound]
         assert r["own_depth_m"] == w["own_depth_m"] and r["reach_m"] == w["reach_m"], (bound, r["reach_m"], w)
         assert r["margin_db"] == pytest.approx(w["margin_db"], abs=0.01)
-    assert P["default"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(1780.0)          # 4900 m before D-321
-    assert P["measured"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(5680.0)         # 8800 m before D-321
-    assert P["default"]["classes"]["xl_auv"]["recommended"]["own_depth_m"] == 33.0                         # 5 m before D-321
+    assert P["default"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == pytest.approx(1780.0)       # 4900 m before D-321
+    assert P["measured"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == pytest.approx(5680.0)      # 8800 m before D-321
+    assert P["default"]["classes"]["xl_auv"]["margin_planned"]["own_depth_m"] == 33.0                      # 5 m before D-321
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation_db"] == g
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation"]["setting"] == g
     ship_a, ship_m = (P[k]["classes"]["ship"]["recommended"]["margin_db"] for k in ("default", "measured"))
@@ -199,7 +204,7 @@ def test_reach_limited_by_says_what_limits_the_reach(shelf3):
     5 m with the projector at [4, 0, 0], before D-321). `reach_limited_by` judges the
     same rule (the term costs more than 3 dB) at the reported reach. The existing fields are as before (the test above)."""
     d, env, classes, P, _ = shelf3
-    xl = P["default"]["classes"]["xl_auv"]["recommended"]
+    xl = P["default"]["classes"]["xl_auv"]["margin_planned"]          # the best 12 km margin's depth (33 m); sonar-9c0x recommends by reach
     assert xl["limited_by"] == "noise" and xl["reach_limited_by"] == "reverberation"
     assert xl["reach_m"] == 1780.0 and xl["reach_noise_only_m"] == 8020.0          # 4900 and 10360 m before D-321
     assert P["default"]["classes"]["ship"]["recommended"]["reach_limited_by"] == "noise"      # 12.7 km, the grid's end

@@ -92,16 +92,17 @@ def reach(bellhop: bool = True, rows_list=(1, 3), log=print) -> dict:
                     if "skipped" in e:
                         site[key][c["name"]] = {"skipped": e["skipped"]}
                         continue
-                    k = int(np.argmin(np.abs(np.asarray(P["own_depths_m"]) - e["recommended"]["own_depth_m"])))
-                    row = np.asarray(e["margin_worst_db"])[k]                    # [range] at the own depth the plan recommends at 1.5 km
+                    at = depthplan.at_range_of_interest(e)                       # the best margin at 1.5 km (sonar-9c0x: where nothing holds
+                    k = int(np.argmin(np.abs(np.asarray(P["own_depths_m"]) - at["own_depth_m"])))   # there the plan recommends by reach)
+                    row = np.asarray(e["margin_worst_db"])[k]                    # [range] at the own depth of the best margin at 1.5 km
                     held = row >= 0.0
                     first_gap = next((float(rr[i]) for i in range(len(rr)) if not held[i]), None)
-                    site[key][c["name"]] = {"own_depth_m": e["recommended"]["own_depth_m"],
+                    site[key][c["name"]] = {"own_depth_m": at["own_depth_m"],
                                             "margin_by_range_db": {f"{r:g}": float(m) for r, m in zip(rr, row)},
                                             "held_from_blind_range_to_m": float(rr[np.flatnonzero(~held)[0] - 1]) if (~held).any() and np.flatnonzero(~held)[0] > 0
                                             else (float(rr[-1]) if held.all() else 0.0),
                                             "first_range_not_held_m": first_gap,
-                                            "limited_by_at_1500m": e["recommended"].get("limited_by")}
+                                            "limited_by_at_1500m": at.get("limited_by")}
                 log(f"{name} {key}: " + ", ".join(f"{c} {v['margin_by_range_db'].get('1500', float('nan')):+.1f} dB at 1.5 km, held to {v['held_from_blind_range_to_m']:g} m"
                                                     for c, v in site[key].items() if "margin_by_range_db" in v))
     return out

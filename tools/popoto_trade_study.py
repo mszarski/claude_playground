@@ -253,7 +253,9 @@ PLAN_BY_MODES = ("margin", "reach")
 def _best(m: np.ndarray, own: np.ndarray, rr: np.ndarray, i_r: int, plan_by: str = "margin") -> dict:
     """At the own depth that maximises the margin at the range of interest (`plan_by='margin'`, default) or the
     furthest held range (`plan_by='reach'`, ties broken by interpolated crossing range and margin at the range of
-    interest): margin, depth, reach (last range held, the planner's rule)."""
+    interest: depthplan.best_by_reach, the rule the planner itself uses since sonar-9c0x when no own depth holds a class at
+    the range of interest): margin, depth, reach (last range held, the planner's rule). The study's default stays the
+    margin at the range of interest for every class: it is a study of the 12 km margin."""
     if plan_by not in PLAN_BY_MODES:
         raise ValueError(f"plan_by must be one of {PLAN_BY_MODES}; got {plan_by!r}")
     if plan_by == "margin":
@@ -261,18 +263,8 @@ def _best(m: np.ndarray, own: np.ndarray, rr: np.ndarray, i_r: int, plan_by: str
         held = m[k] >= 0.0
         return {"own_depth_m": float(own[k]), "margin_db": float(m[k, i_r]), "reach_m": float(rr[np.flatnonzero(held)[-1]]) if held.any() else 0.0, "_k": k}
 
-    def score(j: int):
-        idx = np.flatnonzero(m[j] >= 0.0)
-        if not idx.size:
-            return (0.0, 0.0, float(m[j, i_r]))
-        last = int(idx[-1])
-        grid_r = float(rr[last])
-        interp_r = grid_r
-        if last + 1 < len(rr) and m[j, last] > m[j, last + 1]:
-            interp_r += float((rr[last + 1] - rr[last]) * m[j, last] / (m[j, last] - m[j, last + 1]))
-        return (grid_r, interp_r, float(m[j, i_r]))
-
-    k = max(range(len(own)), key=score)
+    _, depthplan, _ = _imports()
+    k = depthplan.best_by_reach(m, rr, i_r)                                 # the one statement of the reach rule (depthplan.OWN_DEPTH_RULE)
     held = m[k] >= 0.0
     return {"own_depth_m": float(own[k]), "margin_db": float(m[k, i_r]), "reach_m": float(rr[np.flatnonzero(held)[-1]]) if held.any() else 0.0, "_k": k}
 
