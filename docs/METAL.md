@@ -9,6 +9,16 @@
   Sec. 47.9); `backproject_metal.{metal,mm}` were not changed and `backproject(..., backend=Metal)` refuses the option
   (tested on Linux). The Metal synthesis of the `refracted` tier's scenes needs nothing new (it receives apparent
   positions, as CUDA's does, which is held on a CUDA device) but has not been run on Apple hardware.
+- **The HFM re-seed interval (`sonar-td8u`, opt-in): written for Metal, never compiled or run on Apple hardware.**
+  `synth_metal.metal` steps an HFM phase over `MetalSynthParams::hfm_reseed_interval` samples (the field takes the slot
+  of the former `pad_end`, same size and offset; `synth_metal.mm` fills it from `SynthParams`; `synthesize` refuses any
+  value but 1, 2, 4, 8, 16 on the host before dispatch). Held on Linux: the three structs field for field between the
+  `.metal` and the `.mm` (`test_metal_synth_params_struct_matches_the_host_copy_field_for_field`), the shader reading the
+  field (`test_metal_synth_kernel_reads_the_hfm_reseed_interval`), and the shader's float32 stepping emulated in NumPy
+  (`test_metal_float32_hfm_stepping_error_at_each_interval`): at 16 samples the float32 rounding of the recurrence is of
+  the same order as the stepping error itself (`docs/PHYSICS_NOTES.md` Sec. 48.5), so on Metal 16 is expected to differ
+  from 4 by more than on host or CUDA. On macOS, `MetalRuntime.QueriesAndDispatchContracts` now also compares an HFM echo
+  at 4 and 16 against the host (1e-4); on the first Apple run, time a 12 km scene at 4, 8 and 16 and compare the records.
 - **Ready for Apple Silicon hardware validation (`M1` / `M2` / `M3` / `M4`):** Native GPU execution has not yet been run on physical macOS hardware because CI runs on Linux. When built on macOS with `-DSONAR_ENABLE_METAL=ON` (or default `AUTO`), both `ctest` and `pytest` automatically run end-to-end `Backend::Metal` parity checks against `Backend::Host`.
 - **Sources (`docs/REFERENCES.md` status words):** Knuth error-free `two_sum` and Dekker-Veltkamp FMA `two_prod` double-word arithmetic (standard algorithms; Joldes et al. 2017 Algorithm 6) and Apple Metal Shading Language 3.0 (`MTLLanguageVersion3_0`, `MTLMathModeSafe`, `MTLResourceStorageModeShared`, `atomic_float`) and Accelerate `vDSP` documentation: `unconfirmed` (none was opened for this repository; `docs/REFERENCES.md` had no row for them, one was added 2026-12-03; this document called them `confirmed` before); travel-time and phase error budgets: `ours`, measured on the host in `test_metal.cpp` and `test_metal_backend.py`.
 

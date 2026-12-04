@@ -600,3 +600,34 @@ GPUSONAR_JOB=simtiming GPUSONAR_ORACLES=1 tools/gpu_job.sh                      
 
 What the timers measured, and what was made faster without changing a record, is in `docs/RESULTS.md`,
 "Simulator stage timers and speed-ups (sonar-0kor)".
+
+### 7.1 The HFM re-seed interval (opt-in, sonar-td8u)
+
+**Off by default; the default records are the ones made before it, bit for bit** (host SHA-256 of the records against
+the module built before the change: `docs/RESULTS.md`, "HFM re-seed interval"). The echo kernel puts the phase of a
+hyperbolic sweep exactly every 4 samples and steps it by a recurrence in between (`synth_kernel.hpp`; Metal
+`synth_metal.metal`). The step is exact for a quadratic phase only; for HFM it is off at step k of a block by
+D3 k (k - 1) (k - 2) / 6 cycles, D3 the phase's third difference a sample (`docs/PHYSICS_NOTES.md` Sec. 48). A longer
+interval does fewer exact evaluations (a `log1p` and three trigonometric pairs a block) and so less work a sample:
+
+```yaml
+synthesis: {hfm_reseed_interval: 8}      # 1, 2, 4 (default), 8 or 16; anything else refused before the run
+```
+
+or `simulate_ping(..., hfm_reseed_interval=8)`, or `core.synthesize_into(..., hfm_reseed_interval=8)`.
+
+- **What it reaches:** the two-way echoes of HFM pulses (this ping's and `cross_ping`'s). CW, LFM, Gaussian and sampled
+  pulses are re-seeded every 16 as before and ignore it (their phase is quadratic: the recurrence is exact). One-way
+  `sources` and the direct arrival keep 4. A record made with a value other than 4 carries
+  `{"gpusonar": {"hfm_reseed_interval": 8}}` in `extra_json`.
+- **Engines:** the NumPy engine has no analytic-pulse synthesis (`sim/engine.py`), so an HFM echo goes through the C++
+  kernel on either engine and takes the same interval; there is no second implementation to hold equal.
+- **Backends:** host and CUDA run the same kernel body; Metal has its own and reads the same field (written, never
+  compiled or run: `docs/METAL.md`). On CUDA the records differ run to run by the kernel's atomic adds (up to ~7e-7 of
+  the peak, D-330); that is the floor against which a change of interval is read on the device.
+- **Measured** (A10G job `6b127d11eac0109646adbf16`, ours; `docs/RESULTS.md`, "HFM re-seed interval"): a later CUDA
+  ping of `popoto_12km_3row` 16.69 s at 4, 12.38 s at 8, 10.20 s at 16; a host ping of `popoto_12km` 222.3, 148.6,
+  111.6 s. The records move by 1.8e-7 (8) and 5.3e-7 (16) of the peak on the host; on CUDA by no more than the device's
+  own run-to-run rounding plus a little (4 again 4.5e-7, 16 7.3e-7). Through the chain on `popoto_12km_3row` (4 pings)
+  nothing moved beyond the eighth figure but the depth read (-0.8 mm at 16). The default was not changed (the owner's
+  call). Tool `tools/hfm_reseed_study.py`, job `GPUSONAR_JOB=hfmreseed`.
