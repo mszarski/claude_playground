@@ -60,7 +60,10 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
     store = tmp_path / "fa.json"
     got = detector_search_factor.at_default_scene("popoto_12km_deep_sea_state_5", ["popoto_face_3x32"], 2, 30000, backend="host",
                                                   sets=QUICK_SETS + ["environment.sea_state=3"], batch=1, log=lambda *_: None,
-                                                  store=store, attribute=True)["popoto_face_3x32"]
+                                                  store=store, attribute=True,
+                                                  variants=[detector_search_factor.parse_variant("fix=cfar.noise_model=map"),
+                                                            detector_search_factor.parse_variant("fix_nohull=cfar.noise_model=map;cfar.hull_span_m=0.0")]
+                                                  )["popoto_face_3x32"]
     assert json.loads(store.read_text())["popoto_face_3x32"]["pings"] == 2
     assert got["sonar"] == "popoto_long_range_3row" and got["channels"] == 96 and got["pings"] == 2 and got["batches"] == 2
     assert got["seeds"] == [30000, 30001] and got["chain"]["cfar"]["hull_span_m"] == 100.0 and got["budget"] == 1e-3
@@ -71,7 +74,16 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
     assert len(got["thresholds_db"]) == 2                       # the single sample's and the cell mean's (the hull test is not a scale)
     assert not got["stopped_early"]
     assert got["found_no_hull"] <= got["found_no_hull_floor_0db"]            # --attribute: the same pings without the hull scale
-    assert got["chains_a_ping"] == 4 and got["simulate_seconds"] > 0.0 and got["chain_seconds"] > 0.0
+    assert got["chains_a_ping"] == 6 and got["simulate_seconds"] > 0.0 and got["chain_seconds"] > 0.0
+    # --variant (opt-in, sonar-cl0q): the same pings through the deployed chain with keys set, counted at 0 dB and above
+    # the chain's own floor; the measured looks of each ping with cfar.noise_model map; the floor counted as the chain does.
+    assert got["floor_check"]["found"] == got["floor_check"]["floor_0db_above_floor"] == got["found"]
+    fix, bare = got["variants"]["fix"], got["variants"]["fix_nohull"]
+    assert fix["sets"] == ["cfar.noise_model=map"] and fix["min_snr_db"] == 9.0 and fix["found"] <= fix["found_floor_0db"]
+    assert fix["noise_looks"]["pings"] == 2 and 3.0 < fix["noise_looks"]["mean"] < 6.0 and fix["noise_looks"]["dilation_mean"] >= 1.0
+    assert fix["hull"]["threshold_db"] > 0.0 and bare["hull"] is None and len(fix["thresholds_db"]) == 2
+    with pytest.raises(ValueError):
+        detector_search_factor.parse_variant("fix")
 
 
 def test_the_deep12_sub_run_with_the_deployed_chain_and_arms_in_its_quick_host_form(tmp_path):

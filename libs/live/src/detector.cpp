@@ -151,11 +151,54 @@ std::string DetectorPlan::json() const {
       << ", \"tests\": " << hull.tests << ", \"search\": " << hull.search << ", \"pfa\": " << hull.pfa
       << ", \"threshold_db\": " << 10.0 * std::log10(hull.factor) << "}";
   }
+  if (is_given(noise_looks)) s << ", \"noise_looks\": " << noise_looks << ", \"dilation\": " << dilation << ", \"hull_draws\": " << hull.draws;
   if (range_estimate != RangeEstimate::Centroid) s << ", \"range_estimate\": \"" << range_estimate_name(range_estimate) << "\"";
   if (range_edge != RangeEdge::Off) s << ", \"range_edge_correction\": \"" << range_edge_name(range_edge) << "\"";
   s << "}";
   return s.str();
 }
+
+double map_cell_looks(const float* cell_mean, std::int64_t n_bearing, std::int64_t n_cells, std::int64_t guard, std::int64_t train,
+                      std::int64_t rows, double clip) {
+  if (cell_mean == nullptr || n_bearing < 1 || guard < 0 || train < 1 || rows < 1) return kDerive;
+  const std::int64_t first = guard + train, last = n_cells - guard - train;     // cells whose training window is whole
+  if (last <= first) return kDerive;
+  const std::int64_t reach = guard + train;
+  double n = 0.0, sum = 0.0, sum2 = 0.0;
+  std::vector<double> prefix(static_cast<std::size_t>(n_cells + 1), 0.0), ratio(static_cast<std::size_t>(n_cells), 0.0);
+  std::vector<std::int64_t> hot(static_cast<std::size_t>(n_cells + 1), 0);
+  for (std::int64_t b = 0; b < n_bearing; ++b) {
+    const float* line = cell_mean + b * n_cells;
+    for (std::int64_t j = 0; j < n_cells; ++j) prefix[static_cast<std::size_t>(j + 1)] = prefix[static_cast<std::size_t>(j)] + static_cast<double>(line[j]);
+    // Each cell over its background; a cell at or above `clip` is an echo (hot).
+    for (std::int64_t j = first; j < last; ++j) {
+      const double lo = prefix[static_cast<std::size_t>(j - guard)] - prefix[static_cast<std::size_t>(j - guard - train)];
+      const double hi = prefix[static_cast<std::size_t>(j + guard + 1 + train)] - prefix[static_cast<std::size_t>(j + guard + 1)];
+      const double bg = (lo + hi) / (2.0 * static_cast<double>(train));
+      ratio[static_cast<std::size_t>(j)] = bg > 0.0 ? static_cast<double>(line[j]) / bg : -1.0;
+    }
+    for (std::int64_t j = 0; j < n_cells; ++j) {
+      const double r = ratio[static_cast<std::size_t>(j)];
+      hot[static_cast<std::size_t>(j + 1)] = hot[static_cast<std::size_t>(j)] + (j >= first && j < last && !(r < clip) ? 1 : 0);
+    }
+    // Measured: every cell with a whole training window and no echo within it (an echo raises its neighbours' background).
+    for (std::int64_t j = first; j < last; ++j) {
+      const double r = ratio[static_cast<std::size_t>(j)];
+      if (!(r >= 0.0)) continue;
+      const std::int64_t a = std::max<std::int64_t>(j - reach, 0), e = std::min<std::int64_t>(j + reach + 1, n_cells);
+      if (hot[static_cast<std::size_t>(e)] - hot[static_cast<std::size_t>(a)] > 0) continue;
+      n += 1.0;
+      sum += r;
+      sum2 += r * r;
+    }
+  }
+  if (n < 100.0) return kDerive;
+  const double mean = sum / n, var = sum2 / n - mean * mean;
+  if (!(var > 0.0)) return kDerive;
+  return mean * mean / var / static_cast<double>(rows);
+}
+
+double rounded_looks(double looks) { return std::isfinite(looks) ? std::floor(looks * 100.0 + 0.5) / 100.0 : looks; }
 
 DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, const DetectorOptions& options, std::int64_t n_cells,
                            std::int64_t samples_per_cell, double step, const std::vector<double>& bearings, std::int64_t rows,
@@ -206,7 +249,31 @@ DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, co
     if (hull_m < 2 || hull_m * hull_bc > n_cells - 2) hull_m = 0;
   }
   const std::int64_t longest = std::max(kept.empty() ? std::int64_t{1} : kept.back(), hull_m > 0 ? hull_bc : std::int64_t{1});
-  const std::vector<double> corr = sample_correlation(w, c, step, longest * samples_per_cell);
+  std::vector<double> corr = sample_correlation(w, c, step, longest * samples_per_cell);
+  if (is_given(options.noise_looks)) {
+    // Opt-in (sonar-cl0q): the noise on this map is correlated over more samples than the replica says when a cell mean
+    // holds fewer looks than the replica gives it. The replica's correlation stretched along range by s (its value at lag
+    // d step / s) until one cell holds the measured looks: the looks fall as s grows. Never relaxed: measured looks at or
+    // above the replica's leave the plan as it was. Stretched at most 16 times.
+    if (!(options.noise_looks > 0.0)) throw std::invalid_argument("plan_detector: noise_looks must be positive");
+    p.noise_looks = options.noise_looks;
+    const auto cell_looks = [&](double s) {
+      return detect::equivalent_looks(detect::mean_power_weights(sample_correlation(w, c, step / s, samples_per_cell), samples_per_cell));
+    };
+    if (options.noise_looks < cell_looks(1.0)) {
+      double lo = 1.0, hi = 16.0;
+      if (cell_looks(hi) >= options.noise_looks) {
+        lo = hi;
+      } else {
+        for (int it = 0; it < 40; ++it) {
+          const double mid = 0.5 * (lo + hi);
+          (cell_looks(mid) > options.noise_looks ? lo : hi) = mid;
+        }
+      }
+      p.dilation = 0.5 * (lo + hi);
+      corr = sample_correlation(w, c, step / p.dilation, longest * samples_per_cell);
+    }
+  }
   const double extent = p.cell_m * static_cast<double>(n_cells);
   const auto n_scales = static_cast<double>(kept.size() + 1 + (hull_m > 0 ? 1U : 0U));
   const auto add = [&](std::int64_t cells, double length, std::vector<double> weights) {
@@ -266,8 +333,12 @@ DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, co
     h.guard_cells = std::max(guard_cells, w_cells);
     const std::vector<double> w_block = detect::mean_power_weights(corr, hull_bc * samples_per_cell);
     const double block_looks = detect::equivalent_looks(w_block);
+    // The draws of the top-K model: the sub-blocks' variance-equivalent looks, or (hull_sample_draws, sonar-cl0q) every map
+    // sample of the window, what the sub-blocks' strongest samples are drawn from (detector.hpp, DetectorOptions).
     const std::int64_t m_eff =
-        std::max(h.highlights, static_cast<std::int64_t>(std::llround(static_cast<double>(hull_m) * block_looks)));
+        options.hull_sample_draws ? std::max(h.highlights, hull_m * hull_bc * samples_per_cell)
+                                  : std::max(h.highlights, static_cast<std::int64_t>(std::llround(static_cast<double>(hull_m) * block_looks)));
+    h.draws = m_eff;
     h.looks = 1.0;
     const double a_sample = static_cast<double>(rows);
     const double total_looks = static_cast<double>(h.highlights) * a_sample;

@@ -187,6 +187,10 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   else if (is("cfar_search_factor")) c.detector.search_factor = v();
   else if (is("cfar_merge_m")) c.detector.merge_m = v();
   else if (is("cfar_hull_span_m")) c.detector.hull_span_m = option_nonnegative(key, value);
+  else if (is("cfar_noise_model")) {
+    if (value != "replica" && value != "map") throw std::invalid_argument("cfar_noise_model: replica or map");
+    c.cfar_noise_map = value == "map";
+  }
   else if (is("cfar_hull_highlights")) {
     c.detector.hull_highlights = i();
     if (c.detector.hull_highlights < 1) throw std::invalid_argument("cfar_hull_highlights: 1 or more");
@@ -634,6 +638,7 @@ std::string options_json(const ChainOptions& c) {
   if (d.hull_span_m > 0.0 || d.hull_highlights != DetectorOptions{}.hull_highlights) {
     j.num("cfar_hull_span_m", d.hull_span_m).integer("cfar_hull_highlights", d.hull_highlights);
   }
+  if (c.cfar_noise_map) j.text("cfar_noise_model", "map");          // said only when not the default
   const DopplerOptions& dop = c.doppler;
   j.text("doppler_mode", doppler_mode_name(dop.mode)).num("doppler_max_range_rate_m_s", dop.max_range_rate).num("doppler_step_m_s", dop.step)
       .integer("doppler_hypotheses", dop.hypotheses).num("doppler_unknown_ownship_m_s", dop.unknown_ownship)

@@ -70,6 +70,12 @@ bound (about 3 / N a ping when none is seen). The budget is per ping of the wind
 (1.4 km at the deep 12 km scenes), not the build's deployed window, whose thresholds the plan sets for its own extent. The
 JSON is written after every batch; `--max-seconds` stops a build early (said in the result). `--attribute` (opt-in): the
 same pings also through the same chain without the hull scale, at both floors (`found_no_hull`, `found_no_hull_floor_0db`).
+`--variant NAME=KEY=VALUE[;KEY=VALUE...]` (opt-in, repeatable, sonar-cl0q): the same pings also through the deployed chain
+with those chain keys set (e.g. `fix=cfar.noise_model=map`, `nohull_fix=cfar.noise_model=map;cfar.hull_span_m=0.0`,
+`b40=bearings_deg=[-40.0,40.0,0.5]`), run at a 0 dB floor and counted at 0 dB and above the variant's own floor; with
+`cfar.noise_model: map` the looks each ping measured. The controlled replays of sonar-cl0q change the scene with `--set`
+(the same seeds: the same random draws, shaped otherwise): `receiver.ambient_noise.spectrum=flat` (the Wenz shape
+removed), `receiver.ambient_noise.coherence=independent` (no coherence between hydrophones), `reverberation=[]`.
 """
 import argparse
 import json
@@ -354,11 +360,34 @@ def poisson_upper_one_sided(n: int, level: float = 0.95) -> float:
     return float(0.5 * chi2.ppf(level, 2 * n + 2))
 
 
+def parse_variant(text: str) -> tuple[str, list[str]]:
+    """--variant NAME=KEY=VALUE[;KEY=VALUE...]: a named chain variant, dotted chain keys set on the deployed chain."""
+    name, sep, rest = text.partition("=")
+    if not sep or not name or not rest:
+        raise ValueError(f"--variant {text!r}: NAME=KEY=VALUE[;KEY=VALUE...]")
+    return name, [item for item in rest.split(";") if item]
+
+
+def variant_chain(chain_cfg: dict, sets) -> dict:
+    """The deployed chain with the variant's dotted keys set (VALUE read as YAML), at the detector's own floor (0 dB)."""
+    import copy
+    sys.path.insert(0, str(ROOT / "tools"))
+    import doppler_tone_eval
+    cfg = doppler_tone_eval.apply_sets(copy.deepcopy(chain_cfg), list(sets))
+    cfg.pop("_sets", None)
+    return cfg
+
+
 def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "auto", sets=(), batch: int = 20,
-                     max_seconds: float | None = None, log=say, store: Path | None = None, attribute: bool = False) -> dict:
+                     max_seconds: float | None = None, log=say, store: Path | None = None, attribute: bool = False,
+                     variants=()) -> dict:
     """A deployed build's false detections at a site: the scene's target-free pings through the build's deployed chain
     (module docstring). `attribute` (opt-in): the same pings also through the same chain without the hull scale
-    (`cfar.hull_span_m: 0.0`), at both floors: `found_no_hull`, `found_no_hull_floor_0db`. Returns {build: result}."""
+    (`cfar.hull_span_m: 0.0`), at both floors: `found_no_hull`, `found_no_hull_floor_0db`. `variants` (opt-in, sonar-cl0q):
+    [(name, [KEY=VALUE, ...])], each the deployed chain with those chain keys set, run on the same pings at a 0 dB floor;
+    `variants[name]` holds its count at 0 dB and above its own floor (its `min_snr_db`, 9 dB unless set: counted on the 0 dB
+    run's detections, which is what the floor does, `floor_check` holding the deployed chain to it), the exact intervals,
+    its thresholds and, with `cfar.noise_model: map`, the measured looks of each ping. Returns {build: result}."""
     import contextlib
     import copy
     import warnings
@@ -384,6 +413,10 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
         bare["cfar"] = dict(bare.get("cfar") or {}, hull_span_m=0.0)
         bare_cfgs = [bare, dict(copy.deepcopy(bare), min_snr_db=0.0)] if attribute else []
         bare_found = [0, 0]
+        var_cfgs = [(name, variant_chain(chain_cfg, vs)) for name, vs in variants]
+        var_floor = {name: float(c.get("min_snr_db", MIN_SNR_DB)) for name, c in var_cfgs}
+        var_found = {name: {"found": 0, "found_floor_0db": 0, "detections": [], "looks": [], "dilation": []} for name, _ in var_cfgs}
+        floor_check = [0, 0]                   # the deployed chain: found at 9 dB, and the 0 dB run's detections above 9 dB
         t0 = time.time()
         done, found, found0, per_ping, detections, k = 0, 0, 0, {}, [], 0
         sim_s, chain_s = 0.0, 0.0                                    # wall seconds in the simulator and in the chains
@@ -392,6 +425,7 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
             warnings.simplefilter("ignore")
             with LiveChain(chain_cfg) as chain, LiveChain(floor_cfg) as chain0, contextlib.ExitStack() as more:
                 bare_chains = [more.enter_context(LiveChain(c)) for c in bare_cfgs]
+                var_chains = [(name, more.enter_context(LiveChain(dict(c, min_snr_db=0.0)))) for name, c in var_cfgs]
                 while done < pings:
                     n = min(batch, pings - done)
                     cfg = copy.deepcopy(base)
@@ -407,6 +441,20 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                         bare_dets = [c.process(rec.copy())["detections"] for c in bare_chains]
                         for j, bd in enumerate(bare_dets):
                             bare_found[j] += len(bd)
+                        floor_check[0] += len(dets)
+                        floor_check[1] += sum(1 for d in dets0 if d.get("snr_db") is not None and d["snr_db"] > MIN_SNR_DB)
+                        for name, vc in var_chains:
+                            vd = vc.process(rec.copy())["detections"]
+                            v = var_found[name]
+                            v["found_floor_0db"] += len(vd)
+                            v["found"] += sum(1 for d in vd if d.get("snr_db") is not None and d["snr_db"] > var_floor[name])
+                            plan = vc.detector or {}
+                            if plan.get("noise_looks") is not None:
+                                v["looks"].append(float(plan["noise_looks"]))
+                                v["dilation"].append(float(plan.get("dilation", 1.0)))
+                            for d in vd:
+                                v["detections"].append({"ping": done + i, "range_m": d.get("range_m"), "bearing_deg": d.get("bearing_deg"),
+                                                        "snr_db": d.get("snr_db"), "extent_m": d.get("extent_m")})
                         found += len(dets)
                         found0 += len(dets0)
                         per_ping[len(dets)] = per_ping.get(len(dets), 0) + 1
@@ -438,6 +486,26 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                     if attribute:
                         res.update(found_no_hull=bare_found[0], found_no_hull_floor_0db=bare_found[1],
                                    rate_upper_95_one_sided_no_hull=poisson_upper_one_sided(bare_found[0]) / done)
+                    if var_chains:
+                        res["chains_a_ping"] += len(var_chains)
+                        res["floor_check"] = {"found": floor_check[0], "floor_0db_above_floor": floor_check[1]}
+                        res["variants"] = {}
+                        for name, vs in variants:
+                            v = var_found[name]
+                            lo_v, hi_v = poisson_interval(v["found"])
+                            lo0_v, hi0_v = poisson_interval(v["found_floor_0db"])
+                            vc = dict(var_chains)[name]
+                            entry = {"sets": list(vs), "min_snr_db": var_floor[name], "found": v["found"], "per_ping": v["found"] / done,
+                                     "rate_95": [lo_v / done, hi_v / done], "rate_upper_95_one_sided": poisson_upper_one_sided(v["found"]) / done,
+                                     "found_floor_0db": v["found_floor_0db"], "per_ping_floor_0db": v["found_floor_0db"] / done,
+                                     "rate_95_floor_0db": [lo0_v / done, hi0_v / done],
+                                     "thresholds_db": [sc["threshold_db"] for sc in (vc.detector or {}).get("scales", [])],
+                                     "hull": (vc.detector or {}).get("hull"), "detections": v["detections"]}
+                            if v["looks"]:
+                                lk = np.asarray(v["looks"])
+                                entry["noise_looks"] = {"mean": float(lk.mean()), "min": float(lk.min()), "max": float(lk.max()),
+                                                        "pings": int(lk.size), "dilation_mean": float(np.mean(v["dilation"]))}
+                            res["variants"][name] = entry
                     if store is not None:
                         out[build] = res
                         store.write_text(json.dumps(out, indent=1, default=float) + "\n")
@@ -540,6 +608,8 @@ def main(argv=None) -> int:
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="--at-default --scene: change the scene first")
     ap.add_argument("--batch", type=int, default=20, help="--at-default --scene: pings simulated at a time")
     ap.add_argument("--attribute", action="store_true", help="--at-default --scene: the same pings also without the hull scale")
+    ap.add_argument("--variant", action="append", default=[], metavar="NAME=KEY=VALUE[;KEY=VALUE]",
+                    help="--at-default --scene: the same pings also through the deployed chain with these chain keys set (sonar-cl0q)")
     args = ap.parse_args(argv)
     rows = [int(r) for r in args.rows.split(",") if r]
     store = Path(args.json) if args.json else None
@@ -551,7 +621,8 @@ def main(argv=None) -> int:
         if not args.builds:
             ap.error("--scene needs --builds")
         at_default_scene(args.scene, [b for b in args.builds.split(",") if b], args.pings or 3000, 30000 if args.seed is None else args.seed,
-                         args.backend, args.set, args.batch, args.max_seconds, store=store, attribute=args.attribute)
+                         args.backend, args.set, args.batch, args.max_seconds, store=store, attribute=args.attribute,
+                         variants=[parse_variant(v) for v in args.variant])
     elif args.at_default:
         at_default([m for m in args.maps.split(",") if m], rows, args.pings or 100000, 20000 if args.seed is None else args.seed, args.backend,
                    args.budget, args.workers, args.max_seconds, store=store)

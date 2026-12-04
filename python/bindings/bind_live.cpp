@@ -1289,6 +1289,16 @@ void bind_live(py::module_& m) {
   m.def("live_bank_threshold_db", &live::bank_threshold_db, py::arg("per_beam"),
         "The detector's threshold shift (dB) for the maximum over this many hypotheses per beam (doppler.hpp).");
   m.def(
+      "live_map_cell_looks",
+      [](const py::array_t<float, py::array::c_style | py::array::forcecast>& cell_mean, std::int64_t guard, std::int64_t train, std::int64_t rows,
+         double clip) {
+        if (cell_mean.ndim() != 2) throw py::value_error("live_map_cell_looks: a map [n_bearing, n_cells]");
+        return live::map_cell_looks(cell_mean.data(), cell_mean.shape(0), cell_mean.shape(1), guard, train, rows, clip);
+      },
+      py::arg("cell_mean"), py::arg("guard"), py::arg("train"), py::arg("rows") = 1, py::arg("clip") = 4.0,
+      "The equivalent looks of one row's cell mean measured on a map of cell means (libs/live detector.hpp map_cell_looks; "
+      "cfar.noise_model map, sonar-cl0q). NaN when the map has no cell with a whole training window.");
+  m.def(
       "live_detector_plan",
       [](const PingRecord& record, std::int64_t n_cells, std::int64_t samples_per_cell, double step, const std::vector<double>& bearings,
          std::int64_t rows, std::int64_t guard_cells, std::int64_t train_cells, bool hann, const py::dict& options) {
@@ -1304,6 +1314,15 @@ void bind_live(py::module_& m) {
         if (kw.contains("hull_highlights") && !kw["hull_highlights"].is_none()) {
           o.hull_highlights = kw["hull_highlights"].cast<std::int64_t>();
         }
+        // Opt-in (sonar-cl0q): cfar.noise_model map counts every hull sample as a draw; noise_looks is the measured looks
+        // the chain plans a ping with (map_cell_looks, rounded), left out for a plan made before any map.
+        if (kw.contains("noise_model") && !kw["noise_model"].is_none()) {
+          const auto v = kw["noise_model"].cast<std::string>();
+          if (v != "replica" && v != "map") throw py::value_error("live_detector_plan: noise_model is replica or map");
+          o.hull_sample_draws = v == "map";
+        }
+        number(kw, "noise_looks", o.noise_looks);
+        if (live::is_given(o.noise_looks) && !o.hull_sample_draws) throw py::value_error("live_detector_plan: noise_looks is a setting of noise_model map");
         if (kw.contains("range_estimate") && !kw["range_estimate"].is_none()) o.range_estimate = live::parse_range_estimate(kw["range_estimate"].cast<std::string>());
         if (kw.contains("range_edge_correction") && !kw["range_edge_correction"].is_none()) o.range_edge = live::parse_range_edge(kw["range_edge_correction"].cast<std::string>());
         if (kw.contains("integrate_cells") && !kw["integrate_cells"].is_none()) o.integrate_cells = kw["integrate_cells"].cast<std::vector<std::int64_t>>();
@@ -1350,6 +1369,7 @@ void bind_live(py::module_& m) {
           hd["pfa"] = p.hull.pfa;
           hd["cfar_pfa"] = p.hull.cfar_pfa;
           hd["factor"] = p.hull.factor;
+          hd["draws"] = p.hull.draws;
           out["hull"] = hd;
         } else {
           out["hull"] = py::none();
@@ -1361,6 +1381,8 @@ void bind_live(py::module_& m) {
         out["resolution_m"] = p.resolution_m;
         out["beams"] = p.beams;
         out["train_looks_per_cell"] = p.train_looks_per_cell;
+        out["noise_looks"] = p.noise_looks;
+        out["dilation"] = p.dilation;
         out["margin"] = p.margin;
         out["aperture_m"] = p.aperture_m;
         out["merge_cells"] = p.merge_cells;
@@ -1695,6 +1717,11 @@ void bind_live(py::module_& m) {
         get("cfar_hull_span_m", o.detector.hull_span_m);
         if (kw.contains("cfar_hull_highlights") && !kw["cfar_hull_highlights"].is_none()) {
           o.detector.hull_highlights = kw["cfar_hull_highlights"].cast<std::int64_t>();
+        }
+        if (kw.contains("cfar_noise_model") && !kw["cfar_noise_model"].is_none()) {          // opt-in (sonar-cl0q)
+          const auto v = kw["cfar_noise_model"].cast<std::string>();
+          if (v != "replica" && v != "map") throw py::value_error("cfar_noise_model: replica or map");
+          o.cfar_noise_map = v == "map";
         }
         if (kw.contains("cfar_range_estimate") && !kw["cfar_range_estimate"].is_none()) o.range_estimate = live::parse_range_estimate(kw["cfar_range_estimate"].cast<std::string>());
         if (kw.contains("cfar_range_edge_correction") && !kw["cfar_range_edge_correction"].is_none()) o.range_edge = live::parse_range_edge(kw["cfar_range_edge_correction"].cast<std::string>());

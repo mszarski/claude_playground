@@ -1266,7 +1266,8 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     from gpusonar import live
     chain = dict(_every_option_chain(tmp_path), cell_statistic=cell_statistic)
     if cell_statistic == "multiscale":
-        chain["cfar"] = dict(chain["cfar"], range_edge_correction="off", hull_span_m=100.0, hull_highlights=4)     # away from the multiscale defaults
+        chain["cfar"] = dict(chain["cfar"], range_edge_correction="off", hull_span_m=100.0, hull_highlights=4,     # away from the multiscale defaults
+                             noise_model="map")
     o = live.cpp_chain_options(chain, live.sync_reference(chain))
     flat = live.program_options(chain)                           # no record: the binding is given no detection-probability table either
     via_binding = json.loads(core.LiveChainCpp(dict(o)).options())
@@ -1314,6 +1315,7 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     if cell_statistic == "multiscale":
         assert via_text["cfar_hull_span_m"] == pytest.approx(100.0) and via_text["cfar_hull_highlights"] == 4
         assert "cfar_hull_span_m" not in defaults and "cfar_hull_highlights" not in defaults
+        assert via_text["cfar_noise_model"] == "map" and "cfar_noise_model" not in defaults        # opt-in (sonar-cl0q)
     assert via_text["classify_max_step_fraction"] == pytest.approx(0.55) and "classify_max_step_fraction" not in defaults
     assert via_text["multipath_static"] is True and "multipath_static" not in defaults
     assert "classify_walls" in via_text and "classify_walls" not in defaults
@@ -2189,3 +2191,42 @@ def test_program_runs_jpda_and_grating_veto_like_the_python_chain(pings, tmp_pat
 
 
 
+
+
+def _noise_model_run(pings, engine, model):
+    cfg = dict(CHAIN, engine=engine, cfar=dict(CHAIN.get("cfar") or {}, hull_span_m=40.0, noise_model=model))
+    plans = []
+    with LiveChain(cfg) as chain:
+        out = []
+        for r in copies(pings):
+            out.append(chain.process(r))
+            plans.append(chain.detector)
+    return out, plans
+
+
+def test_the_measured_noise_model_gives_the_same_report_and_plan_in_both_engines(pings):
+    """cfar.noise_model map (opt-in, sonar-cl0q): each ping's cell-mean looks measured on its own map and the plan made
+    with them, the hull counting every sample as a draw. The Python chain and the C++ chain (the binding) measure the same
+    looks, make the same plan and give the same detections and tracks; the plan is not the replica's (the test means
+    something); the default is the replica's plan, unchanged."""
+    want, want_plans = _noise_model_run(pings, "python", "map")
+    got, got_plans = _noise_model_run(pings, "cpp", "map")
+    _, replica_plans = _noise_model_run(pings, "cpp", "replica")
+    for a, b, r in zip(want_plans, got_plans, replica_plans):
+        assert a["noise_looks"] == pytest.approx(b["noise_looks"], abs=1e-12) and a["dilation"] == pytest.approx(b["dilation"], rel=1e-12)
+        assert [s["threshold_db"] for s in a["scales"]] == pytest.approx([s["threshold_db"] for s in b["scales"]], abs=1e-9)
+        assert a["hull"]["threshold_db"] == pytest.approx(b["hull"]["threshold_db"], abs=1e-9) and a["hull_draws"] == b["hull_draws"]
+        assert "noise_looks" not in r and a["hull"]["threshold_db"] > r["hull"]["threshold_db"]
+    for w, g in zip(want, got):
+        assert len(w["detections"]) == len(g["detections"])
+        for a, b in zip(w["detections"], g["detections"]):
+            assert a["range_m"] == pytest.approx(b["range_m"], abs=0.05) and a["bearing_deg"] == pytest.approx(b["bearing_deg"], abs=0.05)
+            assert a["snr_db"] == pytest.approx(b["snr_db"], abs=0.05)
+        assert [(t["id"], t["kind"], t["parent"]) for t in w["tracks"]] == [(t["id"], t["kind"], t["parent"]) for t in g["tracks"]]
+    assert sum(len(r["detections"]) for r in got) > 0
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_both_engines_refuse_an_unknown_noise_model(engine):
+    with pytest.raises(ValueError, match="noise_model"):
+        LiveChain(dict(CHAIN, engine=engine, cfar=dict(CHAIN.get("cfar") or {}, noise_model="white")))
