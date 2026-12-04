@@ -20,7 +20,7 @@ and PREFIX.png.
 
 Which own depth is recommended (gpusonar.depthplan.OWN_DEPTH_RULE, sonar-9c0x): the one with the best worst-depth margin at
 the range of interest; when that best margin is negative (no own depth holds the class there), the one with the largest
-detection reach (the last range held), and the plan says so ("by reach"; `recommended.criterion`), with the margin-planned
+detection reach (continuous coverage from the first range evaluated; the farthest range held at all is printed beside it), and the plan says so ("by reach"; `recommended.criterion`), with the margin-planned
 depth printed beside it. `--by-depth CLASS` prints, for one class, every own depth's margin at the range of interest and
 reach, which depth each criterion picks, and the margin against range at those depths (docs/handoff/EXAMPLES.md, "Own depth
 by reach").
@@ -99,8 +99,9 @@ def criterion_note(c: dict) -> str:
 
 def by_depth_text(P: dict, name: str) -> str:
     """For class `name` of plan `P`: the own depth chosen and by which criterion (depthplan.OWN_DEPTH_RULE), every own
-    depth's propagation factor, noise-only margin, margin and reach at the range of interest, and the margin against range
-    at the margin-planned, reach-planned and recommended own depths."""
+    depth's propagation factor, noise-only margin, margin at the range of interest, reach (continuous coverage) and farthest
+    range held (a single lobe; decides nothing), and the margin against range at the margin-planned, reach-planned and
+    recommended own depths, the shallowest, and the depth of the farthest lobe."""
     c = P["classes"][name]
     r, mp, rp = c["recommended"], depthplan.at_range_of_interest(c), c["reach_planned"]
     rk = km(P["range_of_interest_m"])
@@ -109,20 +110,25 @@ def by_depth_text(P: dict, name: str) -> str:
          f"  criterion: {r['criterion']}; recommended own depth {r['own_depth_m']:g} m: margin at {rk} km {r['margin_db']:+.2f} dB, reach {km(r['reach_m'])} km",
          f"  margin-planned: {mp['own_depth_m']:g} m, {mp['margin_db']:+.2f} dB, reach {km(mp['reach_m'])} km; reach-planned: {rp['own_depth_m']:g} m, {rp['margin_db']:+.2f} dB, reach {km(rp['reach_m'])} km",
          f"  rule: {depthplan.OWN_DEPTH_RULE}", "",
-         f"| Own depth (m) | Factor at {rk} km (dB) | Noise-only margin (dB) | Margin at {rk} km (dB) | Reach (km) | Ranges held up to the reach | Picked by |",
-         "| --- | --- | --- | --- | --- | --- | --- |"]
+         f"| Own depth (m) | Factor at {rk} km (dB) | Noise-only margin (dB) | Margin at {rk} km (dB) | Reach, continuous (km) | Farthest range held, single lobe (km) | Ranges held up to the farthest | Picked by |",
+         "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     grid = np.asarray(c["margin_worst_db"]) if "margin_worst_db" in c else None
-    for i, (row, f) in enumerate(zip(depthplan.by_own_depth(P, name), c["factor_at_range_worst_db"])):
+    rows = depthplan.by_own_depth(P, name)
+    for i, (row, f) in enumerate(zip(rows, c["factor_at_range_worst_db"])):
         picks = [w for w, k in (("margin", "margin_planned"), ("reach", "reach_planned"), ("RECOMMENDED", "recommended")) if row[k]]
-        rr_in = [r for r in P["ranges_m"] if r <= row["reach_m"]] if row["reach_m"] > 0 else []
-        held = "—" if grid is None else (f"{int((grid[i][:len(rr_in)] >= 0.0).sum())} of {len(rr_in)}" if rr_in else "0 of 0")
-        L.append(f"| {row['own_depth_m']:g} | {f:+.2f} | {c['free_field_margin_db'] + f:+.2f} | {row['margin_db']:+.2f} | {km(row['reach_m'])} | {held} | {', '.join(picks)} |")
-    L.append("  (Reach is the LAST range held; nearer ranges may not be held: the column before last counts them. Ours, D-294's definition.)")
+        far = row["farthest_range_held_m"]
+        n_in = sum(1 for x in P["ranges_m"] if far is not None and 0 < far and x <= far)
+        held = "—" if grid is None or far is None else f"{int((grid[i][:n_in] >= 0.0).sum())} of {n_in}"
+        L.append(f"| {row['own_depth_m']:g} | {f:+.2f} | {c['free_field_margin_db'] + f:+.2f} | {row['margin_db']:+.2f} | {km(row['reach_m'])} | "
+                 f"{'—' if far is None else km(far)} | {held} | {', '.join(picks)} |")
+    L.append("  (Reach: every grid range from the first out to it held. Farthest range held: the last range held at all, gaps allowed; one lobe "
+             "can set it and it depends on the grid; it decides nothing.)")
     if grid is not None:
         own = list(P["own_depths_m"])
-        L += ["", "Margin (dB) against range (km) at the depths picked; reach is the last range at or above 0 dB:",
-              "| Own depth (m) | " + " | ".join(km(x) for x in P["ranges_m"]) + " |", "| --- |" + " --- |" * len(P["ranges_m"])]
-        for z in sorted({mp["own_depth_m"], rp["own_depth_m"], r["own_depth_m"]}):
+        lobe = max(rows, key=lambda x: (x["farthest_range_held_m"] or 0.0))["own_depth_m"]
+        L += ["", "Margin (dB) against range (km) at the depths picked, the shallowest and the farthest lobe's; reach ends at the first value below 0:",
+              "| Own depth (m) | " + " | ".join(f"{x / 1e3:.2f}" for x in P["ranges_m"]) + " |", "| --- |" + " --- |" * len(P["ranges_m"])]
+        for z in sorted({mp["own_depth_m"], rp["own_depth_m"], r["own_depth_m"], own[0], lobe}):
             L.append(f"| {z:g} | " + " | ".join(f"{v:+.2f}" for v in grid[own.index(z)]) + " |")
     return "\n".join(L)
 
@@ -143,7 +149,7 @@ def text(P: dict) -> str:
             continue
         r = c["recommended"]
         L.append(f"| {name} | {c['ts_db'][0]:+.0f} ({c['ts_status']}) | {c['depth_m'][0]:g}-{c['depth_m'][1]:g} | {c['free_field_margin_db']:+.1f} dB ({c['free_field_detection_probability']:.2f}) | {r['own_depth_m']:g} m{criterion_note(c)} | {r['margin_db']:+.1f} dB ({r['detection_probability']:.2f}) | "
-                 f"{bands(r['held_band_m'])} | {bands(r['within_3db_band_m'])} | {km(r['reach_m'])}" + (" (gaps nearer)" if r["nearer_gaps"] else "") + f" | {bands(r['target_depths_not_held_m'])} |")
+                 f"{bands(r['held_band_m'])} | {bands(r['within_3db_band_m'])} | {km(r['reach_m'])}" + (f" (farthest lobe {km(r['farthest_range_held_m'])}, gaps nearer)" if r["nearer_gaps"] else "") + f" | {bands(r['target_depths_not_held_m'])} |")
     L.append("")
     if P.get("platform_max_depth_m"):
         L.append(f"  Platform limit {P['platform_max_depth_m']:g} m" + (f", bottom clearance {P['bottom_clearance_m']:g} m" if P.get("bottom_clearance_m") is not None else "") + ": every best depth above is inside it"
@@ -153,7 +159,7 @@ def text(P: dict) -> str:
     for name, c in P["classes"].items():
         if "skipped" in c:
             continue
-        L.append(f"  {name}: at own depth " + "; ".join(f"{z} m: {v['margin_db']:+.1f} dB, reach {km(v['reach_m'])} km" for z, v in c["at_own_depth"].items())
+        L.append(f"  {name}: at own depth " + "; ".join(f"{z} m: {v['margin_db']:+.1f} dB, reach {km(v['reach_m'])} km" + (f" (farthest lobe {km(v['farthest_range_held_m'])} km)" if v.get('farthest_range_held_m', v['reach_m']) > v['reach_m'] else "") for z, v in c["at_own_depth"].items())
                  + f". With the high end of its target strength add {c['margin_high_ts_db']:.1f} dB.")
         steps = c["depth_diversity"]["steps"]
         if steps:

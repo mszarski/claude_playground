@@ -6,7 +6,7 @@ is as before.
 The figures checked against are the trade study's (docs/design/popoto_trade_study.json, `rows_measurement`; ours,
 simulated with the bistatic reverberation generator, one site, 3 pings; run again on 2026-12-03 with the projector at the
 bottom centre of the face, D-321): today's chain gains 2.47 dB (2 rows) and 3.44 dB (3 rows; 3.38 before) against the shelf's
-reverberation, and with that gain the +5 dB class's reach from the 3 x 32 face at the own depth of its best 12 km margin (33 m; 5 m with
+reverberation, and with that gain the +5 dB class's farthest range held (gaps allowed; reach before sonar-9c0x) from the 3 x 32 face at the own depth of its best 12 km margin (33 m; 5 m with
 the projector at [4, 0, 0]) moves from 1.78 km (bound A) to 5.68 km (4.90 to 8.80 km before D-321; 2.56 to 8.02 km under
 legacy_d36). The gain is an input, not physics of the code.
 
@@ -107,7 +107,8 @@ def test_default_plan_is_unchanged(shelf3_shipped):
 
 def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
     """With the study's measured 3.44 dB the +5 dB class's reach from the 3 x 32 face over the shelf moves from bound A's
-    1.78 km to 5.68 km at the same recommended own depth (33 m), and its margin at 12 km from -5.25 to -4.53 dB
+    1.78 km to 5.68 km (the farthest range held, gaps allowed; continuous coverage 0 -> 2.56 km) at the same own depth of the best
+    12 km margin (33 m), and its margin at 12 km from -5.25 to -4.53 dB
     (docs/design/popoto_trade_study.json, shelf_with_measured_gain, run again at the bottom-centre projector, D-321; before:
     3.38 dB, 4.90 -> 8.80 km at 5 m, -2.95 -> -2.24 dB). The ship, noise-limited, barely moves."""
     _, _, _, P, g = shelf3
@@ -120,10 +121,18 @@ def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
         assert plan["classes"]["xl_auv"]["recommended"]["reach_m"] >= plan["classes"]["xl_auv"]["margin_planned"]["reach_m"]
         r = depthplan.at_range_of_interest(plan["classes"]["xl_auv"])
         w = want["xl_auv"][bound]
-        assert r["own_depth_m"] == w["own_depth_m"] and r["reach_m"] == w["reach_m"], (bound, r["reach_m"], w)
+        # the study's `reach_m` was written before reach meant continuous coverage (the owner, 2026-12-04): it is the farthest
+        # range held, gaps allowed, which the plan now names `farthest_range_held_m` (changed, said plainly: read reach_m before)
+        assert r["own_depth_m"] == w["own_depth_m"] and r["farthest_range_held_m"] == w["reach_m"], (bound, r["farthest_range_held_m"], w)
         assert r["margin_db"] == pytest.approx(w["margin_db"], abs=0.01)
-    assert P["default"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == pytest.approx(1780.0)       # 4900 m before D-321
-    assert P["measured"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == pytest.approx(5680.0)      # 8800 m before D-321
+    assert P["default"]["classes"]["xl_auv"]["margin_planned"]["farthest_range_held_m"] == pytest.approx(1780.0)   # 4900 m before D-321
+    assert P["measured"]["classes"]["xl_auv"]["margin_planned"]["farthest_range_held_m"] == pytest.approx(5680.0)  # 8800 m before D-321
+    # continuous coverage at 33 m (sonar-9c0x): none at all with bound A (the first range, 1.0 km, is not held), 2.56 km with
+    # the measured gain; the depth of the largest reach: 49 m both (1.78 and 6.46 km)
+    assert P["default"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == 0.0
+    assert P["measured"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == pytest.approx(2560.0)
+    assert tuple(P["default"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (49.0, 1780.0)
+    assert tuple(P["measured"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (49.0, 6460.0)
     assert P["default"]["classes"]["xl_auv"]["margin_planned"]["own_depth_m"] == 33.0                      # 5 m before D-321
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation_db"] == g
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation"]["setting"] == g
@@ -200,13 +209,14 @@ def test_a_builds_coverage_block_writes_the_setting_only_when_asked():
 
 def test_reach_limited_by_says_what_limits_the_reach(shelf3):
     """D-227's defect: `limited_by` is judged at the range of interest (12 km), so it reads "noise" for the +5 dB class over
-    the shelf although reverberation cut its reach from 8.02 km (noise only) to 1.78 km at its own depth of 33 m (10.36 to 4.90 km at
+    the shelf although reverberation cut its farthest range held from 8.02 km (noise only) to 1.78 km at its own depth of 33 m (10.36 to 4.90 km at
     5 m with the projector at [4, 0, 0], before D-321). `reach_limited_by` judges the
     same rule (the term costs more than 3 dB) at the reported reach. The existing fields are as before (the test above)."""
     d, env, classes, P, _ = shelf3
     xl = P["default"]["classes"]["xl_auv"]["margin_planned"]          # the best 12 km margin's depth (33 m); sonar-9c0x recommends by reach
     assert xl["limited_by"] == "noise" and xl["reach_limited_by"] == "reverberation"
-    assert xl["reach_m"] == 1780.0 and xl["reach_noise_only_m"] == 8020.0          # 4900 and 10360 m before D-321
+    assert xl["farthest_range_held_m"] == 1780.0 and xl["reach_noise_only_m"] == 8020.0     # 4900 and 10360 m before D-321
+    assert xl["reach_m"] == 0.0                         # continuous coverage (sonar-9c0x): the first range, 1.0 km, is not held at 33 m
     assert P["default"]["classes"]["ship"]["recommended"]["reach_limited_by"] == "noise"      # 12.7 km, the grid's end
     noise = depthplan.plan(d, env, classes, cache={}, reverberation=False)
     assert all("reach_limited_by" not in c["recommended"] and "limited_by" not in c["recommended"] for c in noise["classes"].values())

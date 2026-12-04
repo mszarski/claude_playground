@@ -251,22 +251,17 @@ PLAN_BY_MODES = ("margin", "reach")
 
 
 def _best(m: np.ndarray, own: np.ndarray, rr: np.ndarray, i_r: int, plan_by: str = "margin") -> dict:
-    """At the own depth that maximises the margin at the range of interest (`plan_by='margin'`, default) or the
-    furthest held range (`plan_by='reach'`, ties broken by interpolated crossing range and margin at the range of
-    interest: depthplan.best_by_reach, the rule the planner itself uses since sonar-9c0x when no own depth holds a class at
-    the range of interest): margin, depth, reach (last range held, the planner's rule). The study's default stays the
-    margin at the range of interest for every class: it is a study of the 12 km margin."""
+    """At the own depth that maximises the margin at the range of interest (`plan_by='margin'`, default) or the reach
+    (`plan_by='reach'`: depthplan.best_by_reach, the planner's own rule, depthplan.OWN_DEPTH_RULE): margin, depth, reach and
+    the farthest range held. Reach is continuous coverage from the first grid range (the owner, 2026-12-04; sonar-9c0x);
+    `farthest_range_held_m` (gaps allowed, a single-lobe figure that depends on the grid) is what this study called reach
+    before. The study's default stays the margin at the range of interest: it is a study of the 12 km margin."""
     if plan_by not in PLAN_BY_MODES:
         raise ValueError(f"plan_by must be one of {PLAN_BY_MODES}; got {plan_by!r}")
-    if plan_by == "margin":
-        k = int(np.argmax(m[:, i_r]))
-        held = m[k] >= 0.0
-        return {"own_depth_m": float(own[k]), "margin_db": float(m[k, i_r]), "reach_m": float(rr[np.flatnonzero(held)[-1]]) if held.any() else 0.0, "_k": k}
-
     _, depthplan, _ = _imports()
-    k = depthplan.best_by_reach(m, rr, i_r)                                 # the one statement of the reach rule (depthplan.OWN_DEPTH_RULE)
-    held = m[k] >= 0.0
-    return {"own_depth_m": float(own[k]), "margin_db": float(m[k, i_r]), "reach_m": float(rr[np.flatnonzero(held)[-1]]) if held.any() else 0.0, "_k": k}
+    k = int(np.argmax(m[:, i_r])) if plan_by == "margin" else depthplan.best_by_reach(m, rr, i_r)
+    return {"own_depth_m": float(own[k]), "margin_db": float(m[k, i_r]), "reach_m": depthplan.continuous_reach(m[k], rr),
+            "farthest_range_held_m": depthplan.farthest_range_held(m[k], rr), "_k": k}
 
 
 def parts(d: dict, env: dict, classes: list, cache: dict, ranges=None, range_m: float = RANGE_M) -> dict:

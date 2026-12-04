@@ -38,28 +38,45 @@ CRITERION_MARGIN = "margin_at_range_of_interest"
 CRITERION_REACH = "reach"
 OWN_DEPTH_RULE = ("The recommended own depth is the one with the largest margin at the range of interest (the worst margin over the "
                   "class's target depths, criterion margin_at_range_of_interest), unless that largest margin is negative, i.e. no own "
-                  "depth holds the class at that range: then it is the own depth with the largest detection reach (criterion reach). "
-                  "Reach at an own depth is the last range of the planner's range grid at which that worst margin is >= 0 dB (0 when "
-                  "none). Ties in reach go to the larger crossing range interpolated linearly in dB to the next grid range, then to "
-                  "the larger margin at the range of interest, then to the shallower own depth (the trade study's --plan-by reach "
-                  "rule, sonar-b1p0, D-294). The margin-planned and reach-planned depths are both kept in the plan "
-                  "(margin_planned, reach_planned). Ours.")
+                  "depth holds the class at that range: then it is the own depth with the largest reach (criterion reach). "
+                  "Reach is continuous coverage on the planner's range grid: the farthest grid range such that every grid range from "
+                  "the FIRST one (the nearest the plan evaluates, outside the blind range) out to it has margin >= 0 dB; 0 when the "
+                  "first range is not held; the last grid range when all are held. Nothing nearer than the first grid range is "
+                  "evaluated. Ties in reach (equal grid ranges) go to the larger margin at the range of interest, then to the "
+                  "shallower own depth; no crossing between grid ranges is interpolated (the brief carrying the owner's 'option 1, "
+                  "continuous coverage' decision, 2026-12-04: 'then margin at the range of interest, then shallower'). The farthest grid range held at all, gaps allowed "
+                  "(farthest_range_held_m, a single-lobe figure that depends on the grid; D-294's 'reach'), is reported beside it and "
+                  "decides nothing. tools/popoto_trade_study.py --plan-by reach uses the same rule. The margin-planned and "
+                  "reach-planned depths are both kept in the plan (margin_planned, reach_planned). Ours (the owner chose continuous "
+                  "coverage, 2026-12-04).")
+
+
+def _first_gap(m_row) -> int:
+    """Index of the first grid range with margin < 0 (len when every range is held)."""
+    bad = np.flatnonzero(np.asarray(m_row, dtype=float) < 0.0)
+    return int(bad[0]) if bad.size else len(m_row)
+
+
+def continuous_reach(m_row, rr) -> float:
+    """Reach (m) by OWN_DEPTH_RULE: the last grid range before the first gap, counted from the first grid range; 0 when the
+    first range is not held."""
+    g = _first_gap(m_row)
+    return float(np.asarray(rr, dtype=float)[g - 1]) if g > 0 else 0.0
+
+
+def farthest_range_held(m_row, rr) -> float:
+    """The farthest grid range with margin >= 0, gaps nearer allowed (0 when none): a single interference lobe can set it,
+    and it depends on the grid. Reported beside the reach; it decides nothing (D-294 called it reach)."""
+    idx = np.flatnonzero(np.asarray(m_row, dtype=float) >= 0.0)
+    return float(np.asarray(rr, dtype=float)[idx[-1]]) if idx.size else 0.0
 
 
 def reach_key(m_row, rr, i_r: int) -> tuple:
     """What `best_by_reach` maximises for one own depth, from its margin against range `m_row` (dB, on the range grid `rr`):
-    (reach on the grid, the crossing range interpolated linearly in dB towards the next grid range, the margin at the range
-    of interest `i_r`). Reach is the last range with margin >= 0 (0 when none)."""
-    m_row, rr = np.asarray(m_row, dtype=float), np.asarray(rr, dtype=float)
-    idx = np.flatnonzero(m_row >= 0.0)
-    if not idx.size:
-        return (0.0, 0.0, float(m_row[i_r]))
-    last = int(idx[-1])
-    grid_r = float(rr[last])
-    interp_r = grid_r
-    if last + 1 < len(rr) and m_row[last] > m_row[last + 1]:
-        interp_r += float((rr[last + 1] - rr[last]) * m_row[last] / (m_row[last] - m_row[last + 1]))
-    return (grid_r, interp_r, float(m_row[i_r]))
+    (continuous reach on the grid, the margin at the range of interest `i_r`). Before sonar-9c0x's continuous definition a
+    crossing range interpolated in dB between grid ranges came second; it is not used (a sub-grid figure of an interference
+    pattern)."""
+    return (continuous_reach(m_row, rr), float(np.asarray(m_row, dtype=float)[i_r]))
 
 
 def best_by_margin(m, i_r: int) -> int:
@@ -92,11 +109,14 @@ def at_range_of_interest(entry: dict) -> dict:
 
 def by_own_depth(P: dict, name: str) -> list:
     """The reach-against-own-depth table of class `name` in plan `P` (`plan`'s result): per own depth its margin at the
-    range of interest, its reach, and whether it is the margin-planned, the reach-planned and the recommended depth."""
+    range of interest, its (continuous) reach, the farthest range held (single lobe, decides nothing), and whether it is the
+    margin-planned, the reach-planned and the recommended depth."""
     c = P["classes"][name]
     rec, mp, rp = c["recommended"]["own_depth_m"], at_range_of_interest(c)["own_depth_m"], (c.get("reach_planned") or {}).get("own_depth_m")
-    return [{"own_depth_m": float(z), "margin_db": float(m), "reach_m": float(r), "margin_planned": z == mp, "reach_planned": z == rp, "recommended": z == rec}
-            for z, m, r in zip(P["own_depths_m"], c["margin_at_range_worst_db"], c["reach_by_own_depth_m"])]
+    far = c.get("farthest_range_held_by_own_depth_m") or [None] * len(P["own_depths_m"])
+    return [{"own_depth_m": float(z), "margin_db": float(m), "reach_m": float(r), "farthest_range_held_m": None if f is None else float(f),
+             "margin_planned": z == mp, "reach_planned": z == rp, "recommended": z == rec}
+            for z, m, r, f in zip(P["own_depths_m"], c["margin_at_range_worst_db"], c["reach_by_own_depth_m"], far)]
 
 
 def _local_water(env: dict) -> tuple:
@@ -334,7 +354,7 @@ def plan(d: dict, env: dict, classes: list, range_of_interest: float = 12000.0, 
 
     With the term included, each class's `recommended.limited_by` is judged at the range of interest (the reverberation
     costs more than 3 dB there: its power above the noise's), and `recommended.reach_limited_by` by the same rule at the
-    reported reach `reach_m` (at the first range when nothing is held): what limits the reach. The first can read
+    reported (continuous) reach `reach_m` (at the first range when nothing is held): what limits the reach. The first can read
     "noise" for a class whose reach shrank to reverberation (D-227).
 
     Each class's `recommended` own depth follows `OWN_DEPTH_RULE` (`choose_own_depth`; sonar-9c0x): the best margin at the
@@ -420,7 +440,8 @@ def plan(d: dict, env: dict, classes: list, range_of_interest: float = 12000.0, 
         best, criterion = choose_own_depth(worst, rr, i_r)                       # OWN_DEPTH_RULE: the one place the depth is chosen
         k_margin, k_reach = best_by_margin(worst, i_r), best_by_reach(worst, rr, i_r)
         held = worst >= 0.0
-        reach = np.array([rr[np.flatnonzero(h)[-1]] if h.any() else 0.0 for h in held])
+        reach = np.array([continuous_reach(w, rr) for w in worst])                  # OWN_DEPTH_RULE: continuous coverage
+        far = np.array([farthest_range_held(w, rr) for w in worst])               # gaps allowed: a single lobe can set it
         gaps = np.array([bool(h.any() and not h[:np.flatnonzero(h)[-1] + 1].all()) for h in held])
 
         def recommended_at(k: int) -> dict:
@@ -430,14 +451,15 @@ def plan(d: dict, env: dict, classes: list, range_of_interest: float = 12000.0, 
                  "at_the_deepest_searched": bool(k == len(own) - 1), "margin_db": float(at[k]), "factor_db": float(worst_f[k, i_r] if rl is not None else at[k] - free[i_r] - ts_lo),
                  "detection_probability": float(bs.detection_probability(d, float(at[k] + threshold_db))),
                  "held_band_m": _intervals(own, at >= 0.0), "within_3db_band_m": _intervals(own, at >= at[k] - 3.0),
-                 "reach_m": float(reach[k]), "nearer_gaps": bool(gaps[k]),
+                 "reach_m": float(reach[k]), "farthest_range_held_m": float(far[k]), "nearer_gaps": bool(gaps[k]),
                  "target_depths_not_held_m": _intervals(zt, all_d < 0.0)}
             if rl is not None:                                                    # what noise alone would give there, and which limits
                 noise_at = worst_f[k, i_r] + free[i_r] + ts_lo
-                held_n = (worst_f + free[None, :] + ts_lo)[k] >= 0.0
-                r.update(margin_noise_only_db=float(noise_at), reach_noise_only_m=float(rr[np.flatnonzero(held_n)[-1]]) if held_n.any() else 0.0,
+                n_row = (worst_f + free[None, :] + ts_lo)[k]
+                r.update(margin_noise_only_db=float(noise_at), reach_noise_only_m=continuous_reach(n_row, rr),
+                         farthest_range_held_noise_only_m=farthest_range_held(n_row, rr),
                          limited_by="reverberation" if noise_at - at[k] > 3.0 else "noise")
-                k_r = int(np.flatnonzero(held[k])[-1]) if held[k].any() else 0          # the reach's range (the first when none)
+                k_r = max(_first_gap(worst[k]) - 1, 0)                                # the reach's range (the first when none)
                 noise_reach = worst_f[k, k_r] + free[k_r] + ts_lo
                 r["reach_limited_by"] = "reverberation" if noise_reach - worst[k, k_r] > 3.0 else "noise"
             return r
@@ -451,13 +473,13 @@ def plan(d: dict, env: dict, classes: list, range_of_interest: float = 12000.0, 
                  "factor_at_range_worst_db": (worst_f[:, i_r] if rl is not None else at - free[i_r] - ts_lo).tolist(),
                  "recommended": recommended,
                  "margin_planned": margin_planned,
-                 "reach_planned": {"own_depth_m": float(own[k_reach]), "margin_db": float(at[k_reach]), "reach_m": float(reach[k_reach])},
+                 "reach_planned": {"own_depth_m": float(own[k_reach]), "margin_db": float(at[k_reach]), "reach_m": float(reach[k_reach]), "farthest_range_held_m": float(far[k_reach])},
                  "shallowest_own_depth_held_m": float(own[np.flatnonzero(at >= 0.0)[0]]) if (at >= 0.0).any() else None,
-                 "reach_by_own_depth_m": reach.tolist(), "at_own_depth": {}}
+                 "reach_by_own_depth_m": reach.tolist(), "farthest_range_held_by_own_depth_m": far.tolist(), "at_own_depth": {}}
         for z in (own[0], 10.0, 30.0, 100.0):
             if own[0] <= z <= own[-1]:
                 k = int(np.argmin(np.abs(own - z)))
-                entry["at_own_depth"][f"{own[k]:g}"] = {"margin_db": float(at[k]), "reach_m": float(reach[k])}
+                entry["at_own_depth"][f"{own[k]:g}"] = {"margin_db": float(at[k]), "reach_m": float(reach[k]), "farthest_range_held_m": float(far[k])}
         # depth diversity: every target depth of the water, this class's target strength, at the range of interest
         m_all = M(f3[:, :, i_r], ts_lo, slice(None), i_r)
         entry["depth_diversity"] = {"what": "own depths chosen in turn so that every target depth from 1 m to the deepest considered is held at the range of interest, "
