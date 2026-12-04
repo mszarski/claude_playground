@@ -349,6 +349,9 @@ NOISE_CHAINS = (("deployed", "as deployed (`replica`, hull scale on)"), ("nohull
                 ("b40", "bearings -40 to 40 degrees"))
 
 
+NOISE_ARMS = ("hull", "fix", "fix_b2e4", "fix_b1e4")      # as deployed; noise_model map; and with budgets 2e-4, 1e-4
+
+
 def table_noise_runs(J: dict) -> str:
     L = ["| Build | Background | Pings (seeds) | Chain | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound | At 0 dB (rate) | Measured looks a row (mean, min to max) | Job |",
          "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
@@ -371,8 +374,8 @@ def blocks(J: dict) -> dict:
         extra = {"noise_runs": table_noise_runs(J)}
         if (J["noise_model"].get("deep12") or {}).get("runs"):
             D = {"deep12": J["noise_model"]["deep12"]}
-            extra["noise_deep12_baseline"] = table_arms(D, "popoto_face_3x32", ("hull", "fix"))
-            extra["noise_deep12_alternate"] = table_arms(D, "popoto_face_3x32_ss5", ("hull", "fix"))
+            extra["noise_deep12_baseline"] = table_arms(D, "popoto_face_3x32", NOISE_ARMS)
+            extra["noise_deep12_alternate"] = table_arms(D, "popoto_face_3x32_ss5", NOISE_ARMS)
     return {**extra, "false_alarm": table_false_alarm(J), "timing": table_timing(J),
             "baseline_arms": table_arms(J, "popoto_face_3x32", ("hull", "nohull", "z325")),
             "alternate_arms": table_arms(J, "popoto_face_3x32_ss5", ("hull", "nohull", "z190", "z395")),

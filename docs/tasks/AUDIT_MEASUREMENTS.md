@@ -219,3 +219,63 @@ L4 is `l4x1`, A10G `a10g-small` (the owner approved A10G on 2026-12-03 because t
 | `6b11f6a39a452457e18649d0` | l4x1 | the alternate's attribution run, cancelled while still scheduling (L4 queue); relaunched as `6b11fce8...` | 0 |
 
 In all 2.25 L4-hours and 2.14 A10G-hours (the jobs' running time, setup included), within the budget of about 12.
+
+## The false alarms at the deep site: the cause, the budget arithmetic and an opt-in fix (sonar-cl0q, 2026-12-04)
+
+The owner ruled POP-3 "partly met" (not met for false alarms at this site) and asked to look at the false alarms. Everything
+in this section is ours and simulated: the deep scene `popoto_12km_deep_sea_state_5` with its targets removed (the scene's
+window 11.3 to 12.7 km), the deployed chain of each build (`doppler_bank_eval.build_chain`), the C++ engine, simulator and
+chain on the device; the tables between the markers are `tools/audit_measurements.py`'s, from `noise_model` in
+`docs/tasks/audit_measurements.json`. The derivation is `docs/PHYSICS_NOTES.md` Sec. 47. No default, shipped configuration,
+deployment file or committed result is changed; the fix is the opt-in chain key `cfar.noise_model: map`
+(`docs/CONFIGURATION.md`).
+
+### What failed, is uncertain or was not done (read first)
+
+FA_FIRST_PLACEHOLDER
+
+### The cause, by controlled replay
+
+FA_CAUSE_PLACEHOLDER
+
+### The budget arithmetic for the deployed map
+
+As the code computes it (replica) and as it should be on this noise field, for `popoto_face_3x32` and `_ss5` at the scene's
+window (the two builds' maps are the same: 699 cells of 2 m x 241 bearings, 8 samples a cell, three rows added, 28.7
+independent beams; `live.detector_plan`; `PHYSICS_NOTES.md` Sec. 47):
+
+| Test | Share of 1e-3 a ping | Independent tests on this map (replica / map) | Probability a test (replica / map) | Threshold, dB (replica / map) | What its null assumes (replica) | What this noise field gives (measured on the map) |
+| --- | --- | --- | --- | --- | --- | --- |
+| single sample | 3.3e-4 | 559 636 / 559 636 | 5.96e-10 / 5.96e-10 | 9.58 / 9.58 | Erlang(3) a sample, 0.192 tests a resolution and beam x u | the marginal holds (3 rows: 2.95 to 3.00 looks); its tail 1.2 to 1.6 times the model at 1e-3 to 1e-5 a sample on the scene (8 pings), 1.0 on white noise |
+| cell mean (2 m) | 3.3e-4 | 58 796 / 57 705 | 5.67e-9 / 5.78e-9 | 4.94 / 5.34 | 5.54 looks a row (the replica's autocorrelation: white noise after compression) | 4.26 to 4.94 looks a row, mean 4.56 (12 000 pings, the two builds); 5.26 on white noise at the scene's level |
+| hull (100 m, 5 of 51) | 3.3e-4 | 6 949 / 7 075 | 4.80e-8 / 4.71e-8 | 6.88 / 7.00 | top 5 of 283 Gamma(3) draws (51 x 5.54 looks); the cell mean's search constant 0.598 and growth law | 400 draws fit its tail on white noise at 1e-2 and 1e-3 a window, 400 to 600 on the scene's; alone on white noise it runs 1.17 to 1.89 times its share at 3 to 0.1 a ping, rising as the budget tightens (350 pings) |
+
+The number of tests is the map's own (the plan is made for the cells the record holds; the elevation settings do not change
+the map, the bearing span is in the beam count): the count is not what is wrong. Two of the three nulls are: the cell mean's
+looks on noise that is not white across the band, and the hull's draws and its own count, which was borrowed from the cell
+mean's (D-288) and never measured.
+
+### The fix (opt-in) and the trade
+
+FA_FIX_PLACEHOLDER
+
+<!-- audit_measurements.py: begin noise_runs -->
+<!-- audit_measurements.py: end noise_runs -->
+
+The 12 km evaluation on the deployed chain, five seeds 61 to 65, as D-328's table (`GPUSONAR_DOPPLER_DEEP12_CHAIN=build`,
+arms on the same records; `hull` is D-328's arm again and gives its numbers to the last digit; `fix` is
+`--chain-set cfar.noise_model=map`, `fix_b2e4` and `fix_b1e4` add `cfar.false_alarms_per_ping` 2e-4 and 1e-4; the margin is
+against each arm's own single-sample threshold; job `6b1263a49a452457e186e6a6`, a10g-small; both engines on the baseline's
+arms, margins equal to 1.0e-6 dB). The baseline `popoto_face_3x32`, sea state 3:
+
+<!-- audit_measurements.py: begin noise_deep12_baseline -->
+<!-- audit_measurements.py: end noise_deep12_baseline -->
+
+The sea-state-5 alternate `popoto_face_3x32_ss5`, sea state 5:
+
+<!-- audit_measurements.py: begin noise_deep12_alternate -->
+<!-- audit_measurements.py: end noise_deep12_alternate -->
+
+### Jobs
+
+FA_JOBS_PLACEHOLDER
