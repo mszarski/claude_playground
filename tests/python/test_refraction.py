@@ -153,9 +153,9 @@ def test_isovelocity_order_follows_the_image_source_energy_rule():
 
 def test_thermocline_agrees_with_the_fan_shooting_code():
     """python/gpusonar/raytrace.py (fan of launch angles, bisection; its own stepping code, held to libs/live) finds
-    the same paths through the thermocline, with delays within 1e-8 s (measured 2.0e-9 s; the fan's bisection stops
-    at 0.05 m in depth) and spreading within 1 dB (measured 0.10 dB; the fan's amplitude comes from its two bracketing
-    rays, ours from a derivative on the closed form)."""
+    the same paths through the thermocline, with delays within 1e-10 s (measured 1.5e-12 s) and spreading within
+    0.2 dB (measured 0.034 dB; the fan's amplitude comes from its two bracketing rays, ours from a derivative on the
+    closed form)."""
     zz, cc = THERMO_Z, THERMO_C
     prof, fan_prof = rf.LayeredProfile(zz, cc, 60.0), raytrace.Profile(zz, cc, 60.0)
     worst_t, worst_db, n = 0.0, 0.0, 0
@@ -171,7 +171,7 @@ def test_thermocline_agrees_with_the_fan_shooting_code():
             worst_t = max(worst_t, abs(sol["t"][k] - e.time))
             worst_db = max(worst_db, abs(20.0 * np.log10(sol["amplitude"][k] / abs(e.amplitude))))
             n += 1
-    assert n >= 12 and worst_t < 1e-8 and worst_db < 1.0, (worst_t, worst_db)
+    assert n >= 12 and worst_t < 1e-10 and worst_db < 0.2, (worst_t, worst_db)
 
 
 def test_paths_along_the_ray_end_where_they_should():
@@ -289,9 +289,9 @@ def _bellhop_or_skip():
 def test_bellhop_arrivals_at_the_scenes_frequencies(frequency):
     """Bellhop (a separate GPL-3 process) on the thermocline at the FLS sonars' frequencies, receivers at grid nodes
     (no interpolation): every arrival we find with Bellhop's bounce counts lies within a fraction of a wavelength of
-    one of Bellhop's. Measured at 120 kHz (tools/fls_refraction_study.py routes): median 0.028, max 0.36 wavelengths
-    (Bellhop's own delay interpolation along its beams); direct amplitudes median 0.0 dB, 95th percentile 0.13 dB.
-    Tolerances: median 0.1 wavelength, max 1 wavelength, direct amplitude 95th percentile 1 dB."""
+    one of Bellhop's (its own delay interpolation along its beams). Measured on this grid: 120 kHz median 0.029, max
+    0.15 wavelengths, direct amplitudes' 95th percentile 0.04 dB; 330 kHz median 0.079, max 0.41 wavelengths, 0.05 dB.
+    Tolerances: median 0.1 wavelength (1.3x at 330 kHz), max 1 wavelength (2.5x), amplitude 0.5 dB (10x)."""
     exe = _bellhop_or_skip()
     from gpusonar.sim.bellhop import OceanEnvironment, run_bellhop
     env = OceanEnvironment(depth=60.0, ssp_depth=np.array(THERMO_Z), ssp_speed=np.array(THERMO_C), bottom_speed=BOTTOM["speed"],
@@ -316,7 +316,7 @@ def test_bellhop_arrivals_at_the_scenes_frequencies(frequency):
     err = np.asarray(err)
     assert len(err) > 100
     assert np.median(err) < 0.1 and err.max() < 1.0, (np.median(err), err.max())
-    assert np.percentile(np.abs(amp_db), 95) < 1.0
+    assert np.percentile(np.abs(amp_db), 95) < 0.5
 
 
 @pytest.mark.parametrize("zt", [24.0, 22.0])

@@ -1,0 +1,284 @@
+{
+ "status": "ours: simulated, illustrative profile",
+ "profile": {
+  "depth_m": [
+   0.0,
+   18.0,
+   25.0,
+   60.0
+  ],
+  "speed_m_s": [
+   1512.0,
+   1512.3,
+   1497.3,
+   1497.0
+  ]
+ },
+ "routes": {
+  "frequency_hz": 120000.0,
+  "wavelength_m": 0.0125,
+  "source_depth_m": 24.0,
+  "points": 2000,
+  "refracted": {
+   "seconds_per_call_2000_points": 1.79,
+   "rays_found": 5768,
+   "max_order": 1
+  },
+  "fan_raytrace": {
+   "seconds_per_pair": 0.072,
+   "seconds_for_2000_points": 143.7
+  },
+  "bellhop": {
+   "program": "bellhop.exe",
+   "grids": [
+    {
+     "grid": "default grid (max_range/200, depth/50)",
+     "range_step_m": 1.65,
+     "depth_step_m": 1.1999999999999997,
+     "receivers": 10050,
+     "bellhop_seconds_per_source_depth": 1.7,
+     "lookup_seconds": 0.08,
+     "direct_delay_error_wavelengths_median": 0.086,
+     "direct_delay_error_wavelengths_p95": 0.287,
+     "direct_delay_error_wavelengths_max": 1.392,
+     "points_compared": 1719
+    },
+    {
+     "grid": "0.5 m grid",
+     "range_step_m": 0.5,
+     "depth_step_m": 0.5,
+     "receivers": 79080,
+     "bellhop_seconds_per_source_depth": 9.0,
+     "lookup_seconds": 0.05,
+     "direct_delay_error_wavelengths_median": 0.048,
+     "direct_delay_error_wavelengths_p95": 0.253,
+     "direct_delay_error_wavelengths_max": 0.369,
+     "points_compared": 1720
+    },
+    {
+     "grid": "0.25 m grid",
+     "range_step_m": 0.25,
+     "depth_step_m": 0.25,
+     "receivers": 316080,
+     "bellhop_seconds_per_source_depth": 34.8,
+     "lookup_seconds": 0.08,
+     "direct_delay_error_wavelengths_median": 0.04,
+     "direct_delay_error_wavelengths_p95": 0.251,
+     "direct_delay_error_wavelengths_max": 0.38,
+     "points_compared": 1722
+    }
+   ],
+   "at_nodes": {
+    "arrivals_matched": 1110,
+    "delay_difference_wavelengths_median": 0.0346,
+    "delay_difference_wavelengths_max": 0.4822,
+    "direct_amplitude_db_median": -0.0,
+    "direct_amplitude_db_p95_abs": 0.66
+   }
+  }
+ },
+ "fls": [
+  {
+   "scene": "fls_120k_thermocline",
+   "target": "shadow_zone",
+   "centre_m": [
+    260.0,
+    0.0,
+    24.0
+   ],
+   "true_range_m": 260.0,
+   "true_bearing_deg": 0.0,
+   "iso_peak_range_m": 259.88,
+   "iso_peak_bearing_deg": -0.0,
+   "profile_peak_range_m": 262.32,
+   "profile_peak_bearing_deg": -0.0,
+   "range_error_m": 2.44,
+   "bearing_error_deg": 0.0,
+   "range_error_vs_truth_m": 2.32,
+   "bearing_error_vs_truth_deg": -0.0,
+   "peak_loss_db": -13.08,
+   "defocus_area_ratio": 0.71,
+   "profile_level_at_twin_peak_db": -93.80000305175781
+  },
+  {
+   "scene": "fls_120k_thermocline",
+   "target": "above_thermocline",
+   "centre_m": [
+    150.0,
+    20.0,
+    8.0
+   ],
+   "true_range_m": 152.171,
+   "true_bearing_deg": 7.552,
+   "iso_peak_range_m": 152.051,
+   "iso_peak_bearing_deg": 7.552,
+   "profile_peak_range_m": 152.171,
+   "profile_peak_bearing_deg": 7.452,
+   "range_error_m": 0.12,
+   "bearing_error_deg": -0.1,
+   "range_error_vs_truth_m": 0.0,
+   "bearing_error_vs_truth_deg": -0.1,
+   "peak_loss_db": -4.35,
+   "defocus_area_ratio": 1.96,
+   "profile_level_at_twin_peak_db": -31.399999618530273
+  },
+  {
+   "scene": "fls_120k_thermocline",
+   "target": "below_thermocline",
+   "centre_m": [
+    200.0,
+    -20.0,
+    45.0
+   ],
+   "true_range_m": 202.092,
+   "true_bearing_deg": -5.68,
+   "iso_peak_range_m": 201.952,
+   "iso_peak_bearing_deg": -5.68,
+   "profile_peak_range_m": 202.252,
+   "profile_peak_bearing_deg": -5.68,
+   "range_error_m": 0.3,
+   "bearing_error_deg": 0.0,
+   "range_error_vs_truth_m": 0.16,
+   "bearing_error_vs_truth_deg": 0.0,
+   "peak_loss_db": 2.27,
+   "defocus_area_ratio": 0.53,
+   "profile_level_at_twin_peak_db": -31.899999618530273
+  },
+  {
+   "scene": "fls_120k_thermocline_obj",
+   "target": "finned_cylinder",
+   "centre_m": [
+    120.0,
+    0.0,
+    40.0
+   ],
+   "true_range_m": 121.062,
+   "true_bearing_deg": 0.0,
+   "iso_peak_range_m": 120.242,
+   "iso_peak_bearing_deg": -0.3,
+   "profile_peak_range_m": 120.802,
+   "profile_peak_bearing_deg": -0.05,
+   "range_error_m": 0.56,
+   "bearing_error_deg": 0.25,
+   "range_error_vs_truth_m": -0.26,
+   "bearing_error_vs_truth_deg": -0.05,
+   "peak_loss_db": 1.88,
+   "defocus_area_ratio": 0.64,
+   "profile_level_at_twin_peak_db": -30.299999237060547
+  },
+  {
+   "scene": "fls_120k_thermocline_mesh",
+   "target": "manta_mine",
+   "centre_m": [
+    150.0,
+    0.0,
+    60.0
+   ],
+   "true_range_m": 154.26,
+   "true_bearing_deg": 0.0,
+   "iso_peak_range_m": 153.66,
+   "iso_peak_bearing_deg": -0.0,
+   "profile_peak_range_m": 153.9,
+   "profile_peak_bearing_deg": -0.0,
+   "range_error_m": 0.24,
+   "bearing_error_deg": 0.0,
+   "range_error_vs_truth_m": -0.36,
+   "bearing_error_vs_truth_deg": -0.0,
+   "peak_loss_db": 0.7,
+   "defocus_area_ratio": 1.02,
+   "profile_level_at_twin_peak_db": -31.200000762939453
+  },
+  {
+   "scene": "fls_120k_thermocline_mesh",
+   "target": "drifting_box",
+   "centre_m": [
+    110.0,
+    8.0,
+    40.0
+   ],
+   "true_range_m": 111.445,
+   "true_bearing_deg": 4.116,
+   "iso_peak_range_m": 110.945,
+   "iso_peak_bearing_deg": 3.716,
+   "profile_peak_range_m": 110.705,
+   "profile_peak_bearing_deg": 4.166,
+   "range_error_m": -0.24,
+   "bearing_error_deg": 0.45,
+   "range_error_vs_truth_m": -0.74,
+   "bearing_error_vs_truth_deg": 0.05,
+   "peak_loss_db": -0.33,
+   "defocus_area_ratio": 1.19,
+   "profile_level_at_twin_peak_db": -8.800000190734863
+  }
+ ],
+ "shadow_boundary": [
+  {
+   "target_depth_m": 24.0,
+   "refracted_last_lit_m": 183.0,
+   "fan_code_last_lit_m": 183.0,
+   "bellhop_last_lit_m": 183.0
+  },
+  {
+   "target_depth_m": 22.0,
+   "refracted_last_lit_m": 166.0,
+   "fan_code_last_lit_m": 166.0,
+   "bellhop_last_lit_m": 166.0
+  }
+ ],
+ "sas": [
+  {
+   "scene": "sas_auv_thermocline",
+   "target": "point_3m",
+   "position_m": [
+    14.0,
+    44.0,
+    22.0
+   ],
+   "iso": {
+    "x_m": 13.998,
+    "y_m": 44.0,
+    "area_m2": 0.0003
+   },
+   "profile": {
+    "x_m": 13.998,
+    "y_m": 44.182,
+    "area_m2": 0.00038
+   },
+   "along_track_shift_m": 0.0,
+   "ground_range_shift_m": 0.182,
+   "iso_error_vs_truth_m": [
+    -0.002,
+    0.0
+   ],
+   "focus_loss_db": -3.07,
+   "defocus_area_ratio": 1.27
+  },
+  {
+   "scene": "sas_auv_thermocline",
+   "target": "point_1m",
+   "position_m": [
+    8.0,
+    38.0,
+    24.0
+   ],
+   "iso": {
+    "x_m": 7.998,
+    "y_m": 38.0,
+    "area_m2": 0.00031
+   },
+   "profile": {
+    "x_m": 7.998,
+    "y_m": 38.184,
+    "area_m2": 0.00038
+   },
+   "along_track_shift_m": 0.0,
+   "ground_range_shift_m": 0.184,
+   "iso_error_vs_truth_m": [
+    -0.002,
+    0.0
+   ],
+   "focus_loss_db": -1.67,
+   "defocus_area_ratio": 1.23
+  }
+ ]
+}

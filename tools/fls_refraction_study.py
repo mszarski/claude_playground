@@ -135,7 +135,7 @@ def main() -> None:
     if args.what in ("measure", "all"):
         from fls_refraction_measure import measure      # noqa: E402 (tools/ beside this file)
         measure(out)
-    text = json.dumps(out, indent=1)
+    text = json.dumps(out, indent=1, default=lambda o: o.tolist() if hasattr(o, "tolist") else float(o))
     print(text)
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:

@@ -5450,3 +5450,74 @@ isovelocity water: at 225 m the sensor reads 1500 against the profile's 1491.6 m
 (consistent) and 5.7 sigma of a cast's claim (widened); at 30 m, 1500 against 1509.4 m/s, 9.4 m/s, 1.4 spreads, 4.1 sigma of a
 cast. It catches a profile that is wrong where the vehicle is by more than it claims. It cannot see the profile's error
 elsewhere: the 14 m/s at 600 m is invisible from 225 m, and a misfit of zero says nothing about the thermocline below.
+
+## 47. Curved paths through a depth-only profile for FLS and SAS: the `refracted` tier (`python/gpusonar/sim/refraction.py`, `sonar-xp9i` phase 1) [OURS]
+
+What is worse or uncertain first. The tier is a NumPy reference only (the C++ engine refuses it; phase 2 ports it).
+Amplitude at a caustic is clipped (10 times spherical) rather than computed by a uniform asymptotic or beam method,
+and only an odd number of caustic passages is detected for the phase. Two roots closer together than one cell of the
+launch-angle fan (0.5 mrad) are missed: near a fold caustic, where the clip applies anyway. Absorption along the arc
+uses the site's one temperature unless a temperature profile is given (the environment has none). Walls, sloping beds,
+the `sediment` tier (buried targets) and water that changes with range are not carried over to curved paths.
+
+**47.1 One layer (ours, derived here).** c(z) = c_a + g (z - z_a). A ray keeps p = cos(a) / c (Snell's law; standard ray
+theory, stated in any underwater-acoustics text; not read in a source here, so `ours` as derived). With s = sin(a),
+dz = tan(a) dx and ds = dz / s, and dc = g dz:
+
+    x = int p c / s dz = (s_a - s_b) / (p g)                          (the arc)
+    t = int dz / (c s) = (1/g) ln( c_b (1 + s_a) / (c_a (1 + s_b)) )   (int dc / (c sqrt(1 - p^2 c^2)) = -arcsech(p c))
+    l = int dz / s     = (asin(p c_b) - asin(p c_a)) / (p g)
+
+All three divide by g. With s_a - s_b = p^2 (c_b^2 - c_a^2) / (s_a + s_b) and c_b - c_a = g dz they become the forms of
+the module docstring, which hold at g = 0 (dz cot a, dz / (c sin a), dz / sin a) and lose no digits as g -> 0
+(`test_layer_terms_straight_limit_and_textbook_forms`: the textbook forms to 1e-9 at |g| = 0.1 / s, the straight line
+to 2e-16). The time through a turning point is the same expression with s_b = 0; it equals the fan code's
+(atanh(s_a) - atanh(s_b)) / g (python/gpusonar/raytrace.py) since atanh(s) = ln((1 + s) / (p c)).
+
+**47.2 Oracles in closed form (ours).** In c = c0 + g z rays are circles of radius 1 / (p |g|) centred on the depth where
+c = 0; travel time is the hyperbolic distance of the Poincare half-plane (metric |g| ds / c), so between two points a
+straight distance rho apart t = acosh(1 + g^2 rho^2 / (2 c_1 c_2)) / |g|; a ray launched at a turns where c = c_s / cos(a),
+a horizontal sin(a) / (p g) away. Two isovelocity layers: the direct path is the least-time path through the interface
+(Fermat), found by brute force over the crossing point.
+
+**47.3 Precision (ours, measured).** sin(a) is carried as s^2 = sin^2(a_s) - p^2 (c - c_s)(c + c_s): from 1 - p^2 c^2 it
+loses every digit below a ~ 1e-8 rad (a point at nearly the sonar's depth far away). At a turning point s is set to 0:
+recovered from the computed turning depth it is ~1e-8, a 1e-5 relative error in x at a = 1e-3 rad. The direct family's
+distance is the leg between its two depths, never the difference of two legs from the channel's top (each ~ dz / a, 6e9 m
+at a = 4e-9 rad: 6e-7 m of rounding, 4e-10 s). A field point within 1 um of the source's depth is moved 1 um off it for
+the direct family only (its distance is 0 at every angle but the horizontal in isovelocity water). Result: delays equal
+the image-source tier's to 1.1e-12 s, amplitudes to 5e-6 (the central difference for dX/da), directions to 1e-8.
+
+**47.4 Families and roots (ours).** A ray launched at z_s oscillates between its channel's ends (turning depths, else the
+surface and the bed). A path is (first direction, m contacts with the ends, alternating); its horizontal distance at the
+field depth is a sum of whole legs and two partial ones. Roots are bracketed on a fixed fan of launch-angle magnitudes
+(1e-14 rad to vertical, 0.5 mrad steps in 2 mrad to 1.4 rad) and closed by the Illinois method on the closed form to
+1e-11 of the range. The clipped distance is continuous across the angle at which a ray turns exactly at the point's
+depth, so a fan cell with one end in the family is kept and its root checked after closing (without this, a band of
+ranges near the turning depth had no path: metres wide in the thermocline). Contacts at a boundary count as bounces
+(the image-source tier's order: `max_order` or its energy rule), at a turning depth as turns (`max_turns`, 2).
+
+**47.5 Amplitude (ours, derived).** Power in the tube cos(a_s) da_s dphi crosses r dphi |dX/da_s| |sin a_r| da_s at the
+field point; with I = p^2 / (rho c),
+
+    |A|^2 = (c_r / c_s) cos(a_s) / (R |dX/da_s| |sin a_r|)          (isovelocity: 1 / slant^2)
+
+the rule of python/gpusonar/raytrace.py (which writes it with dz / da at fixed range). The tube's signed width
+dX/da_s sin(a_r) (sign of each contact undone) is negative on every caustic-free path; positive means one caustic was
+passed, and the ray then carries +j: the -pi/2 per caustic of ray theory (the KMAH index; `unconfirmed`: not read in a
+source here), conjugated into the suite's exp(+i omega t) convention (D-272). Not compared with Bellhop's phase yet.
+
+**47.6 Boundaries (ours).** Each surface and bottom contact takes the grazing angle of the curved ray where it meets the
+boundary, arccos(p c) there (the same at every contact of one ray in a depth-only profile). The surface coefficient and
+the bottom models are the image-source tier's own functions, unchanged (`rayleigh_reflection`, `layered_reflection`; the
+sediment's table speed is taken as a ratio to the water at the bed). Time spreading (rough boundaries, bubble loss)
+takes these angles (`EigenraySet.surface_grazing`, `bottom_grazing`); reverberation, the Lambert pairing and the scene's
+seabed scattering laws take theirs from the arrival direction at the boundary or patch (`apparent_sensor`).
+
+**47.7 Absorption (ours).** The kernel applies alpha(f) c t with alpha at the site's water. The provider multiplies by
+10^(-(sum_layers alpha_layer l_layer - alpha_kernel c t) / 20) at the band centre, alpha_layer by the same model at the
+layer's mid-depth (and temperature, with `temperature_profile`). In isovelocity water that is the depth term alone:
+0.02 dB on the thermocline twin's paths at 120 kHz with Francois-Garrison (`test_isovelocity_record_equals_the_image_source_tiers`).
+
+**47.8 What the measurement found** is in docs/tasks/FLS_REFRACTION.md section "Measurement" and
+docs/tasks/fls_refraction_measurement.json (simulated, illustrative profile: ours).
