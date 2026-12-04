@@ -463,7 +463,7 @@ Steerable-elevation 3-D forward-looking sonar (`fls_330k_3d`, `16 × 64` = `1024
 
 ### `fls_120k_thermocline`
 
-120 kHz FLS at 24 m in the base of an illustrative thermocline (ours; `sonar-xp9i`): spheres below it, above it and at its own depth in the shadow zone beyond 183 m (no direct path; Bellhop agrees); curved paths by the `refracted` tier (NumPy engine only).
+120 kHz FLS at 24 m in the base of an illustrative thermocline (ours; `sonar-xp9i`): spheres below it, above it and at its own depth in the shadow zone beyond 183 m (no direct path; Bellhop agrees); curved paths by the `refracted` tier (both simulator engines).
 
 - **Sonar:** `fls_120k` (fls, 128 ch, 110–130 kHz) · **Tier:** `refracted` · **Pings:** 3 · **Scene:** depth 60 m, illustrative thermocline, 3 spheres
 - **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_thermocline.html) · [2-D Geometry PNG](scenarios/fls_120k_thermocline.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_thermocline_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_thermocline.png)

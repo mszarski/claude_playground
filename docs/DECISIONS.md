@@ -7132,3 +7132,121 @@ reach-planned depth follow-up". Amends D-293's "met" and D-325's wording beside 
   12 km, which is negative for this class at every own depth; staying at 5 m the reach is 3.98 km, and the plan-by-reach
   mode gives about 9 km at 13 m on the shipped 2 s build (`tests/python/test_popoto_trade_study.py`). Follow-up
   `sonar-9c0x`: recommend the reach-planned depth for a class that cannot be held at 12 km.
+
+### D-330 Simulator stage timers and record-preserving speed-ups; the echo kernel untouched (`sonar-0kor`)
+
+2026-12-04. The owner: "yes file the simulator speed-up package and start with stage timers"; "lets make sure all our
+speedups are good for cpu/gpu/metal". Every figure here is ours, measured on Hugging Face `a10g-small` jobs
+`6b1235b09a452457e186a909`, `6b123cd29a452457e186b04b` and `6b12486e9a452457e186bb99`; the table is in `docs/RESULTS.md`.
+
+- **Worse or not done, first:** the echo synthesis kernel is unchanged and is now 93 % of a later CUDA ping on
+  `popoto_12km_3row` (15.6 of 16.8 s) and 96 to 97 % of a host ping. The host gain is about 2 % (`popoto_12km` 227.92 ->
+  222.98 s a ping); FLS, SAS and `popoto_12km_deep` do not move beyond noise. A host rerun of `popoto_12km_3row` on
+  another job machine was 10.4 s a ping slower (588.99 -> 599.41 s) from the unchanged synthesis call; the records hash
+  the same. No timers inside the C++ (`echo_synthesis.synthesize_into` is one block). **CUDA records are not bit for bit
+  reproducible run to run, and were not before this package:** the echo kernel sums with `atomicAdd`; two runs of one
+  tree differ by up to 6.9e-7 of the peak on `popoto_12km_3row`. **Metal: written, not run or timed on Apple hardware.**
+- **What changed:** opt-in stage timers (`python/gpusonar/sim/stage_timer.py`, `GPUSONAR_SIM_TIMINGS=1`,
+  `tools/sim_stage_timing.py`, `GPUSONAR_JOB=simtiming` with `tools/sim_speed_runs.sh`); off, records are unchanged. Four
+  changes, each held bit for bit against the old code on the host: the Bellhop arrivals reader (7.41 -> 6.26 s once a
+  run), the eigenray lookup once a grid node (0.52 -> 0.06 to 0.11 s a reverberation item), the reverberation power setup
+  over the rings and arrival slots that carry power (Lambert 2.71 -> 1.02 s, Chapman-Harris 3.87 -> 1.36 s), and the echo
+  synthesis on a worker thread beside the reverberation on a device backend (`sim/overlap.py`).
+- **Effect (later ping, CUDA, A10G):** `popoto_12km_3row` 23.91 -> 16.79 s, `popoto_12km` 13.23 -> 5.79 s, the
+  120-channel sonar on the 3-row scene 27.98 -> 20.75 s. Host records SHA-256 identical before and after; CUDA records
+  agree within 1e-5 of the peak (the tests' bound; the kernel's own run-to-run rounding is below it).
+- **Backends:** the overlap is on by default on CUDA, not used on the host (its OpenMP threads take every core), and
+  **off on Metal unless `GPUSONAR_SIM_OVERLAP=1`**: two threads using the Metal backend at once has never been run
+  (`docs/METAL.md`). `GPUSONAR_SIM_OVERLAP=0` switches it off anywhere. The other three changes are Python-side and the
+  same on every backend.
+- **Waiting on the owner:** an opt-in HFM re-seed interval in the echo kernel. A standalone host study of the kernel
+  header (one thread, 64 paths of a 12 km HFM echo, ours): 4 samples (today) 26.4 ns a path-sample; 8 samples 20.0 ns,
+  relative rms difference 1.3e-7; 16 samples 12.9 ns, 8.8e-7. Not built: it changes records and needs the host, CUDA
+  and Metal kernels.
+- **Tests:** `test_stage_timer.py`, `test_bellhop_reader_speed.py`, `test_reverb_setup_speed.py`, `test_sim_overlap.py`.
+
+### D-331 bellhopcuda as an opt-in Bellhop program; Fortran Bellhop stays the default (`sonar-249n`)
+
+2026-12-04. The owner: "please add support for bellhopcuda for all scenes just like bellhopcxx"; "why not bellhopcxx as
+default? lets look at that too". Measurements are ours, on `a10g-small` jobs `6b120ff29a452457e1866d43`,
+`6b120ff2eac0109646acf3af`, `6b123aa39a452457e186ae6a` and `6b1204ee9a452457e18657ef`; the programs' behaviour is
+`confirmed` in their source at commit d28b2173 (`src/mode/arr.hpp`, `src/arrivals.hpp`, `src/mode/arr.cpp`,
+`include/bhc/structs.hpp`). Detail and the full tables: `docs/tasks/BELLHOP_PROGRAMS.md`, `docs/RESULTS.md`.
+
+- **Worse or uncertain, first:**
+  - **Multi-threaded bellhopcxx and bellhopcuda (as the simulator runs them) change shipped scenes' results.** Through
+    the deployment chain, 4 pings, same seeds, against Fortran: `flank_patrol`'s `small_vehicle` 0/4 -> 4/4 detected,
+    submarine SNR +3.3 dB; `popoto_env_gravel_30m` ship SNR up to 5.0 dB lower; `popoto_12km_3row` +1.6 dB,
+    `popoto_12km` +1.0 dB with fewer detections a ping. Cause: `AllowMerging = numThreads == 1`, so on more than one
+    thread the two steps of a pair are not joined and about twice Fortran's arrivals are written. Which of the
+    simulator's arrival selection and its incoherent reverberation sum moves which number is not measured.
+  - **They are not repeatable run to run** (different arrivals files on every scene tried). **`bellhopcuda -1` races**
+    (arrivals move by up to 38 to 40 dB at a receiver) and is refused by `GPUSONAR_BHC_ARGS`.
+  - **They are slower on our runs:** inside the program on `popoto_12km`, Fortran 10.2 s, bellhopcxx 17.9 s,
+    bellhopcuda 17.3 s (4 GiB of arrival memory allocated a run; twice the arrivals; small runs).
+  - **Three scenes disagree with Fortran beyond the merging, unexplained, marked xfail with the reason:** coherent
+    pressure p99 5.86 dB on `popoto_env_deep_silt_1000m`, 3.45 dB on `popoto_12km_ocean_front`, 2.29 dB on
+    `popoto_env_winter_sand_200m`.
+  - **Not done:** bellhopcuda arrivals on 11 of the 36 eigenray scenes (bellhopcxx on a CPU only); the device runs of
+    the 3-D comparison and the no-GPU error test (both jobs ended at their time limits); chain results on the other 32
+    scenes; macOS. The record does not say which program made it (the schema is the owner's).
+- **What changed:** bellhopcuda runs under bellhopcxx's rules (named in `GPUSONAR_BELLHOP`/`GPUSONAR_BELLHOP3D`: silent;
+  found on the path after Fortran and after bellhopcxx: warned once, recorded as `program`, refused under
+  `GPUSONAR_BELLHOP_NO_FALLBACK=1`; a failure names the program and runs no substitute). A 2-D-only program gives its
+  3-D sibling for the `eigenray3d` tier. **Bug fixed:** the 3-D binary reader takes the programs' 40-byte records
+  (Fortran writes 44), without which `eigenray3d` could not read bellhopcxx output. Opt-in `GPUSONAR_BHC_ARGS`.
+  `tools/build_oracles.sh --bhc`, `GPUSONAR_BHC_ORACLES=1` and `GPUSONAR_JOB=bhprograms` in `tools/gpu_job.sh`,
+  `tools/bellhop_programs.py`, `tools/sim_timing.py`. GPL-3, separate processes only: `docs/OPEN_SOURCE.md` 3.17.
+- **Default evaluated, not changed:** bellhopcxx on one thread with `-1 -mem=1GB` reproduces Fortran within 0.03 dB of
+  SNR with the same detections, tracks and classes on the 4 scenes, is repeatable, and is no faster (10.0 s against
+  10.2 s). With Fortran configured nothing changes but the text of the failure message.
+- **Waiting on the owner:** whether a bellhopcxx fallback should run single-threaded with `-mem=1GB` by default, so a
+  fallback gives Fortran's results (it changes what a fallback run produces).
+- **Tests:** `test_bellhop_program_choice.py` (+12), `test_bellhop_programs_equal.py`, `test_bellhop3d_reader.py`.
+
+### D-332 The `refracted` tier, phases 1 and 2: curved paths through a depth-only profile for FLS and SAS, both engines, and an opt-in imaging correction (`sonar-xp9i`)
+
+2026-12-04. The owner, 2026-12-03: "yes go ahead, fls first"; SAS supported in the same work; "max realism"; the mesh
+targets and their BVH keep working; "yes add an obj based scene to its tests". The task and the measurement:
+`docs/tasks/FLS_REFRACTION.md`, `docs/tasks/fls_refraction_measurement.json`; the derivations `docs/PHYSICS_NOTES.md`
+Sec. 47. All figures are ours; Bellhop (a separate process) is the oracle where named. Profiles are illustrative, not
+a measured site. Opt-in throughout: no shipped scene, record or default result changes, and without the option nine
+reference images are bit for bit the pre-change module's. The record schema is unchanged (1.1.0).
+
+- **Worse or uncertain, first:**
+  - **The imaging correction is not in the Metal kernel**; the option is refused there with a clear error. Nothing of
+    this package ran on Apple hardware. CUDA graphs are refused when the option is on.
+  - **FLS needs an assumed depth for every pixel** (`image_depth=`): a line array measures range and cone angle, not
+    depth. The measurement gives it the true depth.
+  - **The target above the thermocline is put back (0.00 m, 0.00 deg) but not refocused:** area x1.85 (x1.96 ignored),
+    level 6.9 dB under the isovelocity twin's; not traced further than that the difference is in bearing.
+  - **Mesh targets are not put back** (finned cylinder +0.40 m, drifting box -0.38 m): the curved incidence lights
+    different facets, which no imaging correction undoes.
+  - **Only the earliest path with no boundary contact is corrected**; pixels within one table cell of a jump in it get
+    nothing from that leg (0.8 % of random points in the FLS window, 0.7 % in the SAS one).
+  - **Caustic phase is right for one passage, wrong for more:** against Bellhop at 12 kHz, duct 105/105 and
+    thermocline 70/71 phases agree; in a deep channel with up to 6 turns, 161 of 293.
+  - **Phase 1's caustic rule was wrong for turning paths** (it gave every path that turns in a constant gradient +j);
+    fixed in both engines (Sec. 47.10). It moves the tier's records for such paths; the phase 1 measurement, rerun, is
+    identical. **Tests changed, said plainly:** `test_caustic_phase_and_clip` asserted the bug and now asserts no +j
+    on the duct's turning rays and +j on the thermocline's 3 caustic arrivals; the two tests of the C++ engine's
+    refusal of the tier now check that both engines run it.
+  - **Not built:** two roots in one fan cell; walls and slopes; sediment penetration; `profiles_by_range`; absorption
+    at more than one site temperature. A shadow zone has no direct echo and nothing to correct.
+  - Cost: the FLS table takes 16 s on one core and 12 MB a distinct sensor depth (the FLS has 2).
+- **What was built:** phase 1, the provider `python/gpusonar/sim/refraction.py` and 8 scenes with isovelocity twins
+  (120 scenarios), among them `fls_120k_thermocline_obj` on an OBJ mesh; phase 2, the C++ port
+  (`libs/sim/src/refraction.cpp`), engines equal to 3.3e-16 s in delay and to the bit in amplitude and angles
+  (`test_refraction_cpp.py`); reverberation in every geometry and the wake curtain along the curved paths; CUDA
+  against host synthesis on the refracted scenes within 2.3e-6 of the peak (A10G job `6b1254d8eac0109646ad5691`).
+- **The imaging correction:** `recon.fan_image(sound_speed_profile=, image_depth=)`, `recon.sas_image(sound_speed_profile=)`
+  and the chain step keys of the same names. The profile is carried in the reconstruction options as tables (the D-23
+  pattern): each leg is hypot/c_ref in double plus a bilinear excess, one table a distinct sensor depth, nodes dropped
+  at a jump; D-06's split is unchanged. Against the exact solve: tables worst 5.0e-9 s one way; kernel two-way delays
+  worst 9.1e-9 s (0.39 deg at 120 kHz; D-06 allows 1 deg). CUDA against host images: 1.6e-7 (FLS), 9.7e-8 (SAS).
+- **Ignored against corrected** (error against the isovelocity twin's peak): FLS below the thermocline +0.30 -> +0.02 m,
+  area x0.53 -> x1.00; Manta mine +0.24 -> 0.00 m; SAS point at 3 m +0.18 -> 0.000 m, -3.07 -> -1.23 dB, area x1.27 ->
+  x1.00 (the remaining loss is in the record: the corrected peak equals the exact oracle's within 0.1 dB); SAS point
+  at 1 m +0.18 -> 0.000 m, -1.67 -> +0.08 dB.
+- **Open:** the correction in Metal; counting caustic passages along the ray; two roots in one cell; a depth source
+  for FLS (bed-following or elevation); the above-thermocline focus.

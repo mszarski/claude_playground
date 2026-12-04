@@ -71,7 +71,7 @@ where two documents disagree, trust in this order: code and configs, `docs/DECIS
    [`docs/DEPLOYMENT.md`](../DEPLOYMENT.md), "The report line", for the output contract;
    [`docs/RECORD_FORMAT.md`](../RECORD_FORMAT.md) for the input contract (`schema 1.1.0`, reads `1.0.0` and `1.1.0`).
 7. [`docs/RESULTS.md`](../RESULTS.md) (`docs/benchmarks/README.md`) for a number,
-   [`docs/PHYSICS_NOTES.md`](../PHYSICS_NOTES.md) (Secs. 1–46) for a derivation,
+   [`docs/PHYSICS_NOTES.md`](../PHYSICS_NOTES.md) (Secs. 1–47) for a derivation,
    [`docs/ASSUMPTIONS_AND_REFERENCES.md`](../ASSUMPTIONS_AND_REFERENCES.md) (including Section 7 open acoustic/3-D specifications) and
    [`docs/REFERENCES.md`](../REFERENCES.md) for a source and how far it is confirmed.
 
@@ -187,7 +187,7 @@ commit" dates of those files are a day or less older than their present state.
 | `DESIGN.md` | generated design report: requirements against configs, link budgets | 2026-12-01 | no | held to the configs by `tests/python/test_design.py` (`POP-3` `"met"`) |
 | `REFERENCE_DESIGN.md` | from a spec sheet to a build: the build-spec fields and steps | 2026-11-30 | yes (D-284) | current: documents `operation.coverage.reverberation_rows_gain` (added in D-284, `sonar-8fzu` closed), `sound_speed.rung: pre_mission` (D-281), and `short_range` (D-281) |
 | `ARCHITECTURE.md` | system architecture, simulation vs real chains, data flow, backends (`DLPack` + `CUDA Graph` + `Metal`), ocean feeds, 3-D meshes, wave oracles | 2026-12-02 | yes (D-303) | current: checked by `tests/python/test_architecture.py`; accompanied by `architecture/*.png` |
-| `PHYSICS_NOTES.md` | derivations, Secs. 1 to 46 (37 N-layer `(U, W)` & elastic `W_pp/W_ps`, 38 3-D triangle Kirchhoff `PO` + `MeshBVH` + `SBR`, 39 `TEOS-10` & `cast_anchor_local`, 40 analog filter dispersion & I/Q IRR, 41 `scooter.exe` Hankel & `1/B` broadband TL, 42 steerable 3-D FLS, 43 ship cavitation & `DEMON`, 44 `JPDA` & grating-lobe veto, 45 ocean fronts, internal waves & wakes, 46 a profile's provenance and the depth sigma, on the branch) | 2026-12-03 | yes | current through Sec. 46 |
+| `PHYSICS_NOTES.md` | derivations, Secs. 1 to 47 (37 N-layer `(U, W)` & elastic `W_pp/W_ps`, 38 3-D triangle Kirchhoff `PO` + `MeshBVH` + `SBR`, 39 `TEOS-10` & `cast_anchor_local`, 40 analog filter dispersion & I/Q IRR, 41 `scooter.exe` Hankel & `1/B` broadband TL, 42 steerable 3-D FLS, 43 ship cavitation & `DEMON`, 44 `JPDA` & grating-lobe veto, 45 ocean fronts, internal waves & wakes, 46 a profile's provenance and the depth sigma, on the branch) | 2026-12-03 | yes | current through Sec. 46 |
 | `PAPER_NOTES.md` | reading of the ASASIN paper | 2026-11-23 | yes (D-164) | current |
 | `REFERENCES.md` | register of sources with status (confirmed, via secondary, ours, unconfirmed) | 2026-12-02 | yes (D-303) | current |
 | `RECORD_FORMAT.md` | the HDF5 record, schema 1.1.0 | 2026-11-30 | yes (D-283) | current: bumped `1.0.0 -> 1.1.0` in D-283 with owner approval to add `WaveformType::Hfm = 4` (`1.1.0` reads `1.0.0` and `1.1.0`) |
