@@ -5571,3 +5571,86 @@ of 71 (the three with +j among them; one differs by 90 degrees); in a deep chann
 the +j for one passage `confirmed` against Bellhop on these cases (a program, not a source text); more than one
 passage not handled. The fix moves the phase 1 records of every path that turns in the profile (`refracted` tier
 only; no shipped default).
+
+## Environment construction in Python, ambient noise by component, decidecade bands and a ship's monopole source level (`python/gpusonar/{envbuild,ambient,metocean_feeds}.py`, `sonar-z5oc`) [OURS, with the sources named]
+
+UNNUMBERED until it is made Sec. 48: the section range "Secs. 1-47" is cited in CLAUDE.md, AGENTS.md and docs/STATUS.md,
+which this package may not edit (tests/python/test_both_options_docs.py holds the range). Its parts are cited below and
+elsewhere as "Sec. Z.1" to "Sec. Z.6".
+
+Clean-room against a public feature list only (`docs/tasks/ENVIRONMENT_NOISE_VIZ.md`; `docs/OPEN_SOURCE.md` Sec. 3.15
+item 3). Nothing here moves a default: every path is opt-in, and the defaults are held bit for bit by tests.
+
+### Z.1 One environment, built in Python
+
+`envbuild.build` returns the mapping of `environment.FIELDS` (the YAML schema), checked by `environment.problems`; its
+resolution equals the YAML file's field for field (`test_envbuild.py`, on three shipped environments, one with a
+`base`). The hand-off functions call the scenario layer (`apply_to_scenario`), so a tier, Bellhop or a scenario gets
+what the YAML path gives it. Sound speed from temperature and salinity by a named formula: Mackenzie (1981)
+(`acoustics.sound_speed`), the TEOS-10 75-term polynomial (`environment_feeds`, via secondary, D-315) or Medwin (1975),
+
+    V = 1449.2 + 4.6 T - 0.055 T^2 + 0.00029 T^3 + (1.34 - 0.01 T)(S - 35) + 0.016 z        (m/s; deg C, PSU, m)
+
+as printed in Jackson and Richardson (2007) eq. (4.26), p. 121 (confirmed there; Medwin's paper not opened: via
+secondary), stated within 1 m/s of Chen-Millero for 0-40 deg C, 0-40 PSU, 0-500 m. At 10 deg C, 35 PSU, 0 m it gives
+1489.99 m/s (arithmetic) against Mackenzie's 1489.8. Interpolation of a profile: linear in c, linear in 1/c^2
+(`n2linear`), PCHIP, natural cubic spline: Bellhop's TOPOPT(1:1) `C`, `N`, `P`, `S` (Acoustics Toolbox
+`EnvironmentalFile.htm`, read); Bellhop is told the choice through `OceanEnvironment.ssp_interpolation` (default `C`, the
+`.env` unchanged).
+
+### Z.2 Surface shape and range-dependent bottoms for Bellhop
+
+`OceanEnvironment.altimetry` [[range, height down]] writes the `.ati` file (`'L'`, N, range km, depth m; held flat beyond
+its ends, as the `.bty`; depths 0 <= z < water depth, because the profile starts at 0 m: a mean-zero surface is shifted down by its
+highest crest first, ours) and sets TOPOPT(5:5) to `~`; `geoacoustics_by_range` writes the long-format `.bty` `'LL'` with, after
+range and depth, `cp cs rho ap as` per point (the order of the format page's example, which is the `.env` half-space
+order). Both from `ATI_BTY_File.htm` and `EnvironmentalFile.htm` (read). A frozen wind sea cut along a line
+(`envbuild.rough_surface`) is the `sea_surface` item's Pierson-Moskowitz wave trains (`sim/scene.py`) with spread 0:
+its rms height is the sum of the train amplitudes squared over two, scaled to H_s / 4 when H_s is given; without it the
+trains between 0.6 and 5 times the peak hold most, not all, of the PM variance (a test holds 15 %).
+
+### Z.3 Ambient noise by component
+
+The tree's Wenz fit (Coates 1990 via three open copies; `sim/noise.py`) has four terms, turbulence 17 - 30 log f,
+shipping 40 + 20 (s - 0.5) + 26 log f - 60 log(f + 0.03), wind 50 + 7.5 w^0.5 + 20 log f - 40 log(f + 0.4), thermal
+-15 + 20 log f (f in kHz). `ambient_spectrum_db(include=...)` sums any subset in power, plus `extra` spectra the caller
+gives (a measured rain or shipping spectrum, the field of nearby ships `ship_noise_at_receiver`: source spectrum minus
+20 log r and absorption). With everything and no extra it is `wenz_spectrum_db` itself. No rain law is in the tree: no
+open source with its coefficients was read, and none is invented.
+
+### Z.4 Bands
+
+Base-10 decidecades: centre 10^(n/10) Hz, edges at 10^(+-1/20) of the centre, bandwidth 0.2308 x centre (ours as the
+definition is stated; IEC 61260-1 / ISO 18405 not read). Band level = 10 log10 of the integral of 10^(L(f)/10) over the
+band (trapezoids on a logarithmic grid); the mean spectrum level of a band, the number a sonar equation's noise term
+takes, is the band level minus 10 log10 of the bandwidth. Checked against a flat spectrum (L + 10 log10 B) and S = 1/f^2
+(integral 1/a - 1/b).
+
+### Z.5 A ship's monopole source level from a radiated-noise level
+
+A radiated-noise level is the received level plus 20 log10 of the direct slant range: spherical spreading only. A
+source a few metres under a pressure-release surface radiates with its surface image; in deep water, with no bottom
+return, the field at a hydrophone relative to the direct path alone is lloyd.py's one-way factor (its derivation;
+direct path plus surface image, the rough surface's coherent loss and scattered power kept),
+
+    |H|^2 + S,   flat:  |H|^2 = 1 + m^2 - 2 m cos(k (R_s - R_d)),  m = R_d / R_s,
+
+so the monopole source level is
+
+    SL = RNL - 10 log10 < |H|^2 + S >,
+
+the mean taken in power over the hydrophones and, optionally, over frequencies across the band (ours). Limits held by
+tests: averaged over many wavelengths of path difference, < |H|^2 > -> 1 + m^2 (SL about 3 dB below RNL at long range);
+at k z_s z_h / R << 1, |H|^2 -> (2 k z_s z_h / R_d)^2 (a dipole: SL far above RNL). ISO 17208-2 prescribes its own
+nominal source depth, hydrophone depression angles and correction formulae; they were not read (paywalled; two open
+papers stating them were outside this session's network), so here they are inputs, and a result labelled "ISO 17208-2"
+needs the standard's own geometry and averaging checked by someone who has read it: `unconfirmed`.
+
+### Z.6 Wind and wave feeds -> the suite's inputs
+
+Wind (m/s at 10 m: Open-Meteo `wind_speed_10m`) -> `wind_speed_m_s`. NDBC's WSPD is at the anemometer height (not in
+the file); no height correction is applied and the note says so. Significant wave height -> `rms_wave_height_m` =
+H_s / 4 (the field's definition in `environment.FIELDS`; the same quarter as `acoustics.rms_wave_height`). Peak period
+is not an input; it is reported with the wind of a fully developed sea peaking there, U = 0.877 g T_p / (2 pi) (the PM
+peak of `sim/scene.py`; ours), so a swell-dominated sea shows. Sea state is not derived from H_s (the WMO table was not
+read in a source). Medians over the asked window; a field nobody measured is left out, never defaulted.

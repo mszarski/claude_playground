@@ -731,6 +731,46 @@ rule (`chain.cfar.false_alarms_per_ping`, `cfar.sidelobe_margin_db`; `docs/DEPLO
 detector"). For a chain with tracking, use `LiveChain` (example 5); for a chain written as a YAML
 file, `tools/sonar_run.py configs/chains/stripmap_points.yaml`.
 
+## 13. Environment, noise and figures from Python (sonar-z5oc)
+
+```bash
+GPUSONAR_BELLHOP=<path>/bellhop.exe tools/environment_overview.py --out docs/figures/environment   # without Bellhop: the shallow site only
+```
+
+```python
+from gpusonar import ambient, envbuild as eb
+from gpusonar.viz import environment as V
+
+deep = eb.build("deep_munk", water_depth_m=5000.0, water=eb.munk(), bottom=eb.seabed("clay"), wind_speed_m_s=7.0)
+shallow = eb.build("shallow_sand", water_depth_m=50.0, bottom=eb.seabed("sand"), wind_speed_m_s=5.0,
+                   water=eb.from_temperature_salinity([0, 10, 20, 30, 50], [16.0, 15.5, 12.0, 11.0, 10.8], 35.0))   # Mackenzie
+r, z = np.linspace(20.0, 3000.0, 150), np.linspace(1.0, 49.0, 49)
+tl = V.transmission_loss_grid(shallow, 1000.0, 15.0, r, z, tier="image_source", max_order=40)   # or tier="bellhop"
+V.overview(shallow, r, z, tl, sources=[(0.0, 15.0)], receivers=[(2000.0, 30.0)]).savefig("overview.png")
+fc, levels = ambient.decidecade_levels_db(lambda f: ambient.ambient_spectrum_db(f, 5.0, 0.5), 100.0, 10.0e3)
+```
+
+Both sites are illustrative. The image-source tier has one sound speed, so the deep Munk site is drawn only with
+Bellhop; the shallow site is drawn by both and compared (`tl_compare_shallow.png`, `tl_cut_shallow.png`). The run
+prints the TL range of each map, the median difference between the two models at 30 m and the decidecade band levels
+of the ambient noise. Measured here (2026-12-04, Bellhop 2-D from `tools/build_oracles.sh`, 7.8 s in all):
+
+```
+shallow_sand: image-source TL 21.8 to 99.9 dB on (49, 150)
+shallow_sand: Bellhop TL at 30 m differs from the image source by 4.3 dB (median)
+deep_munk: Bellhop TL 52.4 to 600.0 dB
+decidecade band levels (dB re 1 uPa^2), wind 5 m/s, shipping 0.5: 100 Hz 81.4, 316 Hz 81.9, 1000 Hz 84.6, 3162 Hz 83.3, 10000 Hz 79.7
+```
+
+Read it as it is: 600 dB is the floor of `Arrivals.transmission_loss` (a pressure of 1e-30) at receivers no Bellhop
+ray reached (the deep site's shadow zones), drawn white, not a loss; the 4.3 dB median difference at 30 m between
+the image source (one sound speed) and Bellhop (the cast's profile) is this case's, not a validation of either.
+Three of the five figures are committed (`docs/figures/environment/`: the two overviews and the noise spectrum); the
+two comparison figures are written by the same command and not committed (size).
+
+The environment built here is the same mapping a YAML file gives (`tests/python/test_envbuild.py`), so
+`eb.scenario(shallow, "<scenario>")` runs any shipped scenario on it. Gaps and sources: `docs/tasks/ENVIRONMENT_NOISE_VIZ.md`.
+
 ## Which example needs what
 
 | Example | CPU only | GPU | Bellhop | Holoscan | Sensor Bridge | Measured here |
@@ -749,6 +789,7 @@ file, `tools/sonar_run.py configs/chains/stripmap_points.yaml`.
 | 10 Build spec | yes | no | no | no | no | 3 to 9 s |
 | 11 Bellhop comparison | yes | no | **yes** | no | no | 1 s; tests 11 s |
 | 12 API | yes | no | no | no | no | 11 s |
+| 13 Environment, noise, figures | yes | no | for the deep site and the comparison | no | no | 7.8 s with Bellhop |
 
 Nothing here needs Holoscan or Holoscan Sensor Bridge. Those paths (the chain as a Holoscan
 application, `tools/sonar_live_hsb.py serve` and `receive` through Sensor Bridge's receiver) are
