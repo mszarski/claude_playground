@@ -2230,3 +2230,23 @@ def test_the_measured_noise_model_gives_the_same_report_and_plan_in_both_engines
 def test_both_engines_refuse_an_unknown_noise_model(engine):
     with pytest.raises(ValueError, match="noise_model"):
         LiveChain(dict(CHAIN, engine=engine, cfar=dict(CHAIN.get("cfar") or {}, noise_model="white")))
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_a_plan_made_for_measured_looks_seen_before_is_the_same_plan(pings, engine):
+    """cfar.noise_model map keeps the plans it made by looks: the same pings again give the same looks and, taken from
+    that store, the same plans (thresholds, draws, looks) and the same detections as the first time."""
+    cfg = dict(CHAIN, engine=engine, cfar=dict(CHAIN.get("cfar") or {}, hull_span_m=40.0, noise_model="map"))
+    with LiveChain(cfg) as chain:
+        first, plans = [], []
+        for r in copies(pings) + copies(pings):
+            first.append(chain.process(r))
+            plans.append(chain.detector)
+    n = len(pings)
+    for a, b in zip(plans[:n], plans[n:]):
+        assert a["noise_looks"] == b["noise_looks"] and a["hull_draws"] == b["hull_draws"]
+        assert [s["threshold_db"] for s in a["scales"]] == [s["threshold_db"] for s in b["scales"]]
+        assert a["hull"]["threshold_db"] == b["hull"]["threshold_db"]
+    for a, b in zip(first[:n], first[n:]):
+        assert [(d["range_m"], d["bearing_deg"], d["snr_db"]) for d in a["detections"]] == \
+               [(d["range_m"], d["bearing_deg"], d["snr_db"]) for d in b["detections"]]

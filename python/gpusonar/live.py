@@ -1669,6 +1669,7 @@ class LiveChain:
             raise ValueError(f"cell_statistic: {self.cfg['cell_statistic']!r} (mean, peak or multiscale)")
         self.detector = None                   # the multiscale detector's plan for the last map (libs/live detector.hpp)
         self._plan_key = None
+        self._looks_plans = {}                 # cfar.noise_model map: the plans made, by key (libs/live looks_plans_)
         if self.cfg["doa"] not in ("map", "sbl"):
             raise ValueError(f"doa: {self.cfg['doa']!r} (map or sbl)")
         if self.cfg["engine"] not in ("python", "cpp"):
@@ -2237,6 +2238,10 @@ class LiveChain:
                 key = (power.shape[1], k, train, n_rows, shift, None if bank is None else float(bank["pedestal_m"]), divisor, pulse,
                        float(cfg["cfar"]["hull_span_m"]), int(cfg["cfar"]["hull_highlights"]),
                        None if noise_looks is None or not np.isfinite(noise_looks) else float(noise_looks))
+                if self._plan_key != key and noise_looks is not None and key in self._looks_plans:
+                    # cfar.noise_model map: a plan made before for these looks (the others unchanged) is taken again.
+                    self._plan = self._looks_plans[key]
+                    self._plan_key, self.detector = key, json.loads(self._plan["json"])
                 if self._plan_key != key:
                     o = detector_options(cfg, record)
                     if noise_looks is not None and np.isfinite(noise_looks):
@@ -2253,6 +2258,10 @@ class LiveChain:
                     self._plan = core.live_detector_plan(record, power.shape[1], k, float(cell) / k, [float(v) for v in self.bearings], n_rows,
                                                          int(guard), int(train), cfg["window"] == "hann" and cfg["beamformer"] != "mvdr", o)
                     self._plan_key, self.detector = key, json.loads(self._plan["json"])
+                    if noise_looks is not None:
+                        if len(self._looks_plans) >= 512 or any(k_[:-1] != key[:-1] for k_ in self._looks_plans):
+                            self._looks_plans.clear()       # another map, budget or pulse: the plans made for the old are dropped
+                        self._looks_plans[key] = self._plan
                 if level is None:
                     hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan)
                 else:

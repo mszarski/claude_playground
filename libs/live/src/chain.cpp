@@ -985,8 +985,15 @@ Report LiveChain::process(PingRecord& record) {
     const double noise_looks = opt_.cfar_noise_map ? rounded_looks(map_cell_looks(last_power.data(), n_b, n_cells, co.guard, co.train, n_rows))
                                                    : kDerive;
     const bool looks_moved = opt_.cfar_noise_map && !(noise_looks == plan_noise_looks_ || (!is_given(noise_looks) && !is_given(plan_noise_looks_)));
-    if (!planned_ || plan_cells_ != n_cells || plan_train_ != co.train || plan_rows_ != n_rows || plan_offset_db_ != doppler_.threshold_db ||
-        plan_divisor_ != doppler_.budget_divisor || plan_pulse_ != pulse || looks_moved) {
+    const bool others_moved = !planned_ || plan_cells_ != n_cells || plan_train_ != co.train || plan_rows_ != n_rows ||
+                              plan_offset_db_ != doppler_.threshold_db || plan_divisor_ != doppler_.budget_divisor || plan_pulse_ != pulse;
+    if (others_moved) looks_plans_.clear();
+    const double looks_key = is_given(noise_looks) ? noise_looks : -1.0;
+    const auto cached = (opt_.cfar_noise_map && !others_moved && looks_moved) ? looks_plans_.find(looks_key) : looks_plans_.end();
+    if (cached != looks_plans_.end()) {
+      plan_ = cached->second;                    // a plan made before for these looks, nothing else having moved
+      plan_noise_looks_ = noise_looks;
+    } else if (others_moved || looks_moved) {
       DetectorOptions detector = opt_.detector;
       if (opt_.cfar_noise_map) {
         detector.noise_looks = noise_looks;
@@ -1008,6 +1015,10 @@ Report LiveChain::process(PingRecord& record) {
       plan_offset_db_ = doppler_.threshold_db;
       plan_divisor_ = doppler_.budget_divisor;
       plan_pulse_ = pulse;
+      if (opt_.cfar_noise_map) {
+        if (looks_plans_.size() >= 512) looks_plans_.clear();
+        looks_plans_[looks_key] = plan_;
+      }
     }
     // The statistic on the chain's backend (the device gives the host's flags: detector.hpp, multiscale_cells).
     DetectorCells statistic;

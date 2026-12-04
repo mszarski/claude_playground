@@ -16,6 +16,7 @@
 #include <array>
 #include <complex>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -405,6 +406,9 @@ class LiveChain {
   std::int64_t plan_cells_ = 0, plan_train_ = 0, plan_rows_ = 0;
   double plan_offset_db_ = 0.0;     ///< the threshold offset the plan was made with (the Doppler bank's)
   double plan_noise_looks_ = kDerive;   ///< the measured looks the plan was made with (cfar_noise_map; NaN otherwise)
+  /// cfar_noise_map: the plans made for each measured looks value (rounded; -1 for NaN) while nothing else moved, so that
+  /// a value seen before is not planned again (live.py _looks_plans the same). Cleared when anything else moves.
+  std::map<double, DetectorPlan> looks_plans_;
   double plan_divisor_ = 1.0;       ///< the budget divisor the plan was made with (the Doppler bank's, combine cfar)
   /// The pulse the plan was made for (type, f_start, f_stop, duration, window_alpha, replica_hash): a stream of two kinds
   /// of ping (the short-range mode, or two distinct sampled replicas of equal band/duration) is planned for each ping's own pulse.
