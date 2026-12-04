@@ -1,12 +1,15 @@
 # fls_170k as a classic Mills cross (sonar-v3at; docs/FLS_3D_DESIGN.md Sec. 7): a vertical transmit LINE crossed with
 # fls_170k's horizontal receive line, which is unchanged (everything not below comes from `base: fls_170k`).
-# Default (full): the whole line, unsteered: today's 5 deg vertical field (fov.vertical_deg) kept, NOT widened;
-# the record is fls_170k's bit for bit but for metadata.array_id. Opt-in: `wide` (the centre quarter, about
-# 20 deg, [[wide]]) and narrow mode (the whole line steered across four pings, [[n1], [n2], [n3], [n4]]).
+# Default (`v5`, alias `full`): the whole line, unsteered: today's 5 deg vertical field (fov.vertical_deg) kept, NOT
+# widened; the record is fls_170k's bit for bit but for metadata.array_id. Opt-in: `v20` (alias `wide`: the centre
+# quarter, 20 deg, schedule [[v20]]) and narrow mode (the whole line steered across four pings, [[n1], [n2], [n3], [n4]]).
 # Line (ours, Sec. 7.2): 24 elements at 3.733 mm = 89.59 mm, 0.886 lambda / L = 5.00 deg at the band
 # centre (lambda = 1500 / f_c); pitch / lambda at the top of the band below 0.5, so no grating lobe at any steer.
-# Every beam radiates the sonar's configured source level (ours: the drive per element is set so; a quarter of the
-# line at the whole line's per-element drive would be about 12 dB lower, 20 log10 4). Every value here: unconfirmed.
+# Beams (sonar-z7v9, one naming convention on all six crosses): `v20` the centre quarter (6 elements, 20.00 deg by
+# 0.886 lambda / L), `v5` the whole line (24 elements, 5.00 deg), unsteered; `n1`.. the whole line steered (narrow
+# mode). `default_beam` is the sonar's own beam: the default schedule, and the beam whose level is the configured
+# source level. Any other beam's level is scaled by its driven elements at equal per-element drive, 20 log10(n / n_default)
+# dB (ours; transmit_beams.py), unless it states `level_re_default_db`. Every value here: unconfirmed.
 base: fls_170k
 name: fls_170k_cross
 
@@ -16,15 +19,16 @@ transmit:
     count: 24
     pitch: 3.733e-3               # m (ours): 0.886 lambda / (24 pitch) = 5 deg at the band centre
   beams:
-    - {id: full, steer_deg: 0.0, beamwidth_el_deg: transmit}    # the whole line: today's 5 deg field (default)
-    - {id: wide, steer_deg: 0.0, elements: {first: 9, count: 6}, beamwidth_el_deg: 20.0}   # opt-in; the quarter gives 20.00 deg
-    - {id: n1, steer_deg: -7.5}
+    - {id: v5, aliases: [full], steer_deg: 0.0, beamwidth_el_deg: transmit}    # the whole line: today's 5 deg field (default)
+    - {id: v20, aliases: [wide], steer_deg: 0.0, elements: {first: 9, count: 6}, beamwidth_el_deg: 20.0}  # opt-in; the quarter gives 20.00 deg; -12.04 dB
+    - {id: n1, steer_deg: -7.5}   # narrow mode: the whole line steered; 0 dB
     - {id: n2, steer_deg: -2.5}
     - {id: n3, steer_deg: 2.5}
     - {id: n4, steer_deg: 7.5}
-  schedule: [[full]]            # narrow mode: [[n1], [n2], [n3], [n4]]; coded mode (several beams a ping): not built
+  default_beam: v5              # schedule [[v5]]; narrow mode: schedule [[n1], [n2], [n3], [n4]]; coded mode: not built
 
 unconfirmed:
   - transmit.line                  # no projector line built: count, pitch, axis are design values (ours)
   - transmit.beams                 # steers, driven sub-apertures and widths: design values (ours)
   - transmit.schedule
+  - transmit.default_beam           # which beam the configured source level belongs to (ours)

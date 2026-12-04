@@ -80,7 +80,7 @@ def test_each_line_sonar_has_a_cross_whose_default_beam_is_unsteered(name):
     assert plan is not None and cross.name == name + "_cross"
     beam, slot = tb.beam_for(plan, 0)
     assert slot == 0 and beam["steer_deg"] == 0.0 and beam["width"] == "transmit"
-    assert len(plan["schedule"]) == 1
+    assert len(plan["schedule"]) == 1 and beam["id"] == plan["default"] and tb.level_db(plan, beam) == 0.0
     # the receive line is the old sonar's
     old = SonarModel.load(name)
     assert np.array_equal(cross.positions, old.positions)
@@ -120,7 +120,7 @@ def test_bad_schedules_beams_and_lines_are_refused():
 
 def test_a_steer_beyond_the_grating_lobe_limit_of_the_pitch_is_refused():
     """pitch <= lambda_min / (1 + |sin steer|): 10 mm at 130 kHz (lambda_min 11.54 mm) steers to 8.85 deg at most."""
-    line = {"line": {"pitch": 0.010, "count": 12}}
+    line = {"line": {"pitch": 0.010, "count": 12}, "default_beam": "a"}
     SonarModel.load("fls_120k_cross", {"transmit": {**line, "beams": [{"id": "a", "steer_deg": 8.5}], "schedule": [["a"]]}})
     with pytest.raises(ValueError, match=r"grating lobe.*at most 8\.85"):
         SonarModel.load("fls_120k_cross", {"transmit": {**line, "beams": [{"id": "a", "steer_deg": 9.5}], "schedule": [["a"]]}})
@@ -173,6 +173,125 @@ def test_the_default_beam_writes_nothing_new_into_the_record():
         assert r.metadata.extra_json in ("", "{}") and tb.beam_of(r) is None and tb.transmit_line_of(r) is None
 
 
+# --- every cross offers a 20 and a 5 deg beam; each beam's level (sonar-z7v9) -------------------------------------
+# The owner (2026-12-04): "each of 120/170/330/300/750 should have a 20 and a 5"; fls_400k_cross too, for consistency.
+DEFAULTS = {"fls_120k": ("v20", 6), "fls_170k": ("v5", 24), "fls_300k": ("today", 9), "fls_330k": ("v5", 24),
+            "fls_400k": ("v20", 6), "fls_750k": ("today", 12)}
+ALIASES = {"fls_120k": {"wide": "v20"}, "fls_400k": {"wide": "v20"}, "fls_170k": {"wide": "v20", "full": "v5"},
+           "fls_330k": {"wide": "v20", "full": "v5"}, "fls_300k": {}, "fls_750k": {}}
+
+
+def _beam_record(name, bid, seq=0, c=1500.0):
+    m = SonarModel.load(name, {"transmit": {"schedule": [[bid]]}})
+    return m.make_record(core.Pose(), sequence=seq, environment={"sound_speed": c})
+
+
+@pytest.mark.parametrize("name", LINE_SONARS)
+def test_every_cross_offers_a_20_and_a_5_degree_beam_by_one_naming_convention(name):
+    """`v20` (the centre 6 of 24 elements) and `v5` (all 24), unsteered, on all six crosses; their widths are the
+    aperture formula's 0.886 lambda / (n pitch) at the band centre (the 20.0 stated on fls_170k_cross and
+    fls_330k_cross's `wide` is within 0.005 deg of it). Printed: the true widths."""
+    plan = SonarModel.load(name + "_cross").beam_plan
+    lam = 1500.0 / SonarModel.load(name).center_frequency
+    pitch = plan["line"]["pitch"]
+    for bid, n, target in (("v20", 6, 20.0), ("v5", 24, 5.0)):
+        b = plan["beams"][bid]
+        assert b["steer_deg"] == 0.0 and b["count"] == n and b["first"] == (24 - n) // 2, (name, bid)
+        formula = np.degrees(0.886 * lam / (n * pitch))
+        w = np.degrees(_beam_record(name + "_cross", bid).geometry.tx.beamwidth_el)
+        print(f"{name}_cross {bid}: {n} elements, {w:.4f} deg (formula {formula:.4f}), "
+              f"{tb.level_db(plan, b):+.2f} dB re the default beam `{plan['default']}`")
+        assert formula == pytest.approx(target, abs=0.01)
+        assert w == pytest.approx(formula, abs=0.005)
+    assert plan["default"] == DEFAULTS[name][0] and plan["beams"][plan["default"]]["count"] == DEFAULTS[name][1]
+
+
+@pytest.mark.parametrize("name", LINE_SONARS)
+def test_the_old_beam_ids_still_work_as_aliases(name):
+    """`wide` and `full` (D-344's ids) name the same beam as `v20` and `v5`: the same record; the record's beam block
+    names the canonical id."""
+    for alias, bid in ALIASES[name].items():
+        a, b = _beam_record(name + "_cross", alias), _beam_record(name + "_cross", bid)
+        assert _record_dump(a) == _record_dump(b), (name, alias)
+        block = tb.beam_of(a)
+        assert block is None if bid == DEFAULTS[name][0] else block["id"] == bid
+    for bid in ("today", "n1", "n2"):
+        if bid in SonarModel.load(name + "_cross").beam_plan["beams"]:
+            _beam_record(name + "_cross", bid)
+
+
+@pytest.mark.parametrize("name", LINE_SONARS)
+def test_each_beams_level_is_scaled_from_the_default_by_its_driven_elements(name):
+    """The configured source level is the default beam's; another beam's is 20 log10(n / n_default) dB from it (equal
+    per-element drive, ours), in the record's `source_level_db` (calibrated sonars) and `amplitude` (all)."""
+    plan = SonarModel.load(name + "_cross").beam_plan
+    n0 = DEFAULTS[name][1]
+    r0 = _beam_record(name + "_cross", plan["default"])
+    a0, sl0 = r0.transmit.waveform.amplitude, r0.transmit.waveform.source_level_db
+    # the default beam's record carries the configured level, as the line-array sonar's does
+    line = SonarModel.load(name).make_record(core.Pose(), environment={"sound_speed": 1500.0})
+    assert a0 == line.transmit.waveform.amplitude
+    assert (np.isnan(sl0) and np.isnan(line.transmit.waveform.source_level_db)) or sl0 == line.transmit.waveform.source_level_db
+    for bid, b in plan["beams"].items():
+        want = 20.0 * np.log10(b["count"] / n0)
+        assert tb.level_db(plan, b) == pytest.approx(want, abs=1e-12), (name, bid)
+        r = _beam_record(name + "_cross", bid)
+        assert 20.0 * np.log10(r.transmit.waveform.amplitude / a0) == pytest.approx(want, abs=1e-5), (name, bid)
+        if not np.isnan(sl0):
+            assert r.transmit.waveform.source_level_db - sl0 == pytest.approx(want, abs=1e-9), (name, bid)
+        if bid != plan["default"]:
+            assert tb.beam_of(r)["level_re_default_db"] == pytest.approx(want, abs=1e-12)
+
+
+def test_a_beam_can_state_its_level_and_bad_level_keys_are_refused():
+    beams = [{"id": "q", "elements": {"first": 9, "count": 6}}, {"id": "f", "level_re_default_db": 3.0},
+             {"id": "g"}]
+    plan = SonarModel.load("fls_120k_cross", {"transmit": {"beams": beams, "default_beam": "q"}}).beam_plan
+    assert tb.level_db(plan, plan["beams"]["f"]) == 3.0
+    assert tb.level_db(plan, plan["beams"]["g"]) == pytest.approx(20.0 * np.log10(4.0))
+    r = SonarModel.load("fls_120k_cross", {"transmit": {"beams": beams, "default_beam": "q", "schedule": [["f"]]}}
+                        ).make_record(core.Pose())
+    r0 = SonarModel.load("fls_120k_cross", {"transmit": {"beams": beams, "default_beam": "q"}}).make_record(core.Pose())
+    assert r.transmit.waveform.source_level_db - r0.transmit.waveform.source_level_db == pytest.approx(3.0, abs=1e-9)
+    _bad({"transmit": {"beams": [{"id": "a", "level_re_default_db": 2.0}], "default_beam": "a"}}, "default beam's level")
+    _bad({"transmit": {"beams": [{"id": "a", "level_re_default_db": "loud"}], "default_beam": "a"}}, "dB, not")
+    _bad({"transmit": {"beams": [{"id": "a"}], "default_beam": "zz"}}, "default_beam 'zz': no such beam")
+    _bad({"transmit": {"beams": [{"id": "a"}]}}, "default_beam 'v20': no such beam")   # the file's default, list replaced
+    _bad({"transmit": {"beams": [{"id": "a"}, {"id": "b", "aliases": ["a"]}], "default_beam": "a"}}, "given twice")
+    _bad({"transmit": {"beams": [{"id": "a", "aliases": "b"}], "default_beam": "a"}}, "a list of ids")
+    with pytest.raises(ValueError, match="without transmit.beams"):
+        SonarModel.load("fls_120k", {"transmit": {"default_beam": "wide"}})
+
+
+@pytest.mark.parametrize("engine", ["cpp", "numpy"])
+def test_a_5_degree_beam_echoes_12_db_above_a_20_degree_quarter_line_beam(engine):
+    """fls_120k_cross: `v5` (24 elements) against `v20` (6), a point on the transmit axis (both patterns 1 there): the
+    record's source level and the synthesized echo's peak differ by 20 log10 4 = 12.04 dB (both engines)."""
+    want = 20.0 * np.log10(24.0 / 6.0)
+    peaks, sls = {}, {}
+    for bid in ("v5", "v20"):
+        over = {"transmit": {"schedule": [[bid]]},
+                "array": {"count": 8, "beamwidth_el": float("nan"), "beamwidth_az": float("nan")},
+                "receive": {"kind": "baseband", "sample_rate": 40000.0, "window": {"range": [45.0, 55.0]}}}
+        if engine == "numpy":
+            over["transmit"]["waveform"] = {"type": "sampled", "source": "lfm", "duration": 2.0e-3, "window_alpha": 0.2}
+        sonar = SonarModel.load("fls_120k_cross", over)
+        tmpl = sonar.make_record(core.Pose())
+        b = np.asarray(tmpl.geometry.tx.boresight, dtype=float)
+        tx = np.asarray(tmpl.geometry.tx.lever_arm, dtype=float)
+        z0 = 20.0
+        pos = np.array([0.0, 0.0, z0]) + tx + 50.0 * b / np.linalg.norm(b)
+        rec = simulate_ping(sonar, make_pose((0.0, 0.0, z0)), Scene().add_points(pos[None]), engine=engine,
+                            environment={"sound_speed": 1500.0}, adc=False, absorption_model="none")
+        peaks[bid] = float(np.abs(rec.samples.array).max())
+        sls[bid] = float(rec.transmit.waveform.source_level_db)
+    echo_db = 20.0 * np.log10(peaks["v5"] / peaks["v20"])
+    print(f"{engine}: v5 - v20: source level {sls['v5'] - sls['v20']:+.4f} dB, echo peak {echo_db:+.4f} dB "
+          f"(stated {want:+.4f})")
+    assert sls["v5"] - sls["v20"] == pytest.approx(want, abs=1e-9)
+    assert echo_db == pytest.approx(want, abs=1e-3)
+
+
 # --- default mode: the cross sonars reproduce the line-array sonars ------------------------------------------------
 
 def test_the_scenes_were_moved():
@@ -187,7 +306,7 @@ def _old_and_new(scene):
     over = copy.deepcopy(cfg.get("sonar_overrides") or {})
     new = SonarModel.load(cfg["sonar"], over)
     old_over = copy.deepcopy(over)
-    for k in ("schedule", "beams", "line"):
+    for k in ("schedule", "beams", "line", "default_beam"):
         (old_over.get("transmit") or {}).pop(k, None)
     old = SonarModel.load(cfg["sonar"].removesuffix("_cross"), old_over)
     from gpusonar import environment as site
@@ -245,7 +364,7 @@ def test_every_moved_scene_simulates_bit_for_bit(scene, engine):
         cfg = load_scenario_config(scene, expand=False)
         cfg["sonar"] = sonar
         if sonar.endswith("_cross") is False:
-            for k in ("schedule", "beams", "line"):
+            for k in ("schedule", "beams", "line", "default_beam"):
                 ((cfg.get("sonar_overrides") or {}).get("transmit") or {}).pop(k, None)
         cfg["pings"] = {**cfg.get("pings", {}), "count": min(int(cfg.get("pings", {}).get("count", 1)), 3)}
         with warnings.catch_warnings():
@@ -340,7 +459,7 @@ def test_the_line_pattern_against_a_line_of_point_projectors():
 
 
 def _point_sonar(beams, schedule, extra=None):
-    over = {"transmit": {"beams": beams, "schedule": schedule},
+    over = {"transmit": {"beams": beams, "schedule": schedule, "default_beam": beams[0]["id"]},
             "array": {"count": 8, "beamwidth_el": float("nan"), "beamwidth_az": float("nan")},   # omni: only the transmit shapes it
             "receive": {"kind": "baseband", "sample_rate": 40000.0, "window": {"range": [45.0, 55.0]}}}
     if extra:
@@ -496,6 +615,42 @@ def test_a_target_moving_between_pings_smears_the_estimate():
     print(f"moving 0.5 m/s: estimate {-el0:+.2f} deg up without a cell, {-el1:+.2f} with a +-1 m cell (truth +3.00)")
     assert abs(-el1 - 3.0) < 0.3
     assert abs(-el0 - 3.0) > abs(-el1 - 3.0)
+
+
+def test_cycle_images_uses_a_hann_replica_window_by_default():
+    """sonar-z7v9 (the owner's choice of D-344's recommendation a): `cycle_images` compresses with a Hann replica by
+    default. `fls_120k_cross_narrow_avoidance` (three echoes 0.2 m apart in slant range at +7.5, 0, -7.5 deg up): with
+    the rectangular replica ("none", the default before; still selectable) a neighbour's range sidelobes enter each
+    pixel and the float reads 8.94 deg for 7.50 (D-344); with the default every one is within 0.15 deg. Measured (ours):
+    printed."""
+    from gpusonar.recon import fls, mills_cross
+    cfg = load_scenario_config("fls_120k_cross_narrow_avoidance")
+    ranges = np.arange(58.5, 61.5, 0.01)
+    bearings = np.radians(np.arange(-2.0, 2.0, 0.1))
+    errs = {}
+    for how in ("default", "none"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            records = run_scenario(cfg).records
+        kw = {} if how == "default" else {"replica_window": how}
+        imgs = mills_cross.cycle_images(records, ranges, bearings, **kw)
+        assert {fls._state(r).get("replica_window") for r in records} == ({"hann"} if how == "default" else {how})
+        est = mills_cross.narrow_elevation(imgs, records)
+        both = mills_cross.combine_steers(imgs)
+        sonar = np.asarray(records[0].rx_positions()).mean(axis=0)
+        e = []
+        for item in cfg["scene"]:
+            pos = np.asarray(item["positions"][0], dtype=float)
+            r_true = float(np.linalg.norm(pos - sonar))
+            i = int(np.argmin(np.abs(ranges - r_true)))
+            sl = slice(max(i - 5, 0), i + 6)
+            k, j = np.unravel_index(np.argmax(both[sl]), both[sl].shape)
+            truth = np.degrees(np.arcsin((sonar[2] - pos[2]) / r_true))
+            e.append(-np.degrees(est.elevation_rad[k + sl.start, j]) - truth)
+        errs[how] = np.asarray(e)
+        print(f"avoidance scene, replica window {how}: elevation errors {np.round(errs[how], 2)} deg")
+    assert np.abs(errs["default"]).max() < 0.15
+    assert np.abs(errs["none"]).max() > 1.0
 
 
 # --- Metal (text only: no Metal compiler here; the shader is unrun on Apple hardware) ------------------------------

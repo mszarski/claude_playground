@@ -214,8 +214,10 @@ def _narrow_peak(records, ranges, bearings, r0, b0, dr, db, **kw):
     the narrow-mode elevation there (recon/mills_cross.py)."""
     import gpusonar as gs
     from gpusonar.recon import mills_cross
+    # replica_window "none": the window the committed `narrow` rows were measured with (D-344); cycle_images' default is
+    # "hann" since sonar-z7v9, so it is named here to keep the committed JSON reproducible (re-measuring with Hann: a follow-up).
     imgs = mills_cross.cycle_images(records, ranges, np.radians(bearings), interp="sinc", window="hann",
-                                    backend=gs.core.Backend.Host, **kw)
+                                    replica_window="none", backend=gs.core.Backend.Host, **kw)
     both = mills_cross.combine_steers(imgs)
     m = (np.abs(ranges - r0) <= dr)[:, None] & (np.abs(bearings - b0) <= db)[None, :]
     i, j = np.unravel_index(np.argmax(np.where(m, both, -1.0)), both.shape)

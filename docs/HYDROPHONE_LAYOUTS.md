@@ -99,16 +99,16 @@ The eight line-array FLS configurations place a uniform linear receive array ath
 
 ### 4.1 Mills-Cross FLS: Vertical Transmit Lines (`sonar-v3at`)
 
-Each `fls_*_cross` sonar is its line-array sonar's horizontal receive line (`base:`, unchanged) crossed with a vertical transmit line (`transmit.line`) that sends one of its `transmit.beams` a ping, in the order of `transmit.schedule` (`docs/FLS_3D_DESIGN.md` Sec. 7). The default schedule is one unsteered beam with the line-array sonar's vertical field (`beamwidth_el_deg: transmit`): records the same as the line-array sonar's. Narrow mode (opt-in) steers the whole line across pings; a steered line's pattern is a cone about its axis (`core/directivity.hpp` `line_directivity`). Line lengths: `0.886 lambda / L = 5 deg` at the band centre (ours); every value `unconfirmed`. Beams: id, steer (positive up) / FWHM at the band centre, driven elements.
+Each `fls_*_cross` sonar is its line-array sonar's horizontal receive line (`base:`, unchanged) crossed with a vertical transmit line (`transmit.line`) that sends one of its `transmit.beams` a ping, in the order of `transmit.schedule` (`docs/FLS_3D_DESIGN.md` Sec. 7). The default schedule is one unsteered beam with the line-array sonar's vertical field (`beamwidth_el_deg: transmit`): records the same as the line-array sonar's. Narrow mode (opt-in) steers the whole line across pings; a steered line's pattern is a cone about its axis (`core/directivity.hpp` `line_directivity`). Line lengths: `0.886 lambda / L = 5 deg` at the band centre (ours); every value `unconfirmed`. Every cross offers `v20` (the centre 6 elements, 20 deg) and `v5` (all 24, 5 deg), unsteered (`sonar-z7v9`; D-344's `wide` and `full` are aliases of them); `n1`.. steer the whole line. The configured source level is the default beam's (`transmit.default_beam`); another beam's is `20 log10(n / n_default)` dB from it at equal per-element drive (ours; a beam's `level_re_default_db` overrides it). Beams: id, steer (positive up) / FWHM at the band centre and 1500 m/s, driven elements, level relative to the default beam.
 
-| Sonar | Receive line of | Transmit line | Beams | Default schedule |
+| Sonar | Receive line of | Transmit line | Beams | Default beam: schedule |
 | --- | --- | --- | --- | --- |
-| `fls_120k_cross` | `fls_120k` | 24 x 5.29 mm = 0.13 m | `wide` +0° / 20.0° (6 el.); `n1` -7.5° / 5.0° (24 el.); `n2` -2.5° / 5.0° (24 el.); `n3` +2.5° / 5.0° (24 el.); `n4` +7.5° / 5.0° (24 el.) | `[wide]` |
-| `fls_170k_cross` | `fls_170k` | 24 x 3.73 mm = 89.6 mm | `full` +0° / 5.0° (24 el.); `wide` +0° / 20.0° (6 el.); `n1` -7.5° / 5.0° (24 el.); `n2` -2.5° / 5.0° (24 el.); `n3` +2.5° / 5.0° (24 el.); `n4` +7.5° / 5.0° (24 el.) | `[full]` |
-| `fls_300k_cross` | `fls_300k` | 24 x 2.12 mm = 50.8 mm | `today` +0° / 12.7° (9 el.); `n1` -5° / 5.0° (24 el.); `n2` +0° / 5.0° (24 el.); `n3` +5° / 5.0° (24 el.) | `[today]` |
-| `fls_330k_cross` | `fls_330k` | 24 x 1.92 mm = 46.2 mm | `full` +0° / 5.0° (24 el.); `wide` +0° / 20.0° (6 el.); `n1` -7.5° / 5.0° (24 el.); `n2` -2.5° / 5.0° (24 el.); `n3` +2.5° / 5.0° (24 el.); `n4` +7.5° / 5.0° (24 el.) | `[full]` |
-| `fls_400k_cross` | `fls_400k` | 24 x 1.59 mm = 38.1 mm | `wide` +0° / 20.0° (6 el.); `n1` -7.5° / 5.0° (24 el.); `n2` -2.5° / 5.0° (24 el.); `n3` +2.5° / 5.0° (24 el.); `n4` +7.5° / 5.0° (24 el.) | `[wide]` |
-| `fls_750k_cross` | `fls_750k` | 24 x 0.85 mm = 20.3 mm | `today` +0° / 10.2° (12 el.); `n1` -2.5° / 5.0° (24 el.); `n2` +2.5° / 5.0° (24 el.) | `[today]` |
+| `fls_120k_cross` | `fls_120k` | 24 x 5.29 mm = 0.13 m | `v20` (alias `wide`) +0° / 20.00° (6 el., +0.00 dB); `v5` +0° / 5.00° (24 el., +12.04 dB); `n1` -7.5° / 5.00° (24 el., +12.04 dB); `n2` -2.5° / 5.00° (24 el., +12.04 dB); `n3` +2.5° / 5.00° (24 el., +12.04 dB); `n4` +7.5° / 5.00° (24 el., +12.04 dB) | `v20`: `[v20]` |
+| `fls_170k_cross` | `fls_170k` | 24 x 3.73 mm = 89.6 mm | `v5` (alias `full`) +0° / 5.00° (24 el., +0.00 dB); `v20` (alias `wide`) +0° / 20.00° (6 el., -12.04 dB); `n1` -7.5° / 5.00° (24 el., +0.00 dB); `n2` -2.5° / 5.00° (24 el., +0.00 dB); `n3` +2.5° / 5.00° (24 el., +0.00 dB); `n4` +7.5° / 5.00° (24 el., +0.00 dB) | `v5`: `[v5]` |
+| `fls_300k_cross` | `fls_300k` | 24 x 2.12 mm = 50.8 mm | `today` +0° / 12.69° (9 el., +0.00 dB); `v20` +0° / 20.00° (6 el., -3.52 dB); `v5` +0° / 5.00° (24 el., +8.52 dB); `n1` -5° / 5.00° (24 el., +8.52 dB); `n2` +0° / 5.00° (24 el., +8.52 dB); `n3` +5° / 5.00° (24 el., +8.52 dB) | `today`: `[today]` |
+| `fls_330k_cross` | `fls_330k` | 24 x 1.92 mm = 46.2 mm | `v5` (alias `full`) +0° / 5.00° (24 el., +0.00 dB); `v20` (alias `wide`) +0° / 20.00° (6 el., -12.04 dB); `n1` -7.5° / 5.00° (24 el., +0.00 dB); `n2` -2.5° / 5.00° (24 el., +0.00 dB); `n3` +2.5° / 5.00° (24 el., +0.00 dB); `n4` +7.5° / 5.00° (24 el., +0.00 dB) | `v5`: `[v5]` |
+| `fls_400k_cross` | `fls_400k` | 24 x 1.59 mm = 38.1 mm | `v20` (alias `wide`) +0° / 20.00° (6 el., +0.00 dB); `v5` +0° / 5.00° (24 el., +12.04 dB); `n1` -7.5° / 5.00° (24 el., +12.04 dB); `n2` -2.5° / 5.00° (24 el., +12.04 dB); `n3` +2.5° / 5.00° (24 el., +12.04 dB); `n4` +7.5° / 5.00° (24 el., +12.04 dB) | `v20`: `[v20]` |
+| `fls_750k_cross` | `fls_750k` | 24 x 0.85 mm = 20.3 mm | `today` +0° / 10.15° (12 el., +0.00 dB); `v20` +0° / 20.00° (6 el., -6.02 dB); `v5` +0° / 5.00° (24 el., +6.02 dB); `n1` -2.5° / 5.00° (24 el., +6.02 dB); `n2` +2.5° / 5.00° (24 el., +6.02 dB) | `today`: `[today]` |
 
 ## 5. Synthetic Aperture Sonar (SAS) & Sub-bottom Layouts (`sas_and_subbottom_arrays.png`)
 
@@ -211,12 +211,12 @@ Each 3-D polar surface maps normalized logarithmic response `R(az, el) = max(0, 
 | `fls_300k` | `array`, `transmit`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.tvg` |
 | `fls_170k` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive` |
 | `fls_120k` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive` |
-| `fls_120k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
-| `fls_170k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
-| `fls_300k_cross` | `array`, `transmit`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.tvg`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
-| `fls_330k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
-| `fls_400k_cross` | `array`, `transmit`, `fov`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
-| `fls_750k_cross` | `array`, `transmit`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule` |
+| `fls_120k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule`, `transmit.default_beam` |
+| `fls_170k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule`, `transmit.default_beam` |
+| `fls_300k_cross` | `array`, `transmit`, `receive.sample_rate`, `receive.adc_bits`, `receive.adc_full_scale`, `receive.tvg`, `transmit.line`, `transmit.beams`, `transmit.schedule`, `transmit.default_beam` |
+| `fls_330k_cross` | `array`, `transmit.lever_arm`, `transmit.waveform`, `fov.tilt_up_deg`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule`, `transmit.default_beam` |
+| `fls_400k_cross` | `array`, `transmit`, `fov`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule`, `transmit.default_beam` |
+| `fls_750k_cross` | `array`, `transmit`, `receive`, `transmit.line`, `transmit.beams`, `transmit.schedule`, `transmit.default_beam` |
 | `sas_rail` | `array.element_width`, `array.element_height`, `transmit.waveform`, `transmit.beamwidth_az`, `receive.adc_full_scale`, `array.axis`, `array.boresight`, `transmit.boresight`, `rail.step` |
 | `sas_uhf_600k` | `array`, `transmit`, `receive` |
 | `sas_minsas120` | `array`, `transmit`, `receive` |
