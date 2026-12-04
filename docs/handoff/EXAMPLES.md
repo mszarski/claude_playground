@@ -1,6 +1,6 @@
 # Worked examples
 
-Twelve things a newcomer can run, in rising order of complexity. Every command below was run for
+Thirteen things a newcomer can run, in rising order of complexity (13, own depth by reach, was added with D-336). Every command below was run for
 this file on the tree of decision D-181, on a CPU; every output shown is what came back, trimmed
 where marked. They were not rerun for D-182 to D-201; what those decisions changed in them is said
 where it applies (the first two items below are fixed). Part of the handoff set: `README.md` (entry point), `SIMULATION.md` (what the
@@ -48,8 +48,8 @@ popoto_face_3x40: valid (13 warnings)
 ```
 
 The first warning is the projector at the bottom centre of the face (D-321; a point source, which overstates a ring's
-direct sound along its axis). The second is the open question whether the 3 x 40 builds get the 3 x 32's profile labelling
-(`sound_speed.source: climatology`, on branch `auditfix-batch`, `sonar-gjtk`). The measured comparison of the two faces at
+direct sound along its axis). The second was the question whether the 3 x 40 builds get the 3 x 32's profile labelling
+(`sound_speed.source: climatology`, `sonar-gjtk`): answered yes, done in D-325. The measured comparison of the two faces at
 12 km is `docs/tasks/FACE_3X40_STUDY.md`.
 
 ## Setting up

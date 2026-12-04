@@ -53,7 +53,7 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | Holoscan Sensor Bridge | github.com/nvidia-holoscan/holoscan-sensor-bridge | Apache-2.0 (LICENSE); `third_party_licenses/` dir present, not audited | 2026-11-09 (HEAD 41cecaa); VERSION 3.0.0 | NVIDIA product | cloned only | depend (capture, optional) | README: needs Holoscan SDK >= 5.0.0, CUDA 13, L4T R38.4+ |
 | holoscan-ultrasound-imaging | github.com/nvidia-holoscan/holoscan-ultrasound-imaging | Apache-2.0 (LICENSE) for NVIDIA source; Altera FPGA IP and MimickNet weights under separate terms | HEAD cabbbde 2026-11-13; pinned commit 24d405e exists, dated 2026-10-22 ("fix-pgx-link (#7)"); 8 commits total, first 2026-09-16 | none found in README | cloned (full history) | reference reading only | See 3.2 |
 | HoloHub | github.com/nvidia-holoscan/holohub | Apache-2.0 (LICENSE) | 2026-11-13 (HEAD 7c44aa7) | — | cloned only | reference reading only | Per-application licences not audited |
-| NVIDIA cuRF | github.com/NVIDIA/cuRF | Apache-2.0 (LICENSE, v0.1.0) | 2026-11 (v0.1.0) | NVIDIA RF simulation & DSP toolkit | README / architecture docs read only (not cloned into core, zero code copied) | reference reading only (see 3.15) | Requires CUDA 13, MatX, CCCL, OptiX — **not** depended on. Related ideas to our own `DLPack` views, `CudaGraphRunner`, ray-tube `SBR` and I/Q impairments (`sonar-gmlv`, `sonar-vfxf`). Not a documented clean-room process: code comments named cuRF source files and classes; whether those were opened is not recorded (3.15 item 2) |
+| NVIDIA cuRF | github.com/NVIDIA/cuRF | Apache-2.0 (LICENSE, v0.1.0) | 2026-11 (v0.1.0) | NVIDIA RF simulation & DSP toolkit | README / architecture docs read only (not cloned into core, zero code copied) | reference reading only (see 3.15) | Requires CUDA 13, MatX, CCCL, OptiX — **not** depended on. Related ideas to our own `DLPack` views, `CudaGraphRunner`, ray-tube `SBR` and I/Q impairments (D-302, D-301). Not a documented clean-room process: code comments named cuRF source files and classes; whether those were opened is not recorded (3.15 item 2) |
 
 ### 2b. Ultrasound beamforming and benchmark
 
@@ -132,7 +132,7 @@ Roles: depend / vendor / port / test-oracle only / reference reading only / reje
 | KISS FFT | github.com/mborgerding/kissfft | BSD-3-Clause (COPYING) | 2026-11-15 (HEAD 57a7017) | — | cloned only; apt `libkissfft-dev` candidate 131.1.0 | reject (pocketfft preferred) or fallback | — |
 | FFTW | github.com/FFTW/fftw3 | **GPL-2.0-or-later** (COPYING) | 2026-10-17 (HEAD a7b679c) | — | cloned only; apt candidate 3.3.10 | reject for core; test-oracle only with sign-off | pyFFTW's own wrapper is BSD-3 per PyPI but it still links FFTW |
 | cuFFT | NVIDIA CUDA toolkit | proprietary: PyPI `nvidia-cufft-cu12` metadata says `LicenseRef-NVIDIA-Proprietary`; EULA text unverified | PyPI 11.4.1.4 | — | in use since D-42: the toolkit's `libcufft` (11.x with CUDA 12), run on T4 and A10G | depend (GPU FFT, dynamic link, CUDA build only) | Baseband conversion and pulse compression; pocketfft stays the host FFT |
-| DMLC DLPack | github.com/dmlc/dlpack | Apache-2.0 (LICENSE; `include/dlpack/dlpack.h` v1.0) | v1.0 standard C ABI | Python Array API / PyTorch / CuPy / NumPy interchange standard | C ABI struct definitions verified & tested against `numpy.from_dlpack` (`tests/python/test_dlpack_and_graph.py`, `tests/cpp/test_dlpack.cpp`) | vendor C ABI header (`libs/core/include/sonar/core/dlpack_abi.hpp`) | Zero-copy `kDLCPU` / `kDLCUDA` borrowed tensor views (`sonar-gmlv`; see 3.15) |
+| DMLC DLPack | github.com/dmlc/dlpack | Apache-2.0 (LICENSE; `include/dlpack/dlpack.h` v1.0) | v1.0 standard C ABI | Python Array API / PyTorch / CuPy / NumPy interchange standard | C ABI struct definitions verified & tested against `numpy.from_dlpack` (`tests/python/test_dlpack_and_graph.py`, `tests/cpp/test_dlpack.cpp`) | vendor C ABI header (`libs/core/include/sonar/core/dlpack_abi.hpp`) | Zero-copy `kDLCPU` / `kDLCUDA` borrowed tensor views (D-302; see 3.15) |
 
 ### 2g. Visualisation (since 2026-11-26)
 
@@ -425,7 +425,7 @@ installed (not a dependency of the suite: the test skips without them).
 
 ### 3.15 Wave 1/2 open-source, wave-oracle and public ocean-feed ledger (2026-12-02)
 
-Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-vfxf`, and `sonar-gmlv`:
+Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-302:
 
 1. **DMLC `DLPack` v1.0 C ABI (`github.com/dmlc/dlpack`, `Apache-2.0`, `confirmed`):**
    `libs/core/include/sonar/core/dlpack_abi.hpp` embeds the standard self-contained `DLPack` v1.0 C ABI struct and enum
@@ -435,7 +435,7 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    `PingRecord.samples` (`kDLCPU`), `BackprojectSession.samples_dlpack()` (`kDLCPU` / `kDLCUDA`), and
    `LiveChain.fine_power_dlpack()` (`kDLCUDA` / `kDLCPU`).
 2. **`NVIDIA/cuRF` v0.1.0 (`github.com/NVIDIA/cuRF`, `Apache-2.0`, licence `confirmed`; related ideas only):**
-   Surveyed read-only at the README / architectural level (`sonar-vfxf`, `sonar-gmlv`). `cuRF` itself requires CUDA 13,
+   Surveyed read-only at the README / architectural level (D-301, D-302). `cuRF` itself requires CUDA 13,
    `MatX`, `CCCL`, and `OptiX` and is **not** depended on, vendored, or copied anywhere in this repository. Four patterns
    it demonstrates — zero-copy `DLPack` device views, steady-state `CUDA Graph` stream capture/replay (`CudaGraphRunner<Key>`
    in `libs/core/include/sonar/core/cuda_graph.hpp`), multi-bounce ray-tube `SBR` on triangle meshes (`sim/mesh_targets.py`),
@@ -448,7 +448,7 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    and point here. The licence is Apache-2.0 either way, which allows reading and reuse with attribution; the open
    point is only the accuracy of the record, for the owner.
 3. **`ErVuL/uacpy` (`github.com/ErVuL/uacpy`, `GPL-3.0-or-later`, **rejected** for linking, vendoring, or porting):**
-   Audited via public GitHub repository metadata and documentation (`sonar-cbu9`, `sonar-3k1`). Because `uacpy` is licensed
+   Audited via public GitHub repository metadata and documentation (D-299, `sonar-3k1`). Because `uacpy` is licensed
    under **`GPL-3.0-or-later`**, Rule 2 of Section 1 strictly forbids linking, vendoring, or translating any of its source
    code into `libs/` or `python/gpusonar/`. Zero lines of `uacpy` were copied or installed; all ocean/seabed feed loaders
    (`python/gpusonar/environment_feeds.py`, `tools/fetch_environment.py`) and Acoustics-Toolbox oracle runners
@@ -473,11 +473,11 @@ Added for issues `sonar-cbu9`, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, `sonar-v
    Raw NetCDF4 / `.asc` / GDAC archives are **never committed or redistributed** in this repository (`python/gpusonar/environment_feeds.py`
    reads user-supplied local files offline by default, and `tools/fetch_environment.py` performs network downloads only when
    explicitly passed `--live`).
-6. **Multi-architecture Nix flake (`flake.nix`, `nix/*.nix`, `docs/NIX.md`, `sonar-6wzk`):**
+6. **Multi-architecture Nix flake (`flake.nix`, `nix/*.nix`, `docs/NIX.md`, D-307):**
    - `nix/ceres-bsd.nix` overrides `ceres-solver` with `-DSUITESPARSE=OFF -DCXSPARSE=OFF -DEIGENSPARSE=ON -DLAPACK=ON` (`BSD-3-Clause`), matching `-DSONAR_ALLOW_SUITESPARSE=OFF`.
    - `nix/acoustics-toolbox.nix` (`GPL-3.0-or-later`, pinned `8b4682bd719d5d17f5a1c798039d6be8235e3859`) is a standalone separate-process CLI derivation that is **never** referenced in `nix/gpusonar.nix`'s `buildInputs` (`tests/python/test_nix_flake.py` enforces this firewall); it is placed on `PATH` only in the opt-in `devShells.<system>.with-oracles` shell.
    - `nix/pyram.nix` packages `PyRAM 1.3.0` (`BSD-3-Clause`) for test-only PE cross-checks.
-7. **Clean-room `.oculus` / `.aris` / `.sio` / `EK80 .raw` binary readers & executed open-dataset calibrations (`python/gpusonar/{simcal,simcal_array,fls_open_cal}.py`, `tools/calibrate_open_*.py`, `docs/OPEN_DATASETS_FOR_CALIBRATION.md`, `sonar-bgz7`, `sonar-jqzq`, `sonar-izl7`):**
+7. **Clean-room `.oculus` / `.aris` / `.sio` / `EK80 .raw` binary readers & executed open-dataset calibrations (`python/gpusonar/{simcal,simcal_array,fls_open_cal}.py`, `tools/calibrate_open_*.py`, `docs/OPEN_DATASETS_FOR_CALIBRATION.md`, D-310, D-311, D-313):**
    - `read_oculus_frames` / `scan_real_oculus_log` (`.oculus` `0x4f53`), `read_aris_frames` (`.aris` `0x00534c46`), `read_sio_array` (Scripps MPL `.sio`), and the Simrad `EK80` `.raw` (`XML0`/`FIL1`/`RAW3`) reader in `tools/calibrate_open_4hydrophone.py` are clean-room pure-Python (`struct` + `numpy`) parsers written from public packet/header layouts; zero external SDK code (`liboculus` `BSD-3`, `echopype` `Apache-2.0`) is linked or copied.
    - Public open datasets executed in `D-313` (`Curtin/Parnum 2024` `Zenodo 10830407` `CC0`, `Sailbuoy PolarFront EK80` `Zenodo 14617117` & `7463348` `CC0`, `Schmidt Ocean FKt231024 InSAS` `Zenodo 17393662` `CC BY 4.0`, `UACR` `Zenodo 21287414` `CC BY 4.0`, `SWellEx-96` public academic archive, `FFI Watermark`, `zeahub/picmus`, and `Marine Debris FLS` `Zenodo 15101686` `CC BY-NC-SA 4.0`) are downloaded transiently into `/tmp/open_data_cal/` by `--fetch-and-run --cleanup` and **never committed or redistributed**; only derived calibration statistics and comparison plots (`docs/calibration/open_*.{json,yaml}`, `docs/figures/calibration/open_*.png`) are stored in git.
 

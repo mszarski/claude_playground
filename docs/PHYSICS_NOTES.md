@@ -5017,7 +5017,7 @@ and collapse smoothly (`|W_ps| -> 0`, `W_pp ->` fluid `T_p`) as `c_t -> 0`.
 
 ---
 
-## 38. Singularity-free planar-triangle Kirchhoff (`PO`) integral, 30-bit Morton `MeshBVH` shadows & 2/3-bounce ray-tube `SBR` (`sonar-vfxf`) [CONFIRMED Lavia Eq. 1; VIA SECONDARY Gordon 1975, Ling-Chou-Lee 1989, Knott Eqs. 6.26/6.32, Möller-Trumbore, Lauterbach; OURS symmetric `sinc` + Taylor, heap `MeshBVH` & scalar acoustic `SBR`]
+## 38. Singularity-free planar-triangle Kirchhoff (`PO`) integral, 30-bit Morton `MeshBVH` shadows & 2/3-bounce ray-tube `SBR` (D-301) [CONFIRMED Lavia Eq. 1; VIA SECONDARY Gordon 1975, Ling-Chou-Lee 1989, Knott Eqs. 6.26/6.32, Möller-Trumbore, Lauterbach; OURS symmetric `sinc` + Taylor, heap `MeshBVH` & scalar acoustic `SBR`]
 
 Code: `python/gpusonar/sim/mesh_targets.py` (`triangle_phase_integral`, `TriangleMesh`, `MeshBVH`, `MeshShape`),
 `python/gpusonar/sim/scene.py` (`type: mesh`, `cast_shadow`), `python/gpusonar/sim/simulator.py`. Tests:
@@ -5105,7 +5105,7 @@ centroid `phi_m = q . (v_m - x_c)` (`m in {0, 1, 2}`, `phi_0 + phi_1 + phi_2 = 0
 
 ---
 
-## 39. `TEOS-10` 75-term specific-volume sound speed, `WOA23`/`GEBCO`/`CRUST1.0` feeds & smooth `cast_anchor_local` live CTD blending (`sonar-cbu9`, `sonar-mhu8`) [75-term polynomial: Roquet et al. 2015, coefficients transcribed from the GSW documentation and held to GSW's check values (OURS check); Saunders 1981 & CRUST1.0 CONFIRMED; VIA SECONDARY Hamilton 1980 & UNESCO 1983; OURS adiabatic CT quadrature & `cast_anchor_local` blending]
+## 39. `TEOS-10` 75-term specific-volume sound speed, `WOA23`/`GEBCO`/`CRUST1.0` feeds & smooth `cast_anchor_local` live CTD blending (D-299, `sonar-mhu8`) [75-term polynomial: Roquet et al. 2015, coefficients transcribed from the GSW documentation and held to GSW's check values (OURS check); Saunders 1981 & CRUST1.0 CONFIRMED; VIA SECONDARY Hamilton 1980 & UNESCO 1983; OURS adiabatic CT quadrature & `cast_anchor_local` blending]
 
 Code: `python/gpusonar/environment_feeds.py`, `python/gpusonar/environment.py`, `tools/fetch_environment.py`,
 `configs/sediments.yaml` (`crust1_oceanic_basalt`, `crust1_continental_basement`). Tests:
@@ -5176,7 +5176,7 @@ is exact, the anomaly relaxes monotonically to `c_bg(z)` at abyssal depths `z >>
 
 ---
 
-## 40. Analog front-end filter dispersion (`Butterworth` / `Chebyshev-I` / `Bessel`), Popoto `4–6 kHz` HFM RC sensitivity & quadrature I/Q IRR (`sonar-vfxf`) [VIA SECONDARY Thomson 1949, Butterworth/Chebyshev prototypes & Razavi / Valkama IRR; OURS Popoto HFM / 3-row Vernier RC sensitivity]
+## 40. Analog front-end filter dispersion (`Butterworth` / `Chebyshev-I` / `Bessel`), Popoto `4–6 kHz` HFM RC sensitivity & quadrature I/Q IRR (D-301) [VIA SECONDARY Thomson 1949, Butterworth/Chebyshev prototypes & Razavi / Valkama IRR; OURS Popoto HFM / 3-row Vernier RC sensitivity]
 
 Code: `python/gpusonar/sim/receiver.py` (`apply_analog_filter`, `analog_filter_group_delay_s`,
 `popoto_hfm_filter_sensitivity`, `iq_image_rejection_db`, `apply_iq_impairments`). Tests:
@@ -5315,7 +5315,7 @@ compared with free-field spreading `20 log10 r_direct = 47.966 dB`. Measured (20
 checks that the full-record energy exceeds the gated energy by more than `2 dB` (the multipaths are there) and that the CW TL
 across the band swings by more than `10 dB`.
 
-## 42. Steerable-elevation 3-D forward-looking sonar & slant-to-ground range projection (`python/gpusonar/fls3d.py`, `sonar-8n59`, `sonar-m1r`)
+## 42. Steerable-elevation 3-D forward-looking sonar & slant-to-ground range projection (`python/gpusonar/fls3d.py`, D-304, `sonar-m1r`)
 
 **Sources and epistemic status.** Two-dimensional planar / separable array factor: Mills & Little (1953, *Aust. J. Phys.* 6, 272–278, `via secondary`), Urick (1983, *Principles of Underwater Sound* 3rd ed., Ch. 3, `via secondary`), and Lurton (2010, *An Introduction to Underwater Acoustics* 2nd ed., Ch. 8, `via secondary`). Broadband FFT sub-aperture vertical steering, 3-point log-parabolic elevation disambiguation, and 1-row slant-to-ground projection (`sonar-m1r`, `D-169`): `ours` (`docs/FLS_3D_DESIGN.md`).
 
@@ -5329,7 +5329,7 @@ Delta R_bias = R - r_h = R - sqrt(R^2 - Delta z^2) approx Delta z^2 / (2 R)
 
 (`+0.4707 m` at `R = 400 m, Delta z = 19.4 m`; `+2.0204 m` at `R = 100 m, Delta z = 20.0 m`, `D-169`). On a multi-row 2-D array (`fls_330k_3d`, `16 x 64 = 1024` elements, `d_y = d_z = 2.20 mm < lambda_c / 2 = 2.273 mm`), `image_fls3d` backprojects across elevation slices `phi_k` (`phi > 0` downward), refines the peak elevation `phi_hat(az, R)` by 3-point log-parabolic interpolation, and recovers both vertical depth `z_hat = z_sonar + R sin(phi_hat)` (`"surface"`, `"midwater"`, `"seabed"`) and unbiased ground range `r_h = R cos(phi_hat)` (`<= 0.062 m` depth error and `<= 0.012 m` ground-range error on an exact co-bearing `R = 45.000 m` vertical triad, `test_fls3d.py`). For live `1 x N` compatibility, `steer_vertical_subaperture` coherently delays and sums `active_rows <= M` rows in fast-time frequency (`exp(+i 2 pi f_total tau_m(phi_0))`) with rectangular, Hann, Gaussian, or Dolph-Chebyshev shading to steer vertically and vary effective VFOV (`6.3 deg` to `26.6 deg` FWHM, `> 28 dB` rejection at `15 deg` off-plane).
 
-## 43. Merchant-ship cavitation spectra, `DEMON` blade-rate modulation & C++ streaming passive synthesis (`python/gpusonar/sim/sources.py`, `libs/sim/src/passive_stream.cpp`, `sonar-b2yu`)
+## 43. Merchant-ship cavitation spectra, `DEMON` blade-rate modulation & C++ streaming passive synthesis (`python/gpusonar/sim/sources.py`, `libs/sim/src/passive_stream.cpp`, D-305)
 
 **Sources and epistemic status.** Deep-water merchant-ship ensemble baseline spectrum: Wales & Heitmeyer (2002, *J. Acoust. Soc. Am.* 111(3), 1211–1231, `via secondary`). Speed and vessel-length scaling `60 log10(V / V_ref) + 20 log10(L / L_ref)`: corrected 2026-12-03, these notes credited the form to Ross (1976, *Mechanics of Underwater Noise*) and Urick (1983, Ch. 10), `via secondary`. That form (speed to the sixth power, length squared, relative to a reference ship) is the one of the RANDI ambient-noise model (Breeding, Pflug, Bradley, Walrod and McBride, *Research Ambient Noise Directionality (RANDI) 3.1 Physics Description*, NRL, 1996): `via secondary`, from a search result summarising a later paper that states the RANDI speed and length dependence as V^6 and L^2; the NRL report itself could not be opened (HTTP 403), so its reference speed and length were not read and are `unconfirmed`; they need not equal the `12 kn` and `100 m` used here. Whether Ross (1976) prints this form is `unconfirmed` (not opened). The reference length `L_ref = 100 m` in the code is ours. High-frequency power-law continuation above `1.2 kHz`, propeller blade-passage `DEMON` envelope normalisation, and OpenMP retarded-time streaming synthesis: `ours`.
 
@@ -5370,7 +5370,7 @@ With `bearing_sigma_snr = true`, `sigma_theta(det) = max(0.25 sigma_0, sigma_0 /
 
 On a stave of pitch `d = 0.15 m` (`0.60 lambda` at `6 kHz`) or `0.18 m`, a strong target at `theta_true` produces a spatial-aliasing grating lobe at `sin(theta_g(f)) = sin(theta_true) -/+ c / (f d)`, which disperses across bearing with frequency `f` and vanishes below `f_alias = c / (d (1 + |sin theta_true|))`, whereas a physical broadband target at `theta_det` stays phase-stationary across the entire sweep `[f_min, f_max]`. When `grating_veto.enabled = true` (opt-in), a short Hann-windowed range-gate FFT around each candidate detection's `centroid_range` steers the compressed channel spectra `X(f_k)` to `theta_det` and compares lower-half (`P_lo`) vs upper-half (`P_hi`) sub-band beam power: detections with `10 log10((P_lo + eps) / (P_hi + eps)) < min_ratio_db` (`-8.0 dB` default) are vetoed as grating lobes (`5 -> 0` false grating-lobe detections beyond `-42 deg` while preserving `5/5` real `+50 deg` targets on both `0.15 m` `4–6 kHz` HFM and `0.18 m` `2–6 kHz` LFM staves).
 
-## 45. Per-bearing 2.5-D ocean fronts, Garrett–Munk internal waves & aerated ship bubble wakes (`python/gpusonar/sim/{ocean_fronts,wakes}.py`, `sonar-pup`, `sonar-jgln`)
+## 45. Per-bearing 2.5-D ocean fronts, Garrett–Munk internal waves & aerated ship bubble wakes (`python/gpusonar/sim/{ocean_fronts,wakes}.py`, `sonar-pup`, D-308)
 
 **Sources and epistemic status.** Range-dependent N×2-D frontal ray sections: Jensen et al. (2011, Chs. 1 & 3, `via secondary`). Internal-wave sound-speed perturbations: Garrett & Munk (1972, 1975), Munk & Zachariasen (1976), and Colosi & Brown (1998, *J. Acoust. Soc. Am.* 103(4), 2232–2235, `via secondary`; compact WKB modal synthesis `ours`). Ship microbubble wakes & resonant bubble extinction/scattering: Hall (1989, *J. Acoust. Soc. Am.* 86(3), 1103–1117, `via secondary`), Trevorrow, Vagle & Farmer (1994, *J. Acoust. Soc. Am.* 95(4), 1922–1930, `via secondary`), Medwin & Clay (1998, *Fundamentals of Acoustical Oceanography* Ch. 8, `via secondary`), and Urick (1983, Ch. 8 §8.11, `via secondary`).
 
@@ -5378,7 +5378,7 @@ On a stave of pitch `d = 0.15 m` (`0.60 lambda` at `6 kHz`) or `0.18 m`, a stron
 
 `OceanFront` transitions smoothly across horizontal `(north, east)` coordinates `x_h` via `w(x_h) = 0.5 (1 + tanh(((x_h - x_0) . n_hat) / L_f))`, and `InternalWaveField` superposes deterministic WKB vertical displacement modes `sin(pi j z_hat(z))` weighted by `(j^2 + j_*^2)^(-1)` (`j_* = 3`) and `sqrt(N(z) / N_0) (dc/dz)_pot` (`delta c === 0` at `gm_strength = 0`). `RangeAzimuthOcean` evaluates `c(r, z; psi)` along quantized azimuth sectors `psi` and routes each bearing's quadrilateral `.ssp` table (`SSP Opt 'Q'`) through `BellhopProvider.along_profile` for both eigenrays and `reverb_relief` (`+6.207 ms` travel-time shift and `7.547 dB` reverberation shift across a NE front while unperturbed bearings remain within `< 0.045 dB`, `test_wakes_and_fronts.py`).
 
-### 45.2 `ShipWake` microbubble backscatter & two-way wake-curtain attenuation (`sonar-jgln`)
+### 45.2 `ShipWake` microbubble backscatter & two-way wake-curtain attenuation (D-308)
 
 Behind a vessel moving at speed `V_s`, wake width grows with age `tau = x_aft / V_s` as `W(tau) = W_0 (1 + tau / tau_s)^0.28`, depth shoals by buoyant rise `H(tau) = H_0 exp(-tau / (3 tau_e))`, and local air void fraction decays as `U(tau, y_perp, z) = U_0 exp(-tau / tau_e) exp(-2 y_perp^2 / W(tau)^2) exp(-z / H(tau))` (`Trevorrow et al. 1994`). Integrating Medwin & Clay's resonant bubble scattering and extinction cross sections (`a_r(f, z) = sqrt(3 gamma P_0 (1 + 0.1 z) / rho_w) / (2 pi f)`, `19.08 um` at `170 kHz` surface) over `n(a) propto a^(-3.5)` normalised to `U` yields both 3-D volumetric wake scatterers (`s_v`) and excess bubble extinction `alpha_b(f, r)` (dB/m). When `cast_curtain = true`, 24-point Gauss–Legendre quadrature over each ray's OBB-clipped chord through the plume attenuates targets behind the crossing wake (`60.57 dB` two-way shadowing on `fls_170k_ship_wake_curtain` vs `0.000000 dB` on unobstructed bearings).
 
