@@ -1,9 +1,11 @@
 """Oracle tests: skip when the external program is missing, or fail when it is expected.
 
-The outside oracles (Bellhop, Bellhop3D, KRAKEN: GPL-3 programs run as separate processes; PyRAM: a
-BSD-3 Python package imported by the tests only) are not part of the suite, so a test that needs one
-skips without it, and a plain `pytest` passes with no oracle run at all. Every such skip names the
-variable that points at the program (GPUSONAR_BELLHOP, GPUSONAR_BELLHOP3D, GPUSONAR_KRAKEN_DIR), or for
+The outside oracles (Bellhop, Bellhop3D, KRAKEN and the rest of its toolbox build: KRAKENC, BOUNCE, FIELD,
+SCOOTER, SPARC; GPL-3 programs run as separate processes; PyRAM: a BSD-3 Python package imported by the
+tests only) are not part of the suite, so a test that needs one skips without it, and a plain `pytest`
+passes with no oracle run at all. Every such skip names the variable that points at the program
+(GPUSONAR_BELLHOP, GPUSONAR_BELLHOP3D, GPUSONAR_KRAKEN_DIR: the toolbox build, where `scooter.exe` and
+`sparc.exe` are found under `Scooter/`), or for
 PyRAM its module `pyram`, in its reason; this plugin recognises those skips by that name (as a whole
 word, the first of ORACLE_VARIABLES that the reason names: GPUSONAR_BELLHOP3D is not GPUSONAR_BELLHOP).
 

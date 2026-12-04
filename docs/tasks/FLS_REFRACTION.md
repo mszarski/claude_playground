@@ -282,6 +282,23 @@ SAS) and the focus. It cannot restore the shadow-zone target's direct echo, whic
 - **Caustics through more than one passage** are still not counted (a 0/1 index): against Bellhop in a deep channel
   (up to six turns, 0.5-6 km) 161 of 293 arrivals' phases agree, the rest by 90 or 180 degrees. The scenes of this
   package have one such arrival (thermocline: 70 of 71 agree).
+- **SPARC confirms it with a wave solution, and finds one more fault** (sonar-1a0t, 2026-12-04; SPARC, the Acoustics
+  Toolbox's time-marched FFP, a separate GPL-3 process, `tests/python/test_sparc_oracle.py`; frequencies scaled to 1 and
+  1.5 kHz, which SPARC can afford here; profiles illustrative, ours). Worst first:
+  - **Two caustic passages: the sign is wrong.** In a compact channel (1620 m/s at 0 and 60 m, 1500 m/s on the axis
+    at 30 m; source and receiver 20 m) the 3-turn path at 600 m carries no phase in the tier and SPARC's arrival is
+    178.9 deg from it (level +0.7 dB): the true phase is two quarter turns, the arrival's sign flipped. Held as
+    `xfail(strict=True)`. One passage (the 2-turn pair at 500 m, +j): -6.3 deg, -0.33 dB, right.
+  - **A near-grazing group in a gradient duct is 15.9 dB too loud** (1500 to 1530 m/s over 60 m, 10 m to 10 m, 500 m:
+    two surface-reflected 1-turn paths launched at 0.93 deg and a 2-turn path at 0.09 deg, coincident within 0.05 ms;
+    the window's peak 17.0 dB above SPARC's). Not traced; likely the ray-tube spreading near the grazing limit, which no
+    caustic clip catches (no path there is flagged). Held as `xfail(strict=True)`.
+  - Elsewhere the tier's single paths agree: duct phases within -21.5 to +13.4 deg and levels -2.0 to +0.9 dB (200-500
+    m); the thermocline at its base (24 m to 24 m, 50-150 m) phases -2.1, -9.2, -16.3 deg and levels +0.6, +1.5,
+    -3.2 dB (150 m is near the shadow boundary). No arrival there passes a caustic, so the thermocline's three +j arrivals
+    of D-332 were not compared with SPARC (their geometry at 300 m puts them within 0.01 ms of a caustic-free path).
+  - SPARC's traces carry energy the tier has no path for (the fit leaves 17-34 % of the window's energy in the duct, where the
+    tier was asked for two bounces only, and 37-53 % in the channel); not separated further here.
 - **Phase 1's caustic phase was wrong for turning paths** and is fixed (PHYSICS_NOTES 47.10): every path that turns in a
   constant gradient was given +j. This moves the `refracted` tier's records of such paths; the measured phase 1 numbers
   did not move (rerun: identical), no shipped default is on this tier.

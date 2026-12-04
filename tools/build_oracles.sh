@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the external propagation programs (Acoustics Toolbox: Bellhop, Bellhop3D, KRAKEN, KRAKENC, BOUNCE,
-# FIELD, SCOOTER) for the eigenray tier and the wave-oracle cross-check tests. CPU only; needs gfortran and make.
+# FIELD, SCOOTER, SPARC) for the eigenray tier and the wave-oracle cross-check tests. CPU only; needs gfortran and make.
 # They are GPL-3 and are run as separate programs: nothing is linked into this suite.
 # The clone is pinned to commit 8b4682b (2025-10-08), the one the oracle tests' margins were measured
 # against (docs/OPEN_SOURCE.md), not the moving HEAD.
@@ -11,8 +11,10 @@
 #     builds are reproducible across x86_64-linux, aarch64-linux, and aarch64-darwin.
 #   The last line printed is: export GPUSONAR_BELLHOP=<out-dir>/Bellhop/bellhop.exe GPUSONAR_KRAKEN_DIR=<out-dir>
 #   with GPUSONAR_BELLHOP3D=<out-dir>/Bellhop/bellhop3d.exe added when Bellhop3D built. Bellhop, KRAKEN, KRAKENC,
-#   BOUNCE, FIELD and SCOOTER are required (the script fails without them); a missing Bellhop3D only warns (its
-#   tests then skip, or fail under GPUSONAR_REQUIRE_ORACLES=1: tests/python/oracle_gate.py).
+#   BOUNCE, FIELD, SCOOTER and SPARC are required (the script fails without them); a missing Bellhop3D only warns (its
+#   tests then skip, or fail under GPUSONAR_REQUIRE_ORACLES=1: tests/python/oracle_gate.py). SPARC (`Scooter/sparc.exe`,
+#   the toolbox's time-marched pulse code: tests/python/sparc_oracle.py) is found by the tests
+#   through GPUSONAR_KRAKEN_DIR, as SCOOTER is; --bellhop-only does not build it.
 #   --bhc (or SONAR_BHC_ORACLES=1; opt-in, sonar-249n): also clone github.com/A-New-BellHope/bellhopcuda (GPL-3) at
 #     commit d28b217 into <out-dir>/bellhopcuda and build it with CMake and a C++17 compiler (no gfortran): the CPU
 #     programs bellhopcxx, bellhopcxx2d, bellhopcxx3d, bellhopcxxnx2d always, and where nvcc and a GPU are present
@@ -114,7 +116,7 @@ if [ "$bellhop_only" -eq 1 ]; then
 else
   (cd "$out" && make -k all > "$out/build.log" 2>&1 || true)
   ls "$out/Bellhop/bellhop.exe" "$out/Kraken/kraken.exe" "$out/Kraken/krakenc.exe" \
-     "$out/Kraken/bounce.exe" "$out/KrakenField/field.exe" "$out/Scooter/scooter.exe" > /dev/null
+     "$out/Kraken/bounce.exe" "$out/KrakenField/field.exe" "$out/Scooter/scooter.exe" "$out/Scooter/sparc.exe" > /dev/null
   line="export GPUSONAR_BELLHOP=$out/Bellhop/bellhop.exe GPUSONAR_KRAKEN_DIR=$out"
 fi
 if [ -x "$out/Bellhop/bellhop3d.exe" ]; then
