@@ -339,7 +339,7 @@ the g used), `buildspec.performance(..., reverberation_rows_gain=...)`, a build 
 `coverage.reverberation.rows_gain_against_reverberation_db`, below). A measured example, not a default: the trade study
 measured today's chain to gain 2.47 dB (2 rows) and 3.38 dB (3 rows) against the shelf's reverberation
 (`docs/design/popoto_trade_study.md` Sec. 5; ours, simulated with the bistatic generator, one site, 3 pings); with 3.38 dB
-the +5 dB class's reach from the 3 x 32 face over the shelf goes from 2.56 to 8.02 km at the recommended 65 m
+the +5 dB class's farthest range held (gaps allowed; what was called reach before sonar-9c0x, not continuous coverage) from the 3 x 32 face over the shelf goes from 2.56 to 8.02 km at the recommended 65 m
 (`tests/python/test_rows_reverberation_gain.py`).
 
 A scenario's `reverberation: site` (in place of a list) takes the items the rule gives for its environment at the sonar's band centre, and warns for a boundary it cannot include; a scenario that types its items (or none) is read exactly as before. The shipped planning sites state their bottom's scattering (`configs/builds/environments/illustrative.yaml`: Lambert's law at the value of the shipped scene that simulates the same water, illustrative), and so does `coastal_12c_bellhop_sand` (-27 dB, the value of every shipped scene on that bed); `coastal_12c_sand` does not (its scenes type two different laws), nor do the waters without a bottom.
