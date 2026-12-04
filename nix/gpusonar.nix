@@ -106,7 +106,7 @@ stdenv.mkDerivation {
   ];
 
   # Every flag below matches `CMakeLists.txt` 1-for-1:
-  # - `SONAR_CERES_DIR` (`CMakeLists.txt` line 126) expects the install prefix of SuiteSparse-free
+  # - `SONAR_CERES_DIR` (`CMakeLists.txt` line 130) expects the install prefix of SuiteSparse-free
   #   Ceres (`find_package(Ceres QUIET CONFIG PATHS "${SONAR_CERES_DIR}" NO_DEFAULT_PATH)`).
   # - `CMAKE_CUDA_ARCHITECTURES=80;86;87;89;90` covers Ampere (`A100` `sm_80`, `A10G` `sm_86`),
   #   Jetson AGX Orin (`aarch64-linux` `sm_87`), Ada (`L4` `sm_89`), and Hopper / Grace Hopper (`sm_90`).

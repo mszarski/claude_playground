@@ -84,7 +84,7 @@ def test_bottom_reflections_are_the_image_series_with_the_named_sediments_coeffi
         assert named["speed"] > 1500.0 and coverage.cpp_options(dict(CFG, bottom={"sediment": "medium_sand"}))["bottom_speed"] == pytest.approx(named["speed"])
 
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP)")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP)")
 def test_loss_and_shadows_against_bellhop_in_the_stage2_waters():
     """Bellhop (a separate program) as the oracle in refracting water: where it has a path that touches no boundary so
     have we, and the reverse, on nine in ten points of each water; the one-way sum of powers agrees within 3 dB on

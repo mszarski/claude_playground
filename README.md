@@ -98,6 +98,14 @@ cmake --build build && sudo cmake --install build
 
 Without it the suite still builds; motion estimation is left out and its tests skip.
 
+Bellhop (the `eigenray` tiers' ray tracer; Acoustics Toolbox, GPL-3) is built by the same CMake build when
+`gfortran` and `make` are installed (`apt-get install gfortran make`; macOS: `brew install gcc`, not tried). The
+build fetches the toolbox at a pinned revision (network needed; offline: `-DSONAR_BELLHOP_SOURCE_DIR=<local
+checkout>`) and builds `bellhop.exe` and `bellhop3d.exe` as separate programs into `python/gpusonar/_bin`
+(git-ignored). Nothing of it is linked into the suite. Without `gfortran` the build goes on, warns once, and
+the `eigenray` tiers are unavailable unless `GPUSONAR_BELLHOP` names a Bellhop. `-DSONAR_BUILD_BELLHOP=OFF`
+switches it off (`docs/OPEN_SOURCE.md` 3.18).
+
 ```bash
 tools/test.sh            # configure, build, run GoogleTest and pytest (the whole suite)
 ```
@@ -116,7 +124,7 @@ Tests that need something external skip without it. The switches:
 
 | Variable | What it enables |
 | --- | --- |
-| `GPUSONAR_BELLHOP=/path/to/bellhop.exe` | the `eigenray` tier: every `flank_*`, `popoto_*`, `fjord_*` and `ssp_*` scenario that names Bellhop, and their tests (`tools/build_oracles.sh` builds it) |
+| `GPUSONAR_BELLHOP=/path/to/bellhop.exe` | the `eigenray` tier: every `flank_*`, `popoto_*`, `fjord_*` and `ssp_*` scenario that names Bellhop, and their tests (`tools/build_oracles.sh` builds it). Unset: the built-in program of the CMake build, else PATH |
 | `GPUSONAR_KRAKEN_DIR` | the rays-against-normal-modes cross-check |
 | `GPUSONAR_BELLHOP3D=/path/to/bellhop3d.exe` | Bellhop3D: the seamount comparison and the opt-in `eigenray3d` tier with its scenario `flank_seamount_3d` (without the variable, `bellhop3d.exe` beside `bellhop.exe` is used) |
 | `GPUSONAR_SLOW_ORACLES=1` | the `eigenray3d` tier's 8-minute acceptance test against Bellhop3D (not part of the suite) |

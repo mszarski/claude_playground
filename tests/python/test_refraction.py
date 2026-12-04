@@ -7,7 +7,6 @@ measured worst case with the margin stated beside each. Every test that solves r
 `engine` fixture; phase 2 ported the solver to C++, libs/sim refraction.cpp); the closed forms' own tests
 (`layer_terms`, `channel`) are NumPy's, the C++ ones are held to them through `solve` (test_refraction_cpp.py)."""
 
-import os
 
 import numpy as np
 import pytest
@@ -300,7 +299,7 @@ def test_caustic_phase_and_clip(engine):
 
 def _bellhop_or_skip():
     from gpusonar.sim.bellhop import find_bellhop
-    exe = find_bellhop() if os.environ.get("GPUSONAR_BELLHOP") else None
+    exe = find_bellhop()          # the variable, the built-in program of the CMake build (sonar-vuey), or PATH
     if exe is None:
         pytest.skip("needs Bellhop: set GPUSONAR_BELLHOP to bellhop.exe")
     return exe

@@ -589,6 +589,46 @@ Fortran and after `bellhopcxx` (nothing new preferred silently), warned once, re
   file stores the amplitude in 4 bytes where Fortran writes 8 (`src/mode/arr.cpp`); the suite's reader now takes both.
   Each run allocates 4 GiB of arrival memory by default (`include/bhc/structs.hpp`, `maxMemory`); `-mem=` lowers it.
 - **Not done:** macOS (their documentation names Linux and Windows; no CUDA there); any GPU but the A10G.
+- **Since sonar-vuey (2026-12-04, the owner: "yes single-threaded bellhopcxx fallback"):** the simulator runs bellhopcxx
+  as `-1 -mem=1GB` (one thread: pairs merged as Fortran does, repeatable), named or found as a fallback, 2-D and 3-D;
+  `GPUSONAR_BHC_ARGS` replaces that when set. bellhopcuda is unchanged (no default arguments; `-1` refused).
+
+### 3.18 Fortran Bellhop built by the suite's CMake build, 2026-12-04 (sonar-vuey)
+
+**Decision (the owner asked for it: "why cant we just include all the bellhop stuff in the build for this so it cant
+not be there?"):** the CMake build fetches the Acoustics Toolbox (M. Porter, **GPL-3**) at build time and builds Fortran
+`bellhop.exe` and `bellhop3d.exe` as separate executables, so that the `eigenray` and `eigenray3d` tiers find a
+program without any environment variable. What does not change:
+
+- **Not in the repository.** No toolbox source is copied or committed. The build fetches it from
+  github.com/oalib-acoustics/Acoustics-Toolbox at the one pinned commit that `tools/build_oracles.sh` holds (`commit=`;
+  8b4682b, the revision the oracle margins were measured against). CMake runs that script with `--bellhop-only`, and
+  no CMake file repeats the pin (`tests/python/test_bellhop_builtin.py`). The Nix package `nix/acoustics-toolbox.nix`
+  keeps its own copy, which `tests/python/test_nix_flake.py` holds equal.
+- **Never linked.** The custom target `bellhop` (`cmake/BellhopProgram.cmake`, option `SONAR_BUILD_BELLHOP`, default ON)
+  only runs the toolbox's own Makefile (misc/ and Bellhop/) and copies the two programs to `<build>/bin` and to
+  `python/gpusonar/_bin`. No library, module or executable of the suite links anything of it (the same test checks
+  every link line). The programs run as separate processes, as before.
+- **Never committed.** `python/gpusonar/_bin/` is git-ignored (`.gitignore`; held by a test). A `NOTICE.txt` written
+  beside the programs names them, their licence and the revision.
+- **Offline, or without gfortran:** configure and build do not fail. One loud warning says the eigenray tiers will be
+  unavailable and how to fix it (`apt-get install gfortran make`; `brew install gcc` on macOS;
+  `-DSONAR_BELLHOP_SOURCE_DIR=<local checkout>` for an offline machine; a git checkout must hold the pinned commit,
+  whose files are taken with `git archive`; a plain directory is copied with a warning that its revision cannot be
+  checked). `-DSONAR_BUILD_BELLHOP=OFF` switches it off silently.
+- **Redistributing a build directory or a checkout with `_bin/` filled in** (our reading, not legal advice): those two
+  files are object code of a GPL-3 program. Passing them on obliges what GPL-3 section 6 asks for that program only:
+  its complete corresponding source (the toolbox at the pinned commit, with the Makefile flag edit `build_oracles.sh`
+  makes) offered or shipped with it, and the licence text. Running them as separate processes does not put the suite
+  under GPL-3. The suite's own code is unaffected. We do not redistribute builds.
+- **Not built by default:** `bellhopcxx` / `bellhopcuda` (section 3.17). They need CMake >= 3.27, about 20 minutes and,
+  for bellhopcuda, a GPU. They are opt-in programs and stay behind `tools/build_oracles.sh --bhc`.
+- **Platforms:** Linux, run here (gfortran 13, 4 cores). macOS (Homebrew gfortran, `--portable` flags) is written to
+  work in principle but has not been run. Windows is out of scope: the toolbox's Makefiles need a POSIX shell.
+- **Who is affected:** a user with `GPUSONAR_BELLHOP` set sees no change; the variable still comes first. A
+  checkout that was built gains a Bellhop where it had none before. Scenes on the `eigenray` tiers then run instead of
+  failing, the Bellhop tests run instead of skipping, and `depthplan` or a tool that used to report "no Bellhop" now
+  runs it.
 
 ## 4. ASASIN coverage map
 
