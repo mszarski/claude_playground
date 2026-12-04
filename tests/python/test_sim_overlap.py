@@ -19,11 +19,19 @@ from gpusonar.sim import simulator
 from test_sampled_waveform import TIERS, _scenario
 
 
-def _cfg(pings=2):
+def _cfg(pings=2, items=None):
     cfg = _scenario("image_source", {"type": "lfm"}, **copy.deepcopy(TIERS["image_source + reverberation"]))
     cfg["pings"] = {"count": pings, "interval": 0.5}
     cfg["receiver"] = {"adc": True, "ambient_noise": {"model": "wenz"}}
+    if items is not None:
+        cfg["reverberation"] = copy.deepcopy(items)
     return cfg
+
+
+# K statistics draw for their texture; a bistatic item and a volume layer take other paths through the setup
+MORE_ITEMS = [{"boundary_z": 100.0, "mu_db": -27.0, "statistics": {"model": "k", "shape": 2.0}},
+              {"boundary_z": 0.0, "model": "chapman_harris", "wind_speed": 6.0, "geometry": "bistatic"},
+              {"model": "volume", "layer": [35.0, 45.0], "sv_db": -70.0}]
 
 
 def _digests(res):
@@ -43,14 +51,15 @@ def test_the_overlap_is_for_device_backends_only():
 
 @pytest.mark.parametrize("eng", [pytest.param("cpp", marks=pytest.mark.skipif(not sim_engine.HAVE_CPP, reason="no C++ simulator")),
                                  "numpy"])
-def test_records_with_the_overlap_are_the_records_in_turn_bit_for_bit(monkeypatch, on_host, eng):
+@pytest.mark.parametrize("items", [None, MORE_ITEMS], ids=["lambert_and_surface", "k_bistatic_volume"])
+def test_records_with_the_overlap_are_the_records_in_turn_bit_for_bit(monkeypatch, on_host, eng, items):
     calls = []
     real = overlap.start
     monkeypatch.setattr(overlap, "start", lambda *a, **k: (calls.append(1), real(*a, **k)))
-    with_overlap = run_scenario(_cfg(), engine=eng)
+    with_overlap = run_scenario(_cfg(items=items), engine=eng)
     assert len(calls) == 2                                  # it did run beside the reverberation, once a ping
     monkeypatch.setenv("GPUSONAR_SIM_OVERLAP", "0")
-    in_turn = run_scenario(_cfg(), engine=eng)
+    in_turn = run_scenario(_cfg(items=items), engine=eng)
     assert len(calls) == 2
     assert _digests(with_overlap) == _digests(in_turn)
     assert [r.metadata.extra_json for r in with_overlap.records] == [r.metadata.extra_json for r in in_turn.records]
@@ -60,7 +69,8 @@ def test_the_timers_show_the_synthesis_and_the_wait(monkeypatch, on_host):
     monkeypatch.setenv(stage_timer.ENV, "1")
     res = run_scenario(_cfg(pings=1))
     p = res.timings["pings"][0]
-    assert "echo_synthesis_wait" in p["stages"] and p["detail"]["echo_synthesis.synthesize_into"] > 0.0
+    assert "echo_synthesis_wait" in p["stages"] and "reverberation_series" in p["stages"]
+    assert p["detail"]["echo_synthesis.synthesize_into"] > 0.0
     assert abs(sum(p["stages"].values()) - p["wall_s"]) < 1e-5
     monkeypatch.delenv(stage_timer.ENV)
     monkeypatch.setenv("GPUSONAR_SIM_OVERLAP", "0")
@@ -73,7 +83,7 @@ def test_a_failure_in_the_synthesis_reaches_the_caller(monkeypatch, on_host):
     monkeypatch.setattr(simulator.core, "synthesize_into", broken)
     with pytest.raises(RuntimeError, match="kernel failed"):
         run_scenario(_cfg(pings=1))
-    assert overlap.deferred() is None                       # nothing left pending for the next ping
+    assert overlap.prepared() is None                       # nothing left pending for the next ping
 
 
 def test_taps_and_the_switch_turn_it_off(monkeypatch, on_host, tmp_path):

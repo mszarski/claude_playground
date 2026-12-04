@@ -2,18 +2,20 @@
 
 On a device backend (CUDA, Metal) the echo kernel keeps the GPU busy for most of a long-range ping while the CPU
 waits, and then the reverberation's power setup keeps the CPU busy while the GPU waits. Here the synthesis call
-(which releases the GIL) runs on a worker thread while the calling thread works out each reverberation item's series;
-the series are added to the record only after the echoes are in, one item after another, by the same expression
-`samples + series` as before. The record is therefore the same, bit for bit, as the one made in turn: the same
-operations on the same numbers in the same order (the random draws stay on the calling thread, in the same order).
+(which releases the GIL) runs on a worker thread while the calling thread works out every reverberation item's power
+setup (no random draws: sim/reverb.py `add_reverberation(prepared=...)`), then each item's series in item order
+(the random draws, on the calling thread, in the same order as before); the series are added to the record only
+after the echoes are in, one item after another, by the same expression `samples + series` as before. The record is
+therefore the same, bit for bit, as the one made in turn: the same operations on the same numbers in the same order.
 tests/python/test_stage_timer.py holds it on the host backend, where the overlap is switched on for the test.
 
 Used only where it cannot change anything or anyone else's work: not on the host backend (its OpenMP threads already
 use every core: the overlap would only take one from them), not while `taps.sim_capture` records the stages (the
 `echoes` tap reads the samples before the reverberation), not with a basin tail (it reads the echoes), not for a
 sampled pulse (another synthesis path), and only when a reverberation item follows. GPUSONAR_SIM_OVERLAP=0 switches
-it off. The stage timers then show the synthesis's own seconds as detail `echo_synthesis.synthesize_into` and the
-wait for it as the stage `echo_synthesis_wait`.
+it off. The stage timers then show the synthesis's own seconds as detail `echo_synthesis.synthesize_into`, the items'
+series as the stage `reverberation_series` (on CUDA it holds the wait for the kernel: the device runs one thing at a
+time on its default stream) and what is left of the wait as the stage `echo_synthesis_wait`.
 """
 
 from __future__ import annotations
@@ -44,7 +46,7 @@ class _Pending:
     def __init__(self, fn, args, kwargs):
         self.error = None
         self.seconds = 0.0
-        self.deferred = []                 # reverberation series to add once the echoes are in, in order
+        self.prepared = []                 # functions making each reverberation item's series, in item order
 
         def run():
             t = time.perf_counter()
@@ -64,24 +66,29 @@ def start(fn, *args, **kwargs) -> None:
     _local.pending = _Pending(fn, args, kwargs)
 
 
-def deferred():
-    """The list add_reverberation appends its series to while a synthesis is pending, else None (add at once)."""
+def prepared():
+    """The list add_reverberation appends its series functions to while a synthesis is pending, else None (as before)."""
     p = getattr(_local, "pending", None)
-    return None if p is None else p.deferred
+    return None if p is None else p.prepared
 
 
 def finish(record) -> None:
-    """Wait for the synthesis, then add the reverberation series in order; nothing when none is pending."""
+    """Make each item's series in order, wait for the synthesis, then add the series in order; nothing when none is
+    pending."""
     p = getattr(_local, "pending", None)
     if p is None:
         return
-    _local.pending = None
-    p.thread.join()
+    try:
+        outs = [make() for make in p.prepared]
+    finally:
+        _local.pending = None
+        p.thread.join()
+    _timer.lap("reverberation_series")
     if p.error is not None:
         raise p.error
     _timer.add("echo_synthesis.synthesize_into", p.seconds)
     _timer.lap("echo_synthesis_wait")
-    for out in p.deferred:
+    for out in outs:
         add_series(record, out)
 
 

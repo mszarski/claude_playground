@@ -308,8 +308,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
     items = list(reverberation or []) if transmit else []
     taps.sim_item_tap(record, "reverberation_start")           # opt-in per-item taps (taps.sim_capture per_item); read only
     _add_reverberation_items(record, sonar, items, env, provider, absorption_model, rng, backend, engine, tap_items=True,
-                             deferred=_overlap.deferred())
-    _overlap.finish(record)                                   # the echoes in, then each item's series, in order
+                             prepared=_overlap.prepared())
+    _overlap.finish(record)                                   # each item's series in order, the echoes in, then the series
     cross_cfg = check_cross_ping(cross_ping)
     cross_applied = 0
     if cross_cfg is not None and previous_pings:
@@ -490,7 +490,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
 
 def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, items: list, env: dict,
                              provider, absorption_model: str, rng: np.random.Generator | None,
-                             backend, engine: str | None, *, tap_items: bool = False, deferred: list | None = None) -> None:
+                             backend, engine: str | None, *, tap_items: bool = False, prepared: list | None = None) -> None:
     """Synthesise boundary reverberation items for `tx_sonar`'s band into `record`."""
     from .. import taps
     from . import reverb
@@ -546,7 +546,7 @@ def _add_reverberation_items(record: "core.PingRecord", tx_sonar: SonarModel, it
                                  rng or np.random.default_rng(), n_azimuth=item.get("n_azimuth"),
                                  strength=strength,
                                  absorption_db_per_m=alpha, max_range=item.get("max_range"), backend=backend,
-                                 engine=engine, deferred=deferred, **extra)
+                                 engine=engine, prepared=prepared, **extra)
         _timer.prefix(None)
         if tap_items:
             taps.sim_item_tap(record, f"reverberation_item_{item_index}",

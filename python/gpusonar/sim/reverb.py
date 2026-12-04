@@ -653,7 +653,7 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                       guard: float = 0.0, band_taper: bool = False, bathymetry=None,
                       scatterer_motion: dict | None = None, shadowing: bool = True,
                       bottom_bounces: str = "exclude", max_doppler_bins: int = 128,
-                      doppler: str | None = None, deferred: list | None = None) -> np.ndarray:
+                      doppler: str | None = None, prepared: list | None = None) -> np.ndarray:
     """Add boundary reverberation to a raw record (complex baseband or real passband), in place.
 
     Returns the reverberation power per radian in each sample of the impulse response
@@ -724,8 +724,9 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
     which reproduces earlier records bit for bit. It matters on a wide band: on a 4.0-6.6 kHz train
     a 6.5 kHz tone saw the still boundary at 5.3 / 6.5 = 0.815 of its physical shift under "centre".
 
-    `deferred` (a list): the series is appended to it instead of added to the record; the caller adds it later by the
-    same expression (sim/overlap.py, while the echoes are synthesised on a device).
+    `prepared` (a list): everything up to the series is done here; a function that makes the series (and its random
+    draws) is appended to the list instead, for the caller to run later, item after item in the same order, and add
+    by the same expression (sim/overlap.py, while the echoes are synthesised on a device).
     """
     doppler = check_doppler(doppler)
     if geometry not in ("monostatic", "bistatic"):
@@ -865,67 +866,75 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
     if band_taper:
         pulse_low = taper_pulse(pulse_low, n_low)
     start = int(round((s.start_time - times[0]) * fs))
-    texture = None
-    statistics = check_statistics(statistics)
-    if statistics.get("model", "rayleigh") == "k":
-        density_key = next((k for k in K_SHAPE_KEYS[1:] if statistics.get(k) is not None), None)
-        shape = float(statistics["shape"]) if density_key is None else 1.0
-        if np.isfinite(shape):                                             # infinite shape is Rayleigh
-            cell_time = float(statistics.get("cell_time") or 1.0 / max(abs(wf.f_stop - wf.f_start), 1.0 / wf.duration))
-            extent = float(np.linalg.norm(positions.max(axis=0) - positions.min(axis=0)))
-            if statistics.get("cell_azimuth_deg") is not None:
-                cell_azimuth = np.radians(float(statistics["cell_azimuth_deg"]))
-            else:
-                cell_azimuth = (c / fc) / extent if extent > 0.0 else dphi
-            per_cell = max(int(round(cell_azimuth / dphi)), 1)             # sectors in one azimuth cell
-            sectors = np.arange(n_azimuth) if sector_of_row is None else sector_of_row
-            cell_samples = max(int(round(cell_time * fs_low)), 1)
-            if density_key is not None:
-                # sonar-6fc: the shape of each cell from a density of scatterers or patches and the
-                # cell's area (Abraham and Lyons 2002 eqs. 15, 19): cells of `cell_samples` at the
-                # reduced rate from times[0], as the texture is laid, and of the width the texture
-                # is shared over (per_cell sectors). The boundary's height above or below the array
-                # centre clips the first cells (flat boundary; none for a seabed with relief).
-                height = abs(boundary_z - centre[2]) if not bistatic or bed is None else 0.0
-                n_cells = -(-n_low // cell_samples)
-                t1 = times[0] + np.arange(n_cells) * cell_samples / fs_low
-                count = float(statistics[density_key]) * k_cell_area(t1, t1 + cell_samples / fs_low, c,
-                                                                     per_cell * dphi, height)
-                shape = np.where(count > 0.0, k_shape_of_count(count, density_key), np.inf)
-                # Cells with power, beyond the one the boundary is first reached in (whose share of
-                # the ring is cut by the grid, not by the seabed).
-                lit = np.interp(t1 + 0.5 * cell_samples / fs_low, coarse, mean_density, left=0.0, right=0.0) > 0.0
-                lit &= 0.5 * c * t1 >= height
-                if np.any(lit & (count < 1.0)):
-                    one = "scatterer" if density_key == "scatterers_per_m2" else "patch"
-                    warnings.warn(f"reverberation: fewer than one {one} expected in some resolution cells (least "
-                                  f"{count[lit].min():.3g}): the fixed-count model behind the K shape (Abraham and "
-                                  "Lyons 2002) does not describe such cells", RuntimeWarning, stacklevel=2)
-            texture = CellTexture(rng, shape, n_low, cell_samples, sectors // per_cell,
-                                  start_time=float(times[0]), rate=fs_low)
-    chosen = _engine.resolve(engine)
-    if chosen == "cpp" and doppler == "per_frequency" and not cpp_has_per_frequency():
-        raise RuntimeError("reverberation doppler: per_frequency: this build of the C++ generator does not have it; "
-                           "rebuild, or use engine='numpy'")
-    if chosen == "cpp" and components is not None and not cpp_has_components():
-        warnings.warn("bistatic reverberation: this build of the C++ generator has azimuth sectors only; "
-                      "falling back to the NumPy engine", RuntimeWarning, stacklevel=2)
-        chosen = "numpy"
-    _engine.ran("reverberation", _engine.on_backend(backend) if chosen == "cpp" else "numpy")   # a fallback above included
-    _t_series = _timer.start()
-    if chosen == "cpp":
-        out = _series_cpp(rng, coarse, density, not bistatic and tx_gain is None and rx_gain is None, pulse_low,
-                          positions - centre, fs, n, s.start_time, times[0], fc, c, n_azimuth, decim, n_low,
-                          record.geometry.rx_pose.velocity, carrier, real, backend, components, texture,
-                          doppler=doppler)
-    else:
-        out = _series_numpy(rng, coarse, density, pulse_low, positions, centre, fs, n, s.start_time, times, fc, c,
-                            n_azimuth, decim, n_low, record.geometry.rx_pose.velocity, carrier, real,
-                            components, texture, doppler=doppler)
-    _timer.stop("series_" + chosen, _t_series)
-    if deferred is not None:
-        deferred.append(out)
+
+    def _series():
+        # The series of every channel, with its random draws (and a K texture's, drawn when it is made).
+        texture = None
+        stats = check_statistics(statistics)
+        if stats.get("model", "rayleigh") == "k":
+            density_key = next((k for k in K_SHAPE_KEYS[1:] if stats.get(k) is not None), None)
+            shape = float(stats["shape"]) if density_key is None else 1.0
+            if np.isfinite(shape):                                             # infinite shape is Rayleigh
+                cell_time = float(stats.get("cell_time") or 1.0 / max(abs(wf.f_stop - wf.f_start), 1.0 / wf.duration))
+                extent = float(np.linalg.norm(positions.max(axis=0) - positions.min(axis=0)))
+                if stats.get("cell_azimuth_deg") is not None:
+                    cell_azimuth = np.radians(float(stats["cell_azimuth_deg"]))
+                else:
+                    cell_azimuth = (c / fc) / extent if extent > 0.0 else dphi
+                per_cell = max(int(round(cell_azimuth / dphi)), 1)             # sectors in one azimuth cell
+                sectors = np.arange(n_azimuth) if sector_of_row is None else sector_of_row
+                cell_samples = max(int(round(cell_time * fs_low)), 1)
+                if density_key is not None:
+                    # sonar-6fc: the shape of each cell from a density of scatterers or patches and the
+                    # cell's area (Abraham and Lyons 2002 eqs. 15, 19): cells of `cell_samples` at the
+                    # reduced rate from times[0], as the texture is laid, and of the width the texture
+                    # is shared over (per_cell sectors). The boundary's height above or below the array
+                    # centre clips the first cells (flat boundary; none for a seabed with relief).
+                    height = abs(boundary_z - centre[2]) if not bistatic or bed is None else 0.0
+                    n_cells = -(-n_low // cell_samples)
+                    t1 = times[0] + np.arange(n_cells) * cell_samples / fs_low
+                    count = float(stats[density_key]) * k_cell_area(t1, t1 + cell_samples / fs_low, c,
+                                                                         per_cell * dphi, height)
+                    shape = np.where(count > 0.0, k_shape_of_count(count, density_key), np.inf)
+                    # Cells with power, beyond the one the boundary is first reached in (whose share of
+                    # the ring is cut by the grid, not by the seabed).
+                    lit = np.interp(t1 + 0.5 * cell_samples / fs_low, coarse, mean_density, left=0.0, right=0.0) > 0.0
+                    lit &= 0.5 * c * t1 >= height
+                    if np.any(lit & (count < 1.0)):
+                        one = "scatterer" if density_key == "scatterers_per_m2" else "patch"
+                        warnings.warn(f"reverberation: fewer than one {one} expected in some resolution cells (least "
+                                      f"{count[lit].min():.3g}): the fixed-count model behind the K shape (Abraham and "
+                                      "Lyons 2002) does not describe such cells", RuntimeWarning, stacklevel=2)
+                texture = CellTexture(rng, shape, n_low, cell_samples, sectors // per_cell,
+                                      start_time=float(times[0]), rate=fs_low)
+        chosen = _engine.resolve(engine)
+        if chosen == "cpp" and doppler == "per_frequency" and not cpp_has_per_frequency():
+            raise RuntimeError("reverberation doppler: per_frequency: this build of the C++ generator does not have it; "
+                               "rebuild, or use engine='numpy'")
+        if chosen == "cpp" and components is not None and not cpp_has_components():
+            warnings.warn("bistatic reverberation: this build of the C++ generator has azimuth sectors only; "
+                          "falling back to the NumPy engine", RuntimeWarning, stacklevel=2)
+            chosen = "numpy"
+        _engine.ran("reverberation", _engine.on_backend(backend) if chosen == "cpp" else "numpy")   # a fallback above included
+        _t_series = _timer.start()
+        if chosen == "cpp":
+            out = _series_cpp(rng, coarse, density, not bistatic and tx_gain is None and rx_gain is None, pulse_low,
+                              positions - centre, fs, n, s.start_time, times[0], fc, c, n_azimuth, decim, n_low,
+                              record.geometry.rx_pose.velocity, carrier, real, backend, components, texture,
+                              doppler=doppler)
+        else:
+            out = _series_numpy(rng, coarse, density, pulse_low, positions, centre, fs, n, s.start_time, times, fc, c,
+                                n_azimuth, decim, n_low, record.geometry.rx_pose.velocity, carrier, real,
+                                components, texture, doppler=doppler)
+        _timer.stop("series_" + chosen, _t_series)
+        return out
+
+    if prepared is not None:
+        # Two phases (sim/overlap.py): the caller runs the series later, item after item, in this order, and adds
+        # it by the same expression; nothing before this point draws a random number.
+        prepared.append(_series)
         return power[start:start + n]
+    out = _series()
     x = s.array + out.astype(s.array.dtype)
     kind = s.kind
     s.array = x

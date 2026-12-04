@@ -5,7 +5,8 @@
 #                                              (with GPUSONAR_ORACLES=1 for Bellhop), from the root of a built checkout
 # Each run is tools/sim_stage_timing.py (the table, per-ping record digests, a JSON in <out-dir>), with the GPU's
 # utilisation sampled once a second by nvidia-smi during the run (mean, and the share of seconds at 50 % or more).
-#   GPUSONAR_SIMTIMING_RUNS   the runs, ";"-separated, each "label|backend|scene|pings|extra arguments" (default: the
+#   GPUSONAR_SIMTIMING_RUNS   the runs, ";"-separated, each "label|backend|scene|pings|extra arguments[|main]" (a last
+#                             field "main": in this tree only, not in GPUSONAR_SIMTIMING_TREES; default: the
 #                             package's set: popoto_12km_3row 2 and 6 pings, popoto_12km 4, the 3-row scene with the
 #                             120-channel sonar 2, popoto_12km_deep 4, fls_120k_transit 3, minefield_sas 2 on cuda;
 #                             popoto_12km_3row 2, popoto_12km 2, popoto_12km_deep 2, fls_120k_transit 3, minefield_sas 2
@@ -34,9 +35,10 @@ fi
 IFS=';' read -ra run_list <<< "$RUNS"
 IFS=';' read -ra tree_list <<< "$TREES"
 for run in "${run_list[@]}"; do
-  IFS='|' read -r label backend scene pings extra <<< "$run"
+  IFS='|' read -r label backend scene pings extra only <<< "$run"
   for tree in "${tree_list[@]}"; do
     tlabel=${tree%%:*}; tpath=${tree#*:}
+    [ "${only:-}" = "main" ] && [ "$tpath" != "$PWD" ] && continue
     [ "$tpath" = "$PWD" ] || cp -f "$MODULE" "$tpath/python/gpusonar/"
     name="${label}_${tlabel}"
     echo "=== SIMTIMING $name: $backend $scene $pings $extra ($(git -C "$tpath" log -1 --format=%h 2>/dev/null || echo "$tlabel")) ==="
