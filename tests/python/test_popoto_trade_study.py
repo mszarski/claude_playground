@@ -391,3 +391,21 @@ def test_measure_rows_states_the_linear_sweep_it_was_measured_with(monkeypatch):
     with pytest.raises(Stop):
         t.measure_rows()
     assert seen == [{"transmit": {"waveform": {"type": "lfm", "source": None, "duration": 1.0}}}]
+
+
+def test_crosscheck_simulates_the_variants_linear_sweep(monkeypatch):
+    """--crosscheck failed since D-256 for the same reason as --measure-rows: its scenes now state the variant's 1 s linear sweep."""
+    t = tool()
+    seen = []
+
+    class Stop(Exception):
+        pass
+
+    def scenario(*a, **k):
+        seen.append(k.get("overrides"))
+        raise Stop
+    monkeypatch.setattr(t, "shelf_scenario", scenario)
+    monkeypatch.setattr(t, "predict_point", lambda *a, **k: {"chain_snr_expected_db": 0.0, "window_loss_db": 0.0})
+    with pytest.raises(Stop):
+        t.crosscheck({})
+    assert seen[0]["transmit"] == {"waveform": {"type": "lfm", "source": None, "duration": 1.0}} and seen[0]["array"] == {"count": 64}

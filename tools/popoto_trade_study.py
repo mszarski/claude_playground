@@ -817,8 +817,10 @@ def crosscheck(R: dict, pings: int = 6, half_window: float = 400.0, log=print) -
     env = next(e for e in bs.environments_of(bs.load(BASE[3])) if e["name"] == SHELF)
     spec = variant_spec(1, 64)
     d = bs.derive(spec)
-    over = {"array": {"count": 64}}
-    out = {"variant": "1x64|2k|1s|197dB", "sonar": "popoto_long_range with array.count 64 (an override in memory)", "chain": "configs/deploy/popoto_vehicle.yaml (C++ engine, host)", "cases": {}}
+    # The variant's sweep (1 s linear, FORMER), stated: popoto_long_range sends the 2 s hyperbolic sweep since D-256, which
+    # clairvoyant_split's replica (doppler_study.replica: CW and linear only) does not build, and which the variant does not plan.
+    over = {"array": {"count": 64}, "transmit": {"waveform": {"type": FORMER["waveform"], "source": None, "duration": float(FORMER["pulse_s"])}}}
+    out = {"variant": "1x64|2k|1s|197dB", "sonar": "popoto_long_range with array.count 64 and the 1 s linear sweep (overrides in memory)", "chain": "configs/deploy/popoto_vehicle.yaml (C++ engine, host)", "cases": {}}
     vid = variant_id(1, 64, "2k", 1.0, 197.0)
     xl = ((R.get("grid") or {}).get("results", {}).get(vid, {}).get(SHELF) or {}).get("classes", {}).get("xl_auv")
     own_xl = xl["A"]["own_depth_m"] if xl else 65.0
