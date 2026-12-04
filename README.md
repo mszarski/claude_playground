@@ -26,7 +26,7 @@ whole CPU suite has not been
 rerun on the present tree (last whole run on record: the tree of D-157, 157 of 157 ctest
 entries). Since D-227 the shipped sites state their boundary scattering (illustrative values) and the
 depth plan and the coverage pictures include it: the +5 dB class over the 100 m shelf reaches
-1.80 km in the margin-planned depth plan of the shipped 3 x 32 (own depth 33 m; 9.07 km at 5 m before the projector moved to the bottom centre of the face, D-321; the trade study's 1 s sweep 1.78 km, `5.68 km` with the `3.44 dB` measured row gain; its furthest reach `8.34 km` at `13 m` own depth, the `--plan-by reach` choice) and the +25 dB classes stay noise-limited at 12 km; the
+8.34 km at the planner's recommended own depth of 13 m on the shipped 3 x 32 (since sonar-9c0x the plan is by reach where no own depth holds a class at 12 km; at 13 m that reach is one range held, not continuous coverage, `docs/handoff/EXAMPLES.md` section 13), 1.80 km at 33 m, the depth of its best 12 km margin (-3.29 dB; 9.07 km at 5 m before the projector moved to the bottom centre of the face, D-321; the trade study's 1 s sweep 1.78 km, `5.68 km` with the `3.44 dB` measured row gain) and the +25 dB classes stay noise-limited at 12 km; the
 free-field link budgets have no site and stay noise-only, and say so. A trade study per site and
 class (D-233; `docs/design/popoto_trade_study.md`, illustrative sites, assumed target strengths) finds
 the +5 dB class short of 12 km at every site with the shipped three rows of 32, and at three sites no
