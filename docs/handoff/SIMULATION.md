@@ -566,7 +566,7 @@ GPUSONAR_JOB=simtiming GPUSONAR_ORACLES=1 tools/gpu_job.sh                      
 - **Stages** are laps of `simulate_ping` that partition the ping's wall time exactly (their sum is the ping's wall by
   construction): `setup`, `scene_evaluate`, `paths` (eigenrays and pairing; on the first ping of a Bellhop scene it
   holds the Bellhop run), `beam_floor`, `echo_synthesis`, `echo_taps_and_basin`, one `reverberation_<i>_<model>` per
-  item, `echo_synthesis_wait` (see below), `cross_ping`, `sources`, `direct_arrival`, `reference_and_clocks`,
+  item, `reverberation_series` and `echo_synthesis_wait` (both with the overlap only, below), `cross_ping`, `sources`, `direct_arrival`, `reference_and_clocks`,
   `noise`, `receiver_gain`, `adc`, `record_assembly`, `other`.
 - **Detail** is timed with its own clock inside a stage and is a split of it, not added to it:
   `bellhop.program`, `bellhop.read_arrivals`, `bellhop.eigenray_lookup`, `echo_synthesis.synthesize_into` (the whole
@@ -577,8 +577,11 @@ GPUSONAR_JOB=simtiming GPUSONAR_ORACLES=1 tools/gpu_job.sh                      
 - **Concurrency.** The stages run one after another on the calling thread; inside a stage OpenMP threads (host
   synthesis and reverberation sum), `parallel_normal`'s threads (the draws) or the device work while it waits.
   One exception, on CUDA and Metal only: since the same package (`sim/overlap.py`) the echo synthesis runs on a worker
-  thread while the calling thread works out the reverberation; its own seconds are then the detail
-  `echo_synthesis.synthesize_into`, and the stage `echo_synthesis_wait` is what the ping still waited for it.
+  thread while the calling thread works out every reverberation item's power setup (the `reverberation_<i>_*`
+  stages), then each item's series in item order (`reverberation_series`); the series are added after the echoes, so
+  the record is the one made in turn. The synthesis's own seconds are then the detail `echo_synthesis.synthesize_into`;
+  on CUDA the series' C++ sum waits for the kernel (one thing at a time on the device's default stream), so
+  `reverberation_series` holds that wait and `echo_synthesis_wait` is what is left of it (0 in the measured scenes).
 - **Backends.** The timers are Python-side and work the same on host, CUDA and Metal; on Metal they are written to the
   same interface and have not been run (no Apple hardware here).
 - **Records.** On the host backend the records with the timers on are the records with them off bit for bit
