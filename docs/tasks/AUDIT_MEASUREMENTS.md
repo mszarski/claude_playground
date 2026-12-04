@@ -16,7 +16,7 @@ law; assumed target strengths), with the builds as shipped at `a65dd11` (the pro
    floor), pooled over two runs of 3000 new pings each: `popoto_face_3x32` at sea state 3, 49 false detections in 6000
    pings (8.2e-3 a ping, exact 95 % interval 6.0e-3 to 1.1e-2); `popoto_face_3x32_ss5` at sea state 5, 45 in 6000 (7.5e-3,
    5.5e-3 to 1.0e-2): seven to eight times the budget, each interval wholly above it (every single run's too). This
-   contradicts POP-3's "met" at this site; the status word is the owner's and is not changed here. The detector's own count
+   contradicts POP-3's "met" at this site; the status word is the owner's and is not changed here. (Since changed by the owner, 2026-12-04, D-329: POP-3 reads "partly met", not met for false alarms at this site.) The detector's own count
    (0 dB floor) is 4.2e-2 and 3.8e-2 a ping, about forty times the budget; the 9 dB floor removes most of it.
    **Where they come from** (`--attribute`: the same pings through the same chain without the hull scale): 31 and 22 with
    it, 12 and 7 without (4.0e-3, interval 2.1e-3 to 7.0e-3; 2.3e-3, 9.4e-4 to 4.8e-3). The hull scale's own detections

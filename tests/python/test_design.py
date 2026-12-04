@@ -28,8 +28,10 @@ def test_every_requirement_is_met(built):
     assert len(reqs) >= 30
     assert {"POP-3", "POP-4", "FLS-X", "SAS-4"} <= {r["id"] for r in reqs}    # 12 km, environments, clutter, rocks
     assert [r["id"] for r in reqs if not r["met"]] == []
-    assert design_report.check_failed(reqs) == []
-    assert [r["id"] for r in reqs if r.get("status", "met") != "met"] == []
+    # D-329 (the owner, 2026-12-04): POP-3 is partly met, the one requirement that is not "met": detection is held, the
+    # measured false-alarm rate at the deep 12 km site is over 1e-3 a ping (docs/tasks/audit_measurements.json).
+    assert [r["id"] for r in design_report.check_failed(reqs)] == ["POP-3"]
+    assert [(r["id"], r["status"]) for r in reqs if r.get("status", "met") != "met"] == [("POP-3", "partly met")]
     for r in reqs:
         assert (ROOT / r["set_in"].split(":")[0]).exists(), r["set_in"]       # the file each one points to exists
 
@@ -188,8 +190,8 @@ def test_pop3_cell_is_not_a_bare_pass_while_a_site_fails(built):
     for s in failing:
         assert s in cell, s
     # Within the accepted non-shadow scope (baseline up to SS3, alternate up to SS5, thermocline shadow outside no-dive reach),
-    # both baseline and alternate hold their stated requirements (`status == "met"`, `met is True`).
-    assert r["status"] == "met"
+    # both baseline and alternate hold detection; since D-329 the status is "partly met" for the false-alarm rate.
+    assert r["status"] == "partly met"
     assert r["met"] is True
 
 
@@ -293,9 +295,11 @@ def test_pop3_status_says_what_each_design_holds_and_does_not(built):
     while the status words still name per design what is and is not held, including `summer_60m_mud_profile` thermocline shadow."""
     _, reqs, text = built
     r = _pop3(reqs)
-    assert r["met"] is True and r["status"] == "met"
+    assert r["met"] is True and r["status"] == "partly met"
     m = r["met_text"]
-    assert "yes (within accepted non-shadow scope):" in m
+    assert "partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site" in m
+    assert "`popoto_face_3x32`" in m and "`popoto_face_3x32_ss5`" in m and "the owner, 2026-12-04" in m
+    assert not m.startswith("yes")
     assert "baseline" in m and "alternate" in m
     alt_part = m.split("alternate", 1)[1]
     assert "`deep_no_bottom_return_sea_state_5`" in alt_part
@@ -332,7 +336,7 @@ def _deep12():
 def test_pop3_status_says_what_was_measured_for_each_design(built):
     _, reqs, text = built
     r = _pop3(reqs)
-    assert r["met"] is True and r["status"] == "met"
+    assert r["met"] is True and r["status"] == "partly met"
     m = r["met_text"]
     A = _deep12()["acceptance"]
     base = A["baseline"]
@@ -401,8 +405,13 @@ def test_design_report_check_exits_nonzero_on_partly_met_not_met_and_stale_doc(m
     """sonar-bh5c: `tools/design_report.py --check` exits 0 when all requirements are `met` and `docs/DESIGN.md` matches,
     and exits 1 on `partly met` (`PART`), `not met` (`FAIL`), or a stale `docs/DESIGN.md` without mutating files."""
     D, reqs, text = built
+    # the tree as it stands: POP-3 partly met (D-329), so the check exits 1
     monkeypatch.setattr(design_report, "build", lambda write=True: (D, reqs, text))
+    assert design_report.main(["--check"]) == 1
+    all_met = [dict(r, status="met") if r["id"] == "POP-3" else dict(r) for r in reqs]
+    monkeypatch.setattr(design_report, "build", lambda write=True: (D, all_met, text))
     assert design_report.main(["--check"]) == 0
+    reqs = all_met
 
     partly = [dict(r, status="partly met") if r["id"] == "POP-3" else dict(r) for r in reqs]
     assert [r["id"] for r in design_report.check_failed(partly)] == ["POP-3"]

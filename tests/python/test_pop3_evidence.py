@@ -96,7 +96,9 @@ def test_design_md_prints_the_evidence_beside_met():
     d = text("docs/DESIGN.md")
     row = next(ln for ln in d.splitlines() if ln.startswith("| POP-3 |"))
     assert row.rstrip().endswith("|")
-    assert "yes (within accepted non-shadow scope): **Evidence behind \"met\"" in row
+    # D-329 (the owner, 2026-12-04): the row no longer starts with "yes": POP-3 is partly met (false alarms at the deep 12 km site)
+    assert "**partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site**" in row
+    assert "(the owner, 2026-12-04): **Evidence behind \"met\"" in row and "yes (within accepted non-shadow scope): **Evidence" not in row
     pooled = json.loads(text("docs/tasks/audit_measurements.json"))["false_alarm"]["popoto_face_3x32"]["pings"]
     for s in ("1 seed", "4 target-free pings", "not run", f"{pooled} target-free pings", "summer_60m_mud_profile"):   # sonar-esy9: measured, not "about 3000 pings"
         assert s in row, s

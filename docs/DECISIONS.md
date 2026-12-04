@@ -7107,3 +7107,28 @@ and tables in `docs/tasks/AUDIT_MEASUREMENTS.md`, data in `docs/tasks/audit_meas
 - **Held by:** `tests/python/test_audit_measurements.py`, `tests/python/test_pop3_evidence.py`.
 - **Timing by-product (A10G, job `6b12030feac0109646acdaa0`):** a target-free ping of the deep scene simulates in
   0.63 s; four chains take 0.13 s.
+
+### D-329 POP-3 reads "partly met": not met for false alarms at the deep 12 km site; the regenerated planner numbers accepted (`sonar-esy9`, `sonar-uz3i`)
+
+2026-12-04. The owner, on D-328's contradiction of "met" and on D-327's moved numbers: "accept both, and file the
+reach-planned depth follow-up". Amends D-293's "met" and D-325's wording beside it by pointer.
+
+- **Worse first:** `tools/design_report.py --check` now exits 1 on the tree as it stands (POP-3 `PART`), by D-293's own
+  rule that "partly met" fails the check; it stays so until the false-alarm rate is brought under the requirement
+  (`sonar-cl0q`). The check still says separately when `docs/DESIGN.md` is stale. The requirement's detection half is
+  unchanged: both deployed builds hold every target on every seed 61 to 65 (D-328).
+- **What changed:** `tools/reference_plan.py` `false_alarm_builds_over()` (the deployed builds whose measured rate has
+  its exact 95 % interval wholly above 1e-3 a ping, from `docs/tasks/audit_measurements.json`); `tools/design_report.py`:
+  POP-3's status is "partly met" while that list is not empty, and its cell begins "partly: detection yes (within accepted
+  non-shadow scope); false alarms NO at the deep 12 km site" with the builds named; `docs/DESIGN.md` regenerated. The
+  status follows the measurement: when a later measurement in that file is not over, the cell reads "yes" again without
+  a code change.
+- **Tests changed, said plainly:** `tests/python/test_design.py` held `check_failed(reqs) == []`, `status == "met"` and
+  `--check` exiting 0; it now holds that POP-3 is the one requirement not "met", that its status is "partly met", the
+  cell's new words, and that `--check` exits 1 as the tree stands and 0 when every status is "met".
+  `tests/python/test_pop3_evidence.py::test_design_md_prints_the_evidence_beside_met` follows the cell's new opening.
+- **The planner numbers of D-327 are accepted as recorded** (the shelf `xl_auv` plan 5 m / 9.07 km -> 33 m / 1.80 km on
+  the 3 x 32 among them). What that figure means: the planner takes the own depth with the best worst-depth margin at
+  12 km, which is negative for this class at every own depth; staying at 5 m the reach is 3.98 km, and the plan-by-reach
+  mode gives about 9 km at 13 m on the shipped 2 s build (`tests/python/test_popoto_trade_study.py`). Follow-up
+  `sonar-9c0x`: recommend the reach-planned depth for a class that cannot be held at 12 km.

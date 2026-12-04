@@ -469,7 +469,8 @@ def _deep12():
     return json.loads(path.read_text()) if path.exists() else None
 
 
-# The evidence under POP-3's "met" (audit 2026-12-03). The status stays as the owner set it (D-293); these say beside it what
+# The evidence under POP-3's status (audit 2026-12-03). "met" was the owner's (D-293); since D-329 (the owner, 2026-12-04) the
+# status is "partly met" while the measured false-alarm rate is over the requirement (false_alarm_builds_over). These say what
 # it rests on and what was not measured. Facts: D-260 (one seed; 6 pings and 4 target-free pings a case), the scene files
 # (the measured own depth), the depth plan (own depth per class per site) and the scope (Q55: the excluded site).
 DEEP12_SEEDS = 1                                         # D-260: "one seed, 6 pings and 4 target-free pings a case"
@@ -539,6 +540,16 @@ def _audit() -> dict:
     return json.loads(AUDIT_JSON.read_text()) if AUDIT_JSON.exists() else {}
 
 
+def false_alarm_builds_over() -> list:
+    """The deployed builds whose measured false-alarm rate is over the requirement with its exact 95 % interval wholly above
+    1e-3 a ping (docs/tasks/audit_measurements.json, sonar-esy9); [] when not measured or not over. The owner, 2026-12-04:
+    where this is not empty POP-3 is `partly met`: not met for false alarms at the deep 12 km site (D-329)."""
+    fa = _audit().get("false_alarm") or {}
+    if not all(b in fa for b in AUDIT_BUILDS.values()):
+        return []
+    return [b for b in AUDIT_BUILDS.values() if fa[b]["rate_95"][0] > 1e-3]
+
+
 def false_alarm_text() -> str:
     """What the false-alarm requirement rests on: the measured count on the deployed chain where docs/tasks/
     audit_measurements.json holds it (sonar-esy9), else the statement that 4 target-free pings cannot show it."""
@@ -560,7 +571,7 @@ def false_alarm_text() -> str:
     elif above:
         verdict = ("**the measured rate is over the requirement's 1e-3 a ping, its exact 95 % interval wholly above it, for "
                    + ", ".join(f"`{b}`" for b in above) + "**: the measurement contradicts `false_alarms_per_ping <= 0.001` at this site "
-                   "(the status word is the owner's)")
+                   "(the owner, 2026-12-04: POP-3 is partly met, not met for false alarms at the deep 12 km site; D-329)")
     else:
         verdict = "the upper bounds are not under 1e-3 a ping: the count does not show the rate, nor contradict it"
     attr = []

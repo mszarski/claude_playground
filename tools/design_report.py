@@ -255,8 +255,15 @@ def requirements(D: dict) -> list:
                    and (Dz["baseline"].get("measured") is None or bool(Dz["baseline"]["measured"].get("accepted"))))
         alt_ok = (all(v >= 0.0 for v in Dz["alternate"]["margins_db"].values())
                   and (Dz["alternate"].get("measured") is None or bool(Dz["alternate"]["measured"].get("accepted"))))
-        scope_ok = design_ok and base_ok and alt_ok and not bad
-        met_text = (("yes (within accepted non-shadow scope): " + rp.pop3_evidence_text(X) + " " if scope_ok else "")
+        detect_ok = design_ok and base_ok and alt_ok and not bad
+        # D-329 (the owner, 2026-12-04): detection held is not the whole requirement; where the measured false-alarm rate on
+        # the deployed chain is over 1e-3 a ping, POP-3 is partly met.
+        fa_over = rp.false_alarm_builds_over()
+        scope_ok = detect_ok and not fa_over
+        met_text = (("yes (within accepted non-shadow scope): " + rp.pop3_evidence_text(X) + " " if scope_ok else
+                     ("**partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site** for "
+                      + ", ".join(f"`{b}`" for b in fa_over) + " (the owner, 2026-12-04): " + rp.pop3_evidence_text(X) + " "
+                      if detect_ok else ""))
                     + (f"free field: yes, both classes (three rows; one row: {'yes' if one_row >= 0.0 else 'no'}); " if design_ok else "free field: **NO**; ")
                     + f"baseline (`{Dz['baseline']['build']}`, {Dz['baseline']['option']}, `cfar.hull_span_m: 100.0`) up to sea state {Dz['baseline']['sea_state']} ({wb:g} m/s wind) at the deep site: planner "
                     + ("yes" if all(v >= 0.0 for v in Dz["baseline"]["margins_db"].values()) else "**no**")
@@ -1273,11 +1280,13 @@ def main(argv=None):
     for r in reqs:
         print(("FAIL " if not r["met"] else ("PART " if r.get("status") == "partly met" else "ok   ")) + r["id"] + ": " + r["value"])
     if args.check:
-        if bad:
-            return 1
+        # The page's staleness is said whether or not a requirement fails (D-329: POP-3 is partly met, so the exit is 1
+        # either way and the STALE line is what tells the two apart).
         on_disk = md.read_text().split("<!-- measured -->", 1)[0] if md.exists() else ""
-        if on_disk.strip() != text.strip():
+        stale = on_disk.strip() != text.strip()
+        if stale:
             print("STALE docs/DESIGN.md: run python3 tools/design_report.py --write", file=sys.stderr)
+        if bad or stale:
             return 1
     return 0
 
