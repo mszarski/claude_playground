@@ -386,6 +386,7 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
         bare_found = [0, 0]
         t0 = time.time()
         done, found, found0, per_ping, detections, k = 0, 0, 0, {}, [], 0
+        sim_s, chain_s = 0.0, 0.0                                    # wall seconds in the simulator and in the chains
         res = {}
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -396,7 +397,10 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                     cfg = copy.deepcopy(base)
                     cfg["seed"] = int(seed) + k
                     cfg["pings"] = dict(cfg.get("pings", {}), count=n, start_ns=start + int(round(done * interval * 1e9)))
+                    t_sim = time.time()
                     records = run_scenario(cfg, backend=sim_backend).records
+                    t_chain = time.time()
+                    sim_s += t_chain - t_sim
                     for i, rec in enumerate(records):
                         dets = chain.process(rec.copy())["detections"]
                         dets0 = chain0.process(rec.copy() if bare_chains else rec)["detections"]
@@ -410,6 +414,7 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                             detections.append({"ping": done + i, "seed": int(seed) + k, "range_m": d.get("range_m"), "bearing_deg": d.get("bearing_deg"),
                                                "snr_db": d.get("snr_db"), "extent_m": d.get("extent_m"), "reported": any(
                                                    abs(e.get("range_m", 0.0) - d.get("range_m", 0.0)) < 1e-6 and abs(e.get("bearing_deg", 0.0) - d.get("bearing_deg", 0.0)) < 1e-6 for e in dets)})
+                    chain_s += time.time() - t_chain
                     done += len(records)
                     k += 1
                     thresholds = [sc["threshold_db"] for sc in chain.detector["scales"]]
@@ -428,6 +433,7 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                            "found_floor_0db": found0, "per_ping_floor_0db": found0 / done, "rate_95_floor_0db": [lo0 / done, hi0 / done],
                            "rate_upper_95_one_sided_floor_0db": poisson_upper_one_sided(found0) / done,
                            "pings_by_count": {str(c): v for c, v in sorted(per_ping.items())}, "seconds": round(time.time() - t0, 1),
+                           "simulate_seconds": round(sim_s, 1), "chain_seconds": round(chain_s, 1), "chains_a_ping": 2 + len(bare_chains),
                            "stopped_early": False, "detections": detections}
                     if attribute:
                         res.update(found_no_hull=bare_found[0], found_no_hull_floor_0db=bare_found[1],
@@ -436,7 +442,8 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                         out[build] = res
                         store.write_text(json.dumps(out, indent=1, default=float) + "\n")
                     log(f"{build} at {scene}: {done} target-free pings, {found} false detections (floor 0 dB: {found0}), "
-                        f"rate <= {res['rate_upper_95_one_sided']:.2e} a ping (95 %, one-sided); {(time.time() - t0) / done:.2f} s a ping")
+                        f"rate <= {res['rate_upper_95_one_sided']:.2e} a ping (95 %, one-sided); {(time.time() - t0) / done:.2f} s a ping "
+                        f"(simulator {sim_s / done:.2f} s, {2 + len(bare_chains)} chains {chain_s / done:.2f} s)")
                     if max_seconds is not None and time.time() - t0 > max_seconds and done < pings:
                         res["stopped_early"] = True
                         log(f"{build}: stopped after {max_seconds:g} s at {done} pings of {pings}")

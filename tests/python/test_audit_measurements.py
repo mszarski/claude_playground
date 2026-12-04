@@ -68,9 +68,10 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
     assert got["record_span_m"][0] == pytest.approx(11300.0, abs=5.0) and got["record_span_m"][1] > 12700.0
     assert got["found"] <= got["found_floor_0db"] and sum(got["pings_by_count"].values()) == 2
     assert got["rate_upper_95_one_sided"] >= got["per_ping"] and got["rate_95"][0] <= got["per_ping"] <= got["rate_95"][1]
-    assert len(got["thresholds_db"]) == 3                       # the hull scale is the detector's third test
+    assert len(got["thresholds_db"]) == 2                       # the single sample's and the cell mean's (the hull test is not a scale)
     assert not got["stopped_early"]
     assert got["found_no_hull"] <= got["found_no_hull_floor_0db"]            # --attribute: the same pings without the hull scale
+    assert got["chains_a_ping"] == 4 and got["simulate_seconds"] > 0.0 and got["chain_seconds"] > 0.0
 
 
 def test_the_deep12_sub_run_with_the_deployed_chain_and_arms_in_its_quick_host_form(tmp_path):
@@ -123,10 +124,16 @@ def test_the_json_is_whole_and_consistent(AUDIT):
             assert a["seeds"] == [61, 62, 63, 64, 65], (build, arm)
             assert all(t["pings"] == 30 for t in a["targets"].values()) and a["target_free_pings"] == 20, (build, arm)
             assert (a["chain_set"] == ["cfar.hull_span_m=0.0"]) == (arm == "nohull"), (build, arm)
-    for build, r in AUDIT["false_alarm"].items():
+    runs = AUDIT["false_alarm_runs"]
+    for r in runs:
         assert r["chain_cfar"]["hull_span_m"] == 100.0 and r["budget"] == 1e-3 and r["window_m"] == [11300.0, 12700.0]
         assert sum(r["pings_by_count"].values()) == r["pings"] and r["found"] <= r["found_floor_0db"]
         assert r["per_ping"] == pytest.approx(r["found"] / r["pings"])
+        assert r["rate_upper_95_one_sided"] == pytest.approx(detector_search_factor.poisson_upper_one_sided(r["found"]) / r["pings"])
+        assert len(r["reported_detections"]) == r["found"]
+    for build, r in AUDIT["false_alarm"].items():                      # pooled: the runs on the scene as it is, counts added
+        mine = [x for x in runs if x["build"] == build and x["reverberation_kept"]]
+        assert r["pings"] == sum(x["pings"] for x in mine) and r["found"] == sum(x["found"] for x in mine) and r["runs"] == len(mine)
         assert r["rate_upper_95_one_sided"] == pytest.approx(detector_search_factor.poisson_upper_one_sided(r["found"]) / r["pings"])
     plan = AUDIT["planner"]
     assert plan["popoto_face_3x32"]["own_depth_m"] == {"large_submerged": 325.0, "ship": 225.0}
