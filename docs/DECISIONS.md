@@ -7629,3 +7629,39 @@ dimension is ours and unconfirmed (config, not code).
   thermocline the traced launch angle gives depth within 0.005, 0.19 and 0.52 m where range times sin(elevation) is off
   by 2.69, 8.18 and 57 m (three targets, one profile, no noise).
 - **Tests:** `tests/python/test_mills_cross.py` (107; job `6b12b2eedccc34da944d6822`).
+
+### D-345 The overview documents and diagrams swept against the tree after D-344 (`sonar-l9cf`)
+
+2026-12-04. Ours. No code path, config, default, result or schema moved. Amends D-344's line "The 24 moved scenes'
+figures were not redrawn ... `fls_arrays.png` does not draw the transmit lines": both are done here.
+
+- **Worse or uncertain first:**
+  - `fls_arrays.png` drew the `look: boresight` panel over the `fls_120k` array from D-304 (a ninth FLS array in a
+    3 x 3 grid) until this sweep; it now has a fourth row and draws each Mills cross's transmit line about the transmit
+    lever arm (the record's one transmit element; the line's physical position is not configured).
+  - `docs/SCENARIOS.md` "Every scenario file" lacked `sas_auv_thermocline` and its twin (their rows sat in the
+    mesh-results table) and said 108; `handoff/OUTPUTS.md` said 102.
+  - `tests/python/test_metal_backend.py` defined `_struct_fields` twice; the (name, type) copy shadowed the names-only
+    one, so no comparison changed when they were merged. `tools/popoto_trade_study.py` still defines `_rounded` and
+    `_f` twice (identical copies).
+  - The simulation-chain figure, `backends.png` and seven documents still called the HFM re-seed interval opt-in after
+    D-338; SPARC was missing from nine oracle lists and two figures; the read-first paragraph stopped at D-337 and said
+    the Nix flake had never been evaluated (D-340).
+  - The 24 moved FLS scenes' pages and 3-D pages were made on the host with the NumPy engine, one ping, `--quick`
+    except the four mesh scenes; their facts match the committed index. Not regenerated on CUDA, and not compared
+    pixel for pixel with pages from the C++ engine.
+  - `docs/RECORD_FORMAT.md` now says a Metal default HFM record (interval 4) carries no `hfm_reseed_interval` key:
+    read from the rule in the code, not run (Metal has never run).
+  - `GPUSONAR_MILLS_ALL=1` (the whole-scene comparison of D-344) is not set by `tools/gpu_job.sh`; it ran as its own
+    job on `79a8798` (`6b1300985f905d98005671de`, 107 passed).
+- **Changed:** `README.md`, `ARCHITECTURE`, `ASSUMPTIONS_AND_REFERENCES`, `DEPLOYMENT`, `FUTURE_WORK`, `HANDOFF`,
+  `METAL`, `OPEN_SOURCE`, `POPOTO_PHYSICS_PRIMER`, `RAYS_VS_WAVES_ENGINEERING`, `RECORD_FORMAT`, `RESULTS` (a summary
+  of D-339 to D-344 from those entries), `SCENARIOS`, `STATUS`, `handoff/{README,OUTPUTS,SIMULATION,SOFTWARE,TESTS}`;
+  `tools/{architecture,hydrophone_layout,popoto_physics}_diagrams.py`; figures `architecture/simulation_chain.png`,
+  `architecture/backends.png`, `primer/08_rays_vs_waves_engineering.png`, `layouts/fls_arrays.png`, and the 24 moved
+  scenes' four views.
+- **Held by:** `tests/python/test_overview_docs.py` (since-paragraph to the last decision, one text; re-seed not
+  called opt-in; SPARC in the oracle lists and the chain figure; every scenario listed; physics-notes range),
+  `test_hydrophone_layouts.py` (transmit lines, no overlapping panel), `test_metal_backend.py` (no top-level name
+  defined twice under `tests/python`), `test_popoto_physics_primer.py` (nine oracle rows, SPARC among them; the count
+  went 8 -> 9). No test was weakened.
