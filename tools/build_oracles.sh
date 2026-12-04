@@ -5,7 +5,7 @@
 # The clone is pinned to commit 8b4682b (2025-10-08), the one the oracle tests' margins were measured
 # against (docs/OPEN_SOURCE.md), not the moving HEAD.
 #
-# Usage: tools/build_oracles.sh [--portable] [--bhc] <out-dir>
+# Usage: tools/build_oracles.sh [--portable] [--bhc] [--bellhop-only] [--source=<dir>] <out-dir>
 #   --portable (or SONAR_PORTABLE_ORACLES=1, or non-empty NIX_BUILD_TOP): compile with portable
 #     -O3 -ffree-line-length-none instead of -march=native (and drop -Bstatic) so Nix and multi-arch
 #     builds are reproducible across x86_64-linux, aarch64-linux, and aarch64-darwin.
@@ -22,12 +22,23 @@
 #     bellhopcuda: the comparison tests' variables (tests/python/test_bellhop_programs_equal.py), not the simulator's
 #     program, which stays GPUSONAR_BELLHOP (Fortran). A failed CUDA build only warns; a failed CPU build fails.
 #     Default precision (double, BHC_USE_FLOATS=OFF). SONAR_BHC_JOBS sets the build's parallel jobs (default 2).
+#   --bellhop-only (sonar-vuey; what the CMake build runs, cmake/BellhopProgram.cmake, option SONAR_BUILD_BELLHOP):
+#     build only misc/ and Bellhop/ (bellhop.exe required, bellhop3d.exe warned if missing), not KRAKEN or SCOOTER;
+#     the last line then names GPUSONAR_BELLHOP (and GPUSONAR_BELLHOP3D) only. Not with --bhc.
+#   --source=<dir> (offline builds; CMake's SONAR_BELLHOP_SOURCE_DIR): take the Acoustics Toolbox from a local
+#     checkout instead of fetching it. A git checkout must hold the pinned commit (its files are taken from that
+#     commit with `git archive`, whatever is checked out or changed there); a plain directory (an unpacked archive)
+#     is copied as it is, with a warning that its revision cannot be checked.
+#   This script holds the one pin of the Acoustics Toolbox revision (`commit=` below); the CMake build reads it from
+#   here (tests/python/test_bellhop_builtin.py holds it to one place). <out-dir>/SONAR_REVISION names it after a build.
 for _arg in "$@"; do
   case "$_arg" in -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0;; esac
 done
 set -euo pipefail
 portable=0
 bhc=0
+bellhop_only=0
+source_dir=""
 [ "${SONAR_BHC_ORACLES:-0}" = "1" ] && bhc=1
 if [ "${SONAR_PORTABLE_ORACLES:-0}" = "1" ] || [ -n "${NIX_BUILD_TOP:-}" ]; then
   portable=1
@@ -37,24 +48,53 @@ for arg in "$@"; do
   case "$arg" in
     --portable) portable=1 ;;
     --bhc) bhc=1 ;;
+    --bellhop-only) bellhop_only=1 ;;
+    --source=*) source_dir="${arg#--source=}" ;;
     -*)
-      echo "usage: $0 [--portable] [--bhc] <out-dir> (an option is not a directory; --help prints the header)" >&2; exit 2 ;;
+      echo "usage: $0 [--portable] [--bhc] [--bellhop-only] [--source=<dir>] <out-dir> (an option is not a directory; --help prints the header)" >&2; exit 2 ;;
     *)
       if [ -n "$out" ]; then
-        echo "usage: $0 [--portable] [--bhc] <out-dir> (expected one <out-dir>; --help prints the header)" >&2; exit 2
+        echo "usage: $0 [--portable] [--bhc] [--bellhop-only] [--source=<dir>] <out-dir> (expected one <out-dir>; --help prints the header)" >&2; exit 2
       fi
       out="$arg" ;;
   esac
 done
 if [ -z "$out" ]; then
-  echo "usage: $0 [--portable] [--bhc] <out-dir> (an option is not a directory; --help prints the header)" >&2; exit 2
+  echo "usage: $0 [--portable] [--bhc] [--bellhop-only] [--source=<dir>] <out-dir> (an option is not a directory; --help prints the header)" >&2; exit 2
 fi
-command -v gfortran > /dev/null || { echo "gfortran is not installed (apt-get install gfortran)" >&2; exit 1; }
-rm -rf "$out"
+if [ "$bellhop_only" -eq 1 ] && [ "$bhc" -eq 1 ]; then
+  echo "--bellhop-only and --bhc do not go together" >&2; exit 2
+fi
+command -v gfortran > /dev/null || { echo "gfortran is not installed (apt-get install gfortran; macOS: brew install gcc)" >&2; exit 1; }
+command -v make > /dev/null || { echo "make is not installed (apt-get install make)" >&2; exit 1; }
 commit=8b4682bd719d5d17f5a1c798039d6be8235e3859
-git init -q "$out"
-git -C "$out" fetch -q --depth 1 https://github.com/oalib-acoustics/Acoustics-Toolbox "$commit"
-git -C "$out" checkout -q FETCH_HEAD
+url=https://github.com/oalib-acoustics/Acoustics-Toolbox
+parts="."
+[ "$bellhop_only" -eq 1 ] && parts="Makefile LICENSE misc Bellhop"
+if [ -n "$source_dir" ]; then
+  [ -d "$source_dir" ] || { echo "--source=$source_dir is not a directory" >&2; exit 1; }
+  source_dir="$(cd "$source_dir" && pwd)"
+fi
+rm -rf "$out"
+if [ -n "$source_dir" ] && git -C "$source_dir" rev-parse --git-dir > /dev/null 2>&1; then
+  # A git checkout: the pinned commit's files, whatever is checked out or changed there.
+  if ! git -C "$source_dir" cat-file -e "$commit^{commit}" 2> /dev/null; then
+    echo "--source=$source_dir is a git checkout without the pinned commit $commit ($url): fetch it there" >&2; exit 1
+  fi
+  mkdir -p "$out"
+  # shellcheck disable=SC2086
+  git -C "$source_dir" archive "$commit" $parts | tar -x -C "$out"
+elif [ -n "$source_dir" ]; then
+  echo "warning: --source=$source_dir is not a git checkout: its revision cannot be checked against $commit" >&2
+  mkdir -p "$out"
+  # shellcheck disable=SC2086
+  (cd "$source_dir" && cp -R $parts "$out/")
+else
+  git init -q "$out"
+  git -C "$out" fetch -q --depth 1 "$url" "$commit"
+  git -C "$out" checkout -q FETCH_HEAD
+fi
+echo "$url $commit${source_dir:+ (from $source_dir)}" > "$out/SONAR_REVISION"
 # The Makefile at that commit selects an Apple M2 CPU (-mcpu=apple-m2):
 # default mode uses the host CPU (-march=native); --portable uses ISA-neutral -O3 -ffree-line-length-none.
 if [ "$portable" -eq 1 ]; then
@@ -65,10 +105,18 @@ if [ "$portable" -eq 1 ]; then
 else
   sed 's/-mcpu=apple-m2/-march=native/' "$out/Makefile" > "$out/Makefile.tmp" && mv "$out/Makefile.tmp" "$out/Makefile"
 fi
-(cd "$out" && make -k all > "$out/build.log" 2>&1 || true)
-ls "$out/Bellhop/bellhop.exe" "$out/Kraken/kraken.exe" "$out/Kraken/krakenc.exe" \
-   "$out/Kraken/bounce.exe" "$out/KrakenField/field.exe" "$out/Scooter/scooter.exe" > /dev/null
-line="export GPUSONAR_BELLHOP=$out/Bellhop/bellhop.exe GPUSONAR_KRAKEN_DIR=$out"
+if [ "$bellhop_only" -eq 1 ]; then
+  # Only what Bellhop and Bellhop3D need: the misc library, then Bellhop/ (the top Makefile exports FC and FFLAGS).
+  printf '\nsonar-bellhop-only:\n\t(cd misc;\tmake -k all)\n\t(cd Bellhop;\tmake -k all)\n' >> "$out/Makefile"
+  (cd "$out" && make -k sonar-bellhop-only > "$out/build.log" 2>&1 || true)
+  ls "$out/Bellhop/bellhop.exe" > /dev/null || { echo "bellhop.exe did not build ($out/build.log)" >&2; exit 1; }
+  line="export GPUSONAR_BELLHOP=$out/Bellhop/bellhop.exe"
+else
+  (cd "$out" && make -k all > "$out/build.log" 2>&1 || true)
+  ls "$out/Bellhop/bellhop.exe" "$out/Kraken/kraken.exe" "$out/Kraken/krakenc.exe" \
+     "$out/Kraken/bounce.exe" "$out/KrakenField/field.exe" "$out/Scooter/scooter.exe" > /dev/null
+  line="export GPUSONAR_BELLHOP=$out/Bellhop/bellhop.exe GPUSONAR_KRAKEN_DIR=$out"
+fi
 if [ -x "$out/Bellhop/bellhop3d.exe" ]; then
   line="$line GPUSONAR_BELLHOP3D=$out/Bellhop/bellhop3d.exe"
 else

@@ -64,7 +64,7 @@ struct MetalSynthParams {
   ds_float env_offset;
   ds_float env_carrier;
   float knot_frequency[kMaxEnvelopeBands];
-  float pad_end;
+  std::int32_t hfm_reseed_interval;  // sonar-td8u; the slot of the former pad_end (same size and offset)
 };
 
 MetalSynthElement pack_element(const SynthElement& e) {
@@ -137,6 +137,7 @@ void synthesize_metal(const SynthParams& params, const std::vector<SynthElement>
   for (int i = 0; i < kMaxEnvelopeBands; ++i) {
     mp.knot_frequency[i] = static_cast<float>(params.envelope.knot_frequency[i]);
   }
+  mp.hfm_reseed_interval = params.hfm_reseed_interval;
 
   std::vector<MetalSynthElement> m_rx(rx.size());
   for (std::size_t i = 0; i < rx.size(); ++i) m_rx[i] = pack_element(rx[i]);

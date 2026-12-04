@@ -2774,6 +2774,57 @@ header compiled on its own on this development CPU, one thread, 64 paths of a 12
 difference 1.3e-7, largest 3.7e-7 of the peak); 16 samples 12.9 ns (8.8e-7 rms, 1.4e-6 of the peak). It is not
 implemented: it moves records, needs the owner, and would change the host, CUDA and Metal kernels together.
 
+## HFM re-seed interval of the echo kernel (sonar-td8u, opt-in)
+
+Status: **ours** (measured). Source: `tools/hfm_reseed_study.py` through `GPUSONAR_JOB=hfmreseed` (with
+`GPUSONAR_ORACLES=1`: Fortran Bellhop) on Hugging Face Jobs, flavour `a10g-small` (one NVIDIA A10G), CUDA 12.6 image,
+job `6b127d11eac0109646adbf16`, commit `ea1c6b6`; 1951 s running. Each scene with its own seed; interval 4 is the key
+left out (the default). "Later ping": median `simulate_ping` wall seconds of the pings after the first (the first holds
+the Bellhop run); "synthesis": the C++ call's seconds in it (`echo_synthesis.synthesize_into`). Differences: largest
+over the pings of max |x - x4| / max |x4| and of rms(x - x4) / rms(x4), samples as stored. "4 again": the same tree
+simulated twice at 4, the kernel's own run-to-run rounding on CUDA (atomic adds; D-330). Metal: not run (no Apple
+hardware).
+
+**What got worse, or is approximate, first.** The records at 8 and 16 are not the default records: on the host the
+difference is 1.8e-7 (8) and 5.3e-7 (16) of the peak on `popoto_12km`. On CUDA the change is of the size of the device's
+own run-to-run rounding (4 again: 4.5e-7 of the peak; 8: 6.8e-7; 16: 7.3e-7 on `popoto_12km_3row`), so the device
+alone cannot tell 4 from 8. No chain result moved beyond the eighth figure: the largest moves (16 against 4,
+`popoto_12km_3row`, 4 pings) are the depth read on ping 3, 41.7805 -> 41.7797 m (-0.8 mm; 4 again: +0.25 mm), and its
+elevation, 0.631139 -> 0.631128 degrees (-1.1e-5; 4 again: +3.4e-6); SNR 25.3197 -> 25.3197 dB (-4e-7 dB on ping 1).
+The host speed-up is for one ping of one scene on one machine; the CUDA one for one device. Metal steps in float32 and
+was only emulated (`docs/PHYSICS_NOTES.md` Sec. 48.5): there 16 is expected to cost a few 1e-6 of the peak.
+
+| Scene, backend | Interval | Later ping (s) | Synthesis (s) | max \|x - x4\| / peak | rms ratio |
+| --- | --- | --- | --- | --- | --- |
+| `popoto_12km_3row`, CUDA, 4 pings | 4 | 16.69 | 15.61 | 0 | 0 |
+|  | 4 again | 16.66 | 15.60 | 4.5e-7 | 1.25e-7 |
+|  | 8 | 12.38 | 11.27 | 6.8e-7 | 1.47e-7 |
+|  | 16 | 10.20 | 9.09 | 7.3e-7 | 2.53e-7 |
+| `popoto_12km`, CUDA, 4 pings | 4 | 5.79 | 5.20 | 0 | 0 |
+|  | 4 again | 5.80 | 5.20 | 4.4e-7 | 1.30e-7 |
+|  | 8 | 4.32 | 3.76 | 4.9e-7 | 1.54e-7 |
+|  | 16 | 3.60 | 3.04 | 6.2e-7 | 2.58e-7 |
+| `popoto_12km`, host (job machine's CPU), 2 pings | 4 | 222.30 | 216.52 | 0 | 0 |
+|  | 8 | 148.61 | 142.66 | 1.8e-7 | 8.1e-8 |
+|  | 16 | 111.63 | 105.89 | 5.3e-7 | 2.4e-7 |
+
+Through the deployment chain (`tools/popoto_12km_study.py` `measure`, given these records; `popoto_vehicle_elevation`
+without its sync section, chain on the host; `popoto_12km_3row` simulated on CUDA, 4 pings, the same seeds):
+
+| Interval | Pings detected | SNR a ping (dB) | Detections a ping | Track confirmed at ping | Track kind, speed error | Depth read a ping (m) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 | 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 | 2, 2, 2, 2 | 3 | mover, -0.29802 m/s | 12.5461, 35.5296, 41.7805, 20.9986 |
+| 4 again | 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 | 2, 2, 2, 2 | 3 | mover, -0.29802 m/s | 12.5460, 35.5293, 41.7808, 20.9985 |
+| 8 | 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 | 2, 2, 2, 2 | 3 | mover, -0.29802 m/s | 12.5460, 35.5294, 41.7805, 20.9984 |
+| 16 | 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 | 2, 2, 2, 2 | 3 | mover, -0.29802 m/s | 12.5460, 35.5294, 41.7797, 20.9984 |
+
+Track kinds at the last ping: one mover and one multipath track at every interval; range and bearing errors agree to
+1e-8 m and 1e-8 degrees. Default records unchanged (host, SHA-256 of the samples of one ping against the module built
+at `96a0200`, before the switch, on this repository's 4-core machine): `popoto_12km` (HFM, Bellhop)
+`4407bf02...1962`, `fls_120k_transit` (LFM) `6bc69064...9fe3`, `minefield_sas` (LFM) `6af236c9...2af2`, the same
+before and after. CUDA tests on the job: `Synth.*` 10 of 10 passed (`Synth.CudaHonoursTheHfmReseedInterval`: device
+against host within 1e-6 of the peak at 4, 8 and 16), `tests/python/test_hfm_reseed.py` 24 of 24 passed.
+
 ## Ray code and chain timings
 
 One core of the shared development machine (noisy to about 10 %).
@@ -3781,7 +3832,7 @@ from real water and none from a GPU, except the suite and gallery jobs named.
 | The CFAR combiner on noise, long-range array, 60 pings | 0.66 to 0.86 of the off count at 3, 1 and 0.3 false detections a ping; not measured at the default budget | D-237; `docs/tasks/DOPPLER.md` D3.2 |
 | The tone path on alternating pings, `flank_patrol` (tone at 10.5 kHz, then the sweep) | small vehicle on 3 of 3 tone pings, range rate 1.972 to 1.992 m/s (true 2.00), tone margin 19.5 to 26.0 dB; submarine 2 of 3; the wreck in the notch, kept by the sweep pings | D-237; `docs/tasks/DOPPLER.md` D3.3 |
 | POP-3, `large_submerged` and `ship`, 3 x 32, margin at 12 km | free field +2.9 dB both (one row -1.1); `deep_no_bottom_return_sea_state_5` -7.1, -6.1; `summer_60m_mud_profile` -4.7, -96.1; met at the other four sites; status "partly met" (no computed number moved). The planner's, for a point target; since D-260 the cell also states the measured verdicts (the baseline fails at sea state 3 for the closing and oblique hulls and the ship) | D-238, D-260; `docs/DESIGN.md` |
-| `reverberation_rows_gain` with the trade study's measured 3.38 dB (an input, not a default), `xl_auv`, 3 x 32 face, shelf | reach 2.56 -> 8.02 km, margin at 12 km -4.62 -> -3.92 dB; `incoherent` is 3.99 dB for 3 rows, 2.54 dB for 2; default bit-identical over 23 dumped outputs | D-236 |
+| `reverberation_rows_gain` with the trade study's measured 3.38 dB (an input, not a default), `xl_auv`, 3 x 32 face, shelf | farthest range held (gaps allowed; called reach before sonar-9c0x) 2.56 -> 8.02 km, margin at 12 km -4.62 -> -3.92 dB; `incoherent` is 3.99 dB for 3 rows, 2.54 dB for 2; default bit-identical over 23 dumped outputs | D-236 |
 | `roughness.max_pairs` | default 1 000 000; the most an existing test needs is 116 964; under the cap nothing moved (SHA-256, both engines) | D-236 |
 | The GPU suite in shards | three L4 jobs done about 60 minutes after launch, against 85 minutes of tests alone unsharded; shards of 22, 28 and 36 minutes of tests by count, planned 28 each by weight (not yet run) | D-239 |
 | The gallery's `buried_objects` on an L4 at the fourth batch's tree | cylinder over clutter 21.12 -> 20.32 dB (D-212's prediction); depths unchanged; the job's other scenes not committed (three differ by one detection a ping, `sonar-pli3`; closed by the whole gallery's regeneration of D-253, the differences superseded, not explained) | job 6b08c12b54072e8b71683be9; commit `8391941` |

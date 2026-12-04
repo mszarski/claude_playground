@@ -53,12 +53,14 @@ stdenv.mkDerivation {
 
   buildPhase = ''
     runHook preBuild
-    make -j1 -C misc all
-    make -j1 -C tslib all
-    make -j1 -C Bellhop all
-    make -j1 -C Kraken all
-    make -j1 -C KrakenField all
-    make -j1 -C Scooter all
+    # Through the top-level Makefile, as tools/build_oracles.sh does: it exports FC, FFLAGS (with -I../misc -I../tslib)
+    # and the C settings the directories' own Makefiles rely on. Calling `make -C <dir>` directly leaves them unset and
+    # tslib then cannot find misc's module files (found on the first Nix build of this derivation, 2026-12-04).
+    printf '\nsonar-nix:\n' >> Makefile
+    for d in misc tslib Bellhop Kraken KrakenField Scooter; do
+      printf '\t(cd %s;\tmake all)\n' "$d" >> Makefile
+    done
+    make -j1 sonar-nix
     runHook postBuild
   '';
 

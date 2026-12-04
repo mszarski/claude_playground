@@ -6,6 +6,18 @@ the `eigenray` and `eigenray3d` tiers; `bellhopcxx` and `bellhopcuda` are opt-in
 (measured here; job ids named). The programs: github.com/A-New-BellHope/bellhopcuda at d28b217 (GPL-3, separate
 processes; `docs/OPEN_SOURCE.md` section 3.17).
 
+**Since sonar-vuey (2026-12-04; the owner: "yes single-threaded bellhopcxx fallback"):** whenever the simulator runs
+bellhopcxx, named in `GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` or found as a fallback, it passes `-1 -mem=1GB`, 2-D and
+3-D (`sim/bellhop.py` `BHC_DEFAULT_ARGS`). That is option 2's way of running it below, without making it the default
+program. `GPUSONAR_BHC_ARGS`, when set (even to the empty string), replaces those arguments entirely:
+`GPUSONAR_BHC_ARGS=` runs it multi-threaded with its own 4 GiB, as measured in section 1. bellhopcuda is unchanged: no
+default arguments, `-1` refused, and its fallback warning now says that its results differ from Fortran's and are not
+repeatable. The providers record the arguments as `program_args`. Fortran Bellhop stays the default program. Since the
+same package the CMake build makes it (`SONAR_BUILD_BELLHOP`, `docs/OPEN_SOURCE.md` 3.18), so a fallback to
+bellhopcxx happens only where that build could not run. `tools/bellhop_programs.py` keeps its measured meanings: a
+program named `NAME=PATH` with no arguments in `results`, and the multi-threaded runs of `repeat`, run with no
+arguments; `compare` and the scene tests run the program as the simulator does.
+
 ## 1. What would get worse with bellhopcxx or bellhopcuda as the default
 
 1. **Results move by several dB, both ways, and one target appears.** As the simulator runs them (all cores but one),

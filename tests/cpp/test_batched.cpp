@@ -3,6 +3,7 @@
 // reverberation generator (sonar/sim/reverb_batched.hpp). The CUDA backend runs the same
 // sequences and kernels; tests/python/test_batched.py holds the same comparisons on simulated
 // pings and, where a device is present, against the device.
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <random>

@@ -250,8 +250,10 @@ std::vector<unsigned char> cull_mask(const BpInputs& inputs, const std::vector<V
 
 /// Test hook: the delay each record contributes at each point, as the kernel computes it.
 /// Returns, per (point, record): sample position (double precision equivalent) and
-/// carrier phase in cycles, modulo 1.
+/// carrier phase in cycles, modulo 1. `metal_arithmetic`: the Metal kernel's double-single arithmetic
+/// (ds_float.hpp, the functions backproject_metal.metal calls) run on the host instead of the double kernel's.
 void debug_delays(const BpInputs& inputs, const std::vector<Vec3d>& points, const BpOptions& options,
-                  std::vector<double>& sample_position, std::vector<double>& phase_cycles);
+                  std::vector<double>& sample_position, std::vector<double>& phase_cycles,
+                  bool metal_arithmetic = false);
 
 }  // namespace sonar::recon

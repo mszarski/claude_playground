@@ -142,7 +142,9 @@ flowchart TD
 Notes on the diagram, each checked in `simulator.py`:
 
 - **Bellhop is never linked.** It is an external program run as a separate process
-  (`GPUSONAR_BELLHOP` names it; `tools/build_oracles.sh` builds it alongside `Bellhop3D`, `KRAKEN`, `Kraken/bounce.exe`, `Kraken/krakenc.exe` + `field.exe`, `Scooter/scooter.exe`, and with `--bhc` `bellhopcxx` and `bellhopcuda`). Which program runs: `GPUSONAR_BELLHOP` (Fortran `bellhop.exe` by default; `bellhopcxx` or `bellhopcuda`, the CPU and CUDA builds of A-New-BellHope/bellhopcuda, only when named there, or as a warned PATH fallback after Fortran, cxx before cuda, refused under `GPUSONAR_BELLHOP_NO_FALLBACK=1`); the provider records it as `program`. They do not give Fortran's arrivals bit for bit: multi-threaded they do not merge arrivals (sonar-249n, `docs/tasks/BELLHOP_PROGRAMS.md`). It has two roles: the ray
+  (`GPUSONAR_BELLHOP` names it; else the built-in Fortran `bellhop.exe` / `bellhop3d.exe` that the CMake build
+  fetches at the pinned revision and builds into `python/gpusonar/_bin` when `gfortran` is installed, option
+  `SONAR_BUILD_BELLHOP`, default ON, sonar-vuey, `docs/OPEN_SOURCE.md` 3.18; else PATH. `tools/build_oracles.sh` builds it alongside `Bellhop3D`, `KRAKEN`, `Kraken/bounce.exe`, `Kraken/krakenc.exe` + `field.exe`, `Scooter/scooter.exe`, and with `--bhc` `bellhopcxx` and `bellhopcuda`). Which program runs: `GPUSONAR_BELLHOP` (Fortran `bellhop.exe` by default; `bellhopcxx` or `bellhopcuda`, the CPU and CUDA builds of A-New-BellHope/bellhopcuda, only when named there, or as a warned PATH fallback after Fortran, cxx before cuda, refused under `GPUSONAR_BELLHOP_NO_FALLBACK=1`); the provider records it as `program`. They do not give Fortran's arrivals bit for bit: multi-threaded they do not merge arrivals (sonar-249n, `docs/tasks/BELLHOP_PROGRAMS.md`). Since sonar-vuey the simulator runs bellhopcxx as `-1 -mem=1GB` (one thread: it merges, matching Fortran's chain results within 0.03 dB on four scenes, D-331, and is repeatable); `GPUSONAR_BHC_ARGS` replaces that when set (empty: multi-threaded as before); bellhopcuda is unchanged (multi-threaded; its results differ from Fortran's and are not repeatable). The provider records the arguments as `program_args`. It has two roles: the ray
   tracer of the `eigenray` tier (without it those scenarios and their tests skip; Bellhop3D runs the opt-in `eigenray3d` tier of six more: `flank_seamount_3d` and the five 3-D scenes of `sonar-d7sw`), and
   the oracle the `image_source` tier is tested against. KRAKEN, `bounce.exe`, `krakenc.exe` + `field.exe`, `scooter.exe`, Bellhop3D and PyRAM are separate-process / test-only oracles
   (`tests/python/kraken_oracle.py`, `bellhop3d_oracle.py`, `test_ram_crosscheck.py`, `test_wave_oracles.py`).
@@ -203,7 +205,7 @@ checked in closed form: compressed peak minus (SL − 2TL + TS) is 0.004 dB in f
 
 ## 4. The scenario catalogue
 
-`configs/scenarios/` holds **120 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
+`configs/scenarios/` holds **122 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
 (`fls_120k_quay_multipath`, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sas_auv_multipath_free`), `flank_seamount_3d` (added 2026-11-26 with the `eigenray3d` tier)
 the nine 3-D scenes and twins of `sonar-d7sw` (2026-11-26; flank table below), `asiaex_dahl_2004` (D-217) and the four Doppler
 scenes of D-231 (`flank_patrol_doppler`, `flank_patrol_doppler_underway`, `popoto_far_mover_doppler`, `popoto_12km_doppler`)
@@ -214,7 +216,8 @@ and `flank_patrol_doppler_tone` (D-237), and the two 12 km large-submerged scene
 (`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`, `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`, `fls_750k_mesh_harbour_hull`), and the four Wave 3 scenes
 (`fls_330k_3d_avoidance`, `fls_170k_ship_wake_curtain`, `popoto_12km_ocean_front`, `popoto_passive_moving_ships`), and the eight
 thermocline scenes of `sonar-xp9i` (`fls_120k_thermocline`, `fls_120k_thermocline_mesh`, `fls_120k_thermocline_obj`, `sas_auv_thermocline`,
-each with its `_iso` twin; fidelity `refracted`, both engines since phase 2). `docs/SCENARIOS.md` lists all 120.
+each with its `_iso` twin; fidelity `refracted`, both engines since phase 2), and `fls_330k_3d_thermocline` with its
+`_iso` twin (`sonar-cto5`: the thermocline on the elevation-measuring 16 x 64 FLS). `docs/SCENARIOS.md` lists all 122.
 `tools/scenario_view.py` makes a scene page for any scenario (rays, bounces, beams, the models in force, the
 signal's parts) and a 3-D page with sound (D-248; `docs/tasks/VISUALIZATION.md` sections 12 to 14); it reads
 the simulator and changes nothing in it (the opt-in taps leave records bit-identical). Four scenes have no rays
@@ -227,7 +230,8 @@ Columns: **tier** is `fidelity`; **used by** names the tests under `tests/python
 full-size 4-core run quoted in `docs/SCENARIOS.md` (not re-measured on this tree), "L4" is
 `seconds` in `docs/figures/gallery.json` (simulate and process, CUDA). Where neither exists the
 cost was never recorded as a scenario; the tests that use the file run inside the suite. A scenario
-at the `eigenray` tier needs Bellhop.
+at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one when `gfortran` is installed
+(option `SONAR_BUILD_BELLHOP`, `python/gpusonar/_bin`; found with no environment variable).
 
 ### Point targets, for measuring resolution (14)
 
@@ -246,7 +250,7 @@ at the `eigenray` tier needs Bellhop.
 | `rail_points` | `sas_rail` | free | rail SAS past points, 151 stop-and-go pings | `sas` | not recorded |
 | `rail_position_errors` | (base `rail_points`) | free | the carriage a fraction of a millimetre off; shows `base:` | `scene_objects` | not recorded |
 
-### Forward-looking sonar (26)
+### Forward-looking sonar (28)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -273,6 +277,7 @@ at the `eigenray` tier needs Bellhop.
 | `fls_120k_thermocline`, `_iso` | `fls_120k` | refracted (`_iso`: isovelocity twin) | a 120 kHz FLS at 24 m in the base of an illustrative thermocline (ours): spheres below it, above it, and at its own depth in the shadow zone beyond 183 m (no direct path; Bellhop agrees), 3 pings (`sonar-xp9i`) | `refraction_sim`; `fls_refraction_study.py` | CPU about 5 s a ping (measured here) |
 | `fls_120k_thermocline_mesh`, `_iso` | `fls_120k` | refracted | the same water: a Manta mine on the bed and a drifting box by PO + 2-bounce SBR, MeshBVH shadows on the bed walked along the curved paths, 2 pings | `refraction_sim`; `fls_refraction_study.py` | CPU about 35 s a ping (measured here) |
 | `fls_120k_thermocline_obj`, `_iso` | `fls_120k` | refracted | the same water: a mesh read from a Wavefront file, `configs/meshes/finned_cylinder.obj` (1464 triangles, ours; the loader reads `v`/`f` only), hanging at 40 m, its shadow on the bed, 2 pings | `refraction_sim` | CPU about 45 s a ping (measured here) |
+| `fls_330k_3d_thermocline`, `_iso` | `fls_330k_3d` | refracted (`_iso`: isovelocity twin) | the `16 x 64` elevation-measuring FLS at 24 m in the same illustrative thermocline (ours): spheres below it, above it and inside it, all with a direct path, 2 pings; each voxel is imaged with its own depth's travel time (`fls3d.image_fls3d(sound_speed_profile=)`, D-337, `sonar-cto5`) | `fls3d`; `fls_refraction_measure.py` | not recorded |
 
 ### Synthetic aperture sonar and buried objects (16)
 
@@ -600,3 +605,34 @@ GPUSONAR_JOB=simtiming GPUSONAR_ORACLES=1 tools/gpu_job.sh                      
 
 What the timers measured, and what was made faster without changing a record, is in `docs/RESULTS.md`,
 "Simulator stage timers and speed-ups (sonar-0kor)".
+
+### 7.1 The HFM re-seed interval (opt-in, sonar-td8u)
+
+**Off by default; the default records are the ones made before it, bit for bit** (host SHA-256 of the records against
+the module built before the change: `docs/RESULTS.md`, "HFM re-seed interval"). The echo kernel puts the phase of a
+hyperbolic sweep exactly every 4 samples and steps it by a recurrence in between (`synth_kernel.hpp`; Metal
+`synth_metal.metal`). The step is exact for a quadratic phase only; for HFM it is off at step k of a block by
+D3 k (k - 1) (k - 2) / 6 cycles, D3 the phase's third difference a sample (`docs/PHYSICS_NOTES.md` Sec. 48). A longer
+interval does fewer exact evaluations (a `log1p` and three trigonometric pairs a block) and so less work a sample:
+
+```yaml
+synthesis: {hfm_reseed_interval: 8}      # 1, 2, 4 (default), 8 or 16; anything else refused before the run
+```
+
+or `simulate_ping(..., hfm_reseed_interval=8)`, or `core.synthesize_into(..., hfm_reseed_interval=8)`.
+
+- **What it reaches:** the two-way echoes of HFM pulses (this ping's and `cross_ping`'s). CW, LFM, Gaussian and sampled
+  pulses are re-seeded every 16 as before and ignore it (their phase is quadratic: the recurrence is exact). One-way
+  `sources` and the direct arrival keep 4. A record made with a value other than 4 carries
+  `{"gpusonar": {"hfm_reseed_interval": 8}}` in `extra_json`.
+- **Engines:** the NumPy engine has no analytic-pulse synthesis (`sim/engine.py`), so an HFM echo goes through the C++
+  kernel on either engine and takes the same interval; there is no second implementation to hold equal.
+- **Backends:** host and CUDA run the same kernel body; Metal has its own and reads the same field (written, never
+  compiled or run: `docs/METAL.md`). On CUDA the records differ run to run by the kernel's atomic adds (up to ~7e-7 of
+  the peak, D-330); that is the floor against which a change of interval is read on the device.
+- **Measured** (A10G job `6b127d11eac0109646adbf16`, ours; `docs/RESULTS.md`, "HFM re-seed interval"): a later CUDA
+  ping of `popoto_12km_3row` 16.69 s at 4, 12.38 s at 8, 10.20 s at 16; a host ping of `popoto_12km` 222.3, 148.6,
+  111.6 s. The records move by 1.8e-7 (8) and 5.3e-7 (16) of the peak on the host; on CUDA by no more than the device's
+  own run-to-run rounding plus a little (4 again 4.5e-7, 16 7.3e-7). Through the chain on `popoto_12km_3row` (4 pings)
+  nothing moved beyond the eighth figure but the depth read (-0.8 mm at 16). The default was not changed (the owner's
+  call). Tool `tools/hfm_reseed_study.py`, job `GPUSONAR_JOB=hfmreseed`.

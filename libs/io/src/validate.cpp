@@ -1,5 +1,6 @@
 #include "sonar/io/validate.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <sstream>

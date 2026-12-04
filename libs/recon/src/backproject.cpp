@@ -1,11 +1,13 @@
 #include "sonar/recon/backproject.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
 #include "sonar/core/directivity.hpp"
 #include "sonar/core/parallel.hpp"
 #include "sonar/recon/backproject_kernel.hpp"
+#include "sonar/recon/metal_profile.hpp"
 #include "sonar/recon/metal_recon.hpp"
 #include "sonar/recon/sinc_table.hpp"
 
@@ -52,15 +54,6 @@ void check_options(const BpOptions& o, const BpInputs* inputs = nullptr) {
                                     "transmit");
       }
     }
-  }
-}
-
-/// The profile correction is in the host and CUDA kernel (backproject_kernel.hpp); the Metal kernel
-/// (backproject_metal.metal, a separate double-single port) does not have it yet: refused, never ignored.
-void check_backend(Backend backend, const BpOptions& o) {
-  if (o.profile && backend == Backend::Metal) {
-    throw std::invalid_argument("backproject: the sound-speed profile correction is not in the Metal kernel yet "
-                                "(sonar-xp9i): use the host or CUDA backend");
   }
 }
 
@@ -315,7 +308,6 @@ void backproject(Backend backend, const BpInputs& inputs, const std::vector<Vec3
   }
   if (points.empty() || inputs.groups.empty()) return;
   check_options(options, &inputs);
-  check_backend(backend, options);
   (void)culling_enabled(options, points.size());
   const std::vector<float> table = make_sinc_table();
   if (backend == Backend::Cuda) {
@@ -475,7 +467,6 @@ void BpSession::backproject(Backend backend, const std::vector<Vec3d>& points, c
   }
   if (points.empty() || inputs_.groups.empty()) return;
   check_options(run_opt, &inputs_);
-  check_backend(backend, run_opt);
   (void)culling_enabled(run_opt, points.size());
   if (backend == Backend::Cuda) {
 #if SONAR_HAVE_CUDA
@@ -521,11 +512,50 @@ void BpSession::backproject(Backend backend, const std::vector<Vec3d>& points, c
 }
 
 void debug_delays(const BpInputs& inputs, const std::vector<Vec3d>& points, const BpOptions& options,
-                  std::vector<double>& sample_position, std::vector<double>& phase_cycles) {
+                  std::vector<double>& sample_position, std::vector<double>& phase_cycles, bool metal_arithmetic) {
   const std::size_t n_rec = inputs.records.size();
   check_options(options, &inputs);
   sample_position.assign(points.size() * n_rec, 0.0);
   phase_cycles.assign(points.size() * n_rec, 0.0);
+  if (metal_arithmetic) {
+    // The Metal kernel's arithmetic compiled for the host (sonar-cto5): the same ds_float.hpp functions
+    // backproject_metal.metal calls, fed what backproject_metal.mm packs. Assumes the Metal compiler contracts and
+    // reorders nothing (MTLMathModeSafe, docs/METAL.md). NaN where the kernel would skip the group.
+    const DsProfileHeader hdr = options.profile ? pack_profile_header(options.profile_table) : DsProfileHeader{};
+    for (std::size_t ip = 0; ip < points.size(); ++ip) {
+      const ds_vec3 x = ds_vec3_from_double(points[ip]);
+      for (const BpGroup& g : inputs.groups) {
+        const DsBpGroup dg = pack_ds_group(g);
+        const DsRefDelay ref =
+            options.profile ? ds_reference_delay_profile_core(dg, hdr, options.profile_table.excess,
+                                                              options.profile_table.dsin, x, options.stop_and_hop,
+                                                              nullptr, 0)
+                            : ds_reference_delay_core(dg, x, options.stop_and_hop, nullptr, 0);
+        const float c_elem = options.profile ? ref.c_rx : ds_to_float(dg.sound_speed);
+        const float fs = ds_to_float(dg.sample_rate);
+        const float fc = ds_to_float(dg.carrier);
+        for (std::int64_t ir = 0; ir < g.n_records; ++ir) {
+          const auto rec = static_cast<std::size_t>(g.first_record + ir);
+          const Vec3f d = inputs.records[rec].d;
+          double pos = kNaN, cyc_out = kNaN;
+          if (ds_isfinite(ref.tau)) {
+            float tpx, tpy, tpz, r_elem;
+            const float dtau = ds_element_delay_f(ref, d.x, d.y, d.z, c_elem, tpx, tpy, tpz, r_elem);
+            std::int64_t n = 0;
+            float frac = 0.0F, cyc = 0.0F;
+            if (ds_element_split(ref, dtau, fs, fc, n, frac, cyc)) {
+              cyc -= std::floor(cyc);
+              pos = static_cast<double>(n) + static_cast<double>(frac);
+              cyc_out = static_cast<double>(cyc);
+            }
+          }
+          sample_position[ip * n_rec + rec] = pos;
+          phase_cycles[ip * n_rec + rec] = cyc_out;
+        }
+      }
+    }
+    return;
+  }
   for (std::size_t ip = 0; ip < points.size(); ++ip) {
     for (const BpGroup& g : inputs.groups) {
       const RefDelay ref = reference_delay(g, points[ip], options.stop_and_hop, 0, TrajectoryAccess{},

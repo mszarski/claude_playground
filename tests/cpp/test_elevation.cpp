@@ -3,6 +3,7 @@
 // second lobe of two rows, depth folding, the passive estimate, and the chain with one row
 // unchanged. tests/python/test_elevation.py holds the same code against the Python stages,
 // the Cramer-Rao bound and simulated pings.
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <random>

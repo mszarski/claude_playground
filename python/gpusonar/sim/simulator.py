@@ -158,6 +158,31 @@ def reverberation_item_strength(item: dict, fc: float, env: dict, provider=None)
     return item, strength, offset
 
 
+# The echo kernel re-seeds the phase of a hyperbolic sweep (HFM) exactly every 4 samples and steps it by a recurrence in
+# between (libs/sim/include/sonar/sim/synth_kernel.hpp). Opt-in (sonar-td8u; the owner, 2026-12-04): a longer interval,
+# scenario key `synthesis.hfm_reseed_interval`, `simulate_ping(hfm_reseed_interval=)`. None keeps the kernel's own 4 and
+# makes the calls exactly as before. Other pulses ignore it (their phase is quadratic and is re-seeded every 16).
+HFM_RESEED_INTERVALS = (1, 2, 4, 8, 16)
+
+
+def check_hfm_reseed_interval(value, where: str = "synthesis.hfm_reseed_interval") -> int | None:
+    """None, or the interval as an int: a power of two from 1 to 16 (C++ `sim::hfm_reseed_interval_valid`); anything else
+    is refused here, before a run starts."""
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, np.integer, float)) or float(value) != int(value) \
+            or int(value) not in HFM_RESEED_INTERVALS:
+        raise ValueError(f"{where}: {value!r} is not an HFM re-seed interval; give one of "
+                         f"{', '.join(map(str, HFM_RESEED_INTERVALS))} samples (4 is the kernel's own)")
+    return int(value)
+
+
+def _reseed_kw(interval: int | None) -> dict:
+    """The keyword for core.synthesize_into: nothing at all when the interval is not set, so that the call is the one
+    made before the switch existed."""
+    return {} if interval is None else {"hfm_reseed_interval": int(interval)}
+
+
 def _curved(provider):
     """The refracted-tier provider under any wrappers (time spreading, a basin), or None: its curved paths then set
     the scene's incidence directions and shadows (Scene.evaluate `apparent_sensor`, Scene.visible_along)."""
@@ -183,8 +208,15 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                   sources: list | None = None, transmit: bool = True,
                   backend=core.Backend.Host, engine: str | None = None,
                   front_end_truth=None, previous_pings: list | None = None,
-                  cross_ping=None, cross_rng: np.random.Generator | None = None) -> "core.PingRecord":
+                  cross_ping=None, cross_rng: np.random.Generator | None = None,
+                  hfm_reseed_interval: int | None = None) -> "core.PingRecord":
     """Simulate one transmit and return its record.
+
+    `hfm_reseed_interval` (opt-in, sonar-td8u): samples between exact phase evaluations of a hyperbolic sweep in the
+    echo kernel, for the two-way echoes of this ping and of earlier pings heard in it (`cross_ping`); one of
+    HFM_RESEED_INTERVALS. None (default) is the kernel's own 4: the record is the one made without the argument, bit
+    for bit. Other pulses and the one-way sound of `sources` and the direct arrival are not affected. A value other
+    than 4 on an HFM pulse is written to the record's extra_json as gpusonar.hfm_reseed_interval.
 
     `engine` ("cpp" or "numpy"; default: sim/engine.py) chooses the implementation of the
     path pairing, of reverberation and of echo synthesis for a sampled pulse (analytic pulses
@@ -210,6 +242,7 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
     a dict passed in, also the flags, gain and offset of every sample, and "direct", the
     direct arrival alone).
     """
+    hfm_reseed_interval = check_hfm_reseed_interval(hfm_reseed_interval, "simulate_ping: hfm_reseed_interval")
     _timer.ping_begin()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
     ran = _engine.begin_ping()           # what each stage ran on, into extra_json at the end (sim/engine.py, a-engrec)
     env = resolve_environment(environment, depth=pose.position[2])
@@ -311,14 +344,16 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
             # On a device: the kernel runs on a worker thread while the reverberation is worked out (sim/overlap.py).
             _overlap.start(core.synthesize_into, record, q, p, amp, vq, vp,
                            absorption=absorption_table(sonar, env, absorption_model), spreading=spreading,
-                           backend=backend, platform_acceleration=tuple(float(a) for a in acceleration))
+                           backend=backend, platform_acceleration=tuple(float(a) for a in acceleration),
+                           **_reseed_kw(hfm_reseed_interval))
             _engine.ran("synthesis", _engine.on_backend(backend))
         else:
             _t_synth = _timer.start()
             core.synthesize_into(record, q, p, amp, vq, vp,
                                  absorption=absorption_table(sonar, env, absorption_model),
                                  spreading=spreading, backend=backend,
-                                 platform_acceleration=tuple(float(a) for a in acceleration))
+                                 platform_acceleration=tuple(float(a) for a in acceleration),
+                                 **_reseed_kw(hfm_reseed_interval))
             _timer.stop("echo_synthesis.synthesize_into", _t_synth)
             _engine.ran("synthesis", _engine.on_backend(backend))
         _timer.lap("echo_synthesis")
@@ -340,7 +375,8 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
             spreading=spreading, acceleration=acceleration, beam_floor_db=beam_floor_db,
             reverberation_items=list(reverberation or []), scenario_time=scenario_time,
             previous_pings=previous_pings, cross_cfg=cross_cfg,
-            rng=cross_rng or rng or np.random.default_rng(), backend=backend, engine=engine)
+            rng=cross_rng or rng or np.random.default_rng(), backend=backend, engine=engine,
+            hfm_reseed_interval=hfm_reseed_interval)
     _timer.lap("cross_ping")
     if sources:
         # One-way sound of radiating sources (sim/sources.py), with the true clocks and
@@ -494,6 +530,12 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
     s.kind = kind
     record.samples = s
     _engine.end_ping(record, ran)
+    if hfm_reseed_interval not in (None, 4) and record.transmit.waveform.type == core.WaveformType.Hfm:
+        extra = json.loads(record.metadata.extra_json or "{}")
+        extra.setdefault("gpusonar", {})["hfm_reseed_interval"] = int(hfm_reseed_interval)
+        meta = record.metadata
+        meta.extra_json = json.dumps(extra)
+        record.metadata = meta
     if cross_cfg is not None:
         extra = json.loads(record.metadata.extra_json or "{}")
         extra.setdefault("gpusonar", {})["cross_ping"] = {
@@ -582,6 +624,7 @@ def _synthesize_cross_ping_into(
     env: dict, provider, absorption_model: str, *, spreading: bool, acceleration,
     beam_floor_db: float | None, reverberation_items: list, scenario_time: float,
     previous_pings: list, cross_cfg: dict, rng: np.random.Generator, backend, engine: str | None,
+    hfm_reseed_interval: int | None = None,
 ) -> int:
     """Add late-arriving echoes and boundary reverberation from preceding transmissions into `record`
     (in pre-TVG, pre-ADC hydrophone units, coherent with `record`'s board clocks and baseband phase)."""
@@ -684,7 +727,8 @@ def _synthesize_cross_ping_into(
                     ghost, q, p, amp, vq, vp,
                     absorption=absorption_table(prev_sonar, env, absorption_model),
                     spreading=spreading, backend=backend,
-                    platform_acceleration=tuple(float(a) for a in acceleration))
+                    platform_acceleration=tuple(float(a) for a in acceleration),
+                    **_reseed_kw(hfm_reseed_interval))
                 _engine.ran("synthesis", _engine.on_backend(backend))
             if getattr(provider, "basin", None) is not None:
                 provider.basin.after_echoes(
@@ -951,6 +995,9 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         sources=sources, transmit=bool(pings.get("transmit", True)),
         reverberation=cfg.get("reverberation"),
         beam_floor_db=(cfg.get("synthesis") or {}).get("beam_floor_db"), engine=engine)
+    reseed = check_hfm_reseed_interval((cfg.get("synthesis") or {}).get("hfm_reseed_interval"))
+    if reseed is not None:                 # opt-in (sonar-td8u): absent, the calls are the ones made before the key existed
+        ping_kwargs["hfm_reseed_interval"] = reseed
     # The short-range mode (sonar.short_range, opt-in): a second kind of ping on a schedule. Its pings are made by a sonar model
     # of their own (the sweep cut short, its own window) and draw their noise from a generator of their own, so that the long
     # pings of a run with the mode are those of a run without it at the same transmit times.

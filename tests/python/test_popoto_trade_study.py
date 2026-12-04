@@ -278,9 +278,9 @@ def test_the_report_states_what_was_measured_and_no_longer_says_not_run():
 
 def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path, monkeypatch):
     """sonar-b1p0: `--plan-by reach` (and `reach_optimal_summary`) picks the own depth that holds the class out to the
-    greatest range instead of maximising margin at 12 km, extending both deep-water sea-state-5 `ship` reach and
-    reverberation-limited `xl_auv` reach on `shelf_100m_sand` (shipped build: ~4 km at 5 m -> 9 km at 13 m), while leaving default
-    `--plan-by margin` outputs and schema untouched."""
+    greatest range (continuous coverage since sonar-9c0x) instead of maximising margin at 12 km, extending both deep-water
+    sea-state-5 `ship` reach (7 -> 9 km on a 1 km grid) and reverberation-limited `xl_auv` reach on `shelf_100m_sand` (shipped
+    build: 0 at 5 m -> 2 km at 33 m), while leaving default `--plan-by margin` own depths and margins untouched."""
     t = tool()
     R_committed = json.loads(COMMITTED.read_text())
     assert "plan_by" not in R_committed and "plan_by" not in R_committed["grid"]
@@ -313,16 +313,16 @@ def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path
     assert sr_ss5["A"]["reach_m"] >= sm_ss5["A"]["reach_m"] + 1000.0
     assert sr_ss5["A"]["margin_db"] <= sm_ss5["A"]["margin_db"] + 1e-9
 
-    # Reverberation-limited shelf_100m_sand (`xl_auv`), on the shipped build (2 s hyperbolic sweep): 4 km at 5 m own depth -> 9 km
-    # at 13 m. Changed 2026-12-03, said plainly: this held on the 1 s linear variant above (5 km at 5 m -> 8 km at 13 m) with the
-    # projector at [4, 0, 0]; at the bottom centre (D-321) the variant's reach-planned depth is its margin-planned one (5 m, 4 km),
-    # so the variant no longer shows the extension and the shipped build is checked instead.
+    # Reverberation-limited shelf_100m_sand (`xl_auv`), on the shipped build (2 s hyperbolic sweep). Changed 2026-12-04, said
+    # plainly (sonar-9c0x; the owner: reach is continuous coverage): this held "4 km at 5 m -> 9 km at 13 m", but those were
+    # farthest ranges held, single lobes with gaps nearer. On this 2-12 km grid continuous coverage is 0 at 5 m (the farthest
+    # range held 4 km) and 2 km at 33 m, the reach-planned depth.
     xl_cls = [c for c in classes if c["name"] == "xl_auv"]
     pp_shelf = t.parts(bs.derive(bs.load("popoto_face_3x32")), envs["shelf_100m_sand"], xl_cls, {}, ranges=rr_coarse)
     sm_shelf = t.summarise(pp_shelf, "xl_auv", xl_cls[0].get("speed_m_s"))
     sr_shelf = t.reach_optimal_summary(pp_shelf, "xl_auv", xl_cls[0].get("speed_m_s"))
-    assert sm_shelf["A"]["own_depth_m"] == 5.0 and sm_shelf["A"]["reach_m"] <= 5000.0
-    assert sr_shelf["A"]["reach_m"] >= 8000.0 and sr_shelf["A"]["reach_m"] >= sm_shelf["A"]["reach_m"] + 3000.0
+    assert sm_shelf["A"]["own_depth_m"] == 5.0 and sm_shelf["A"]["reach_m"] == 0.0 and sm_shelf["A"]["farthest_range_held_m"] == 4000.0
+    assert (sr_shelf["A"]["own_depth_m"], sr_shelf["A"]["reach_m"]) == (33.0, 2000.0)
     assert sr_shelf["A"]["margin_db"] <= sm_shelf["A"]["margin_db"] + 1e-9
     assert sr_shelf["noise_only"] == sm_shelf["noise_only"]
 

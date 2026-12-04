@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 import os
 import stat
+import sys
 import warnings
 
 import numpy as np
@@ -429,24 +430,27 @@ def test_ignored_shear_speed_emits_clear_user_warnings():
 
 
 def test_bellhopcxx_cli_discovery_and_flag_fallback(tmp_path, monkeypatch):
-    """`GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` pointing to `bellhopcxx` invokes 2-D (`-2` fallback) and 3-D (`-3`)."""
+    """`GPUSONAR_BELLHOP` / `GPUSONAR_BELLHOP3D` pointing to `bellhopcxx` invokes 2-D (`-2` fallback) and 3-D (`-3`),
+    each with bellhopcxx's default arguments `-1 -mem=1GB` before the flag (sonar-vuey: one thread, so that it joins
+    arrival pairs as Fortran does; before, it ran with no arguments, multi-threaded, and this fake looked at argv[1])."""
     fake_cxx = tmp_path / "bellhopcxx"
     log_file = tmp_path / "invocations.log"
     fake_cxx.write_text(
-        "#!/usr/bin/env python3\n"
+        f"#!{sys.executable}\n"   # the real interpreter: a Nix build sandbox has no /usr/bin/env
+       
         "import pathlib, sys\n"
         f"log = pathlib.Path({str(log_file)!r})\n"
         "with log.open('a') as f:\n"
         "    f.write(' '.join(sys.argv[1:]) + '\\n')\n"
         "# Require explicit -2 or -3 flag so both fallback/flag paths are exercised!\n"
-        "if sys.argv[1:2] == ['-2']:\n"
-        "    root = sys.argv[2]\n"
+        "if sys.argv[-2:-1] == ['-2']:\n"
+        "    root = sys.argv[-1]\n"
         "    pathlib.Path(root + '.arr').write_text(\n"
         "        \"'2D'\\n1000.0\\n1 10.0\\n1 20.0\\n1 100.0\\n1\\n1\\n0.0099 0.0 0.067 0.0 5.7 5.7 0 0\\n\"\n"
         "    )\n"
         "    sys.exit(0)\n"
-        "if sys.argv[1:2] == ['-3']:\n"
-        "    root = sys.argv[2]\n"
+        "if sys.argv[-2:-1] == ['-3']:\n"
+        "    root = sys.argv[-1]\n"
         "    pathlib.Path(root + '.arr').write_text('ok')\n"
         "    sys.exit(0)\n"
         "sys.exit(2)\n",
@@ -455,6 +459,7 @@ def test_bellhopcxx_cli_discovery_and_flag_fallback(tmp_path, monkeypatch):
     fake_cxx.chmod(fake_cxx.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setenv("GPUSONAR_BELLHOP", str(fake_cxx))
     monkeypatch.delenv("GPUSONAR_BELLHOP3D", raising=False)
+    monkeypatch.delenv("GPUSONAR_BHC_ARGS", raising=False)
 
     assert find_bellhop() == str(fake_cxx)
     assert find_bellhop3d() == str(fake_cxx)
@@ -468,4 +473,4 @@ def test_bellhopcxx_cli_discovery_and_flag_fallback(tmp_path, monkeypatch):
     run_bellhop3d_cli(str(fake_cxx), str(run3d_dir), 10.0)
 
     calls = log_file.read_text().splitlines()
-    assert "run" in calls and "-2 run" in calls and "-3 run" in calls
+    assert calls == ["-1 -mem=1GB run", "-1 -mem=1GB -2 run", "-1 -mem=1GB -3 run"]

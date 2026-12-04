@@ -1,0 +1,43 @@
+# 330 kHz planar (16 x 64) forward-looking sonar, which measures elevation, in transit at the base of a strong
+# thermocline (sonar-cto5): the `refracted` tier traces curved paths through the environment's depth profile. Opt-in.
+# The question it answers (docs/tasks/FLS_REFRACTION.md, "An FLS that measures elevation"): with elevation measured,
+# every voxel has its own depth, so the imaging correction needs no assumed depth; and how wrong the apparent depth of
+# a target is when the profile is ignored (the echo arrives at the array along a curved path, at another elevation).
+# Water (ILLUSTRATIVE, ours: no measured site): fls_120k_thermocline's profile, a mixed layer 0-18 m (1512.0 to
+# 1512.3 m/s), a thermocline 18-25 m losing 15 m/s, slowly slower below (1497.3 to 1497.0 m/s at the bed, 60 m).
+# The sonar is at 24 m, in the thermocline's lowest metre, moving ahead at 2 m/s.
+# Three spheres inside this sonar's window (20-140 m here; the sonar's 2-150 m) and its 30 degree vertical field:
+# one below the thermocline (45 m deep, 100 m ahead, +11.9 deg), one above it in the mixed layer (8 m deep, 80 m
+# ahead, -11.3 deg), one in the thermocline (21 m deep, 110 m ahead, -1.6 deg). All three have a direct path
+# (sim/refraction.py solve, ours). No reverberation (as fls_330k_3d_avoidance: 1024 channels; the measurement uses the
+# targets alone).
+# Twin: fls_330k_3d_thermocline_iso (the same scene in water of the sonar's speed, 1499.443 m/s, everywhere).
+# Limits: a depth-only profile (no change with range, no internal waves); walls and sloping beds are not carried over
+# to curved paths (docs/tasks/FLS_REFRACTION.md).
+name: fls_330k_3d_thermocline
+sonar: fls_330k_3d
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [20.0, 140.0]}}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 60.0
+  reference_depth_m: 24.0
+  profile: {depth_m: [0.0, 18.0, 25.0, 60.0], speed_m_s: [1512.0, 1512.3, 1497.3, 1497.0]}
+  absorption: francois_garrison
+  illustrative: true
+  note: "thermocline profile illustrative (ours), sonar-cto5 (fls_120k_thermocline's)"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 24.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 2, interval: 0.5}
+scene:
+  - {type: sphere, label: below_thermocline, centre: [100.0, -10.0, 45.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+  - {type: sphere, label: above_thermocline, centre: [80.0, 10.0, 8.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+  - {type: sphere, label: in_thermocline, centre: [110.0, 0.0, 21.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+receiver:
+  adc: false
+seed: 4418

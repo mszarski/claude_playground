@@ -15,7 +15,7 @@ What is held here, so that a measured margin can be set against the planner's (g
 - absorption at the band centre IS the planner's (Ainslie-McColm at 12 C, 50 m); across the band it is not (printed);
 - the surface: the rough surface's height and the bubble loss at one bounce are the planner's lloyd.Surface's;
 - the paths: direct and surface image only (image_source, no bottom), the planner's "direct path and surface image";
-- the geometry: the array at the own depth the depth plan recommends (docs/design/popoto_depth_planner.json), the targets'
+- the geometry: the array at the own depth of the ship's best 12 km margin in the depth plan (docs/design/popoto_depth_planner.json, `margin_planned`), the targets'
   range rates as the header states;
 - one thinned ping runs on both synthesis engines, equal to test_sampled_engine.py's tolerance.
 """
@@ -157,7 +157,10 @@ def test_the_array_is_at_the_planners_own_depth_and_the_targets_as_stated():
     for name in (DEEP, SS5):
         cfg = load_scenario_config(name, expand=False)
         z = cfg["platform"]["position"][2]
-        assert z == P[SITE[name]]["classes"]["ship"]["recommended"]["own_depth_m"] == 225.0
+        # sonar-9c0x, changed 2026-12-04 and said plainly: the scenes measure the 12 km requirement, so the array is at the own
+        # depth of the ship's best 12 km margin (`margin_planned`). At the sea-state-5 site the 3 x 32 does not hold the ship at
+        # 12 km, so the planner now RECOMMENDS the reach-planned depth there (195 m) and this pin reads `margin_planned`.
+        assert z == depthplan.at_range_of_interest(P[SITE[name]]["classes"]["ship"])["own_depth_m"] == 225.0
     assert P[SITE[DEEP]]["together"]["ship + large_submerged"]["best_own_depth_m"] == 225.0
     cfg = load_scenario_config(DEEP, expand=False)
     p0, vp = np.asarray(cfg["platform"]["position"], float), np.asarray(cfg["platform"]["velocity"], float)

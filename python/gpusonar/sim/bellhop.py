@@ -2,12 +2,15 @@
 
 Bellhop (Acoustics Toolbox, M. Porter; GPL-3) is run as a separate process: an
 environment file is written, `bellhop.exe` is executed, and its arrivals file is read
-back. Nothing of Bellhop is linked or copied into this package. The executable is found
-through the GPUSONAR_BELLHOP environment variable or as `bellhop.exe` on PATH; `bellhopcxx` or `bellhopcuda` (the CPU and
+back. Nothing of Bellhop is linked or copied into this package's sources. The executable is found
+through the GPUSONAR_BELLHOP environment variable, else as the built-in `bellhop.exe` the CMake build puts in
+python/gpusonar/_bin (option SONAR_BUILD_BELLHOP, a separate program fetched at a pinned revision; sonar-vuey), else as
+`bellhop.exe` on PATH; `bellhopcxx` or `bellhopcuda` (the CPU and
 CUDA builds of github.com/A-New-BellHope/bellhopcuda, GPL-3, also separate processes) named there run silently; found
 on PATH in place of a missing program (bellhopcxx before bellhopcuda), or a substitute for a missing GPUSONAR_BELLHOP,
-they are a fallback that warns once, is recorded on the provider (`program`), and is refused under
-GPUSONAR_BELLHOP_NO_FALLBACK=1 (`find_bellhop`).
+they are a fallback that warns once, is recorded on the provider (`program`, and its arguments `program_args`), and is
+refused under GPUSONAR_BELLHOP_NO_FALLBACK=1 (`find_bellhop`). bellhopcxx runs on one thread with `-mem=1GB` unless
+GPUSONAR_BHC_ARGS says otherwise (`bhc_args_for`; sonar-vuey).
 
 A call per scatterer would be far too slow, so arrivals are computed once per source
 depth on a range-depth grid and looked up; within a grid cell the delay is corrected to
@@ -99,31 +102,62 @@ def bhc_on_path(kind: str, why: str) -> str | None:
     for name in ("bellhopcxx", "bellhopcuda"):
         found = shutil.which(name)
         if found:
-            note = "; bellhopcxx is a separate GPL-3 program" if name == "bellhopcxx" else (
-                "; bellhopcuda is a separate GPL-3 program and needs a usable NVIDIA GPU")
+            if name == "bellhopcxx":
+                note = (f"; bellhopcxx is a separate GPL-3 program, run as `{' '.join(program_args(found)) or 'with no arguments'}`"
+                        f"{' (one thread: it then joins arrival pairs as Fortran does)' if not _bhc_args_set() else ''}")
+            else:
+                note = ("; bellhopcuda is a separate GPL-3 program and needs a usable NVIDIA GPU; its results differ from "
+                        "Fortran Bellhop's (it does not join arrival pairs: chain SNRs moved by up to 5 dB) and are not "
+                        "repeatable run to run (docs/tasks/BELLHOP_PROGRAMS.md)")
             warn_fallback(kind, found, why + note)
             return found
     return None
 
 
-def bhc_args() -> list:
-    """GPUSONAR_BHC_ARGS (opt-in, sonar-249n): arguments given to bellhopcxx / bellhopcuda before the dimension flag and
-    never to the Fortran programs, split on white space; e.g. "-1" (one thread: the program then joins the two steps of
-    a pair as Fortran does, and its output does not depend on the core count) or "-mem=1GB" (its arrival memory; the
-    default, 4 GiB, is allocated on every run and dominates a small run's time). Unset: none, as before."""
-    return os.environ.get("GPUSONAR_BHC_ARGS", "").split()
+# bellhopcxx runs on one thread with 1 GB of arrival memory unless GPUSONAR_BHC_ARGS says otherwise (sonar-vuey; the
+# owner, 2026-12-04: "yes single-threaded bellhopcxx fallback"). Why (D-331, docs/tasks/BELLHOP_PROGRAMS.md): the
+# program joins the two steps of an arrival pair only on one thread (AllowMerging = numThreads == 1, its
+# src/mode/arr.hpp at d28b217, opened); multi-threaded it wrote about twice Fortran's arrivals, which moved chain SNRs by
+# up to 5 dB and was not repeatable run to run, while `-1 -mem=1GB` gave Fortran's chain results within 0.03 dB on four
+# scenes and byte-identical arrivals run to run (ours, jobs 6b120ff29a452457e1866d43, 6b120ff2eac0109646acf3af).
+# -mem=1GB: the program allocates its arrival memory (default 4 GiB) on every run, which dominated a small run's time.
+# bellhopcuda gets no default: with -1 it merges without a guard on the GPU and is refused (below).
+BHC_DEFAULT_ARGS = ("-1", "-mem=1GB")
+
+
+def _bhc_args_set() -> bool:
+    return "GPUSONAR_BHC_ARGS" in os.environ
+
+
+def bhc_args() -> list | None:
+    """GPUSONAR_BHC_ARGS split on white space, or None when it is not set. When set (even to the empty string) it
+    replaces the default arguments of bellhopcxx (BHC_DEFAULT_ARGS) entirely and is what bellhopcuda gets; it never
+    reaches the Fortran programs. `GPUSONAR_BHC_ARGS=` (empty) runs bellhopcxx as before sonar-vuey: no arguments, on
+    all logical cores but one, with its own 4 GiB of arrival memory (its pairs then not joined; not repeatable);
+    `GPUSONAR_BHC_ARGS=-mem=1GB` is multi-threaded with less memory."""
+    value = os.environ.get("GPUSONAR_BHC_ARGS")
+    return None if value is None else value.split()
 
 
 def bhc_args_for(exe: str) -> list:
-    """bhc_args() for this program; refused for bellhopcuda with -1 / -singlethread: that build then switches its
-    arrival merging on while the GPU threads write the same arrivals unguarded (src/mode/arr.hpp, src/arrivals.hpp at
-    d28b217), and its arrivals changed from run to run by up to 38 dB a receiver (measured, sonar-249n, job
-    6b120ff2eac0109646acf3af)."""
+    """The arguments given to bellhopcxx / bellhopcuda `exe` before the dimension flag: GPUSONAR_BHC_ARGS when set; else
+    BHC_DEFAULT_ARGS (`-1 -mem=1GB`) for bellhopcxx and none for bellhopcuda. Refused for bellhopcuda with -1 /
+    -singlethread: that build then switches its arrival merging on while the GPU threads write the same arrivals
+    unguarded (src/mode/arr.hpp, src/arrivals.hpp at d28b217), and its arrivals changed from run to run by up to 38 dB
+    a receiver (measured, sonar-249n, job 6b120ff2eac0109646acf3af)."""
     args = bhc_args()
+    if args is None:
+        args = list(BHC_DEFAULT_ARGS) if is_bellhopcxx(exe) else []
     if is_bellhopcuda(exe) and any(a.lstrip("-") in ("1", "singlethread") for a in args):
         raise BellhopError(f"GPUSONAR_BHC_ARGS={' '.join(args)!r}: -1 (one thread) is refused for {exe}: bellhopcuda then merges "
                            "arrivals without a guard on the GPU and its output is not repeatable; use it with bellhopcxx only")
     return args
+
+
+def program_args(exe: str) -> list:
+    """The arguments the simulator gives program `exe` before its dimension flag and the file root: bhc_args_for(exe)
+    for bellhopcxx / bellhopcuda, none for the Fortran programs (recorded by the providers as `program_args`)."""
+    return bhc_args_for(exe) if is_bhc(exe) else []
 
 
 def failure_note(exe: str) -> str:
@@ -156,19 +190,39 @@ def find_configured(var: str) -> tuple[str | None, bool]:
     return shutil.which(path), True
 
 
+# The built-in programs (sonar-vuey): the CMake build (option SONAR_BUILD_BELLHOP, cmake/BellhopProgram.cmake) fetches the
+# Acoustics Toolbox at the revision tools/build_oracles.sh pins, builds Fortran bellhop.exe and bellhop3d.exe as separate
+# programs and copies them here, beside this package (python/gpusonar/_bin, git-ignored: GPL-3 binaries are never
+# committed). Looked for after the environment variables and before PATH.
+BUILTIN_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_bin")
+
+
+def builtin_program(name: str) -> str | None:
+    """`name` (bellhop.exe, bellhop3d.exe) in BUILTIN_DIR when it is there and executable, else None."""
+    path = os.path.join(BUILTIN_DIR, name)
+    return path if os.path.isfile(path) and os.access(path, os.X_OK) else None
+
+
 def find_bellhop() -> str | None:
     """Path of the Bellhop executable, or None when not installed.
 
-    GPUSONAR_BELLHOP when it exists (silently, whatever program it names); else `bellhop.exe` or `bellhop` on PATH;
-    else `bellhopcxx` on PATH; else `bellhopcuda` on PATH. A program found on PATH in place of a missing
-    GPUSONAR_BELLHOP, or a `bellhopcxx` / `bellhopcuda` not named by the user, is a fallback: warned once, and refused
-    under GPUSONAR_BELLHOP_NO_FALLBACK=1.
+    GPUSONAR_BELLHOP when it exists (silently, whatever program it names); else the built-in Fortran `bellhop.exe` of
+    the CMake build (BUILTIN_DIR, python/gpusonar/_bin; sonar-vuey); else `bellhop.exe` or `bellhop` on PATH; else
+    `bellhopcxx` on PATH; else `bellhopcuda` on PATH. A program found in place of a missing GPUSONAR_BELLHOP, or a
+    `bellhopcxx` / `bellhopcuda` not named by the user, is a fallback: warned once, and refused under
+    GPUSONAR_BELLHOP_NO_FALLBACK=1.
     """
     found, configured = find_configured("GPUSONAR_BELLHOP")
     if found:
         return found
     if configured and no_fallback():
         return None
+    builtin = builtin_program("bellhop.exe")
+    if builtin:
+        if configured:
+            warn_fallback("Bellhop", builtin, f"GPUSONAR_BELLHOP={os.environ['GPUSONAR_BELLHOP']} was not found; "
+                                              "the built-in Fortran Bellhop of the CMake build")
+        return builtin
     native = shutil.which("bellhop.exe") or shutil.which("bellhop")
     if native:
         if configured:
@@ -608,7 +662,7 @@ def read_arrivals(path: str, reflection_phase: str = "exp_plus_iwt") -> Arrivals
 def _invoke_bellhop_2d(exe: str, tmp: str, timeout: float) -> subprocess.CompletedProcess:
     """Invoke `bellhop.exe`, `bellhopcxx` or `bellhopcuda` on `<tmp>/run.env` in 2-D mode (the bellhopcxx / bellhopcuda
     generic programs assume 2-D without a flag; `-2` is tried when that fails)."""
-    extra = bhc_args_for(exe) if is_bhc(exe) else []
+    extra = program_args(exe)
     proc = subprocess.run([exe, *extra, "run"], cwd=tmp, capture_output=True, text=True, timeout=timeout)
     arr_path = os.path.join(tmp, "run.arr")
     if (proc.returncode != 0 or not os.path.exists(arr_path) or os.path.getsize(arr_path) == 0) and is_bhc(exe):
@@ -684,6 +738,7 @@ class BellhopProvider(EigenrayProvider):
         self.dropped_energy = 0.0
         self.truncation = None
         self.program = None                          # path of the Bellhop program last run (sonar-6wai)
+        self.program_args = None                     # the arguments it was given (sonar-vuey; [] for Fortran)
         self.env = env
         # Wind speed (m/s) for the rough-surface reflection loss, applied per surface bounce
         # to Bellhop's flat-surface arrivals (acoustics.surface_coherent_reflection). 0: flat.
@@ -829,6 +884,7 @@ class BellhopProvider(EigenrayProvider):
         if key not in self._cache:
             exe = find_bellhop()
             self.program = exe                       # the program that ran (sonar-6wai): bellhop.exe, or a fallback
+            self.program_args = program_args(exe) if exe else None
             self._cache[key] = run_bellhop(self.env, self.frequency, key, self.depths, self.ranges,
                                            self.n_beams, self.angles, executable=exe, reflection_phase=self.reflection_phase)
         return self._cache[key]

@@ -27,6 +27,7 @@
 #include "sonar/live/live_metal.hpp"
 #include "sonar/recon/backproject.hpp"
 #include "sonar/recon/backproject_kernel.hpp"
+#include "sonar/recon/metal_profile.hpp"
 #include "sonar/sim/reverb.hpp"
 #include "sonar/sim/synth.hpp"
 #include "sonar/sim/synth_kernel.hpp"
@@ -287,6 +288,175 @@ TEST(MetalDsFloat, ArrivalTimeAndReferenceDelayParityAcrossPopotoSasAndFls) {
             << " snell_err_s=" << snell_err_s << "\n";
 }
 
+// sonar-cto5: the sound-speed profile correction in the Metal kernel's double-single arithmetic
+// (ds_reference_delay_profile_core, ds_element_delay_f, ds_element_split in ds_float.hpp: the functions
+// backproject_metal.metal calls, compiled here for the host) against the double kernel (recon::reference_delay with a
+// BpProfileTable, recon::element_delay), on a synthetic table: a smooth excess of the size a thermocline gives
+// (up to 2 ms; FLS_REFRACTION.md) with NaN cells, a moving and turning platform, trajectory tables in all three
+// lookup modes, a transmitter and an array at two listed depths and a table interpolated in sensor depth.
+// The bound (docs/METAL.md, "The sound-speed profile correction"): reference delay within 1e-12 s, sample position
+// within 2e-5 samples and carrier phase within 2e-5 cycles of the double kernel's, the same pixels dropped.
+namespace {
+
+struct SyntheticProfile {
+  std::vector<float> excess, dsin;
+  recon::BpProfileTable table;
+};
+
+SyntheticProfile make_profile(bool exact_depths) {
+  SyntheticProfile sp;
+  recon::BpProfileTable& t = sp.table;
+  t.nr = 241;
+  t.nz = 121;
+  t.r0 = 0.0;
+  t.dr = 0.25;
+  t.z0 = 0.0;
+  t.dz = 0.5;
+  t.c_ref = 1499.443;
+  if (exact_depths) {
+    t.zs_exact = 1;
+    t.n_zs = 2;
+    t.zs_nodes[0] = 24.0;
+    t.zs_nodes[1] = 24.05;
+  } else {
+    t.zs_exact = 0;
+    t.n_zs = 6;
+    t.zs0 = 23.9;
+    t.dzs = 0.05;
+  }
+  t.n_knots = 4;
+  const double kz[4] = {0.0, 18.0, 25.0, 60.0}, kc[4] = {1512.0, 1512.3, 1497.3, 1497.0};
+  for (int i = 0; i < 4; ++i) {
+    t.knot_z[i] = kz[i];
+    t.knot_c[i] = kc[i];
+  }
+  t.angle_margin = 0.05F;
+  const std::size_t n = static_cast<std::size_t>(t.n_zs) * t.nz * t.nr;
+  sp.excess.resize(n);
+  sp.dsin.resize(n);
+  for (int is = 0; is < t.n_zs; ++is) {
+    for (int iz = 0; iz < t.nz; ++iz) {
+      for (int ir = 0; ir < t.nr; ++ir) {
+        const double r = t.r0 + ir * t.dr, z = t.z0 + iz * t.dz;
+        const std::size_t k = (static_cast<std::size_t>(is) * t.nz + iz) * t.nr + ir;
+        // smooth, of a thermocline's size: up to about 2e-3 s at the far corner, a sine-like launch change
+        sp.excess[k] = static_cast<float>(3.0e-8 * r * r * (1.0 + 0.01 * z) + 2.0e-6 * std::sin(0.1 * z) + 1.0e-7 * is);
+        sp.dsin[k] = static_cast<float>(0.002 * std::sin(0.02 * r) * std::cos(0.05 * z) - 0.001 * is);
+        if (iz == 70 && ir > 150 && ir < 160) {  // a few cells without a path (a shadow edge)
+          sp.excess[k] = std::nanf("");
+          sp.dsin[k] = std::nanf("");
+        }
+      }
+    }
+  }
+  t.excess = sp.excess.data();
+  t.dsin = sp.dsin.data();
+  return sp;
+}
+
+}  // namespace
+
+TEST(MetalDsFloat, ProfileCorrectionParityWithDoubleKernel) {
+  double worst_tau = 0.0, worst_pos = 0.0, worst_cyc = 0.0;
+  int dropped_both = 0, compared = 0;
+  for (bool exact : {true, false}) {
+    const SyntheticProfile sp = make_profile(exact);
+    const DsProfileHeader hdr = recon::pack_profile_header(sp.table);
+    recon::BpGroup g{};
+    g.tx_pos = {0.0, 0.0, 24.05};
+    g.rx_pos = {0.0, 0.0, 24.0};
+    g.rx_vel = exact ? Vec3d{2.0, 0.0, 0.0} : Vec3d{2.0, 0.1, 0.02};  // a diving platform needs interpolated depths
+    g.rx_rpy = exact ? Vec3d{} : Vec3d{0.01, -0.02, 0.0};
+    g.rx_rates = exact ? Vec3d{} : Vec3d{0.005, -0.003, 0.01};
+    g.ref_lever = {0.0, 0.0, 0.0};
+    g.rot0 = rotation_ned(g.rx_rpy.x, g.rx_rpy.y, g.rx_rpy.z);
+    g.static_attitude = exact ? 1 : 0;
+    g.sound_speed = 1499.443;
+    g.start_time = 0.02;
+    g.sample_rate = 40.0e3;
+    g.carrier = 120.0e3;
+    g.traj_offset = 0;
+    g.traj_count = 5;
+    g.traj_t0 = 0.0;
+    g.traj_dt = 0.1;
+    const std::vector<Vec3f> host_traj = {{0.0f, 0.0f, 0.0f}, {0.002f, -0.001f, 0.0f}, {0.004f, -0.002f, 0.0f},
+                                          {0.003f, 0.0f, 0.0f}, {0.001f, 0.001f, 0.0f}};
+    std::vector<DsTrajEntry> ds_traj(host_traj.size());
+    for (std::size_t i = 0; i < host_traj.size(); ++i) ds_traj[i] = {host_traj[i].x, host_traj[i].y, host_traj[i].z, 0.0f};
+    const DsBpGroup dg = recon::pack_ds_group(g);
+    // elements of a 16 x 8 sub-grid of a planar array, 2.2 mm pitch (fls_330k_3d's)
+    std::vector<recon::BpRecord> elems;
+    for (int r = 0; r < 4; ++r) {
+      for (int c = 0; c < 8; ++c) {
+        recon::BpRecord e{};
+        e.d = Vec3f(0.0f, 0.0022f * static_cast<float>(c - 4), 0.0022f * static_cast<float>(r - 2));
+        elems.push_back(e);
+      }
+    }
+    std::uint32_t seed = 12345U;
+    auto uni = [&seed](double a, double b) {
+      seed = seed * 1664525U + 1013904223U;
+      return a + (b - a) * static_cast<double>(seed >> 8) / 16777216.0;
+    };
+    for (int ip = 0; ip < 400; ++ip) {
+      const Vec3d x{uni(5.0, 58.0), uni(-20.0, 20.0), uni(1.0, 59.0)};
+      for (bool stop_and_hop : {true, false}) {
+        for (int mode : {0, 1, 2}) {
+          if (stop_and_hop && mode != 0) continue;
+          recon::TrajectoryAccess ta{};
+          ta.table = host_traj.data();
+          ta.mode = static_cast<recon::PositionLookup>(mode);
+          const recon::RefDelay ref = recon::reference_delay(g, x, stop_and_hop, 0, ta, &sp.table);
+          const DsRefDelay got = ds_reference_delay_profile_core(dg, hdr, sp.excess.data(), sp.dsin.data(),
+                                                                 ds_vec3_from_double(x), stop_and_hop,
+                                                                 ds_traj.data(), mode);
+          const bool fin_ref = std::isfinite(ref.tau), fin_got = ds_isfinite(got.tau);
+          ASSERT_EQ(fin_ref, fin_got) << "a pixel dropped by one arithmetic only, point " << ip;
+          if (!fin_ref) {
+            ++dropped_both;
+            continue;
+          }
+          const double dt = std::abs(ds_to_double(got.tau) - ref.tau);
+          worst_tau = std::max(worst_tau, dt);
+          EXPECT_LT(dt, 1.0e-12) << "tau, point " << ip;
+          EXPECT_NEAR(got.c_rx, ref.c_rx, 1.0e-3F);
+          EXPECT_NEAR(got.tdx, ref.tx_dir.x, 1.0e-6F);
+          EXPECT_NEAR(got.tdy, ref.tx_dir.y, 1.0e-6F);
+          EXPECT_NEAR(got.tdz, ref.tx_dir.z, 1.0e-6F);
+          EXPECT_NEAR(ds_to_double(got.r_tx), ref.r_tx, 1.0e-8);
+          for (const recon::BpRecord& e : elems) {
+            Vec3f tp;
+            float r_elem;
+            const float dtau_d = recon::element_delay(g, e, ref, tp, r_elem);
+            const float pos_d = ref.frac0 + dtau_d * static_cast<float>(g.sample_rate);
+            const double want_pos = static_cast<double>(ref.n0) + static_cast<double>(pos_d);
+            float cyc_d = ref.phase0 + static_cast<float>(g.carrier) * dtau_d;
+            cyc_d -= std::floor(cyc_d);
+            float tpx, tpy, tpz, r_e;
+            const float dtau_m = ds_element_delay_f(got, e.d.x, e.d.y, e.d.z, got.c_rx, tpx, tpy, tpz, r_e);
+            std::int64_t n = 0;
+            float frac = 0.0f, cyc = 0.0f;
+            ASSERT_TRUE(ds_element_split(got, dtau_m, ds_to_float(dg.sample_rate), ds_to_float(dg.carrier), n, frac, cyc));
+            cyc -= std::floor(cyc);
+            const double dpos = std::abs(static_cast<double>(n) + static_cast<double>(frac) - want_pos);
+            const double dcyc = wrap_cycle_diff(static_cast<double>(cyc), static_cast<double>(cyc_d));
+            worst_pos = std::max(worst_pos, dpos);
+            worst_cyc = std::max(worst_cyc, dcyc);
+            EXPECT_LT(dpos, 2.0e-5) << "sample position, point " << ip;
+            EXPECT_LT(dcyc, 2.0e-5) << "carrier phase, point " << ip;
+            ++compared;
+          }
+        }
+      }
+    }
+  }
+  EXPECT_GT(compared, 20000);
+  EXPECT_GT(dropped_both, 0);  // the NaN cells and the out-of-table points are dropped by both
+  std::cout << "[ds_float profile parity] worst tau " << worst_tau << " s, sample position " << worst_pos
+            << ", phase " << worst_cyc << " cycles over " << compared << " element delays; " << dropped_both
+            << " (point, mode) pairs dropped by both\n";
+}
+
 // A TEXT check of the .metal and .mm sources, not a compile: balanced delimiters, no `double` token, atomics where
 // needed, and every pipeline name requested in a .mm defined as a kernel in its .metal. No Metal shader compiler runs
 // on Linux (SONAR_ENABLE_METAL resolves OFF there; ON is a configure error), so the shaders have never been compiled
@@ -412,6 +582,20 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
   sim::synthesize_into(Backend::Metal, rec_metal, {sp});
   for (std::size_t i = 0; i < rec_host.samples.data.size(); ++i) {
     EXPECT_NEAR(rec_metal.samples.data[i], rec_host.samples.data[i], 1.0e-4f);
+  }
+  // The HFM re-seed interval (sonar-td8u) reaches the shader: an HFM echo at intervals 4 and 16, Metal against host.
+  for (int interval : {4, 16}) {
+    PingRecord h = rec_host;
+    h.transmit.waveform.type = WaveformType::Hfm;
+    std::fill(h.samples.data.begin(), h.samples.data.end(), 0.0f);
+    PingRecord m = h;
+    sim::SynthParams hp = sim::params_from_record(h);
+    hp.hfm_reseed_interval = interval;
+    sim::synthesize_into(Backend::Host, h, {sp}, &hp);
+    sim::synthesize_into(Backend::Metal, m, {sp}, &hp);
+    for (std::size_t i = 0; i < h.samples.data.size(); ++i) {
+      EXPECT_NEAR(m.samples.data[i], h.samples.data[i], 1.0e-4f) << "interval " << interval;
+    }
   }
 
   dsp::PulseCompressionOptions pc_opt;

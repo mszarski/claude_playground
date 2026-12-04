@@ -202,6 +202,9 @@ profile, each leg hypot / c_ref in double plus an excess interpolated from table
 (built on the host by `python/gpusonar/recon/profile.py` from `libs/sim/src/refraction.cpp`), the receive leg's
 direction the curved one so the element differentials keep D-06's float32 form. Host and CUDA (the tables uploaded per
 call; CUDA graphs refused with it); refused on Metal (its kernel is a separate double-single port, not changed).
+Since `sonar-cto5`: on Metal too (`ds_reference_delay_profile_core` in `ds_float.hpp`; written and host-checked only,
+`docs/METAL.md`), with CUDA graphs (the tables in the session's work slab, refilled before each replay), and in the
+3-D FLS volume (`fls3d.image_fls3d(sound_speed_profile=)`, `method="backproject"` only).
 From Python: `core.backproject(..., refraction=<the table dict>)`, `recon.fan_image(sound_speed_profile=,
 image_depth=)`, `recon.sas_image(sound_speed_profile=)`. Error bound and design: `docs/PHYSICS_NOTES.md` Sec. 47.9;
 oracle `tests/python/reference_bp.py` (`profile`); tests `tests/python/test_recon_profile.py`,
@@ -847,7 +850,7 @@ Examples are from each tool's docstring or its argument list.
 | `software_diagrams.py` | `docs/handoff/img/backends_head.png`, checked against the tree | `tools/software_diagrams.py --check` |
 | `projector_requirements.py`, `projector_candidates.py` | what the projector must do, and listed projectors against it | `tools/projector_requirements.py [build ...] --ranges 6000 12000` |
 | `coverage_map.py` | the coverage picture of a build in one water | `tools/coverage_map.py --build popoto_face_1x32 --environment slope_1000m_silt_profile --own-depth 225 --figure out.png` |
-| `popoto_depth_planner.py`, `fjord_depth_plan.py` | detection margin against own depth | `tools/popoto_depth_planner.py --build popoto_face_3x32` |
+| `popoto_depth_planner.py`, `fjord_depth_plan.py` | detection margin against own depth; the recommended own depth is the best margin at the range of interest, or the largest reach (continuous coverage) where no depth holds the class there (`depthplan.OWN_DEPTH_RULE`, sonar-9c0x; `EXAMPLES.md` section 13) | `tools/popoto_depth_planner.py --build popoto_face_3x32`; `--environment shelf_100m_sand --by-depth xl_auv` |
 
 ### Calibration and fitting
 

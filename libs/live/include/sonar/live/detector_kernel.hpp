@@ -13,6 +13,7 @@
 // different slope there (detector.hpp, multiscale_cells). The chain's maps are powers of finite samples.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 

@@ -7250,3 +7250,175 @@ reference images are bit for bit the pre-change module's. The record schema is u
   at 1 m +0.18 -> 0.000 m, -1.67 -> +0.08 dB.
 - **Open:** the correction in Metal; counting caustic passages along the ray; two roots in one cell; a depth source
   for FLS (bed-following or elevation); the above-thermocline focus.
+
+### D-333 bellhopcxx runs single-threaded by default; Fortran Bellhop is built by the CMake build (`sonar-vuey`)
+
+2026-12-04. The owner: "yes single-threaded bellhopcxx fallback"; "why cant we just include all the bellhop stuff in the
+build for this so it cant not be there?". Amends D-331 by pointer (the bellhopcxx default arguments; nothing else).
+
+- **Worse or uncertain, first:**
+  - **A bellhopcxx run's results move, to Fortran's.** From D-331's multi-threaded numbers: up to 5.0 dB on
+    `popoto_env_gravel_30m` ship SNR; `flank_patrol`'s `small_vehicle` 4/4 -> 0/4 detected (Fortran's answer); submarine
+    -3.3 dB; `popoto_12km_3row` -1.6 dB; `popoto_12km` -1.0 dB. **Inferred from D-331, not re-measured through the chain**
+    (`sonar-n3qc`). With Fortran configured nothing changes.
+  - **CPU test runs get longer on a machine that builds:** Bellhop-dependent tests run instead of skipping. Measured on
+    one core: the formerly variable-gated tests about 6 minutes; `test_bellhop3d_provider.py` with `test_long_range.py`
+    289 s. The whole suite was not measured.
+  - **Not run:** macOS (written for Homebrew gfortran, `--portable`); the GPU job path without `GPUSONAR_ORACLES=1`
+    (that job image has no gfortran); Windows is out of scope. A pip-installed package has no built-in Bellhop.
+  - The CMake-built `bellhop.exe` is the same size as the one built by hand earlier on this machine but not
+    byte-identical; the fetched build and the local-source build are byte-identical to each other.
+- **What changed:**
+  - bellhopcxx, named or found as a fallback, 2-D and 3-D, gets `-1 -mem=1GB` (`BHC_DEFAULT_ARGS`). `GPUSONAR_BHC_ARGS`,
+    when set, even to the empty string, replaces the default (empty: the old multi-threaded run). bellhopcuda is
+    unchanged (`-1` stays refused); its warning now says its results differ from Fortran's and are not repeatable. The
+    arguments are recorded as `program_args` on the providers.
+  - `SONAR_BUILD_BELLHOP` (default ON; `cmake/BellhopProgram.cmake`) fetches the Acoustics Toolbox at the one pin in
+    `tools/build_oracles.sh` and builds `bellhop.exe` and `bellhop3d.exe` as separate programs into
+    `python/gpusonar/_bin` (git-ignored; never linked, never committed). `find_bellhop` / `find_bellhop3d` look at the
+    environment variables, then there, then on the path. Without `gfortran` or offline the build carries on with one
+    boxed warning; `SONAR_BELLHOP_SOURCE_DIR` builds from a local checkout. On this machine: fetch and build 9 s; an
+    `eigenray` scene ran with no variable set. `tools/gpu_job.sh` passes `-DSONAR_BUILD_BELLHOP=OFF` when it builds the
+    oracles itself. bellhopcxx and bellhopcuda stay behind `tools/build_oracles.sh --bhc`.
+  - Licence: GPL-3, fetched at build time, a separate executable, `docs/OPEN_SOURCE.md` 3.18 (our reading, not legal
+    advice: passing a build directory on means passing on GPL-3 programs and owing their source).
+- **Tests:** `test_bellhop_program_choice.py` (+12), `test_bellhop_builtin.py` (new),
+  `test_bellhop_programs_equal.py::test_default_bellhopcxx_equals_fortran_and_repeats` (real programs: coherent pressure
+  p99 0.154 and 0.504 dB on two cases, identical run to run). **Changed, said plainly:** the fake program in
+  `test_layered_and_elastic_bottom.py` now expects the default arguments (stricter); nine tests ask `find_bellhop()`
+  instead of reading `GPUSONAR_BELLHOP`.
+
+### D-334 Nix: the default outputs come with Bellhop; the core derivation stays free of it (`sonar-8dq8`)
+
+2026-12-04. The owner: "we need nix to build all the things i think, why not gfortran? nix packags can fetch from github
+during build".
+
+- **Worse or uncertain, first:**
+  - **The flake has still never been evaluated or built.** Nix 2.34 is on the development machine, but fetching nixpkgs
+    was refused by the session's proxy (HTTP 403) and attaching that repository to the session was denied; neither was
+    worked around. Held by `nix-instantiate --parse` on every `.nix` file and by text tests only. Unverified: that the
+    symlink join gives Python an unresolved `gpusonar/__file__`, that `checks.default` passes in the sandbox, macOS.
+    `docs/NIX.md` leads with the commands to run first.
+  - **The default package's closure now holds GPL-3 programs**; `packages.gpusonar-core` is the output without them.
+  - **One firewall check moved, said plainly:** `test_nix_flake.py`'s assertion that the default dev shell holds no
+    toolbox now holds `devShells.core` (the former default). `nix/gpusonar.nix` still names nothing GPL and its test is
+    unchanged.
+  - `checks.default` runs a few Bellhop tests, not the suite.
+- **What changed:** the core derivation gets `-DSONAR_BUILD_BELLHOP=OFF` from `flake.nix` (`extraCmakeFlags`);
+  `packages.default`, `gpusonar` and `gpusonar-cuda` are the unchanged core joined by symlinks with the separate
+  `acoustics-toolbox` derivation's `bellhop.exe` and `bellhop3d.exe` (in `gpusonar/_bin` and `bin/`);
+  `devShells.default` exports `GPUSONAR_BELLHOP` and `GPUSONAR_BELLHOP3D`; the pin of `nix/acoustics-toolbox.nix` is
+  held equal to `tools/build_oracles.sh`'s by a test; CMake stays quiet about a missing gfortran when
+  `GPUSONAR_BELLHOP` names a program.
+
+### D-335 Opt-in HFM re-seed interval in the echo kernel; the default stays 4 (`sonar-td8u`)
+
+2026-12-04. The owner: "yes build the re-seed switch". All figures ours; A10G job `6b127d11eac0109646adbf16`
+(`a10g-small`), commit `ea1c6b6`; table in `docs/RESULTS.md`; the stepping error's derivation in `docs/PHYSICS_NOTES.md`
+Sec. 48.
+
+- **Worse or approximate, first:**
+  - **Records at 8 and 16 are not the default records:** host, `popoto_12km`, 1.8e-7 and 5.3e-7 of the peak. On CUDA the
+    change is the size of the device's own run-to-run rounding (`popoto_12km_3row`: a second run at 4 differs by 4.5e-7;
+    8 by 6.8e-7; 16 by 7.3e-7), so CUDA alone cannot tell 4 from 8.
+  - **Metal: written, never compiled or run.** Held by a field-for-field check of the shader struct, a text check and a
+    NumPy float32 emulation of the shader's stepping, which shows Metal's float32 rounding larger than host or CUDA
+    (7.3e-7 rad at 4 and 5.0e-6 rad at 16, at 8 kHz).
+  - **Two-way HFM echoes only.** One-way `sources` and the direct arrival keep 4; CW, LFM, Gaussian and sampled pulses
+    are unaffected (their records hash the same at 1, 8 and 16).
+  - The NumPy engine has no analytic-pulse synthesis (an HFM echo goes through the C++ kernel on either engine), so
+    there is no second engine to hold equal. Six of the 24 new Python tests hold "nothing changes" and passed before.
+- **What changed:** `SynthParams::hfm_reseed_interval` (1, 2, 4, 8 or 16; anything else refused) in the host, CUDA and
+  Metal kernels, the binding, the scenario key `synthesis.hfm_reseed_interval`, `simulate_ping(hfm_reseed_interval=)`,
+  a note in the record's `extra_json` when it is not 4 on an HFM pulse; `tools/hfm_reseed_study.py`,
+  `GPUSONAR_JOB=hfmreseed`. Default host records SHA-256 identical before and after on `popoto_12km`,
+  `fls_120k_transit` and `minefield_sas`.
+- **Effect (later ping):** `popoto_12km_3row` on CUDA 16.69 / 12.38 / 10.20 s at 4 / 8 / 16; `popoto_12km` on CUDA
+  5.79 / 4.32 / 3.60 s; `popoto_12km` on the host 222.3 / 148.6 / 111.6 s.
+- **Through the chain** (`popoto_12km_3row`, 4 pings, same seeds): detections, SNR (25.31965442 -> 25.31965403 dB at
+  16), track confirmation and kinds unchanged; the depth read moved by at most 0.8 mm at 16 (a second run at 4 moves it
+  0.25 mm).
+- **Waiting on the owner:** whether 8 or 16 becomes the default; the first Apple run.
+- **Tests:** `Synth.HfmReseed*`, `Synth.CudaHonoursTheHfmReseedInterval`, `test_hfm_reseed.py`, four tests in
+  `test_metal_backend.py`.
+
+### D-336 Reach is continuous coverage; the depth plan recommends the reach-planned own depth where no own depth holds a class at the range of interest (`sonar-9c0x`)
+
+2026-12-04. The owner: "i think you can set the depth in the shelf case for maximum reach as long as its clear how to
+calculate or plan that with an exampel/documentation/implementation"; then, shown that the old "reach" was a single
+lobe: "option 1, continuous coverage"; then, shown the table: "yes accept the 29 moves, keep the simpler tie rule".
+Ours. **Amends by pointer:** D-294 ("continuous detection reach" 4.90 -> 8.02 km), D-327 (the shelf reach figures) and
+D-329 ("about 9 km at 13 m"): those were **farthest ranges held**, a single interference lobe with gaps nearer in,
+dependent on the grid; they were not continuous coverage.
+
+- **Worse first:**
+  - **29 of 117 plans move own depth** against the tree before, and in most of them the margin at the range of interest
+    falls (worst: 2 x 32, deep sea state 5, `xl_auv`, 480 -> 75 m, -25.63 -> -30.67 dB, reach 2.73 -> 3.67 km; winter
+    200 m `xl_auv` about -3 dB on all three faces; `ladder_1` / `ladder_2` `xl_auv` -4 to -5 dB; the test AUV's shelf
+    `xl_auv` 25 -> 29 m, -0.92 -> -2.93 dB at the same 1.53 km). All 29 are classes no own depth holds at the range of
+    interest. The full table is in the package's report and in `tests/python/test_reach_plan.py`'s pins against
+    `tests/python/data/depth_plan_before_9c0x.json`.
+  - **The quoted reach falls in three rows** (`ladder_2` `xl_auv`, 5.43 / 6.89 / 6.89 -> 4.71 km on 1 x / 2 x / 3 x 32)
+    and in one unmoved plan (3 x 32 `ladder_3` `xl_auv` at 53 m, 9.07 -> 6.16 km): the old figures were lobes.
+  - **Over the 100 m shelf the +5 dB `xl_auv` is held continuously only to the first range evaluated, 1.80 km**, at
+    33 m (-3.29 dB at 12 km; the same depth as before, now by criterion `reach`). 5 m and 13 m fail at the first range
+    (-2.22 and -0.70 dB): continuous reach 0; their lobes are at 3.98 and 8.34 km.
+  - **`docs/design/popoto_trade_study.{json,md}` is stale on one field:** its committed `reach_m` values are farthest
+    ranges held until the study is run again (`GPUSONAR_JOB=tradestudy`); its `--plan-by reach` mode now uses continuous
+    reach (shelf `xl_auv` on the shipped 3 x 32: "8+ km at 13 m" -> 2.0 km at 33 m on that test's 1 km grid).
+  - The decision rests on the grid: the first range (1.8 km on the faces, 1.0 km for 1 s pulses) and the 727 m step.
+    Nothing nearer than the first range is evaluated and no crossing between grid ranges is interpolated.
+- **The rule, stated once in code (`python/gpusonar/depthplan.py`, `OWN_DEPTH_RULE`):** the recommended own depth is
+  the one with the best worst-depth margin at the range of interest; where that is negative at every own depth, the one
+  with the largest reach. **Reach** (`continuous_reach`) is the farthest grid range such that every grid range from the
+  first one out to it has margin >= 0. **Ties** go to the larger margin at the range of interest, then the shallower
+  depth (the owner kept this simpler rule; with the interpolated crossing as a tie-break 41 plans moved and the shelf
+  went to 49 m). The farthest range held is kept as `farthest_range_held_m`, printed beside the reach and labelled a
+  single lobe; it decides nothing. Each plan names its `criterion` and carries `margin_planned` and `reach_planned`.
+- **Unchanged:** 88 plans' own depths (their entries bit for bit apart from the criterion on 18); every statement at
+  12 km, which reads `margin_planned` (POP-3, still partly met by D-329; the 3 x 40 study; the short-range study; the
+  deep scenes). The live chain does not use the planner.
+- **How to calculate it:** `docs/handoff/EXAMPLES.md` section 13 (formulae with their status words, the shelf case by
+  hand with the margins range by range, the command
+  `tools/popoto_depth_planner.py --build popoto_face_3x32 --environment shelf_100m_sand --by-depth xl_auv --no-figure`
+  and the Python call).
+- **Tests:** `test_reach_plan.py` (17). **Pins changed, said plainly:** `test_rows_reverberation_gain.py` and
+  `test_popoto_trade_study.py` now compare the old reach figures with `farthest_range_held_m` and pin the continuous
+  ones; `test_design.py` and `test_deep12_scenes.py` read `margin_planned` for their 12 km checks.
+
+### D-337 The imaging correction for a depth profile on Metal, with CUDA graphs, and on the elevation-measuring FLS (`sonar-cto5`)
+
+2026-12-04. The owner: "Metal has no imaging correction - why not? cant we fix that"; "why isnt the fls scene a mills
+cross?". Amends D-332's "not in the Metal kernel" and "CUDA graphs are refused" by pointer. All figures ours; A10G jobs
+`6b127aab9a452457e1872586` and `6b1289099a452457e18755a6`.
+
+- **Worse or uncertain, first:**
+  - **The Metal port has never been compiled or run.** Held on Linux by the double-single arithmetic of `ds_float.hpp`
+    compiled for the host against the double kernel, and by text checks of the shader and dispatcher.
+  - **A risk the text checks cannot catch (a reading, not verified):** `SONAR_DS_ADDRESS_CONST` is `constant` on Metal
+    and the existing recon and live shaders pass thread-local copies to such references; if Apple's compiler refuses
+    that, the existing Metal kernels fail to compile, not only the new path. `docs/METAL.md` names the one-line change
+    to try and the first commands to run on a Mac.
+  - **`image_fls3d`'s separable method refuses the correction** (one steer a slice cannot follow each voxel's curved
+    arrival angle); only `method="backproject"` carries it.
+  - **Elevation on `fls_330k_3d` is coarse** (3.5 cm vertical aperture, about 8 deg): corrected peaks land within
+    0.11 deg (0.21 m of depth) of the isovelocity twin's, and elevation must be read on a 2.5 mm range grid (on a 1 cm
+    grid the peak moved 0.4 deg).
+  - **The -3 dB volume metric changed** to count every voxel at or above half the peak, connected or not (the connected
+    count split a tilted ridge and gave 0.04 of the twin's volume). The in-thermocline target's corrected image drops
+    20 dB within a degree above its peak, where the earliest boundary-free path ends; not traced further.
+  - **Tests changed, said plainly:** `test_recon_profile.py::test_refusals` no longer expects Metal to refuse the option
+    (it checks that a build without Metal refuses the backend); `test_profile_correction_refuses_cuda_graph` became
+    `test_profile_correction_with_cuda_graph`.
+  - The new scenes are one ping, no noise, 0 dB points, an illustrative profile, no reverberation.
+- **What was built:** `ds_reference_delay_profile_core` and the Metal dispatcher's tables (buffers 10 to 12); against
+  the double kernel, measured through the host emulation `core.debug_delays(arithmetic="metal")`: delay 7.3e-14 s,
+  sample position 1.2e-7 samples, phase 2.4e-7 cycles (the derivation of the bound is in `docs/METAL.md`). CUDA graphs
+  with the correction (graph image against host 1.6e-7 to 3.4e-7 of the peak). `fls3d.image_fls3d(sound_speed_profile=)`,
+  opt-in, the volume bit for bit unchanged without it, no assumed depth needed. Scenes `fls_330k_3d_thermocline` and
+  `fls_330k_3d_thermocline_iso` (122 scenarios).
+- **Measured** (errors against the isovelocity twin's peak, ignored -> corrected): a target in the thermocline (21 m
+  deep, 110 m range) depth -8.90 -> +0.21 m, range -0.35 -> -0.03 m; above it (8 m, 80 m) depth -2.54 -> -0.16 m; below
+  it (45 m, 100 m) depth -0.52 -> +0.18 m. An FLS that measures elevation removes D-332's "depth per pixel" limit.
+- **Proposal written, built separately (`sonar-v3at`):** a classic Mills cross for the FLS sonars, wide by default,
+  narrow steered opt-in, coded transmit later (`docs/FLS_3D_DESIGN.md` Sec. 7).

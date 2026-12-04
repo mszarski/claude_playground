@@ -1,6 +1,7 @@
 // The C++ live library on its own: clustering, tracking, classification, SBL bearings and
 // the board-stream assembler. tests/python/test_live_cpp.py and test_doa.py hold the same
 // code against the Python stages and against simulated pings.
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <cstdio>

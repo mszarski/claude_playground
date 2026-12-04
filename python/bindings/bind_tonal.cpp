@@ -1,5 +1,6 @@
 // Passive tonal analysis (libs/live tonal.hpp): the analyzer, the Goertzel sum and the
 // harmonic grouping, for gpusonar/tonal.py to be held against.
+#include <algorithm>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>

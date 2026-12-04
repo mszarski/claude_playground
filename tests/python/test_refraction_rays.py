@@ -5,7 +5,6 @@ truth from an independent ray integration (tools/refraction_depth_study.py) and 
 chain engines reporting the same members with everything else unchanged."""
 
 import copy
-import os
 import sys
 from pathlib import Path
 
@@ -98,7 +97,7 @@ def test_depth_against_the_independent_integration_by_rung():
     assert abs(z - 150.0) < abs(ze - 150.0)                               # the multipath depth is the less sensitive of the two
 
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP)")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP)")
 def test_bellhop_ping_through_the_true_profile_and_through_none():
     """A Bellhop-simulated ping at 6 km through the deep profile (target at 150 m): the flat pattern is 19 m off; the
     rays through the true profile are within their sigma; through no profile the answer is the flat one and its sigma
@@ -365,7 +364,7 @@ def test_rays_say_where_sound_can_arrive_from():
     assert core.ray_arrives([0.0, 1.0], [1500.0, 1500.0], 0.0, 30.0, np.radians(-5.0), 2633.0, 2, 500.0)
 
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="Bellhop not available (GPUSONAR_BELLHOP)")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP)")
 def test_three_rows_far_lobe_in_a_deepening_thermocline_is_kept_out_by_the_rays_sector():
     """configs/scenarios/ssp_thermocline_static_trial_3row (target at 2.6 km, 60 m deep; physical arrivals shallow):
     the three unequally spaced rows of the static array have grating lobes a few dB down and several arrivals share the
