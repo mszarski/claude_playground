@@ -1,0 +1,661 @@
+"""Our own 2-D eigenray tracer for the `eigenray` tier (`propagation.paths: own`; sonar-1b94). Opt-in.
+
+The owner, 2026-12-04: "An own curved-ray tracer that matches Bellhop, so the long-range simulation does not depend
+on a GPL program", and "Keep bellhop support though, for credibility": this is an ADDITIONAL path provider. The
+`eigenray` tier keeps Bellhop as its default program; `paths: own` swaps the program that makes the arrivals on the
+tier's range-depth grid for this module and keeps everything else of the tier as it is (the grid and its lookup, the
+arrival floor and cap, the wind-speed surface loss, the per-bearing sections of D-308, reverberation over relief).
+Bellhop stays the oracle: tools/own_rays_vs_bellhop.py and tests/python/test_own_rays_vs_bellhop.py compare the two on
+every `eigenray` scene and are permanent.
+
+Clean room: written from the open literature only; no Bellhop, Bellhop3D or bellhopcxx source was read. Bellhop is
+run as a black box and its public file formats (the `.env` / `.arr` the tier already writes and reads) are the only
+thing taken from it. Sources, in the status words of docs/REFERENCES.md:
+
+- Ray equations in arclength s, (r, z) with z down: dr/ds = c xi, dz/ds = c zeta, dxi/ds = -c_r / c^2,
+  dzeta/ds = -c_z / c^2, dtau/ds = 1 / c (Jensen, Kuperman, Porter, Schmidt, "Computational Ocean Acoustics", 2nd ed.,
+  ch. 3, the ray equations in cylindrical coordinates: via secondary, the standard form).
+- Dynamic ray tracing in ray-centred coordinates: dq/ds = c p, dp/ds = -(c_nn / c^2) q, c_nn the second derivative of
+  c along the ray normal; q(0) = 0, p(0) = 1 / c_s for a point source (Cerveny, "Seismic Ray Theory" (2001), ch. 4;
+  Porter and Bucker (1987) JASA 82, Gaussian beam tracing: via secondary). The interface and boundary jumps of p
+  below are ours (derived in docs/PHYSICS_NOTES.md Sec. 51 as limits of a smooth transition: the delta function of
+  c_nn integrated across the crossing).
+- Amplitude, pressure re 1 m (the suite's convention): |A|^2 = (c_r / c_s) cos(a_s) / (r |q|) (energy in a ray tube
+  of launch width da and azimuthal width dphi: ours, the same conservation as sim/refraction.py's
+  (c_r / c_s) cos(a_s) / (R |dX/da| |sin a_r|), since q = dX/da sin a_r for a depth-only profile).
+- Caustic phase: each zero of q multiplies the arrival by +j in the suite's exp(+i omega t) convention (the -pi/2 per
+  caustic of the ray literature, JKPS ch. 3, conjugated; one passage measured right against SPARC in D-343). q is kept
+  CONTINUOUS through boundary reflections (no mirror flip), so its sign changes are caustics only.
+- Eigenrays from a fan: neighbouring rays of one bounce history that bracket a receiver depth at a receiver range
+  give one arrival, interpolated between them (the ray-pair interpolation standard in ray codes; ours as written).
+- Boundary coefficients: the suite's own (sim/propagation.py rayleigh_reflection, layered_reflection), at the grazing
+  angle against the local boundary segment.
+
+What is NOT carried (refused loudly, never ignored): `ssp_interpolation` other than C (c-linear), `geoacoustics_by_range`
+(a half-space per bathymetry point). Everything else of OceanEnvironment is: one profile or a range-dependent field
+(Bellhop's 'Q', bilinear), piecewise-linear bathymetry and altimetry held flat beyond their ends, fluid, elastic and
+layered bottoms. Water volume absorption is not in the paths (the kernel applies it, as for Bellhop's arrivals, whose
+`.env` the tier writes without a volume-attenuation option).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from .bellhop import Arrivals, BellhopError, BellhopProvider, OceanEnvironment
+
+PROGRAM = "own"
+
+
+class OwnRaysError(BellhopError):
+    """A feature the own tracer does not carry (it refuses rather than ignore it)."""
+
+
+# --- the medium ------------------------------------------------------------------------------------------------------
+
+class Medium:
+    """c(r, z) as the tier hands it to Bellhop: one c-linear profile, or profiles at ranges `sr` on one depth grid,
+    linear in depth within each and linear in range between them (the end profiles held outside), and piecewise
+    linear surface and bed held flat beyond their ends. Every range where anything changes (a profile range, a
+    bathymetry or altimetry point) is a breakpoint of `rb`; between two breakpoints the medium is bilinear in (r, z)
+    and the boundaries are straight."""
+
+    def __init__(self, env: OceanEnvironment, r_box: float):
+        if env.ssp_interpolation != "C":
+            raise OwnRaysError(f"paths: own: ssp_interpolation {env.ssp_interpolation!r} is not carried (only C, c-linear); "
+                               "use the Bellhop program for it")
+        if str(env.surface).lower() != "vacuum":
+            raise OwnRaysError(f"paths: own: surface {env.surface!r}: only a pressure-release (vacuum) surface is carried; the "
+                               "Bellhop program's `.env` is always written with a vacuum surface too")
+        if env.geoacoustics_by_range is not None:
+            raise OwnRaysError("paths: own: geoacoustics_by_range (a half-space per bathymetry point) is not carried; "
+                               "use the Bellhop program for it")
+        sec = env.section()
+        if sec is None:
+            z, c = env.profile()
+            sr, zg, cm = np.array([0.0]), np.asarray(z, float), np.asarray(c, float)[None, :]
+        else:
+            sr, zg, cm = (np.asarray(v, float) for v in sec)
+        self.sr, self.zg, self.cm = sr, zg, cm
+        self.gm = np.diff(cm, axis=1) / np.diff(zg)[None, :]          # [n_sec, n_layer]
+        self.depth = float(env.depth)
+        self.r_box = float(r_box)
+        if env.bathymetry is not None:
+            b = np.asarray(env.bathymetry, float)
+            self.bed_r, self.bed_z = b[:, 0], b[:, 1]
+        else:
+            self.bed_r, self.bed_z = np.array([0.0]), np.array([self.depth])
+        if env.altimetry is not None:
+            a = np.asarray(env.altimetry, float)
+            self.top_r, self.top_z = a[:, 0], a[:, 1]
+        else:
+            self.top_r, self.top_z = np.array([0.0]), np.array([0.0])
+        rb = np.unique(np.concatenate([sr, self.bed_r, self.top_r]))
+        self.rb = np.concatenate([[-np.inf], rb, [np.inf]])            # interval k: [rb[k], rb[k+1])
+        # per interval: the two profiles that bound it and the straight surface and bed (tables, shared with C++)
+        k = np.arange(len(self.rb) - 1)
+        self.sec = self._sections(k)
+        self.top = self._boundary_table("top", k)
+        self.bed = self._boundary_table("bed", k)
+
+    # cells
+    def range_cell(self, r):
+        return np.clip(np.searchsorted(self.rb, r, side="right") - 1, 0, len(self.rb) - 2)
+
+    def depth_cell(self, z):
+        return np.clip(np.searchsorted(self.zg, z, side="right") - 1, 0, len(self.zg) - 2)
+
+    def _sections(self, k):
+        """(m, m1, r0, dr) of range interval k: the two profiles that bound it (equal beyond the ends)."""
+        lo, hi = self.rb[k], self.rb[k + 1]
+        mid = np.where(np.isfinite(lo) & np.isfinite(hi), 0.5 * (lo + hi), np.where(np.isfinite(lo), lo + 1.0, hi - 1.0))
+        n = len(self.sr)
+        m = np.clip(np.searchsorted(self.sr, mid, side="right") - 1, 0, n - 1)
+        inside = (mid > self.sr[0]) & (mid < self.sr[-1])
+        m = np.where(inside, np.minimum(m, n - 2) if n > 1 else m, np.where(mid <= self.sr[0], 0, n - 1))
+        m1 = np.where(inside, m + 1, m)
+        r0 = self.sr[m]
+        dr = np.where(inside, self.sr[np.minimum(m1, n - 1)] - r0, 1.0)
+        return m, m1, r0, dr, inside
+
+    def eval(self, r, z, k, j):
+        """c, c_r, c_z, c_rz at (r, z) on range interval k and depth layer j (the cell's bilinear form, also a little
+        beyond it: the stepper evaluates it on overshoot)."""
+        m, m1, r0, dr, inside = (v[k] for v in self.sec)
+        w = np.where(inside, (r - r0) / dr, 0.0)
+        dz = z - self.zg[j]
+        ca, cb = self.cm[m, j] + self.gm[m, j] * dz, self.cm[m1, j] + self.gm[m1, j] * dz
+        c = (1.0 - w) * ca + w * cb
+        cz = (1.0 - w) * self.gm[m, j] + w * self.gm[m1, j]
+        cr = np.where(inside, (cb - ca) / dr, 0.0)
+        crz = np.where(inside, (self.gm[m1, j] - self.gm[m, j]) / dr, 0.0)
+        return c, cr, cz, crz
+
+    def c_at(self, r, z):
+        return self.eval(np.asarray(r, float), np.asarray(z, float), self.range_cell(r), self.depth_cell(z))[0]
+
+    def boundary(self, which: str, k):
+        """(z at the interval's left end, slope dz/dr, left end r) of the surface ('top') or bed ('bed') on range
+        interval k (flat beyond its points)."""
+        t = self.top if which == "top" else self.bed
+        return t[0][k], t[1][k], t[2][k]
+
+    def _boundary_table(self, which: str, k):
+        rp, zp = (self.top_r, self.top_z) if which == "top" else (self.bed_r, self.bed_z)
+        lo, hi = self.rb[k], self.rb[k + 1]
+        if len(rp) == 1:
+            return np.full(np.shape(k), zp[0]), np.zeros(np.shape(k)), np.zeros(np.shape(k))
+        a = np.where(np.isfinite(lo), lo, rp[0] - 1.0)
+        b = np.where(np.isfinite(hi), hi, rp[-1] + 1.0)
+        za, zb = np.interp(a, rp, zp), np.interp(b, rp, zp)
+        slope = np.where((b > a) & np.isfinite(lo) & np.isfinite(hi), (zb - za) / np.where(b > a, b - a, 1.0), 0.0)
+        return za, slope, a
+
+
+# --- the bottom ------------------------------------------------------------------------------------------------------
+
+class BottomTable:
+    """The bottom's plane-wave coefficient (exp(+i omega t)) at a grazing angle, from a fine table of |R| and the
+    unwrapped phase (the suite's rayleigh_reflection / layered_reflection, as write_brc tabulates them for Bellhop's
+    `.brc`), interpolated linearly."""
+
+    N = 9001
+
+    def __init__(self, env: OceanEnvironment, frequency: float):
+        from .propagation import layered_reflection, rayleigh_reflection
+        g = np.linspace(0.0, 0.5 * np.pi, self.N)
+        c_bot = env.speed_at(env.depth)
+        kw = dict(water_density=1.0, shear_speed=float(env.bottom_shear_speed or 0.0),
+                  shear_attenuation=float(env.bottom_shear_attenuation or 0.0), convention="exp_plus_iwt")
+        if env.layers is not None or env.brc:
+            r = layered_reflection(g, float(frequency), c_bot, env.layers or [], float(env.bottom_speed),
+                                   float(env.bottom_density), float(env.bottom_attenuation), **kw)
+        else:
+            r = rayleigh_reflection(g, c_bot, float(env.bottom_speed), float(env.bottom_density),
+                                    float(env.bottom_attenuation), **kw)
+        r = np.asarray(r, dtype=complex)
+        self.g = g
+        self.mag = np.abs(r)
+        self.phase = np.unwrap(np.angle(r[::-1]))[::-1]
+
+    def __call__(self, grazing):
+        grazing = np.clip(grazing, 0.0, 0.5 * np.pi)
+        return np.interp(grazing, self.g, self.mag) * np.exp(1j * np.interp(grazing, self.g, self.phase))
+
+
+# --- the tracer ------------------------------------------------------------------------------------------------------
+
+def default_ray_count(env: OceanEnvironment, frequency: float, r_max: float, angles) -> int:
+    """Rays in the fan when none is asked for (ours): enough that neighbouring rays are a fraction of a receiver
+    depth cell apart at the farthest range on the steepest path kept, bounded to [1001, 6001]."""
+    span = np.radians(float(angles[1]) - float(angles[0]))
+    n = int(span / max(2.0e-5 * 1.0e4 / max(r_max, 1.0), 2.0e-5) * 0.05) + 1
+    return int(np.clip(n, 1001, 6001))
+
+
+def trace(env: OceanEnvironment, frequency: float, source_depth: float, ranges, angles=(-80.0, 80.0),
+          n_rays: int = 0, r_box: float | None = None, step: float | None = None, min_coefficient: float = 1e-6):
+    """Trace a fan of rays and return, at every receiver range, each ray's first forward crossing (dict of arrays
+    [n_rays, n_ranges]: have, z, tau, xi, zeta, c, q, n_surface, n_bottom, n_caustic, refl (complex)), plus the
+    launch angles, and the count of further crossings (`extra`, a ray that came back across a range: not used)."""
+    ranges, med, bottom, n, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step)
+    k = med.range_cell(np.zeros(n))
+    j = med.depth_cell(np.full(n, zs))
+    c0 = med.eval(np.zeros(n), np.full(n, zs), k, j)[0]
+    st = {"r": np.zeros(n), "z": np.full(n, zs), "xi": np.cos(alpha) / c0, "zeta": np.sin(alpha) / c0,
+          "tau": np.zeros(n), "q": np.zeros(n), "p": 1.0 / c0}
+    ns = np.zeros(n, dtype=np.int64)
+    nb = np.zeros(n, dtype=np.int64)
+    nc = np.zeros(n, dtype=np.int64)
+    refl = np.ones(n, dtype=complex)
+    alive = np.ones(n, dtype=bool)
+    nr = len(ranges)
+    out = {name: np.zeros((n, nr)) for name in ("z", "tau", "xi", "zeta", "c", "q", "p")}
+    out["have"] = np.zeros((n, nr), dtype=bool)
+    for name in ("n_surface", "n_bottom", "n_caustic"):
+        out[name] = np.zeros((n, nr), dtype=np.int64)
+    out["refl"] = np.zeros((n, nr), dtype=complex)
+    extra = 0
+    tol = 1e-9
+    for _it in range(400000):
+        idx = np.flatnonzero(alive)
+        if len(idx) == 0:
+            break
+        s0 = {key: v[idx] for key, v in st.items()}
+        ki, ji = k[idx], j[idx]
+        h = _step_limit(med, s0, ki, ji, h_max)
+        s1, h = _land(med, s0, ki, ji, h, tol)
+        # receiver crossings inside the step (no event inside a step: they end it)
+        extra += _record(out, ranges, idx, s0, s1, h, med, ki, ji, ns, nb, nc, refl)
+        q_old = s0["q"]
+        for key in st:
+            st[key][idx] = s1[key]
+        nc[idx] += (np.sign(s1["q"]) * np.sign(q_old) < 0).astype(np.int64)
+        _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficient)
+    return {"alpha": alpha, "cross": out, "extra": extra, "c_source": float(c0[0]), "n_rays": n, "medium": med}
+
+
+def _derivs(med, s, k, j):
+    c, cr, cz, crz = med.eval(s["r"], s["z"], k, j)
+    c2 = c * c
+    cnn = -2.0 * crz * c2 * s["xi"] * s["zeta"]
+    return {"r": c * s["xi"], "z": c * s["zeta"], "xi": -cr / c2, "zeta": -cz / c2, "tau": 1.0 / c,
+            "q": c * s["p"], "p": -cnn / c2 * s["q"]}
+
+
+def _rk4(med, s, k, j, h):
+    k1 = _derivs(med, s, k, j)
+    s2 = {key: s[key] + 0.5 * h * k1[key] for key in s}
+    k2 = _derivs(med, s2, k, j)
+    s3 = {key: s[key] + 0.5 * h * k2[key] for key in s}
+    k3 = _derivs(med, s3, k, j)
+    s4 = {key: s[key] + h * k3[key] for key in s}
+    k4 = _derivs(med, s4, k, j)
+    out = {key: s[key] + h / 6.0 * (k1[key] + 2.0 * k2[key] + 2.0 * k3[key] + k4[key]) for key in s}
+    # keep c |(xi, zeta)| = 1 (the stepper drifts off it by its truncation error)
+    c = med.eval(out["r"], out["z"], k, j)[0]
+    norm = c * np.hypot(out["xi"], out["zeta"])
+    out["xi"] = out["xi"] / norm
+    out["zeta"] = out["zeta"] / norm
+    return out
+
+
+def _distances(med, s, k, j):
+    """Signed distances to every edge of the ray's cell (>= 0 inside): layer top, layer bottom, interval left,
+    interval right, surface, bed."""
+    za_t, sl_t, ra_t = med.boundary("top", k)
+    za_b, sl_b, ra_b = med.boundary("bed", k)
+    surf = za_t + sl_t * (s["r"] - ra_t)
+    bed = za_b + sl_b * (s["r"] - ra_b)
+    return np.stack([s["z"] - med.zg[j], med.zg[j + 1] - s["z"], s["r"] - med.rb[k], med.rb[k + 1] - s["r"],
+                     (s["z"] - surf) / np.sqrt(1.0 + sl_t ** 2), (bed - s["z"]) / np.sqrt(1.0 + sl_b ** 2)])
+
+
+def _step_limit(med, s, k, j, h_max):
+    """The step: h_max, or the straight-line distance along the ray's direction to the nearest cell edge it moves
+    towards (the stepper then lands on it, or checks it by `_land`)."""
+    c = med.eval(s["r"], s["z"], k, j)[0]
+    tr, tz = c * s["xi"], c * s["zeta"]
+    d = _distances(med, s, k, j)
+    _, sl_t, _ = med.boundary("top", k)
+    _, sl_b, _ = med.boundary("bed", k)
+    rate = np.stack([tz, -tz, tr, -tr, (tz - sl_t * tr) / np.sqrt(1.0 + sl_t ** 2), (sl_b * tr - tz) / np.sqrt(1.0 + sl_b ** 2)])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        reach = np.where(rate < 0.0, d / -rate, np.inf)
+    h = np.minimum(h_max, reach.min(axis=0))
+    return np.maximum(h, 1e-9)
+
+
+def _land(med, s0, k, j, h, tol):
+    """One RK4 step of length h; where it leaves the cell, the step is shortened (Illinois on h) so that the ray
+    ends on the cell's edge within `tol` m."""
+    s1 = _rk4(med, s0, k, j, h)
+    d = _distances(med, s1, k, j).min(axis=0)
+    bad = d < -tol
+    if not bad.any():
+        return s1, h
+    b = np.flatnonzero(bad)
+    sb = {key: v[b] for key, v in s0.items()}
+    kb, jb = k[b], j[b]
+    lo, hi = np.zeros(len(b)), h[b].copy()
+    f_lo = _distances(med, sb, kb, jb).min(axis=0)
+    f_hi = d[b]
+    side = np.zeros(len(b), dtype=int)
+    x = hi.copy()
+    fx = f_hi.copy()
+    done = np.zeros(len(b), dtype=bool)
+    for _ in range(60):                    # ray by ray: a ray stops when it is within tol (libs/sim own_rays.cpp)
+        den = f_hi - f_lo
+        xn = np.where(den != 0.0, (lo * f_hi - hi * f_lo) / np.where(den != 0.0, den, 1.0), 0.5 * (lo + hi))
+        xn = np.where((xn > lo) & (xn < hi), xn, 0.5 * (lo + hi))
+        fn = _distances(med, _rk4(med, sb, kb, jb, xn), kb, jb).min(axis=0)
+        x = np.where(done, x, xn)
+        fx = np.where(done, fx, fn)
+        done |= (np.abs(fx) <= tol) | (hi - lo < 1e-12)
+        if done.all():
+            break
+        left = fx > 0.0
+        upd = ~done
+        lo, f_lo = np.where(upd & left, x, lo), np.where(upd & left, fx, f_lo)
+        hi, f_hi = np.where(upd & ~left, x, hi), np.where(upd & ~left, fx, f_hi)
+        f_hi = np.where(upd & left & (side == 1), 0.5 * f_hi, f_hi)
+        f_lo = np.where(upd & ~left & (side == -1), 0.5 * f_lo, f_lo)
+        side = np.where(upd, np.where(left, 1, -1), side)
+    # never end outside: take the inside end of the bracket when the last point is outside
+    x = np.where(fx < -tol, lo, x)
+    sx = _rk4(med, sb, kb, jb, x)
+    for key in s1:
+        s1[key][b] = sx[key]
+    h = h.copy()
+    h[b] = x
+    return s1, h
+
+
+def _record(out, ranges, idx, s0, s1, h, med, k, j, ns, nb, nc, refl):
+    """Each receiver range crossed forward inside the step: the state there by cubic Hermite in r (z and tau, with
+    their r-derivatives at both ends) and linear (the rest). Returns how many crossings were not the ray's first at
+    that range."""
+    r0, r1 = s0["r"], s1["r"]
+    fwd = r1 > r0
+    a = np.searchsorted(ranges, r0, side="right")
+    b = np.searchsorted(ranges, r1, side="right")
+    cnt = np.where(fwd, b - a, 0)
+    extra = 0
+    if not np.any(cnt > 0):
+        return 0
+    c0 = med.eval(r0, s0["z"], k, j)[0]
+    c1 = med.eval(r1, s1["z"], k, j)[0]
+    for m in range(int(cnt.max())):
+        sel = np.flatnonzero(cnt > m)
+        jr = a[sel] + m
+        rows = idx[sel]
+        dr = (r1 - r0)[sel]
+        u = (ranges[jr] - r0[sel]) / dr
+        h00, h10, h01, h11 = 2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u, -2 * u ** 3 + 3 * u ** 2, u ** 3 - u ** 2
+        dz0, dz1 = s0["zeta"][sel] / s0["xi"][sel], s1["zeta"][sel] / s1["xi"][sel]
+        dt0, dt1 = 1.0 / (c0[sel] ** 2 * s0["xi"][sel]), 1.0 / (c1[sel] ** 2 * s1["xi"][sel])
+        z = h00 * s0["z"][sel] + h10 * dr * dz0 + h01 * s1["z"][sel] + h11 * dr * dz1
+        tau = h00 * s0["tau"][sel] + h10 * dr * dt0 + h01 * s1["tau"][sel] + h11 * dr * dt1
+        fresh = ~out["have"][rows, jr]
+        extra += int(np.sum(~fresh))
+        rows, jr, u, z, tau = rows[fresh], jr[fresh], u[fresh], z[fresh], tau[fresh]
+        selr = sel[fresh]
+        lin = {key: (1.0 - u) * s0[key][selr] + u * s1[key][selr] for key in ("xi", "zeta", "q", "p")}
+        cc = med.eval(ranges[jr], z, k[selr], j[selr])[0]
+        nrm = cc * np.hypot(lin["xi"], lin["zeta"])
+        out["have"][rows, jr] = True
+        out["z"][rows, jr] = z
+        out["tau"][rows, jr] = tau
+        out["xi"][rows, jr] = lin["xi"] / nrm
+        out["zeta"][rows, jr] = lin["zeta"] / nrm
+        out["c"][rows, jr] = cc
+        out["q"][rows, jr] = lin["q"]
+        out["p"][rows, jr] = lin["p"]
+        out["n_surface"][rows, jr] = ns[rows]
+        out["n_bottom"][rows, jr] = nb[rows]
+        # a zero of q inside the step counts from where it lies (q is linear in the step to first order)
+        q0, q1 = s0["q"][selr], s1["q"][selr]
+        crossed = (np.sign(q0) * np.sign(q1) < 0) & (u >= q0 / np.where(q0 - q1 != 0, q0 - q1, 1.0))
+        out["n_caustic"][rows, jr] = nc[rows] + crossed.astype(np.int64)
+        out["refl"][rows, jr] = refl[rows]
+    return extra
+
+
+def _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficient):
+    """At the end of a step: whatever cell edge the ray stands on (within 10 tol) acts. A layer or interval edge
+    moves the ray into the next cell (and kicks p by the jump of the medium's gradient across it); the surface or the
+    bed reflects it (direction mirrored, p kicked, coefficient and count). A ray leaves the box, or dies when its
+    boundary coefficient falls below `min_coefficient`."""
+    s = {key: v[idx] for key, v in st.items()}
+    ki, ji = k[idx].copy(), j[idx].copy()
+    d = _distances(med, s, ki, ji)
+    edge = d <= 10.0 * tol
+    c, cr, cz, crz = med.eval(s["r"], s["z"], ki, ji)
+    tr, tz = c * s["xi"], c * s["zeta"]
+    # surface and bed first (a ray on the bed and a layer edge at once reflects)
+    for which, row in (("top", 4), ("bed", 5)):
+        if which == "bed":
+            _, sl, _ = med.boundary("bed", ki)
+            nu_r, nu_z = -sl / np.sqrt(1 + sl ** 2), 1.0 / np.sqrt(1 + sl ** 2)
+        else:
+            _, sl, _ = med.boundary("top", ki)
+            nu_r, nu_z = sl / np.sqrt(1 + sl ** 2), -1.0 / np.sqrt(1 + sl ** 2)
+        tn = tr * nu_r + tz * nu_z
+        hit = edge[row] & (tn > 0.0)
+        if not hit.any():
+            continue
+        h_ = np.flatnonzero(hit)
+        g_nu = cr[h_] * nu_r[h_] + cz[h_] * nu_z[h_]
+        sin_g = tn[h_]
+        cos2 = np.maximum(1.0 - sin_g ** 2, 0.0)
+        s["p"][h_] = s["p"][h_] + 2.0 * s["q"][h_] * g_nu * cos2 / (c[h_] ** 2 * np.maximum(sin_g, 1e-12))
+        new_r = tr[h_] - 2.0 * tn[h_] * nu_r[h_]
+        new_z = tz[h_] - 2.0 * tn[h_] * nu_z[h_]
+        s["xi"][h_], s["zeta"][h_] = new_r / c[h_], new_z / c[h_]
+        tr[h_], tz[h_] = new_r, new_z
+        rows = idx[h_]
+        if which == "top":
+            ns[rows] += 1
+            refl[rows] *= -1.0
+        else:
+            nb[rows] += 1
+            refl[rows] *= bottom(np.arcsin(np.clip(sin_g, 0.0, 1.0)))
+    # depth layer edges (not where the edge is the surface or the bed)
+    for row, step in ((0, -1), (1, +1)):
+        moving = (tz < 0.0) if step < 0 else (tz > 0.0)
+        cross = edge[row] & moving & ((ji + step) >= 0) & ((ji + step) <= len(med.zg) - 2)
+        if cross.any():
+            h_ = np.flatnonzero(cross)
+            new_j = ji[h_] + step
+            g_old = med.eval(s["r"][h_], s["z"][h_], ki[h_], ji[h_])[2]
+            g_new = med.eval(s["r"][h_], s["z"][h_], ki[h_], new_j)[2]
+            jump = np.where(step > 0, g_new - g_old, g_old - g_new)        # c_z below minus above
+            ct = c[h_]
+            s["p"][h_] = s["p"][h_] - s["q"][h_] / ct ** 2 * jump * (tr[h_] ** 2) / np.maximum(np.abs(tz[h_]), 1e-12)
+            ji[h_] = new_j
+    # range interval edges
+    for row, step in ((2, -1), (3, +1)):
+        moving = (tr < 0.0) if step < 0 else (tr > 0.0)
+        cross = edge[row] & moving
+        if cross.any():
+            h_ = np.flatnonzero(cross)
+            new_k = ki[h_] + step
+            g_old = med.eval(s["r"][h_], s["z"][h_], ki[h_], ji[h_])[1]
+            g_new = med.eval(s["r"][h_], s["z"][h_], new_k, ji[h_])[1]
+            jump = np.where(step > 0, g_new - g_old, g_old - g_new)        # c_r right minus left
+            ct = c[h_]
+            s["p"][h_] = s["p"][h_] - s["q"][h_] / ct ** 2 * jump * (tz[h_] ** 2) / np.maximum(np.abs(tr[h_]), 1e-12)
+            ki[h_] = new_k
+    for key in st:
+        st[key][idx] = s[key]
+    k[idx], j[idx] = ki, ji
+    gone = (s["r"] > med.r_box) | (s["r"] < med.rb[1] - 1.0) | (np.abs(refl[idx]) < min_coefficient)
+    gone |= (s["z"] < -1.0) | (s["z"] > med.depth + 1.0)
+    alive[idx[gone]] = False
+
+
+def _paraxial_delay(cr, i, jr, zr):
+    """The delay of ray i's wavefront at depth zr on its range: tau + zeta dz (first order) + p / (2 q) n^2 with
+    n = dz cos(theta) the normal offset (the paraxial travel time of dynamic ray tracing, Cerveny ch. 4: via
+    secondary). The second-order term is left out where |q| is within 1e-6 m/rad of a caustic."""
+    dz = zr - cr["z"][i, jr]
+    q = cr["q"][i, jr]
+    n = dz * cr["c"][i, jr] * cr["xi"][i, jr]
+    ok = np.abs(q) > 1e-6
+    second = np.where(ok, 0.5 * cr["p"][i, jr] / np.where(ok, q, 1.0) * n * n, 0.0)
+    return cr["tau"][i, jr] + dz * cr["zeta"][i, jr] + second
+
+
+# --- arrivals on the grid --------------------------------------------------------------------------------------------
+
+def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
+             n_beams: int = 0, angles=(-80.0, 80.0), reflection_phase: str = "exp_plus_iwt",
+             caustic_clip: float = 10.0, step: float | None = None, traced=None) -> Arrivals:
+    """Arrivals on the receiver grid, in the form run_bellhop returns (sim/bellhop.Arrivals): per (depth, range)
+    node, complex amplitude (caustic and boundary phases folded in, `reflection_phase` convention), delay, launch and
+    arrival angles (rad, + towards greater depth), surface and bottom bounce counts."""
+    from .propagation import _check_reflection_phase
+    _check_reflection_phase(reflection_phase, "own rays: reflection_phase")
+    rd = np.atleast_1d(np.asarray(receiver_depths, dtype=float))
+    rr = np.atleast_1d(np.asarray(receiver_ranges, dtype=float))
+    tr = traced if traced is not None else trace(env, frequency, source_depth, rr, angles, n_beams, step=step)
+    cr = tr["cross"]
+    alpha = tr["alpha"]
+    d_alpha = float(alpha[1] - alpha[0])
+    c_s = tr["c_source"]
+    # pairs of neighbouring rays with one bounce history at a range
+    ok = (cr["have"][:-1] & cr["have"][1:] & (cr["n_surface"][:-1] == cr["n_surface"][1:])
+          & (cr["n_bottom"][:-1] == cr["n_bottom"][1:]))
+    pi, pj = np.nonzero(ok)                                   # pair (ray pi, pi + 1) at range index pj
+    za, zb = cr["z"][pi, pj], cr["z"][pi + 1, pj]
+    lo_z, hi_z = np.minimum(za, zb), np.maximum(za, zb)
+    first = np.searchsorted(rd, lo_z, side="left")
+    last = np.searchsorted(rd, hi_z, side="left")             # receivers in [lo, hi)
+    cnt = np.maximum(last - first, 0)
+    rep = np.repeat(np.arange(len(pi)), cnt)
+    offs = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    iz = first[rep] + offs
+    i0, jr = pi[rep], pj[rep]
+    i1 = i0 + 1
+    zr = rd[iz]
+    dz = cr["z"][i1, jr] - cr["z"][i0, jr]
+    w = np.where(dz != 0.0, (zr - cr["z"][i0, jr]) / np.where(dz != 0.0, dz, 1.0), 0.5)
+    # delay: each ray's to the receiver depth at that range (first order, d tau / dz = zeta), weighted
+    t0 = _paraxial_delay(cr, i0, jr, zr)
+    t1 = _paraxial_delay(cr, i1, jr, zr)
+    delay = (1.0 - w) * t0 + w * t1
+    q = (1.0 - w) * cr["q"][i0, jr] + w * cr["q"][i1, jr]
+    q_fd = np.abs(dz) * np.abs(cr["xi"][i0, jr] * cr["c"][i0, jr]) / abs(d_alpha)   # the pair's own tube width
+    launch = (1.0 - w) * alpha[i0] + w * alpha[i1]
+    c_r = (1.0 - w) * cr["c"][i0, jr] + w * cr["c"][i1, jr]
+    rng = rr[jr]
+    q_use = np.abs(q)
+    amp2 = c_r * np.cos(launch) / (c_s * rng * np.maximum(q_use, 1e-300))
+    slant = np.hypot(rng, zr - float(source_depth))
+    cap = (caustic_clip / slant) ** 2
+    amp = np.sqrt(np.minimum(amp2, cap))
+    del q_fd
+    near = np.where(w < 0.5, i0, i1)
+    n_caustic = cr["n_caustic"][near, jr]
+    refl = (1.0 - w) * cr["refl"][i0, jr] + w * cr["refl"][i1, jr]
+    phase = (1j) ** (n_caustic % 4)
+    a_c = amp * refl * phase
+    if reflection_phase == "legacy_d36":
+        a_c = np.conj(a_c)
+    xi = (1.0 - w) * cr["xi"][i0, jr] + w * cr["xi"][i1, jr]
+    ze = (1.0 - w) * cr["zeta"][i0, jr] + w * cr["zeta"][i1, jr]
+    arrive = np.arctan2(ze, xi)
+    nsur = cr["n_surface"][i0, jr]
+    nbot = cr["n_bottom"][i0, jr]
+    # split per node, in the Arrivals layout [i_depth][i_range]
+    node = iz.astype(np.int64) * len(rr) + jr
+    order = np.argsort(node, kind="stable")
+    node_s = node[order]
+    counts = np.bincount(node_s, minlength=len(rd) * len(rr))
+    cuts = np.cumsum(counts)[:-1]
+    cols = [np.split(v[order], cuts) for v in (a_c, delay, launch, arrive, nsur, nbot)]
+    out = Arrivals(float(frequency), rd, rr, source_depth=float(source_depth))
+    for a_iz in range(len(rd)):
+        lo, hi = a_iz * len(rr), (a_iz + 1) * len(rr)
+        out.amplitude.append(cols[0][lo:hi])
+        out.delay.append(cols[1][lo:hi])
+        out.launch_angle.append(cols[2][lo:hi])
+        out.arrival_angle.append(cols[3][lo:hi])
+        out.n_surface.append(cols[4][lo:hi])
+        out.n_bottom.append(cols[5][lo:hi])
+    out.n_caustic = n_caustic
+    return out
+
+
+# --- the provider ----------------------------------------------------------------------------------------------------
+
+PATHS = ("bellhop", "own")
+
+
+def make_eigenray_provider(env: OceanEnvironment, options: dict, engine: str | None = None):
+    """The `eigenray` tier's provider: Bellhop's (default, `paths: bellhop`) or ours (`paths: own`, opt-in)."""
+    opts = dict(options)
+    paths = opts.pop("paths", "bellhop")
+    if paths not in PATHS:
+        import difflib
+        near = difflib.get_close_matches(str(paths), PATHS, 1)
+        raise ValueError(f"propagation.paths: {paths!r}: one of {list(PATHS)}" + (f" (did you mean {near[0]!r}?)" if near else ""))
+    if paths == "bellhop":
+        for key in OWN_ONLY_KEYS:
+            if key in opts:
+                raise ValueError(f"propagation.{key} is an option of `paths: own` (sonar-1b94); the Bellhop program does not take it")
+        return BellhopProvider(env, **opts)
+    return OwnRaysProvider(env, engine=engine, **opts)
+
+
+OWN_ONLY_KEYS = ("own_rays", "own_step", "own_caustic_clip")
+
+
+class OwnRaysProvider(BellhopProvider):
+    """The `eigenray` tier with our own tracer making the arrivals on the tier's grid (`paths: own`; module
+    docstring). Everything after the arrivals is BellhopProvider's own code: the grid lookup and its first-order
+    delay correction, the arrival floor and cap (D-105) or `max_arrivals`, the wind-speed loss per surface bounce,
+    the per-bearing sections (`ocean_3d`, D-308; N x 2-D), reverberation over relief (`along_profile`).
+    `n_beams` > 0 is the number of rays in the fan (0: `default_ray_count`); `own_rays` overrides it for this
+    program alone; `own_step` the largest step (m); `own_caustic_clip` the cap on a caustic's amplitude (times
+    spherical spreading at the slant range). `engine`: "numpy" or "cpp" (sim/engine.py)."""
+
+    def __init__(self, env, frequency, max_range, *, engine=None, own_rays=None, own_step=None,
+                 own_caustic_clip=10.0, **kw):
+        super().__init__(env, frequency, max_range, **kw)
+        self.engine = engine
+        self.own_rays = own_rays
+        self.own_step = own_step
+        self.own_caustic_clip = float(own_caustic_clip)
+        self.program = PROGRAM
+        self.program_args = []
+        # refuse now what the tracer does not carry (an error at the first ping would come later)
+        Medium(env, 1.0)
+
+    def _engine_name(self) -> str:
+        from . import engine as _engine
+        name = _engine.resolve(self.engine)
+        if name == "cpp" and not hasattr(_engine.core, "sim_own_rays_trace"):
+            raise _engine.EngineUnavailable(
+                f"paths: own on the C++ engine needs sim_own_rays_trace, which the extension module "
+                f"{_engine._module_file()} lacks (older than the sources): rebuild it, or select engine='numpy'")
+        return name
+
+    def arrivals_for(self, source_depth: float) -> Arrivals:
+        key = round(float(source_depth), 2)
+        if key not in self._cache:
+            Medium(self.env, 1.0)
+            name = self._engine_name()
+            n = int(self.own_rays) if self.own_rays else int(self.n_beams or 0)
+            traced = trace_on(name, self.env, self.frequency, key, self.ranges, self.angles, n, step=self.own_step)
+            self._cache[key] = arrivals(self.env, self.frequency, key, self.depths, self.ranges, n, self.angles,
+                                        reflection_phase=self.reflection_phase, caustic_clip=self.own_caustic_clip,
+                                        traced=traced)
+        return self._cache[key]
+
+    def _eigenray_label(self) -> str:
+        return "own_" + self._engine_name()
+
+
+def trace_on(engine: str, env, frequency, source_depth, ranges, angles, n_rays, step=None):
+    """`trace` on the selected engine ("numpy", or "cpp": libs/sim own_rays.cpp, the same algorithm ray by ray)."""
+    if engine == "cpp":
+        return trace_cpp(env, frequency, source_depth, ranges, angles, n_rays, step=step)
+    return trace(env, frequency, source_depth, ranges, angles, n_rays, step=step)
+
+
+def _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step):
+    """What both engines start from: the medium, the bottom table, the fan, the largest step."""
+    ranges = np.asarray(ranges, dtype=float)
+    if r_box is None:
+        r_box = 1.05 * float(ranges.max()) + 100.0
+    med = Medium(env, r_box)
+    bottom = BottomTable(env, frequency)
+    n = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
+    alpha = np.radians(np.linspace(float(angles[0]), float(angles[1]), n))
+    h_max = float(step) if step else float(np.clip(r_box / 300.0, 1.0, 50.0))
+    zs = float(source_depth)
+    k0 = med.range_cell(np.zeros(1))
+    top_z0, bed_z0 = med.boundary("top", k0)[0][0], med.boundary("bed", k0)[0][0]
+    if not (top_z0 < zs < bed_z0):
+        raise OwnRaysError(f"paths: own: the source depth {zs:g} m is not in the water at range 0 ({top_z0:g} to {bed_z0:g} m)")
+    return ranges, med, bottom, n, alpha, h_max, zs
+
+
+def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays=0, r_box=None, step=None,
+              min_coefficient: float = 1e-6):
+    """`trace` on the C++ engine (libs/sim own_rays.cpp): the same tables, the same algorithm ray by ray."""
+    from . import engine as _engine
+    ranges, med, bottom, n, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step)
+    tables = {"zg": med.zg, "cm": np.ascontiguousarray(med.cm), "gm": np.ascontiguousarray(med.gm), "n_sec": int(len(med.sr)),
+              "rb": med.rb, "sec_m": med.sec[0].astype(np.int64), "sec_m1": med.sec[1].astype(np.int64),
+              "sec_r0": med.sec[2].astype(float), "sec_dr": med.sec[3].astype(float),
+              "sec_inside": med.sec[4].astype(np.int64), "top_za": med.top[0], "top_sl": med.top[1], "top_ra": med.top[2],
+              "bed_za": med.bed[0], "bed_sl": med.bed[1], "bed_ra": med.bed[2], "depth": med.depth, "r_box": med.r_box,
+              "bt_g": bottom.g, "bt_mag": bottom.mag, "bt_phase": bottom.phase}
+    tables = {k: (np.ascontiguousarray(v, dtype=float) if isinstance(v, np.ndarray) and v.dtype != np.int64 else v)
+              for k, v in tables.items()}
+    out = _engine.call("sim_own_rays_trace", tables, alpha, zs, ranges, h_max, float(min_coefficient), 1e-9)
+    extra = int(out.pop("extra"))
+    c0 = float(med.eval(np.zeros(1), np.full(1, zs), med.range_cell(np.zeros(1)), med.depth_cell(np.full(1, zs)))[0][0])
+    return {"alpha": alpha, "cross": out, "extra": extra, "c_source": c0, "n_rays": n, "medium": med}

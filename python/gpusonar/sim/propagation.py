@@ -1269,10 +1269,13 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
         from .refraction import RefractedProvider
         return RefractedProvider(sound_speed, **dict(options, **({"engine": engine} if engine is not None else {})))
     if tier == "eigenray":
-        from .bellhop import BellhopProvider, OceanEnvironment
+        # `paths: bellhop` (the default) runs the Bellhop program; `paths: own` (opt-in, sonar-1b94) our own tracer,
+        # sim/own_rays.py, on the selected engine, with everything else of the tier unchanged.
+        from .bellhop import OceanEnvironment
+        from .own_rays import make_eigenray_provider
         opts = dict(options)
         env = OceanEnvironment(**opts.pop("environment"))
-        return BellhopProvider(env, **opts)
+        return make_eigenray_provider(env, opts, engine=engine)
     if tier == "eigenray3d":
         # Bellhop3D (opt-in; sim/bellhop3d.py). Keys are checked here: a misspelt one is refused with the nearest.
         import difflib

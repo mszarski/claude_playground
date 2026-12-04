@@ -29,7 +29,8 @@ Every record simulate_ping makes says what ran (a-engrec; the owner, 2026-11-26)
 metadata, not in the schema (docs/RECORD_FORMAT.md):
     extra_json {"gpusonar": {"engine": {"eigenrays": "cpp", "pairing": "cpp",
                                         "synthesis": "cpp_host", "reverberation": "cpp_host"}}}
-- eigenrays: "cpp" | "numpy" (free_field, image_source, sediment); "bellhop" | "bellhop3d" (the
+- eigenrays: "cpp" | "numpy" (free_field, image_source, sediment); "own_numpy" | "own_cpp" (the eigenray tier with
+  `paths: own`, sim/own_rays.py, sonar-1b94); "bellhop" | "bellhop3d" (the
   eigenray and eigenray3d tiers, one implementation each). Every provider call in the ping counts
   (the echoes', reverberation's, one-way sources');
 - pairing (`two_way_paths`): "cpp" | "numpy";

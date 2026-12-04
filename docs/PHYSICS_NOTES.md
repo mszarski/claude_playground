@@ -5799,3 +5799,61 @@ H_s / 4 (the field's definition in `environment.FIELDS`; the same quarter as `ac
 is not an input; it is reported with the wind of a fully developed sea peaking there, U = 0.877 g T_p / (2 pi) (the PM
 peak of `sim/scene.py`; ours), so a swell-dominated sea shows. Sea state is not derived from H_s (the WMO table was not
 read in a source). Medians over the asked window; a field nobody measured is left out, never defaulted.
+
+## 51. Our own 2-D eigenray tracer for the `eigenray` tier, and the caustic count of the `refracted` tier (`python/gpusonar/sim/own_rays.py`, `libs/sim/src/own_rays.cpp`, `python/gpusonar/sim/refraction.py` `caustic_passages`; `sonar-1b94`) [OURS, with the sources named]
+
+Clean room: no Bellhop, Bellhop3D or bellhopcxx source was read; Bellhop is a program the comparison runs.
+
+**51.1 The rays.** In (r, z), z down, arclength s, slowness (xi, zeta) = (cos theta, sin theta) / c: dr/ds = c xi, dz/ds =
+c zeta, dxi/ds = -c_r / c^2, dzeta/ds = -c_z / c^2, dtau/ds = 1 / c (JKPS ch. 3, via secondary). The medium is the one the
+tier hands Bellhop: piecewise linear in depth on one grid; with a range-dependent field, linear in range between the
+profiles (bilinear in a cell; the ends held). Fourth-order Runge-Kutta in s, |c (xi, zeta)| renormalised to 1 after
+each step, the step at most min(50 m, box / 300) and shortened (straight-line reach, then Illinois on the step length
+where the curved ray leaves first) so that every step ends on the edge of its cell: a profile depth, a profile range, a
+bathymetry or altimetry point, the surface or the bed. Ours.
+
+**51.2 Dynamic ray tracing.** dq/ds = c p, dp/ds = -(c_nn / c^2) q, q(0) = 0, p(0) = 1 / c_s (Cerveny 2001 ch. 4; Porter
+and Bucker 1987: via secondary). With n = (-c zeta, c xi) the ray normal and H the Hessian of c, c_nn = n^T H n; inside a
+bilinear cell c_rr = c_zz = 0, so c_nn = -2 c_rz c^2 xi zeta. Across an edge where c is continuous and its normal
+derivative jumps by D (in the direction of the edge's normal nu), H holds D delta(nu) nu nu^T; integrating dp/ds through
+the crossing, where ds = dnu / |t . nu| (t the unit tangent), gives (ours)
+
+    Delta p = -(q / c^2) D (n . nu)^2 / |t . nu|      (a depth edge: D = c_z below - c_z above, (n . nu)^2 = (c xi)^2,
+                                                        |t . nu| = |c zeta|; a range edge: D = c_r right - c_r left,
+                                                        (n . nu)^2 = (c zeta)^2, |t . nu| = |c xi|).
+
+A boundary reflection is the ray passing straight into the medium mirrored about the (straight) boundary segment: the
+mirrored medium's normal derivative is the negative of the water's, so D = -2 g_nu (g_nu = grad c . nu_out, nu_out the
+outward normal) and, keeping q continuous through the mirror (so that its sign changes are caustics only),
+
+    p' = p + 2 q g_nu cos^2(g) / (c^2 sin g),          g the grazing angle against the segment.
+
+At a flat surface over water whose speed rises with depth this focuses (p falls for q > 0): the surface duct's caustics.
+Ours; it holds in isovelocity water trivially and is checked against the closed form of Sec. 47 in a two-layer profile
+(`tests/python/test_own_rays.py`).
+
+**51.3 Arrivals on the grid.** Each ray's first forward crossing of each receiver range is recorded (cubic Hermite in r
+for z and tau, linear for the rest). Two neighbouring rays with the same surface and bottom bounce counts whose depths
+there bracket a receiver depth give one arrival, at weight w = (z_r - z_i) / (z_{i+1} - z_i): delay (1 - w) t_i + w t_{i+1}
+with t_i = tau_i + zeta_i dz + p_i / (2 q_i) (dz c xi_i)^2 (the paraxial travel time, Cerveny ch. 4: via secondary; the
+second-order term cut the delay error against the closed form from 9.5e-7 to 2.5e-8 s at the 90th percentile, measured);
+amplitude |A|^2 = (c_r / c_s) cos(a_s) / (r |q_w|), q_w interpolated (energy in a tube of width q da at range r, ours;
+equal to Sec. 47's tube); capped at `own_caustic_clip` (10) times spherical spreading at the slant range; the boundary
+coefficients' product interpolated; the caustic count of the nearer ray: (+j)^n in exp(+i omega t). The suite's
+reflection coefficients (rayleigh_reflection, layered_reflection) are tabulated at 9001 grazing angles in |R| and
+unwrapped phase.
+
+**51.4 The `refracted` tier's caustic count (D-343's first fault).** The closed form gave the tube's sign at the end of
+the path only (`kmah`, 0 or 1), so an even number of passages read as none: the channel's 3-turn path at 600 m passes
+two caustics and SPARC put it 178.9 deg from the tier. `caustic_passages` walks the path: J = d z / d(signed launch
+angle) at fixed horizontal distance on rays a (1 +- 1e-5), each boundary reflection's mirror flip undone, at 24 (m + 1)
+points (64 to 512); its sign changes are counted (a sample where the two rays have passed different numbers of channel
+ends is skipped; where the count's parity disagrees with `kmah` one passage is added). Paths with fewer than two channel
+contacts, or no turn, keep `kmah`. The arrival is multiplied by (+j)^n.
+
+**51.5 D-343's second fault is ray theory's, not the tier's.** At 500 m in the 1500 to 1530 m/s duct (10 m to 10 m) three
+rays (0.93 deg up and down, surface-reflected, one turn; 0.09 deg, two turns) arrive within 0.5 us at 5 to 7 times
+spherical amplitude: a cusp. The closed form, this tracer and Bellhop (geometric beams, run as a program) give the same
+three rays (amplitudes 1.02e-2, 1.02e-2, 1.43e-2 against Bellhop's 1.19e-2, 1.25e-2, 1.08e-2; delays within 0.6 us):
+measured, `sonar-1b94`. SPARC's wave solution is 15.9 dB lower. A ray code needs a caustic correction (uniform
+asymptotics) or Gaussian beams there; neither is built. The strict xfail stays, its reason now naming the cause.

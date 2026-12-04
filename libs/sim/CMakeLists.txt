@@ -1,4 +1,4 @@
-set(_sim_sources src/synth.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp)
+set(_sim_sources src/synth.cpp src/reverb.cpp src/paths.cpp src/penetration.cpp src/passive_stream.cpp src/refraction.cpp src/own_rays.cpp)
 if(SONAR_HAVE_CUDA)
   list(APPEND _sim_sources src/synth_cuda.cu src/reverb_cuda.cu)
 endif()
@@ -12,8 +12,8 @@ add_library(sonar::sim ALIAS sonar_sim)
 target_include_directories(sonar_sim PUBLIC include PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_include_directories(sonar_sim SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/third_party/pocketfft)
 target_link_libraries(sonar_sim PUBLIC sonar::core PRIVATE sonar::dsp sonar_warnings)
-# penetration.cpp and refraction.cpp follow NumPy's operation order (G-13 engine parity; sonar-xp9i): no fused
-# multiply-adds.
+# penetration.cpp, refraction.cpp and own_rays.cpp follow NumPy's operation order (G-13 engine parity; sonar-xp9i,
+# sonar-1b94): no fused multiply-adds.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  set_source_files_properties(src/penetration.cpp src/refraction.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+  set_source_files_properties(src/penetration.cpp src/refraction.cpp src/own_rays.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
 endif()

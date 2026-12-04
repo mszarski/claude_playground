@@ -930,6 +930,11 @@ class BellhopProvider(EigenrayProvider):
         other.sound_speed = other.env.speed_at(0.0)
         return other
 
+    def _eigenray_label(self) -> str:
+        """What the record's `engine.eigenrays` says ran: "bellhop" (sim/own_rays.py's provider says "own_numpy" or
+        "own_cpp")."""
+        return "bellhop"
+
     def arrivals_for(self, source_depth: float) -> Arrivals:
         key = round(float(source_depth), 2)
         if key not in self._cache:
@@ -942,7 +947,7 @@ class BellhopProvider(EigenrayProvider):
 
     def eigenrays(self, source, points) -> EigenraySet:
         if self.ocean_3d is not None and self.ocean_3d.is_active:
-            _engine.ran("eigenrays", "bellhop")
+            _engine.ran("eigenrays", self._eigenray_label())
             source = np.asarray(source, dtype=float)
             points = np.atleast_2d(np.asarray(points, dtype=float))
             s = len(points)
@@ -992,7 +997,7 @@ class BellhopProvider(EigenrayProvider):
                 out.n_bottom[idx, :kb] = es_b.n_bottom
                 out.valid[idx, :kb] = es_b.valid
             return out
-        _engine.ran("eigenrays", "bellhop")          # one implementation; the record says which (sim/engine.py)
+        _engine.ran("eigenrays", self._eigenray_label())          # one implementation; the record says which (sim/engine.py)
         source = np.asarray(source, dtype=float)
         points = np.atleast_2d(np.asarray(points, dtype=float))
         arr = self.arrivals_for(source[2])
