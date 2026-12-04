@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 import os
 import stat
+import sys
 import warnings
 
 import numpy as np
@@ -435,7 +436,8 @@ def test_bellhopcxx_cli_discovery_and_flag_fallback(tmp_path, monkeypatch):
     fake_cxx = tmp_path / "bellhopcxx"
     log_file = tmp_path / "invocations.log"
     fake_cxx.write_text(
-        "#!/usr/bin/env python3\n"
+        f"#!{sys.executable}\n"   # the real interpreter: a Nix build sandbox has no /usr/bin/env
+       
         "import pathlib, sys\n"
         f"log = pathlib.Path({str(log_file)!r})\n"
         "with log.open('a') as f:\n"

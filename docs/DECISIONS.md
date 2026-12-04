@@ -7341,3 +7341,84 @@ Sec. 48.
 - **Waiting on the owner:** whether 8 or 16 becomes the default; the first Apple run.
 - **Tests:** `Synth.HfmReseed*`, `Synth.CudaHonoursTheHfmReseedInterval`, `test_hfm_reseed.py`, four tests in
   `test_metal_backend.py`.
+
+### D-336 Reach is continuous coverage; the depth plan recommends the reach-planned own depth where no own depth holds a class at the range of interest (`sonar-9c0x`)
+
+2026-12-04. The owner: "i think you can set the depth in the shelf case for maximum reach as long as its clear how to
+calculate or plan that with an exampel/documentation/implementation"; then, shown that the old "reach" was a single
+lobe: "option 1, continuous coverage"; then, shown the table: "yes accept the 29 moves, keep the simpler tie rule".
+Ours. **Amends by pointer:** D-294 ("continuous detection reach" 4.90 -> 8.02 km), D-327 (the shelf reach figures) and
+D-329 ("about 9 km at 13 m"): those were **farthest ranges held**, a single interference lobe with gaps nearer in,
+dependent on the grid; they were not continuous coverage.
+
+- **Worse first:**
+  - **29 of 117 plans move own depth** against the tree before, and in most of them the margin at the range of interest
+    falls (worst: 2 x 32, deep sea state 5, `xl_auv`, 480 -> 75 m, -25.63 -> -30.67 dB, reach 2.73 -> 3.67 km; winter
+    200 m `xl_auv` about -3 dB on all three faces; `ladder_1` / `ladder_2` `xl_auv` -4 to -5 dB; the test AUV's shelf
+    `xl_auv` 25 -> 29 m, -0.92 -> -2.93 dB at the same 1.53 km). All 29 are classes no own depth holds at the range of
+    interest. The full table is in the package's report and in `tests/python/test_reach_plan.py`'s pins against
+    `tests/python/data/depth_plan_before_9c0x.json`.
+  - **The quoted reach falls in three rows** (`ladder_2` `xl_auv`, 5.43 / 6.89 / 6.89 -> 4.71 km on 1 x / 2 x / 3 x 32)
+    and in one unmoved plan (3 x 32 `ladder_3` `xl_auv` at 53 m, 9.07 -> 6.16 km): the old figures were lobes.
+  - **Over the 100 m shelf the +5 dB `xl_auv` is held continuously only to the first range evaluated, 1.80 km**, at
+    33 m (-3.29 dB at 12 km; the same depth as before, now by criterion `reach`). 5 m and 13 m fail at the first range
+    (-2.22 and -0.70 dB): continuous reach 0; their lobes are at 3.98 and 8.34 km.
+  - **`docs/design/popoto_trade_study.{json,md}` is stale on one field:** its committed `reach_m` values are farthest
+    ranges held until the study is run again (`GPUSONAR_JOB=tradestudy`); its `--plan-by reach` mode now uses continuous
+    reach (shelf `xl_auv` on the shipped 3 x 32: "8+ km at 13 m" -> 2.0 km at 33 m on that test's 1 km grid).
+  - The decision rests on the grid: the first range (1.8 km on the faces, 1.0 km for 1 s pulses) and the 727 m step.
+    Nothing nearer than the first range is evaluated and no crossing between grid ranges is interpolated.
+- **The rule, stated once in code (`python/gpusonar/depthplan.py`, `OWN_DEPTH_RULE`):** the recommended own depth is
+  the one with the best worst-depth margin at the range of interest; where that is negative at every own depth, the one
+  with the largest reach. **Reach** (`continuous_reach`) is the farthest grid range such that every grid range from the
+  first one out to it has margin >= 0. **Ties** go to the larger margin at the range of interest, then the shallower
+  depth (the owner kept this simpler rule; with the interpolated crossing as a tie-break 41 plans moved and the shelf
+  went to 49 m). The farthest range held is kept as `farthest_range_held_m`, printed beside the reach and labelled a
+  single lobe; it decides nothing. Each plan names its `criterion` and carries `margin_planned` and `reach_planned`.
+- **Unchanged:** 88 plans' own depths (their entries bit for bit apart from the criterion on 18); every statement at
+  12 km, which reads `margin_planned` (POP-3, still partly met by D-329; the 3 x 40 study; the short-range study; the
+  deep scenes). The live chain does not use the planner.
+- **How to calculate it:** `docs/handoff/EXAMPLES.md` section 13 (formulae with their status words, the shelf case by
+  hand with the margins range by range, the command
+  `tools/popoto_depth_planner.py --build popoto_face_3x32 --environment shelf_100m_sand --by-depth xl_auv --no-figure`
+  and the Python call).
+- **Tests:** `test_reach_plan.py` (17). **Pins changed, said plainly:** `test_rows_reverberation_gain.py` and
+  `test_popoto_trade_study.py` now compare the old reach figures with `farthest_range_held_m` and pin the continuous
+  ones; `test_design.py` and `test_deep12_scenes.py` read `margin_planned` for their 12 km checks.
+
+### D-337 The imaging correction for a depth profile on Metal, with CUDA graphs, and on the elevation-measuring FLS (`sonar-cto5`)
+
+2026-12-04. The owner: "Metal has no imaging correction - why not? cant we fix that"; "why isnt the fls scene a mills
+cross?". Amends D-332's "not in the Metal kernel" and "CUDA graphs are refused" by pointer. All figures ours; A10G jobs
+`6b127aab9a452457e1872586` and `6b1289099a452457e18755a6`.
+
+- **Worse or uncertain, first:**
+  - **The Metal port has never been compiled or run.** Held on Linux by the double-single arithmetic of `ds_float.hpp`
+    compiled for the host against the double kernel, and by text checks of the shader and dispatcher.
+  - **A risk the text checks cannot catch (a reading, not verified):** `SONAR_DS_ADDRESS_CONST` is `constant` on Metal
+    and the existing recon and live shaders pass thread-local copies to such references; if Apple's compiler refuses
+    that, the existing Metal kernels fail to compile, not only the new path. `docs/METAL.md` names the one-line change
+    to try and the first commands to run on a Mac.
+  - **`image_fls3d`'s separable method refuses the correction** (one steer a slice cannot follow each voxel's curved
+    arrival angle); only `method="backproject"` carries it.
+  - **Elevation on `fls_330k_3d` is coarse** (3.5 cm vertical aperture, about 8 deg): corrected peaks land within
+    0.11 deg (0.21 m of depth) of the isovelocity twin's, and elevation must be read on a 2.5 mm range grid (on a 1 cm
+    grid the peak moved 0.4 deg).
+  - **The -3 dB volume metric changed** to count every voxel at or above half the peak, connected or not (the connected
+    count split a tilted ridge and gave 0.04 of the twin's volume). The in-thermocline target's corrected image drops
+    20 dB within a degree above its peak, where the earliest boundary-free path ends; not traced further.
+  - **Tests changed, said plainly:** `test_recon_profile.py::test_refusals` no longer expects Metal to refuse the option
+    (it checks that a build without Metal refuses the backend); `test_profile_correction_refuses_cuda_graph` became
+    `test_profile_correction_with_cuda_graph`.
+  - The new scenes are one ping, no noise, 0 dB points, an illustrative profile, no reverberation.
+- **What was built:** `ds_reference_delay_profile_core` and the Metal dispatcher's tables (buffers 10 to 12); against
+  the double kernel, measured through the host emulation `core.debug_delays(arithmetic="metal")`: delay 7.3e-14 s,
+  sample position 1.2e-7 samples, phase 2.4e-7 cycles (the derivation of the bound is in `docs/METAL.md`). CUDA graphs
+  with the correction (graph image against host 1.6e-7 to 3.4e-7 of the peak). `fls3d.image_fls3d(sound_speed_profile=)`,
+  opt-in, the volume bit for bit unchanged without it, no assumed depth needed. Scenes `fls_330k_3d_thermocline` and
+  `fls_330k_3d_thermocline_iso` (122 scenarios).
+- **Measured** (errors against the isovelocity twin's peak, ignored -> corrected): a target in the thermocline (21 m
+  deep, 110 m range) depth -8.90 -> +0.21 m, range -0.35 -> -0.03 m; above it (8 m, 80 m) depth -2.54 -> -0.16 m; below
+  it (45 m, 100 m) depth -0.52 -> +0.18 m. An FLS that measures elevation removes D-332's "depth per pixel" limit.
+- **Proposal written, built separately (`sonar-v3at`):** a classic Mills cross for the FLS sonars, wide by default,
+  narrow steered opt-in, coded transmit later (`docs/FLS_3D_DESIGN.md` Sec. 7).

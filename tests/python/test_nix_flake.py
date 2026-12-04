@@ -365,13 +365,17 @@ def test_suitesparse_firewall_and_cmake_flag_parity_against_cmakelists():
     assert (ROOT / "docs" / "NIX.md").is_file()
 
 
+_BASH = shutil.which("bash") or "/bin/bash"
+
+
 def _make_fake_oracle_toolchain(bin_dir: pathlib.Path) -> None:
     """Create tiny offline `git`, `gfortran`, and `make` shims in `bin_dir` to exercise `build_oracles.sh`."""
     bin_dir.mkdir(parents=True, exist_ok=True)
+    # The shims name the shell by its real path: a Nix build sandbox has no /usr/bin/env (found on the first Nix build).
 
     git_sh = bin_dir / "git"
     git_sh.write_text(
-        "#!/usr/bin/env bash\n"
+        f"#!{_BASH}\n"
         "set -euo pipefail\n"
         'if [ "${1:-}" = "init" ]; then\n'
         '  mkdir -p "${3:-.}"\n'
@@ -394,12 +398,12 @@ def _make_fake_oracle_toolchain(bin_dir: pathlib.Path) -> None:
     git_sh.chmod(git_sh.stat().st_mode | stat.S_IXUSR)
 
     gfortran_sh = bin_dir / "gfortran"
-    gfortran_sh.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    gfortran_sh.write_text(f"#!{_BASH}\nexit 0\n", encoding="utf-8")
     gfortran_sh.chmod(gfortran_sh.stat().st_mode | stat.S_IXUSR)
 
     make_sh = bin_dir / "make"
     make_sh.write_text(
-        "#!/usr/bin/env bash\n"
+        f"#!{_BASH}\n"
         "set -euo pipefail\n"
         "mkdir -p Bellhop Kraken KrakenField Scooter\n"
         "for exe in Bellhop/bellhop.exe Bellhop/bellhop3d.exe Kraken/kraken.exe Kraken/krakenc.exe "
