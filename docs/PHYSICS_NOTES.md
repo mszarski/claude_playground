@@ -5578,8 +5578,9 @@ only; no shipped default).
 n exactly at n0, n0 + 1 and n0 + 2, and steps the phasor between: z[n+1] = z[n] r[n], r[n+1] = r[n] q, with
 z[n0] = e^{2 pi i c0}, r[n0] = e^{2 pi i (c1 - c0)}, q = e^{2 pi i (c2 - 2 c1 + c0)}. Every `block` samples it starts
 again from exact values. For CW, LFM and Gaussian pulses the phase is quadratic in n and the recurrence is exact
-(`block` 16). For HFM it is logarithmic; `block` was 4 (D-283) and is now `SynthParams::hfm_reseed_interval`, default 4,
-opt-in 1, 2, 8 or 16 (the owner, 2026-12-04).
+(`block` 16). For HFM it is logarithmic; `block` was 4 (D-283 to D-335) and is now `SynthParams::hfm_reseed_interval`:
+1, 2, 4, 8 or 16, default per backend (`sim::hfm_reseed_default`): 8 on host and CUDA, 4 on Metal (the owner,
+2026-12-04: "yes 8 for cpu and cuda, metal stays at 4"; Metal steps in float32, 48.5).
 
 **48.2 The error.** Expand the phase about n0 with D1, D2, D3 its first three differences per sample. The recurrence
 puts at step k the phase c0 + k (c1 - c0) + k (k - 1) / 2 (c2 - 2 c1 + c0); with c1 - c0 = D1 + D2 / 2 + D3 / 6 and

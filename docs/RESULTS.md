@@ -2774,7 +2774,10 @@ header compiled on its own on this development CPU, one thread, 64 paths of a 12
 difference 1.3e-7, largest 3.7e-7 of the peak); 16 samples 12.9 ns (8.8e-7 rms, 1.4e-6 of the peak). It is not
 implemented: it moves records, needs the owner, and would change the host, CUDA and Metal kernels together.
 
-## HFM re-seed interval of the echo kernel (sonar-td8u, opt-in)
+## HFM re-seed interval of the echo kernel (sonar-td8u)
+
+The first part below was measured when 4 was every backend's default (D-335); the default then moved to 8 on host and
+CUDA (Metal stays at 4): "The default moved" at the end of this section.
 
 Status: **ours** (measured). Source: `tools/hfm_reseed_study.py` through `GPUSONAR_JOB=hfmreseed` (with
 `GPUSONAR_ORACLES=1`: Fortran Bellhop) on Hugging Face Jobs, flavour `a10g-small` (one NVIDIA A10G), CUDA 12.6 image,
@@ -2824,6 +2827,59 @@ at `96a0200`, before the switch, on this repository's 4-core machine): `popoto_1
 `4407bf02...1962`, `fls_120k_transit` (LFM) `6bc69064...9fe3`, `minefield_sas` (LFM) `6af236c9...2af2`, the same
 before and after. CUDA tests on the job: `Synth.*` 10 of 10 passed (`Synth.CudaHonoursTheHfmReseedInterval`: device
 against host within 1e-6 of the peak at 4, 8 and 16), `tests/python/test_hfm_reseed.py` 24 of 24 passed.
+
+### The default moved: 8 on host and CUDA, 4 on Metal (the owner, 2026-12-04)
+
+Status: **ours** (measured). The owner: "yes 8 for cpu and cuda, metal stays at 4". Before = interval 4 given explicitly
+(what every backend made until then; on the host bit for bit the records of the module before the switch, below);
+after = the key left out (8 on host and CUDA). Source: job `6b12a52a5f905d98005528a4` (a10g-small, A10G, CUDA 12.6
+image, commit `b36c404`, 3291 s running) for CUDA and `popoto_12km` on the job's host; the host rows marked "local" on
+this repository's 4-core machine, one ping, `tools/hfm_reseed_study.py --intervals 4 default` (Bellhop for the eigenray
+scenes). `flank_patrol` ships a linear sweep; it is run here with `--set sonar_overrides.transmit.waveform.type=hfm`
+(6-10 kHz hyperbolic, 1 s), the only way a `flank_32` scene sends HFM: no shipped `flank_32` scene does.
+
+**What moved, worst first.** Every default record of a scene with a two-way HFM pulse moves on host and CUDA. On the
+host, `popoto_12km_3row` by 2.1e-7 of the peak (rms 8.0e-8), `popoto_12km` 1.8e-7 (8.1e-8), `flank_patrol` with HFM
+6.3e-8 (1.7e-8), `popoto_12km_deep` 4.4e-8 (1.4e-8). On CUDA the move is the size of the device's own run-to-run rounding: `popoto_12km_3row` 4 again
+7.1e-7 of the peak, default 6.7e-7; `popoto_12km` 4.0e-7 against 5.0e-7; `flank_patrol` (HFM) 5.0e-7 against 4.9e-7;
+`popoto_12km_deep` 8.4e-8 against 8.5e-8. Through the chain nothing moved beyond the run-to-run spread of CUDA: on
+`popoto_12km_3row` (4 pings) detections, SNR to 4 decimals, the ping a track is confirmed, the track kinds and the speed
+error to 1e-7 m/s are the same; the depth read moves by at most 0.3 mm (ping 3: 41.78085 -> 41.78059 m; 4 again:
+41.78098). On `popoto_12km_deep` (4 pings, both movers, the chain told no water depth) detections (5 a ping), SNR to 4
+decimals, confirmation at ping 3 and the track kinds (2 movers, 3 static) are the same; depth reads move by up to
+1.6 mm on about 800 m (oblique, ping 3: 895.7574 -> 895.7590 m), less than a second run at 4 moves them on CUDA (up to
+3.3 mm: closing, ping 4), with sigmas of 1874 m and more. Metal records now differ from host and CUDA records of the same HFM scene by the
+4-against-8 stepping besides float32; compare them at the same interval.
+
+| Scene, backend | Before (4): later ping, s | After (default 8): later ping, s | Synthesis s, before -> after | max \|x - x4\| / peak | rms ratio | 4 again (CUDA floor) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `popoto_12km_3row`, CUDA, 4 pings | 16.72 | 12.40 | 15.61 -> 11.26 | 6.7e-7 | 1.59e-7 | 7.1e-7, 1.43e-7 |
+| `popoto_12km`, CUDA, 4 pings | 5.80 | 4.32 | 5.20 -> 3.76 | 5.0e-7 | 1.62e-7 | 4.0e-7, 1.40e-7 |
+| `popoto_12km_deep`, CUDA, 4 pings | 2.05 | 1.69 | 1.14 -> 0.83 | 8.5e-8 | 1.83e-8 | 8.4e-8, 1.50e-8 |
+| `flank_patrol` with HFM, CUDA, 3 pings | 10.45 | 8.00 | 9.27 -> 6.70 | 4.9e-7 | 1.04e-7 | 5.0e-7, 1.02e-7 |
+| `popoto_12km`, host (job), 2 pings | 220.50 | 147.92 | 214.69 -> 142.07 | 1.8e-7 | 8.1e-8 | 0 |
+| `popoto_12km_3row`, host (local), 1 ping | 947.56 | 695.57 | 910.81 -> 655.13 | 2.1e-7 | 8.0e-8 | 0 |
+| `popoto_12km_deep`, host (local), 1 ping | 69.22 | 50.10 | 60.13 -> 41.03 | 4.4e-8 | 1.4e-8 | 0 |
+| `flank_patrol` with HFM, host (local), 1 ping | 564.61 | 373.56 | 551.12 -> 361.21 | 6.3e-8 | 1.7e-8 | 0 |
+
+The local host rows are one ping each, the first (it holds the Bellhop run on the eigenray scenes: "later ping" is that
+ping there), on a shared machine: their seconds are indicative only.
+
+Chain, before -> after (CUDA records, chain on the host; `tools/popoto_12km_study.py` `measure`):
+
+| Scene, target | Pings detected | SNR a ping (dB) | Detections a ping | Track confirmed at | Depth read a ping (m), before -> after |
+| --- | --- | --- | --- | --- | --- |
+| `popoto_12km_3row`, ship | 4/4 -> 4/4 | 25.3197, 24.7668, 26.1251, 26.2193 (both) | 2 -> 2 | 3 -> 3 | 12.5461, 35.5293, 41.7809, 20.9985 -> 12.5461, 35.5293, 41.7806, 20.9986 |
+| `popoto_12km_deep`, closing | 4/4 -> 4/4 | 17.1642, 17.3937, 18.1440, 17.7941 (both) | 5 -> 5 | 3 -> 3 | 815.611, 774.308, 756.696, 746.729 -> 815.610, 774.309, 756.697, 746.728 |
+| `popoto_12km_deep`, oblique | 4/4 -> 4/4 | 17.0799, 17.2820, 16.7300, 17.8588 (both) | 5 -> 5 | 3 -> 3 | 775.815, 855.899, 895.757, 760.127 -> 775.815, 855.899, 895.759, 760.127 |
+
+Default records unchanged where they should be: on the host, interval 4 given explicitly makes the records of the module
+built before the switch bit for bit (`popoto_12km`, one ping: `4407bf02...1962`, as recorded before the switch; the 12 km-like test scene of
+`tests/python/test_hfm_reseed.py` at 8 kHz baseband `bfea5d4f...94a2` and at 102.4 kHz real `ca0296fb...06b8`, both
+the same as before); and the job's host `popoto_12km` records at 4 and at the default hash as the earlier job's at 4
+and 8 (`b63ec675...`, `e6daf176...`). Tests on the job: `Synth.*` 10 of 10; `test_hfm_reseed.py`, `test_live_cpp.py`,
+`test_hfm_baseline.py`, `test_multipath_depth.py`, `test_elevation.py`, `test_detector.py`: 292 passed. Locally 43
+further test files that simulate an HFM pulse passed unchanged (the list: sonar-td8u's report).
 
 ## Ray code and chain timings
 
