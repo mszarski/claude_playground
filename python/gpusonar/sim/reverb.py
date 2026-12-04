@@ -115,6 +115,21 @@ def baseband_pulse(waveform, sample_rate: float, center_frequency: float) -> np.
     return env * np.exp(2j * np.pi * (phase - center_frequency * u))
 
 
+def _incident_pairs(a2: np.ndarray):
+    """(i, j, rings) for each pair of arrival slots in the order of the double loop over them, with the rings where
+    both slots carry incident power (a2 > 0). A ring where either is zero adds nothing (its power is 0, or not a
+    number, and `p > 0` drops it); leaving it out changes no sum: the rings kept are added in the same order, each
+    value from the same element-wise operations (sonar-0kor; tests/python/test_reverb_setup_speed.py holds it bit
+    for bit against the loop over every ring)."""
+    lit = a2 > 0.0                                          # [rings, k]
+    used = [i for i in range(a2.shape[1]) if lit[:, i].any()]
+    for i in used:
+        for j in used:
+            r = np.flatnonzero(lit[:, i] & lit[:, j])
+            if len(r):
+                yield i, j, r
+
+
 def reverberation_power(provider: EigenrayProvider, source, boundary_z: float, times: np.ndarray,
                         mu_db: float, absorption_db_per_m: float = 0.0, max_range: float | None = None,
                         ring_width: float | None = None, min_range: float = 0.0,
@@ -168,29 +183,27 @@ def reverberation_power(provider: EigenrayProvider, source, boundary_z: float, t
         _t = _timer.start()
         out = np.zeros((len(azimuths), len(times)))
         cols = np.arange(len(azimuths))[:, None]
-        for i in range(k):
-            for j in range(k):
-                t = es.delay[:, i] + es.delay[:, j]
-                p = a2[:, i] * a2[:, j] * strength(graze[:, i], graze[:, j]) * area
-                if absorption_db_per_m:
-                    p = p * 10.0 ** (-absorption_db_per_m * c * t / 10.0)
-                idx = np.rint((t - times[0]) / dt).astype(int)
-                ok = (idx >= 0) & (idx < len(times)) & (p > 0)
-                if not ok.any():
-                    continue
-                np.add.at(out, (cols, idx[ok][None, :]), p[ok][None, :] * w_tx[:, ok, i] * w_rx[:, ok, j])
-        _timer.stop("power.pairs", _t)
-        return out
-    _t = _timer.start()
-    for i in range(k):
-        for j in range(k):
-            t = es.delay[:, i] + es.delay[:, j]
-            p = a2[:, i] * a2[:, j] * strength(graze[:, i], graze[:, j]) * area
+        for i, j, r in _incident_pairs(a2):
+            t = es.delay[r, i] + es.delay[r, j]
+            p = a2[r, i] * a2[r, j] * strength(graze[r, i], graze[r, j]) * area[r]
             if absorption_db_per_m:
                 p = p * 10.0 ** (-absorption_db_per_m * c * t / 10.0)
             idx = np.rint((t - times[0]) / dt).astype(int)
             ok = (idx >= 0) & (idx < len(times)) & (p > 0)
-            np.add.at(power, idx[ok], p[ok])
+            if not ok.any():
+                continue
+            np.add.at(out, (cols, idx[ok][None, :]), p[ok][None, :] * w_tx[:, r[ok], i] * w_rx[:, r[ok], j])
+        _timer.stop("power.pairs", _t)
+        return out
+    _t = _timer.start()
+    for i, j, r in _incident_pairs(a2):
+        t = es.delay[r, i] + es.delay[r, j]
+        p = a2[r, i] * a2[r, j] * strength(graze[r, i], graze[r, j]) * area[r]
+        if absorption_db_per_m:
+            p = p * 10.0 ** (-absorption_db_per_m * c * t / 10.0)
+        idx = np.rint((t - times[0]) / dt).astype(int)
+        ok = (idx >= 0) & (idx < len(times)) & (p > 0)
+        np.add.at(power, idx[ok], p[ok])
     _timer.stop("power.pairs", _t)
     return power
 
