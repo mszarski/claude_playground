@@ -235,9 +235,10 @@ def test_moved_scenes_simulate_bit_for_bit_in_both_engines(scene, engine):
 @pytest.mark.parametrize("engine", ["cpp", "numpy"])
 @pytest.mark.parametrize("scene", MOVED)
 def test_every_moved_scene_simulates_bit_for_bit(scene, engine):
-    """Every moved scene, up to its first three pings, on CUDA where there is a device (else the host): the cross
-    sonar's records against the line-array sonar's, samples bit for bit and every field but array_id."""
-    backend = core.Backend.Cuda if core.cuda_available() else core.Backend.Host
+    """Every moved scene, up to its first three pings, on the host: the cross sonar's records against the line-array
+    sonar's, samples bit for bit and every field but array_id. (On CUDA two runs of one sonar are not bit for bit:
+    the kernel's atomic adds sum paths in no fixed order; `test_moved_scenes_on_cuda_differ_by_rounding_only`.)"""
+    backend = core.Backend.Host
     runs = []
     for sonar in (load_scenario_config(scene, expand=False)["sonar"].removesuffix("_cross"),
                   load_scenario_config(scene, expand=False)["sonar"]):
@@ -254,6 +255,25 @@ def test_every_moved_scene_simulates_bit_for_bit(scene, engine):
     for a, b in zip(*runs):
         assert _record_dump(a) == _record_dump(b), scene
     print(f"{scene} ({engine}, {backend}): {len(runs[0])} pings bit for bit")
+
+
+@pytest.mark.skipif(not core.cuda_available(), reason="no CUDA device")
+@pytest.mark.parametrize("scene", ["fls_120k_transit", "harbour_fls_750k"])
+def test_moved_scenes_on_cuda_differ_by_rounding_only(scene):
+    """On CUDA: the line-array sonar run twice, and the cross against it. The repeat is not bit for bit (atomic adds in
+    no fixed order); the cross differs from the line-array sonar by no more than that rounding (relative rms 1e-6)."""
+    def run(sonar):
+        cfg = load_scenario_config(scene, expand=False)
+        cfg["sonar"] = sonar
+        cfg["pings"] = {**cfg.get("pings", {}), "count": 1}
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return np.asarray(run_scenario(cfg, backend=core.Backend.Cuda).records[0].samples.array)
+    cross = load_scenario_config(scene, expand=False)["sonar"]
+    a, b, c = run(cross.removesuffix("_cross")), run(cross.removesuffix("_cross")), run(cross)
+    rel = lambda x, y: float(np.sqrt(np.mean(np.abs(x - y) ** 2) / np.mean(np.abs(y) ** 2)))   # noqa: E731
+    print(f"{scene} on CUDA: line vs line repeat {rel(b, a):.2e}, cross vs line {rel(c, a):.2e} (relative rms)")
+    assert rel(c, a) < 1e-6 and rel(b, a) < 1e-6
 
 
 # --- the steered line's pattern: a cone, not a tilted plane --------------------------------------------------------
@@ -404,10 +424,12 @@ def test_engines_agree_on_a_steered_line_with_a_sampled_pulse(kind):
 # --- narrow mode: elevation from one steer cycle --------------------------------------------------------------------
 
 def _cycle(up_deg, az_deg=10.0, noise_rms=0.0, velocity=(0.0, 0.0, 0.0), seed=3):
-    """Four pings (n1..n4) of fls_120k_cross on one point at 50 m, `up_deg` above the sonar (positive up here)."""
+    """Four pings (n1..n4) of fls_120k_cross on one point 50 m from the TRANSMITTER (lever arm 0.1 m below the platform
+    point), `up_deg` above it (positive up here): the elevation narrow mode measures is the transmitter's."""
     z0, r = 20.0, 50.0
+    z_tx = z0 + 0.1
     a, e = np.radians(az_deg), np.radians(up_deg)
-    pos = [r * np.cos(e) * np.cos(a), r * np.cos(e) * np.sin(a), z0 - r * np.sin(e)]
+    pos = [r * np.cos(e) * np.cos(a), r * np.cos(e) * np.sin(a), z_tx - r * np.sin(e)]
     cfg = {"name": "t", "sonar": "fls_120k_cross", "fidelity": "free_field", "seed": seed,
            "sonar_overrides": {"transmit": {"schedule": [["n1"], ["n2"], ["n3"], ["n4"]]},
                                "receive": {"kind": "baseband", "sample_rate": 40000.0, "window": {"range": [44.0, 56.0]}}},
@@ -439,32 +461,39 @@ def test_narrow_mode_measures_a_point_targets_elevation(up_deg):
     estimate). Measured (ours): printed."""
     records, r, az = _cycle(up_deg)
     el, est, (i, j) = _estimate(records, r, az)
-    print(f"truth {up_deg:+.1f} deg up: estimate {-el:+.3f} deg up, residual {est.residual[i, j]:.2e}")
-    assert -el == pytest.approx(up_deg, abs=0.1)
-    assert est.depth_m[i, j] == pytest.approx(20.0 - 50.0 * np.sin(np.radians(up_deg)), abs=0.15)
+    print(f"truth {up_deg:+.1f} deg up: estimate {-el:+.3f} deg up, residual {est.residual[i, j]:.2e}, "
+          f"depth {est.depth_m[i, j]:.3f} m (truth {20.1 - 50.0 * np.sin(np.radians(up_deg)):.3f})")
+    assert -el == pytest.approx(up_deg, abs=0.02)
+    assert est.depth_m[i, j] == pytest.approx(20.1 - 50.0 * np.sin(np.radians(up_deg)), abs=0.05)
 
 
 def test_narrow_mode_precision_with_noise():
-    """With receiver noise (about 20 dB per-ping SNR at the peak pixel after imaging; ours): the spread of the estimate
-    over seeds. Printed; held to a quarter of the 5 deg beam."""
-    errs = []
-    for seed in range(6):
-        records, r, az = _cycle(3.0, noise_rms=2.0e-3, seed=seed)
-        el, est, _ = _estimate(records, r, az)
-        errs.append(-el - 3.0)
-    errs = np.asarray(errs)
-    print(f"noisy: mean error {errs.mean():+.3f} deg, rms {np.sqrt(np.mean(errs ** 2)):.3f} deg over {len(errs)} seeds")
-    assert np.sqrt(np.mean(errs ** 2)) < 1.25
+    """With receiver noise at two levels: the spread of the estimate over seeds, and the per-ping SNR at the peak (the
+    weakest ping's peak power over the image's median power). Printed; held to a quarter of the 5 deg beam."""
+    from gpusonar.recon import mills_cross
+    for noise in (2.0e-3, 2.0e-2):
+        errs, snrs = [], []
+        for seed in range(6):
+            records, r, az = _cycle(3.0, noise_rms=noise, seed=seed)
+            el, est, (i, j) = _estimate(records, r, az)
+            errs.append(-el - 3.0)
+            imgs = mills_cross.cycle_images(records, np.arange(r - 2.0, r + 2.0, 0.025),
+                                            np.radians(np.arange(az - 4.0, az + 4.0, 0.1)))
+            snrs.append(min(10 * np.log10(np.abs(im.image[i, j]) ** 2 / np.median(np.abs(im.image) ** 2)) for im in imgs))
+        errs = np.asarray(errs)
+        print(f"noisy ({noise:g}): weakest-ping peak over median {np.mean(snrs):.1f} dB; mean error {errs.mean():+.3f} deg, "
+              f"rms {np.sqrt(np.mean(errs ** 2)):.3f} deg, worst {np.abs(errs).max():.3f} deg over {len(errs)} seeds")
+        assert np.sqrt(np.mean(errs ** 2)) < 1.25
 
 
 def test_a_target_moving_between_pings_smears_the_estimate():
-    """A target closing at 2 m/s moves 1 m between pings: the pixel of the cycle's peak holds a different part of its
-    response in each ping, and the estimate goes wrong; a per-ping maximum over a window wider than the shift (`cell`)
-    gives it back. Measured (ours): printed."""
-    records, r, az = _cycle(3.0, velocity=(-2.0, 0.0, 0.0))
+    """A target closing at 0.5 m/s moves 0.25 m between pings (7 range resolutions): the pixel of the cycle's peak holds
+    a different part of its response in each ping, and the estimate goes wrong; a per-ping maximum over a window wider
+    than the 0.75 m shift over the cycle (`cell`, here +-1 m) gives it back. Measured (ours): printed."""
+    records, r, az = _cycle(3.0, velocity=(-0.5, 0.0, 0.0))
     el0, _, _ = _estimate(records, r, az)
-    el1, _, _ = _estimate(records, r, az, cell=(70, 3))
-    print(f"moving 2 m/s: estimate {-el0:+.2f} deg up without a cell, {-el1:+.2f} with a 1.75 m cell (truth +3.00)")
+    el1, _, _ = _estimate(records, r, az, cell=(40, 3))
+    print(f"moving 0.5 m/s: estimate {-el0:+.2f} deg up without a cell, {-el1:+.2f} with a +-1 m cell (truth +3.00)")
     assert abs(-el1 - 3.0) < 0.3
     assert abs(-el0 - 3.0) > abs(-el1 - 3.0)
 
