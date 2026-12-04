@@ -3,23 +3,43 @@
 Offline by default, as `environment_feeds` (D-299 to D-303): every parser reads text or a local file; a URL is fetched
 only with `allow_network=True` (`tools/fetch_metocean.py --live`), with a generic client name and nothing about the
 user or the project in the request, and cached on disk by the URL's hash. Downloaded data is never committed. The
-parsers are tested offline against small synthetic files written in the served format (tests/python/test_metocean_feeds.py);
-NONE of the fetchers has been run against the live services from this session (its network does not reach them).
+parsers are tested offline against small synthetic files written by hand in the served format
+(tests/python/test_metocean_feeds.py; never a copy of fetched data).
+
+Run live once (2026-12-04, sonar-7gmg; one public buoy and one open-ocean point, nothing of the project's): the NDBC
+fetcher read a realtime2 file end to end; every Open-Meteo request was refused with HTTP 429 ("Daily API request limit
+exceeded", the free tier's 10000 a day counted for the shared outgoing address), so the Open-Meteo parser has still not
+read a live response (`unconfirmed`).
+
+Licences (what a user of this module must know):
+
+  NDBC        US federal government data (NOAA). Public domain: unconfirmed here (the disclaimer link on
+              www.ndbc.noaa.gov redirects to www.nws.noaa.gov, which this session cannot reach). NDBC asks users to keep
+              retrievals "to a minimal level" (its realtime data access page, read 2026-12-04): cache responses.
+  Open-Meteo  OPT-IN and NOT FOR COMMERCIAL USE on the free API: the free API is for non-commercial use; a commercial
+              user needs Open-Meteo's paid API plan or another source. Data CC BY 4.0 with attribution. Both as
+              remembered from Open-Meteo's terms and pricing pages, which are on open-meteo.com, a host this session
+              cannot reach: unconfirmed. The module warns once a process (`OpenMeteoTermsWarning`) whenever an Open-Meteo
+              URL is built or a response read.
 
 Sources (the formats were written from the services' public descriptions, not from anyone's code):
 
   NOAA NDBC "realtime2" standard meteorological files   https://www.ndbc.noaa.gov/data/realtime2/<STATION>.txt
       two header lines ("#YY MM DD hh mm WDIR WSPD GST WVHT DPD APD MWD PRES ATMP WTMP DEWP VIS PTDY TIDE" and the
-      units line), then one row per observation, newest first, "MM" for missing. Columns are found by name, so an
-      added or reordered column does not break the reader. US Government data (public domain). Host: www.ndbc.noaa.gov.
-      Unconfirmed: the column list is as remembered from NDBC's measurement descriptions page, not opened here.
-      WSPD is at the buoy's anemometer height (a few metres; not in the file), not at 10 m: no height correction is
-      applied (`wind_height_note`).
-  Open-Meteo JSON APIs (no key for non-commercial use; data CC BY 4.0 with attribution; commercial use needs their
-      paid plan: the owner decides) hosts: api.open-meteo.com (forecast wind), archive-api.open-meteo.com (past wind),
-      marine-api.open-meteo.com (waves). Response {"hourly": {"time": [...], "<variable>": [...]}, "hourly_units": {...}}.
+      units line), then one row per observation, newest first, "MM" for missing, times in UTC, the last 45 days.
+      Confirmed 2026-12-04: the header and units lines as above in NDBC's measurement descriptions page
+      (www.ndbc.noaa.gov/faq/measdes.shtml) and in a live file; "MM" for missing in realtime files; WSPD an 8-minute
+      average on buoys, at the anemometer's height (the page's WSPD10 / WSPD20 are the derived 10 m and 20 m winds, in
+      another file); the realtime2 directory holding the last 45 days (faq/rt_data_access.shtml). Served as
+      text/plain; charset=ISO-8859-1 (decoded with the charset the server declares). Columns are found by name, so an
+      added or reordered column does not break the reader. A station with no realtime2 file answers 404 (`FeedError`).
+      No height correction is applied to WSPD (`wind_height_note`). Drifting-buoy files (".drift", "hhmm" in one
+      column, LAT and LON) and historical files (9s for missing, older column names) are not read.
+  Open-Meteo JSON APIs  hosts: api.open-meteo.com (forecast wind), archive-api.open-meteo.com (past wind),
+      marine-api.open-meteo.com (waves). Response {"hourly": {"time": [...], "<variable>": [...]}, "hourly_units": {...}};
+      an error is {"error": true, "reason": "..."} (seen live, HTTP 429), refused with its reason.
       Variables asked: wind_speed_10m (with wind_speed_unit=ms), wave_height (significant, m), wave_peak_period (s).
-      Unconfirmed: terms and variable names as remembered from their documentation, not opened here.
+      Unconfirmed: the variable names, as remembered from their documentation (no live response was read).
   Not usable here (an account or a key is needed): Copernicus Marine, ERA5 (Copernicus Climate Data Store),
       ECMWF open charts API keys, Stormglass and similar.
 
@@ -42,8 +62,10 @@ import hashlib
 import json
 import math
 import pathlib
+import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
 
 import numpy as np
 
@@ -54,6 +76,28 @@ HOSTS = (NDBC_HOST, *OPEN_METEO_HOSTS.values())
 PM_PEAK_CONSTANT = 0.877                        # omega_p = 0.877 g / U (sim/scene.py wave_components)
 GRAVITY = 9.81
 wind_height_note = "NDBC WSPD is measured at the buoy's anemometer height (not stated in the file), not at 10 m; no height correction is applied"
+OPEN_METEO_TERMS = ("Open-Meteo's free API is for non-commercial use only: a commercial user needs Open-Meteo's paid API plan "
+                    "or another source (NDBC buoy files are US government data). Data CC BY 4.0, attribute Open-Meteo. "
+                    "Terms as remembered, not verified here (unconfirmed); check open-meteo.com before use.")
+
+
+class FeedError(RuntimeError):
+    """A feed's host refused or failed a request (the HTTP status and the host's own reason, in one line)."""
+
+
+class OpenMeteoTermsWarning(UserWarning):
+    """Open-Meteo's free API is for non-commercial use (given once a process)."""
+
+
+_open_meteo_terms_warned = False
+
+
+def warn_open_meteo_terms() -> None:
+    """Warn once a process that Open-Meteo's free API is for non-commercial use (`OPEN_METEO_TERMS`)."""
+    global _open_meteo_terms_warned
+    if not _open_meteo_terms_warned:
+        _open_meteo_terms_warned = True
+        warnings.warn(OPEN_METEO_TERMS, OpenMeteoTermsWarning, stacklevel=3)
 
 
 # --- fetching (opt-in) -----------------------------------------------------------------------------------------
@@ -70,7 +114,8 @@ def _dates(start, end):
 
 
 def open_meteo_wind_url(lat: float, lon: float, start=None, end=None, archive: bool = False) -> str:
-    """Hourly 10 m wind in m/s: the forecast API, or the archive API (`archive=True`, past dates)."""
+    """Hourly 10 m wind in m/s: the forecast API, or the archive API (`archive=True`, past dates). Warns once about the terms."""
+    warn_open_meteo_terms()
     q = {"latitude": f"{float(lat):.4f}", "longitude": f"{float(lon):.4f}", "hourly": "wind_speed_10m", "wind_speed_unit": "ms", "timezone": "GMT"}
     if start is not None:
         q["start_date"], q["end_date"] = _dates(start, end or start)
@@ -79,7 +124,8 @@ def open_meteo_wind_url(lat: float, lon: float, start=None, end=None, archive: b
 
 
 def open_meteo_waves_url(lat: float, lon: float, start=None, end=None) -> str:
-    """Hourly significant wave height (m) and peak period (s)."""
+    """Hourly significant wave height (m) and peak period (s). Warns once about the terms."""
+    warn_open_meteo_terms()
     q = {"latitude": f"{float(lat):.4f}", "longitude": f"{float(lon):.4f}", "hourly": "wave_height,wave_peak_period", "timezone": "GMT"}
     if start is not None:
         q["start_date"], q["end_date"] = _dates(start, end or start)
@@ -100,12 +146,44 @@ def fetch_text(source, *, allow_network: bool = False, cache_dir=None, timeout_s
     if not allow_network:
         raise PermissionError(f"network fetch of {s!r} is off by default; pass allow_network=True (--live)")
     req = urllib.request.Request(s, headers={"User-Agent": CLIENT_NAME})
-    with urllib.request.urlopen(req, timeout=float(timeout_s)) as resp:          # noqa: S310 (host checked above)
-        text = resp.read().decode("utf-8")
+    path = urllib.parse.urlparse(s).path
+    try:
+        with urllib.request.urlopen(req, timeout=float(timeout_s)) as resp:          # noqa: S310 (host checked above)
+            text = decode_body(resp.read(), resp.headers.get_content_charset())
+    except urllib.error.HTTPError as e:
+        raise FeedError(f"{host} answered HTTP {e.code} for {path}: {_refusal_reason(e, host)}") from None
+    except urllib.error.URLError as e:
+        raise FeedError(f"{host} could not be reached for {path}: {e.reason}") from None
     if cached is not None:
         cached.parent.mkdir(parents=True, exist_ok=True)
         cached.write_text(text, encoding="utf-8")
     return text
+
+
+def decode_body(body: bytes, charset) -> str:
+    """A response body as text: in the charset the server declared (NDBC: ISO-8859-1), else UTF-8, else Latin-1."""
+    for enc in ([charset] if charset else []) + ["utf-8"]:
+        try:
+            return body.decode(enc)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return body.decode("latin-1")
+
+
+def _refusal_reason(err, host: str) -> str:
+    try:
+        body = decode_body(err.read() or b"", None)
+    except Exception:                                                              # noqa: BLE001 (a reason is best effort)
+        body = ""
+    try:
+        reason = json.loads(body).get("reason")
+    except (ValueError, AttributeError):
+        reason = None
+    if reason:
+        return str(reason)
+    if host == NDBC_HOST and err.code == 404:
+        return "the station has no realtime2 standard meteorological file (not reporting now, or not a met station)"
+    return str(getattr(err, "reason", "") or "no reason given")
 
 
 # --- parsers ---------------------------------------------------------------------------------------------------
@@ -148,7 +226,10 @@ def parse_open_meteo(text_or_mapping) -> dict:
     """An Open-Meteo hourly JSON response -> {time: [UTC datetimes], wind_speed_m_s, significant_wave_height_m,
     peak_period_s (each present when the response carries it), units: {...}}. A wind in km/h is refused (ask with
     wind_speed_unit=ms)."""
+    warn_open_meteo_terms()
     data = json.loads(text_or_mapping) if isinstance(text_or_mapping, str) else dict(text_or_mapping)
+    if data.get("error"):
+        raise ValueError(f"Open-Meteo refused the request: {data.get('reason', 'no reason given')}")
     hourly, units = data.get("hourly"), data.get("hourly_units") or {}
     if not isinstance(hourly, dict) or "time" not in hourly:
         raise ValueError("not an Open-Meteo hourly response: no hourly.time")
@@ -175,6 +256,9 @@ def conditions(series: dict, start=None, end=None) -> dict:
     if end is not None:
         keep &= t <= end.timestamp()
     out = {"source": series.get("source"), "n_times": int(keep.sum())}
+    if keep.any():
+        kept = [x for x, k in zip(series["time"], keep) if k]
+        out["first_time"], out["last_time"] = min(kept).isoformat(), max(kept).isoformat()
     for key, src in (("wind_speed_m_s", "wind_speed_m_s"), ("significant_wave_height_m", "significant_wave_height_m"),
                      ("peak_period_s", "peak_period_s" if "peak_period_s" in series else "dominant_period_s")):
         if src in series:
@@ -193,10 +277,16 @@ def fully_developed_wind_m_s(peak_period_s: float) -> float:
     return PM_PEAK_CONSTANT * GRAVITY * float(peak_period_s) / (2.0 * math.pi)
 
 
+def _short(iso: str) -> str:
+    return dt.datetime.fromisoformat(iso).astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+
+
 def build_environment_fields(cond: dict) -> dict:
     """{wind_speed_m_s, rms_wave_height_m} for `envbuild.build(**...)` / an environment YAML from `conditions`, plus a
     `note` saying where they came from (fields that were not measured are left out, never defaulted)."""
     out, said = {}, []
+    if cond.get("first_time"):
+        said.append(f"medians over {_short(cond['first_time'])} to {_short(cond['last_time'])}")
     if cond.get("wind_speed_m_s") is not None:
         out["wind_speed_m_s"] = round(float(cond["wind_speed_m_s"]), 3)
         said.append(f"wind {out['wind_speed_m_s']:g} m/s (median of {cond.get('n_wind_speed_m_s')} values)")
