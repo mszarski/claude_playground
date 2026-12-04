@@ -12,6 +12,10 @@ documents the on-disk container. The in-memory struct is `sonar::PingRecord` in
 
 **Changing this schema needs the project owner's sign-off.**
 
+The sound-speed profile of the imaging correction (`sonar-xp9i` phase 2, 2026-12-04) is not in the record: it is carried
+in the reconstruction options (`BpOptions::profile`, as the sediment interface of D-23 is) and given by the caller or the
+chain step. The schema did not change (still 1.1.0).
+
 ## Conventions
 
 - SI units: metres, seconds, radians, hertz. Angles in the sidecar and in configs are

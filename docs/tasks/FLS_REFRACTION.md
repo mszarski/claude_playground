@@ -2,7 +2,8 @@
 
 Written 2026-12-03 at the owner's request. Issue `sonar-xp9i`. Phase 1 (the Python reference, its oracles, the FLS and
 SAS scenes and the measurement) was built 2026-12-04: section "Phase 1: what was built" below. Phase 2 (the C++
-engine, CUDA and Metal synthesis, the imaging correction) is not built.
+engine, CUDA synthesis, the imaging correction on host and CUDA, four of phase 1's limits) was built 2026-12-04:
+section "Phase 2: what was built" at the end. The Metal kernel does not have the imaging correction (refused).
 
 **The owner, 2026-12-03: go ahead, FLS first; SAS probably does not matter but is supported in the same
 work ("might as well support it while we are at it"): the provider and the imaging correction are not
@@ -252,3 +253,106 @@ one gradient, motion estimation on top.
 
 What the imaging correction (phase 2) must recover: the range and ground-range shifts above (0.1 to 0.6 m FLS, 0.18 m
 SAS) and the focus. It cannot restore the shadow-zone target's direct echo, which never arrives.
+
+## Phase 2: what was built (2026-12-04)
+
+### Not done, approximate, or worse (read first)
+
+- **The Metal kernel has no imaging correction.** `backproject_metal.metal` is a separate double-single port of the
+  kernel and was not changed; the option is refused on the Metal backend (`backproject: ... not in the Metal kernel
+  yet`), never ignored. Metal is never compiled or run here; its text checks (tests/python/test_metal_backend.py) pass.
+  The Metal synthesis needed nothing new (as on CUDA it receives apparent positions) but has not been run on Apple
+  hardware either.
+- **The FLS correction needs a depth for each pixel.** A horizontal line array measures range and cone angle, not depth,
+  and travel times through a profile depend on depth: `fan_image(..., image_depth=)` puts the fan on each bearing's
+  cone at that depth. The measurement gives it the truth. A wrong depth gives a wrong correction; a bed-following or
+  elevation-estimating depth is not built.
+- **One path per leg.** The correction takes the earliest path without a surface or bottom contact. Bounce paths are
+  not refocused (they were not before either), and where that path jumps (it ends on a boundary, or changes family)
+  the pixels within a table cell get nothing from that leg: 0.8 % (FLS) and 0.7 % (SAS) of random points in the
+  windows. In a shadow zone nothing is restored: `fls_120k_thermocline`'s shadow sphere has no direct echo to correct.
+- **The target above the thermocline is put back but not refocused.** Its direct echo's peak is back on the twin's
+  (0.00 m, 0.00 degree) but its -3 dB area stays 1.85 times the twin's (today 1.96) and its level 6.9 dB under it; a range
+  cut through it matches the exact oracle and the twin's shape within 0.5 dB at every sample, so the difference is in
+  bearing and in the record's own level (the direct path's spreading through the thermocline and the transmit beam at
+  the curved launch angle). Not traced further.
+- **Mesh targets are not put back.** The finned cylinder and the drifting box keep 0.40 m and -0.38 m (today 0.56 m and
+  -0.24 m): the curved incidence lights other facets (the target's response changed, which no imaging correction
+  undoes), and the image depth given is the mesh's origin, not its highlights'.
+- **Caustics through more than one passage** are still not counted (a 0/1 index): against Bellhop in a deep channel
+  (up to six turns, 0.5-6 km) 161 of 293 arrivals' phases agree, the rest by 90 or 180 degrees. The scenes of this
+  package have one such arrival (thermocline: 70 of 71 agree).
+- **Phase 1's caustic phase was wrong for turning paths** and is fixed (PHYSICS_NOTES 47.10): every path that turns in a
+  constant gradient was given +j. This moves the `refracted` tier's records of such paths; the measured phase 1 numbers
+  did not move (rerun: identical), no shipped default is on this tier.
+- **Two phase 1 tests were changed** (said plainly): `test_cpp_engine_refuses_the_tier` and
+  `test_default_engine_refuses_and_numpy_runs` checked the refusal phase 2 removes; they now check that both engines run
+  the tier. `test_caustic_phase_and_clip` asserted +j on the duct's turning rays, which was the error above; it now
+  asserts none there and +j on the thermocline's three caustic arrivals (where Bellhop agrees). Its tolerances are
+  unchanged.
+- **Cost.** The FLS table (300 m, 0-60 m, one sensor depth) takes 16 s to build on one core here (rows run on host
+  threads) and 12 MB; one per distinct sensor depth (the FLS has two: the projector is 0.1 m below the array). A
+  platform at more than 16 depths (heave, diving) gets nodes 0.02 m apart. The beam pre-tests are widened by the
+  largest bend in the tables (0.18 rad for an FLS image 26-59 m deep), so culling keeps more. CUDA graphs are refused with
+  the option (its tables are uploaded per call).
+- **Not done of phase 1's limits:** two roots in one fan cell (b) is not built; walls and `bottom_slope`, the `sediment`
+  tier's penetration, `profiles_by_range`, absorption with one site temperature, and the 2-D pages' drawn arcs stay as
+  phase 1 stated them.
+
+### What was built
+
+1. **The C++ engine** (libs/sim `refraction.hpp/.cpp`): `solve` with its closed forms, its batch of Illinois roots and
+   `ray_points`, one to one (`-ffp-contract=off`); bound as `sim_refracted_solve`, `sim_refracted_ray_points`. The
+   provider's assembly of an eigenray set, `apparent_sensor` and `visible_along` stay shared Python (a few array
+   operations on what the solver returns; the mesh BVH under `visible_along` was already C++). The refusal is gone.
+   Equality (tests/python/test_refraction_cpp.py, five geometries, 600 points each, and the provider, the point and
+   mesh scenes' records): the same rays in the same order with the same integer fields, delays within 3.3e-16 s,
+   launch angles, amplitudes and arrival sines identical to the bit, absorption within 3.6e-15 dB, records within
+   REVERB_TOL (5e-6 of the peak). test_refraction.py and test_refraction_sim.py run on both engines. Cost: 0.56 s
+   against 1.46 s for 2000 points in the thermocline (one core).
+2. **CUDA synthesis**: phase 1's claim that the kernels need nothing new holds. tests/python/test_refraction_device.py
+   (runs in the GPU job, skips without a device), Hugging Face job 6b1254d8eac0109646ad5691 on an A10G, 2026-12-04,
+   6 passed: records of `fls_120k_thermocline`, `fls_120k_thermocline_mesh` and `sas_auv_thermocline` synthesised on
+   CUDA against the host within 2.3e-6, 2.2e-6 and 4.3e-7 of the peak (held under 1e-4); the imaging correction on
+   CUDA against the host within 1.6e-7 (FLS fan) and 9.7e-8 (SAS with culling) of the peak; CUDA graphs refused with
+   it. (The first job, 6b124fe6eac0109646ad4f6d, failed the two correction tests on a test's own KeyError, fixed;
+   test_recon_profile.py, test_backproject.py and test_refraction_cpp.py passed on the device there.)
+3. **The imaging correction** in the one kernel (`BpOptions::profile`, `BpProfileTable`; host and CUDA): each leg's
+   travel time is hypot / c_ref in double plus a tabulated excess, the receive leg's direction the curved one, D-06's
+   split unchanged (design and error bound: PHYSICS_NOTES Sec. 47.9). Oracle: tests/python/reference_bp.py with
+   `profile` (the NumPy solver per element and pixel). Kernel delays against it: median 4.6e-10 s, worst 9.1e-9 s
+   (0.39 degree at 120 kHz). Without the option every image is the pre-change module's bit for bit (nine images: fan
+   sinc, linear with a beam limit, directivity, stop-and-hop; SAS default, linear without culling, directivity,
+   spreading), and test_backproject.py, test_volume.py pass unchanged. An isovelocity profile reproduces today's image
+   (test_recon_profile.py).
+4. **Wired for use**: `recon.fan_image(..., sound_speed_profile=, image_depth=)`, `recon.sas_image(...,
+   sound_speed_profile=)`, the chain steps' keys of the same names (docs/CONFIGURATION.md), `recon.profile`
+   (`profile_table`, `table_for`), `core.backproject(..., refraction=<table dict>)`.
+5. **Phase 1's limits**: (a) the caustic phase against Bellhop, and the rule fixed (above; PHYSICS_NOTES 47.10);
+   (c) bistatic, relief and volume-sheet reverberation run with the tier (isovelocity equals the image-source tier's
+   to 1e-6, the thermocline runs and differs; tests/python/test_refraction_limits.py); (d) the ship-wake curtain's loss
+   along the curved paths (`apply_wake_curtain(tx_paths=, rx_paths=)`, used by the simulator with the tier: isovelocity
+   equals the straight line to 5.6e-4 dB, a bending surface layer moves the loss behind the wake from 64.2 to 45.3 dB).
+   (b) not built.
+
+### Measurement: ignored against corrected (worst first)
+
+`tools/fls_refraction_study.py measure` (docs/tasks/fls_refraction_measurement.json; the phase 1 set-up, one ping for FLS,
+90 for SAS, no noise; simulated at the illustrative profile, ours). Errors against the isovelocity twin's peak.
+
+| Scene, target | Ignored: range, bearing, peak, -3 dB area | Corrected: range, bearing, peak, -3 dB area |
+| --- | --- | --- |
+| `fls_120k_thermocline`, shadow zone | no direct echo | no direct echo (nothing to correct) |
+| `fls_120k_thermocline`, above (8 m, 150 m) | +0.12 m, -0.10 deg, -4.35 dB, x1.96 | 0.00 m, 0.00 deg, -6.92 dB, x1.85 (the strongest echo in the window is another path, +1.20 m, -4.01 dB) |
+| `fls_120k_thermocline_obj`, finned cylinder | +0.56 m, +0.25 deg, +1.88 dB, x0.64 | +0.40 m, +0.30 deg, +1.95 dB, x0.65 |
+| `fls_120k_thermocline_mesh`, drifting box | -0.24 m, +0.45 deg, -0.33 dB, x1.19 | -0.38 m, +0.45 deg, +0.10 dB, x1.02 |
+| `fls_120k_thermocline`, below (45 m, 200 m) | +0.30 m, 0.00 deg, +2.27 dB, x0.53 | +0.02 m, 0.00 deg, +1.69 dB, x1.00 |
+| `fls_120k_thermocline_mesh`, Manta mine | +0.24 m, 0.00 deg, +0.70 dB, x1.02 | 0.00 m, 0.00 deg, +0.71 dB, x1.02 |
+| `sas_auv_thermocline`, point 3 m above the bed | +0.18 m ground range, -3.07 dB, x1.27 | 0.000 m, -1.23 dB, x1.00 |
+| `sas_auv_thermocline`, point 1 m above the bed | +0.18 m ground range, -1.67 dB, x1.23 | 0.000 m, +0.08 dB, x1.00 |
+
+The point targets below the thermocline and the SAS points are back on the twin within one grid step (2 cm, 2 mm) with
+the twin's -3 dB area. Their remaining level differences are the records' own (the direct paths' spreading through the
+thermocline against the twin's, and the beam at the curved launch angle), not focus: tests/python/test_recon_profile.py
+holds the SAS level to the two-way spreading difference within 0.3 dB. The twin's own FLS peaks sit 0.12-0.16 m short
+of the straight-line truth (the same in today's chain); corrected peaks are compared with the twin's.

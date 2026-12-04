@@ -1,6 +1,6 @@
 # 120 kHz forward-looking sonar in transit at the base of a strong thermocline (sonar-xp9i, phase 1): the `refracted`
-# tier traces curved paths through the environment's depth profile. Opt-in, NumPy engine only in phase 1
-# (run_scenario(..., engine="numpy"); the C++ engine refuses the tier).
+# tier traces curved paths through the environment's depth profile. Opt-in; both engines since phase 2 (phase 1 was
+# NumPy only).
 # Water (ILLUSTRATIVE, ours: no measured site): a mixed layer 0-18 m (1512.0 to 1512.3 m/s, the pressure gradient), a
 # thermocline 18-25 m losing 15 m/s (-2.1 /s, a strong seasonal one), slowly slower below (1497.3 to 1497.0 m/s at
 # the bed, 60 m). The sonar is at 24 m, in the thermocline's lowest metre, moving ahead at 2 m/s.

@@ -5453,7 +5453,9 @@ elsewhere: the 14 m/s at 600 m is invisible from 225 m, and a misfit of zero say
 
 ## 47. Curved paths through a depth-only profile for FLS and SAS: the `refracted` tier (`python/gpusonar/sim/refraction.py`, `sonar-xp9i` phase 1) [OURS]
 
-What is worse or uncertain first. The tier is a NumPy reference only (the C++ engine refuses it; phase 2 ports it).
+What is worse or uncertain first. Phase 2 (2026-12-04) ported the tier to the C++ engine (libs/sim refraction.cpp, equal
+to the NumPy one to 3.3e-16 s), corrected its caustic phase (47.10) and added the imaging correction (47.9); what
+follows of phase 1 stands except where 47.9 and 47.10 say otherwise.
 Amplitude at a caustic is clipped (10 times spherical) rather than computed by a uniform asymptotic or beam method,
 and only an odd number of caustic passages is detected for the phase. Two roots closer together than one cell of the
 launch-angle fan (0.5 mrad) are missed: near a fold caustic, where the clip applies anyway. Absorption along the arc
@@ -5505,7 +5507,8 @@ field point; with I = p^2 / (rho c),
 the rule of python/gpusonar/raytrace.py (which writes it with dz / da at fixed range). The tube's signed width
 dX/da_s sin(a_r) (sign of each contact undone) is negative on every caustic-free path; positive means one caustic was
 passed, and the ray then carries +j: the -pi/2 per caustic of ray theory (the KMAH index; `unconfirmed`: not read in a
-source here), conjugated into the suite's exp(+i omega t) convention (D-272). Not compared with Bellhop's phase yet.
+source here), conjugated into the suite's exp(+i omega t) convention (D-272). Phase 2: "each contact" was wrong for
+turning points, and the phase is now compared with Bellhop's (47.10).
 
 **47.6 Boundaries (ours).** Each surface and bottom contact takes the grazing angle of the curved ray where it meets the
 boundary, arccos(p c) there (the same at every contact of one ray in a depth-only profile). The surface coefficient and
@@ -5521,3 +5524,50 @@ layer's mid-depth (and temperature, with `temperature_profile`). In isovelocity 
 
 **47.8 What the measurement found** is in docs/tasks/FLS_REFRACTION.md section "Measurement" and
 docs/tasks/fls_refraction_measurement.json (simulated, illustrative profile: ours).
+
+**47.9 The imaging correction (phase 2; ours, designed and measured here).** What is worse or uncertain first. The
+correction uses one path per leg: the earliest one with no surface or bottom contact (direct, or turning in the
+profile). Where that path stops existing (a shadow zone) or jumps (it ends on a boundary and becomes a bounce path, or
+its family changes), the pixels within one table cell get nothing from that leg: 0.8 % of random points in the FLS
+window, 0.7 % in the SAS window (measured). A line-array FLS measures no depth, so the correction is given one per
+pixel (`image_depth`): it is right only for targets at that depth. Not in the Metal kernel (refused there).
+
+Design. Solving each leg per pixel and per element in the kernel would put an iterative root solve with logarithms and
+arctangents in double into the innermost loop: slow on GPUs with slow float64, and not writable in the Metal kernel's
+double-single arithmetic. The host builds instead, per sensor depth z_s (each distinct depth its own table when there
+are at most 16, else nodes 0.02 m apart, linear between), over point depth z (0.05 m) and horizontal range R (0.25 m):
+
+    excess(R, z) = t(R, z) - hypot(R, z - z_s) / c_ref        dsin(R, z) = sin(a_launch) - (z - z_s) / hypot(R, z - z_s)
+
+with t from libs/sim refraction.cpp (the solver of 47.4, one row of depth at a time sharing its fan). The kernel
+(`BpProfileTable`) computes hypot / c_ref in double exactly as before, adds the bilinear excess (float tables, double
+weights), and splits the two-way sum into sample index, fraction and carrier phase in double (D-06 unchanged). The
+receive leg's direction at the array centre is rebuilt from the curved launch sine, its length from the speed there
+times the travel time, and each element's differential delay is D-06's float32 form on that apparent vector with the
+speed at the array: right to first order in the element offset (the slowness vector at the array), the curvature term
+straight (an error of order |d|^2 g / c per metre of path, below the interpolation error here). The beam pre-tests are
+widened by the largest bend of a launch direction in the tables (0.18 rad for an FLS image 26-59 m deep, 0.79 rad for
+the whole column from 24 m: the culling then keeps nearly everything).
+
+Error bound (measured against the exact solve, 3000 random points per window; tests/python/test_recon_profile.py).
+Bilinear error is about (dR^2 |d2e/dR2| + dz^2 |d2e/dz2|) / 8 where the excess is smooth; at a kink or jump it is of
+the jump's size, so nodes whose second difference exceeds 4e-8 s are dropped (the `jump_tol`). One way, FLS (sonar 24 m,
+5-300 m): median 3.7e-11 s, 99th percentile 3.8e-9 s, worst 5.0e-9 s (0.21 degree at 120 kHz); SAS (sonar 10 m,
+5-60 m): 2.3e-11, 1.7e-9, 4.1e-9 s. Before the jump test the worst was 1.4e-7 s (6.3 degrees) at 0.25 m and still
+7.7e-8 s at 0.1 m: refining the grid does not remove a jump. Linear interpolation over 0.25 m of sensor depth erred by
+2.2e-7 s (the FLS transmitter is 0.1 m below the array), hence a table per depth. End to end, the kernel's two-way
+delays (`debug_delays`) against the exact solve per element: median 4.6e-10 s, worst 9.1e-9 s over 1184 element-point
+pairs (0.39 degree at 120 kHz; D-06's budget is 1 degree, 2.3e-8 s). The isovelocity tables are zero to 6.5e-13 s but
+for the row at the sensor's own depth (6.7e-10 s: 47.3's 1 um move).
+
+**47.10 The caustic phase against Bellhop (phase 2).** Phase 1's rule undid the sign flip of the tube width at every
+contact, turning points included. That was wrong: at a turning point the horizontal derivative and the arrival sine
+change sign together, so nothing is to be undone; only a boundary reflection mirrors the tube. Phase 1's rule marked
+every path that turns in a constant gradient (circles from a point form no caustic in the water) as having passed one
+and gave it +j. Against Bellhop at 12 kHz (its Gaussian beams; arrivals matched by surface bounces and delay within
+5 us): in a constant-gradient duct all 105 arrivals' phases now agree within 20 degrees; in the scenes' thermocline 70
+of 71 (the three with +j among them; one differs by 90 degrees); in a deep channel with up to six turns over 0.5-6 km,
+161 of 293, the rest by 90 or 180 degrees: paths through more than one caustic, which a 0/1 index cannot count. Status:
+the +j for one passage `confirmed` against Bellhop on these cases (a program, not a source text); more than one
+passage not handled. The fix moves the phase 1 records of every path that turns in the profile (`refracted` tier
+only; no shipped default).

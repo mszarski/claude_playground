@@ -1,5 +1,5 @@
 # Stripmap SAS across a sound-speed gradient (sonar-xp9i; the owner, 2026-12-03: SAS supported in the same work,
-# after FLS): the `refracted` tier (NumPy engine only in phase 1). The sonar of sas_auv_multipath flies 10 m deep
+# after FLS): the `refracted` tier (both engines since phase 2). The sonar of sas_auv_multipath flies 10 m deep
 # along +x at 1.6 m/s in 25 m of water; between it and the bed a thermocline (12-18 m) loses 10 m/s.
 # Water (ILLUSTRATIVE, ours: no measured site): 1505.0 to 1505.12 m/s over 0-12 m, 1495.12 m/s at 18 m, 1495.0 m/s at
 # the bed (25 m, medium sand); the speed at the sonar is 1505.1 m/s, what a record carries and today's chain uses.
