@@ -107,3 +107,22 @@ def test_on_cuda_the_records_agree_with_the_ones_in_turn_to_the_devices_rounding
     for x, y in zip(a.records, b.records):
         x, y = np.asarray(x.samples.array), np.asarray(y.samples.array)
         assert np.max(np.abs(x - y)) <= 1e-5 * np.max(np.abs(y))
+
+
+def test_on_metal_the_overlap_waits_to_be_asked(monkeypatch):
+    """Two threads on the Metal backend at once has never been run on Apple hardware: off there unless asked for."""
+    shipped = set(overlap.ASK_FIRST)
+    fake = object()
+    monkeypatch.setattr(overlap, "BACKENDS", overlap.BACKENDS | {fake})
+    monkeypatch.setattr(overlap, "ASK_FIRST", {fake})
+    items = [{"mu_db": -27.0}]
+    monkeypatch.delenv("GPUSONAR_SIM_OVERLAP", raising=False)
+    assert not overlap.enabled(fake, None, True, items)
+    monkeypatch.setenv("GPUSONAR_SIM_OVERLAP", "1")
+    assert overlap.enabled(fake, None, True, items)
+    monkeypatch.setenv("GPUSONAR_SIM_OVERLAP", "0")
+    assert not overlap.enabled(fake, None, True, items)
+    if hasattr(core.Backend, "Metal"):
+        assert core.Backend.Metal in shipped
+    if hasattr(core.Backend, "Cuda"):
+        assert core.Backend.Cuda not in shipped

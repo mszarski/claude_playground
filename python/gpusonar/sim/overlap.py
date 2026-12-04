@@ -13,7 +13,7 @@ Used only where it cannot change anything or anyone else's work: not on the host
 use every core: the overlap would only take one from them), not while `taps.sim_capture` records the stages (the
 `echoes` tap reads the samples before the reverberation), not with a basin tail (it reads the echoes), not for a
 sampled pulse (another synthesis path), and only when a reverberation item follows. GPUSONAR_SIM_OVERLAP=0 switches
-it off. The stage timers then show the synthesis's own seconds as detail `echo_synthesis.synthesize_into`, the items'
+it off. On Metal it is off unless GPUSONAR_SIM_OVERLAP=1 (never run on Apple hardware: `ASK_FIRST` below). The stage timers then show the synthesis's own seconds as detail `echo_synthesis.synthesize_into`, the items'
 series as the stage `reverberation_series` (on CUDA it holds the wait for the kernel: the device runs one thing at a
 time on its default stream) and what is left of the wait as the stage `echo_synthesis_wait`.
 """
@@ -30,12 +30,19 @@ from . import stage_timer as _timer
 # Backends the overlap is used on (the host's OpenMP threads already take every core).
 BACKENDS = {getattr(core.Backend, name) for name in ("Cuda", "Metal") if hasattr(core.Backend, name)}
 
+# Backends where the overlap is used only when GPUSONAR_SIM_OVERLAP=1 asks for it. Metal: two threads using the Metal
+# backend at once has never been run on Apple hardware (docs/METAL.md), so it is not the default there until it has.
+ASK_FIRST = {getattr(core.Backend, name) for name in ("Metal",) if hasattr(core.Backend, name)}
+
 _local = threading.local()
 
 
 def enabled(backend, provider, transmit: bool, items) -> bool:
     """Whether this ping's synthesis may run beside its reverberation (see the module docstring)."""
-    if os.environ.get("GPUSONAR_SIM_OVERLAP", "").strip().lower() in ("0", "false", "no", "off"):
+    switch = os.environ.get("GPUSONAR_SIM_OVERLAP", "").strip().lower()
+    if switch in ("0", "false", "no", "off"):
+        return False
+    if backend in ASK_FIRST and switch not in ("1", "true", "yes", "on"):
         return False
     from .. import taps
     return (backend in BACKENDS and transmit and bool(items) and taps._sim["dir"] is None

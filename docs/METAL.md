@@ -147,9 +147,9 @@ res_metal = pipeline.run("configs/pipelines/fls_point_grid.yaml", backend="metal
   Python-side and time the Metal backend through the same interface as host and CUDA. The package's speed-ups are all
   Python-side and reach every backend: the Bellhop arrivals reader and eigenray lookup, and the reverberation power
   setup, are the same code on every backend; the echo synthesis beside the reverberation (`sim/overlap.py`) is used
-  on CUDA and Metal (a worker thread makes the same `synthesize_into` call; `metal_runtime.mm` guards its registry
+  on CUDA by default and on Metal only when `GPUSONAR_SIM_OVERLAP=1` asks for it (a worker thread makes the same `synthesize_into` call; `metal_runtime.mm` guards its registry
   and plan cache with mutexes, but two threads using the Metal backend at once has never been run). No Metal source
   (`synth_metal.{metal,mm}`, `reverb_metal.{metal,mm}`) was changed, so the existing Metal checks
-  (`ctest -R Metal`, `tests/python/test_metal_backend.py`) are unaffected; `GPUSONAR_SIM_OVERLAP=0` switches the
-  overlap off if it misbehaves there.
+  (`ctest -R Metal`, `tests/python/test_metal_backend.py`) are unaffected; on the first Apple run, time a 12 km scene with and
+  without `GPUSONAR_SIM_OVERLAP=1`, compare the records, and only then consider making it the default there.
 - **Tiled backprojection (`gpusonar.recon.multigpu`):** `backproject_tiles(records, grid_points, backend="metal")` reuses Unified Memory `BpSession` buffers across tiles.

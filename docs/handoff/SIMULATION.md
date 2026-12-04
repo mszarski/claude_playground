@@ -576,7 +576,7 @@ GPUSONAR_JOB=simtiming GPUSONAR_ORACLES=1 tools/gpu_job.sh                      
 - **Run** laps: `config_and_provider`, `scene_build`, `pings_s`, `between_pings`, `write_output`.
 - **Concurrency.** The stages run one after another on the calling thread; inside a stage OpenMP threads (host
   synthesis and reverberation sum), `parallel_normal`'s threads (the draws) or the device work while it waits.
-  One exception, on CUDA and Metal only: since the same package (`sim/overlap.py`) the echo synthesis runs on a worker
+  One exception, on CUDA by default and on Metal only with `GPUSONAR_SIM_OVERLAP=1` (never run on Apple hardware): since the same package (`sim/overlap.py`) the echo synthesis runs on a worker
   thread while the calling thread works out every reverberation item's power setup (the `reverberation_<i>_*`
   stages), then each item's series in item order (`reverberation_series`); the series are added after the echoes, so
   the record is the one made in turn. The synthesis's own seconds are then the detail `echo_synthesis.synthesize_into`;
