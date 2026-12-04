@@ -6,7 +6,7 @@
 - **`ours`:** closed-form wave/array physics, design choices (`d = 0.15 m` row pitch, unequal `[-0.75, -0.20, +0.75] m` 3-row Vernier heights, `2 s` `4–6 kHz` hyperbolic FM sweep in `D-256`, `cfar.hull_span_m: 100.0` in `D-293`), and simulated numbers produced by `gpusonar`.
 - **`unconfirmed`:** typed hardware/operational assumptions awaiting bench or sea measurement (`102.4 kHz` 24-bit simultaneous sampling, `-208 dB re 1 V/uPa` array hydrophone sensitivity, `197 dB` / `203 dB` / `210 dB` rms projector source levels (one / two / four T170 rings, the owner's values; the sheet gives one ring `192.5 / 196.5 / 197.5 dB` at `4 / 5 / 6 kHz` and nothing above `6 kHz`), the projector's exact offset at the bottom centre of the face (`[0, 0, 1.0] m`, `D-321`), `0.05 s` overload blanking recovery, `temperate_climatology.yaml` pre-mission sound-speed profile, and illustrative site/target strengths).
 
-For full array wiring tables, all 33 base sonar configs, and the interactive offline 3-D WebGL beam explorer, see [HYDROPHONE_LAYOUTS.md](HYDROPHONE_LAYOUTS.md) ([layouts/beams_3d_viewer.html](layouts/beams_3d_viewer.html)), [ARCHITECTURE.md](ARCHITECTURE.md), and [handoff/HARDWARE.md](handoff/HARDWARE.md).
+For full array wiring tables, all 39 base sonar configs, and the interactive offline 3-D WebGL beam explorer, see [HYDROPHONE_LAYOUTS.md](HYDROPHONE_LAYOUTS.md) ([layouts/beams_3d_viewer.html](layouts/beams_3d_viewer.html)), [ARCHITECTURE.md](ARCHITECTURE.md), and [handoff/HARDWARE.md](handoff/HARDWARE.md).
 
 ---
 

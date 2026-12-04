@@ -7528,3 +7528,104 @@ cross?". Amends D-332's "not in the Metal kernel" and "CUDA graphs are refused" 
   `docs/handoff/img/backends_head.png`, and the ten thermocline scene figures (a profile panel).
 - **Held by:** `tests/python/test_overview_docs.py` (new, 86 cases): tiers named, job modes listed, counts, paths and
   decision numbers exist, no never-filed label cited.
+
+### D-342 Environments built in Python, ambient noise by component, a ship's source level, wind and wave feeds, and environment figures (`sonar-z5oc`)
+
+2026-12-04. The owner asked for the environment construction, ambient noise and visualisation that the public feature
+list of uacpy (GPL-3) names, then for ship source level and wind and wave fetchers. Clean room: only that feature list
+was read, never its source, documentation or examples (`docs/OPEN_SOURCE.md`). Gap table:
+`docs/tasks/ENVIRONMENT_NOISE_VIZ.md`; derivations: `docs/PHYSICS_NOTES.md` Sec. 50.
+
+- **Worse or uncertain first:**
+  - The wind and wave fetchers have never run against the live services: this machine cannot reach
+    `www.ndbc.noaa.gov`, `api.open-meteo.com`, `archive-api.open-meteo.com` or `marine-api.open-meteo.com`. Their column
+    and variable names and terms are from memory of their public descriptions (`unconfirmed`). Open-Meteo is free for
+    non-commercial use only; using it is the owner's call.
+  - ISO 17208-2 was not read (paywalled; two open papers that state its correction were refused by the network).
+    `ambient.monopole_source_level_db` uses the tree's own surface-image model (ours), with the standard's source
+    depth and hydrophone geometry as inputs; the averaging over hydrophones and band is ours.
+  - Decidecade bands are the base-10 definition as we wrote it; IEC 61260-1 and ISO 18405 were not read
+    (`unconfirmed`). "granite" is our name for CRUST1.0's continental upper crust row.
+  - Missing: a rain-noise law, the Del Grosso and Chen-Millero sound-speed formulas, seabed rows for moraine, chalk and
+    limestone (refused by name), vacuum and rigid bottoms, layered columns that change with range, a KRAKEN runner
+    outside the tests, a coastline map, mode plots, a ray fan plot, GMRT, EMODnet and sea-ice fetchers. Marine-mammal
+    weighting was left out as outside a sonar suite.
+  - The image-source tier has one sound speed, so its transmission-loss map over a profile is the isovelocity field.
+- **Added, all opt-in, no default moved** (the Wenz spectrum and Bellhop's default `.env` are held bit for bit):
+  `gpusonar.envbuild` (an environment built in Python resolves equal to the YAML path; profile factories; a seabed
+  catalogue whose values carry their sources); `OceanEnvironment` fields `ssp_interpolation`, `altimetry` and
+  `geoacoustics_by_range` for Bellhop (formats read in the Acoustics Toolbox format pages, confirmed);
+  `gpusonar.ambient` (Wenz terms one by one, given spectra, decidecade levels, a merchant-ship spectrum, a monopole
+  source level); scenario keys `receiver.ambient_noise.components` / `.extra` and `ship_signature.source_spectrum_db`;
+  `gpusonar.metocean_feeds` and `tools/fetch_metocean.py` (offline by default, `--live` behind a host allowlist);
+  `gpusonar.viz.environment`; `tools/environment_overview.py` (`docs/handoff/EXAMPLES.md` section 14).
+- **Tests:** `test_envbuild.py` (13), `test_ambient.py` (7), `test_metocean_feeds.py` (4), `test_viz_environment.py` (5).
+  The live chain is not touched.
+
+### D-343 SPARC as a separate-process test oracle; two faults it found in the `refracted` tier are not fixed (`sonar-1a0t`)
+
+2026-12-04. The owner: "yes add sparc as a test oracle". SPARC is the Acoustics Toolbox's time-marched FFP (GPL-3, a
+separate process, never linked; `docs/OPEN_SOURCE.md` 3.19). Numbers are ours, at frequencies scaled to 1 to 1.5 kHz,
+profiles illustrative.
+
+- **Worse or uncertain first:**
+  - **The `refracted` tier's arrival after two caustic passages has the wrong sign**: 178.9 degrees from SPARC's
+    (a compact channel, 1620 m/s at 0 and 60 m, 1500 m/s at 30 m; 20 m to 20 m; 600 m; the 3-turn path). One passage
+    is right (-6.3 degrees, -0.33 dB). D-332 stated this limit; a wave solution now confirms it. Not fixed;
+    `xfail(strict=True)`.
+  - **New: a near-grazing group in a gradient duct is 15.9 dB too loud** (1500 to 1530 m/s over 60 m, 10 m to 10 m,
+    500 m; two surface-reflected 1-turn paths at 0.93 degrees and a 2-turn path at 0.09 degrees). No path there is
+    flagged as a caustic. Cause not traced. Not fixed; `xfail(strict=True)`.
+  - The image-source tier has no head wave (SPARC: -40.7 dB relative to the direct arrival at 200 m); its plane-wave
+    bottom coefficient is off in phase by up to -14 degrees near 17 degrees grazing (level within 0.43 dB); the layered
+    coefficient taken at one frequency correlates 0.83 to 0.88 with SPARC over a 60 ms window.
+  - SPARC carries energy the tier has no path for: 17 to 34 % of the window in the duct, 37 to 53 % in the channel.
+  - SPARC is fluid-only with vacuum or rigid boundaries (no elastic comparison; a half-space is a thick layer), single
+    precision, and 12 km at 5 to 8 kHz is out of reach (about 78 days coarse, about 3.4 years at the accuracy used).
+  - The documentation's example integration settings put pulses early in proportion to range; we use
+    `alpha=0.5, beta=1/12` (ours), checked by halving the step.
+  - The thermocline's three +j arrivals of D-332 were not compared (they lie within 0.01 ms of another path).
+- **Where it agrees:** free space (phase within 5.7 degrees at 150 m, 0.73 at the halved step), a Lloyd mirror, a fluid
+  waveguide against the image-source tier (window correlation 0.9970 / 0.9756), a caustic-free thermocline case.
+- **What changed:** `tools/build_oracles.sh` requires `Scooter/sparc.exe`; `nix/acoustics-toolbox.nix` installs it; it
+  is found through `GPUSONAR_KRAKEN_DIR`. The runner and reader are `tests/python/sparc_oracle.py` (ours, test side
+  only); `tests/python/test_sparc_oracle.py` holds 13 tests, 6 of them slow (`GPUSONAR_SLOW_ORACLES=1`, about 25 min);
+  about 1.6 min is added to the suite when the oracles are built.
+
+### D-344 The FLS scenes run a classic Mills cross; the default beam makes the line-array records; narrow steered beams are opt-in (`sonar-v3at`)
+
+2026-12-04. The owner: "make all the fls scenes use a mills cross"; "classic mills cross ... the default vfov is like 20
+degrees and it could be narrower like 5degrees"; coded transmit "eventually" (`sonar-j530`, not built). Every line
+dimension is ours and unconfirmed (config, not code).
+
+- **Worse or uncertain first:**
+  - **The echo synthesis kernel changed.** A steered line's beam is a cone about its axis, not the tilted plane the
+    record's single transmit element gives: for a 7.5 degree steer the plane is off by 1.00 degree at 30 degrees
+    azimuth, 2.18 at 45 and 3.73 at 60. `line_directivity` (`core/directivity.hpp`) is used by the host and CUDA
+    kernel and mirrored in NumPy; the Metal shader has it, held by text checks only, never compiled or run.
+  - The imaging kernel's optional transmit weighting (off by default) still treats a steered ping as a tilted element.
+  - Every beam radiates the sonar's configured source level (ours). A quarter of the line at the whole line's
+    per-element drive would be about 12 dB lower; the link budget in `docs/DESIGN.md` was not redone.
+  - Narrow mode needs a scene that is still across a cycle, and a Hann replica window when echoes are close in range:
+    three echoes 0.2 m apart read 8.94 for a true 7.50 degrees with the default window, within 0.13 degrees with Hann.
+    A target closing at 0.5 m/s reads +2.52 for +3.00 degrees (+2.97 with the `cell` option). Low SNR, clutter and a
+    real line's pattern were not measured.
+  - On CUDA the cross and the line-array records are equal only to the rounding two runs of one sonar already show
+    (relative rms 2.36e-8 on `fls_120k_transit`, 5.27e-7 on `harbour_fls_750k`).
+  - `fls_170k_cross` and `fls_330k_cross` keep 5 degrees as the default vertical field (20 degrees opt-in);
+    `fls_300k_cross` and `fls_750k_cross` keep what their apertures give (12.7 and 10.2 degrees). Questions to the owner.
+  - The 24 moved scenes' figures were not redrawn (a label may still print the old sonar name); `fls_arrays.png` does
+    not draw the transmit lines.
+- **No default result moved:** all 24 scenes that used a 2-D FLS sonar name its cross; record templates and whole pings
+  (up to 3 each) are bit for bit the line-array sonar's on the host in both engines, in every field but
+  `metadata.array_id`. No committed result was regenerated.
+- **Built:** `transmit.line {axis, count, pitch}`, `transmit.beams`, `transmit.schedule` (one beam a ping; more than
+  one, or a per-beam waveform, is refused as coded mode; a steer whose grating lobe would enter is refused)
+  (`python/gpusonar/transmit_beams.py`); six `fls_*_cross` sonars, each a 24-element vertical line of pitch L/24,
+  L = 0.886 lambda / 5 degrees; a steered beam writes `gpusonar.transmit_beam` into `extra_json` (schema 1.1.0
+  unchanged); `recon/mills_cross.py` (`cycle_images`, `narrow_elevation`, `combine_steers`, `launch_depth`);
+  `fan_image(image_depth=)` takes a depth per pixel. Scenes 122 -> 128, base sonars 33 -> 39.
+- **Measured (ours):** narrow-mode elevation within 0.007 degrees on a point at 50 m without noise; through the
+  thermocline the traced launch angle gives depth within 0.005, 0.19 and 0.52 m where range times sin(elevation) is off
+  by 2.69, 8.18 and 57 m (three targets, one profile, no noise).
+- **Tests:** `tests/python/test_mills_cross.py` (107; job `6b12b2eedccc34da944d6822`).
