@@ -506,6 +506,7 @@ def test_metal_synthesis_carries_the_line_fields_in_both_struct_copies():
     mm = _strip_comments((REPO / "libs/sim/src/synth_metal.mm").read_text())
     f_metal, f_mm = _struct_fields(metal, "MetalSynthParams"), _struct_fields(mm, "MetalSynthParams")
     assert f_metal == f_mm
-    assert f_metal[-4:] == ["tx_line_x", "tx_line_y", "tx_line_z", "tx_line_offset"]
+    assert [f[0] for f in f_metal[-4:]] == ["tx_line_x", "tx_line_y", "tx_line_z", "tx_line_offset"]
+    assert {f[1] for f in f_metal[-4:]} == {"f32"}
     assert metal.count("synth_tx_directivity(params,") == 2
     assert "mp.tx_line_offset" in mm

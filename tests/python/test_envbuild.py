@@ -171,7 +171,7 @@ def test_bellhop_options_default_file_is_unchanged_and_opt_ins_are_written(tmp_p
         OceanEnvironment(depth=100.0, sound_speed=1500.0, sediment="clay", ssp_interpolation="X")
 
 
-@pytest.mark.skipif(not os.environ.get("GPUSONAR_BELLHOP"), reason="needs Bellhop (GPUSONAR_BELLHOP)")
+@pytest.mark.skipif(__import__("gpusonar.sim.bellhop", fromlist=["find_bellhop"]).find_bellhop() is None, reason="needs Bellhop (GPUSONAR_BELLHOP)")
 def test_bellhop_runs_the_opt_ins_and_a_flat_altimetry_changes_nothing():
     from gpusonar.sim.bellhop import run_bellhop
     env = eb.build("s", water_depth_m=60.0, water=eb.pairs([0.0, 20.0, 60.0], [1510.0, 1500.0, 1495.0]), bottom=eb.seabed("sand"))
