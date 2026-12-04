@@ -260,6 +260,11 @@ std::size_t backproject_memory_required(const BpInputs& inputs, std::size_t n_po
     n += align_up(inputs.trajectory.size() * sizeof(Vec3f), alignment);
   }
   if (with_weight_sum) n += align_up(n_points * sizeof(float), alignment);
+  if (options.profile) {  // the sound-speed profile's two tables (sonar-xp9i phase 2)
+    const BpProfileTable& p = options.profile_table;
+    const auto nt = static_cast<std::size_t>(p.n_zs) * static_cast<std::size_t>(p.nz) * static_cast<std::size_t>(p.nr);
+    n += 2 * align_up(nt * sizeof(float), alignment);
+  }
   if (options.cull_block > 0) {
     const std::int64_t blocks = block_count(options.grid_rows, options.cull_block) *
                                 block_count(options.grid_cols, options.cull_block);
@@ -275,6 +280,10 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
   cuda_check(cudaSetDevice(options.device), "select device");
   const std::size_t n_points = points.size();
 
+  if (options.profile && options.cuda_graph) {
+    throw std::invalid_argument("backproject: the sound-speed profile correction does not take cuda_graph (its tables "
+                                "are uploaded per call)");
+  }
   if (options.cuda_graph && resident != nullptr) {
     const std::lock_guard<std::mutex> lock(resident->work_mutex);
     const std::size_t req = backproject_memory_required(inputs, n_points, options, weight_sum != nullptr,
@@ -420,8 +429,16 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
   float* d_image = slab_upload(slab, reinterpret_cast<const float*>(image), 2 * n_points);
   float* d_wsum = weight_sum != nullptr ? slab_upload(slab, weight_sum, n_points) : nullptr;
 
+  // The profile's tables (opt-in), uploaded for this call: the kernel reads them through its own options.
+  BpOptions dev_options = options;
+  if (options.profile) {
+    const BpProfileTable& p = options.profile_table;
+    const auto nt = static_cast<std::size_t>(p.n_zs) * static_cast<std::size_t>(p.nz) * static_cast<std::size_t>(p.nr);
+    dev_options.profile_table.excess = slab_upload(slab, p.excess, nt);
+    dev_options.profile_table.dsin = slab_upload(slab, p.dsin, nt);
+  }
   BpKernel k{d_groups, d_records, d_samples, d_points, d_table, d_image, d_wsum,
-             static_cast<std::int64_t>(inputs.groups.size()), options, nullptr, TrajectoryAccess{},
+             static_cast<std::int64_t>(inputs.groups.size()), dev_options, nullptr, TrajectoryAccess{},
              0, 0};
   // Trajectory residuals: a plain device table, or a texture with hardware filtering.
   cudaArray_t traj_array = nullptr;
@@ -444,7 +461,8 @@ void backproject_cuda(const BpInputs& inputs, const std::vector<Vec3d>& points,
     const auto n_mask = static_cast<std::size_t>(n_groups * br * bc);
     auto* d_mask = slab.allocate_array<unsigned char>(n_mask);
     const CullKernel ck{d_groups, d_records, d_points, d_mask, options.grid_rows, options.grid_cols,
-                        options.cull_block, br, bc, options.fov_factor, aperture_radius(inputs)};
+                        options.cull_block, br, bc, options.fov_factor, aperture_radius(inputs),
+                        options.profile ? options.profile_table.angle_margin : 0.0F};
     parallel_for_cuda(n_groups * br * bc, ck);
     k.mask = d_mask;
     k.blocks_c = bc;

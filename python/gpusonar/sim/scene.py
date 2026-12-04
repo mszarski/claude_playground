@@ -149,6 +149,70 @@ class Scene:
                 raise ValueError(f"unknown occluder {kind!r}")
         return ok
 
+    def visible_along(self, paths: np.ndarray, have: np.ndarray, sensor, positions: np.ndarray | None = None) -> np.ndarray:
+        """[P] bool: like `visible`, for curved paths (opt-in; the refracted tier). `paths` [P, n + 1, 3] are points along
+        each scatterer's path from the sensor (the first) to the scatterer (the last), `have` [P] whether it has one;
+        every chord of a path must miss every occluder. A scatterer with no path keeps the straight line from `sensor`
+        (`visible`). A mesh's own facets do not shadow its own scatterers, as in `visible`."""
+        pts = self.positions if positions is None else positions
+        ok = self.visible(sensor, pts)
+        rows = np.flatnonzero(have)
+        if not len(rows) or not self.occluders:
+            return ok
+        n_seg = paths.shape[1] - 1
+        starts = paths[rows, :-1].reshape(-1, 3)
+        ends = paths[rows, 1:].reshape(-1, 3)
+        owner = np.repeat(rows, n_seg)
+        last = np.tile(np.arange(n_seg) == n_seg - 1, len(rows))
+        clear = np.ones(len(starts), dtype=bool)
+        s, d = starts, ends - starts
+        t_end = np.where(last, 1.0 - 1e-4, 1.0)
+        for kind, a, b in self.occluders:
+            if kind == "sphere":
+                c, r = np.asarray(a, dtype=float), 0.999 * float(b)
+                t = np.clip(((c - s) * d).sum(axis=1) / np.maximum((d * d).sum(axis=1), 1e-30), 0.0, t_end)
+                clear &= np.linalg.norm(s + t[:, None] * d - c, axis=1) >= r
+            elif kind == "box":
+                lo = np.asarray(a, dtype=float) + 1e-4
+                hi = np.asarray(b, dtype=float) - 1e-4
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    t0 = (lo - s) / d
+                    t1 = (hi - s) / d
+                inside = (s >= lo) & (s <= hi)
+                near = np.where(np.abs(d) > 0, np.minimum(t0, t1), np.where(inside, -np.inf, np.inf))
+                far = np.where(np.abs(d) > 0, np.maximum(t0, t1), np.where(inside, np.inf, -np.inf))
+                enter, leave = near.max(axis=1), far.min(axis=1)
+                clear &= ~((enter < leave) & (leave > 0.0) & (enter < t_end))
+            elif kind == "capsule":
+                p0, p1 = (np.asarray(v, dtype=float) for v in a)
+                e, r = p1 - p0, 0.999 * float(b)
+                w = s - p0
+                aa = np.maximum((d * d).sum(axis=1), 1e-30)
+                ee = float(e @ e)
+                bb, cc, ff = (d * e).sum(axis=1), (d * w).sum(axis=1), (w * e).sum(axis=1)
+                denom = aa * ee - bb * bb
+                t = np.where(denom > 1e-12 * aa * ee, np.clip((bb * ff - cc * ee) / np.maximum(denom, 1e-30), 0.0, t_end), 0.0)
+                u = (bb * t + ff) / ee
+                t = np.where(u < 0.0, np.clip(-cc / aa, 0.0, t_end), np.where(u > 1.0, np.clip((bb - cc) / aa, 0.0, t_end), t))
+                u = np.clip(u, 0.0, 1.0)
+                clear &= np.linalg.norm(w + t[:, None] * d - u[:, None] * e, axis=1) >= r
+            elif kind == "mesh":
+                hit = np.zeros(len(starts), dtype=bool)
+                for lastseg in (False, True):
+                    sel = last == lastseg
+                    hit[sel] = a.occluded(starts[sel], ends[sel], t_min=1e-5, t_max=(1.0 - 1e-4) if lastseg else 1.0)
+                if b is not None and (positions is None or positions is self._last_eval_points):
+                    own = np.zeros(len(pts), dtype=bool)
+                    own[b] = True
+                    hit &= ~own[owner]
+                clear &= ~hit
+            else:
+                raise ValueError(f"unknown occluder {kind!r}")
+        blocked = np.zeros(len(pts), dtype=bool)
+        np.logical_or.at(blocked, owner, ~clear)
+        ok[rows] = ~blocked[rows]
+        return ok
+
     def at_time(self, t: float) -> np.ndarray:
         """Scatterer positions at scenario time t: first-order motion, then the shape of
         any time-varying surface."""
@@ -168,13 +232,20 @@ class Scene:
         return amp
 
     def evaluate(self, t: float, tx_position=None, rx_position=None, frequency: float | None = None,
-                 sound_speed: float = NOMINAL_SOUND_SPEED):
+                 sound_speed: float = NOMINAL_SOUND_SPEED, apparent_sensor=None):
         """Scatterer positions, amplitudes and velocities for a ping at scenario time t, for a
         projector at `tx_position` and a receiver (array reference point) at `rx_position`.
 
         Without modifiers this is (at_time(t), amplitudes_at(t), velocities). Modifiers then
         replace their own scatterers' values from the ping's geometry; those that depend on
         the wavelength need `frequency` (Hz; the ping's centre frequency) and `sound_speed`.
+
+        `apparent_sensor` (opt-in; the refracted tier's `RefractedProvider.apparent_sensor`): fn(sensor, points [n, 3])
+        -> [n, 3], where a straight line from each point must end for its direction to be the curved path's. A rigid
+        target (highlights, shapes, meshes) is then given the projector and receiver as seen from its own centroid,
+        so its facets keep straight lines among themselves (bounces and self-shadows in its frame, through its own
+        BVH) while the curved path sets the incidence direction; any other modifier (a seabed's scattering law) is
+        given them per scatterer. None: the straight lines of before, unchanged.
         """
         points, amplitudes, velocities = self.at_time(t), self.amplitudes_at(t), self.velocities
         if not self.modifiers:
@@ -186,7 +257,14 @@ class Scene:
         amplitudes, velocities, normals = amplitudes.copy(), velocities.copy(), self.normals_at(t)
         for first, count, obj in self.modifiers:
             sl = slice(first, first + count)
-            ctx = PingContext(float(t), np.asarray(tx_position, dtype=float), np.asarray(rx_position, dtype=float),
+            tx_m, rx_m = np.asarray(tx_position, dtype=float), np.asarray(rx_position, dtype=float)
+            if apparent_sensor is not None and count:
+                if hasattr(obj, "pose"):                              # a rigid target: one direction, at its centroid
+                    centre = points[sl].mean(axis=0, keepdims=True)
+                    tx_m, rx_m = apparent_sensor(tx_m, centre)[0], apparent_sensor(rx_m, centre)[0]
+                elif hasattr(obj, "cross_section"):                   # a seabed scattering law: per scatterer
+                    tx_m, rx_m = apparent_sensor(tx_m, points[sl]), apparent_sensor(rx_m, points[sl])
+            ctx = PingContext(float(t), tx_m, rx_m,
                               frequency, float(sound_speed), points[sl], amplitudes[sl], velocities[sl], normals[sl])
             points[sl], amplitudes[sl], velocities[sl] = obj.evaluate(ctx)
         self._last_eval_points = points

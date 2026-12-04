@@ -1240,6 +1240,8 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
     - `eigenray`: sim.bellhop.BellhopProvider; `options["environment"]` is the
       OceanEnvironment's keyword arguments and the rest go to the provider (`sound_speed`
       is not used: the environment's profile gives it);
+    - `refracted` (opt-in, NumPy only in phase 1): sim.refraction.RefractedProvider, curved paths through the
+      depth-only profile `options["profile"]` with the image-source tier's boundaries and bounce order;
     - `eigenray3d` (opt-in): sim.bellhop3d.Bellhop3DProvider (Bellhop3D over a 3-D
       `bathymetry`), the same `environment` and the provider's keywords; an unknown key is
       refused with the nearest known one.
@@ -1262,6 +1264,10 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
     if tier == "sediment":
         _refuse_unknown(options, _SEDIMENT_KEYS, "sediment: ")
         return _with_engine(SedimentProvider(sound_speed, **options), engine)
+    if tier == "refracted":
+        # Opt-in (sonar-xp9i, phase 1): curved paths through a depth-only profile, NumPy only (sim/refraction.py).
+        from .refraction import RefractedProvider
+        return RefractedProvider(sound_speed, **dict(options, **({"engine": engine} if engine is not None else {})))
     if tier == "eigenray":
         from .bellhop import BellhopProvider, OceanEnvironment
         opts = dict(options)

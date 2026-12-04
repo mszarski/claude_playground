@@ -158,6 +158,18 @@ def reverberation_item_strength(item: dict, fc: float, env: dict, provider=None)
     return item, strength, offset
 
 
+def _curved(provider):
+    """The refracted-tier provider under any wrappers (time spreading, a basin), or None: its curved paths then set
+    the scene's incidence directions and shadows (Scene.evaluate `apparent_sensor`, Scene.visible_along)."""
+    seen = 0
+    while provider is not None and seen < 8:
+        if getattr(provider, "tier", "") == "refracted" and hasattr(provider, "apparent_sensor"):
+            return provider
+        provider = getattr(provider, "inner", None) or getattr(provider, "reverberation_provider", None)
+        seen += 1
+    return None
+
+
 def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                   environment: dict | None = None, provider: EigenrayProvider | None = None,
                   sequence: int = 0, sub_sequence: int = 0, time_ns: int = 0,
@@ -237,9 +249,16 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
         rx_reference = record.rx_positions().mean(axis=0)
         # Positions, amplitudes and velocities for this ping: aspect-dependent targets, glints
         # and seabed scattering models (Scene.modifiers) are worked out from where the sonar is.
+        curved = _curved(provider)
         points, amplitudes, velocities = scene.evaluate(scenario_time, tx_position, rx_reference,
-                                                        frequency=sonar.center_frequency, sound_speed=c)
-        if scene.occluders:
+                                                        frequency=sonar.center_frequency, sound_speed=c,
+                                                        apparent_sensor=None if curved is None else curved.apparent_sensor)
+        if scene.occluders and curved is not None:
+            # Shadowing along the curved paths (the refracted tier): every chord of the earliest path must be clear.
+            seen = (scene.visible_along(*curved.earliest_paths(tx_position, points), tx_position, points)
+                    & scene.visible_along(*curved.earliest_paths(rx_reference, points), rx_reference, points))
+            amplitudes = np.where(seen, amplitudes, 0.0)
+        elif scene.occluders:
             # Shadowing: a scatterer hidden from the projector or from the array returns nothing.
             seen = scene.visible(tx_position, points) & scene.visible(rx_reference, points)
             amplitudes = np.where(seen, amplitudes, 0.0)
@@ -249,6 +268,9 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                 amplitudes, tx_position, rx_reference, points, scene.wakes,
                 scenario_time, sonar.center_frequency, sound_speed=c,
                 exclude_slices=scene.wake_slices,
+                # the refracted tier: the curtain's loss along the curved paths (sonar-xp9i phase 2)
+                tx_paths=None if curved is None else curved.earliest_paths(tx_position, points),
+                rx_paths=None if curved is None else curved.earliest_paths(rx_reference, points),
             )
         _timer.lap("scene_evaluate")
         q, p, amp, vq, vp = two_way_paths(provider, tx_position, rx_reference, points, amplitudes,
@@ -611,9 +633,15 @@ def _synthesize_cross_ping_into(
                 provider.set_ping(prev_t, float(np.hypot(tx_pose_j.velocity[0], tx_pose_j.velocity[1])))
             tx_pos_j = np.array(ghost.tx_position(0.0))
             rx_ref_i = np.array(record.rx_positions(0.0)).mean(axis=0)
+            curved = _curved(provider)
             points, amplitudes, velocities = scene.evaluate(
-                prev_t, tx_pos_j, rx_ref_i, frequency=prev_sonar.center_frequency, sound_speed=c)
-            if scene.occluders:
+                prev_t, tx_pos_j, rx_ref_i, frequency=prev_sonar.center_frequency, sound_speed=c,
+                apparent_sensor=None if curved is None else curved.apparent_sensor)
+            if scene.occluders and curved is not None:
+                seen = (scene.visible_along(*curved.earliest_paths(tx_pos_j, points), tx_pos_j, points)
+                        & scene.visible_along(*curved.earliest_paths(rx_ref_i, points), rx_ref_i, points))
+                amplitudes = np.where(seen, amplitudes, 0.0)
+            elif scene.occluders:
                 seen = scene.visible(tx_pos_j, points) & scene.visible(rx_ref_i, points)
                 amplitudes = np.where(seen, amplitudes, 0.0)
             if scene.wakes and any(w.cast_curtain for w in scene.wakes):
@@ -622,6 +650,8 @@ def _synthesize_cross_ping_into(
                     amplitudes, tx_pos_j, rx_ref_i, points, scene.wakes,
                     prev_t, prev_sonar.center_frequency, sound_speed=c,
                     exclude_slices=scene.wake_slices,
+                    tx_paths=None if curved is None else curved.earliest_paths(tx_pos_j, points),
+                    rx_paths=None if curved is None else curved.earliest_paths(rx_ref_i, points),
                 )
             q, p, amp, vq, vp = two_way_paths(
                 provider, tx_pos_j, rx_ref_i, points, amplitudes, velocities, scene.lambert,

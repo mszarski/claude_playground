@@ -1,0 +1,29 @@
+# Isovelocity twin of sas_auv_thermocline (sonar-xp9i): the same scene in water of the sonar's speed, 1505.1 m/s.
+name: sas_auv_thermocline_iso
+sonar: sas_auv
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [38.0, 52.0]}}
+environment:
+  base: coastal_12c
+  water_depth_m: 25.0
+  bottom: medium_sand
+  reference_depth_m: 10.0
+  absorption: none
+  profile: {depth_m: [0.0, 12.0, 18.0, 25.0], speed_m_s: [1505.1, 1505.1, 1505.1, 1505.1]}
+  illustrative: true
+  note: "isovelocity twin of sas_auv_thermocline: the speed at its sonar everywhere (ours)"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 10.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [1.6, 0.0, 0.0]
+pings: {count: 90, interval: 0.2}
+scene:
+  - {type: seafloor, label: seabed, x_range: [-3.0, 32.0], y_range: [34.0, 52.0], density: 1.0, lambert_mu_db: -27.0, depth: 25.0,
+     slope: [0.0, 0.0]}
+  - {type: points, label: point_1m, positions: [[8.0, 38.0, 24.0]], target_strength_db: 0.0}
+  - {type: points, label: point_3m, positions: [[14.0, 44.0, 22.0]], target_strength_db: 0.0}
+receiver: {noise_rms: 0.0, adc: false}
+seed: 2317

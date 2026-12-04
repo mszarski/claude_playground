@@ -1248,6 +1248,24 @@ class MeshShape(Shape):
         return ("mesh", self.mesh, None)
 
 
+def _resolve_obj_path(src):
+    """A scene's `obj:` / `file:` path as given when it exists (absolute, or relative to the working directory), else
+    relative to the config roots in order (configs/, then GPUSONAR_CONFIG_PATH and added roots: `config.config_dirs`),
+    so a shipped scenario can name `meshes/<name>.obj` (sonar-xp9i). A path found nowhere raises FileNotFoundError
+    naming where it was looked for (before, it was read as OBJ text and failed with "no vertices/faces")."""
+    p = Path(str(src))
+    if p.exists():
+        return p
+    from ..config import config_dirs
+    tried = [p]
+    for root in config_dirs():
+        q = Path(root) / p
+        if q.exists():
+            return q
+        tried.append(q)
+    raise FileNotFoundError(f"mesh obj file {str(src)!r} not found; looked at {', '.join(str(t) for t in tried)}")
+
+
 def mesh_from_config(item: dict) -> TriangleMesh:
     """Build a `TriangleMesh` from a scene item or target shape mapping."""
     refl = complex(item.get("reflection", 1.0))
@@ -1259,6 +1277,8 @@ def mesh_from_config(item: dict) -> TriangleMesh:
     elif item.get("obj") is not None or item.get("file") is not None or item.get("obj_text") is not None:
         src = item.get("obj") if item.get("obj") is not None else (
             item.get("file") if item.get("file") is not None else item["obj_text"])
+        if item.get("obj_text") is None:
+            src = _resolve_obj_path(src)
         mesh = TriangleMesh.from_obj(src, reflection=refl, two_sided=two_sided, scale=scale)
     elif item.get("vertices") is not None and item.get("faces") is not None:
         mesh = TriangleMesh(np.asarray(item["vertices"], dtype=float) * scale,

@@ -121,7 +121,8 @@ def stripmap_grid(records, ground_range, pixel, *, plane_z: float | str = 0.0, b
 def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: float = 1.13,
               directivity_weight: bool = False, cull_block: int = 16, compress: bool = True,
               replica_window: str = "none", position_lookup: str = "analytic",
-              trajectory_allowance=None, stats: dict | None = None, backend=core.Backend.Host) -> np.ndarray:
+              trajectory_allowance=None, stats: dict | None = None, backend=core.Backend.Host,
+              sound_speed_profile: dict | None = None) -> np.ndarray:
     """Backproject many pings onto a 2-D grid of points [n0, n1, 3]. Returns [n0, n1] complex.
 
     `fov_factor` limits each ping to pixels inside that multiple of the FWHM beam. The
@@ -138,6 +139,10 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
     or "table" (the default, DECISIONS.md D-92) takes it from each ping's own table, at
     least 0.02 m, which is what a long ping or a turning platform needs; "fixed" is 0.02 m
     for every ping, the behaviour before; a number is metres.
+
+    `sound_speed_profile` (opt-in; sonar-xp9i phase 2): {depth_m: [...], speed_m_s: [...], water_depth_m} (or depth /
+    speed / water_depth): travel times through that depth-only profile in place of range over each record's one
+    speed (recon/profile.py; the kernel's BpProfileTable). Without it nothing changes.
     """
     records = list(records)
     prepare(records, compress=compress, window=replica_window, backend=backend)
@@ -149,6 +154,9 @@ def sas_image(records, points: np.ndarray, *, interp: str = "sinc", fov_factor: 
         kw["stats"] = stats
     if trajectory_allowance is not None:
         kw["trajectory_allowance"] = trajectory_allowance
+    if sound_speed_profile is not None:
+        from .profile import table_for
+        kw["refraction"] = table_for(records, points, sound_speed_profile)
     img = core.backproject(records, points.reshape(-1, 3), interp=interp, fov_factor=fov_factor,
                            directivity_weight=directivity_weight, position_lookup=position_lookup,
                            backend=backend, **kw)

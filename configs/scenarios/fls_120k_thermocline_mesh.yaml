@@ -1,0 +1,37 @@
+# fls_120k_thermocline with 3-D mesh targets (sonar-xp9i): a Manta-shaped mine on the bed 150 m ahead and a box
+# drifting at 40 m, 110 m ahead, both by Kirchhoff physical optics with two-bounce shooting-and-bouncing rays and casting
+# MeshBVH shadows onto the seabed scatterers behind them. In the refracted tier the curved path sets each target's
+# incidence direction and each facet's time and amplitude; bounces and shadow rays among a target's own facets stay
+# straight in its frame; shadows cast on the bed walk the curved path in chords through the BVH. Water and sonar
+# as fls_120k_thermocline (illustrative profile, ours). Twin: fls_120k_thermocline_mesh_iso.
+name: fls_120k_thermocline_mesh
+sonar: fls_120k
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [20.0, 300.0]}}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 60.0
+  reference_depth_m: 24.0
+  profile: {depth_m: [0.0, 18.0, 25.0, 60.0], speed_m_s: [1512.0, 1512.3, 1497.3, 1497.0]}
+  absorption: francois_garrison
+  illustrative: true
+  note: "thermocline profile illustrative (ours), sonar-xp9i"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 24.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 2, interval: 0.5}
+scene:
+  - {type: mesh, label: manta_mine, shape: manta_mine, origin: [150.0, 0.0, 60.0], radius_bottom_m: 0.50, radius_top_m: 0.38,
+     height_m: 0.50, n_azimuth: 24, reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 2, cast_shadow: true}
+  - {type: mesh, label: drifting_box, shape: box, origin: [110.0, 8.0, 40.0], size: [1.2, 1.2, 1.2], heading_deg: 30.0,
+     reflection: 0.85, max_edge_m: 0.3, sbr_bounces: 2, cast_shadow: true}
+  - {type: seafloor, label: seabed_behind, x_range: [140.0, 290.0], y_range: [-12.0, 20.0], density: 0.5, lambert_mu_db: -27.0, depth: 60.0}
+reverberation:
+  - {mu_db: -27.0}
+receiver:
+  adc: false
+seed: 4417
