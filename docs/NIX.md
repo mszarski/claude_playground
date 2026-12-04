@@ -2,11 +2,7 @@
 
 ## Verification Status & Limitations
 
-**sonar-8dq8 (2026-12-04), not evaluated or built anywhere.** The default outputs now come with Bellhop (below). Nix
-2.34 is installed on the development machine, but evaluating the flake there failed before any of this file's
-changes were reached: fetching `nixpkgs` (`github:NixOS/nixpkgs/nixos-unstable`) was refused by that machine's network
-proxy (HTTP 403 on the GitHub API). What was checked there: `nix-instantiate --parse` of every `.nix` file and the text
-tests of `tests/python/test_nix_flake.py`. Run these first, on a machine with Nix and network access, in this order:
+**Since D-340 (2026-12-04): evaluated, and two derivations built, on the development machine; the default package and `nix flake check` not yet.** Not done: the default package (with Bellhop), `nix flake check`, `nix flake lock` (no `flake.lock` is committed; locking is the owner's), any CUDA output. The flake's own `nixpkgs` input (`github:NixOS/nixpkgs/nixos-unstable`) is refused by that machine's network proxy, so these ran with `--no-write-lock-file --override-input nixpkgs https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz`. Built: `acoustics-toolbox` (it passes `tests/python/test_raytrace.py` as `GPUSONAR_BELLHOP`) and `gpusonar-core` (check phase: 251 of 251 ctest cases; 253 passed, 5 skipped of its three pytest files). The builds found three errors, fixed since (D-340). Statements below that nothing was ever run predate this. Run these first, on a machine with Nix and network access, in this order:
 
 ```bash
 nix flake lock                                   # writes flake.lock (commit it)
