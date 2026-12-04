@@ -34,6 +34,7 @@ from ..acoustics import NOMINAL_SOUND_SPEED
 
 from .. import acoustics
 from . import engine as _engine
+from . import stage_timer as _timer
 from .propagation import EigenrayProvider, EigenraySet
 
 
@@ -528,7 +529,9 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
     with tempfile.TemporaryDirectory(prefix="gpusonar_bellhop_") as tmp:
         write_env(os.path.join(tmp, "run.env"), env, frequency, source_depth, receiver_depths,
                   receiver_ranges, "A", n_beams, angles)
+        _t = _timer.start()                  # opt-in stage timers (sim/stage_timer.py); nothing when off
         proc = _invoke_bellhop_2d(exe, tmp, timeout)
+        _timer.stop("bellhop.program", _t)
         arr_path = os.path.join(tmp, "run.arr")
         if proc.returncode != 0 or not os.path.exists(arr_path) or os.path.getsize(arr_path) == 0:
             log = ""
@@ -537,7 +540,10 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
                 with open(prt, "r", errors="replace") as f:
                     log = f.read()[-800:]
             raise BellhopError(f"Bellhop failed (exit {proc.returncode}): {proc.stderr[-300:]}\n{log}")
-        return read_arrivals(arr_path, reflection_phase=reflection_phase)
+        _t = _timer.start()
+        arrivals = read_arrivals(arr_path, reflection_phase=reflection_phase)
+        _timer.stop("bellhop.read_arrivals", _t)
+        return arrivals
 
 
 class BellhopProvider(EigenrayProvider):
@@ -782,6 +788,7 @@ class BellhopProvider(EigenrayProvider):
         source = np.asarray(source, dtype=float)
         points = np.atleast_2d(np.asarray(points, dtype=float))
         arr = self.arrivals_for(source[2])
+        _t_lookup = _timer.start()
         c_src = self.env.speed_at(source[2])
         c_surface = self.env.speed_at(0.0)
         horiz = points[:, :2] - source[:2]
@@ -862,4 +869,5 @@ class BellhopProvider(EigenrayProvider):
             out.n_surface[i, :n] = arr.n_surface[iz[i]][ir[i]][order]
             out.n_bottom[i, :n] = arr.n_bottom[iz[i]][ir[i]][order]
             out.valid[i, :n] = True
+        _timer.stop("bellhop.eigenray_lookup", _t_lookup)
         return out

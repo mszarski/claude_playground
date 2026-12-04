@@ -77,6 +77,7 @@ import warnings
 from .. import _gpusonar as core
 from . import engine as _engine
 from . import parallel_normal, reverb_bistatic, reverb_relief
+from . import stage_timer as _timer
 from .bathymetry import make_bathymetry
 from .propagation import EigenrayProvider
 
@@ -142,7 +143,9 @@ def reverberation_power(provider: EigenrayProvider, source, boundary_z: float, t
     if len(rings) == 0:
         return power
     pts = np.column_stack([source[0] + rings, np.full_like(rings, source[1]), np.full_like(rings, boundary_z)])
+    _t = _timer.start()
     es = provider.eigenrays(source, pts)
+    _timer.stop("power.eigenrays", _t)
     if strength is None:
         mu = 10.0 ** (mu_db / 10.0)
         strength = lambda g_in, g_out: mu * np.sin(g_in) * np.sin(g_out)     # noqa: E731
@@ -153,6 +156,7 @@ def reverberation_power(provider: EigenrayProvider, source, boundary_z: float, t
     k = es.delay.shape[1]
     area = rings * dr                                      # ring area per radian of azimuth
     if pattern is not None:
+        _t = _timer.start()
         azimuths, tx_gain, rx_gain = pattern
         ca, sa = np.cos(azimuths)[:, None, None], np.sin(azimuths)[:, None, None]
         lx, ly, lz = es.launch[None, :, :, 0], es.launch[None, :, :, 1], es.launch[None, :, :, 2]
@@ -160,6 +164,8 @@ def reverberation_power(provider: EigenrayProvider, source, boundary_z: float, t
         # turned to the sector's azimuth.
         d = np.stack([lx * ca - ly * sa, lx * sa + ly * ca, np.broadcast_to(lz, (len(azimuths),) + lz.shape[1:])], axis=-1)
         w_tx, w_rx = tx_gain(d), rx_gain(d)                # [M, rings, k]
+        _timer.stop("power.beam_patterns", _t)
+        _t = _timer.start()
         out = np.zeros((len(azimuths), len(times)))
         cols = np.arange(len(azimuths))[:, None]
         for i in range(k):
@@ -173,7 +179,9 @@ def reverberation_power(provider: EigenrayProvider, source, boundary_z: float, t
                 if not ok.any():
                     continue
                 np.add.at(out, (cols, idx[ok][None, :]), p[ok][None, :] * w_tx[:, ok, i] * w_rx[:, ok, j])
+        _timer.stop("power.pairs", _t)
         return out
+    _t = _timer.start()
     for i in range(k):
         for j in range(k):
             t = es.delay[:, i] + es.delay[:, j]
@@ -183,6 +191,7 @@ def reverberation_power(provider: EigenrayProvider, source, boundary_z: float, t
             idx = np.rint((t - times[0]) / dt).astype(int)
             ok = (idx >= 0) & (idx < len(times)) & (p > 0)
             np.add.at(power, idx[ok], p[ok])
+    _timer.stop("power.pairs", _t)
     return power
 
 
@@ -514,10 +523,12 @@ def _series_cpp(rng, coarse, density, same_in_azimuth, pulse_low, offsets, fs, n
             normals = np.empty((count, 2, n_low))
         # The same deviates as rng.standard_normal(shape), into the same array every run, and
         # drawn on the CPU threads (parallel_normal: bit for bit NumPy's numbers and state).
+        _t = _timer.start()
         if PARALLEL_DRAWS:
             parallel_normal.standard_normal(rng, normals)
         else:
             rng.standard_normal(out=normals)
+        _timer.stop("series_cpp.draws", _t)
         if texture is not None:
             for k in range(count):
                 normals[k] *= texture(rows[first + k])[None, :]
@@ -529,11 +540,16 @@ def _series_cpp(rng, coarse, density, same_in_azimuth, pulse_low, offsets, fs, n
             # The accumulated spectrum stays on the backend between the runs: to it with the
             # first, back with the last.
             extra["total_from_host"], extra["total_to_host"] = first == 0, first + count >= n_active
+        _t = _timer.start()
         _engine.call("sim_reverb_accumulate", total, coarse, density, first, normals, pulse_low, offsets, fs, time0,
                      fc, c, n_azimuth, decim, velocity=velocity, backend=backend, **extra)
+        _timer.stop("series_cpp.accumulate", _t)
     finish = dict(backend=backend, batched=BATCHED_ON_HOST) if getattr(core, "SIM_REVERB_BATCHED", False) else {}
-    return _engine.call("sim_reverb_finish", total, fs, n, start_time, time0, fc, decim, carrier=carrier,
-                        real_output=real, **finish)
+    _t = _timer.start()
+    out = _engine.call("sim_reverb_finish", total, fs, n, start_time, time0, fc, decim, carrier=carrier,
+                       real_output=real, **finish)
+    _timer.stop("series_cpp.finish", _t)
+    return out
 
 
 def _series_numpy(rng, coarse, density, pulse_low, positions, centre, fs, n, start_time, times, fc, c,
@@ -750,6 +766,7 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
     rx_velocity = np.asarray(record.geometry.rx_pose.velocity, dtype=float)
     tx_velocity = np.asarray(record.geometry.tx_pose.velocity, dtype=float)
     components = sector_of_row = None
+    _t_power = _timer.start()                  # opt-in stage timers (sim/stage_timer.py): None and nothing measured when off
     if bistatic:
         tx_position = np.asarray(record.tx_position(), dtype=float)
         separation = float(np.hypot(*(tx_position[:2] - centre[:2])))
@@ -808,6 +825,7 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                                       pattern=(azimuths, tx_gain or one, rx_gain or one)) / step
     if not bistatic:
         mean_density = density.mean(axis=0)
+    _timer.stop("power_setup", _t_power)
     power = np.interp(times, coarse, mean_density, left=0.0, right=0.0) / fs
     # Reverberation occupies the pulse's band only, so it is generated at a reduced rate
     # (at least four times the bandwidth) and interpolated to the record's rate.
@@ -878,6 +896,7 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
                       "falling back to the NumPy engine", RuntimeWarning, stacklevel=2)
         chosen = "numpy"
     _engine.ran("reverberation", _engine.on_backend(backend) if chosen == "cpp" else "numpy")   # a fallback above included
+    _t_series = _timer.start()
     if chosen == "cpp":
         out = _series_cpp(rng, coarse, density, not bistatic and tx_gain is None and rx_gain is None, pulse_low,
                           positions - centre, fs, n, s.start_time, times[0], fc, c, n_azimuth, decim, n_low,
@@ -887,6 +906,7 @@ def add_reverberation(record, provider: EigenrayProvider, boundary_z: float, mu_
         out = _series_numpy(rng, coarse, density, pulse_low, positions, centre, fs, n, s.start_time, times, fc, c,
                             n_azimuth, decim, n_low, record.geometry.rx_pose.velocity, carrier, real,
                             components, texture, doppler=doppler)
+    _timer.stop("series_" + chosen, _t_series)
     x = s.array + out.astype(s.array.dtype)
     kind = s.kind
     s.array = x
