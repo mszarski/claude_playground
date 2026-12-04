@@ -252,7 +252,7 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `rail_points` | `sas_rail` | free | rail SAS past points, 151 stop-and-go pings | `sas` | not recorded |
 | `rail_position_errors` | (base `rail_points`) | free | the carriage a fraction of a millimetre off; shows `base:` | `scene_objects` | not recorded |
 
-### Forward-looking sonar (26)
+### Forward-looking sonar (28)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -279,6 +279,7 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `fls_120k_thermocline`, `_iso` | `fls_120k` | refracted (`_iso`: isovelocity twin) | a 120 kHz FLS at 24 m in the base of an illustrative thermocline (ours): spheres below it, above it, and at its own depth in the shadow zone beyond 183 m (no direct path; Bellhop agrees), 3 pings (`sonar-xp9i`) | `refraction_sim`; `fls_refraction_study.py` | CPU about 5 s a ping (measured here) |
 | `fls_120k_thermocline_mesh`, `_iso` | `fls_120k` | refracted | the same water: a Manta mine on the bed and a drifting box by PO + 2-bounce SBR, MeshBVH shadows on the bed walked along the curved paths, 2 pings | `refraction_sim`; `fls_refraction_study.py` | CPU about 35 s a ping (measured here) |
 | `fls_120k_thermocline_obj`, `_iso` | `fls_120k` | refracted | the same water: a mesh read from a Wavefront file, `configs/meshes/finned_cylinder.obj` (1464 triangles, ours; the loader reads `v`/`f` only), hanging at 40 m, its shadow on the bed, 2 pings | `refraction_sim` | CPU about 45 s a ping (measured here) |
+| `fls_330k_3d_thermocline`, `_iso` | `fls_330k_3d` | refracted (`_iso`: isovelocity twin) | the 16 x 64 planar FLS, which measures elevation, at 24 m in `fls_120k_thermocline`'s water: spheres below, above and in the thermocline, one ping, no noise, no reverberation; the imaging correction needs no assumed depth here (`sonar-cto5`, D-337) | `fls3d_profile` | not recorded here |
 
 ### Synthetic aperture sonar and buried objects (16)
 
