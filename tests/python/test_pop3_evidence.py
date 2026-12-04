@@ -68,7 +68,8 @@ def test_pop3_evidence_data(rp, X):
     assert b["seeds"] == a["seeds"] == 1
     # hits out of pings per target, as doppler_deep12_eval.json holds them (D-260: 6 pings a case)
     assert all(n == 6 for _, n in b["hits"].values()) and all(n == 6 for _, n in a["hits"].values())
-    assert a["hits"]["closing"] == (5, 6) and a["hits"]["oblique"] == (4, 6)
+    # run again with the projector at the bottom centre (D-321; job 6b11d909eac0109646acabb5): oblique 4 -> 5 of 6
+    assert a["hits"]["closing"] == (5, 6) and a["hits"]["oblique"] == (5, 6)
     assert (b["target_free_pings"], b["false_detections"]) == (4, 0)
     assert (a["target_free_pings"], a["false_detections"]) == (4, 0)
     # the measured scenes hold the array at one depth (225 m) for every target
@@ -81,7 +82,7 @@ def test_pop3_evidence_data(rp, X):
 
 def test_pop3_evidence_text(rp, X):
     t = rp.pop3_evidence_text(X)
-    for s in ("Evidence behind \"met\"", "1 seed", "`closing` 5 of 6 pings", "`oblique` 4 of 6 pings",
+    for s in ("Evidence behind \"met\"", "1 seed", "`closing` 5 of 6 pings", "`oblique` 5 of 6 pings",
               "0 false detections in 4 target-free pings", "own depth 225 m for every target",
               "`summer_60m_mud_profile` (", "(one depth for both classes: not run)", "about 3000 pings are needed",
               "one seed gives no spread"):

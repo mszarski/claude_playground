@@ -25,21 +25,6 @@ def tool():
     return mod
 
 
-def _committed_projector(monkeypatch):
-    """The committed study (docs/design/popoto_trade_study.json) was run with the projector at the array's centre depth,
-    body [4, 0, 0]; D-321 moved it to the bottom centre of the face, [0, 0, 1.0], and the study has not been run again
-    (D-323). A test that compares a fresh figure with the committed one computes at the committed position; the
-    shipped position's planner figures are held by test_lloyd.py."""
-    load = bs.load
-
-    def at_committed(name, *a, **k):
-        spec = load(name, *a, **k)
-        if isinstance(spec.get("projector"), dict) and "position_m" in spec["projector"]:
-            spec["projector"]["position_m"] = [4.0, 0.0, 0.0]
-        return spec
-    monkeypatch.setattr(bs, "load", at_committed)
-
-
 def test_a_variant_changes_only_what_it_names_and_no_shipped_file():
     t = tool()
     before = (ROOT / "configs" / "builds" / "popoto_face_2x32.yaml").read_bytes()
@@ -135,7 +120,6 @@ def test_transmit_grid_moves_by_energy_where_noise_limits_and_agrees_with_the_pl
     """The deep site at sea state 4 with the bubble law, three options (under a minute): the shipped column is the existing study's
     figure; noise-limited margins move by the level step and by 10 log10 of the pulse ratio (plus the detector's threshold change
     for the shorter window); two cells against depthplan.plan and buildspec.performance called directly."""
-    _committed_projector(monkeypatch)
     t = tool()
     spec = bs.load("popoto_face_3x32")
     sites, classes = bs.environments_of(spec), bs.target_classes_of(spec, range_m=12000.0)
@@ -149,9 +133,10 @@ def test_transmit_grid_moves_by_energy_where_noise_limits_and_agrees_with_the_pl
     stored_tx = R["transmit"]["grid"]["results"]["deep_no_bottom_return__ss4__apl_1994"]["1 s 197 dB"]
     deep = res["deep_no_bottom_return__ss4__apl_1994"]
     for c in ("large_submerged", "ship"):
-        # D-293 (Q67) enabled the 3rd `hull_span_m: 100.0` CFAR scale on shipped long-range builds (+0.073 dB threshold step vs stored 2-scale JSON)
+        # The stored grid was run again at the shipped builds (2026-12-03): D-293's third CFAR scale (`hull_span_m: 100.0`, +0.073 dB
+        # on the threshold against the grid before) and D-321's projector are in it, so the fresh threshold is the stored one
         d_thresh = deep["1 s 197 dB"][c]["threshold_db"] - stored_tx[c]["threshold_db"]
-        assert 0.070 < d_thresh < 0.076
+        assert abs(d_thresh) < 2e-3
         assert abs((deep["1 s 197 dB"][c]["margin_db"] + d_thresh) - sens[c]["A"]["margin_db"]) < 2e-3
         a, b, lv = deep["1 s 197 dB"][c], deep["4 s 197 dB"][c], deep["1 s 203 dB"][c]
         assert abs((lv["noise_only_db"] - a["noise_only_db"]) - 6.0) < 1e-6                         # the level step, exactly
@@ -247,18 +232,18 @@ def test_the_waveform_section_is_the_grid_less_the_closed_forms():
                 for c in ("large_submerged", "ship"):
                     assert cell["lfm"]["8"][c] == pytest.approx(r[c]["plain_filter_on_a_mover_db"]["8"], abs=3e-3)
                     assert cell["hfm"]["2"][c] == pytest.approx(r[c]["margin_db"] - doppler.hfm_doppler(-2.0, 4e3, 6e3, o["pulse_s"], q["sound_speed"])["loss_db"], abs=3e-3)
-    # The finding the section leads with: closing at 8 m/s with no bank, the linear sweep holds both classes at sea state 2
-    # only with 203 dB a ping (the grid's top level at 1 s) and at no higher state; the hyperbolic one holds them up to sea
-    # state 6 at the energy that holds a still target (section 0's least energy), except one marginal cell: without a bubble
-    # law at sea state 5 its 0.28 dB at 8 m/s takes `large_submerged` under 0 at 203 dB, one 3 dB step more (206 dB).
+    # The finding the section leads with: closing at 8 m/s with no bank, the linear sweep holds both classes at no sea state at
+    # any level of the grid (with the projector at [4, 0, 0], before D-321: at sea state 2 with 203 dB a ping); the hyperbolic one
+    # holds them up to sea state 6 at the energy that holds a still target (section 0's least energy). Before D-321 one cell
+    # needed a 3 dB step more (no bubble law, sea state 5: 203 -> 206 dB); at the bottom centre a still target needs 206 dB there too.
     le = W["least_energy"]["bubble_law"]
-    assert le["2"]["lfm"]["8"]["options"] == ["1 s 203 dB"] and all(le[str(n)]["lfm"]["8"]["energy_db"] is None for n in (3, 4, 5, 6))
+    assert all(le[str(n)]["lfm"]["8"]["energy_db"] is None for n in (2, 3, 4, 5, 6)) and le["2"]["lfm"]["8"]["options"] == []
     for table in ("bubble_law", "no_bubble_law"):
         for n in (2, 3, 4, 5, 6):
             still = T["answers"]["least_energy"][table][str(n)]["energy_db"]
             assert W["least_energy"][table][str(n)]["hfm"]["2"]["energy_db"] == pytest.approx(still, abs=0.01)
-            step = 3.01 if (table, n) == ("no_bubble_law", 5) else 0.0
-            assert W["least_energy"][table][str(n)]["hfm"]["8"]["energy_db"] == pytest.approx(still + step, abs=0.01), (table, n)
+            assert W["least_energy"][table][str(n)]["hfm"]["8"]["energy_db"] == pytest.approx(still, abs=0.01), (table, n)
+    assert T["answers"]["least_energy"]["no_bubble_law"]["5"]["energy_db"] == pytest.approx(206.01, abs=0.01)    # 203 dB before D-321
 
 
 def t_rounded(x):
@@ -294,9 +279,8 @@ def test_the_report_states_what_was_measured_and_no_longer_says_not_run():
 def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path, monkeypatch):
     """sonar-b1p0: `--plan-by reach` (and `reach_optimal_summary`) picks the own depth that holds the class out to the
     greatest range instead of maximising margin at 12 km, extending both deep-water sea-state-5 `ship` reach and
-    reverberation-limited `xl_auv` reach on `shelf_100m_sand` (~5 km at 5 m -> 8 km at 13 m), while leaving default
+    reverberation-limited `xl_auv` reach on `shelf_100m_sand` (shipped build: ~4 km at 5 m -> 9 km at 13 m), while leaving default
     `--plan-by margin` outputs and schema untouched."""
-    _committed_projector(monkeypatch)
     t = tool()
     R_committed = json.loads(COMMITTED.read_text())
     assert "plan_by" not in R_committed and "plan_by" not in R_committed["grid"]
@@ -310,7 +294,7 @@ def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path
     cm_deep = R_committed["grid"]["results"][vid]["deep_no_bottom_return"]["classes"]["ship"]
     cr_deep = Rr["grid"]["results"][vid]["deep_no_bottom_return"]["classes"]["ship"]
     d_thresh = Rr["grid"]["variants"][vid]["threshold_db"] - R_committed["transmit"]["grid"]["results"]["deep_no_bottom_return__as_stated"]["1 s 197 dB"]["ship"]["threshold_db"]
-    assert 0.070 < d_thresh < 0.076
+    assert abs(d_thresh) < 2e-3                                              # the stored grid carries D-293's third scale since its rerun
     assert cr_deep["A"]["own_depth_m"] == cm_deep["A"]["own_depth_m"]
     assert (cr_deep["A"]["margin_db"] + d_thresh) == pytest.approx(cm_deep["A"]["margin_db"], abs=1e-3)
 
@@ -329,9 +313,12 @@ def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path
     assert sr_ss5["A"]["reach_m"] >= sm_ss5["A"]["reach_m"] + 1000.0
     assert sr_ss5["A"]["margin_db"] <= sm_ss5["A"]["margin_db"] + 1e-9
 
-    # Reverberation-limited shelf_100m_sand (`xl_auv`): 5 km at 5 m own depth -> 8 km at 13 m own depth.
+    # Reverberation-limited shelf_100m_sand (`xl_auv`), on the shipped build (2 s hyperbolic sweep): 4 km at 5 m own depth -> 9 km
+    # at 13 m. Changed 2026-12-03, said plainly: this held on the 1 s linear variant above (5 km at 5 m -> 8 km at 13 m) with the
+    # projector at [4, 0, 0]; at the bottom centre (D-321) the variant's reach-planned depth is its margin-planned one (5 m, 4 km),
+    # so the variant no longer shows the extension and the shipped build is checked instead.
     xl_cls = [c for c in classes if c["name"] == "xl_auv"]
-    pp_shelf = t.parts(d_spec, envs["shelf_100m_sand"], xl_cls, {}, ranges=rr_coarse)
+    pp_shelf = t.parts(bs.derive(bs.load("popoto_face_3x32")), envs["shelf_100m_sand"], xl_cls, {}, ranges=rr_coarse)
     sm_shelf = t.summarise(pp_shelf, "xl_auv", xl_cls[0].get("speed_m_s"))
     sr_shelf = t.reach_optimal_summary(pp_shelf, "xl_auv", xl_cls[0].get("speed_m_s"))
     assert sm_shelf["A"]["own_depth_m"] == 5.0 and sm_shelf["A"]["reach_m"] <= 5000.0
