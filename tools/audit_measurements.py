@@ -128,6 +128,35 @@ def reduce_false_alarm(paths, jobs, flavors=None) -> tuple:
     return pooled, runs
 
 
+def reduce_noise_runs(paths, jobs, flavors, labels) -> list:
+    """sonar-cl0q (docs/tasks/AUDIT_MEASUREMENTS.md, "The false alarms at the deep site"): each run of
+    tools/detector_search_factor.py --at-default --scene ... --attribute --variant ... reduced to its chains' counts on the
+    same pings: as deployed, without the hull scale (--attribute) and each --variant, at the chain's floor (9 dB) and at
+    0 dB, with exact intervals; the looks each ping measured where the variant has cfar.noise_model map."""
+    out = []
+    for path, job, flavor, label in zip(paths, jobs, flavors, labels):
+        for build, r in json.loads(Path(path).read_text()).items():
+            n = r["pings"]
+            chains = {"deployed": {"sets": [], "at_floor": _rates(r["found"], n), "at_0db": _rates(r["found_floor_0db"], n),
+                                   "thresholds_db": r["thresholds_db"]}}
+            if r.get("found_no_hull") is not None:
+                chains["nohull"] = {"sets": ["cfar.hull_span_m=0.0"], "at_floor": _rates(r["found_no_hull"], n),
+                                    "at_0db": _rates(r["found_no_hull_floor_0db"], n)}
+            for name, v in (r.get("variants") or {}).items():
+                c = {"sets": v["sets"], "at_floor": _rates(v["found"], n), "at_0db": _rates(v["found_floor_0db"], n),
+                     "thresholds_db": v["thresholds_db"], "hull_threshold_db": (v.get("hull") or {}).get("threshold_db"),
+                     "extent_over_10_m_at_floor": sum(1 for d in v["detections"] if (d.get("snr_db") or 0.0) > v["min_snr_db"]
+                                                      and (d.get("extent_m") or 0.0) > 10.0)}
+                if v.get("noise_looks"):
+                    c["noise_looks"] = v["noise_looks"]
+                chains[name] = c
+            out.append({"build": build, "background": label, "set": r["set"], "pings": n, "asked": r["asked"], "seeds": r["seeds"],
+                        "stopped_early": r["stopped_early"], "job": job, "flavor": flavor, "window_m": r["window_m"],
+                        "simulate_seconds": r.get("simulate_seconds"), "chain_seconds": r.get("chain_seconds"),
+                        "chains_a_ping": r.get("chains_a_ping"), "floor_check": r.get("floor_check"), "chains": chains})
+    return out
+
+
 def reduce_deep12(folder, job) -> tuple:
     import deep12_eval
     import depth_range_sweep
@@ -313,8 +342,38 @@ def table_timing(J: dict) -> str:
     return "\n".join(L)
 
 
+NOISE_CHAINS = (("deployed", "as deployed (`replica`, hull scale on)"), ("nohull", "without the hull scale"),
+                ("fix", "`cfar.noise_model: map`"), ("fix_nohull", "`noise_model: map`, without the hull scale"),
+                ("fix_b5e4", "`noise_model: map`, budget 5e-4"), ("fix_b2e4", "`noise_model: map`, budget 2e-4"),
+                ("b1e4", "`replica`, budget 1e-4"), ("el0", "`elevation: {}` (rows added, no elevation settings)"),
+                ("b40", "bearings -40 to 40 degrees"))
+
+
+def table_noise_runs(J: dict) -> str:
+    L = ["| Build | Background | Pings (seeds) | Chain | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound | At 0 dB (rate) | Measured looks a row (mean, min to max) | Job |",
+         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for r in (J.get("noise_model") or {}).get("runs", []):
+        for name, words in NOISE_CHAINS:
+            c = r["chains"].get(name)
+            if c is None:
+                continue
+            a, z = c["at_floor"], c["at_0db"]
+            lk = c.get("noise_looks")
+            L.append(f"| `{r['build']}` | {r['background']} | {r['pings']}{' (stopped early)' if r['stopped_early'] else ''} ({r['seeds'][0]} to {r['seeds'][1]}) | "
+                     f"{words} | {a['found']} | {a['per_ping']:.1e} ({a['rate_95'][0]:.1e} to {a['rate_95'][1]:.1e}) | {a['rate_upper_95_one_sided']:.1e} | "
+                     f"{z['found']} ({z['per_ping']:.1e}) | " + (f"{lk['mean']:.2f} ({lk['min']:.2f} to {lk['max']:.2f})" if lk else "-") + f" | `{r['job']}` |")
+    return "\n".join(L)
+
+
 def blocks(J: dict) -> dict:
-    return {"false_alarm": table_false_alarm(J), "timing": table_timing(J),
+    extra = {}
+    if J.get("noise_model"):
+        extra = {"noise_runs": table_noise_runs(J)}
+        if (J["noise_model"].get("deep12") or {}).get("runs"):
+            D = {"deep12": J["noise_model"]["deep12"]}
+            extra["noise_deep12_baseline"] = table_arms(D, "popoto_face_3x32", ("hull", "fix"))
+            extra["noise_deep12_alternate"] = table_arms(D, "popoto_face_3x32_ss5", ("hull", "fix"))
+    return {**extra, "false_alarm": table_false_alarm(J), "timing": table_timing(J),
             "baseline_arms": table_arms(J, "popoto_face_3x32", ("hull", "nohull", "z325")),
             "alternate_arms": table_arms(J, "popoto_face_3x32_ss5", ("hull", "nohull", "z190", "z395")),
             "hull_by_seed_baseline": table_hull_by_seed(J, "popoto_face_3x32"),
@@ -343,18 +402,25 @@ def main(argv=None) -> int:
     ap.add_argument("--deep12-flavor", default="l4x1")
     ap.add_argument("--tree")
     ap.add_argument("--planner", action="store_true", help="also compute the planner's own depths at the measured site (about a minute)")
+    ap.add_argument("--noise-runs", nargs="*", default=[], help="sonar-cl0q: detector_search_factor.py JSONs with --variant chains")
+    ap.add_argument("--noise-jobs", nargs="*", default=[])
+    ap.add_argument("--noise-flavors", nargs="*", default=[])
+    ap.add_argument("--noise-labels", nargs="*", default=[], help="each run's background, as the table says it")
+    ap.add_argument("--noise-deep12", help="sonar-cl0q: a deep12 run with the arms hull and fix")
+    ap.add_argument("--noise-deep12-job")
+    ap.add_argument("--noise-tree")
     ap.add_argument("--json", default=str(JSON))
     ap.add_argument("--markdown", action="store_true")
     ap.add_argument("--write", action="store_true", help="--markdown: put the blocks into the document")
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args(argv)
-    if a.false_alarm or a.deep12 or a.planner:
+    if a.false_alarm or a.deep12 or a.planner or a.noise_runs or a.noise_deep12:
         prev = json.loads(Path(a.json).read_text()) if Path(a.json).exists() else {}
         J = {"what": "tools/audit_measurements.py: the measurements behind POP-3's headline claims (sonar-esy9); ours; the deep site at 12 km "
                      "(illustrative, assumed target strengths), simulator and chain on an NVIDIA L4", "tree": a.tree or prev.get("tree"),
              "false_alarm": prev.get("false_alarm", {}), "deep12": prev.get("deep12", {}), "depth_12km": prev.get("depth_12km", {}),
              "not_run": prev.get("not_run", []), "planner": prev.get("planner", {}), "false_alarm_runs": prev.get("false_alarm_runs", []),
-             "deep12_timing": prev.get("deep12_timing", [])}
+             "deep12_timing": prev.get("deep12_timing", []), **({"noise_model": prev["noise_model"]} if prev.get("noise_model") else {})}
         if a.planner:
             J["planner"] = planner_depths()
         if a.false_alarm:
@@ -363,6 +429,15 @@ def main(argv=None) -> int:
             J["deep12_timing"] = deep12_timing(a.deep12_log, a.deep12_job, a.deep12_flavor)
         if a.deep12:
             J["deep12"], J["depth_12km"], J["not_run"] = reduce_deep12(a.deep12, a.deep12_job)
+        if a.noise_runs or a.noise_deep12:
+            nm = dict(J.get("noise_model") or {}, what="sonar-cl0q: the false alarms at the deep site, their cause by controlled replay, "
+                                                      "and cfar.noise_model map (opt-in); ours, simulated; tree " + str(a.noise_tree))
+            if a.noise_runs:
+                nm["runs"] = reduce_noise_runs(a.noise_runs, a.noise_jobs, a.noise_flavors, a.noise_labels)
+            if a.noise_deep12:
+                d, _, nr = reduce_deep12(a.noise_deep12, a.noise_deep12_job)
+                nm["deep12"], nm["deep12_not_run"] = d, nr
+            J["noise_model"] = nm
         Path(a.json).write_text(json.dumps(J, indent=1, default=float) + "\n")
     J = json.loads(Path(a.json).read_text())
     if a.check:
