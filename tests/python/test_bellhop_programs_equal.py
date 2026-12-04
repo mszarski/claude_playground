@@ -134,7 +134,8 @@ KNOWN = {("popoto_12km_ocean_front", "cxx"): _FRONT, ("popoto_12km_ocean_front",
 @pytest.mark.parametrize("case", _corpus_cases())
 def test_scene_runs_equal_fortran(case, name):
     if case is None:
-        pytest.skip("GPUSONAR_BHC_CORPUS names no capture (tools/bellhop_programs.py capture); "
+        # Not an oracle skip (tests/python/oracle_gate.py): the opt-in programs are compared on an opt-in capture.
+        pytest.skip("GPUSONAR_BHC_CORPUS names no capture (the capture command of the programs tool in tools/); "
                     "GPUSONAR_BELLHOPCXX/GPUSONAR_BELLHOPCUDA runs are compared there")
     exe = _program(PROGRAMS[name])
     ref = read_arrivals(os.path.join(case, "fortran.arr"))
