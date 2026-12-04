@@ -62,6 +62,14 @@
 #               GPUSONAR_DOPPLER_DEEP12_SEEDS (opt-in, comma separated, `scene` the scene's own seed; unset: scene): each run
 #               again with --set seed=<seed> (last in the --set list), its JSON deep12_<case>_s<seed>.json. Order: seed, then
 #               build, then case, as given (every build at the first seed before any at the next).
+#               GPUSONAR_DOPPLER_DEEP12_CHAIN=build (opt-in, with BUILDS only, issue sonar-esy9; unset: as above): every chain is
+#               the build's DEPLOYED chain (doppler_bank_eval.py --chain-build <build>: its cfar hull scale, bearings and
+#               elevation, the records given the vehicle's navigation) in place of the defaults with `elevation={}`.
+#               GPUSONAR_DOPPLER_DEEP12_ARMS (opt-in, with BUILDS only; unset: one run a case, as above): `|`-separated arms
+#               <name> or <name>:<arguments>, each case run once an arm with its arguments appended (e.g.
+#               "hull|nohull:--chain-set cfar.hull_span_m=0.0|z325:--set platform.position=[0,0,325.0]"), its JSON
+#               <out-dir>/builds/<build>/<name>/deep12_<case>[_s<seed>].json; arms with the same --set list share the cached records;
+#               an arm named <build>/<name> runs for that build only.
 #   regen       (only when named) the committed outputs D-251 made stale (issue sonar-rar0): tools/regen_stale.py reruns each
 #               stale part (`tools/regen_stale.py --list`: the parts, their commands, what is kept and why), simulator and
 #               chain on the device, one part at a time under its own limit into <out-dir>/regen/, uploaded after each; then
@@ -310,12 +318,16 @@ if [[ $runs == *,deep12,* ]]; then
     d12_engines="--engines cpp"
     [ "$case" != ss3_baseline ] || d12_engines="--engines python cpp"     # the baseline's acceptance through both engines
   }
+  deep12_chain=${GPUSONAR_DOPPLER_DEEP12_CHAIN:-}          # opt-in (sonar-esy9): `build`, the build's deployed chain
+  deep12_arms=${GPUSONAR_DOPPLER_DEEP12_ARMS:-}            # opt-in (sonar-esy9): name[:arguments]|...
+  case "$deep12_chain" in "" | build) ;; *) echo "deep12: GPUSONAR_DOPPLER_DEEP12_CHAIN=$deep12_chain (only: build)"; status=2; deep12_chain="";; esac
+  d12_chain=(--chain-set 'elevation={}')                   # the defaults with the rows added in power; a build's deployed chain below
   deep12_one() {   # deep12_one <json> [--set ...]: one call of a case (deep12_case set its parts) under its own limit, then upload
     local json=$1
     shift
     # shellcheck disable=SC2086
     run deep12 "${GPUSONAR_DOPPLER_TIMEOUT_DEEP12:-45m}" "$py" tools/doppler_bank_eval.py popoto_12km_deep_sea_state_5 $deep12_args $d12_engines $d12_mode \
-        --truth-at reflection --gate-range-m 250 --chain-set 'elevation={}' --backend "$be" --sim-backend "$be" --cache "$cache" \
+        --truth-at reflection --gate-range-m 250 "${d12_chain[@]}" --backend "$be" --sim-backend "$be" --cache "$cache" \
         "$@" $d12_sets --json "$json" ${GPUSONAR_DOPPLER_DEEP12_ARGS:-}
     upload
   }
@@ -335,10 +347,26 @@ if [[ $runs == *,deep12,* ]]; then
         [ "$entry" = "$build" ] || { own=${entry#*:}; own=${own//+/ }; }
         sonar=$(deep12_sonar_of "$build") || { echo "deep12: unknown build $build (configs/builds/<build>.yaml)"; [ "$status" -ne 0 ] || status=2; continue; }
         mkdir -p "$out/builds/$build"
+        [ "$deep12_chain" != build ] || d12_chain=(--chain-build "$build")
         for case in $own; do
           deep12_case "$case" || { [ "$status" -ne 0 ] || status=2; continue; }
           d12_sets="$d12_sets ${seed_set[*]}"
-          deep12_one "$out/builds/$build/deep12_$case$suffix.json" --set "sonar=$sonar"
+          if [ -z "$deep12_arms" ]; then
+            deep12_one "$out/builds/$build/deep12_$case$suffix.json" --set "sonar=$sonar"
+          else
+            IFS='|' read -r -a arm_list <<< "$deep12_arms"
+            for arm in "${arm_list[@]}"; do
+              arm_name=${arm%%:*}; arm_args=""
+              [ "$arm" = "$arm_name" ] || arm_args=${arm#*:}
+              if [[ $arm_name == */* ]]; then                  # <build>/<name>: that build's arm only
+                [ "${arm_name%%/*}" = "$build" ] || continue
+                arm_name=${arm_name#*/}
+              fi
+              mkdir -p "$out/builds/$build/$arm_name"
+              # shellcheck disable=SC2086
+              deep12_one "$out/builds/$build/$arm_name/deep12_$case$suffix.json" --set "sonar=$sonar" $arm_args
+            done
+          fi
         done
       done
     done
