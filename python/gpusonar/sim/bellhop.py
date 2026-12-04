@@ -870,34 +870,41 @@ class BellhopProvider(EigenrayProvider):
                 c_pts = (1.0 - wr) * c0 + wr * c1
         else:
             c_pts = np.empty(0, dtype=float)
-        for i in range(s):
-            amp = arr.amplitude[iz[i]][ir[i]]
+        # One step a grid node, not a point (sonar-0kor): the points that share a node share its ranked arrivals; the
+        # per-point delay correction and directions are the same element-wise operations as point by point, so the
+        # result is the same bit for bit (tests/python/test_bellhop_reader_speed.py holds it against the loop before).
+        node = iz.astype(np.int64) * len(self.ranges) + ir
+        by_node = np.argsort(node, kind="stable")
+        bounds = np.flatnonzero(np.diff(node[by_node])) + 1
+        for g in np.split(by_node, bounds) if s > 0 else ():
+            jz, jr = iz[g[0]], ir[g[0]]
+            amp = arr.amplitude[jz][jr]
             if len(amp) == 0:
                 continue
             if self.wind_speed > 0.0:
                 # Grazing angle at the surface from the launch angle by Snell's law.
-                cos_s = np.clip(np.cos(arr.launch_angle[iz[i]][ir[i]]) * c_surface / c_src, -1.0, 1.0)
+                cos_s = np.clip(np.cos(arr.launch_angle[jz][jr]) * c_surface / c_src, -1.0, 1.0)
                 loss = acoustics.surface_coherent_reflection(np.arccos(cos_s), self.wind_speed,
                                                              self.frequency, c_surface)
-                amp = amp * loss ** arr.n_surface[iz[i]][ir[i]]
+                amp = amp * loss ** arr.n_surface[jz][jr]
             ranked = np.argsort(-np.abs(amp))
             order = ranked[:k]
             if len(ranked) > k:
                 self.dropped_energy = max(self.dropped_energy, float(np.sum(np.abs(amp[ranked[k:]]) ** 2) / max(np.sum(np.abs(amp) ** 2), 1e-300)))
             n = len(order)
-            la, aa = arr.launch_angle[iz[i]][ir[i]][order], arr.arrival_angle[iz[i]][ir[i]][order]
+            la, aa = arr.launch_angle[jz][jr][order], arr.arrival_angle[jz][jr][order]
+            cos_la, sin_la, cos_aa, sin_aa = np.cos(la), np.sin(la), np.cos(aa), np.sin(aa)
             # First-order delay correction from the grid node to the actual point.
-            c_pt = float(c_pts[i])
-            dr = rng[i] - self.ranges[ir[i]]
-            dz = points[i, 2] - self.depths[iz[i]]
-            out.delay[i, :n] = arr.delay[iz[i]][ir[i]][order] + (dr * np.cos(aa) + dz * np.sin(aa)) / c_pt
-            out.amplitude[i, :n] = amp[order]
-            out.launch[i, :n, :2] = np.cos(la)[:, None] * unit[i]
-            out.launch[i, :n, 2] = np.sin(la)
-            out.arrival[i, :n, :2] = np.cos(aa)[:, None] * unit[i]
-            out.arrival[i, :n, 2] = np.sin(aa)
-            out.n_surface[i, :n] = arr.n_surface[iz[i]][ir[i]][order]
-            out.n_bottom[i, :n] = arr.n_bottom[iz[i]][ir[i]][order]
-            out.valid[i, :n] = True
+            dr = (rng[g] - self.ranges[jr])[:, None]
+            dz = (points[g, 2] - self.depths[jz])[:, None]
+            out.delay[g, :n] = arr.delay[jz][jr][order][None, :] + (dr * cos_aa[None, :] + dz * sin_aa[None, :]) / c_pts[g][:, None]
+            out.amplitude[g, :n] = amp[order][None, :]
+            out.launch[g, :n, :2] = cos_la[None, :, None] * unit[g][:, None, :]
+            out.launch[g, :n, 2] = sin_la[None, :]
+            out.arrival[g, :n, :2] = cos_aa[None, :, None] * unit[g][:, None, :]
+            out.arrival[g, :n, 2] = sin_aa[None, :]
+            out.n_surface[g, :n] = arr.n_surface[jz][jr][order][None, :]
+            out.n_bottom[g, :n] = arr.n_bottom[jz][jr][order][None, :]
+            out.valid[g, :n] = True
         _timer.stop("bellhop.eigenray_lookup", _t_lookup)
         return out
