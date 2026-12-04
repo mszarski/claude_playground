@@ -1,6 +1,8 @@
 """Curved paths through a depth-only sound-speed profile: the `refracted` fidelity tier (sonar-xp9i, phase 1).
 
-Opt-in, program-free and NumPy only in phase 1 (the C++ engine refuses it: `RefractedEngineUnavailable`). It answers
+Opt-in and program-free; on both simulator engines since phase 2 (the C++ one is libs/sim refraction.cpp, a one-to-one
+port of `solve`, its closed forms and `ray_points`, held equal by tests/python/test_refraction_cpp.py; the provider's
+assembly of an eigenray set below, the apparent sensor and the curved shadows are shared Python on both). It answers
 the same question as `image_source` (the direct path and the surface and bottom bounce paths, to the order that tier
 keeps) for water whose sound speed changes with depth, and hands each path to the rest of the simulator as an
 `EigenraySet`: delay, amplitude, launch and arrival directions, bounce counts. Everything downstream (the apparent
@@ -58,7 +60,32 @@ TIER = "refracted"
 
 
 class RefractedEngineUnavailable(_engine.EngineUnavailable):
-    """The `refracted` tier has no C++ implementation yet (phase 2 of sonar-xp9i): the C++ engine refuses it."""
+    """Kept for callers of phase 1 (sonar-xp9i), when the C++ engine refused the tier. Since phase 2 it is raised only
+    when the C++ engine is selected and the loaded module lacks the tier's bindings (an older module)."""
+
+
+def solve_on(engine: str | None, prof: "LayeredProfile", zs: float, zt, horizontal_range, max_order: int,
+             max_turns: int = 2, caustic_clip: float = 10.0, absorption=None, tol: float = 1e-11):
+    """`solve` on the selected engine: NumPy here, or C++ (libs/sim refraction.cpp `solve`, the same arithmetic in the
+    same order, its batch of roots closed together as `_illinois` closes them)."""
+    if _engine.resolve(engine) == "cpp":
+        out = _engine.call("sim_refracted_solve", prof.depth, prof.speed, bool(prof.has_bottom), float(zs),
+                           np.asarray(zt, dtype=float).ravel(), np.asarray(horizontal_range, dtype=float).ravel(),
+                           int(max_order), int(max_turns), float(caustic_clip),
+                           None if absorption is None else np.asarray(absorption, dtype=float), float(tol), ANGLE_GRID)
+        if out is not None:
+            out["kmah"] = out["kmah"].astype(int)
+        return out
+    return solve(prof, zs, zt, horizontal_range, max_order, max_turns, caustic_clip, absorption, tol)
+
+
+def ray_points_on(engine: str | None, prof: "LayeredProfile", zs: float, a, d0, m, zt, horizontal_range, n: int = 24):
+    """`ray_points` on the selected engine (C++: libs/sim refraction.cpp `ray_points`)."""
+    if _engine.resolve(engine) == "cpp":
+        flat = [np.asarray(v, dtype=float).ravel() for v in (a, d0, zt, horizontal_range)]
+        return _engine.call("sim_refracted_ray_points", prof.depth, prof.speed, bool(prof.has_bottom), float(zs), flat[0],
+                            flat[1], np.asarray(m).ravel().astype(np.int64), flat[2], flat[3], int(n))
+    return ray_points(prof, zs, a, d0, m, zt, horizontal_range, n)
 
 
 def _angle_grid() -> np.ndarray:
@@ -523,7 +550,7 @@ class RefractedProvider(EigenrayProvider):
     `caustic_clip` the amplitude at a caustic (times spherical). `absorption`: {model, water: [T, S, depth, pH],
     frequency} to correct the kernel's absorption to the one integrated along the arc; `temperature_profile`:
     {depth: [...], temperature: [...]} for that integral (else the water's one temperature).
-    The C++ engine refuses this tier (phase 2): pass engine="numpy"."""
+    `engine`: the solver's engine ("cpp" or "numpy", sim/engine.py); the rest is shared."""
 
     tier = TIER
 
@@ -579,12 +606,15 @@ class RefractedProvider(EigenrayProvider):
     def speed_at(self, z) -> float:
         return float(self.profile.c(z))
 
-    def _check_engine(self):
-        if _engine.resolve(self.engine) == "cpp":
+    def _engine_name(self) -> str:
+        """'cpp' or 'numpy'. A C++ engine on a module without the tier's bindings raises RefractedEngineUnavailable
+        (an EngineUnavailable) rather than run NumPy without a word."""
+        name = _engine.resolve(self.engine)
+        if name == "cpp" and not hasattr(_engine.core, "sim_refracted_solve"):
             raise RefractedEngineUnavailable(
-                "fidelity 'refracted' (curved paths through a depth profile) has a NumPy implementation only in phase 1 of "
-                "sonar-xp9i; the C++ simulator engine refuses it rather than run something else. Select engine='numpy' "
-                "(run_scenario(..., engine='numpy') or GPUSONAR_SIM_ENGINE=numpy)")
+                f"fidelity 'refracted' on the C++ engine needs sim_refracted_solve, which the extension module "
+                f"{_engine._module_file()} lacks (older than the sources): rebuild it, or select engine='numpy'")
+        return name
 
     def _bottom_coefficient(self, grazing):
         img = self._image
@@ -596,8 +626,7 @@ class RefractedProvider(EigenrayProvider):
         return rayleigh_reflection(grazing, c_bed, **img.bottom, convention=img.reflection_phase)
 
     def eigenrays(self, source, points) -> EigenraySet:
-        self._check_engine()
-        _engine.ran("eigenrays", "numpy")
+        _engine.ran("eigenrays", self._engine_name())
         source = np.asarray(source, dtype=float).reshape(3)
         points = np.atleast_2d(np.asarray(points, dtype=float))
         # The simulator asks for the same (source, points) several times a ping (the pairing, the curved shadows):
@@ -628,8 +657,8 @@ class RefractedProvider(EigenrayProvider):
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(points), 1)), where=rng[:, None] > 0)
         order = self._image._order_for(source, points) if len(points) else (self.max_order or 0)
         self.order_used = order
-        sol = solve(prof, zs, zt, rng, order, self.max_turns, self.caustic_clip,
-                    None if self._absorption is None else self._absorption[0]) if len(points) else None
+        sol = solve_on(self._engine_name(), prof, zs, zt, rng, order, self.max_turns, self.caustic_clip,
+                       None if self._absorption is None else self._absorption[0]) if len(points) else None
         self.last = sol
         s = len(points)
         if sol is None or len(sol["point"]) == 0:
@@ -716,7 +745,8 @@ class RefractedProvider(EigenrayProvider):
         horiz = points[rows, :2] - source[:2]
         rng = np.linalg.norm(horiz, axis=1)
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(rows), 1)), where=rng[:, None] > 0)
-        rz = ray_points(prof, zs, np.abs(sol["a"][idx]), sol["family_d0"][idx], sol["family_m"][idx], zt, rng, n)
+        rz = ray_points_on(self._engine_name(), prof, zs, np.abs(sol["a"][idx]), sol["family_d0"][idx], sol["family_m"][idx],
+                           zt, rng, n)
         out[rows, :, :2] = source[:2] + rz[..., 0:1] * unit[:, None, :]
         out[rows, :, 2] = rz[..., 1]
         out[rows, 0] = source

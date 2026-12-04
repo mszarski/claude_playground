@@ -3,7 +3,9 @@
 Oracles: closed forms (constant-gradient arcs, a two-layer Snell path by Fermat's principle), the image-source tier in
 isovelocity water, the independent fan-shooting code (python/gpusonar/raytrace.py), and Bellhop run as a separate
 program (skips without GPUSONAR_BELLHOP; fails under GPUSONAR_REQUIRE_ORACLES=1). Tolerances were set from the
-measured worst case with the margin stated beside each."""
+measured worst case with the margin stated beside each. Every test that solves runs on both simulator engines (the
+`engine` fixture; phase 2 ported the solver to C++, libs/sim refraction.cpp); the closed forms' own tests
+(`layer_terms`, `channel`) are NumPy's, the C++ ones are held to them through `solve` (test_refraction_cpp.py)."""
 
 import os
 
@@ -20,6 +22,14 @@ THERMO_C = [1512.0, 1512.3, 1497.3, 1497.0]
 BOTTOM = {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}
 
 
+@pytest.fixture(params=["numpy", "cpp"])
+def engine(request):
+    """Both simulator engines (sonar-xp9i phase 2): the C++ one needs a module with the tier's bindings."""
+    if request.param == "cpp" and not (sim_engine.HAVE_CPP and hasattr(sim_engine.core, "sim_refracted_solve")):
+        pytest.skip("the C++ simulator engine with the refracted tier is not in this module")
+    return request.param
+
+
 def _points(n=400, seed=3):
     rng = np.random.default_rng(seed)
     pts = np.column_stack([rng.uniform(5.0, 300.0, n), rng.uniform(-150.0, 150.0, n), rng.uniform(0.0, 60.0, n)])
@@ -31,7 +41,7 @@ def _points(n=400, seed=3):
 
 # --- closed forms ------------------------------------------------------------------------------------------------
 
-def test_constant_gradient_travel_time_is_the_hyperbolic_distance():
+def test_constant_gradient_travel_time_is_the_hyperbolic_distance(engine):
     """c = c0 + g z: rays are circles and the travel time between two points is acosh(1 + g^2 rho^2 / (2 c1 c2)) / g
     (rho the straight distance; PHYSICS_NOTES 47.2, ours), for paths that turn and paths that do not.
     Measured worst 2.7e-11 s (a point at the source's depth, moved 1 um on its direct family: PHYSICS_NOTES 47.3); tolerance 1e-10 s."""
@@ -40,7 +50,7 @@ def test_constant_gradient_travel_time_is_the_hyperbolic_distance():
     zs = 50.0
     zt = np.array([30.0, 50.0, 80.0, 120.0, 10.0, 49.0])
     r = np.array([100.0, 250.0, 300.0, 150.0, 290.0, 40.0])
-    sol = rf.solve(prof, zs, zt, r, max_order=0, max_turns=1)
+    sol = rf.solve_on(engine, prof, zs, zt, r, max_order=0, max_turns=1)
     direct = sol["turns"] <= 1
     k = sol["point"][direct]
     assert sorted(set(k)) == list(range(len(zt)))
@@ -91,14 +101,14 @@ def test_layer_terms_straight_limit_and_textbook_forms():
         assert np.allclose(length, (np.arcsin(p * cb) - np.arcsin(p * c)) / (p * g), rtol=1e-9, atol=0.0)
 
 
-def test_two_layer_snell_path_is_fermats():
+def test_two_layer_snell_path_is_fermats(engine):
     """Two isovelocity layers (a sharp step at 20 m, approximated by a 1 mm ramp): the direct path from 10 m to 45 m at
     150 m is the least-time path through the interface (Fermat: minimise over the crossing point). Measured
     difference 1.3e-8 s, from the ramp; tolerance 1e-7 s."""
     c1, c2, zi = 1500.0, 1480.0, 20.0
     prof = rf.LayeredProfile([0.0, zi, zi + 1e-3, 100.0], [c1, c1, c2, c2], 100.0)
     zs, zt, r = 10.0, 45.0, 150.0
-    sol = rf.solve(prof, zs, np.array([zt]), np.array([r]), max_order=0)
+    sol = rf.solve_on(engine, prof, zs, np.array([zt]), np.array([r]), max_order=0)
     xs = np.linspace(0.0, r, 200001)
     t_all = np.hypot(xs, zi - zs) / c1 + np.hypot(r - xs, zt - zi) / c2
     i = int(np.argmin(t_all))
@@ -115,15 +125,15 @@ def test_two_layer_snell_path_is_fermats():
 @pytest.mark.parametrize("bottom", [{"sediment": "medium_sand"}, {"sediment": "rock"},
                                     {"speed": 1700.0, "density": 1.8, "attenuation": 0.5,
                                      "layers": [{"thickness_m": 0.4, "speed": 1560.0, "density": 1.5, "attenuation": 0.2}]}])
-def test_isovelocity_equals_image_source(bottom):
+def test_isovelocity_equals_image_source(bottom, engine):
     """A constant profile gives the image-source tier's eigenrays: same paths and bounce counts, delays within 1e-11 s
     (measured 1.1e-12 s; 9x margin), amplitudes (fluid, elastic, layered bottoms) within 2e-5 relative (measured
     5.2e-6, the central difference for dX/da; 4x), launch and arrival directions within 1e-7 (measured 1.0e-8; 10x)."""
     pts = _points()
     src = np.array([0.0, 0.0, 20.0])
     kw = dict(bottom_z=60.0, bottom=dict(bottom), max_order=1, frequency=120.0e3)
-    iso = ImageSourceProvider(1500.0, engine="numpy", **kw)
-    ref = rf.RefractedProvider(1500.0, {"depth": [0.0, 60.0], "speed": [1500.0, 1500.0]}, engine="numpy", **kw)
+    iso = ImageSourceProvider(1500.0, engine=engine, **kw)
+    ref = rf.RefractedProvider(1500.0, {"depth": [0.0, 60.0], "speed": [1500.0, 1500.0]}, engine=engine, **kw)
     a, b = iso.eigenrays(src, pts), ref.eigenrays(src, pts)
     assert a.valid.sum() == b.valid.sum()
     worst = np.zeros(3)
@@ -138,11 +148,11 @@ def test_isovelocity_equals_image_source(bottom):
     assert worst[0] < 1e-11 and worst[1] < 2e-5 and worst[2] < 1e-7, worst
 
 
-def test_isovelocity_order_follows_the_image_source_energy_rule():
+def test_isovelocity_order_follows_the_image_source_energy_rule(engine):
     """Without max_order the bounce order is the image-source tier's energy rule on the same boundaries."""
     kw = dict(bottom_z=30.0, bottom={"sediment": "rock"})
-    iso = ImageSourceProvider(1500.0, engine="numpy", **kw)
-    ref = rf.RefractedProvider(1500.0, {"depth": [0.0, 30.0], "speed": [1500.0, 1500.0]}, engine="numpy", **kw)
+    iso = ImageSourceProvider(1500.0, engine=engine, **kw)
+    ref = rf.RefractedProvider(1500.0, {"depth": [0.0, 30.0], "speed": [1500.0, 1500.0]}, engine=engine, **kw)
     pts = np.array([[200.0, 0.0, 12.0], [80.0, 10.0, 25.0]])
     a, b = iso.eigenrays([0.0, 0.0, 10.0], pts), ref.eigenrays([0.0, 0.0, 10.0], pts)
     assert ref.order_used == iso.order_used >= 2
@@ -151,7 +161,7 @@ def test_isovelocity_order_follows_the_image_source_energy_rule():
 
 # --- the independent fan-shooting code -----------------------------------------------------------------------------
 
-def test_thermocline_agrees_with_the_fan_shooting_code():
+def test_thermocline_agrees_with_the_fan_shooting_code(engine):
     """python/gpusonar/raytrace.py (fan of launch angles, bisection; its own stepping code, held to libs/live) finds
     the same paths through the thermocline, with delays within 1e-10 s (measured 1.5e-12 s) and spreading within
     0.2 dB (measured 0.034 dB; the fan's amplitude comes from its two bracketing rays, ours from a derivative on the
@@ -162,7 +172,7 @@ def test_thermocline_agrees_with_the_fan_shooting_code():
     for zs, zt, r in ((10.0, 40.0, 150.0), (10.0, 40.0, 290.0), (10.0, 12.0, 250.0), (20.0, 50.0, 100.0),
                       (30.0, 5.0, 200.0), (10.0, 10.0, 300.0)):
         fan = raytrace.eigenrays(fan_prof, zs, zt, r, max_bounces=1, bottom=None)
-        sol = rf.solve(prof, zs, np.array([zt]), np.array([r]), max_order=1)
+        sol = rf.solve_on(engine, prof, zs, np.array([zt]), np.array([r]), max_order=1)
         mine = [k for k in range(len(sol["t"])) if sol["n_bottom"][k] == 0]
         assert len(mine) == len(fan), (zs, zt, r)
         for e in fan:
@@ -174,13 +184,13 @@ def test_thermocline_agrees_with_the_fan_shooting_code():
     assert n >= 12 and worst_t < 1e-10 and worst_db < 0.2, (worst_t, worst_db)
 
 
-def test_paths_along_the_ray_end_where_they_should():
+def test_paths_along_the_ray_end_where_they_should(engine):
     """`ray_points` walks each eigenray: it starts at the source, ends at the point, and its depths agree with the fan
     code's trace of the same launch angle (within 1 mm; measured 2e-7 m)."""
     prof, fan_prof = rf.LayeredProfile(THERMO_Z, THERMO_C, 60.0), raytrace.Profile(THERMO_Z, THERMO_C, 60.0)
     zt, r = np.array([40.0, 10.0, 5.0]), np.array([150.0, 300.0, 200.0])
-    sol = rf.solve(prof, 10.0, zt, r, max_order=1)
-    pts = rf.ray_points(prof, 10.0, np.abs(sol["a"]), sol["family_d0"], sol["family_m"], zt[sol["point"]], r[sol["point"]], 12)
+    sol = rf.solve_on(engine, prof, 10.0, zt, r, max_order=1)
+    pts = rf.ray_points_on(engine, prof, 10.0, np.abs(sol["a"]), sol["family_d0"], sol["family_m"], zt[sol["point"]], r[sol["point"]], 12)
     worst = 0.0
     for i in range(len(sol["t"])):
         for j in (3, 6, 9):
@@ -191,14 +201,14 @@ def test_paths_along_the_ray_end_where_they_should():
 
 # --- the provider in the simulator's terms ----------------------------------------------------------------------------
 
-def test_cpp_engine_refuses_the_tier():
-    """Phase 1 has no C++ implementation: the C++ engine refuses with the engine error (tests elsewhere turn it into a
-    skip), never runs something else."""
+def test_cpp_engine_runs_the_tier(engine):
+    """Phase 1 refused the tier on the C++ engine (this test then checked the refusal); since phase 2 both engines run
+    it. A C++ engine on a module without the tier's bindings still refuses with the engine error, never runs NumPy."""
     prov = make_provider("refracted", 1500.0, {"profile": {"depth": THERMO_Z, "speed": THERMO_C}, "bottom_z": 60.0,
-                                               "bottom": BOTTOM}, engine="cpp")
-    with pytest.raises(sim_engine.EngineUnavailable, match="refracted"):
-        prov.eigenrays([0.0, 0.0, 10.0], [[100.0, 0.0, 30.0]])
-    assert isinstance(rf.RefractedEngineUnavailable("x"), sim_engine.EngineUnavailable)
+                                               "bottom": BOTTOM}, engine=engine)
+    es = prov.eigenrays([0.0, 0.0, 10.0], [[100.0, 0.0, 30.0]])
+    assert es.valid.any()
+    assert issubclass(rf.RefractedEngineUnavailable, sim_engine.EngineUnavailable)
 
 
 def test_walls_and_slopes_are_refused_not_ignored():
@@ -207,11 +217,11 @@ def test_walls_and_slopes_are_refused_not_ignored():
             rf.RefractedProvider(1500.0, {"depth": THERMO_Z, "speed": THERMO_C}, bottom_z=60.0, bottom=BOTTOM, **extra)
 
 
-def test_boundary_angles_are_the_curved_rays():
+def test_boundary_angles_are_the_curved_rays(engine):
     """Surface and bottom bounces take their grazing angle where the curved ray meets the boundary, arccos(p c) there,
     and the bottom coefficient is the Rayleigh one at that angle (not at the straight line's, nor the launch angle)."""
     prov = rf.RefractedProvider(1512.17, {"depth": THERMO_Z, "speed": THERMO_C}, bottom_z=60.0, bottom=BOTTOM, max_order=1,
-                                engine="numpy")
+                                engine=engine)
     from gpusonar.sim.propagation import rayleigh_reflection
     es = prov.eigenrays([0.0, 0.0, 10.0], [[120.0, 0.0, 40.0]])
     sol = prov.last
@@ -230,14 +240,14 @@ def test_boundary_angles_are_the_curved_rays():
             assert es.surface_grazing[0, k] == pytest.approx(np.arccos(sol["p"][i] * THERMO_C[0]))
 
 
-def test_absorption_follows_the_arc():
+def test_absorption_follows_the_arc(engine):
     """The kernel applies absorption over c * delay; the provider multiplies by the difference to the absorption
     integrated along the arc: none in isovelocity water with a depth-free model (Thorp), and
     10^(-alpha (l - c t) / 20) in the thermocline."""
     from gpusonar import acoustics
     pts = _points(50)
     absorption = {"model": "thorp", "water": [10.0, 35.0, 0.0, 8.0], "frequency": 120.0e3}
-    kw = dict(bottom_z=60.0, bottom=BOTTOM, max_order=1, engine="numpy")
+    kw = dict(bottom_z=60.0, bottom=BOTTOM, max_order=1, engine=engine)
     flat = rf.RefractedProvider(1500.0, {"depth": [0.0, 60.0], "speed": [1500.0, 1500.0]}, **kw)
     flat_abs = rf.RefractedProvider(1500.0, {"depth": [0.0, 60.0], "speed": [1500.0, 1500.0]}, absorption=absorption, **kw)
     a, b = flat.eigenrays([0, 0, 20.0], pts), flat_abs.eigenrays([0, 0, 20.0], pts)
@@ -252,16 +262,16 @@ def test_absorption_follows_the_arc():
     assert np.allclose(np.abs(c.amplitude[ok]) / np.abs(d.amplitude[ok]), expect[ok], rtol=1e-9)
 
 
-def test_caustic_phase_and_clip():
+def test_caustic_phase_and_clip(engine):
     """Rays that have passed one caustic carry +j (the -pi/2 of exp(-i omega t), conjugated), and the spreading at a
     caustic is clipped at caustic_clip times spherical; neither happens in isovelocity water."""
     prov = rf.RefractedProvider(1500.0, {"depth": [0.0, 60.0], "speed": [1500.0, 1500.0]}, bottom_z=60.0, bottom=BOTTOM,
-                                max_order=2, engine="numpy")
+                                max_order=2, engine=engine)
     prov.eigenrays([0, 0, 20.0], _points(100))
     assert not np.any(prov.last["kmah"]) and not np.any(prov.last["caustic"])
     # A surface duct (speed rising with depth): ducted rays that turn and come back cross a caustic.
     duct = rf.RefractedProvider(1500.0, {"depth": [0.0, 60.0], "speed": [1500.0, 1503.0]}, bottom_z=60.0, bottom=BOTTOM,
-                                max_order=0, max_turns=3, engine="numpy")
+                                max_order=0, max_turns=3, engine=engine)
     r = np.linspace(200.0, 2000.0, 40)
     es = duct.eigenrays([0, 0, 10.0], np.column_stack([r, np.zeros_like(r), np.full_like(r, 10.0)]))
     sol = duct.last
@@ -286,7 +296,7 @@ def _bellhop_or_skip():
 
 
 @pytest.mark.parametrize("frequency", [120.0e3, 330.0e3])
-def test_bellhop_arrivals_at_the_scenes_frequencies(frequency):
+def test_bellhop_arrivals_at_the_scenes_frequencies(frequency, engine):
     """Bellhop (a separate GPL-3 process) on the thermocline at the FLS sonars' frequencies, receivers at grid nodes
     (no interpolation): every arrival we find with Bellhop's bounce counts lies within a fraction of a wavelength of
     one of Bellhop's (its own delay interpolation along its beams). Measured on this grid: 120 kHz median 0.029, max
@@ -303,7 +313,7 @@ def test_bellhop_arrivals_at_the_scenes_frequencies(frequency):
     lam = 1500.0 / frequency
     err, amp_db = [], []
     for iz, z in enumerate(depths):
-        sol = rf.solve(prof, zs, np.full(len(ranges), z), ranges, 1)
+        sol = rf.solve_on(engine, prof, zs, np.full(len(ranges), z), ranges, 1)
         for k in range(len(sol["t"])):
             ir = sol["point"][k]
             same = np.flatnonzero((arr.n_surface[iz][ir] == sol["n_surface"][k]) & (arr.n_bottom[iz][ir] == sol["n_bottom"][k]))
@@ -320,7 +330,7 @@ def test_bellhop_arrivals_at_the_scenes_frequencies(frequency):
 
 
 @pytest.mark.parametrize("zt", [24.0, 22.0])
-def test_bellhop_shadow_boundary_matches(zt):
+def test_bellhop_shadow_boundary_matches(zt, engine):
     """A sonar at 24 m, in the base of the thermocline: rays launched upwards turn in it and come back down, rays
     steeper than the limiting one pass into the mixed layer and go to the surface, so beyond the longest return
     there is no direct path at the sonar's depth (the scenes' shadow zone). The last range with a direct arrival is
@@ -334,7 +344,7 @@ def test_bellhop_shadow_boundary_matches(zt):
     ranges = np.arange(100.0, 300.0, 1.0)
     arr = run_bellhop(env, 120.0e3, zs, [zt], ranges, executable=exe)
     prof = rf.LayeredProfile(THERMO_Z, THERMO_C, 60.0)
-    sol = rf.solve(prof, zs, np.full(len(ranges), zt), ranges, 0, max_turns=2)
+    sol = rf.solve_on(engine, prof, zs, np.full(len(ranges), zt), ranges, 0, max_turns=2)
     ours = np.zeros(len(ranges), dtype=bool)
     ours[sol["point"]] = True
     theirs = np.array([np.any((arr.n_surface[0][i] == 0) & (arr.n_bottom[0][i] == 0)) for i in range(len(ranges))])
