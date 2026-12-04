@@ -232,11 +232,82 @@ deployment file or committed result is changed; the fix is the opt-in chain key 
 
 ### What failed, is uncertain or was not done (read first)
 
-FA_FIRST_PLACEHOLDER
+1. **No configuration measured here is shown to hold `false_alarms_per_ping <= 0.001` at 95 % on either build.** The
+   fix alone (`cfar.noise_model: map`) takes the deployed rate from 7.3e-3 to 3.2e-3 a ping (`popoto_face_3x32`, 6000 new
+   pings, 44 to 19 false detections) and from 1.2e-2 to 4.3e-3 and 7.4e-3 to 2.6e-3 (`popoto_face_3x32_ss5`, 3000 and 3500
+   new pings: 37 to 13, 26 to 9): about three times the budget, every interval above it. With the budget lowered as well
+   (an existing key): at 2e-4, 4 in 6000 (6.7e-4 a ping, exact 95 % interval 1.8e-4 to 1.7e-3) for the baseline, 4 in 3000
+   and 5 in 3500 for the alternate (pooled 9 in 6500, 1.4e-3, 6.3e-4 to 2.6e-3); at 1e-4, 4 in 3500 for the alternate
+   (1.1e-3, 3.1e-4 to 2.9e-3; not run on the baseline). The point estimates are at or near the requirement; the counts
+   cannot tell 5e-4 from 1.5e-3. Showing 1e-3 at 95 % one-sided needs, at a true 5e-4 a ping, about 10 000 pings a build
+   (5 expected, upper bound 1.05e-3).
+2. **The hull scale's remaining excess on this noise field is not explained.** With the fix, the hull scale gives 12 of the
+   baseline's 19 and 9 of the alternate's 13 (6 of 9 on the second seed set) false detections: it runs about 6 to 9 times
+   its share (3.3e-4 a ping). On white noise at the scene's level, with the fix, it gives none beyond the other tests
+   (1 false detection in 2000 pings with and without it). What in the scene's noise makes its five highlights exceed
+   together is not found (`PHYSICS_NOTES.md` Sec. 47 lists what was looked for).
+3. **The alternate's rate on new seeds is higher than D-328's**: 37 in 3000 (seeds 60000 on) and 26 in 3500 (62000 on)
+   against D-328's 45 in 6000; all three pooled, 108 in 12 500 (8.6e-3 a ping). It is not the code: this tree gives D-328's
+   own detections again, every one at the same range and bearing, on D-328's first 675 alternate pings (30 at 0 dB, 5 at
+   9 dB; on an A10G, where D-328 ran on an L4; and on the host CPU for its first 25 pings). Whether the seed sets differ by
+   more than chance (37 against an expected 22 in 3000, p about 0.003 for a Poisson count) is not settled; the pooled rate
+   is the one to quote.
+4. **What the fix costs on the deep 12 km evaluation** (five seeds, the deployed chain; table below): the alternate's
+   `oblique` hull drops from 30 to 28 of 30 (seeds 61 and 64: 5 of 6 each), every seed still accepted; margins fall by 0.15
+   dB (`closing`, sea state 5) with the fix and by 0.34 dB with the fix and a budget of 1e-4; the baseline holds every
+   target as before, margins 0.16 to 0.34 dB lower. Thresholds on this map: the cell mean from 4.94 to about 5.3 to 5.4 dB
+   (it follows each ping's measured looks, 4.25 to 4.94 a row), the hull 6.88 to 7.00 dB, the single sample unchanged
+   (9.58 dB); with the budget
+   at 1e-4, 9.97, 5.69 and 7.18 dB. On white noise the measured looks (5.26 a row) are also under the replica's (5.54), so
+   the cell-mean threshold rises there too (to 4.98 dB).
+5. **Not done:** recorded noise; the four shallower sites; the 3 x 40 builds; Metal; the baseline at the fix with a budget
+   of 1e-4; a derivation of the hull's null on correlated, reverberant noise. Three replay runs stopped at their time limit
+   (spectrum flat: 1175 of 2000 pings; the map variants: 775 of 1000; D-328's seeds: 675 of 1000). The first two jobs on
+   `a10g-small` simulated at 4.4 and 7.0 s a ping (about 0.8 A10G-hours spent, nothing kept) and were cancelled; three L4
+   jobs were cancelled while the L4 queue held them; later A10G jobs simulated at 1.3 to 2.1 s a ping, the L4 at 0.53 to
+   0.85.
 
 ### The cause, by controlled replay
 
-FA_CAUSE_PLACEHOLDER
+Same build, map, window and chain; the scene changed one thing at a time with the simulator's own keys, on the SAME seeds
+(the same random draws, shaped otherwise): batches 50000 on, `popoto_face_3x32` at sea state 3. Counts at the 9 dB floor /
+at 0 dB (the detector's own); the scene's column is the baseline job's first pings (`6b1248399a452457e186bb6c`, counted
+from its detection lists), the others are the replay job's (`6b126537eac0109646ad7c4f`).
+
+| Chain | the scene (Wenz spectrum, isotropic coherence, surface reverberation), first 2000 | white: flat spectrum, independent hydrophones, 2000 | Wenz shape kept, independent hydrophones, 2000 | the scene, first 1175 | flat spectrum, coherence kept, 1175 |
+| --- | --- | --- | --- | --- | --- |
+| as deployed (replica, hull on) | 16 / 81 | 5 / 6 | 8 / 17 | 8 / 44 | 5 / 14 |
+| without the hull scale | (13 / 290 in all 6000) | 1 / 2 | 3 / 17 | | 1 / 14 |
+| `noise_model: map` | 5 / 10 | 1 / 1 | 3 / 4 | 3 / 5 | 2 / 2 |
+| `noise_model: map`, without the hull | 2 / 10 | 1 / 2 | 2 / 4 | 1 / 5 | 1 / 1 |
+| measured looks a row (mean) | 4.56 | 5.26 | 4.90 | 4.56 | 4.98 |
+
+What this finds (cheapest experiment first; the map statistics behind it, two pings a variant on the CPU, are
+`PHYSICS_NOTES.md` Sec. 47's first table):
+
+- **Found: the cell mean's null.** White noise at the scene's level takes the detector's own count from 81 to 6 in 2000
+  pings (4.1e-2 to 3.0e-3 a ping, 13 times); removing the spectrum's shape alone takes it from 44 to 14 in 1175 pings,
+  removing the coherence between hydrophones alone from 81 to 17 in 2000. The reverse, on the scene's own noise: planning the cell statistics on the looks
+  each map measures takes it from 81 to 10 (in 6000 pings, 258 to 35 for the baseline and 132 to 19, 128 to 17 for the
+  alternate), close to the white-noise figure. The cause: the beams' noise is not white across 4 to 6 kHz (the Wenz shape
+  and the array's frequency-dependent rejection of isotropic noise), so a 2 m cell mean holds 4.56 looks a row, not the
+  replica's 5.54, and the detector's own count, nearly all of it the cell-mean test planned for 5.54, ran about forty
+  times the whole budget. Not the reverberation (D-328: 27
+  and 9 without it, against 31 and 12 with it, on other pings).
+- **Found: the hull scale's draws and count, on any noise.** On white noise the deployed hull scale adds 4 false
+  detections to 1 in 2000 pings (2e-3 a ping, six times its share): its top-K model drew its highlights from 283
+  variance-equivalent looks where the sub-blocks' maxima have about 400 chances, and its count was the cell mean's,
+  never measured (alone at loosened budgets it ran 1.2 to 1.9 times what was asked, rising as the budget tightens; Sec.
+  47). Counting every sample as a draw removes it on white noise (1 with and without the hull).
+- **Not found: the rest of the hull scale's excess on the scene's noise** (item 2 above): 12 of 19 with the fix in
+  6000 pings; 3 of 5 on these 2000.
+- **Not the cause:** the deployed elevation settings (`elevation: {}` gives the same 5 / 26 in 775 pings, every detection
+  the same); the number of cells and tests (the plan is made for the map the record holds: 699 cells, 28.7 beams; the
+  1.4 km window has 1.75 times the 0.8 km check's tests, about 0.1 dB of threshold); the bearing span (-40 to 40 degrees:
+  2 / 24 against 5 / 26 in 775 pings, fewer beams searched, as the count says); the floor and the grouping (the 9 dB count
+  is the 0 dB run's detections above 9 dB in every run: `floor_check` in the JSON; the floor removes most cell-mean
+  detections, whose strongest sample is under 9 dB, and none of the hull's, whose reported value is mapped to the sample
+  test's threshold or above).
 
 ### The budget arithmetic for the deployed map
 
@@ -247,7 +318,7 @@ independent beams; `live.detector_plan`; `PHYSICS_NOTES.md` Sec. 47):
 | Test | Share of 1e-3 a ping | Independent tests on this map (replica / map) | Probability a test (replica / map) | Threshold, dB (replica / map) | What its null assumes (replica) | What this noise field gives (measured on the map) |
 | --- | --- | --- | --- | --- | --- | --- |
 | single sample | 3.3e-4 | 559 636 / 559 636 | 5.96e-10 / 5.96e-10 | 9.58 / 9.58 | Erlang(3) a sample, 0.192 tests a resolution and beam x u | the marginal holds (3 rows: 2.95 to 3.00 looks); its tail 1.2 to 1.6 times the model at 1e-3 to 1e-5 a sample on the scene (8 pings), 1.0 on white noise |
-| cell mean (2 m) | 3.3e-4 | 58 796 / 57 705 | 5.67e-9 / 5.78e-9 | 4.94 / 5.34 | 5.54 looks a row (the replica's autocorrelation: white noise after compression) | 4.26 to 4.94 looks a row, mean 4.56 (12 000 pings, the two builds); 5.26 on white noise at the scene's level |
+| cell mean (2 m) | 3.3e-4 | 58 796 / 57 705 | 5.67e-9 / 5.78e-9 | 4.94 / 5.34 | 5.54 looks a row (the replica's autocorrelation: white noise after compression) | 4.25 to 4.94 looks a row, mean 4.56 (12 500 pings, the two builds); 5.26 on white noise at the scene's level |
 | hull (100 m, 5 of 51) | 3.3e-4 | 6 949 / 7 075 | 4.80e-8 / 4.71e-8 | 6.88 / 7.00 | top 5 of 283 Gamma(3) draws (51 x 5.54 looks); the cell mean's search constant 0.598 and growth law | 400 draws fit its tail on white noise at 1e-2 and 1e-3 a window, 400 to 600 on the scene's; alone on white noise it runs 1.17 to 1.89 times its share at 3 to 0.1 a ping, rising as the budget tightens (350 pings) |
 
 The number of tests is the map's own (the plan is made for the cells the record holds; the elevation settings do not change
@@ -257,25 +328,113 @@ mean's (D-288) and never measured.
 
 ### The fix (opt-in) and the trade
 
-FA_FIX_PLACEHOLDER
+`cfar: {noise_model: map}` (opt-in; default `replica`, the plan as it always was; both engines, the same arithmetic,
+`tests/python/test_live_cpp.py`): each ping's map measures the equivalent looks of one row's cell mean over its background
+(cells with a whole training window and no echo within it), and when they are fewer than the replica's the replica's
+correlation is stretched along range to them (the cell-mean test, the hull's sub-blocks, the training looks); the hull's
+top-K model counts every map sample of its window as a draw. The plan carries `noise_looks`, `dilation` and `hull_draws`;
+plans are kept by measured looks (rounded to 0.01), so a value seen before is not planned again. Every chain below ran on
+the same pings as the deployed chain of its row (`--variant`, at a 0 dB floor, counted above 9 dB):
+
+The owner's options, if the requirement and the sea-state-5 hulls are both to be held (none picked here; costs as measured
+above or estimated where said):
+
+- **`noise_model: map` with the budget at 2e-4 or 1e-4** (`cfar.false_alarms_per_ping`): measured 6.7e-4 (baseline, 2e-4)
+  and 1.1e-3 to 1.4e-3 (alternate) a ping, at the requirement within the counts' resolution; every target held on every
+  seed, the alternate's `oblique` 28 of 30; thresholds 0.4 dB higher on the single sample, 0.75 dB on the cell mean, 0.3 dB
+  on the hull at 1e-4. Proving it needs about 10 000 pings a build if the rate is 5e-4, more if it is nearer 1e-3 (2.5 to
+  3.5 L4-hours a build for 10 000).
+- **`noise_model: map` without the hull scale**: 1.2e-3 (7 in 6000) and 1.3e-3 (4 in 3000), the same question of proof;
+  the sea-state-5 hulls drop to 21 and 22 of 30 (D-328's `nohull` arm), the acceptance still held at every seed.
+- **Count false tracks, not false detections**: at a few false detections in a thousand pings, scattered in range and
+  bearing (`docs/tasks/audit_measurements.json` lists them), three in one tracker gate within a track's life are rare; a
+  requirement stated per hour of confirmed false tracks would likely be met by the deployed chain as it is. Not measured;
+  it is the owner's requirement to restate.
+- **More margin to spend on the threshold**: a decade of budget costs about 0.45 dB of the sample test's threshold
+  (D-94); the alternate's hulls hold +1.4 to +1.7 dB at 1e-4, so a further 1 dB of source level or of hull integration
+  (a longer `hull_span_m`, more highlights) would let the budget go lower again. Not measured.
+- **Find the hull's null on correlated, reverberant noise** (follow-up): its count measured on the field's own noise, as
+  D-134's constants were measured on white noise, or a model of the dependence between its highlights.
 
 <!-- audit_measurements.py: begin noise_runs -->
+| Build | Background | Pings (seeds) | Chain | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound | At 0 dB (rate) | Measured looks a row (mean, min to max) | Job |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | as deployed (`replica`, hull scale on) | 44 | 7.3e-03 (5.3e-03 to 9.8e-03) | 9.4e-03 | 258 (4.3e-02) | - | `6b1248399a452457e186bb6c` |
+| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | without the hull scale | 13 | 2.2e-03 (1.2e-03 to 3.7e-03) | 3.4e-03 | 290 (4.8e-02) | - | `6b1248399a452457e186bb6c` |
+| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `cfar.noise_model: map` | 19 | 3.2e-03 (1.9e-03 to 4.9e-03) | 4.6e-03 | 35 (5.8e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
+| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, without the hull scale | 7 | 1.2e-03 (4.7e-04 to 2.4e-03) | 2.2e-03 | 36 (6.0e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
+| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, budget 5e-4 | 9 | 1.5e-03 (6.9e-04 to 2.8e-03) | 2.6e-03 | 20 (3.3e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
+| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `noise_model: map`, budget 2e-4 | 4 | 6.7e-04 (1.8e-04 to 1.7e-03) | 1.5e-03 | 10 (1.7e-03) | 4.56 (4.26 to 4.94) | `6b1248399a452457e186bb6c` |
+| `popoto_face_3x32` | as the scene has it | 6000 (50000 to 50239) | `replica`, budget 1e-4 | 10 | 1.7e-03 (8.0e-04 to 3.1e-03) | 2.8e-03 | 70 (1.2e-02) | - | `6b1248399a452457e186bb6c` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | as deployed (`replica`, hull scale on) | 37 | 1.2e-02 (8.7e-03 to 1.7e-02) | 1.6e-02 | 132 (4.4e-02) | - | `6b124379eac0109646ad43d8` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | without the hull scale | 13 | 4.3e-03 (2.3e-03 to 7.4e-03) | 6.9e-03 | 128 (4.3e-02) | - | `6b124379eac0109646ad43d8` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `cfar.noise_model: map` | 13 | 4.3e-03 (2.3e-03 to 7.4e-03) | 6.9e-03 | 19 (6.3e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, without the hull scale | 4 | 1.3e-03 (3.6e-04 to 3.4e-03) | 3.1e-03 | 12 (4.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, budget 5e-4 | 8 | 2.7e-03 (1.2e-03 to 5.3e-03) | 4.8e-03 | 12 (4.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `noise_model: map`, budget 2e-4 | 4 | 1.3e-03 (3.6e-04 to 3.4e-03) | 3.1e-03 | 6 (2.0e-03) | 4.56 (4.27 to 4.88) | `6b124379eac0109646ad43d8` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3000 (60000 to 60119) | `replica`, budget 1e-4 | 9 | 3.0e-03 (1.4e-03 to 5.7e-03) | 5.2e-03 | 24 (8.0e-03) | - | `6b124379eac0109646ad43d8` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | as deployed (`replica`, hull scale on) | 26 | 7.4e-03 (4.9e-03 to 1.1e-02) | 1.0e-02 | 128 (3.7e-02) | - | `6b126ccc9a452457e18701c0` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `cfar.noise_model: map` | 9 | 2.6e-03 (1.2e-03 to 4.9e-03) | 4.5e-03 | 17 (4.9e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `noise_model: map`, budget 2e-4 | 5 | 1.4e-03 (4.6e-04 to 3.3e-03) | 3.0e-03 | 7 (2.0e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
+| `popoto_face_3x32_ss5` | as the scene has it | 3500 (62000 to 62139) | `noise_model: map`, budget 1e-4 | 4 | 1.1e-03 (3.1e-04 to 2.9e-03) | 2.6e-03 | 5 (1.4e-03) | 4.56 (4.25 to 4.86) | `6b126ccc9a452457e18701c0` |
+| `popoto_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | as deployed (`replica`, hull scale on) | 5 | 2.5e-03 (8.1e-04 to 5.8e-03) | 5.3e-03 | 6 (3.0e-03) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | without the hull scale | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 2 (1.0e-03) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | `cfar.noise_model: map` | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 1 (5.0e-04) | 5.26 (4.89 to 5.56) | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | white: flat spectrum, independent hydrophones (reverberation kept) | 2000 (50000 to 50079) | `noise_model: map`, without the hull scale | 1 | 5.0e-04 (1.3e-05 to 2.8e-03) | 2.4e-03 | 2 (1.0e-03) | 5.26 (4.89 to 5.56) | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | as deployed (`replica`, hull scale on) | 5 | 4.3e-03 (1.4e-03 to 9.9e-03) | 8.9e-03 | 14 (1.2e-02) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | without the hull scale | 1 | 8.5e-04 (2.2e-05 to 4.7e-03) | 4.0e-03 | 14 (1.2e-02) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | `cfar.noise_model: map` | 2 | 1.7e-03 (2.1e-04 to 6.1e-03) | 5.4e-03 | 2 (1.7e-03) | 4.98 (4.66 to 5.30) | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | flat spectrum (coherence between hydrophones kept) | 1175 (stopped early) (50000 to 50046) | `noise_model: map`, without the hull scale | 1 | 8.5e-04 (2.2e-05 to 4.7e-03) | 4.0e-03 | 1 (8.5e-04) | 4.98 (4.66 to 5.30) | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | as deployed (`replica`, hull scale on) | 8 | 4.0e-03 (1.7e-03 to 7.9e-03) | 7.2e-03 | 17 (8.5e-03) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | without the hull scale | 3 | 1.5e-03 (3.1e-04 to 4.4e-03) | 3.9e-03 | 17 (8.5e-03) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | `cfar.noise_model: map` | 3 | 1.5e-03 (3.1e-04 to 4.4e-03) | 3.9e-03 | 4 (2.0e-03) | 4.90 (4.65 to 5.32) | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | independent hydrophones (Wenz shape kept) | 2000 (50000 to 50079) | `noise_model: map`, without the hull scale | 2 | 1.0e-03 (1.2e-04 to 3.6e-03) | 3.1e-03 | 4 (2.0e-03) | 4.90 (4.65 to 5.32) | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | as deployed (`replica`, hull scale on) | 5 | 6.5e-03 (2.1e-03 to 1.5e-02) | 1.4e-02 | 26 (3.4e-02) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | `elevation: {}` (rows added, no elevation settings) | 5 | 6.5e-03 (2.1e-03 to 1.5e-02) | 1.4e-02 | 26 (3.4e-02) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32` | as the scene has it (map variants) | 775 (stopped early) (50000 to 50030) | bearings -40 to 40 degrees | 2 | 2.6e-03 (3.1e-04 to 9.3e-03) | 8.1e-03 | 24 (3.1e-02) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32_ss5` | as the scene has it, D-328's seeds | 675 (stopped early) (40000 to 40026) | as deployed (`replica`, hull scale on) | 5 | 7.4e-03 (2.4e-03 to 1.7e-02) | 1.6e-02 | 30 (4.4e-02) | - | `6b126537eac0109646ad7c4f` |
+| `popoto_face_3x32_ss5` | as the scene has it, D-328's seeds | 675 (stopped early) (40000 to 40026) | `cfar.noise_model: map` | 3 | 4.4e-03 (9.2e-04 to 1.3e-02) | 1.1e-02 | 6 (8.9e-03) | 4.55 (4.21 to 4.82) | `6b126537eac0109646ad7c4f` |
 <!-- audit_measurements.py: end noise_runs -->
 
 The 12 km evaluation on the deployed chain, five seeds 61 to 65, as D-328's table (`GPUSONAR_DOPPLER_DEEP12_CHAIN=build`,
-arms on the same records; `hull` is D-328's arm again and gives its numbers to the last digit; `fix` is
+arms on the same records; `hull` is D-328's arm again: the same hits on every ping, margins within 1e-6 dB (an A10G here,
+an L4 there); `fix` is
 `--chain-set cfar.noise_model=map`, `fix_b2e4` and `fix_b1e4` add `cfar.false_alarms_per_ping` 2e-4 and 1e-4; the margin is
 against each arm's own single-sample threshold; job `6b1263a49a452457e186e6a6`, a10g-small; both engines on the baseline's
 arms, margins equal to 1.0e-6 dB). The baseline `popoto_face_3x32`, sea state 3:
 
 <!-- audit_measurements.py: begin noise_deep12_baseline -->
+| Arm | Own depth (m) | Seeds | `closing` hits / pings (margin dB) | `oblique` hits / pings (margin dB) | `crossing` hits / pings (margin dB) | `ship` hits / pings (margin dB) | `point` hits / pings (margin dB) | Seeds failing the acceptance | False detections / target-free pings |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| hull | 225 | 5 | 30 / 30 (+2.73) | 30 / 30 (+2.44) | 27 / 30 (+5.88) | 30 / 30 (+8.31) | 30 / 30 (+5.74) | none | 0 / 20 |
+| fix | 225 | 5 | 30 / 30 (+2.57) | 30 / 30 (+2.29) | 27 / 30 (+5.87) | 30 / 30 (+8.15) | 30 / 30 (+5.74) | none | 0 / 20 |
+| fix_b2e4 | 225 | 5 | 30 / 30 (+2.44) | 30 / 30 (+2.15) | 27 / 30 (+5.60) | 30 / 30 (+8.02) | 30 / 30 (+5.46) | none | 0 / 20 |
+| fix_b1e4 | 225 | 5 | 30 / 30 (+2.39) | 30 / 30 (+2.10) | 27 / 30 (+5.48) | 30 / 30 (+7.97) | 30 / 30 (+5.35) | none | 0 / 20 |
 <!-- audit_measurements.py: end noise_deep12_baseline -->
 
 The sea-state-5 alternate `popoto_face_3x32_ss5`, sea state 5:
 
 <!-- audit_measurements.py: begin noise_deep12_alternate -->
+| Arm | Own depth (m) | Seeds | `closing` hits / pings (margin dB) | `oblique` hits / pings (margin dB) | `crossing` hits / pings (margin dB) | `ship` hits / pings (margin dB) | `point` hits / pings (margin dB) | Seeds failing the acceptance | False detections / target-free pings |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| hull | 225 | 5 | 30 / 30 (+1.99) | 30 / 30 (+1.60) | 29 / 30 (+4.88) | 30 / 30 (+6.39) | 29 / 30 (+4.90) | none | 0 / 20 |
+| fix | 225 | 5 | 30 / 30 (+1.84) | 28 / 30 (+1.56) | 29 / 30 (+4.88) | 30 / 30 (+6.23) | 30 / 30 (+4.87) | none | 0 / 20 |
+| fix_b2e4 | 225 | 5 | 30 / 30 (+1.71) | 28 / 30 (+1.42) | 29 / 30 (+4.60) | 30 / 30 (+6.10) | 30 / 30 (+4.60) | none | 0 / 20 |
+| fix_b1e4 | 225 | 5 | 30 / 30 (+1.65) | 28 / 30 (+1.37) | 29 / 30 (+4.49) | 30 / 30 (+6.05) | 30 / 30 (+4.48) | none | 0 / 20 |
 <!-- audit_measurements.py: end noise_deep12_alternate -->
 
 ### Jobs
 
-FA_JOBS_PLACEHOLDER
+| Job | Flavor | What | Running time (s) |
+| --- | --- | --- | --- |
+| `6b123d4deac0109646ad3d07` | a10g-small | baseline, 6000 pings with variants (tree `4403eb3`); 4.4 s a ping of simulation, cancelled, nothing kept | about 2000 (the session's clock) |
+| `6b123d4deac0109646ad3d09` | a10g-small | alternate, 3000 pings (`4403eb3`); 7.0 s a ping, cancelled, nothing kept | about 900 |
+| `6b124379eac0109646ad43d8` | l4x1 | alternate, 3000 pings, seeds 60000 on, `--attribute` and five variants (`4403eb3`) | 7434 |
+| `6b1248399a452457e186bb6c` | l4x1 | baseline, 6000 pings, seeds 50000 on, `--attribute` and five variants (`a3fd4af`) | 5152 |
+| `6b125ca2eac0109646ad6941`, `6b1260feeac0109646ad71d9`, `6b1267d6eac0109646ad8545` | l4x1 | replays, deep12, alternate's last count: cancelled while the L4 queue held them; relaunched on a10g-small | 0 |
+| `6b1263a49a452457e186e6a6` | a10g-small | deep12, both builds, seeds 61 to 65, arms `hull`, `fix`, `fix_b2e4`, `fix_b1e4` (`a3fd4af`) | 948 |
+| `6b126537eac0109646ad7c4f` | a10g-small | replays: D-328's seeds; white, flat spectrum, independent hydrophones; map variants (`a3fd4af`) | 7802 |
+| `6b126ccc9a452457e18701c0` | a10g-small | alternate, 3500 pings, seeds 62000 on, the fix with budgets 2e-4 and 1e-4 (`a3fd4af`) | 6244 |
+
+In all 3.50 L4-hours and about 4.97 A10G-hours, within the package's budget of about 14. Trees `4403eb3` and `a3fd4af`
+differ only in keeping plans by measured looks (the same plans, made once).

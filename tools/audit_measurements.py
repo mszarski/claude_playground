@@ -344,7 +344,7 @@ def table_timing(J: dict) -> str:
 
 NOISE_CHAINS = (("deployed", "as deployed (`replica`, hull scale on)"), ("nohull", "without the hull scale"),
                 ("fix", "`cfar.noise_model: map`"), ("fix_nohull", "`noise_model: map`, without the hull scale"),
-                ("fix_b5e4", "`noise_model: map`, budget 5e-4"), ("fix_b2e4", "`noise_model: map`, budget 2e-4"),
+                ("fix_b5e4", "`noise_model: map`, budget 5e-4"), ("fix_b2e4", "`noise_model: map`, budget 2e-4"), ("fix_b1e4", "`noise_model: map`, budget 1e-4"),
                 ("b1e4", "`replica`, budget 1e-4"), ("el0", "`elevation: {}` (rows added, no elevation settings)"),
                 ("b40", "bearings -40 to 40 degrees"))
 

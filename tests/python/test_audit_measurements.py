@@ -152,3 +152,32 @@ def test_the_json_is_whole_and_consistent(AUDIT):
     assert plan["popoto_face_3x32"]["together_own_depth_m"] == 225.0 and plan["popoto_face_3x32_ss5"]["together_own_depth_m"] == 190.0
     assert {a: AUDIT["deep12"]["runs"]["popoto_face_3x32_ss5"][a]["own_depth_m"] for a in ("z190", "z395")} == {"z190": 190.0, "z395": 395.0}
     assert AUDIT["deep12"]["runs"]["popoto_face_3x32"]["z325"]["own_depth_m"] == 325.0
+
+
+def test_the_noise_model_runs_are_whole_and_consistent(AUDIT):
+    """sonar-cl0q (the false alarms at the deep site): every chain of a run counted on the same pings, the floor's count no
+    more than the 0 dB count, the 9 dB count the 0 dB run's detections above 9 dB (floor_check), the one-sided bounds
+    Poisson's; the measured looks only on the noise_model map chains; the deep12 arms on five seeds, and the `hull` arm
+    (the deployed chain again) D-328's: the same hits, the margins to 1e-5 dB."""
+    nm = AUDIT["noise_model"]
+    assert len(nm["runs"]) == 8
+    for r in nm["runs"]:
+        assert r["window_m"] == [11300.0, 12700.0] and r["floor_check"]["found"] == r["floor_check"]["floor_0db_above_floor"]
+        assert r["chains"]["deployed"]["at_floor"]["found"] == r["floor_check"]["found"]
+        for name, c in r["chains"].items():
+            a, z = c["at_floor"], c["at_0db"]
+            assert a["pings"] == z["pings"] == r["pings"] and a["found"] <= z["found"], (r["background"], name)
+            assert a["rate_upper_95_one_sided"] == pytest.approx(detector_search_factor.poisson_upper_one_sided(a["found"]) / r["pings"])
+            assert ("noise_looks" in c) == ("cfar.noise_model=map" in c["sets"]), name
+            if "noise_looks" in c:
+                assert c["noise_looks"]["pings"] == r["pings"] and 4.0 < c["noise_looks"]["mean"] < 5.6
+    runs = nm["deep12"]["runs"]
+    for build, arms in runs.items():
+        assert set(arms) == {"hull", "fix", "fix_b2e4", "fix_b1e4"}
+        for arm, a in arms.items():
+            assert a["seeds"] == [61, 62, 63, 64, 65] and all(a["accepted_by_seed"].values()), (build, arm)
+        for t, mine in arms["hull"]["targets"].items():                 # A10G here, L4 there: the same hits, margins to 1e-5 dB
+            theirs = AUDIT["deep12"]["runs"][build]["hull"]["targets"][t]
+            assert mine["detected_by_seed"] == theirs["detected_by_seed"], (build, t)
+            assert mine["margin_db_by_seed"] == pytest.approx(theirs["margin_db_by_seed"], abs=1e-5), (build, t)
+    assert nm["deep12_not_run"] == []
