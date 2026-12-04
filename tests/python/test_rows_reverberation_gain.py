@@ -4,10 +4,12 @@ bound A, 0 dB (D-227's assumption: reverberation arrives by the echo's own multi
 is as before.
 
 The figures checked against are the trade study's (docs/design/popoto_trade_study.json, `rows_measurement`; ours,
-simulated with the bistatic reverberation generator, one site, 3 pings): today's chain gains 2.47 dB (2 rows) and
-3.38 dB (3 rows) against the shelf's reverberation, and with that gain the +5 dB class's reach from the 3 x 32 face at
-its recommended own depth moves from 4.90 km (bound A) to 8.80 km (post-D-272 `exp_plus_iwt`; 2.56 to 8.02 km under
+simulated with the bistatic reverberation generator, one site, 3 pings; run again on 2026-12-03 with the projector at the
+bottom centre of the face, D-321): today's chain gains 2.47 dB (2 rows) and 3.44 dB (3 rows; 3.38 before) against the shelf's
+reverberation, and with that gain the +5 dB class's reach from the 3 x 32 face at its recommended own depth (33 m; 5 m with
+the projector at [4, 0, 0]) moves from 1.78 km (bound A) to 5.68 km (4.90 to 8.80 km before D-321; 2.56 to 8.02 km under
 legacy_d36). The gain is an input, not physics of the code.
+
 """
 
 import copy
@@ -31,14 +33,12 @@ SHELF = "shelf_100m_sand"
 def shelf3():
     """The 3 x 32 face over the shelf: the default plan and the plan with the study's measured gain (one cache: the
     factor and the reverberation level do not depend on the rows' gain)."""
-    # D-256 & D-293 (Q67): the shipped face sends the 2 s hyperbolic sweep with `cfar.hull_span_m: 100.0` since; the study's
-    # figures held here (docs/design/popoto_trade_study.json, `shelf_with_measured_gain`, and the reaches below) were made at
-    # the grid's 1 s linear sweep and 2-scale point detector (`hull_span_m: 0.0`), stated here (`shelf3_shipped` below tests
-    # the shipped 2 s HFM + `hull_span_m: 100.0` build).
+    # D-256: the shipped face sends the 2 s hyperbolic sweep; the study's figures held here (docs/design/popoto_trade_study.json,
+    # `shelf_with_measured_gain`, and the reaches below) are of the grid's 1 s linear sweep, stated here, on the build as it is
+    # otherwise (D-293's `hull_span_m: 100.0`, D-321's projector: the study was run again with both on 2026-12-03;
+    # `shelf3_shipped` below tests the shipped 2 s sweep).
     spec = copy.deepcopy(bs.load("popoto_face_3x32"))
     spec["projector"]["waveform"] = {"type": "lfm", "duration_s": 1.0, "window_alpha": 0.1}
-    spec.setdefault("operation", {}).setdefault("chain", {})["cfar"] = {"hull_span_m": 0.0}
-    spec["projector"]["position_m"] = [4.0, 0.0, 0.0]          # the committed study's position, as in shelf3_shipped
     d = bs.derive(spec)
     env = next(e for e in bs.environments_of(spec) if e["name"] == SHELF)
     classes = bs.target_classes_of(spec, range_m=12000.0)
@@ -80,12 +80,8 @@ def test_incoherent_is_the_detectors_own_rows_gain():
 def shelf3_shipped():
     """The 3 x 32 face as shipped (D-256: the 2 s hyperbolic sweep), the default plan and "none": what
     docs/design/popoto_depth_planner.json holds."""
-    spec = bs.load("popoto_face_3x32")
-    # The committed files these tests compare with (popoto_depth_planner.json, popoto_trade_study.json) were run with the
-    # projector at body [4, 0, 0]; D-321 moved it to [0, 0, 1.0] and they are not run again (D-323). At the shipped position the
-    # +5 dB class's plan over the shelf is own depth 33 m, reach 1.78 km (was 5 m, 4.90 km): L4 suite of ab04ce5, 2026-12-03.
-    spec["projector"]["position_m"] = [4.0, 0.0, 0.0]
-    d = bs.derive(spec)
+    spec = bs.load("popoto_face_3x32")          # as shipped: the projector at the bottom centre of the face (D-321); the
+    d = bs.derive(spec)                         # committed files were run again there (popoto_depth_planner.json, 2026-12-03)
     env = next(e for e in bs.environments_of(spec) if e["name"] == SHELF)
     classes = bs.target_classes_of(spec, range_m=12000.0)
     cache = {}
@@ -110,9 +106,10 @@ def test_default_plan_is_unchanged(shelf3_shipped):
 
 
 def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
-    """With the study's measured 3.38 dB the +5 dB class's reach from the 3 x 32 face over the shelf moves from bound A's
-    4.90 km to 8.80 km at the same recommended own depth (5 m), and its margin at 12 km from -2.95 to -2.24 dB
-    (docs/design/popoto_trade_study.json, shelf_with_measured_gain; post-D-272 `exp_plus_iwt`). The ship, noise-limited, barely moves."""
+    """With the study's measured 3.44 dB the +5 dB class's reach from the 3 x 32 face over the shelf moves from bound A's
+    1.78 km to 5.68 km at the same recommended own depth (33 m), and its margin at 12 km from -5.25 to -4.53 dB
+    (docs/design/popoto_trade_study.json, shelf_with_measured_gain, run again at the bottom-centre projector, D-321; before:
+    3.38 dB, 4.90 -> 8.80 km at 5 m, -2.95 -> -2.24 dB). The ship, noise-limited, barely moves."""
     _, _, _, P, g = shelf3
     want = STUDY["shelf_with_measured_gain"]["3x32"]
     for bound, plan in (("A", P["default"]), ("chain_measured", P["measured"])):
@@ -120,8 +117,9 @@ def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
         w = want["xl_auv"][bound]
         assert r["own_depth_m"] == w["own_depth_m"] and r["reach_m"] == w["reach_m"], (bound, r["reach_m"], w)
         assert r["margin_db"] == pytest.approx(w["margin_db"], abs=0.01)
-    assert P["default"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(4900.0)
-    assert P["measured"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(8800.0)
+    assert P["default"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(1780.0)          # 4900 m before D-321
+    assert P["measured"]["classes"]["xl_auv"]["recommended"]["reach_m"] == pytest.approx(5680.0)         # 8800 m before D-321
+    assert P["default"]["classes"]["xl_auv"]["recommended"]["own_depth_m"] == 33.0                         # 5 m before D-321
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation_db"] == g
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation"]["setting"] == g
     ship_a, ship_m = (P[k]["classes"]["ship"]["recommended"]["margin_db"] for k in ("default", "measured"))
@@ -197,12 +195,13 @@ def test_a_builds_coverage_block_writes_the_setting_only_when_asked():
 
 def test_reach_limited_by_says_what_limits_the_reach(shelf3):
     """D-227's defect: `limited_by` is judged at the range of interest (12 km), so it reads "noise" for the +5 dB class over
-    the shelf although reverberation cut its reach from 10.36 km (noise only) to 4.90 km. `reach_limited_by` judges the
+    the shelf although reverberation cut its reach from 8.02 km (noise only) to 1.78 km at its own depth of 33 m (10.36 to 4.90 km at
+    5 m with the projector at [4, 0, 0], before D-321). `reach_limited_by` judges the
     same rule (the term costs more than 3 dB) at the reported reach. The existing fields are as before (the test above)."""
     d, env, classes, P, _ = shelf3
     xl = P["default"]["classes"]["xl_auv"]["recommended"]
     assert xl["limited_by"] == "noise" and xl["reach_limited_by"] == "reverberation"
-    assert xl["reach_m"] == 4900.0 and xl["reach_noise_only_m"] == 10360.0
+    assert xl["reach_m"] == 1780.0 and xl["reach_noise_only_m"] == 8020.0          # 4900 and 10360 m before D-321
     assert P["default"]["classes"]["ship"]["recommended"]["reach_limited_by"] == "noise"      # 12.7 km, the grid's end
     noise = depthplan.plan(d, env, classes, cache={}, reverberation=False)
     assert all("reach_limited_by" not in c["recommended"] and "limited_by" not in c["recommended"] for c in noise["classes"].values())

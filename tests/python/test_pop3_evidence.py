@@ -68,7 +68,8 @@ def test_pop3_evidence_data(rp, X):
     assert b["seeds"] == a["seeds"] == 1
     # hits out of pings per target, as doppler_deep12_eval.json holds them (D-260: 6 pings a case)
     assert all(n == 6 for _, n in b["hits"].values()) and all(n == 6 for _, n in a["hits"].values())
-    assert a["hits"]["closing"] == (5, 6) and a["hits"]["oblique"] == (4, 6)
+    # run again with the projector at the bottom centre (D-321; job 6b11d909eac0109646acabb5): oblique 4 -> 5 of 6
+    assert a["hits"]["closing"] == (5, 6) and a["hits"]["oblique"] == (5, 6)
     assert (b["target_free_pings"], b["false_detections"]) == (4, 0)
     assert (a["target_free_pings"], a["false_detections"]) == (4, 0)
     # the measured scenes hold the array at one depth (225 m) for every target
@@ -81,19 +82,25 @@ def test_pop3_evidence_data(rp, X):
 
 def test_pop3_evidence_text(rp, X):
     t = rp.pop3_evidence_text(X)
-    for s in ("Evidence behind \"met\"", "1 seed", "`closing` 5 of 6 pings", "`oblique` 4 of 6 pings",
+    # sonar-esy9: "about 3000 pings are needed; one seed gives no spread" is replaced by the measured count and the five
+    # seeds on the deployed chain (docs/tasks/audit_measurements.json; test_the_measured_false_alarms_and_seeds_are_said_beside_met)
+    for s in ("Evidence behind \"met\"", "1 seed", "`closing` 5 of 6 pings", "`oblique` 5 of 6 pings",
               "0 false detections in 4 target-free pings", "own depth 225 m for every target",
-              "`summer_60m_mud_profile` (", "(one depth for both classes: not run)", "about 3000 pings are needed",
-              "one seed gives no spread"):
+              "`summer_60m_mud_profile` (", "(one depth for both classes: not run)", "False alarms at the default budget, measured",
+              "Five seeds on the deployed chain"):
         assert s in t, s
+    assert "about 3000 pings are needed" not in t
 
 
 def test_design_md_prints_the_evidence_beside_met():
     d = text("docs/DESIGN.md")
     row = next(ln for ln in d.splitlines() if ln.startswith("| POP-3 |"))
     assert row.rstrip().endswith("|")
-    assert "yes (within accepted non-shadow scope): **Evidence behind \"met\"" in row
-    for s in ("1 seed", "4 target-free pings", "not run", "about 3000 pings", "summer_60m_mud_profile"):
+    # D-329 (the owner, 2026-12-04): the row no longer starts with "yes": POP-3 is partly met (false alarms at the deep 12 km site)
+    assert "**partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site**" in row
+    assert "(the owner, 2026-12-04): **Evidence behind \"met\"" in row and "yes (within accepted non-shadow scope): **Evidence" not in row
+    pooled = json.loads(text("docs/tasks/audit_measurements.json"))["false_alarm"]["popoto_face_3x32"]["pings"]
+    for s in ("1 seed", "4 target-free pings", "not run", f"{pooled} target-free pings", "summer_60m_mud_profile"):   # sonar-esy9: measured, not "about 3000 pings"
         assert s in row, s
     assert "D-257 / Q67" not in d and "<= 2.5" not in d
 
@@ -176,5 +183,27 @@ def test_the_alternates_five_seeds_are_said_beside_met(rp, X):
     t = rp.alternate_five_seeds_text()
     assert "over 5 seeds" in t and "`closing` 21 of 30 pings" in t and "`oblique` 19 of 30 pings" in t
     assert "fails at seed 62" in t and "rests on D-260's one seed (D-325)" in t
-    assert rp.pop3_evidence_text(X).endswith(t)
+    assert t in rp.pop3_evidence_text(X)                         # sonar-esy9: the deployed chain's five seeds follow it
     assert t.strip() in (ROOT / "docs" / "DESIGN.md").read_text()
+
+
+def test_the_measured_false_alarms_and_seeds_are_said_beside_met(rp, X):
+    """sonar-esy9 (docs/tasks/audit_measurements.json): the false-alarm count on the deployed chain at the deep site, its exact
+    interval and what it says of `false_alarms_per_ping <= 0.001`; the five seeds with and without the hull scale; one own
+    depth for both classes. Each number from the file; the text is in DESIGN.md beside "met"."""
+    A = json.loads(text("docs/tasks/audit_measurements.json"))
+    t = rp.pop3_evidence_text(X)
+    for b, r in A["false_alarm"].items():
+        assert f"`{b}` at sea state" in t and f"{r['found']} false detections in {r['pings']} target-free pings" in t, b
+        assert f"95 % upper bound {r['rate_upper_95_one_sided']:.1e} a ping" in t, b
+        if r["rate_95"][0] > 1e-3:
+            assert f"exact interval {r['rate_95'][0]:.1e} to {r['rate_95'][1]:.1e}" in t and "contradicts `false_alarms_per_ping <= 0.001`" in t, b
+    for b, arms in A["deep12"]["runs"].items():
+        on, off = arms["hull"], arms["nohull"]
+        assert f"`closing` {on['targets']['closing']['detected']} of 30, `oblique` {on['targets']['oblique']['detected']} of 30" in t, b
+        assert f"without the hull scale (the same records): `closing` {off['targets']['closing']['detected']} of 30, " \
+               f"`oblique` {off['targets']['oblique']['detected']} of 30 pings" in t, b
+    for b, pl in A["planner"].items():
+        assert f"both together best at {pl['together_own_depth_m']:.0f} m" in t, b
+    d = flat(text("docs/DESIGN.md"))
+    assert flat(rp.false_alarm_text()) in d and flat(rp.audit_measurements_text()) in d

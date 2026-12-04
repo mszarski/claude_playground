@@ -50,6 +50,17 @@ names the backends, the changes and `off_only` when any of these is given.
 chain this tool runs, the background's too: e.g. `--chain-set elevation={}` for an array of stacked rows, whose rows'
 maps the chain then adds in power (the detector the planner's threshold for those rows assumes: buildspec.detection).
 Without it the chain is the deployment default, as before. The result names the changes (`chain_set`).
+
+`--chain-build BUILD` (opt-in, issue sonar-esy9): every chain this tool runs, the background's too, is the build's DEPLOYED
+chain (`buildspec.chain_config` of configs/builds/BUILD.yaml, what its deployment file holds: bearings -60 to 60 degrees,
+its `elevation` with the climatology profile, its `cfar` with the hull scale `hull_span_m: 100.0`), less `sync` (the
+simulated records carry no synchronisation burst) and `coverage` (the coverage picture changes no detection and costs a
+ping's time), with `engine` and `backend` as given; `--chain-set` is applied over it (e.g. `--chain-set
+cfar.hull_span_m=0.0`: the same chain without the hull scale). The records are then given what the vehicle's navigation
+sends (as tools/depth_range_sweep.py --deployed): an attitude history from the transmit to past the last echo (else the
+chain charges the attitude rate's sigma over 16 s of travel at 12 km) and the own-ship sound-speed reading (the water's at
+the vehicle). Each ping of a target then carries the detection's depth and its sigma (`depth_m`, `depth_sigma_m`). The
+result names the build (`chain_build`). Without it, everything is as before.
 """
 from __future__ import annotations
 
@@ -73,6 +84,7 @@ from gpusonar.sim.simulator import run_scenario  # noqa: E402
 GATE_RANGE_M, GATE_BEARING_DEG, TRACK_GATE_M = 60.0, 1.5, 100.0
 BACKEND = "host"      # --backend: the chain's
 CHAIN_SETS: list = []  # --chain-set: KEY=VALUE changes to every chain's configuration
+CHAIN_BUILD = None     # --chain-build: the build whose deployed chain every chain starts from (None: the chain's defaults)
 
 
 def say(text: str) -> None:
@@ -107,19 +119,43 @@ def truth(cfg: dict, n: int, sound_speed: float | None = None) -> dict:
             d = c - p
             u = d / np.linalg.norm(d)
             rows.append({"range": float(np.linalg.norm(d)), "bearing": float(np.degrees(np.arctan2(d[0], d[1]))), "x": float(c[0]), "y": float(c[1]),
-                         "range_rate": float((v - vp) @ u)})
+                         "range_rate": float((v - vp) @ u), "depth": float(c[2])})
         out[label] = rows
     return out
 
 
+def build_chain(build: str) -> dict:
+    """The deployed chain of a build (`buildspec.chain_config`, what its deployment file holds) less `sync` and `coverage`."""
+    from gpusonar import buildspec as bs
+    cfg = bs.chain_config(bs.load(build), sync=False)
+    cfg.pop("sync", None)
+    cfg.pop("coverage", None)
+    return cfg
+
+
+def with_navigation(records) -> list:
+    """Copies of `records` with what the vehicle's navigation sends (tools/depth_range_sweep.py --deployed): an attitude
+    history over the record and the own-ship sound-speed reading."""
+    import depth_range_sweep
+    from gpusonar import live as live_mod
+    out = []
+    for r in records:
+        r = r.copy()
+        depth_range_sweep.attitude_history(r, float(r.transmit.waveform.duration))
+        live_mod.apply_nav_facts(r, {**live_mod.nav_facts(r), "sound_speed_measured": 1})
+        out.append(r)
+    return out
+
+
 def chain_config(engine: str, bank: bool, max_rate: float, budget: float | None = None, combine: str = "max") -> dict:
-    cfg = {"engine": engine, "backend": BACKEND}
+    cfg = build_chain(CHAIN_BUILD) if CHAIN_BUILD else {}
+    cfg.update(engine=engine, backend=BACKEND)
     if bank:
         cfg["doppler"] = {"mode": "sweep_bank", "max_range_rate_m_s": max_rate, "report": True}
         if combine != "max":
             cfg["doppler"]["combine"] = combine
     if budget is not None:
-        cfg["cfar"] = {"false_alarms_per_ping": budget}
+        cfg["cfar"] = dict(cfg.get("cfar") or {}, false_alarms_per_ping=budget) if CHAIN_BUILD else {"false_alarms_per_ping": budget}
     if CHAIN_SETS:
         import yaml
         for item in CHAIN_SETS:
@@ -189,6 +225,9 @@ def per_target(reports, thresholds, truths: dict) -> dict:
             pings.append({"snr_db": d["snr_db"] if d else None, "threshold_db": thr, "margin_db": d["snr_db"] - thr if d else None,
                           "range_rate_m_s": d.get("range_rate_m_s") if d else None, "true_range_rate_m_s": tr["range_rate"],
                           "range_error_m": d["range_m"] - tr["range"] if d else None})       # the detection's range less the truth's (D-256: the HFM's bias)
+            if CHAIN_BUILD:                                   # --chain-build: the deployed chain's depth and its sigma
+                pings[-1].update(depth_m=d.get("depth_m") if d else None, depth_sigma_m=d.get("depth_sigma_m") if d else None,
+                                 true_depth_m=tr.get("depth"))
         last, tr = reports[-1], rows[len(reports) - 1]
         tracks = [t for t in last["tracks"] if np.hypot(t["x"] - tr["x"], t["y"] - tr["y"]) < TRACK_GATE_M]
         out[label] = {"pings": pings, "detected": sum(p["snr_db"] is not None for p in pings),
@@ -235,9 +274,11 @@ def main(argv=None) -> int:
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="change the scene before anything runs")
     ap.add_argument("--off-only", action="store_true", help="the chain without the bank only (a transmit the bank refuses)")
     ap.add_argument("--chain-set", action="append", default=[], metavar="KEY=VALUE", help="change the chain's configuration (every chain run)")
+    ap.add_argument("--chain-build", help="every chain starts from this build's deployed chain (configs/builds/BUILD.yaml), "
+                                          "the records carry the vehicle's navigation (attitude, own-ship sound speed)")
     a = ap.parse_args(argv)
-    global GATE_RANGE_M, BACKEND, CHAIN_SETS
-    GATE_RANGE_M, BACKEND, CHAIN_SETS = a.gate_range_m, a.backend, list(a.chain_set)
+    global GATE_RANGE_M, BACKEND, CHAIN_SETS, CHAIN_BUILD
+    GATE_RANGE_M, BACKEND, CHAIN_SETS, CHAIN_BUILD = a.gate_range_m, a.backend, list(a.chain_set), a.chain_build
     sys.path.insert(0, str(ROOT / "tools"))
     import doppler_tone_eval                           # imported here: it imports this module's truth()
     sim = None
@@ -256,6 +297,8 @@ def main(argv=None) -> int:
             warnings.simplefilter("ignore")
             records = run_scenario(copy.deepcopy(cfg)).records
     say(f"{a.scene}: {len(records)} pings simulated in {time.time() - t0:.0f} s, {records[0].samples.n_channels} channels")
+    if CHAIN_BUILD:
+        records = with_navigation(records)
     truths = truth(cfg, len(records), float(records[0].environment.sound_speed) if a.truth_at == "reflection" else None)
     result = {"scene": a.scene, "pings": len(records), "channels": int(records[0].samples.n_channels), "max_range_rate_m_s": a.max_rate,
               "combine": a.combine, "truth_at": a.truth_at, "gate_range_m": GATE_RANGE_M, "engines": {}, "background": {}}
@@ -266,6 +309,9 @@ def main(argv=None) -> int:
                                 "source_level_db_peak": w.source_level_db})
     if a.chain_set:
         result["chain_set"] = list(a.chain_set)
+    if CHAIN_BUILD:
+        result["chain_build"] = CHAIN_BUILD
+        result["own_depth_m"] = float(cfg.get("platform", {}).get("position", [0, 0, 0])[2])
     banks = (False,) if a.off_only else (False, True)
     for engine in a.engines:
         res = {}
@@ -304,6 +350,8 @@ def main(argv=None) -> int:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 back = run_scenario(bcfg).records
+        if CHAIN_BUILD:
+            back = with_navigation(back)
         for budget in (None, 3.0):
             row = {}
             for bank in banks:

@@ -44,14 +44,17 @@ def test_a_measured_json_names_its_job_tree_seeds_and_every_variant(name):
 
 @pytest.mark.parametrize("name", MEASURED)
 def test_the_control_reproduces_the_committed_baseline(name):
-    """The 3 x 32 at the scene's seed gives the committed ss3_baseline (D-262) again: the same detected pings, margins within 0.2 dB."""
+    """The 3 x 32 at the scene's seed gave the committed ss3_baseline of D-262 again: the same detected pings, margins within 0.2 dB.
+    Narrowed 2026-12-03, said plainly: doppler_deep12_eval.json was run again with the projector at the bottom centre (D-321), while
+    this control ran at [4, 0, 0] as D-262 did, so the control is checked against the D-262 figures it recorded (closing 1.2814 dB,
+    every target 6 of 6), no longer against the file as it now stands (closing 1.1984 dB, crossing 5 of 6)."""
     M = json.loads((TASKS / name).read_text())
     c = M["control"]
-    assert c["reproduced"] is True
-    ref = {r["target"]: r for r in json.loads((TASKS / "doppler_deep12_eval.json").read_text())["rows"] if r["case"] == "ss3_baseline"}
+    assert c["reproduced"] is True and "D-262" in c["against"]
     for t, p in c["targets"].items():
-        assert p["committed_detected"] == ref[t]["measured_detected"] == p["detected"]
-        assert p["committed_margin_db"] == ref[t]["measured_margin_db"] and abs(p["difference_db"]) <= 0.2
+        assert p["committed_detected"] == p["detected"] == 6
+        assert abs(p["margin_db"] - p["committed_margin_db"] - p["difference_db"]) < 1e-9 and abs(p["difference_db"]) <= 0.2
+    assert c["targets"]["closing"]["committed_margin_db"] == pytest.approx(1.2813804581666668, abs=1e-9)
 
 
 def test_the_study_document_carries_the_tables_the_jsons_give():

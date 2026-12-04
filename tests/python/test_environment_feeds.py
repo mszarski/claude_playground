@@ -102,9 +102,9 @@ def _write_synthetic_gebco_nc(path: Path, *, center_lat: float = 36.5, center_lo
 
 
 def test_roquet_2015_teos10_75term_matches_official_gsw_check_vectors():
-    """Roquet et al. (2015) / TEOS-10 Appendix K Table K.1 75-term polynomial reproduces all six
-    official `gsw_sound_speed(SA, CT, p)` check values (`teos-10.org/pubs/gsw/html/gsw_sound_speed.html`,
-    confirmed) to 1e-11 m/s."""
+    """Roquet et al. (2015) 75-term polynomial (coefficients from the GSW documentation's Table K.1, via secondary)
+    reproduces all six official `gsw_sound_speed(SA, CT, p)` check values (`teos-10.org/pubs/gsw/html/gsw_sound_speed.html`)
+    to 1e-11 m/s: this checks our transcription (ours), not the polynomial against the full Gibbs function."""
     sa = np.array([34.7118, 34.8915, 35.0256, 34.8472, 34.7366, 34.7324])
     ct = np.array([28.7856, 28.4329, 22.8103, 10.2600, 6.8863, 4.4036])
     p = np.array([10.0, 50.0, 125.0, 250.0, 600.0, 1000.0])
@@ -129,6 +129,10 @@ def test_woa23_netcdf_interpolation_teos10_agreement_sigma_and_glodap_ph(tmp_pat
 
     assert prof_mac["depths_m"] == [0.0, 25.0, 50.0, 100.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0]
     assert prof_mac["depths_m"] == prof_t10["depths_m"]
+    # The 75-term polynomial's provenance as read (D-315, D-323): coefficients from the GSW documentation, Roquet et al. (2015)
+    # not opened: `via secondary`, never "(confirmed)" (written so until the audit of 2026-12-03).
+    eq = prof_t10["provenance"]["sound_speed_equation"]
+    assert "Roquet et al. (2015)" in eq and "via secondary" in eq and "confirmed" not in eq
 
     # Standard ocean column (0..2000 m): Mackenzie (1981) and TEOS-10 75-term agree within < 0.15 m/s
     c_mac = np.asarray(prof_mac["speeds_m_s"])

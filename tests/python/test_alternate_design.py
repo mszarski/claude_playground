@@ -75,8 +75,8 @@ def test_the_alternate_sonar_and_deployment_differ_from_the_shipped_only_in_name
 
 def test_the_alternate_build_holds_the_trade_study_figure_at_sea_state_5():
     """The build spec's own plan at the deep site at sea state 5 with the bubble law equals the trade study's figure for 4 s at 203 dB
-    (docs/design/popoto_trade_study.json, `--transmit`) adjusted for Q67's `cfar.hull_span_m: 100.0` threshold shift (+0.074 dB),
-    both classes; and it holds both by > 4 dB (the reason it exists)."""
+    (docs/design/popoto_trade_study.json, `--transmit`, run again on 2026-12-03 with Q67's `cfar.hull_span_m: 100.0` (+0.074 dB on the
+    threshold) and D-321's projector, so no adjustment), both classes; and it holds both by > 4 dB (the reason it exists)."""
     T = tool("popoto_trade_study")
     from gpusonar import depthplan, environment
     spec = bs.load(ALT)
@@ -94,7 +94,7 @@ def test_the_alternate_build_holds_the_trade_study_figure_at_sea_state_5():
         plan = depthplan.plan(d, envs[key], classes)
         for c in ("large_submerged", "ship"):
             got = plan["classes"][c]["recommended"]["margin_db"]
-            assert got == pytest.approx(grid[key]["4 s 203 dB"][c]["margin_db"] - delta_th, abs=0.05), (key, c)
+            assert got == pytest.approx(grid[key]["4 s 203 dB"][c]["margin_db"], abs=0.05), (key, c)
             assert got >= 4.0, (key, c)
     # the baseline at the same site does not hold either (why the alternate exists)
     base = depthplan.plan(bs.derive(bs.load(BASE)), envs["deep_no_bottom_return__ss5__apl_1994"], classes)
@@ -111,8 +111,10 @@ def test_the_alternate_is_the_working_deep12_option_backed_by_two_projector_sour
     assert former_alt["case"] == "ss5_lfm4p200" and not former_alt["accepted"]
     working = deep12["candidate_ss5_hfm4p203"]
     assert working["accepted"] and all(v["verdict"] == "PASS" for v in working["targets"].values())
-    assert working["targets"]["oblique"]["margin_db"] == pytest.approx(0.561, abs=0.01)
-    assert working["targets"]["closing"]["margin_db"] == pytest.approx(1.22, abs=0.02)
+    # run again with the projector at the bottom centre (D-321; job 6b11d909eac0109646acabb5): oblique 0.561 -> 0.548 dB (4 -> 5 of 6
+    # pings), closing 1.22 -> 1.04 dB (5 of 6)
+    assert working["targets"]["oblique"]["margin_db"] == pytest.approx(0.548, abs=0.01)
+    assert working["targets"]["closing"]["margin_db"] == pytest.approx(1.04, abs=0.02)
 
     pc = tool("projector_candidates")
     # 2026-12-03 (the owner): the source is a vertical stack of two Neptune T170; the Massa pair is kept as a superseded candidate.

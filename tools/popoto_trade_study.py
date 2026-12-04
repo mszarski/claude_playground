@@ -9,6 +9,8 @@ level, own depth, and processing credits, per planning site and target class, wi
     tools/popoto_trade_study.py --crosscheck    # simulator + live chain at two grid points against the study's prediction
     tools/popoto_trade_study.py --transmit      # transmit options (level x pulse) on the shipped face by sea state and site (merged into the JSON)
     tools/popoto_trade_study.py --report        # docs/design/popoto_trade_study.md from the JSON
+    tools/popoto_trade_study.py --merge A.json B.json ...   # sections run in separate processes (each its own --out) merged in
+                                                # (grid and sensitivity site by site); the `tradestudy` job of tools/gpu_job.sh
     tools/popoto_trade_study.py --quick --out /tmp/x   # one variant, one site, one class: what the test runs
 
 What it does. Every variant is built IN MEMORY from a shipped face build spec (configs/builds/popoto_face_{1,2,3}x32.yaml:
@@ -39,6 +41,7 @@ import argparse
 import copy
 import datetime
 import json
+import os
 import subprocess
 import sys
 import time
@@ -123,10 +126,68 @@ def command_line() -> str:
 
 
 def git_head() -> str | None:
+    """The tree's short commit; outside a git checkout (a job unpacked from `git archive`) GPUSONAR_GIT_HEAD if set."""
     try:
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
-        return None
+        return os.environ.get("GPUSONAR_GIT_HEAD") or None
+
+
+# Sections merged by --merge: these two by site (a part run with --site holds only its sites), the rest whole.
+MERGE_BY_SITE = ("grid", "sensitivity")
+MERGE_WHOLE = ("rows_measurement", "coverage", "crosscheck", "transmit")
+
+
+def merge_parts(R: dict, parts: list, site_order: list) -> dict:
+    """Merge the JSONs of runs made in separate processes (`--grid --site X`, `--sensitivity --site X`, `--transmit`, ...,
+    each with its own --out) into R. `grid` and `sensitivity` are merged site by site (the variants, results, skipped
+    sites and seconds of every part; `total_seconds` is the sum of the parts' processor time, `command` lists each part's
+    command); every other section a part holds replaces R's. Sites are kept in the build's order (`site_order`).
+    Nothing is recomputed: --report afterwards recomputes the answers from the merged grid."""
+    by_site = {k: [] for k in MERGE_BY_SITE}
+    for P in parts:
+        for k in MERGE_BY_SITE:
+            if P.get(k):
+                by_site[k].append(P[k])
+        for k in MERGE_WHOLE:
+            if P.get(k):
+                R[k] = P[k]
+        for k in ("classes", "credits", "bands", "pulses", "hardware"):
+            if P.get(k) is not None and P.get("grid"):
+                R[k] = P[k]
+        if P.get("grid") and P.get("git_head_when_run"):
+            R["git_head_when_run"] = P["git_head_when_run"]
+    order = {s: i for i, s in enumerate(site_order)}
+    if by_site["grid"]:
+        g = {"variants": {}, "results": {}, "skipped": {}, "seconds": {}}
+        for part in by_site["grid"]:
+            g["variants"].update(part.get("variants", {}))
+            for vid, r in part.get("results", {}).items():
+                g["results"].setdefault(vid, {}).update(r)
+            g["skipped"].update(part.get("skipped", {}))
+            g["seconds"].update(part.get("seconds", {}))
+        for vid in g["results"]:
+            g["results"][vid] = dict(sorted(g["results"][vid].items(), key=lambda kv: order.get(kv[0], len(order))))
+        g["seconds"] = dict(sorted(g["seconds"].items(), key=lambda kv: order.get(kv[0], len(order))))
+        first = by_site["grid"][0]
+        R["grid"] = {**g, "command": "; ".join(p.get("command", "") for p in by_site["grid"]) + " (separate processes, merged by --merge)",
+                     "total_seconds": round(sum(float(p.get("total_seconds", 0.0)) for p in by_site["grid"]), 1),
+                     "date": max(p.get("date", "") for p in by_site["grid"]), "variants_planned": first.get("variants_planned", [])}
+        if first.get("plan_by"):
+            R["grid"]["plan_by"] = first["plan_by"]
+        seen = {s for p in parts for s in (p.get("grid") or {}).get("seconds", {})} | set(g["skipped"])
+        R["sites"] = sorted([s for p in parts if p.get("grid") for s in p.get("sites", [])], key=lambda e: order.get(e["name"], len(order)))
+        assert {e["name"] for e in R["sites"]} == seen, "a part's sites and its grid disagree"
+    if by_site["sensitivity"]:
+        res = {}
+        for part in by_site["sensitivity"]:
+            res.update(part.get("results", {}))
+        R["sensitivity"] = {"command": "; ".join(p.get("command", "") for p in by_site["sensitivity"]) + " (separate processes, merged by --merge)",
+                            "results": dict(sorted(res.items(), key=lambda kv: order.get(kv[0], len(order)))),
+                            "seconds": round(sum(float(p.get("seconds", 0.0)) for p in by_site["sensitivity"]), 1)}
+        if by_site["sensitivity"][0].get("plan_by"):
+            R["sensitivity"]["plan_by"] = by_site["sensitivity"][0]["plan_by"]
+    return R
 
 
 # --- variants ------------------------------------------------------------------------------------------------
@@ -618,16 +679,20 @@ def measure_rows(range_m: float = 2560.0, own_depth: float = 65.0, target_depth:
     for the two outer rows (the 2x32 build's heights) and all three. Bound A is 0 dB, bound B 10 log10(rows)."""
     t_start = time.time()
     from gpusonar.sim import run_scenario
+    # The sweep the measurement was made with (FORMER: 1 s linear, the grid's), stated: the three-row sonar sends the 2 s hyperbolic
+    # sweep since D-256, which row_beams' replica (doppler_study.replica: CW and linear only) does not build.
+    wave = {"transmit": {"waveform": {"type": FORMER["waveform"], "source": None, "duration": float(FORMER["pulse_s"])}}}
     point = [{"type": "points", "label": "xl_auv", "positions": [[0.0, float(range_m), float(target_depth)]], "target_strength_db": 5.0, "velocity": [0.0, 0.0, 0.0]}]
     t0 = time.time()
-    tgt = run_scenario(shelf_scenario("popoto_long_range_3row", range_m, own_depth, point, reverb=False, noise=False, pings=1, seed=61, half_window=half_window)).records[0]
+    tgt = run_scenario(shelf_scenario("popoto_long_range_3row", range_m, own_depth, point, reverb=False, noise=False, pings=1, seed=61, half_window=half_window,
+                                      overrides=wave)).records[0]
     zt, heights, fs, s0 = row_beams(tgt)
     t_tgt = time.time() - t0
     k = int(np.argmax(np.sum(np.abs(zt) ** 2, axis=0)))
     a = zt[:, k]
     t0 = time.time()
     recs = run_scenario(shelf_scenario("popoto_long_range_3row", range_m, own_depth, [], reverb=True, noise=False, pings=pings, seed=62, half_window=half_window,
-                                       n_elevation=n_elevation)).records
+                                       n_elevation=n_elevation, overrides=wave)).records
     t_rev = time.time() - t0
     half = int(round(0.05 * fs))
     Y = []
@@ -640,6 +705,7 @@ def measure_rows(range_m: float = 2560.0, own_depth: float = 65.0, target_depth:
     R = (Y @ Y.conj().T) / Y.shape[1]
     G = rows_gain_curve()
     out = {"what": measure_rows.__doc__.strip().split("\n\n")[0].replace("\n", " "), "range_m": range_m, "own_depth_m": own_depth, "target_depth_m": target_depth,
+           "waveform": f"{FORMER['pulse_s']:g} s {FORMER['waveform']}, stated (the sonar's own is the 2 s hyperbolic sweep since D-256)",
            "reverberation_generator": (f"bistatic, {n_elevation} bins of arrival elevation ({180.0 / n_elevation:g} degrees each)" if n_elevation else "monostatic (the scenario's default)"),
            "heights_m": heights, "pings_reverberation": pings, "samples_used": int(Y.shape[1]), "target_peak_delay_s": float(s0 + k / fs),
            "simulate_seconds": {"target": round(t_tgt, 1), "reverberation": round(t_rev, 1)},
@@ -751,8 +817,10 @@ def crosscheck(R: dict, pings: int = 6, half_window: float = 400.0, log=print) -
     env = next(e for e in bs.environments_of(bs.load(BASE[3])) if e["name"] == SHELF)
     spec = variant_spec(1, 64)
     d = bs.derive(spec)
-    over = {"array": {"count": 64}}
-    out = {"variant": "1x64|2k|1s|197dB", "sonar": "popoto_long_range with array.count 64 (an override in memory)", "chain": "configs/deploy/popoto_vehicle.yaml (C++ engine, host)", "cases": {}}
+    # The variant's sweep (1 s linear, FORMER), stated: popoto_long_range sends the 2 s hyperbolic sweep since D-256, which
+    # clairvoyant_split's replica (doppler_study.replica: CW and linear only) does not build, and which the variant does not plan.
+    over = {"array": {"count": 64}, "transmit": {"waveform": {"type": FORMER["waveform"], "source": None, "duration": float(FORMER["pulse_s"])}}}
+    out = {"variant": "1x64|2k|1s|197dB", "sonar": "popoto_long_range with array.count 64 and the 1 s linear sweep (overrides in memory)", "chain": "configs/deploy/popoto_vehicle.yaml (C++ engine, host)", "cases": {}}
     vid = variant_id(1, 64, "2k", 1.0, 197.0)
     xl = ((R.get("grid") or {}).get("results", {}).get(vid, {}).get(SHELF) or {}).get("classes", {}).get("xl_auv")
     own_xl = xl["A"]["own_depth_m"] if xl else 65.0
@@ -1946,11 +2014,13 @@ def main(argv=None) -> int:
                     help="own-depth criterion: 'margin' at 12 km (default, committed tables) or 'reach' (furthest held range, sonar-b1p0)")
     ap.add_argument("--no-bellhop", action="store_true")
     ap.add_argument("--out", default=str(OUT), help="output prefix (default docs/design/popoto_trade_study): PREFIX.json, PREFIX.md")
+    ap.add_argument("--merge", nargs="+", metavar="PART.json", help="merge the JSONs of sections run in separate processes (each with its own --out; "
+                    "grid and sensitivity site by site) into PREFIX.json; computes nothing (follow with --report)")
     args = ap.parse_args(argv)
     global _ARGV
     _ARGV = list(sys.argv[1:] if argv is None else argv)
-    if not any((args.grid, args.sensitivity, args.coverage, args.measure_rows, args.monostatic_check, args.crosscheck, args.report, args.quick, args.transmit)):
-        ap.error("give --grid, --sensitivity, --coverage, --measure-rows, --crosscheck, --transmit, --report or --quick")
+    if not any((args.grid, args.sensitivity, args.coverage, args.measure_rows, args.monostatic_check, args.crosscheck, args.report, args.quick, args.transmit, args.merge)):
+        ap.error("give --grid, --sensitivity, --coverage, --measure-rows, --crosscheck, --transmit, --report, --merge or --quick")
     bs, _, _ = _imports()
     spec3 = bs.load(BASE[3])
     classes = bs.target_classes_of(spec3, range_m=RANGE_M)
@@ -1970,6 +2040,9 @@ def main(argv=None) -> int:
     computes = args.grid or args.sensitivity or args.coverage or args.measure_rows or args.crosscheck or args.monostatic_check or args.quick
     if computes or not R.get("git_head_when_run"):                          # --report alone computes nothing: the stamp stays the run's
         R["git_head_when_run"] = git_head()
+    if args.merge:                                                            # the parts' own stamps (their grid's) replace it
+        R = merge_parts(R, [json.loads(Path(p).read_text()) for p in args.merge], [e["name"] for e in bs.environments_of(spec3)])
+        path.write_text(json.dumps(R, indent=1, default=float) + "\n")
     if args.quick:
         sites = sites[:1] if not args.site else sites
         classes = classes[:1] if not args.cls else classes

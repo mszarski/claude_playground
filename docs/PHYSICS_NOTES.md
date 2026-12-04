@@ -4122,6 +4122,41 @@ term is then too wide); the projector's offset from the array; echoes of more th
 correction of the depth itself (a reading at a boundary carries no depth to correct). Without a water depth there is
 no bottom in the picture and the report says so (`depth_unresolved_assumed`).
 
+**How the integral over depth is taken (sonar-winu, 2026-12-03; ours).** The term is a ratio of two integrals over target
+depth, so it is a continuous function of the slant range, the elevation, its sigma and the reported depth, although
+W(z) itself jumps where the stage's choice changes with z (the clump read, the paths that reach, a shadow's edge). Until
+2026-12-03 the code did not compute it so: on the deployed chain's ship 4 m deep at 1.7 km from 225 m
+(`tests/python/test_depth_range_sweep.py` THREE_WATERS[0]) it gave 96.855 m, and 90.103 m with the range 17 mm (1e-5)
+shorter; in a fine scan of the range it jumped by up to 8.8 % in a 1e-5 step, of the sigma 3.7 %, and the CUDA build's
+single-precision maps landed on the other side (depth sigma 103.54 against 109.45 m, D-324). Three causes, each found
+by instrumenting the function:
+1. The fan's rays were at -max + (i + 1/2) 2 max / n; with n odd the middle one is level to rounding. Launched up by
+   less than about 1e-8 rad from a knot of the profile (the anchored climatology has one at the vehicle) where the speed
+   falls with depth on both sides, a ray turns on that knot; the stepper then nudged it up again and it turned there
+   until its step limit (`ok` false) in both ray codes (`raytrace.cpp`, `raytrace.py`). Its two segments then left the
+   fan and were replaced by bisected edges, so the direct path near the vehicle's depth was read through other rays
+   (at 229.5 m: launch -0.0022 rad instead of -0.0036 rad, the rays 0.0046 rad apart); whether the level ray was launched
+   at +1e-17 or -1e-17 (a change of 1e-15 in the fan's half width) decided whether a lobe of W near 229 m was there. Fixed at the root: a ray that turns exactly on an inner knot goes on in the direction
+   of the turn.
+2. The counts of rays and of depths were rounded up from the inputs, so every ray and every depth moved when one
+   stepped (jumps of up to 2.4 % at a ray count's step and 0.9 % at a depth count's). Now the rays are at
+   +-(k + 1/2) d, d following the inputs continuously (the same density as before); a change of the inputs adds or drops
+   a ray only at the fan's edge, beyond every path. The sums of two neighbouring depth counts are blended by how far the
+   unrounded count is from its rounding, and the widening of the Gaussian to the step uses the unrounded step.
+3. The depths were summed as cells of fixed width, so W's jump at z* moved the sum only when z* crossed a depth: a
+   jump of W from 0 to 0.31 at 228.6 m, with 2.9 m between depths, on the lobe that makes most of the term. Now the sum is a trapezoid
+   rule, and between two neighbouring depths whose discrete choices differ the depth of the change is found by
+   bisection (20 halvings) and each side is integrated up to it with its own value there.
+
+After: on the ship's arguments a 1e-5 step of any input moves the term by at most 0.023 %, a 1e-4 change by at most
+0.23 %, and over +-1.5 % of the range or the elevation (the term from 62 to 123 m) no 1e-4 step moves it by more than
+0.34 %: its own slope, not a jump (`test_multipath_sigma.py::test_the_term_is_continuous_in_its_inputs`,
+`Depth.TheMultipathTermIsContinuousInTheSlantRange`). The value moves 96.855 -> 93.940 m. What is integrated is
+unchanged. Not changed and still discontinuous: the term's absence where no depth explains the reading (`explained`)
+and the switch of the reference to the flat sigma where no depth explains it by the first path alone (`direct`).
+**Uncertain:** the fan's density (rays a 64th of the depths apart at the far range) leaves the term uncertain by a few
+per cent: on the same arguments 420 to 3392 rays give 94 to 99 m (a prototype of the fix, ours, not in a test).
+
 ### 29.2 Depth from multipath timing in water too shallow for it
 
 The surface echo of a target at depth z is tau = 2 z (z_array + z_projector) / (r c) behind its direct echo (both ways,

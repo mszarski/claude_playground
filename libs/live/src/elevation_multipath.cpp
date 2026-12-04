@@ -20,10 +20,20 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr std::int64_t kMinDepths = 32, kMaxDepths = 256;   // target depths tried: half the angle's own depth sigma apart, within these
 constexpr std::int64_t kMinRays = 256, kMaxRays = 2048;     // rays of the fan: a 64th of the depths tried apart at the far range, within these
 constexpr std::int64_t kRanges = 8;                         // horizontal ranges the fan is read at (a deep target at a slant range is nearer)
+constexpr int kSwitchBisections = 20;                       // where the stage's choice changes between two depths: to 1e-6 of the step
 
 struct Echo {
   double range, amplitude, elevation;   ///< half the two-way path (m), pressure re the strongest unit, rad up positive
   int count;                            ///< 1: out and back by one path; 2: a path pair and its mirror, added
+};
+
+/// What one target depth gives (multipath_depth_limit): `state` lists the discrete choices behind `can` and `alone`, so
+/// two depths with the same state lie on one continuous piece of the weight.
+struct DepthReading {
+  bool valid = false;                   ///< some sound reaches the depth
+  double can = 0.0, alone = 0.0;
+  std::int64_t echoes = 0;
+  std::vector<std::int64_t> state;
 };
 
 
@@ -45,11 +55,13 @@ MultipathLimit multipath_depth_limit(const std::vector<double>& ssp_depth, const
   out.deepest = z_hi;
   if (!(z_hi > z_lo)) return out;
   const double own_sigma = slant_range * std::cos(elevation) * sigma_angle;   // the angle's own depth sigma, m
-  const auto n_z = std::clamp(static_cast<std::int64_t>(std::ceil((z_hi - z_lo) / (0.5 * own_sigma))), kMinDepths, kMaxDepths);
-  const double step = (z_hi - z_lo) / static_cast<double>(n_z);
+  const double per_depth = (z_hi - z_lo) / (0.5 * own_sigma);
+  const auto n_z = std::clamp(static_cast<std::int64_t>(std::ceil(per_depth)), kMinDepths, kMaxDepths);
   // A Gaussian narrower than the step between depths would fall between them: it is widened to the step (the same
-  // widening is in the reference it is compared with below, so it adds nothing by itself).
-  const double sigma_eff = std::hypot(sigma_angle, step / (slant_range * std::max(std::cos(elevation), 1e-6)));
+  // widening is in the reference it is compared with below). The step it is widened to is the unrounded one, so the
+  // widening does not jump when n_z does (sonar-winu).
+  const double widen = (z_hi - z_lo) / std::clamp(per_depth, static_cast<double>(kMinDepths), static_cast<double>(kMaxDepths));
+  const double sigma_eff = std::hypot(sigma_angle, widen / (slant_range * std::max(std::cos(elevation), 1e-6)));
   const double far = std::max(z_hi - own_depth, own_depth - z_lo);
   const double r_far = slant_range, r_near = std::sqrt(std::max(slant_range * slant_range - far * far, 1.0));
   std::vector<double> ranges;
@@ -63,28 +75,38 @@ MultipathLimit multipath_depth_limit(const std::vector<double>& ssp_depth, const
   const double rise = prof.has_bottom ? own_depth + z_hi + 2.0 * prof.bottom * static_cast<double>(bounces)
                                       : own_depth + z_hi + 2.0 * z_hi * static_cast<double>(bounces - 1);
   const double max_angle = std::min(1.15 * std::atan2(rise, r_near) + 3.0 * kPi / 180.0, 80.0 * kPi / 180.0);
-  const auto n_rays = std::clamp(static_cast<std::int64_t>(std::ceil(2.0 * max_angle * r_far / (step * static_cast<double>(n_z) / 64.0))), kMinRays, kMaxRays);
-  const RayFan fan(prof, own_depth, ranges, max_angle, n_rays, bounces);
+  // The fan's rays, d_launch apart (a 64th of the depths tried at the far range, between kMinRays and kMaxRays over the
+  // fan), at +-(k + 1/2) d_launch out to max_angle. d_launch follows the inputs continuously and a change of them only adds
+  // or drops a ray at the fan's edge, beyond every path: before sonar-winu the count was rounded up and every ray moved
+  // when it stepped, which moved the arrivals read between rays and the term by up to 2 % (an odd count also launched a
+  // level ray, which the stepper could stall on a knot).
+  const double n_nominal = std::clamp(2.0 * max_angle * r_far / ((z_hi - z_lo) / 64.0), static_cast<double>(kMinRays), static_cast<double>(kMaxRays));
+  const double d_launch = 2.0 * max_angle / n_nominal;
+  const auto per_side = static_cast<std::int64_t>(std::floor(0.5 * n_nominal + 0.5));
+  std::vector<double> launches;
+  launches.reserve(static_cast<std::size_t>(2 * per_side));
+  for (std::int64_t k = per_side - 1; k >= 0; --k) launches.push_back(-(static_cast<double>(k) + 0.5) * d_launch);
+  for (std::int64_t k = 0; k < per_side; ++k) launches.push_back((static_cast<double>(k) + 0.5) * d_launch);
+  const RayFan fan(prof, own_depth, ranges, launches, bounces);
   const double c0 = prof.c(own_depth);
   const double floor_ratio = std::pow(10.0, -first_arrival_db / 10.0);
-
-  // Over the depths: how well each can give the reading (1: exactly), and its squared distance from the reported depth
-  // weighted by that; the same with the first path alone and resolved.
-  double sum_with = 0.0, sum_with_d2 = 0.0, sum_alone = 0.0, sum_alone_d2 = 0.0, best = 0.0;
-  bool direct = false;
   const double floor_can = std::exp(-0.5 * explain_sigma * explain_sigma);
+
+  // One target depth: how well it can give the reading (1: exactly), the same with the first path alone and resolved, and
+  // the discrete choices that went into it (`state`): the range the fan is read at, the paths, the clumps, the clump read.
   std::vector<RayArrival> paths;
   std::vector<Echo> echoes;
-  for (std::int64_t j = 0; j < n_z; ++j) {
-    const double z = z_lo + (static_cast<double>(j) + 0.5) * step;
+  auto read = [&](double z, DepthReading& o) {
+    o = DepthReading{};
     const double r = std::sqrt(std::max(slant_range * slant_range - (z - own_depth) * (z - own_depth), 1.0));
     std::size_t at = 0;
     for (std::size_t q = 1; q < ranges.size(); ++q) {
       if (std::abs(ranges[q] - r) < std::abs(ranges[at] - r)) at = q;
     }
+    o.state.push_back(static_cast<std::int64_t>(at));
     paths.clear();
     fan.arrivals(at, z, paths);
-    if (paths.empty()) continue;                             // no sound reaches this depth at all (a shadow)
+    if (paths.empty()) return;                               // no sound reaches this depth at all (a shadow)
     // Every two-way echo: out by path i and back by path k. (i, k) and (k, i) are one echo of twice the pressure at
     // the mean of the two elevations.
     echoes.clear();
@@ -111,7 +133,7 @@ MultipathLimit multipath_depth_limit(const std::vector<double>& ssp_depth, const
       for (std::size_t g = start[c]; g < start[c + 1]; ++g) power[c] += echoes[g].amplitude * echoes[g].amplitude;
       if (power[c] > power[strongest]) strongest = c;
     }
-    if (!(power[strongest] > 0.0)) continue;
+    if (!(power[strongest] > 0.0)) return;
     std::size_t pick = strongest;
     for (std::size_t c = 0; first_arrival && c < strongest; ++c) {
       if (power[c] >= power[strongest] * floor_ratio) {
@@ -136,6 +158,7 @@ MultipathLimit multipath_depth_limit(const std::vector<double>& ssp_depth, const
       for (std::size_t g = start[c_idx]; g < start[c_idx + 1]; ++g) {
         if (!(echoes[g].amplitude > 0.0)) continue;
         if (c_idx != pick && (echoes[g].range - echoes[start[pick]].range) >= 1.5 * range_resolution) continue;
+        o.state.push_back(static_cast<std::int64_t>(g));
         c_echoes += echoes[g].count;
         double pull = 0.0;
         for (std::size_t h = 0; h < echoes.size(); ++h) {
@@ -160,24 +183,102 @@ MultipathLimit multipath_depth_limit(const std::vector<double>& ssp_depth, const
         }
       }
     }
-    const double dz = z - reported_depth;
-    sum_with += can;
-    sum_with_d2 += can * dz * dz;
-    if (can >= floor_can) {
-      if (!out.explained) out.depth_lo = z - 0.5 * step;
-      out.depth_hi = z + 0.5 * step;
-      out.explained = true;
-    }
-    if (can > best) {
-      best = can;
-      out.echoes = n_echoes;
-    }
+    o.state.push_back(-1);
+    for (std::size_t c = 0; c <= n_clumps; ++c) o.state.push_back(static_cast<std::int64_t>(start[c]));
+    o.state.push_back(static_cast<std::int64_t>(pick));
+    o.state.push_back(static_cast<std::int64_t>(first));
+    o.state.push_back(static_cast<std::int64_t>(paths.size()));
+    o.valid = true;
+    o.can = can;
+    o.echoes = n_echoes;
     // The reference: the first path alone, resolved, read with the angle's own sigma.
-    const double d1 = elevation + paths[first].launch, alone = std::exp(-0.5 * d1 * d1 / (sigma_eff * sigma_eff));
-    direct = direct || alone >= floor_can;
-    sum_alone += alone;
-    sum_alone_d2 += alone * dz * dz;
+    const double d1 = elevation + paths[first].launch;
+    o.alone = std::exp(-0.5 * d1 * d1 / (sigma_eff * sigma_eff));
+  };
+
+  // The depths, (z_hi - z_lo) / n apart. Each counts by how well it can give the reading; the mean of (z - reported depth)^2 under
+  // that weight is an integral over depth, here by the trapezoid rule between neighbouring depths. The weight jumps where
+  // one of the stage's discrete choices changes with depth (which clump it reads, which paths reach, the range the fan is
+  // read at, a shadow's edge): between two neighbours whose choices differ, the depth at which they change is found by
+  // bisection and each side is integrated up to it with its own reading there. So the sum moves continuously as that depth moves
+  // with the inputs, where a sum over fixed depths jumped each time it crossed one (sonar-winu).
+  double best = 0.0;
+  bool direct = false;
+  std::vector<DepthReading> grid;
+  DepthReading mid_reading, lo_reading, hi_reading;
+  // sums: weight, weight x dz^2, the same for the first path alone. `primary`: the grid the report's span, echo count and
+  // `direct` are read from.
+  auto integrate = [&](std::int64_t n, bool primary, double* sums) {
+    const double h = (z_hi - z_lo) / static_cast<double>(n);
+    grid.assign(static_cast<std::size_t>(n), DepthReading{});
+    for (std::int64_t j = 0; j < n; ++j) {
+      const double z = z_lo + (static_cast<double>(j) + 0.5) * h;
+      DepthReading& o = grid[static_cast<std::size_t>(j)];
+      read(z, o);
+      if (!primary || !o.valid) continue;
+      if (o.can >= floor_can) {
+        if (!out.explained) out.depth_lo = z - 0.5 * h;
+        out.depth_hi = z + 0.5 * h;
+        out.explained = true;
+      }
+      if (o.can > best) {
+        best = o.can;
+        out.echoes = o.echoes;
+      }
+      direct = direct || o.alone >= floor_can;
+    }
+    auto add = [&](const DepthReading& o, double z, double width) {
+      if (!o.valid || !(width > 0.0)) return;
+      const double dz = z - reported_depth;
+      sums[0] += width * o.can;
+      sums[1] += width * o.can * dz * dz;
+      sums[2] += width * o.alone;
+      sums[3] += width * o.alone * dz * dz;
+    };
+    add(grid.front(), z_lo + 0.5 * h, 0.5 * h);                // the half steps at either end: the end depth's own weight
+    add(grid.back(), z_hi - 0.5 * h, 0.5 * h);
+    for (std::int64_t j = 0; j + 1 < n; ++j) {
+      const DepthReading &a = grid[static_cast<std::size_t>(j)], &b = grid[static_cast<std::size_t>(j + 1)];
+      const double za = z_lo + (static_cast<double>(j) + 0.5) * h, zb = za + h;
+      if (!a.valid && !b.valid) continue;
+      if (a.state == b.state) {
+        add(a, za, 0.5 * h);
+        add(b, zb, 0.5 * h);
+        continue;
+      }
+      double lo = za, hi = zb;
+      lo_reading = a;
+      hi_reading = b;
+      for (int it = 0; it < kSwitchBisections; ++it) {
+        const double m = 0.5 * (lo + hi);
+        read(m, mid_reading);
+        if (mid_reading.state == a.state) {
+          lo = m;
+          std::swap(lo_reading, mid_reading);
+        } else {
+          hi = m;
+          std::swap(hi_reading, mid_reading);
+        }
+      }
+      // Each side by the trapezoid between its neighbour and its own reading at the change.
+      const double z_switch = 0.5 * (lo + hi);
+      add(a, za, 0.5 * (z_switch - za));
+      add(lo_reading, lo, 0.5 * (z_switch - za));
+      add(hi_reading, hi, 0.5 * (zb - z_switch));
+      add(b, zb, 0.5 * (zb - z_switch));
+    }
+  };
+  double sums[4] = {0.0, 0.0, 0.0, 0.0};
+  integrate(n_z, true, sums);
+  // The count of depths is rounded up from per_depth; where it was rounded, the sums are blended with those of one depth
+  // fewer by how far per_depth is from its rounding, so they do not jump when the count steps (sonar-winu).
+  const double blend = static_cast<double>(n_z) - per_depth;
+  if (out.explained && blend > 0.0 && blend < 1.0 && n_z - 1 >= kMinDepths) {
+    double fewer[4] = {0.0, 0.0, 0.0, 0.0};
+    integrate(n_z - 1, false, fewer);
+    for (int k = 0; k < 4; ++k) sums[k] = (1.0 - blend) * sums[k] + blend * fewer[k];
   }
+  const double sum_with = sums[0], sum_with_d2 = sums[1], sum_alone = sums[2], sum_alone_d2 = sums[3];
   if (!out.explained) return out;
   const double flat = slant_range * std::cos(elevation) * sigma_eff;
   const double with = sum_with_d2 / sum_with, without = direct ? sum_alone_d2 / sum_alone : flat * flat;

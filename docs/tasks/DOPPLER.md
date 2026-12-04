@@ -2324,3 +2324,21 @@ first, both engines equal:
    - `docs/design/popoto_12km.json`: `by_rows` and `classes` detections, median SNRs and classes unchanged (run with the
      1 s sweep override encoded in `regen_stale.py`, matching D-260's study definition).
 
+
+## Deep site at 12 km: run again with the projector at the bottom centre of the face (appended 2026-12-03; nothing above rewritten)
+
+D-321 moved the face builds' projector from the placeholder `[4, 0, 0]` m to the bottom centre of the face, `[0, 0, 1.0]` m
+(the owner's statement; the exact offset unconfirmed). All 28 cases of `docs/tasks/doppler_deep12_eval.json` were run again
+(Hugging Face job `6b11d909eac0109646acabb5`, NVIDIA L4, tree `aee7e9d`, 12.5 min with the build; `tools/deep12_eval.py`;
+ours, one seed, 6 pings a case). Worse or changed first:
+
+- `ss3_baseline` (the shipped 2 s hyperbolic sweep, sea state 3): still accepted; closing hull +1.28 -> +1.20 dB, oblique hull
+  +0.73 -> +0.53 dB, crossing 6 -> 5 of 6 pings (+5.13 -> +6.42 dB on those detected), ship +6.26 -> +6.03 dB, point +6.12 -> +5.93 dB.
+- Verdicts that moved: `ss5_hfm8p200` oblique 2 -> 4 of 6 (FAIL -> PASS; the candidate is now accepted, inside its pre-run
+  bracket either way); `ss3_hfm1` closing 0 -> 3 of 6 (FAIL -> PASS); `ss4_hfm1` crossing 3 -> 1 of 6 (PASS -> FAIL). Every
+  other case keeps its verdicts; no false detection at the default budget in any target-free ping.
+- Margins moved by up to 1.3 dB a target on one seed (`docs/tasks/face3x40_deep12_eval.json` saw up to 1.1 dB a seed for the
+  same move on the 3 x 40). A one-seed difference of this size is not a trend.
+- The planner's predictions moved with the regenerated trade study (`docs/design/popoto_trade_study.json`, transmit table:
+  `large_submerged` at sea state 3 +5.38 -> +4.32 dB, own depth 445 -> 325 m). `docs/tasks/deep12_round3_predictions.json`
+  is the record of what was predicted before the run and was not rewritten (D-323, D-325).

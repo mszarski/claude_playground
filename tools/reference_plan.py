@@ -469,7 +469,8 @@ def _deep12():
     return json.loads(path.read_text()) if path.exists() else None
 
 
-# The evidence under POP-3's "met" (audit 2026-12-03). The status stays as the owner set it (D-293); these say beside it what
+# The evidence under POP-3's status (audit 2026-12-03). "met" was the owner's (D-293); since D-329 (the owner, 2026-12-04) the
+# status is "partly met" while the measured false-alarm rate is over the requirement (false_alarm_builds_over). These say what
 # it rests on and what was not measured. Facts: D-260 (one seed; 6 pings and 4 target-free pings a case), the scene files
 # (the measured own depth), the depth plan (own depth per class per site) and the scope (Q55: the excluded site).
 DEEP12_SEEDS = 1                                         # D-260: "one seed, 6 pings and 4 target-free pings a case"
@@ -527,8 +528,116 @@ def pop3_evidence_text(X: dict) -> str:
             f"Excluded from scope: {excl}. The per-site table is the planner's (`docs/design/popoto_depth_planner.json`; the four "
             f"shallower sites are not measured through the chain), and it holds each class at that class's own recommended own depth "
             f"(baseline, then alternate where planned): {per_site}. "
-            "A false-alarm rate of 1e-3 a ping cannot be shown by 4 target-free pings: with none seen, the 95 % upper bound on the rate "
-            "is about 3 / N a ping, so about 3000 pings are needed; one seed gives no spread." + alternate_five_seeds_text())
+            + false_alarm_text() + alternate_five_seeds_text() + audit_measurements_text())
+
+
+AUDIT_JSON = ROOT / "docs" / "tasks" / "audit_measurements.json"
+AUDIT_BUILDS = {"baseline": "popoto_face_3x32", "alternate": "popoto_face_3x32_ss5"}
+
+
+def _audit() -> dict:
+    """docs/tasks/audit_measurements.json (sonar-esy9), or {} when absent."""
+    return json.loads(AUDIT_JSON.read_text()) if AUDIT_JSON.exists() else {}
+
+
+def false_alarm_builds_over() -> list:
+    """The deployed builds whose measured false-alarm rate is over the requirement with its exact 95 % interval wholly above
+    1e-3 a ping (docs/tasks/audit_measurements.json, sonar-esy9); [] when not measured or not over. The owner, 2026-12-04:
+    where this is not empty POP-3 is `partly met`: not met for false alarms at the deep 12 km site (D-329)."""
+    fa = _audit().get("false_alarm") or {}
+    if not all(b in fa for b in AUDIT_BUILDS.values()):
+        return []
+    return [b for b in AUDIT_BUILDS.values() if fa[b]["rate_95"][0] > 1e-3]
+
+
+def false_alarm_text() -> str:
+    """What the false-alarm requirement rests on: the measured count on the deployed chain where docs/tasks/
+    audit_measurements.json holds it (sonar-esy9), else the statement that 4 target-free pings cannot show it."""
+    A = _audit()
+    fa = A.get("false_alarm") or {}
+    if not all(b in fa for b in AUDIT_BUILDS.values()):
+        return ("A false-alarm rate of 1e-3 a ping cannot be shown by 4 target-free pings: with none seen, the 95 % upper bound on the rate "
+                "is about 3 / N a ping, so about 3000 pings are needed; one seed gives no spread.")
+    parts = []
+    for name, b in AUDIT_BUILDS.items():
+        r = fa[b]
+        parts.append(f"{name} `{b}` at sea state {SEA_STATE_OF.get(b, '?')}: {r['found']} false detections in {r['pings']} target-free pings "
+                     f"({r['per_ping']:.1e} a ping; 95 % upper bound {r['rate_upper_95_one_sided']:.1e} a ping"
+                     + (f", exact interval {r['rate_95'][0]:.1e} to {r['rate_95'][1]:.1e}" if r["found"] else "") + ")")
+    held = all(fa[b]["rate_upper_95_one_sided"] <= 1e-3 for b in AUDIT_BUILDS.values())
+    above = [b for b in AUDIT_BUILDS.values() if fa[b]["rate_95"][0] > 1e-3]
+    if held:
+        verdict = "both upper bounds are at or under 1e-3 a ping"
+    elif above:
+        verdict = ("**the measured rate is over the requirement's 1e-3 a ping, its exact 95 % interval wholly above it, for "
+                   + ", ".join(f"`{b}`" for b in above) + "**: the measurement contradicts `false_alarms_per_ping <= 0.001` at this site "
+                   "(the owner, 2026-12-04: POP-3 is partly met, not met for false alarms at the deep 12 km site; D-329)")
+    else:
+        verdict = "the upper bounds are not under 1e-3 a ping: the count does not show the rate, nor contradict it"
+    attr = []
+    for r in A.get("false_alarm_runs") or []:
+        if r.get("no_hull") and r["reverberation_kept"]:
+            attr.append(f"`{r['build']}` {r['found']} with the hull scale, {r['no_hull']['found']} without, on the same {r['pings']} pings")
+        elif not r["reverberation_kept"]:
+            attr.append(f"`{r['build']}` with no boundary reverberation {r['found']} in {r['pings']} pings"
+                        + (f" ({r['no_hull']['found']} without the hull scale)" if r.get("no_hull") else ""))
+    if attr:
+        verdict += "; where they come from: " + "; ".join(attr)
+    w = fa[AUDIT_BUILDS["baseline"]]["window_m"]
+    return ("**False alarms at the default budget, measured** (`docs/tasks/audit_measurements.json`, sonar-esy9; ours; the deployed chain "
+            f"with its hull scale on the deep scene's target-free pings, the scene's {w[0] / 1e3:.1f} to {w[1] / 1e3:.1f} km window): " + "; ".join(parts)
+            + f"; {verdict}.")
+
+
+SEA_STATE_OF = {"popoto_face_3x32": 3, "popoto_face_3x32_ss5": 5}
+
+
+def audit_measurements_text() -> str:
+    """The five-seed acceptance on the deployed chain (hull scale on and off) and at one own depth for both classes, from
+    docs/tasks/audit_measurements.json (sonar-esy9); empty when the file holds none."""
+    A = _audit()
+    runs, plan = (A.get("deep12") or {}).get("runs") or {}, A.get("planner") or {}
+    if not runs:
+        return ""
+
+    def hits(a, labels=("closing", "oblique", "crossing", "ship", "point")):
+        return ", ".join(f"`{lb}` {a['targets'][lb]['detected']} of {a['targets'][lb]['pings']}" for lb in labels)
+
+    def fails(a):
+        bad = [s for s, ok in a["accepted_by_seed"].items() if not ok]
+        return f"the acceptance fails at seed {', '.join(bad)}" if bad else "the acceptance holds at every seed"
+    out = []
+    for name, b in AUDIT_BUILDS.items():
+        arms = runs.get(b) or {}
+        on, off = arms.get("hull"), arms.get("nohull")
+        if not on:
+            continue
+        s = (f"{name} `{b}` at sea state {SEA_STATE_OF[b]}, own depth {on['own_depth_m']:.0f} m, {len(on['seeds'])} seeds: {hits(on)} pings; {fails(on)}; "
+             f"{on['false_detections']} false detections in {on['target_free_pings']} target-free pings")
+        if off:
+            s += f"; without the hull scale (the same records): {hits(off, ('closing', 'oblique'))} pings, {fails(off)}"
+        out.append(s)
+    text = (" **Five seeds on the deployed chain** (`docs/tasks/audit_measurements.json`, sonar-esy9; ours; the builds as shipped: the projector "
+            "at the bottom centre, `cfar.hull_span_m: 100.0`, bearings -60 to 60 degrees, the climatology profile): " + "; ".join(out) + ".")
+    depth = []
+    for name, b in AUDIT_BUILDS.items():
+        pl, arms = plan.get(b), runs.get(b) or {}
+        if not pl:
+            continue
+        own = pl["own_depth_m"]
+        measured = []
+        for arm, a in sorted(arms.items(), key=lambda kv: kv[1]["own_depth_m"]):
+            if arm == "nohull":
+                continue
+            measured.append(f"at {a['own_depth_m']:.0f} m {fails(a)} (`ship` {a['targets']['ship']['detected']} of {a['targets']['ship']['pings']}, "
+                            f"`oblique` {a['targets']['oblique']['detected']} of {a['targets']['oblique']['pings']})")
+        depth.append(f"{name} at sea state {pl['sea_state']}: the planner gives `large_submerged` {own['large_submerged']:.0f} m, `ship` {own['ship']:.0f} m, "
+                     f"both together best at {pl['together_own_depth_m']:.0f} m (the weaker {pl['together_weaker_margin_db']:+.1f} dB); measured "
+                     + "; ".join(measured))
+    if depth:
+        text += (" **One own depth for both classes at the deep site** (the same file; five seeds; the depth for both is the planner's "
+                 "`together` best, the largest margin of the weaker class): " + "; ".join(depth) + ".")
+    return text
 
 
 def alternate_five_seeds_text() -> str:
