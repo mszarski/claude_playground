@@ -37,19 +37,21 @@ plt.rcParams.update({
 # elevation steering on backproject_cuda.cu = 11 CUDA-capable stage rows here.
 STAGES = [
     ("Simulator", "Ocean & seabed feeds (WOA23, Argo, GEBCO, CRUST1.0)", "Python (h5py, NumPy)", None,
-     "environment_feeds, fetch_environment.py", "TEOS-10 v_75, Saunders p(z), cast_anchor_local (sonar-cbu9, sonar-mhu8)"),
+     "environment_feeds, fetch_environment.py", "TEOS-10 v_75, Saunders p(z), cast_anchor_local (D-299, sonar-mhu8)"),
     ("Simulator", "3-D triangle meshes: Kirchhoff PO, SBR & shadows", "NumPy (30-bit Morton LBVH)", None,
-     "sim.mesh_targets, scene (type: mesh)", "Gordon sinc PO + 2/3-bounce SBR + seabed occlusion (sonar-vfxf)"),
+     "sim.mesh_targets, scene (type: mesh)", "Gordon sinc PO + 2/3-bounce SBR + seabed occlusion (D-301)"),
     ("Simulator", "Echo synthesis (every scatterer, path and channel)", "C++ kernel, OpenMP", "same kernel, CUDA",
-     "core.synthesize_into(backend=)", "bulk of simulation; analytic CW, LFM, HFM (D-283), Gaussian, Arbitrary"),
+     "core.synthesize_into(backend=)", "bulk of simulation; analytic CW, LFM, HFM (D-283); opt-in HFM re-seed interval (D-335)"),
     ("Simulator", "Paths: free field, images, sediment refraction", "C++ (NumPy kept)", None,
      "sim.propagation(engine=)", "3-D planes, layered (U,W) & elastic W_pp/W_ps (sonar-3k1, sonar-hpzg)"),
+    ("Simulator", "Paths: refracted (curved, depth-only profile; opt-in)", "C++ and NumPy", None,
+     "sim.refraction (fidelity: refracted)", "FLS & SAS, both engines equal (D-332)"),
     ("Simulator", "Paths: Bellhop, Bellhop3D & wave oracles", "external programs", None,
-     "sim.bellhop(.brc), bellhop3d; test_wave_oracles", "GPL-3 child procs: bellhop[3d/cxx], bounce, scooter, krakenc"),
+     "sim.bellhop(.brc), bellhop3d; test_wave_oracles", "GPL-3 child procs: bellhop[3d] (CMake-built, D-333), opt-in bellhopcxx/cuda, bounce, scooter, krakenc"),
     ("Simulator", "Boundary reverberation: sum over sectors into channels", "C++ kernel (NumPy kept)", "same kernel, CUDA",
      "sim.reverb(backend=, engine=)", "per-freq Doppler (D-251), J&R 13.26 & App. M layered scattering (sonar-3k1)"),
     ("Simulator", "Ambient noise, analog filter, impairments, ADC", "NumPy / SciPy", None,
-     "sim.noise, sim.receiver", "Butterworth/Cheby1/Bessel, I/Q IRR & phase noise (sonar-vfxf), 24-bit ADC"),
+     "sim.noise, sim.receiver", "Butterworth/Cheby1/Bessel, I/Q IRR & phase noise (D-301), 24-bit ADC"),
     ("Conditioning", "Baseband conversion, pulse compression", "C++ (pocketfft)", "cuFFT",
      "recon.prepare(backend=)", "analytic CW, LFM, HFM (WaveformType::Hfm=4, D-283), Gaussian, Arbitrary"),
     ("Conditioning", "Calibration, TVG, whitening, median TVG, DRC", "C++", None,
@@ -59,7 +61,7 @@ STAGES = [
     ("Conditioning", "Array calibration", "C++ (libs/live) and NumPy", None,
      "calibrate; core.calibrate_*_cpp", "once per trial"),
     ("Imaging", "Backprojection: fan, stripmap, volume, range x bearing", "C++ kernel, OpenMP", "same kernel, CUDA",
-     "core.backproject, BpSession(cuda_graph=)", "ray culling + opt-in CUDA Graph & samples_dlpack (sonar-gmlv)"),
+     "core.backproject, BpSession(cuda_graph=)", "culling, CUDA Graph, DLPack (D-302); opt-in depth-profile correction (D-332, D-337)"),
     ("Imaging", "Far-field beamformer, MVDR", "C++ (libs/live) and NumPy", "same templates, CUDA",
      "beamformer: farfield | mvdr; flank", "D-122; the live chain's default is the kernel"),
     ("Imaging", "Motion estimation (SAS): delays between pings", "NumPy (default), C++", "CUDA (opt-in)",
@@ -81,8 +83,23 @@ STAGES = [
     ("Detection", "Clustering, tracking, classification, multipath depth", "C++ (libs/live) and NumPy", None,
      "live chain; detect, classify, multipath_depth", "tens of objects per ping: nothing to accelerate"),
     ("Live chain", "Board stream, DLPack views, passive listen, report", "C++", None,
-     "sonar_live, sonar_live_holoscan, LiveChain", "fine_power_dlpack (kDLCPU/kDLCUDA) + cuda_graph (sonar-gmlv)"),
+     "sonar_live, sonar_live_holoscan, LiveChain", "fine_power_dlpack (kDLCPU/kDLCUDA) + cuda_graph (D-302)"),
 ]
+
+# Stages with a Metal kernel (libs/*/src/*_metal.{metal,mm}): written for Apple Silicon, never compiled by Apple's
+# toolchain or run on an Apple GPU (docs/METAL.md, D-296, D-314, D-335, D-337). Drawn as a tag in the GPU column.
+METAL_STAGES = {
+    "Echo synthesis (every scatterer, path and channel)": "synth_metal",
+    "Boundary reverberation: sum over sectors into channels": "reverb_metal",
+    "Baseband conversion, pulse compression": "pulse_compression_metal",
+    "Backprojection: fan, stripmap, volume, range x bearing": "backproject_metal",
+    "Far-field beamformer, MVDR": "live_metal",
+    "CFAR": "cfar_metal",
+    "Multiscale detector: the cell statistic": "live_metal",
+    "Batched Doppler: sweep bank and tone filter bank": "live_metal",
+    "Sparse Bayesian bearings (active gates, passive)": "live_metal",
+    "Stacked rows: per-row maps, elevation at each detection": "backproject_metal",
+}
 
 
 def lfm_doppler_loss_db(v: float, bw_hz: float, dur_s: float, c: float = 1500.0, alpha: float = 0.1) -> float:
@@ -143,7 +160,7 @@ def draw_dataflow(path):
     arrow(ax, (12.36, 3.34), (12.55, 3.34), color=NAVY, lw=1.0, ls="--")
 
     srcs = [
-        ("Simulator scenario YAML\n(5 tiers + MeshBVH PO/SBR)", AQUA),
+        ("Simulator scenario YAML\n(6 tiers + MeshBVH PO/SBR)", AQUA),
         ("Container (.h5) / tap\n(restarts from any stage)", AQUA),
         ("WAV + YAML sidecar\nor wav_watch directory", AQUA),
         ("UDP flank_udp blocks\n(+ BoardMerger / ClockEst.)", AQUA),
@@ -247,16 +264,21 @@ def draw_backends(path):
         ax.text(1.52, y, stage, fontsize=8.4, va="center")
         box(ax, (6.75, y - 0.16), 2.52, 0.32, host, color=BLUE, fs=7.5)
         if cuda:
-            box(ax, (9.45, y - 0.16), 2.08, 0.32, cuda, color=AQUA, fs=7.5)
+            box(ax, (9.45, y - 0.16), 1.50, 0.32, cuda, color=AQUA, fs=7.2)
+            if stage in METAL_STAGES:
+                box(ax, (11.00, y - 0.16), 0.58, 0.32, "Metal*", color=VIOLET, fs=7.0)
         else:
             ax.text(10.49, y, "CPU only", fontsize=8, color=MUTED, ha="center", va="center")
         ax.text(11.70, y, where + (f"  ({note})" if note else ""), fontsize=7.15, color=MUTED, va="center")
-    footer_y = 0.28
+    footer_y = 0.40
     ax.plot([0.2, 17.4], [footer_y + 0.32, footer_y + 0.32], color=GRID, lw=0.8)
     ax.text(0.2, footer_y,
             "Zero-copy DMLC DLPack v1.0 (dlpack_abi.hpp): Samples.__dlpack__ (kDLCPU), BpSession.samples_dlpack & LiveChain.fine_power_dlpack (kDLCPU/kDLCUDA). "
             "Opt-in steady-state CUDA Graph replay (cuda_graph.hpp: warm-up -> capture -> cudaGraphLaunch) on BpSession & LiveChain. "
-            "Apple Silicon Metal 3 backend: 6 .metal/.mm TUs with 48-bit ds_float (docs/METAL.md).",
+            "Apple Silicon Metal 3 backend: 6 .metal/.mm TUs with 48-bit ds_float (docs/METAL.md).\n"
+            "* Metal: written for Apple Silicon and host-checked on Linux (ds_float emulation, text checks), never compiled by Apple's "
+            "toolchain or run on an Apple GPU; the depth-profile imaging correction (D-337) and the HFM re-seed interval (D-335) included. "
+            "The refracted tier's curved paths are host code on every backend; their echoes go through the synthesis kernel.",
             fontsize=7.25, color=MUTED, va="center")
     fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
@@ -367,7 +389,7 @@ def draw_live_chain(path):
             fontsize=6.7, color=MUTED, va="top")
 
     state = ("chain.decimate band-selects raw ADC pings & syncs boards in parallel; defaults: range_edge_correction=pulse (D-280), "
-             "range_doppler=full (D-283); opt-in cuda_graph & fine_power_dlpack (sonar-gmlv)"
+             "range_doppler=full (D-283); opt-in cuda_graph & fine_power_dlpack (D-302)"
              if decimate else "not in this tree")
     ax.text(x0, 8.68, state, fontsize=7.0, color=VIOLET)
 
@@ -473,16 +495,16 @@ def draw_simcal(path):
 
 
 def draw_simulation_chain(path):
-    """End-to-end physics & signal simulation chain (sim.run_scenario) with all 5 propagation tiers and sim_capture taps."""
+    """End-to-end physics & signal simulation chain (sim.run_scenario) with all 6 propagation tiers and sim_capture taps."""
     fig, ax = canvas(18.6, 9.95)
     ax.text(0.25, 9.60,
             "End-to-End Physics & Signal Simulation Chain (gpusonar.sim.run_scenario / libs/sim)",
             fontsize=11.5, fontweight="bold", color=INK)
     ax.text(18.35, 9.60,
-            "GPUSONAR_SIM_ENGINE=cpp|numpy  |  backend=host|cuda|metal",
+            "GPUSONAR_SIM_ENGINE=cpp|numpy  |  backend=host|cuda|metal  |  GPUSONAR_SIM_TIMINGS=1 stage timers (D-330)",
             fontsize=8.5, color=MUTED, ha="right")
 
-    # Upper swimlane: Scene, 5 Propagation Tiers, Pairing & Echo Synthesis
+    # Upper swimlane: Scene, 6 Propagation Tiers, Pairing & Echo Synthesis
     lane_card(ax, (0.2, 5.25), 18.2, 4.10,
               "1. Ocean Feeds, 3-D Mesh Scene, Acoustic Propagation & Coherent Echo Synthesis",
               "exp(+i*omega*t) time-harmonic convention throughout (D-272)")
@@ -507,22 +529,23 @@ def draw_simulation_chain(path):
 
     arrow(ax, (5.64, 7.22), (6.05, 7.22))
 
-    # 5 Propagation tiers container + Wave oracles note
+    # 6 Propagation tiers container + Wave oracles note
     ax.add_patch(FancyBboxPatch((6.05, 5.42), 4.88, 3.45, boxstyle="round,pad=0.02,rounding_size=0.08",
                                 fc="white", ec=BLUE, lw=1.1))
-    ax.text(8.49, 8.68, "5 Propagation Tiers -> EigenrayProvider", ha="center", va="center",
+    ax.text(8.49, 8.68, "6 Propagation Tiers -> EigenrayProvider", ha="center", va="center",
             fontsize=8.1, fontweight="bold", color=NAVY)
-    ax.text(8.49, 8.43, "+Phi phase (D-272) | oracles: bounce, scooter, krakenc, PyRAM", ha="center", va="center",
+    ax.text(8.49, 8.43, "+Phi phase (D-272) | oracles: bounce, scooter, krakenc, PyRAM, opt-in bellhopcxx/cuda", ha="center", va="center",
             fontsize=6.5, color=MUTED)
     tiers = [
         ("free_field", "direct slant path + Francois-Garrison / TEOS-10", BLUE),
         ("image_source", "3-D planes, N-layer (U,W) & elastic shear", BLUE),
         ("sediment", "Snell ray; fluid/rough + elastic W_pp/W_ps", BLUE),
-        ("eigenray", "2-D Bellhop / bellhopcxx + .brc ('F') layers", ORANGE),
+        ("refracted", "opt-in curved rays, depth-only SSP (FLS, SAS; D-332)", BLUE),
+        ("eigenray", "2-D Bellhop (CMake-built, D-333) + .brc ('F') layers", ORANGE),
         ("eigenray3d", "opt-in 3-D Bellhop3D relief + .brc ('F')", ORANGE),
     ]
     for i, (tname, tdesc, tcol) in enumerate(tiers):
-        ty = 7.86 - i * 0.48
+        ty = 7.92 - i * 0.43
         box(ax, (6.20, ty), 1.22, 0.38, tname, color=tcol, fs=6.9, weight="bold")
         ax.text(7.52, ty + 0.19, tdesc, fontsize=6.55, color=INK, va="center")
 
@@ -541,7 +564,7 @@ def draw_simulation_chain(path):
         "Echo Synthesis Kernel\n(synth_cuda.cu / Metal / OMP)\n\n"
         "- coherent sum: paths x pts x ch\n- analytic CW, LFM, Gaussian\n"
         "- analytic HFM (WaveformType::Hfm=4,\n  5-17x faster on CPU, D-283)\n"
-        "- Arbitrary / pulse trains",
+        "- opt-in HFM re-seed 8/16 (D-335)\n- Arbitrary / pulse trains",
         color=AQUA, fs=7.1, weight="bold")
 
     # Tap 1 under Echo synthesis
@@ -613,8 +636,8 @@ def draw_simulation_chain(path):
     box(ax, (5.3, 0.25), 1.85, 0.42, "External GPL Process", color=ORANGE, fs=7.4)
     box(ax, (7.3, 0.25), 1.75, 0.42, "sim_capture Tap", color=VIOLET, fs=7.4)
     ax.text(9.25, 0.46,
-            "Stage engines logged in extra_json ('gpusonar.engine'); Bellhop, Bellhop3D, BOUNCE, SCOOTER & KRAKENC "
-            "run strictly as separate child processes.",
+            "Stage engines logged in extra_json ('gpusonar.engine'); Bellhop & Bellhop3D (built by the CMake build, D-333; "
+            "opt-in bellhopcxx/bellhopcuda), BOUNCE, SCOOTER & KRAKENC run strictly as separate child processes.",
             fontsize=7.5, color=MUTED, va="center")
 
     fig.savefig(path, dpi=120, bbox_inches="tight")
@@ -885,9 +908,13 @@ def draw_how_it_works(path):
     ax4.semilogy(ranges_km, sig_unanch, "s-.", color=ORANGE, lw=1.8,
                  label="Unanchored pre-mission SSP: seasonal offset bias")
     ax4.semilogy(ranges_km, sig_q72, "^-", color=AQUA, lw=2.3,
-                 label="Q72 locally-anchored SSP + ensemble sigma(z) (D-276)")
+                 label="Q72 study: anchored SSP + ensemble sigma(z) (D-276; widened by D-324)")
     ax4.semilogy(ranges_km, err_q72, "d:", color=BLUE, lw=1.8,
-                 label="Q72 median |dz| error (3.5 m at 8 km, 16.4 m at 12 km)")
+                 label="Q72 study median |dz| (16.4 m at 12 km): a best case, true launch angle given (D-315)")
+    # The deployed chain at the deep 12 km site, isovelocity water read through the builds' climatology, five seeds,
+    # own depth 225 m: median absolute error 918 to 1023 m a target (D-328, docs/tasks/AUDIT_MEASUREMENTS.md).
+    ax4.plot([12.0, 12.0], [918.0, 1023.0], color=INK, lw=4.0, solid_capstyle="butt",
+             label="Deployed chain, deep 12 km site: median |dz| 918-1023 m (D-328)")
     ax4.axhline(0.8, color=VIOLET, lw=1.5, ls="-",
                 label="multipath_depth replica correlation (D-280: 0.2-1.2 m deep)")
 
