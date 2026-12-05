@@ -196,3 +196,16 @@ def test_the_tool_help_states_both_licences():
     assert r.returncode == 0
     text = " ".join(r.stdout.split()).lower()
     assert "public domain" in text and "non-commercial" in text and "paid" in text and "opt-in" in text
+
+
+def test_an_open_meteo_variable_that_is_all_null_is_absent_not_a_unit_error():
+    """The marine API answers a variable its model does not carry with nulls and the unit 'undefined' (seen on a live
+    fetch 2026-12-05, wave_peak_period); the reader raised on the unit. The values here are written by hand."""
+    body = {"hourly_units": {"time": "iso8601", "wave_height": "m", "wave_peak_period": "undefined"},
+            "hourly": {"time": ["2026-01-01T00:00", "2026-01-01T01:00"], "wave_height": [2.0, 2.4],
+                       "wave_peak_period": [None, None]}}
+    series = mf.parse_open_meteo(body)
+    assert "peak_period_s" not in series and list(series["significant_wave_height_m"]) == [2.0, 2.4]
+    body["hourly"]["wave_peak_period"] = [9.0, None]                  # a real value in an unknown unit is still refused
+    with pytest.raises(ValueError, match="undefined"):
+        mf.parse_open_meteo(body)

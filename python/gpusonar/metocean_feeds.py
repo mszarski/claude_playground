@@ -237,6 +237,8 @@ def parse_open_meteo(text_or_mapping) -> dict:
     for name, key, unit in (("wind_speed_10m", "wind_speed_m_s", "m/s"), ("wave_height", "significant_wave_height_m", "m"),
                             ("wave_peak_period", "peak_period_s", "s")):
         if name in hourly:
+            if all(v is None for v in hourly[name]):      # a variable the grid cell's model does not carry comes back all
+                continue                                  # null with the unit 'undefined' (seen live 2026-12-05): absent
             if units.get(name) not in (None, unit):
                 raise ValueError(f"Open-Meteo {name} in {units.get(name)!r}; the reader takes {unit}")
             out[key] = np.array([math.nan if v is None else float(v) for v in hourly[name]], dtype=float)
