@@ -1,0 +1,239 @@
+"""Rigid targets and shadows per eigenray pair (sonar-kvjc, findings 7 and 8; on by default since the owner's decision of
+2026-12-04, "switch them on directly in the existing scenes too").
+
+Before, a rigid target (highlights, shapes, a triangle mesh: `Scene.modifiers` entries with a pose) was evaluated once
+a ping from the straight lines to the projector and the array, and every eigenray pair of the tier (a surface bounce, a
+bottom bounce, a Bellhop path) carried that one amplitude; and a scatterer hidden on the straight line lost every path,
+one visible kept every path. Here:
+
+- aspect (`synthesis.per_path_targets`, default true): each rigid target is evaluated again for every pair of
+  first-order leg classes (a leg with at most one boundary bounce: the direct leg, the surface-first leg, the
+  bottom-first leg, by their bounce counts and the sign of their launch), with the projector and the array placed where
+  that leg's straight unfolded line ends (the sensor's image: the point minus the leg's length along its arrival
+  direction). A pair with a leg of a higher order keeps the straight-line amplitude of before (said here, not hidden:
+  the number of extra evaluations grows as the square of the classes). The leg's direction is taken at the scatterer
+  of the target nearest its centroid, as the refracted tier does with its curved paths (scene.py `apparent_sensor`);
+- shadows (`synthesis.per_path_shadows`, default true): every leg is tested against every occluder along its own
+  unfolded polyline between the flat surface and the flat bottom (image_source: `surface_z`, `bottom_z`; the Bellhop
+  tiers: z = 0 and the ocean's depth, the straight-ray unfolding of the ray's launch angle and travel-time length, an
+  approximation over a profile), and a pair is kept only when both of its legs are clear. A tier whose legs cannot be
+  unfolded that way (`sediment`, tilted planes) keeps the straight-line test of before.
+
+The `free_field` tier (one straight leg: nothing changes) and the `refracted` tier (its own curved aspect and shadows,
+sim/refraction.py, the refracted-tier package's) do not use this module. Both simulator engines: the pairing is the
+engine's own (`two_way_paths` on eigenray sets reduced to one outbound and one return ray each), so the C++ and NumPy
+engines stay equal; the target evaluation and the shadows are the one NumPy implementation both engines share
+(scene.py, mesh_targets.py). Sources: the geometry is ours; the target models are those of sim/targets.py.
+"""
+from __future__ import annotations
+
+import dataclasses
+
+import numpy as np
+
+from .propagation import EigenraySet, pair_eigenrays
+
+PER_PATH_TIERS = ("image_source", "eigenray", "eigenray3d", "sediment")
+
+
+def _base(provider):
+    seen = 0
+    while provider is not None and seen < 8:
+        if getattr(provider, "tier", "") in PER_PATH_TIERS + ("free_field", "refracted"):
+            return provider
+        provider = getattr(provider, "inner", None) or getattr(provider, "reverberation_provider", None)
+        seen += 1
+    return None
+
+
+def applies(provider, scene) -> bool:
+    """True when the per-path treatment can change something: a tier with more than the straight leg, and a rigid
+    target or an occluder in the scene."""
+    base = _base(provider)
+    if base is None or getattr(base, "tier", "") not in PER_PATH_TIERS:
+        return False
+    rigid = any(hasattr(obj, "pose") for _f, _n, obj in scene.modifiers)
+    return rigid or bool(scene.occluders)
+
+
+def boundaries(provider):
+    """(surface_z, bottom_z) for unfolding legs, or None when the tier's legs are not unfolded between two flat planes."""
+    base = _base(provider)
+    tier = getattr(base, "tier", "")
+    if tier == "image_source":
+        if getattr(base, "general", False):
+            return None
+        return base.surface_z, base.bottom_z
+    if tier in ("eigenray", "eigenray3d") and getattr(base, "env", None) is not None:
+        bed = getattr(base, "bed", None)
+        if tier == "eigenray3d" and bed is not None and getattr(bed, "flat_depth", 0.0) is None:
+            return None
+        return 0.0, float(base.env.depth)
+    return None
+
+
+def leg_class(es: EigenraySet) -> np.ndarray:
+    """[S, K] int: 0 direct (going down), 1 direct (going up), 2 surface first, 3 bottom first, -1 anything of a higher
+    order or not valid."""
+    ns, nb = es.n_surface, es.n_bottom
+    up = es.launch[..., 2] < 0.0
+    out = np.full(ns.shape, -1, dtype=int)
+    out[(ns == 0) & (nb == 0) & ~up] = 0
+    out[(ns == 0) & (nb == 0) & up] = 1
+    out[(ns == 1) & (nb == 0)] = 2
+    out[(ns == 0) & (nb == 1)] = 3
+    return np.where(es.valid, out, -1)
+
+
+def unfolded_legs(es: EigenraySet, source, surface_z, bottom_z) -> np.ndarray:
+    """[S, K, n + 1, 3] polylines from the source to each field point along each ray's unfolded straight line, reflected
+    at z = surface_z and z = bottom_z (n = the most bounces of any ray + 1; shorter paths repeat the source first, so the
+    last segment always ends at the point)."""
+    src = np.asarray(source, dtype=float)
+    s, k = es.delay.shape
+    nmax = int((es.n_surface + es.n_bottom).max()) if es.delay.size else 0
+    L = es.sound_speed * es.delay
+    u = es.launch.copy()
+    pos = np.broadcast_to(src, (s, k, 3)).copy()
+    left = L.copy()
+    corners = [pos.copy()]
+    for _ in range(nmax):
+        # distance to the next plane along u
+        with np.errstate(divide="ignore", invalid="ignore"):
+            to_s = np.where(u[..., 2] < 0.0, (pos[..., 2] - (surface_z if surface_z is not None else -np.inf)) / -u[..., 2], np.inf)
+            to_b = np.where(u[..., 2] > 0.0, ((bottom_z if bottom_z is not None else np.inf) - pos[..., 2]) / u[..., 2], np.inf)
+        step = np.minimum(to_s, to_b)
+        hit = np.isfinite(step) & (step < left - 1e-9)
+        step = np.where(hit, step, left)
+        pos = pos + step[..., None] * u
+        left = left - step
+        u = np.where(hit[..., None], u * np.array([1.0, 1.0, -1.0]), u)
+        corners.append(pos.copy())
+    pos = pos + left[..., None] * u
+    corners.append(pos)
+    return np.stack(corners, axis=2)                                  # [S, K, nmax + 2, 3]
+
+
+def _end_on_points(poly: np.ndarray, points: np.ndarray) -> np.ndarray:
+    """Snap each polyline's end onto its field point (the unfolding over a profile does not end exactly there) and put
+    zero-length segments first, so the last segment is the one that reaches the point."""
+    out = poly.copy()
+    out[:, :, -1, :] = points[:, None, :]
+    seg = np.linalg.norm(np.diff(out, axis=2), axis=3)               # [S, K, n + 1]
+    for idx in np.argwhere((seg[..., :-1] < 1e-9).any(axis=2)):
+        i, j = idx
+        keep = [0] + [m + 1 for m in range(seg.shape[2]) if seg[i, j, m] >= 1e-9]
+        row = out[i, j, keep]
+        pad = out.shape[2] - len(row)
+        out[i, j] = np.concatenate([np.repeat(row[:1], pad, axis=0), row], axis=0)
+    return out
+
+
+def leg_visible(scene, es: EigenraySet, sensor, points, bounds) -> np.ndarray:
+    """[S, K] bool: each leg clear of every occluder along its unfolded polyline (`bounds` from `boundaries`), or, without
+    bounds, the straight line's answer for every leg (as before)."""
+    s, k = es.delay.shape
+    if not scene.occluders:
+        return np.ones((s, k), dtype=bool)
+    if bounds is None:
+        return np.repeat(scene.visible(sensor, points)[:, None], k, axis=1)
+    poly = _end_on_points(unfolded_legs(es, sensor, *bounds), np.asarray(points, dtype=float))
+    out = np.ones((s, k), dtype=bool)
+    for j in range(k):
+        have = es.valid[:, j]
+        out[:, j] = scene.visible_along(poly[:, j], have, sensor, points)
+    return out
+
+
+def pair_amplitudes(scene, t, tx, rx, points, amplitudes, out: EigenraySet, back: EigenraySet, *, frequency,
+                    sound_speed, straight=None) -> np.ndarray:
+    """[S, Ko, Kb] complex: each scatterer's amplitude for each pair. Rigid targets are evaluated again for every pair
+    of first-order leg classes (module docstring); everything else keeps `amplitudes`."""
+    s, ko, kb = len(points), out.delay.shape[1], back.delay.shape[1]
+    amp = np.broadcast_to(np.asarray(amplitudes, dtype=complex)[:, None, None], (s, ko, kb)).copy()
+    co, cb = leg_class(out), leg_class(back)
+    from .targets import PingContext
+    normals = scene.normals_at(t)
+    velocities = scene.velocities
+    base_points, base_amps = scene.at_time(t), scene.amplitudes_at(t)
+    for first, count, obj in scene.modifiers:
+        if not hasattr(obj, "pose") or count == 0:
+            continue
+        sl = slice(first, first + count)
+        centre = points[sl].mean(axis=0)
+        rep = first + int(np.argmin(np.linalg.norm(points[sl] - centre, axis=1)))
+        sensors = {}
+        for es, cls, src, key in ((out, co, tx, "tx"), (back, cb, rx, "rx")):
+            for c in range(4):
+                js = np.flatnonzero(cls[rep] == c)
+                if len(js):
+                    j = js[0]
+                    sensors[(key, c)] = points[rep] - es.sound_speed * es.delay[rep, j] * es.arrival[rep, j]
+        cache = {}
+        for c_out in range(4):
+            for c_back in range(4):
+                if ("tx", c_out) not in sensors or ("rx", c_back) not in sensors:
+                    continue
+                ctx = PingContext(float(t), sensors[("tx", c_out)], sensors[("rx", c_back)], frequency, float(sound_speed),
+                                  base_points[sl].copy(), base_amps[sl].copy(), velocities[sl].copy(), normals[sl])
+                cache[(c_out, c_back)] = np.asarray(obj.evaluate(ctx)[1], dtype=complex)
+        # What the scene did to the straight-line amplitudes after the evaluation (a wake curtain, a straight-line
+        # shadow) is kept as a factor on every pair.
+        if straight is not None:
+            st = np.asarray(straight, dtype=complex)[sl]
+            factor = np.where(np.abs(st) > 0.0, np.asarray(amplitudes, dtype=complex)[sl] / np.where(np.abs(st) > 0.0, st, 1.0), 1.0)
+        else:
+            factor = np.ones(count, dtype=complex)
+        for (c_out, c_back), a in cache.items():
+            a = a * factor
+            mask = (co[sl] == c_out)[:, :, None] & (cb[sl] == c_back)[:, None, :]
+            block = amp[sl]
+            block[mask] = np.broadcast_to(a[:, None, None], block.shape)[mask]
+            amp[sl] = block
+    return amp
+
+
+def per_path_two_way(provider, scene, t, tx, rx, points, amplitudes, velocities, lambert, normals, *, frequency,
+                     sound_speed, aspect: bool, shadows: bool, engine=None, straight=None):
+    """`two_way_paths` with rigid targets and shadows per eigenray pair (module docstring). `points`, `amplitudes`,
+    `velocities` as Scene.evaluate gave them (the straight-line amplitudes, shadows not yet applied). A rigid target's
+    per-pair evaluation changes its amplitudes only; its scatterers stay where the straight-line evaluation put them."""
+    out = provider.eigenrays(tx, points)
+    back = provider.eigenrays(rx, points)
+    s, ko, kb = len(points), out.delay.shape[1], back.delay.shape[1]
+    if aspect:
+        amp3 = pair_amplitudes(scene, t, tx, rx, points, amplitudes, out, back, frequency=frequency, sound_speed=sound_speed,
+                               straight=straight)
+    else:
+        amp3 = np.broadcast_to(np.asarray(amplitudes, dtype=complex)[:, None, None], (s, ko, kb)).copy()
+    if shadows and scene.occluders:
+        bounds = boundaries(provider)
+        vis_o = leg_visible(scene, out, tx, points, bounds)
+        vis_b = leg_visible(scene, back, rx, points, bounds)
+        amp3 = np.where(vis_o[:, :, None] & vis_b[:, None, :], amp3, 0.0)
+    # One pairing call per (outbound ray, return ray) index pair, on sets reduced to that pair, so that each kept pair has
+    # its own amplitude; the pairing is the engine's own. Pairs whose amplitude is the same for every pair class are
+    # done in one call.
+    uniform = np.all(amp3 == amp3[:, :1, :1], axis=(1, 2))
+    pieces = []
+    if np.all(uniform):
+        return pair_eigenrays(out, back, tx, rx, amp3[:, 0, 0], velocities, lambert, normals, engine=engine)
+    for jo in range(ko):
+        for jb in range(kb):
+            o, b = _only(out, jo), _only(back, jb)
+            pieces.append(pair_eigenrays(o, b, tx, rx, amp3[:, jo, jb], velocities, lambert, normals, engine=engine))
+    q = np.concatenate([p[0] for p in pieces])
+    p_ = np.concatenate([p[1] for p in pieces])
+    a = np.concatenate([p[2] for p in pieces])
+    vq = None if pieces[0][3] is None else np.concatenate([p[3] for p in pieces])
+    vp = None if pieces[0][4] is None else np.concatenate([p[4] for p in pieces])
+    return q, p_, a, vq, vp
+
+
+def _only(es: EigenraySet, j: int) -> EigenraySet:
+    """The set with ray j alone (one column)."""
+    sel = slice(j, j + 1)
+    return dataclasses.replace(es, delay=es.delay[:, sel], amplitude=es.amplitude[:, sel], launch=es.launch[:, sel],
+                               arrival=es.arrival[:, sel], n_surface=es.n_surface[:, sel], n_bottom=es.n_bottom[:, sel],
+                               valid=es.valid[:, sel],
+                               range_rate=None if es.range_rate is None else es.range_rate[:, sel])

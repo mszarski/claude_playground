@@ -29,18 +29,18 @@ FAMILIES = [
         "fls_120k_thermocline_obj", "fls_120k_thermocline_obj_iso", "fls_330k_3d_thermocline",
         "fls_330k_3d_thermocline_iso", "fls_120k_transit_line", "fls_120k_cluttered_seabed_line",
         "fls_120k_thermocline_line", "fls_120k_cross_narrow_avoidance", "fls_120k_cross_narrow_thermocline",
-        "fls_120k_cross_narrow_thermocline_iso")),
+        "fls_120k_cross_narrow_thermocline_iso", "fls_120k_sea_state_mine")),
     ("Synthetic aperture sonar and buried objects", "sas", (
         "wreck_sas", "minefield_sas", "sas_minsas_survey", "sas_minsas_boulder_field", "sas_minsas_rocky_ripples",
         "sas_minsas_speckle", "rail_objects", "rail_cylinder_glint", "buried_cylinder", "buried_objects",
         "sas_auv_multipath", "sas_auv_multipath_free", "sas_minsas_mesh_shipwreck", "sas_uhf_mesh_shipwreck",
-        "sas_auv_thermocline", "sas_auv_thermocline_iso")),
+        "sas_auv_thermocline", "sas_auv_thermocline_iso", "sas_auv_mesh_multipath")),
     ("Flank array, 32 hydrophones", "flank", (
         "flank_target_1km", "flank_target_5km", "flank_target_10km", "flank_seamount_3d", "flank_patrol",
         "flank_patrol_doppler", "flank_patrol_doppler_underway", "flank_patrol_doppler_tone", "flank_sst_shallow",
         "flank_sst_spread", "flank_seamount_3d_opening", "flank_seamount_3d_opening_nx2d", "flank_level_3d",
         "flank_bank_3d", "flank_level_nx2d", "flank_ridge_3d", "flank_ridge_nx2d", "flank_canyon_3d",
-        "flank_canyon_nx2d")),
+        "flank_canyon_nx2d", "flank_elastic_layered_bottom")),
     ("TR 0702 validation and ASIAEX", "validation", (
         "sst_pursuit", "sst_asiaex", "sst_echo_level", "sst_sediment_reverb", "asiaex_dahl_2004")),
     ("Popoto 27.5 kHz and the first long-range design", "popoto", (
@@ -55,7 +55,7 @@ FAMILIES = [
         "popoto_elevation_short_range")),
     ("Staged builds", "staged", (
         "popoto_testauv_trial_1row", "popoto_static_trial_2row", "popoto_static_trial_3row", "popoto_static_free",
-        "popoto_static_passing")),
+        "popoto_static_passing", "popoto_trial_sea_state_bubble")),
     ("Direct sound and overload", "direct", (
         "popoto_testauv_direct_overload", "popoto_testauv_direct_overload_fast",
         "popoto_testauv_direct_overload_gain_switch")),

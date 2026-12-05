@@ -1,15 +1,15 @@
-# Scenario Visual Atlas (All 128 Scenarios)
+# Scenario Visual Atlas (All 132 Scenarios)
 
-Complete visual catalogue of all **128** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
+Complete visual catalogue of all **132** scenarios in `configs/scenarios/*.yaml`, grouped by the twelve scenario families of `python/gpusonar/viz/catalogue.py` (`docs/handoff/SIMULATION.md` section 4) and cross-linked with [`SCENARIOS.md`](SCENARIOS.md) and the interactive browser index [`figures/scenes/index.html`](figures/scenes/index.html).
 
 ## Four visual artefacts per scenario
 
 | Artefact | Path | Generator | What it shows |
 | --- | --- | --- | --- |
-| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`128 / 128`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`); `refracted` scenarios add their depth profile (since the 2026-12-04 sweep). |
-| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`128 / 128`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
-| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`128 / 128`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
-| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`128 / 128`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
+| **2-D Geometry, Bathymetry, SSP & TL** | `docs/scenarios/<name>.png` (`132 / 132`) | `tools/scenario_diagrams.py` | Plan view (look sector, short-range window, targets, one-way sources, mirror walls, 3-D bathymetry contours) and vertical profile; Bellhop scenarios add sound-speed profile(s) and transmission-loss curtain (`docs/scenarios/transmission_loss.json`); `refracted` scenarios add their depth profile (since the 2026-12-04 sweep). |
+| **3-D Scene, Multipath & Volumetric Beam** | `docs/figures/scenes/<name>_3d.png` (`132 / 132`) | `tools/scenario_beams_3d.py` | 3-D perspective of the water column, sea surface, flat/tilted/3-D seabed and walls, depth drop-lines, 3-D specular surface/bottom bounce paths, target velocity vectors, in-situ steered 3-D volumetric RX beam lobe, 3-D hydrophone geometry, and 2-D Az × El `-3 dB` pattern. |
+| **GPU-Simulated 2-D Rays, Beams & Signal** | `docs/figures/scenes/<name>.png` (`132 / 132`) | `tools/scenario_view.py --all --quick --backend cuda` | Simulated ping record on CUDA/host with Bellhop and Bellhop3D: traced eigenrays and bounces, array beam cuts, active water/boundary/scattering laws with provenance, and received channel time series / spectrogram (`docs/figures/scenes/index.json`). |
+| **Interactive 3-D WebGL Scene & Beam Explorer** | `docs/figures/scenes/<name>.html` (`132 / 132`) | `tools/scenario_view.py --3d --three cdn` | Orbitable Three.js WebGL scene with 3-D eigenrays (including Bellhop3D out-of-plane rays), animated ping timeline, layer toggles, 3-D projector lobe, and a live-steerable 3-D volumetric receive beam lobe (`#bsteer`). |
 
 ## 3-D Kirchhoff/SBR Triangle-Mesh Shipwreck & Multi-Band Showcase (D-303)
 
@@ -1634,3 +1634,50 @@ The three-row static frame against the same target under a mixed layer that deep
 | 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
 | :---: | :---: | :---: |
 | [![ssp_thermocline_static_trial_3row geometry](scenarios/ssp_thermocline_static_trial_3row.png)](scenarios/ssp_thermocline_static_trial_3row.png) | [![ssp_thermocline_static_trial_3row 3-D scene and beam](figures/scenes/ssp_thermocline_static_trial_3row_3d.png)](figures/scenes/ssp_thermocline_static_trial_3row_3d.png) | [![ssp_thermocline_static_trial_3row 2-D rays and signal](figures/scenes/ssp_thermocline_static_trial_3row.png)](figures/scenes/ssp_thermocline_static_trial_3row.png) |
+
+## Equivalence scenes (`sonar-kvjc`)
+
+The four scenes added for the equivalence fixes (the owner, 2026-12-04): each shows a fix acting that is on by default since then (`tests/python/test_equivalence_scenes.py`). They also sit in their families' lists of `docs/handoff/SIMULATION.md` section 4.
+
+| Scenario | Sonar | Tier | Pings | Scene | Views |
+| --- | --- | --- | --- | --- | --- |
+| [`fls_120k_sea_state_mine`](#fls_120k_sea_state_mine) | `fls_120k_cross` (fls, 128 ch, 110–130 kHz) | `image_source` | 2 | depth 30 m, 3 scene items, sea state 4 | [Geometry](scenarios/fls_120k_sea_state_mine.png) · [3-D](figures/scenes/fls_120k_sea_state_mine_3d.png) · [Page](figures/scenes/fls_120k_sea_state_mine.png) · [WebGL](figures/scenes/fls_120k_sea_state_mine.html) |
+| [`sas_auv_mesh_multipath`](#sas_auv_mesh_multipath) | `sas_auv` (sas, 16 ch, 180–220 kHz) | `image_source` | 12 | depth 25 m, 2 scene items, sea state 3 | [Geometry](scenarios/sas_auv_mesh_multipath.png) · [3-D](figures/scenes/sas_auv_mesh_multipath_3d.png) · [Page](figures/scenes/sas_auv_mesh_multipath.png) · [WebGL](figures/scenes/sas_auv_mesh_multipath.html) |
+| [`popoto_trial_sea_state_bubble`](#popoto_trial_sea_state_bubble) | `popoto_testauv_1row` (flank) | `image_source` | 2 | depth 40 m, 1 mesh, sea state 5, bubble law | [Geometry](scenarios/popoto_trial_sea_state_bubble.png) · [3-D](figures/scenes/popoto_trial_sea_state_bubble_3d.png) · [Page](figures/scenes/popoto_trial_sea_state_bubble.png) · [WebGL](figures/scenes/popoto_trial_sea_state_bubble.html) |
+| [`flank_elastic_layered_bottom`](#flank_elastic_layered_bottom) | `flank_32` (flank, 32 ch, 6–10 kHz) | `eigenray` | 1 | depth 60 m, elastic layered inline bottom | [Geometry](scenarios/flank_elastic_layered_bottom.png) · [3-D](figures/scenes/flank_elastic_layered_bottom_3d.png) · [Page](figures/scenes/flank_elastic_layered_bottom.png) · [WebGL](figures/scenes/flank_elastic_layered_bottom.html) |
+
+### `fls_120k_sea_state_mine`
+
+- **Sonar:** `fls_120k_cross` (fls, 128 ch, 110–130 kHz) · **Tier:** `image_source` · **Pings:** 2 · **Scene:** depth 30 m, 3 scene items, sea state 4
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/fls_120k_sea_state_mine.html) · [2-D Geometry PNG](scenarios/fls_120k_sea_state_mine.png) · [3-D Scene & Beam PNG](figures/scenes/fls_120k_sea_state_mine_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/fls_120k_sea_state_mine.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![fls_120k_sea_state_mine geometry](scenarios/fls_120k_sea_state_mine.png)](scenarios/fls_120k_sea_state_mine.png) | [![fls_120k_sea_state_mine 3-D scene and beam](figures/scenes/fls_120k_sea_state_mine_3d.png)](figures/scenes/fls_120k_sea_state_mine_3d.png) | [![fls_120k_sea_state_mine 2-D rays and signal](figures/scenes/fls_120k_sea_state_mine.png)](figures/scenes/fls_120k_sea_state_mine.png) |
+
+### `sas_auv_mesh_multipath`
+
+- **Sonar:** `sas_auv` (sas, 16 ch, 180–220 kHz) · **Tier:** `image_source` · **Pings:** 12 · **Scene:** depth 25 m, 2 scene items, sea state 3
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/sas_auv_mesh_multipath.html) · [2-D Geometry PNG](scenarios/sas_auv_mesh_multipath.png) · [3-D Scene & Beam PNG](figures/scenes/sas_auv_mesh_multipath_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/sas_auv_mesh_multipath.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![sas_auv_mesh_multipath geometry](scenarios/sas_auv_mesh_multipath.png)](scenarios/sas_auv_mesh_multipath.png) | [![sas_auv_mesh_multipath 3-D scene and beam](figures/scenes/sas_auv_mesh_multipath_3d.png)](figures/scenes/sas_auv_mesh_multipath_3d.png) | [![sas_auv_mesh_multipath 2-D rays and signal](figures/scenes/sas_auv_mesh_multipath.png)](figures/scenes/sas_auv_mesh_multipath.png) |
+
+### `popoto_trial_sea_state_bubble`
+
+- **Sonar:** `popoto_testauv_1row` (flank) · **Tier:** `image_source` · **Pings:** 2 · **Scene:** depth 40 m, 1 mesh, sea state 5, bubble law
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/popoto_trial_sea_state_bubble.html) · [2-D Geometry PNG](scenarios/popoto_trial_sea_state_bubble.png) · [3-D Scene & Beam PNG](figures/scenes/popoto_trial_sea_state_bubble_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/popoto_trial_sea_state_bubble.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![popoto_trial_sea_state_bubble geometry](scenarios/popoto_trial_sea_state_bubble.png)](scenarios/popoto_trial_sea_state_bubble.png) | [![popoto_trial_sea_state_bubble 3-D scene and beam](figures/scenes/popoto_trial_sea_state_bubble_3d.png)](figures/scenes/popoto_trial_sea_state_bubble_3d.png) | [![popoto_trial_sea_state_bubble 2-D rays and signal](figures/scenes/popoto_trial_sea_state_bubble.png)](figures/scenes/popoto_trial_sea_state_bubble.png) |
+
+### `flank_elastic_layered_bottom`
+
+- **Sonar:** `flank_32` (flank, 32 ch, 6–10 kHz) · **Tier:** `eigenray` · **Pings:** 1 · **Scene:** depth 60 m, elastic layered inline bottom
+- **Interactive & full-size views:** [Interactive 3-D WebGL Scene & Volumetric Beam Explorer](figures/scenes/flank_elastic_layered_bottom.html) · [2-D Geometry PNG](scenarios/flank_elastic_layered_bottom.png) · [3-D Scene & Beam PNG](figures/scenes/flank_elastic_layered_bottom_3d.png) · [2-D Rays & Signal Page PNG](figures/scenes/flank_elastic_layered_bottom.png)
+
+| 2-D Geometry, Bathymetry, SSP & TL | 3-D Scene, Multipath & Volumetric Beam | GPU-Simulated 2-D Rays, Beams & Signal |
+| :---: | :---: | :---: |
+| [![flank_elastic_layered_bottom geometry](scenarios/flank_elastic_layered_bottom.png)](scenarios/flank_elastic_layered_bottom.png) | [![flank_elastic_layered_bottom 3-D scene and beam](figures/scenes/flank_elastic_layered_bottom_3d.png)](figures/scenes/flank_elastic_layered_bottom_3d.png) | [![flank_elastic_layered_bottom 2-D rays and signal](figures/scenes/flank_elastic_layered_bottom.png)](figures/scenes/flank_elastic_layered_bottom.png) |

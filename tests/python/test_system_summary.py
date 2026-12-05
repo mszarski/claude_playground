@@ -53,8 +53,8 @@ def test_every_cell_and_finding_cites_only_known_evidence():
     for _f, cells, note in S.CHAIN:
         for text in list(cells.values()) + [note]:
             cited |= set(re.findall(r"\bE\d+\b", text))
-    for _t, ev, what, fix in S.FINDINGS:
-        assert ev and what and fix
+    for _t, ev, what, fix, status in S.FINDINGS:
+        assert ev and what and fix and status
         cited |= set(ev) | set(re.findall(r"\bE\d+\b", what))
     assert cited <= set(S.EVIDENCE), sorted(cited - set(S.EVIDENCE))
 

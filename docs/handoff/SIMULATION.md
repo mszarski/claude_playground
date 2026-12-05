@@ -42,7 +42,7 @@ against exact 3-D Pekeris normal modes vs `4.44 dB` median under pre-D-272 `lega
 reproducing earlier records; all committed gallery, depth-range, Doppler and design outputs are regenerated on NVIDIA L4 (`D-273`, `D-275`, `D-279`, `D-280`, `D-283`, `D-284`), **D-291 to D-297** added an Apple Silicon Metal 3 synthesis backend (`libs/sim/src/synth_metal.{metal,mm}` with 48-bit `ds_float` `< 0.05 ps` delay accuracy, [`docs/METAL.md`](../METAL.md)), swath-wide cross-slope channelling warnings (`sonar-cu1g` closed), CUDA traces and WAVs for all 4 slow Doppler scenes (`job 6b0f647454072e8b71760e82`), and formed-beam 3-D corridor views across all shipped scenes (`sonar-08sh` closed), and **D-299 to D-303** added public ocean/seabed feeds (`environment_feeds.py`, `tools/fetch_environment.py`, `WOA23`/`GEBCO`/`Argo`/`CRUST1.0`, 75-term `TEOS-10` sound speed, `cast_anchor_local` live CTD blending, D-299/`sonar-mhu8` closed), non-singular `(U, W)` N-layer fluid-sediment reflection (`layered_reflection`, J&R Eq. `13.26` & App. M `M.36–M.47`, Bellhop `.brc` `Bottom Opt 'F'`/`'F~'`, elastic $W_{pp}/W_{ps}$ transmission, and `bounce.exe`/`krakenc.exe`/`scooter.exe` wave oracles, `sonar-3k1`/`sonar-hpzg` closed), 3-D `TriangleMesh` Kirchhoff `PO` + 2/3-bounce `SBR` + 30-bit Morton `MeshBVH` seabed shadow occlusion (`sim/mesh_targets.py`, D-301), and `receive.analog_filter` & `receive.impairments` (D-301). Two short-range scenes:
 `popoto_short_range_mode`, `popoto_elevation_short_range`.
 
-Swept against the tree on 2026-12-04 to D-337 (`sonar-ho7w`): the opt-in `refracted` tier and its ten scenes (D-332, D-337; sections 1 and 4), Fortran Bellhop built by the CMake build and bellhopcxx single-threaded by default (D-333), bellhopcuda opt-in (D-331), the stage timers and the HFM re-seed interval (D-330, D-335; default 8 on host and CUDA, 4 on Metal since D-338; section 7). Swept again after D-344 (`sonar-l9cf`): SPARC as a separate-process test oracle (D-343), the FLS scenes on Mills crosses (D-344), environment construction and ambient noise by component (D-342); 128 scenarios.
+Swept against the tree on 2026-12-04 to D-337 (`sonar-ho7w`): the opt-in `refracted` tier and its ten scenes (D-332, D-337; sections 1 and 4), Fortran Bellhop built by the CMake build and bellhopcxx single-threaded by default (D-333), bellhopcuda opt-in (D-331), the stage timers and the HFM re-seed interval (D-330, D-335; default 8 on host and CUDA, 4 on Metal since D-338; section 7). Swept again after D-344 (`sonar-l9cf`): SPARC as a separate-process test oracle (D-343), the FLS scenes on Mills crosses (D-344), environment construction and ambient noise by component (D-342); 132 scenarios.
 
 Everything in this project that looks like a result is a result on simulated data. This file says
 what makes that data, which parts were checked against what, and which parts are known to be wrong
@@ -217,7 +217,7 @@ checked in closed form: compressed peak minus (SL − 2TL + TS) is 0.004 dB in f
 
 ## 4. The scenario catalogue
 
-`configs/scenarios/` holds **128 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
+`configs/scenarios/` holds **132 files**: the 76 described before `sonar-0nsi`, its four multipath scenes
 (`fls_120k_quay_multipath`, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sas_auv_multipath_free`), `flank_seamount_3d` (added 2026-11-26 with the `eigenray3d` tier)
 the nine 3-D scenes and twins of `sonar-d7sw` (2026-11-26; flank table below), `asiaex_dahl_2004` (D-217) and the four Doppler
 scenes of D-231 (`flank_patrol_doppler`, `flank_patrol_doppler_underway`, `popoto_far_mover_doppler`, `popoto_12km_doppler`)
@@ -232,8 +232,9 @@ each with its `_iso` twin; fidelity `refracted`, both engines since phase 2), an
 `_iso` twin (`sonar-cto5`: the thermocline on the elevation-measuring 16 x 64 FLS), and the six of `sonar-v3at` (the
 Mills cross: three line-array twins `fls_120k_transit_line`, `fls_120k_cluttered_seabed_line`, `fls_120k_thermocline_line`,
 and three narrow-mode scenes `fls_120k_cross_narrow_avoidance`, `fls_120k_cross_narrow_thermocline` with its `_iso`
-twin). Since `sonar-v3at` every scene that used a 2-D FLS sonar uses its Mills cross (`fls_*_cross`, the same receive
-line with a vertical transmit line; its default beam makes the line-array sonar's records). `docs/SCENARIOS.md` lists all 128.
+twin), and the four of `sonar-kvjc` (`fls_120k_sea_state_mine`, `sas_auv_mesh_multipath`,
+`flank_elastic_layered_bottom`, `popoto_trial_sea_state_bubble`: the equivalence fixes acting). Since `sonar-v3at` every scene that used a 2-D FLS sonar uses its Mills cross (`fls_*_cross`, the same receive
+line with a vertical transmit line; its default beam makes the line-array sonar's records). `docs/SCENARIOS.md` lists all 132.
 `tools/scenario_view.py` makes a scene page for any scenario (rays, bounces, beams, the models in force, the
 signal's parts) and a 3-D page with sound (D-248; `docs/tasks/VISUALIZATION.md` sections 12 to 14); it reads
 the simulator and changes nothing in it (the opt-in taps leave records bit-identical). Four scenes have no rays
@@ -266,7 +267,7 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `rail_points` | `sas_rail` | free | rail SAS past points, 151 stop-and-go pings | `sas` | not recorded |
 | `rail_position_errors` | (base `rail_points`) | free | the carriage a fraction of a millimetre off; shows `base:` | `scene_objects` | not recorded |
 
-### Forward-looking sonar (34)
+### Forward-looking sonar (35)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -297,8 +298,9 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `fls_120k_transit_line`, `fls_120k_cluttered_seabed_line`, `fls_120k_thermocline_line` | `fls_120k` | as their bases | line-array twins (`base:` the scene) of three scenes that moved to the Mills cross (`sonar-v3at`): the comparison stays runnable; the cross's default beam makes the same records | `mills_cross` | as their bases |
 | `fls_120k_cross_narrow_avoidance` | `fls_120k_cross` | free | narrow mode (opt-in): the 5 deg transmit beam steered -7.5, -2.5, +2.5, +7.5 deg across four pings; three obstacles 0.2 m apart in slant range at 7.5 deg up, level and 7.5 deg down, which the horizontal receive line alone puts in one cell; `recon/mills_cross.py` gives each its elevation | `mills_cross`; `EXAMPLES.md` example 3a | seconds |
 | `fls_120k_cross_narrow_thermocline`, `_iso` | `fls_120k_cross` | refracted | narrow mode on `fls_120k_thermocline` (and its twin): one steer cycle; the measured elevation gives the profile correction a depth (`tools/fls_refraction_study.py narrow`) | `mills_cross`, `refraction_cpp` | not recorded |
+| `fls_120k_sea_state_mine` | `fls_120k_cross` | image | sonar-kvjc: a mesh mine on the bed in a sea of state 4: the coherent surface loss on the image_source paths, the mesh per first-order leg pair and a buoy's shadow per leg (all on by default) | `equivalence_scenes` | seconds |
 
-### Synthetic aperture sonar and buried objects (16)
+### Synthetic aperture sonar and buried objects (17)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -317,8 +319,9 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `sas_minsas_mesh_shipwreck` | `sas_minsas120` | free | 18 m `ship_hull` mesh (`po_sbr`, `cast_shadow`) + two `manta_mine`s + 16 cm `trihedral`, 64 pings (`1.50 cm` px) | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 0.66 s BP |
 | `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` | free | 600 kHz / 100 kHz BW ultra-high-res twin (`0.75 cm` px, 14.8M pixels) over the same wreck, mines & `trihedral` | `mesh_showcase_scenarios`; `mesh_scenarios_showcase.py` | A10G 3.91 s BP |
 | `sas_auv_thermocline`, `_iso` | `sas_auv` | refracted (max_order 1) | stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) to points 1 m and 3 m above a medium-sand bed, 90 pings; `_iso` its isovelocity twin (`sonar-xp9i`) | `refraction_sim`; `fls_refraction_study.py` | not recorded |
+| `sas_auv_mesh_multipath` | `sas_auv` | image | sonar-kvjc: a mesh mine on the bed under the multipath SAS, its bed- and surface-bounce echoes per leg pair; sea state 3 on the surface paths | `equivalence_scenes` | seconds |
 
-### Flank array, 32 hydrophones, 6 to 10 kHz (19)
+### Flank array, 32 hydrophones, 6 to 10 kHz (20)
 
 | Scenario | Sonar | Tier | What it exercises | Used by | Cost |
 | --- | --- | --- | --- | --- | --- |
@@ -333,6 +336,7 @@ at the `eigenray` tier needs Bellhop. Since sonar-vuey the CMake build makes one
 | `flank_level_3d`, `flank_bank_3d`, `flank_level_nx2d` | `flank_32` | eigenray3d; eigenray | three targets at 5 km over a level bed (control) and a bed sloping 1° across the look, and their level twin | `3d_scenarios`, `eigenray3d_scenario` | CPU 3.2 and 6.8 min, twin 2.2 min (measured here) |
 | `flank_ridge_3d`, `_nx2d` | `flank_32` | eigenray3d; eigenray | a sill crossing the bearing at 45°; target behind it | `3d_scenarios`, `eigenray3d_scenario` | CPU 5.3 min, twin 62 s (measured here) |
 | `flank_canyon_3d`, `_nx2d` | `flank_32` | eigenray3d; eigenray | a canyon along the look direction; target down its axis: 3-D 6.2 dB louder than N × 2-D | `3d_scenarios`, `eigenray3d_scenario` | CPU 4.6 min, twin 23 s (measured here) |
+| `flank_elastic_layered_bottom` | `flank_32` | eigenray | sonar-kvjc: an inline elastic, layered bottom reaching Bellhop (shear column and `.brc`) | `equivalence_scenes` | seconds (Bellhop) |
 
 ### Validation against TR 0702 (4), and Dahl 2004's ASIAEX geometry (1)
 
@@ -390,7 +394,7 @@ within 2 m from the short pings, D-265). They are not a measurement against rang
 100 m of water at 1 to 2 km (**fixed in D-268**, `c0ae437c`: 0 dishonest on `test_depth_range_sweep.py`) and, with the
 deployed gradient prior, uninformative beyond about 2 km (`docs/STATUS.md` item 101).
 
-### Staged builds: trials in open water (5)
+### Staged builds: trials in open water (6)
 
 Each is the rehearsal of one build, run through that build's deployment file
 (`tools/sonar_live.py configs/deploy/<file>.yaml --scenario <name> --out DIR`).
@@ -402,6 +406,7 @@ Each is the rehearsal of one build, run through that build's deployment file
 | `popoto_static_trial_3row` | `popoto_static_3row_clocks` | image | stage 3: three rows, a target at 150 m | `elevation`, `decimate` | not recorded |
 | `popoto_static_free` | `popoto_static_3row` | free | three targets at known depths | `elevation` | not recorded |
 | `popoto_static_passing` | `popoto_static_3row` | image | a target passing at 3 m/s, eight pings | `elevation` | not recorded |
+| `popoto_trial_sea_state_bubble` | `popoto_testauv_1row` | image | sonar-kvjc: sea state 5 with the site's bubble law taken by time_spread.surface, and a small vessel as a triangle mesh (the first long-range mesh target), per leg pair | `equivalence_scenes` | seconds |
 
 ### Direct sound and receiver overload, D-125 (3)
 

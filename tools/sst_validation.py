@@ -192,10 +192,17 @@ def samples_of(result, channel=None):
     return x if channel is None else x[:, channel]
 
 
+# TR 0702's closed forms (and its figures) have a flat pressure-release surface on the eigenrays: its roughness enters only
+# through the time spreading (Sec. 5.4). Since sonar-kvjc the image_source tier puts the site's wind on the surface
+# bounces by default; the reproductions here state TR 0702's flat surface (`propagation.wind_speed: null`, the opt-out).
+TR0702_FLAT_SURFACE = {"propagation": {"wind_speed": None}}
+
+
 def _quiet_run(name, overrides=None):
+    from gpusonar.config import deep_merge
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        return run_scenario(name, overrides or {})
+        return run_scenario(name, deep_merge(TR0702_FLAT_SURFACE, overrides or {}))
 
 
 # =================================================================================================
