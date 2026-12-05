@@ -8,6 +8,7 @@ on a thermocline scene for a forward-looking line array and for the long-range f
 tests/python/data/scenes, each with an isovelocity twin). The two engines' equality is in test_live_cpp.py.
 """
 
+import json
 import pathlib
 
 import numpy as np
@@ -101,15 +102,18 @@ def test_the_option_resolves_alike_in_both_engines():
     ssp = {"depth": [0.0, 100.0], "speed": [1500.0, 1490.0]}
     assert live.imaging_profile_choice(base) is None                                        # no profile: off
     got = live.imaging_profile_choice(dict(base, imaging_profile={"ssp": ssp}))
-    assert got == {"depth": [0.0, 100.0], "speed": [1500.0, 1490.0], "water_depth": None, "surface_z": 0.0}
+    assert got == {"depth": [0.0, 100.0], "speed": [1500.0, 1490.0], "water_depth": None, "surface_z": 0.0,
+                   "anchor_local": True, "anchor_decay_m": 0.0}
     el = dict(base, elevation={"ssp": ssp, "surface_z": 1.5})
-    assert live.imaging_profile_choice(el)["surface_z"] == 1.5                                # elevation.ssp, auto
+    assert live.imaging_profile_choice(el) is None                                            # auto: elevation.ssp alone, off
+    assert live.imaging_profile_choice(dict(el, imaging_profile={"mode": "on"}))["surface_z"] == 1.5   # on: elevation.ssp
     assert live.imaging_profile_choice(dict(el, imaging_profile={"mode": "off"})) is None     # the chain before D-353
-    assert live.imaging_profile_choice(dict(el, beamformer="farfield")) is None               # auto: cannot act, off
+    assert live.imaging_profile_choice(dict(el, beamformer="farfield", imaging_profile={"ssp": ssp})) is None   # auto: cannot act
     for bad, match in ((dict(base, imaging_profile={"mode": "on"}), "no profile"),
                        (dict(el, beamformer="farfield", imaging_profile={"mode": "on"}), "backprojection"),
                        (dict(base, imaging_profile={"mode": "maybe"}), "auto, on or off"),
-                       (dict(base, imaging_profile={"ssp": ssp, "water_depth_m": -1.0}), "water_depth_m")):
+                       (dict(base, imaging_profile={"ssp": ssp, "water_depth_m": -1.0}), "water_depth_m"),
+                       (dict(base, imaging_profile={"ssp": ssp, "anchor_decay_m": -1.0}), "anchor_decay_m")):
         with pytest.raises(ValueError, match=match):
             live.imaging_profile_choice(bad)
         with pytest.raises(ValueError):
@@ -121,9 +125,63 @@ def test_the_option_resolves_alike_in_both_engines():
     o = live.cpp_chain_options({"imaging_profile": {"mode": "off", "ssp": ssp, "water_depth_m": 120.0}})
     assert (o["imaging_profile"], o["imaging_profile_ssp_depth"], o["imaging_profile_water_depth_m"]) == ("off", [0.0, 100.0], 120.0)
     for cfg in ({}, {"elevation": {"ssp": ssp}}, {"elevation": {"ssp": ssp}, "imaging_profile": {"mode": "off"}},
-                {"imaging_profile": {"ssp": ssp}}, {"elevation": {"ssp": ssp}, "doppler": {"mode": "sweep_bank"}}):
+                {"elevation": {"ssp": ssp}, "imaging_profile": {"mode": "on"}}, {"imaging_profile": {"ssp": ssp}},
+                {"imaging_profile": {"ssp": ssp}, "doppler": {"mode": "sweep_bank"}}):
         want = live.imaging_profile_choice(live._merge(live.DEFAULTS, cfg)) is not None
         assert core.LiveChainCpp(live.cpp_chain_options(cfg)).imaging_profile == want, cfg
+
+
+DEPLOY = pathlib.Path(__file__).resolve().parents[2] / "configs" / "deploy"
+
+
+def test_no_shipped_deployment_file_images_through_a_profile_by_default():
+    """The orchestrator's ruling for D-353: no shipped file's result moves. The seven that carry a profile
+    (elevation.ssp, the face builds) resolve to the one-speed map in both engines, through the binding and through the
+    program's key=value text; every other shipped file too. The bit-for-bit report lines are in test_live_cpp.py."""
+    from gpusonar.config import load_yaml
+    with_profile = []
+    for path in sorted(DEPLOY.glob("*.yaml")):
+        chain = load_yaml(path).get("chain") or {}
+        if ((chain.get("elevation") or {}).get("ssp")):
+            with_profile.append(path.stem)
+        merged = live._merge(live.DEFAULTS, chain)
+        assert live.imaging_profile_choice(merged) is None, path.stem
+        o = live.cpp_chain_options(chain, live.sync_reference(chain))
+        assert not any(k.startswith("imaging_profile") for k in o), path.stem
+        text = json.loads(core.live_options_from_text("".join(f"{k}={v}\n" for k, v in live.program_options(chain).items())))
+        assert "imaging_profile" not in text, path.stem
+        o.pop("sync", None)
+        assert core.LiveChainCpp(o).imaging_profile is False, path.stem
+    assert with_profile == ["popoto_vehicle_3x40", "popoto_vehicle_3x40_2ring", "popoto_vehicle_3x40_4ring", "popoto_vehicle_3x40_8k",
+                            "popoto_vehicle_3x40_ss5", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"]
+
+
+def test_anchoring_takes_out_a_climatologys_absolute_offset():
+    """A profile 12 m/s faster everywhere than the water the record measured (a climatology's offset): anchored at the
+    array (the default, anchor_local), its tables are the true profile's to float rounding; not anchored, the straight
+    part and the excess disagree by the offset over every range (the 1000.19 -> 1007.12 m of D-353's first measurement)."""
+    rec = _record()
+    pts = _points(rec)
+    true = core.LiveImagingProfile(FLS_PROFILE["depth"], FLS_PROFILE["speed"], 60.0, 0.0).table(rec, pts)
+    fast = [v + 12.0 for v in FLS_PROFILE["speed"]]
+    anchored = core.LiveImagingProfile(FLS_PROFILE["depth"], fast, 60.0, 0.0).table(rec, pts)
+    loose = core.LiveImagingProfile(FLS_PROFILE["depth"], fast, 60.0, 0.0, False).table(rec, pts)
+    i = int(round(150.0 / true["dr"]))
+    assert abs(loose["excess"][0, 2, i]) > 5e-4                     # 12 m/s over 150 m: about 0.8 ms one way
+    np.testing.assert_allclose(anchored["excess"], true["excess"], atol=2e-9)     # below D-06's 1 degree at 120 kHz
+    own = int(np.argmin(np.abs(np.asarray(anchored["knot_z"]) - 24.0)))
+    assert anchored["knot_z"][own] == pytest.approx(24.0, abs=1e-9) and anchored["knot_c"][own] == pytest.approx(1499.443)
+
+
+def test_a_shadow_zone_keeps_the_one_speed_map_and_is_counted():
+    """No boundary-free path (beyond 183 m at the FLS's 24 m in the thermocline, D-332): the tables hold the straight
+    line there instead of NaN (the kernel dropped such a pixel before), and the points are counted."""
+    rec = _record()
+    p = core.LiveImagingProfile(FLS_PROFILE["depth"], FLS_PROFILE["speed"], 60.0, 0.0)
+    near, far = _points(rec, (100.0, 150.0)), _points(rec, (230.0, 260.0))
+    t = p.table(rec, np.vstack([near, far]))
+    assert np.isfinite(t["excess"]).all() and np.isfinite(t["dsin"]).all()
+    assert p.fallbacks(rec, near) == 0 and p.fallbacks(rec, far) == len(far)
 
 
 # --- the option acts and helps (the Python engine; test_live_cpp.py holds the C++ engine to it) -----------------------
@@ -198,3 +256,49 @@ def test_long_range_the_profile_puts_the_echo_back_where_the_isovelocity_twin_ha
         b_off, b_on = d_off["bearing_deg"] - ref["bearing_deg"], d_on["bearing_deg"] - ref["bearing_deg"]
         assert abs(r_off) > 3.0 and abs(r_on) < 0.3, (r_off, r_on)
         assert abs(b_off) > 0.4 and abs(b_on) < 0.5 * abs(b_off), (b_off, b_on)
+
+
+def test_the_climatologys_offset_and_a_shadow_zone_through_the_chain():
+    """Through the chain (Python engine; test_live_cpp.py holds the C++ one equal): popoto_live_thermocline imaged
+    through its profile made 12 m/s too fast everywhere lands where the true profile puts it when anchored (the default)
+    and 6.4 m long when not (measured: 806.42 against 800.01 m; the twin 800.00 m); and the FLS scene's window beyond
+    the 183 m shadow boundary keeps a map (before: the kernel dropped those points, the map was 0 there), its points
+    counted on the report line."""
+    from gpusonar.config import load_yaml
+    chain = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage", "elevation")}
+    chain["backend"] = "host"
+    fast = {"depth": LONG_PROFILE["depth"], "speed": [v + 12.0 for v in LONG_PROFILE["speed"]]}
+    thermo = _scene("popoto_live_thermocline")
+    twin = _first_echo(_run(chain, _scene("popoto_live_thermocline_iso"))[0], 29.5, 2.0)["range_m"]
+    anchored = _first_echo(_run(dict(chain, imaging_profile={"ssp": fast, "water_depth_m": 200.0}), thermo)[0], 29.5, 2.0)["range_m"]
+    loose = _first_echo(_run(dict(chain, imaging_profile={"ssp": fast, "water_depth_m": 200.0, "anchor_local": False}), thermo)[0],
+                        29.5, 2.0)["range_m"]
+    assert abs(anchored - twin) < 0.3 and loose - twin > 5.0, (twin, anchored, loose)
+    fls_chain = dict(load_yaml(DEPLOY / "fls_120k.yaml")["chain"], backend="host", bearings_deg=[-10.0, 40.0, 0.4],
+                     imaging_profile={"ssp": FLS_PROFILE, "water_depth_m": 60.0})
+    with LiveChain(dict(fls_chain, engine="cpp")) as c:
+        rep = c.process(_scene("fls_120k_live_thermocline")[0])
+        power, ranges, _ = c._cpp.last_map()
+    beyond = power[:, np.asarray(ranges) > 185.0]
+    assert beyond.size and np.all(beyond > 0.0)
+    assert rep["imaging_fallback_pixels"] > 0
+
+
+def test_with_the_elevation_stage_the_maps_range_and_bearing_are_reported():
+    """The face file's chain with its elevation stage, mode on (elevation.ssp): the map's range correction reaches the
+    report and its bearing is not turned a second time by the elevation's cone correction. Measured against the twin
+    (the same chain, off, in isovelocity water): range -2.38 m off, +0.01 m on; bearing +0.17 deg off, +0.20 deg on
+    (before this fix +0.50 deg and -2.38 m on)."""
+    from gpusonar.config import load_yaml
+    chain = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage")}
+    chain["backend"] = "host"
+    chain["elevation"] = dict(chain["elevation"], ssp=LONG_PROFILE)
+    twin = _first_echo(_run(dict(chain, imaging_profile={"mode": "off"}), _scene("popoto_live_thermocline_iso"))[0], 29.5, 2.0)
+    thermo = _scene("popoto_live_thermocline")
+    off = _first_echo(_run(dict(chain, imaging_profile={"mode": "off"}), thermo)[0], 29.5, 2.0)
+    on = _first_echo(_run(dict(chain, imaging_profile={"mode": "on", "water_depth_m": 200.0}), thermo)[0], 29.5, 2.0)
+    assert off["range_m"] - twin["range_m"] < -2.0 and abs(on["range_m"] - twin["range_m"]) < 0.3
+    assert abs(on["bearing_deg"] - twin["bearing_deg"]) < 0.3 and "cone_bearing_deg" not in on and "cone_bearing_deg" in off
+    assert on.get("depth_m") is not None

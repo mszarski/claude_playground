@@ -248,6 +248,7 @@ std::vector<std::complex<float>> range_bearing_image(const PingRecord& record, c
   std::shared_ptr<const ImagingTable> table;   // held for the call (D-353)
   if (imaging != nullptr) {
     table = imaging->table(record, points);
+    imaging->add_fallbacks(ImagingProfile::fallback_count(*table, record, points));
     o.profile = true;
     o.profile_table = table->view;
   }
@@ -434,7 +435,8 @@ LiveChain::LiveChain(const ChainOptions& options)
   const auto profile = chain_imaging_profile(opt_);
   if (!profile.first.empty()) {
     imaging_ = std::make_shared<ImagingProfile>(profile.first, profile.second, opt_.imaging_profile.water_depth,
-                                                opt_.elevation.enabled ? opt_.elevation.surface_z : 0.0);
+                                                opt_.elevation.enabled ? opt_.elevation.surface_z : 0.0,
+                                                opt_.imaging_profile.anchor_local, opt_.imaging_profile.anchor_decay_m);
   }
 }
 
@@ -449,8 +451,13 @@ std::pair<std::vector<double>, std::vector<double>> chain_imaging_profile(const 
   if (!std::isnan(p.water_depth) && !(std::isfinite(p.water_depth) && p.water_depth > 0.0)) {
     throw std::invalid_argument("LiveChain: imaging_profile water_depth_m: metres above 0 (leave it out for no bed)");
   }
+  if (!(std::isfinite(p.anchor_decay_m) && p.anchor_decay_m >= 0.0)) {
+    throw std::invalid_argument("LiveChain: imaging_profile anchor_decay_m: metres, 0 (a uniform shift) or more");
+  }
   if (p.mode == "off") return {};
   std::vector<double> depth = p.ssp_depth, speed = p.ssp_speed;
+  // auto takes only this option's own profile: elevation.ssp alone (the shipped face files) does not switch it on.
+  if (depth.empty() && p.mode == "auto") return {};
   if (depth.empty() && c.elevation.enabled) {
     depth = c.elevation.ssp_depth;
     speed = c.elevation.ssp_speed;
@@ -460,7 +467,7 @@ std::pair<std::vector<double>, std::vector<double>> chain_imaging_profile(const 
     if (on) throw std::invalid_argument("LiveChain: imaging_profile on: " + why);
     return {};
   };
-  if (depth.empty()) return cannot("no profile is given (imaging_profile.ssp, or elevation.ssp with elevation on)");
+  if (depth.empty()) return cannot("no profile is given (imaging_profile.ssp, or with on elevation.ssp with elevation on)");
   if (c.beamformer != "backprojection") return cannot("needs beamformer backprojection (the far-field beamformers have no travel times)");
   if (c.doppler.mode != DopplerMode::Off) return cannot("not made for doppler sweep_bank (its hypotheses' maps are made apart from the map)");
   return {depth, speed};
@@ -1400,6 +1407,7 @@ Report LiveChain::process(PingRecord& record) {
   }
   last_ns_ = record.transmit.time_ns;
   rep.pings_without_time = pings_without_time_;
+  rep.imaging_fallback_pixels = imaging_ ? imaging_->take_fallbacks() : -1;   // D-353: said only with the profile on
   const double t = static_cast<double>(record.transmit.time_ns - t0_ns_ + clock_offset_ns_) * 1e-9;
   // A monostatic echo shows the target where it was when the sound reached it: transmit + range / c, with the c that
   // turned the two-way time into range (the record's, after `sound_speed`). D-156; python/gpusonar/live.py the same.
@@ -1561,8 +1569,10 @@ Report LiveChain::process(PingRecord& record) {
       // An ambiguous elevation is one of several candidates, and which is picked changes from ping to ping: placing
       // the detection by it would move it by the range times the difference between their cosines (a kilometre at
       // 12 km) and break its track. The row's own bearing and the slant range are kept then, and the report says so.
-      d.bearing_uncorrected = eo.correct_bearing && e.ambiguous;
-      if (eo.correct_bearing && !e.ambiguous) {
+      d.bearing_uncorrected = eo.correct_bearing && e.ambiguous && !imaging_;
+      // D-353: through the profile the map's bearing is already the horizontal one at the array's depth and its range
+      // the curved path's: the elevation replaces neither (it gives elevation and depth). live.py the same.
+      if (eo.correct_bearing && !e.ambiguous && !imaging_) {
         // The line array gave the cone angle; with the elevation the horizontal bearing follows.
         const double e_range = rd_factor != 0.0 ? e.range + rd_factor * closing(h, u.x, u.y, u.z) : e.range;   // sonar-fyj
         px = f.origin.x - origin_.x + e_range * u.x;
@@ -1780,6 +1790,8 @@ std::string Report::json_part(std::size_t det_first, std::size_t det_last, std::
   // Only when some ping had no velocity from navigation (sonar-8is): every line without it is the one it was.
   if (pings_without_velocity > 0) s << ", \"pings_without_velocity\": " << pings_without_velocity;
   if (pings_without_time > 0) s << ", \"pings_without_time\": " << pings_without_time;   // sonar-4bs
+  // D-353: map points held at the straight line (no boundary-free path through the profile), this ping; only when on.
+  if (imaging_fallback_pixels >= 0) s << ", \"imaging_fallback_pixels\": " << imaging_fallback_pixels;
   s << ", \"detections\": [";
   for (std::size_t i = det_first; i < det_last; ++i) {
     const auto& d = detections[i];

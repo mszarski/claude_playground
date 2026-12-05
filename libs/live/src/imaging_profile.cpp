@@ -7,6 +7,7 @@
 #include <limits>
 #include <stdexcept>
 
+#include "sonar/live/environment.hpp"
 #include "sonar/sim/refraction.hpp"
 
 namespace sonar::live {
@@ -315,23 +316,106 @@ ImagingTableSpec imaging_table_spec(const PingRecord& record, const std::vector<
   return s;
 }
 
-ImagingProfile::ImagingProfile(std::vector<double> depth, std::vector<double> speed, double water_depth, double surface_z)
-    : depth_(std::move(depth)), speed_(std::move(speed)), water_depth_(water_depth), surface_z_(surface_z) {
+ImagingProfile::ImagingProfile(std::vector<double> depth, std::vector<double> speed, double water_depth, double surface_z,
+                               bool anchor_local, double anchor_decay_m)
+    : depth_(std::move(depth)), speed_(std::move(speed)), water_depth_(water_depth), surface_z_(surface_z),
+      anchor_local_(anchor_local), anchor_decay_m_(anchor_decay_m) {
   (void)layered_knots(depth_, speed_, water_depth_);   // refuse a bad profile now, not at the first ping
   if (!std::isfinite(surface_z_)) throw std::invalid_argument("imaging profile: surface_z must be finite");
+  if (!(std::isfinite(anchor_decay_m_) && anchor_decay_m_ >= 0.0)) {
+    throw std::invalid_argument("imaging profile: anchor_decay_m must be finite and >= 0");
+  }
+}
+
+std::int64_t ImagingProfile::fallback_count(const ImagingTable& table, const PingRecord& record, const std::vector<Vec3d>& points) {
+  const recon::BpProfileTable& p = table.view;
+  if (table.fallback.empty()) return 0;
+  const std::size_t n_rx = record.geometry.rx.size();
+  Vec3d centre{};
+  for (std::size_t i = 0; i < n_rx; ++i) {
+    Vec3d lever = record.geometry.rx[i].lever_arm;
+    if (i < record.calibration.position_offset.size()) lever += record.calibration.position_offset[i];
+    centre += lever;
+  }
+  if (n_rx > 0) centre = centre / static_cast<double>(n_rx);
+  const Vec3d sensors[2] = {world_position(record.geometry.tx_pose, record.geometry.tx.lever_arm),
+                            world_position(record.geometry.rx_pose, centre)};
+  // The kernel's lookup (backproject_kernel.hpp profile_time): out of the tables, or a corner held straight.
+  const auto straight = [&](const Vec3d& s, const Vec3d& x) {
+    const double range = std::hypot(x.x - s.x, x.y - s.y);
+    const double ur = (range - p.r0) / p.dr, uz = (x.z - p.z0) / p.dz;
+    double us = std::numeric_limits<double>::quiet_NaN();
+    if (p.zs_exact != 0) {
+      for (int i = 0; i < p.n_zs; ++i) {
+        if (std::abs(s.z - p.zs_nodes[i]) <= 1e-4) {
+          us = static_cast<double>(i);
+          break;
+        }
+      }
+    } else {
+      us = p.n_zs > 1 ? (s.z - p.zs0) / p.dzs : (std::abs(s.z - p.zs0) <= 1e-4 ? 0.0 : std::numeric_limits<double>::quiet_NaN());
+    }
+    if (!(ur >= 0.0 && ur <= p.nr - 1.0) || !(uz >= 0.0 && uz <= p.nz - 1.0) || !(us >= 0.0 && us <= p.n_zs - 1.0)) return true;
+    auto ir = static_cast<std::int64_t>(ur), iz = static_cast<std::int64_t>(uz), is = static_cast<std::int64_t>(us);
+    if (ir > p.nr - 2) ir = p.nr > 1 ? p.nr - 2 : 0;
+    if (iz > p.nz - 2) iz = p.nz > 1 ? p.nz - 2 : 0;
+    if (p.zs_exact == 0 && is > p.n_zs - 2) is = p.n_zs > 1 ? p.n_zs - 2 : 0;
+    const int cs_n = (p.n_zs > 1 && p.zs_exact == 0) ? 2 : 1, cz_n = p.nz > 1 ? 2 : 1, cr_n = p.nr > 1 ? 2 : 1;
+    for (int cs = 0; cs < cs_n; ++cs) {
+      for (int cz = 0; cz < cz_n; ++cz) {
+        for (int cr = 0; cr < cr_n; ++cr) {
+          const std::int64_t k = ((is + cs) * p.nz + iz + cz) * static_cast<std::int64_t>(p.nr) + ir + cr;
+          if (table.fallback[static_cast<std::size_t>(k)] != 0) return true;
+        }
+      }
+    }
+    return false;
+  };
+  std::int64_t n = 0;
+  for (const Vec3d& x : points) {
+    if (!(std::isfinite(x.x) && std::isfinite(x.y) && std::isfinite(x.z))) continue;
+    if (straight(sensors[0], x) || straight(sensors[1], x)) ++n;
+  }
+  return n;
 }
 
 std::shared_ptr<const ImagingTable> ImagingProfile::table(const PingRecord& record, const std::vector<Vec3d>& points) {
-  const ImagingTableSpec spec = imaging_table_spec(record, points, surface_z_);
+  ImagingTableSpec spec = imaging_table_spec(record, points, surface_z_);
+  // Anchored at the array (the supplied rung's anchor_local, environment.cpp): the speed at the receive reference
+  // point's depth made the record's, the difference carried to other depths with exp(-dz^2 / 2 L^2) (L 0: uniform).
+  if (anchor_local_) {
+    const double own = spec.sensor_depths.front();
+    const double sound = record.environment.sound_speed;
+    spec.knot_depth = anchored_knots(depth_, own, anchor_decay_m_);
+    const double dc = sound - interp(own, depth_, speed_);
+    const double lz = anchor_decay_m_;
+    for (double z : spec.knot_depth) {
+      const double dz = z - own;
+      const double rho = lz > 0.0 ? std::exp(-0.5 * (dz * dz) / (lz * lz)) : 1.0;
+      spec.knot_speed.push_back((z == own && own >= depth_.front() && own <= depth_.back()) ? sound : interp(z, depth_, speed_) + rho * dc);
+    }
+  } else {
+    spec.knot_depth = depth_;
+    spec.knot_speed = speed_;
+  }
   for (auto it = cache_.begin(); it != cache_.end(); ++it) {
     if (it->first == spec) {
       cache_.splice(cache_.begin(), cache_, it);
       return cache_.front().second;
     }
   }
-  std::unique_ptr<ImagingTable> t = build_table(depth_, speed_, water_depth_, spec.sensor_depths, spec.c_ref, spec.max_range, spec.z_lo,
+  std::unique_ptr<ImagingTable> t = build_table(spec.knot_depth, spec.knot_speed, water_depth_, spec.sensor_depths, spec.c_ref, spec.max_range, spec.z_lo,
                                                 spec.z_hi, kProfileDr, kProfileDz, kProfileDzs, 2, 1e-11, kProfileJumpTol,
                                                 spec.allow_exact);
+  // No boundary-free path: the straight line at the record's speed (excess 0, dsin 0), marked.
+  t->fallback.assign(t->excess.size(), 0);
+  for (std::size_t q = 0; q < t->excess.size(); ++q) {
+    if (std::isnan(t->excess[q]) || std::isnan(t->dsin[q])) {
+      t->fallback[q] = 1;
+      t->excess[q] = 0.0F;
+      t->dsin[q] = 0.0F;
+    }
+  }
   // Back into the record's frame: depth below the surface plus surface_z.
   recon::BpProfileTable& v = t->view;
   v.z0 += surface_z_;

@@ -320,3 +320,22 @@ def test_sas_corrected_focus_is_the_twins(label):
                                refraction=recon.profile.table_for(recs["sas_auv_thermocline"], pix, SAS_PROFILE))
     exact = reference_bp.backproject(recs["sas_auv_thermocline"], pix, interp="linear", profile=SAS_PROFILE)
     assert abs(20.0 * np.log10(abs(kern[0]) / abs(exact[0]))) < 0.1, (abs(kern[0]), abs(exact[0]))
+
+
+def test_a_receiver_moving_vertically_is_imaged_through_the_profile():
+    """sonar-87rm: table_for listed the two ends of a vertically moving receiver's travel during the flight as exact
+    sensor depths, which the kernel (within 1e-4 m of one, else no contribution) missed between them. Measured before:
+    a fan image of the FLS thermocline test scene with 0.5 m/s of vertical speed was 99.5 % empty (NaN or zero), peak
+    0.00018 against 0.0228 still. Now nodes dzs apart for such a receiver: the image is there and its peak within
+    1 dB of the still platform's."""
+    import pathlib
+    from gpusonar.recon import fls
+    scene = pathlib.Path(__file__).resolve().parent / "data" / "scenes" / "fls_120k_live_thermocline.yaml"
+    peaks, empty = {}, {}
+    for vz in (0.0, 0.5):
+        r = run_scenario(str(scene), overrides={"platform": {"velocity": [2.0, 0.0, vz]}, "pings": {"count": 1}}).records[0]
+        img = np.abs(fls.fan_image([r], np.arange(140.0, 160.0, 0.05), np.radians(np.arange(5.0, 25.0, 0.5)), interp="linear",
+                                   sound_speed_profile=FLS_PROFILE).image)
+        peaks[vz], empty[vz] = float(np.nanmax(img)), float(np.mean(~np.isfinite(img) | (img == 0)))
+    assert empty[0.5] < 0.01 and empty[0.0] < 0.01, empty
+    assert abs(20 * np.log10(peaks[0.5] / peaks[0.0])) < 1.0, peaks

@@ -15,11 +15,19 @@
 //                  measured from `surface_z` (elevation.surface_z), and nodes in sensor depth spaced `dzs` (linear
 //                  between) whenever the receiver moves vertically during the echo's flight (recon/profile.py lists
 //                  only the ends of that motion as exact depths, which the kernel then misses between them).
+//                  Two departures from the offline correction, both for the chain (ours): the profile is anchored to the
+//                  record's sound speed at the array as the ladder's supplied rung anchors elevation.ssp (anchor_local:
+//                  the speed at the array's depth made the measured one, the difference carried to other depths with
+//                  the Gaussian weight exp(-dz^2 / 2 L^2), L = anchor_decay_m, 0 a uniform shift; environment.cpp), so
+//                  a climatology's absolute offset does not scale the map's ranges; and a node with no boundary-free
+//                  path (a shadow zone, or dropped around a jump) holds the straight line at the record's speed
+//                  (excess 0, dsin 0) instead of NaN, so that water keeps the one-speed map; such map points are
+//                  counted (`fallback_count`, the report's imaging_fallback_pixels).
 //
 // What it does not do: the chain's fan lies in the array's plane, so the correction is exact for an echo at the array's
 // own depth and partial for one above or below it (D-332: a line array measures no depth). The earliest path without a
-// surface or bottom contact is the only one corrected; where there is none (a shadow zone) the kernel drops the pixel,
-// so such water has no map. Host code; the tables go to the kernel on any backend.
+// surface or bottom contact is the only one corrected; where there is none the map is the one-speed map. Host code; the
+// tables go to the kernel on any backend.
 #pragma once
 
 #include <cstdint>
@@ -56,6 +64,7 @@ ProfileKnots layered_knots(const std::vector<double>& depth, const std::vector<d
 /// The kernel's tables, owned; `view` points into them (do not copy an ImagingTable and keep the copy's view).
 struct ImagingTable {
   std::vector<float> excess, dsin;  ///< [n_zs, nz, nr]
+  std::vector<std::uint8_t> fallback;  ///< [n_zs, nz, nr] 1: no boundary-free path, the straight line held (ImagingProfile only)
   recon::BpProfileTable view;
   ImagingTable() = default;
   ImagingTable(const ImagingTable&) = delete;
@@ -73,10 +82,11 @@ std::shared_ptr<const ImagingTable> profile_table(const std::vector<double>& dep
 /// What a table for one record and one set of image points needs (the cache's key).
 struct ImagingTableSpec {
   std::vector<double> sensor_depths;  ///< below the surface (m)
+  std::vector<double> knot_depth, knot_speed;  ///< the profile anchored at the array (below the surface)
   double c_ref = 0.0, max_range = 0.0, z_lo = 0.0, z_hi = 0.0;
   bool allow_exact = true;
   bool operator==(const ImagingTableSpec& o) const {
-    return sensor_depths == o.sensor_depths && c_ref == o.c_ref && max_range == o.max_range && z_lo == o.z_lo && z_hi == o.z_hi &&
+    return sensor_depths == o.sensor_depths && knot_depth == o.knot_depth && knot_speed == o.knot_speed && c_ref == o.c_ref && max_range == o.max_range && z_lo == o.z_lo && z_hi == o.z_hi &&
            allow_exact == o.allow_exact;
   }
 };
@@ -89,16 +99,33 @@ ImagingTableSpec imaging_table_spec(const PingRecord& record, const std::vector<
 class ImagingProfile {
  public:
   static constexpr std::size_t kCacheSize = 8;
-  ImagingProfile(std::vector<double> depth, std::vector<double> speed, double water_depth, double surface_z);
+  /// `anchor_local` (default on): the profile anchored to the record's sound speed at the array (file comment);
+  /// `anchor_decay_m` its vertical scale (0: a uniform shift).
+  ImagingProfile(std::vector<double> depth, std::vector<double> speed, double water_depth, double surface_z,
+                 bool anchor_local = true, double anchor_decay_m = 0.0);
   std::shared_ptr<const ImagingTable> table(const PingRecord& record, const std::vector<Vec3d>& points);
+  /// The map points of `points` that take the straight line on either leg (a table corner without a boundary-free path,
+  /// or outside the tables), looked up as the kernel does from the transmitter and the receive reference point at
+  /// transmit (the receiver's travel during the flight is left out of this count).
+  static std::int64_t fallback_count(const ImagingTable& table, const PingRecord& record, const std::vector<Vec3d>& points);
   /// Tables built so far (a rebuild each ping means the cache misses: a diving vehicle, a changing record speed).
   std::int64_t builds() const { return builds_; }
+  /// The chain's running count of map points held straight (fallback_count of each map), taken once a ping.
+  void add_fallbacks(std::int64_t n) { fallbacks_ += n; }
+  std::int64_t take_fallbacks() {
+    const std::int64_t n = fallbacks_;
+    fallbacks_ = 0;
+    return n;
+  }
 
  private:
   std::vector<double> depth_, speed_;
   double water_depth_, surface_z_;
+  bool anchor_local_;
+  double anchor_decay_m_;
   std::list<std::pair<ImagingTableSpec, std::shared_ptr<const ImagingTable>>> cache_;
   std::int64_t builds_ = 0;
+  std::int64_t fallbacks_ = 0;
 };
 
 }  // namespace sonar::live

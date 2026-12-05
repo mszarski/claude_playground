@@ -1570,8 +1570,8 @@ void bind_live(py::module_& m) {
       "The live chain's sound-speed profile for its map (D-353; libs/live imaging_profile.hpp): `table(record, points)` gives the\n"
       "kernel's tables for a record and its map's points [n, 3] (cached by what they need), as the dict core.backproject takes\n"
       "for `refraction=`. The Python engine's LiveChain and the C++ chain build their tables with this one class.")
-      .def(py::init<std::vector<double>, std::vector<double>, double, double>(), py::arg("depth"), py::arg("speed"),
-           py::arg("water_depth") = kNaN, py::arg("surface_z") = 0.0)
+      .def(py::init<std::vector<double>, std::vector<double>, double, double, bool, double>(), py::arg("depth"), py::arg("speed"),
+           py::arg("water_depth") = kNaN, py::arg("surface_z") = 0.0, py::arg("anchor_local") = true, py::arg("anchor_decay_m") = 0.0)
       .def(
           "table",
           [table_dict](live::ImagingProfile& p, const PingRecord& record,
@@ -1588,6 +1588,18 @@ void bind_live(py::module_& m) {
             return table_dict(*t);
           },
           py::arg("record"), py::arg("points"))
+      .def(
+          "fallbacks",
+          [](live::ImagingProfile& p, const PingRecord& record, const py::array_t<double, py::array::c_style | py::array::forcecast>& points) {
+            if (points.ndim() != 2 || points.shape(1) != 3) throw py::value_error("LiveImagingProfile.fallbacks: points [n, 3]");
+            std::vector<Vec3d> pts(static_cast<std::size_t>(points.shape(0)));
+            const double* q = points.data();
+            for (std::size_t i = 0; i < pts.size(); ++i) pts[i] = Vec3d(q[3 * i], q[3 * i + 1], q[3 * i + 2]);
+            py::gil_scoped_release release;
+            return live::ImagingProfile::fallback_count(*p.table(record, pts), record, pts);
+          },
+          py::arg("record"), py::arg("points"),
+          "Map points of `points` held at the straight line on either leg (no boundary-free path through the profile).")
       .def_property_readonly("builds", &live::ImagingProfile::builds, "Tables built so far.");
   m.def(
       "live_beam_samples",
@@ -1817,6 +1829,8 @@ void bind_live(py::module_& m) {
         if (kw.contains("imaging_profile_ssp_depth")) o.imaging_profile.ssp_depth = kw["imaging_profile_ssp_depth"].cast<std::vector<double>>();
         if (kw.contains("imaging_profile_ssp_speed")) o.imaging_profile.ssp_speed = kw["imaging_profile_ssp_speed"].cast<std::vector<double>>();
         get("imaging_profile_water_depth_m", o.imaging_profile.water_depth);
+        if (kw.contains("imaging_profile_anchor_local")) o.imaging_profile.anchor_local = kw["imaging_profile_anchor_local"].cast<bool>();
+        get("imaging_profile_anchor_decay_m", o.imaging_profile.anchor_decay_m);
         if (kw.contains("dead_channels")) o.dead_channels = kw["dead_channels"].cast<std::vector<std::int64_t>>();
         if (kw.contains("elevation")) {
           const Keys e(kw["elevation"].cast<py::dict>());

@@ -111,14 +111,20 @@ struct StreamOptions {
 
 /// The map imaged through a depth-only sound-speed profile (D-353, sonar-87rm; imaging_profile.hpp): the backprojection
 /// kernel takes each leg's travel time through the profile (recon::BpProfileTable) instead of range over the record's one
-/// speed. `mode` "auto" (the default): on where the configuration gives a profile (`ssp_depth`/`ssp_speed` here, else
-/// the elevation's `ssp` with elevation on), with the backprojection beamformer and the Doppler sweep bank off; else
-/// off, the chain bit for bit as before. "on": as auto, but a configuration it cannot act in is refused. "off": the
-/// record's one speed even with a profile (the chain before D-353). live.py `imaging_profile` is the same rule.
+/// speed. `mode` "auto" (the default): on where the configuration gives this option's own profile (`ssp_depth`/
+/// `ssp_speed`; the elevation's `ssp` alone does not switch it on: the shipped face files carry one and their results
+/// stay as they were), with the backprojection beamformer and the Doppler sweep bank off; else off, the chain bit for
+/// bit as before. "on": as auto, the elevation's `ssp` taken when this option gives none, and a configuration it cannot
+/// act in is refused. "off": the record's one speed even with a profile (the chain before D-353). `anchor_local` (default
+/// on) and `anchor_decay_m` (default 0: a uniform shift): the profile anchored to the record's speed at the array
+/// (imaging_profile.hpp). With the elevation stage on, the map's range and bearing are reported: the elevation does not
+/// replace them (its bearing correction would turn an already horizontal bearing a second time). live.py the same.
 struct ImagingProfileOptions {
   std::string mode = "auto";
   std::vector<double> ssp_depth, ssp_speed;   ///< m (below the surface, elevation.surface_z), m/s; empty: elevation's
   double water_depth = kNaN;                  ///< m: the bed for the tables (paths that touch it are not taken); NaN: none
+  bool anchor_local = true;                   ///< the profile anchored to the record's speed at the array
+  double anchor_decay_m = 0.0;                ///< m: the anchor's vertical Gaussian scale; 0: a uniform shift
 };
 
 struct ChainOptions {
@@ -283,6 +289,7 @@ struct Report {
   /// timestamps): the tracker had no time between them, or tracker_ping_interval_s gave it (sonar-4bs). Counted by the
   /// chain itself; on the line only when above 0, after pings_without_velocity.
   std::int64_t pings_without_time = 0;
+  std::int64_t imaging_fallback_pixels = -1;  ///< D-353: map points held straight this ping; -1: the profile is off (not said)
   std::vector<ReportDetection> detections;
   std::vector<ReportTrack> tracks;
   double blanking_min_range_m = -1.0;   ///< >= 0: blanking is on; nothing nearer than this is reported

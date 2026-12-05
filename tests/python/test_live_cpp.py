@@ -2276,38 +2276,58 @@ def _fls_chain(**kw):
     return dict(chain, backend="host", bearings_deg=[-10.0, 40.0, 0.4], **kw)
 
 
-def _long_chain(**kw):
+def _long_chain(elevation=False, **kw):
+    """The shipped face file's chain (configs/deploy/popoto_vehicle_elevation.yaml) without the board synchronisation (the
+    pings are simulated synchronous) and the coverage picture; without its elevation stage unless asked."""
     from gpusonar.config import load_yaml
     chain = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")["chain"]
-    chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage", "elevation")}
+    chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage") and (elevation or k != "elevation")}
+    if elevation:
+        chain["elevation"] = dict(chain["elevation"], ssp=LONG_SSP)
     return dict(chain, backend="host", **kw)
 
 
 LONG_SSP = {"depth": [0.0, 50.0, 100.0, 150.0, 200.0], "speed": [1520.0, 1495.0, 1470.0, 1469.0, 1468.0]}
 
 
-@pytest.mark.parametrize("case", ["fls", "long_range"])
-def test_the_imaging_profile_gives_the_same_report_in_both_engines(case, fls_thermocline):
+@pytest.fixture(scope="module")
+def long_thermocline():
+    from gpusonar.sim import run_scenario
+    return run_scenario(str(SCENES / "popoto_live_thermocline.yaml")).records
+
+
+@pytest.mark.parametrize("case", ["fls", "long_range", "long_range_elevation"])
+def test_the_imaging_profile_gives_the_same_report_in_both_engines(case, fls_thermocline, long_thermocline):
     """With a profile (imaging_profile.ssp, auto) both engines image through the same tables (core.LiveImagingProfile in
     the Python engine, libs/live ImagingProfile in the C++ one) and give the same detections and tracks, to the tolerances
     the plain map's parity holds (0.05 m, 0.05 deg, 0.05 dB); and the profile moved the map (the reports differ from the
-    one-speed chain's). FLS: fls_120k_live_thermocline; long range: popoto_live_thermocline (the three-row face's chain
-    without its elevation stage, test_live_imaging_profile.py)."""
+    one-speed chain's). FLS: fls_120k_live_thermocline; long range: popoto_live_thermocline through the three-row face's
+    chain without its elevation stage, and with it (mode on with elevation.ssp: the map's range and bearing reported,
+    elevation and depth from the elevation stage) (test_live_imaging_profile.py)."""
     if case == "fls":
         records, cfg = fls_thermocline, _fls_chain(imaging_profile={"ssp": FLS_SSP, "water_depth_m": 60.0})
         plain_cfg = _fls_chain()
-    else:
-        from gpusonar.sim import run_scenario
-        records = run_scenario(str(SCENES / "popoto_live_thermocline.yaml")).records
+    elif case == "long_range":
+        records = long_thermocline
         cfg, plain_cfg = _long_chain(imaging_profile={"ssp": LONG_SSP, "water_depth_m": 200.0}), _long_chain()
+    else:
+        records = long_thermocline
+        cfg = _long_chain(True, imaging_profile={"mode": "on", "water_depth_m": 200.0})
+        plain_cfg = _long_chain(True)
+    rows = 3 if case == "long_range_elevation" else 1          # a table set per row (each its own depth), once: the depth is still
     with LiveChain(dict(cfg, engine="python")) as chain:
         want = chain.run(copies(records))
-        assert chain._imaging is not None and chain._imaging.builds == 1          # one table set for the still depth
+        assert chain._imaging is not None and chain._imaging.builds == rows
     with LiveChain(dict(cfg, engine="cpp")) as chain:
         got = chain.run(copies(records))
-        assert chain._cpp.imaging_profile and chain._cpp.imaging_table_builds == 1
+        assert chain._cpp.imaging_profile and chain._cpp.imaging_table_builds == rows
     _same_bank_reports_without_rates(want, got)
     assert sum(len(r["detections"]) for r in want) >= 2
+    assert [r["imaging_fallback_pixels"] for r in want] == [r["imaging_fallback_pixels"] for r in got]
+    for a, b in zip(want, got):
+        for x, y in zip(sorted(a["detections"], key=lambda d: d["range_m"]), sorted(b["detections"], key=lambda d: d["range_m"])):
+            assert ("depth_m" in x) == ("depth_m" in y) and x.get("depth_m", 0.0) == pytest.approx(y.get("depth_m", 0.0), abs=0.05)
+            assert ("cone_bearing_deg" in x) == ("cone_bearing_deg" in y) == False
     with LiveChain(dict(plain_cfg, engine="python")) as chain:
         plain = chain.run(copies(records))
     assert _line_hash(plain) != _line_hash(want)
@@ -2341,6 +2361,20 @@ def test_without_a_profile_the_chain_is_bit_for_bit_as_before(pings, engine):
 
 
 @needs_exe
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_the_face_files_chain_is_bit_for_bit_as_before_by_default(long_thermocline, engine):
+    """The shipped face file's chain carries elevation.ssp: by default (auto) it does not image through it (the
+    orchestrator's ruling for D-353), its report lines are those of imaging_profile off, the chain before, to the bit.
+    test_live_imaging_profile.py checks all seven profile-carrying files resolve to the one-speed map."""
+    lines = []
+    for extra in ({}, {"imaging_profile": {"mode": "off"}}):
+        with LiveChain(dict(_long_chain(True), engine=engine, **extra)) as chain:
+            reps = chain.run(copies(long_thermocline))
+        assert all("imaging_fallback_pixels" not in r for r in reps)
+        lines.append(_line_hash(reps))
+    assert lines[0] == lines[1]
+
+
 def test_program_images_through_the_profile_like_the_binding(fls_thermocline, tmp_path):
     """build/bin/sonar_live given the profile as key=value text (program_options) gives the binding's report."""
     from gpusonar import live

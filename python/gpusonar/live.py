@@ -132,13 +132,18 @@ DEFAULTS = {
     "sound_speed": None,                       # m/s at the vehicle, when navigation does not send it: replaces the record's
     # The map through a depth-only sound-speed profile (D-353, sonar-87rm): the backprojection kernel takes each leg's travel
     # time through the profile (the offline imaging correction of D-332, recon/profile.py) instead of range over the record's
-    # one speed. mode "auto": on where a profile is given (ssp here, else elevation.ssp with elevation on), with beamformer
-    # backprojection and the Doppler sweep bank off, else off and the chain bit for bit as before; "on": the same, refused
-    # where it cannot act; "off": the record's one speed even with a profile (the chain before D-353). ssp: any form
-    # elevation.ssp takes (depths below elevation.surface_z); water_depth_m: the bed for the tables (None: none).
+    # one speed. mode "auto": on where this section gives a profile (ssp; elevation.ssp alone does not switch it on, so the
+    # shipped face files stay as they were), with beamformer backprojection and the Doppler sweep bank off, else off and
+    # the chain bit for bit as before; "on": the same, elevation.ssp taken when ssp is not given, refused where it cannot
+    # act; "off": the record's one speed even with a profile (the chain before D-353). ssp: any form elevation.ssp takes
+    # (depths below elevation.surface_z); water_depth_m: the bed for the tables (None: none); anchor_local (default on) and
+    # anchor_decay_m (0: a uniform shift): the profile anchored to the record's speed at the array as the ladder's supplied
+    # rung anchors elevation.ssp. Where the profile has no boundary-free path the map keeps the one-speed delay and the
+    # report counts those points (imaging_fallback_pixels). With the elevation stage on, the map's range and bearing are
+    # reported (the elevation's bearing correction is not applied a second time).
     # libs/live ChainOptions::imaging_profile is the same rule (chain_imaging_profile); both build their tables with
     # core.LiveImagingProfile (libs/live imaging_profile.hpp).
-    "imaging_profile": {"mode": "auto", "ssp": None, "water_depth_m": None},
+    "imaging_profile": {"mode": "auto", "ssp": None, "water_depth_m": None, "anchor_local": True, "anchor_decay_m": 0.0},
     "dead_channels": [],                       # channel rows (after synchronisation) left out of every stage
     "classify": {"min_speed": 1.0, "static_speed": 1.0, "max_fit_rms": None,
                  # Opt-in: through the measured positions at most one point the per-axis deleted-residual test finds an
@@ -723,8 +728,9 @@ IMAGING_PROFILE_MODES = ("auto", "on", "off")
 def imaging_profile_choice(cfg: dict) -> dict | None:
     """The profile the map is imaged through with this (merged) chain configuration, {depth, speed, water_depth,
     surface_z}, or None for the record's one speed (D-353; libs/live chain_imaging_profile is the same rule): `imaging_profile`
-    mode auto takes imaging_profile.ssp, else elevation.ssp with elevation on, when the beamformer is backprojection and the
-    Doppler sweep bank is off; on refuses a configuration it cannot act in; off is the chain before D-353."""
+    mode auto takes imaging_profile.ssp only (elevation.ssp alone does not switch it on), when the beamformer is
+    backprojection and the Doppler sweep bank is off; on takes elevation.ssp (elevation on) when ssp is not given and
+    refuses a configuration it cannot act in; off is the chain before D-353."""
     from .elevation import normalise_ssp
     ip = cfg.get("imaging_profile")
     if ip is None:
@@ -739,8 +745,15 @@ def imaging_profile_choice(cfg: dict) -> dict | None:
     if wd is not None and not (np.isfinite(float(wd)) and float(wd) > 0.0):
         raise ValueError(f"chain.imaging_profile.water_depth_m: {wd!r} (metres above 0; None: no bed)")
     ssp = normalise_ssp(ip["ssp"]) if ip["ssp"] else None
+    if not isinstance(ip["anchor_local"], (bool, np.bool_)):
+        raise ValueError(f"chain.imaging_profile.anchor_local: {ip['anchor_local']!r} (true or false)")
+    ad = ip["anchor_decay_m"]
+    if ad is None or not (np.isfinite(float(ad)) and float(ad) >= 0.0):
+        raise ValueError(f"chain.imaging_profile.anchor_decay_m: {ad!r} (metres, 0 for a uniform shift, or more)")
     if mode == "off":
         return None
+    if ssp is None and mode == "auto":
+        return None                                     # auto: only this section's own profile (D-353)
     el = cfg.get("elevation")
     surface_z = float(el.get("surface_z", 0.0)) if isinstance(el, dict) else 0.0
     if ssp is None and el is not None:
@@ -751,12 +764,13 @@ def imaging_profile_choice(cfg: dict) -> dict | None:
             raise ValueError(f"chain.imaging_profile: on: {why} (libs/live LiveChain refuses it too)")
         return None
     if ssp is None:
-        return cannot("no profile is given (imaging_profile.ssp, or elevation.ssp with elevation on)")
+        return cannot("no profile is given (imaging_profile.ssp, or with on elevation.ssp with elevation on)")
     if cfg.get("beamformer", DEFAULTS["beamformer"]) != "backprojection":
         return cannot("needs beamformer backprojection (the far-field beamformers have no travel times)")
     if doppler.on(cfg.get("doppler")):
         return cannot("not made for doppler sweep_bank (its hypotheses' maps are made apart from the map)")
-    return {"depth": ssp["depth"], "speed": ssp["speed"], "water_depth": None if wd is None else float(wd), "surface_z": surface_z}
+    return {"depth": ssp["depth"], "speed": ssp["speed"], "water_depth": None if wd is None else float(wd), "surface_z": surface_z,
+            "anchor_local": bool(ip["anchor_local"]), "anchor_decay_m": float(ad)}
 
 
 def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
@@ -835,6 +849,8 @@ def cpp_chain_options(cfg: dict, reference: dict | None = None) -> dict:
             o["imaging_profile_ssp_depth"], o["imaging_profile_ssp_speed"] = list(ssp["depth"]), list(ssp["speed"])
         if ip["water_depth_m"] is not None:
             o["imaging_profile_water_depth_m"] = float(ip["water_depth_m"])
+        o["imaging_profile_anchor_local"] = bool(ip["anchor_local"])
+        o["imaging_profile_anchor_decay_m"] = float(ip["anchor_decay_m"])
     if decimate_options(cfg.get("decimate")) is not None:
         o["decimate"] = decimate_options(cfg["decimate"])
     if cfg.get("blanking") is not None:
@@ -1689,7 +1705,8 @@ class LiveChain:
         if choice is not None and self.cfg["engine"] != "cpp":
             self._imaging = core.LiveImagingProfile(choice["depth"], choice["speed"],
                                                     float("nan") if choice["water_depth"] is None else choice["water_depth"],
-                                                    choice["surface_z"])
+                                                    choice["surface_z"], choice["anchor_local"], choice["anchor_decay_m"])
+        self._imaging_fallbacks = 0            # map points held straight this ping (the report's imaging_fallback_pixels)
         self.tracker = None                    # built at the first ping, once its sigmas are known (Python engine)
         self._multipath = None                 # hook: depth from multipath timing, Python engine (the C++ engine runs it itself)
         if self.cfg.get("multipath_depth") is not None and self.cfg["engine"] != "cpp" and self.cfg["doa"] != "sbl":
@@ -2252,6 +2269,7 @@ class LiveChain:
                 pts = _fls.polar_points(origin, forward, across, fine_r, self.bearings)
                 weights = [_fls.aperture_weights(record, cfg["window"], all_pos).tolist()]
                 table = self._imaging.table(record, pts.reshape(-1, 3))
+                self._imaging_fallbacks += int(self._imaging.fallbacks(record, pts.reshape(-1, 3)))
                 flat = core.backproject([record], pts.reshape(-1, 3), interp="linear", weights=weights, backend=self.backend,
                                         refraction=table)
                 return (np.abs(flat.reshape(pts.shape[:2])) ** 2).T, fine_r, k
@@ -2663,8 +2681,10 @@ class LiveChain:
                 level = float(np.arcsin(np.clip(-u[2], -1.0, 1.0)))       # elevation above the horizontal, roll and pitch applied
                 extra[i] = {"elevation_deg": float(np.degrees(level)), "elevation_sigma_deg": float(np.degrees(e.sigma)),
                             "elevation_quality": e.quality, "elevation_ambiguous": e.ambiguous}
-                if el_cfg["correct_bearing"] and not e.ambiguous:
-                    # The line array gave the cone angle; with the elevation the horizontal bearing follows.
+                if el_cfg["correct_bearing"] and not e.ambiguous and self._imaging is None:
+                    # The line array gave the cone angle; with the elevation the horizontal bearing follows. Through the
+                    # profile (D-353) the map's bearing is the horizontal one already and its range the curved path's: the
+                    # elevation replaces neither (libs/live chain.cpp the same).
                     e_range = e.range + rd_factor * closing(h, u) if rd_factor else e.range    # sonar-fyj, along its own line
                     p = origin[:2] - self._origin[:2] + e_range * u[:2]
                     if placed_by_elevation:
@@ -2674,7 +2694,7 @@ class LiveChain:
                         out_range[i] = float(e_range)
                     extra[i].update(cone_bearing_deg=float(np.degrees(h.bearing)),
                                     bearing_deg=float(np.degrees(np.arctan2(u[:2] @ axis, u[:2] @ broadside))))
-                elif el_cfg["correct_bearing"]:
+                elif el_cfg["correct_bearing"] and self._imaging is None:
                     # An ambiguous elevation is one of several candidates, and which is picked changes from ping to ping:
                     # placing the detection by it would move it by the range times the difference between their cosines
                     # (a kilometre at 12 km) and break its track. The row's own bearing and the slant range are kept, and said.
@@ -2837,6 +2857,8 @@ class LiveChain:
             # only when some ping had no velocity from navigation (sonar-8is): every other line is the one it was
             **({"pings_without_velocity": self.pings_without_velocity} if self.pings_without_velocity else {}),
             **({"pings_without_time": self.pings_without_time} if self.pings_without_time else {}),       # sonar-4bs
+            # D-353: map points held at the one-speed delay this ping (no boundary-free path); only with the profile on
+            **({"imaging_fallback_pixels": self._take_imaging_fallbacks()} if self._imaging is not None else {}),
             "sync": sync_facts,
             "detections": [dict({"range_m": out_range[i_], "bearing_deg": float(np.degrees(h.bearing)), "snr_db": h.snr_db},
                                 **({"extent_m": h.extent, "first_range_m": h.first_range} if np.isfinite(h.extent) else {}),
@@ -2893,6 +2915,10 @@ class LiveChain:
                 _write_chain_tap(tap, n, self.chain_taps[n])
         self.last = {"power": power, "ranges": ranges, "hits": hits, "classes": classes}
         return self._emit(report)
+
+    def _take_imaging_fallbacks(self) -> int:
+        n, self._imaging_fallbacks = self._imaging_fallbacks, 0
+        return int(n)
 
     def _warn_without_time(self) -> None:
         """Said once, at the first ping whose transmit time did not increase over the ping before (sonar-4bs)."""
