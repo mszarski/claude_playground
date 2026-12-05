@@ -41,17 +41,17 @@ STAGES = [
     ("Simulator", "3-D triangle meshes: Kirchhoff PO, SBR & shadows", "NumPy (30-bit Morton LBVH)", None,
      "sim.mesh_targets, scene (type: mesh)", "Gordon sinc PO + 2/3-bounce SBR + seabed occlusion (D-301)"),
     ("Simulator", "Echo synthesis (every scatterer, path and channel)", "C++ kernel, OpenMP", "same kernel, CUDA",
-     "core.synthesize_into(backend=)", "bulk of simulation; analytic CW, LFM, HFM (D-283); opt-in HFM re-seed interval (D-335)"),
+     "core.synthesize_into(backend=)", "bulk of simulation; CW, LFM, HFM (D-283); HFM re-seed 8, Metal 4 (D-338); line cone (D-344)"),
     ("Simulator", "Paths: free field, images, sediment refraction", "C++ (NumPy kept)", None,
      "sim.propagation(engine=)", "3-D planes, layered (U,W) & elastic W_pp/W_ps (sonar-3k1, sonar-hpzg)"),
     ("Simulator", "Paths: refracted (curved, depth-only profile; opt-in)", "C++ and NumPy", None,
      "sim.refraction (fidelity: refracted)", "FLS & SAS, both engines equal (D-332)"),
     ("Simulator", "Paths: Bellhop, Bellhop3D & wave oracles", "external programs", None,
-     "sim.bellhop(.brc), bellhop3d; test_wave_oracles", "GPL-3 child procs: bellhop[3d] (CMake-built, D-333), opt-in bellhopcxx/cuda, bounce, scooter, krakenc"),
+     "sim.bellhop(.brc), bellhop3d; test_wave_oracles", "GPL-3 child procs: bellhop[3d] (CMake, D-333), opt-in bellhopcxx/cuda; bounce, scooter, krakenc, sparc"),
     ("Simulator", "Boundary reverberation: sum over sectors into channels", "C++ kernel (NumPy kept)", "same kernel, CUDA",
      "sim.reverb(backend=, engine=)", "per-freq Doppler (D-251), J&R 13.26 & App. M layered scattering (sonar-3k1)"),
     ("Simulator", "Ambient noise, analog filter, impairments, ADC", "NumPy / SciPy", None,
-     "sim.noise, sim.receiver", "Butterworth/Cheby1/Bessel, I/Q IRR & phase noise (D-301), 24-bit ADC"),
+     "sim.noise, sim.receiver, ambient", "Wenz by component (opt-in, D-342); Butterworth/Cheby1/Bessel, I/Q IRR (D-301), ADC"),
     ("Conditioning", "Baseband conversion, pulse compression", "C++ (pocketfft)", "cuFFT",
      "recon.prepare(backend=)", "analytic CW, LFM, HFM (WaveformType::Hfm=4, D-283), Gaussian, Arbitrary"),
     ("Conditioning", "Calibration, TVG, whitening, median TVG, DRC", "C++", None,
@@ -277,7 +277,7 @@ def draw_backends(path):
             "Opt-in steady-state CUDA Graph replay (cuda_graph.hpp: warm-up -> capture -> cudaGraphLaunch) on BpSession & LiveChain. "
             "Apple Silicon Metal 3 backend: 6 .metal/.mm TUs with 48-bit ds_float (docs/METAL.md).\n"
             "* Metal: written for Apple Silicon and host-checked on Linux (ds_float emulation, text checks), never compiled by Apple's "
-            "toolchain or run on an Apple GPU; the depth-profile imaging correction (D-337) and the HFM re-seed interval (D-335) included. "
+            "toolchain or run on an Apple GPU; incl. depth-profile correction (D-337), HFM re-seed (4 there, D-338), line cone (D-344). "
             "The refracted tier's curved paths are host code on every backend; their echoes go through the synthesis kernel.",
             fontsize=7.25, color=MUTED, va="center")
     fig.savefig(path, dpi=120, bbox_inches="tight")
@@ -511,9 +511,9 @@ def draw_simulation_chain(path):
 
     # YAML & Feed inputs column
     inputs = [
-        ("Scenario & Sonar YAML\nconfigs/scenarios, sonars\nHFM/LFM/CW/short_range", NAVY),
+        ("Scenario & Sonar YAML\nconfigs/scenarios, sonars\nwaveforms, transmit beams", NAVY),
         ("Ocean & Seabed Feeds\nWOA23, Argo, GEBCO,\nTEOS-10, cast_anchor_local", NAVY),
-        ("Environment Site\nSSP, depth, wind,\nbubble & ice models", NAVY),
+        ("Environment Site / envbuild\nSSP, depth, wind,\nbubble & ice (D-342)", NAVY),
         ("Sediments & CRUST1.0\nsediments.yaml, N-layer\nfluid & elastic beds", NAVY),
     ]
     for i, (txt, col) in enumerate(inputs):
@@ -534,8 +534,8 @@ def draw_simulation_chain(path):
                                 fc="white", ec=BLUE, lw=1.1))
     ax.text(8.49, 8.68, "6 Propagation Tiers -> EigenrayProvider", ha="center", va="center",
             fontsize=8.1, fontweight="bold", color=NAVY)
-    ax.text(8.49, 8.43, "+Phi phase (D-272) | oracles: bounce, scooter, krakenc, PyRAM, opt-in bellhopcxx/cuda", ha="center", va="center",
-            fontsize=6.5, color=MUTED)
+    ax.text(8.49, 8.43, "+Phi (D-272) | oracles: bounce, scooter, krakenc, sparc, PyRAM, opt-in bellhopcxx/cuda", ha="center", va="center",
+            fontsize=6.2, color=MUTED)
     tiers = [
         ("free_field", "direct slant path + Francois-Garrison / TEOS-10", BLUE),
         ("image_source", "3-D planes, N-layer (U,W) & elastic shear", BLUE),
@@ -564,7 +564,7 @@ def draw_simulation_chain(path):
         "Echo Synthesis Kernel\n(synth_cuda.cu / Metal / OMP)\n\n"
         "- coherent sum: paths x pts x ch\n- analytic CW, LFM, Gaussian\n"
         "- analytic HFM (WaveformType::Hfm=4,\n  5-17x faster on CPU, D-283)\n"
-        "- opt-in HFM re-seed 8/16 (D-335)\n- Arbitrary / pulse trains",
+        "- HFM re-seed 8 host/CUDA, 4 Metal (D-338)\n- steered transmit-line cone (D-344)\n- Arbitrary / pulse trains",
         color=AQUA, fs=7.1, weight="bold")
 
     # Tap 1 under Echo synthesis
@@ -592,7 +592,7 @@ def draw_simulation_chain(path):
          3.95, 3.00, BLUE,
          'sim_tap("direct_arrival") &\nsim_tap("reference_and_clocks")'),
         ("Ambient Ocean Noise\n(sim/noise.py)\n\n"
-         "- Wenz shipping + Knudsen\n  wind/sea-state spectra\n"
+         "- Wenz shipping + Knudsen\n  wind/sea-state spectra\n- opt-in components (D-342)\n"
          "- 3-D spatial array coherence\n- fitted model (.h5, fit_noise.py)",
          7.25, 2.75, BLUE,
          'sim_tap("noise")'),
@@ -637,7 +637,7 @@ def draw_simulation_chain(path):
     box(ax, (7.3, 0.25), 1.75, 0.42, "sim_capture Tap", color=VIOLET, fs=7.4)
     ax.text(9.25, 0.46,
             "Stage engines logged in extra_json ('gpusonar.engine'). Bellhop & Bellhop3D (built by the CMake build, D-333;\n"
-            "opt-in bellhopcxx/bellhopcuda), BOUNCE, SCOOTER & KRAKENC run strictly as separate child processes.",
+            "opt-in bellhopcxx/bellhopcuda), BOUNCE, SCOOTER, SPARC (test oracle, D-343) & KRAKENC run strictly as separate child processes.",
             fontsize=7.5, color=MUTED, va="center")
 
     fig.savefig(path, dpi=120, bbox_inches="tight")

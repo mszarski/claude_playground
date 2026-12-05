@@ -585,6 +585,17 @@ def verified_wave_oracle_residuals() -> list[dict]:
             "decision": "D-300",
         },
         {
+            "label": "SPARC time-marched FFP: Lloyd-mirror image level (pressure-release surface, 60 m)",
+            "short_label": "SPARC Lloyd image",
+            "oracle": "Scooter/sparc.exe",
+            "measured_db": 0.04,
+            "display_metric": "+0.04 dB",
+            "plot_val_db": 0.04,
+            "gate_db": 0.20,
+            "test_file": "tests/python/test_sparc_oracle.py",
+            "decision": "D-343",
+        },
+        {
             "label": "KRAKENC leaky SV shear (chalk, med)",
             "short_label": "KRAKENC chalk shear",
             "oracle": "Kraken/krakenc.exe",
@@ -2037,15 +2048,16 @@ def draw_08_rays_vs_waves_engineering(out_path: Path) -> Path:
 
         oracle_boxes = [
             (0.38, "BOUNCE\nExact layered\nR(theta, f)", "|dR| = 2.1e-6"),
-            (2.30, "SCOOTER\nHankel sum over\n.grn wavenumbers", "0.008 dB vs\n20 log r (gated\ndirect arrival)"),
-            (4.22, "KRAKEN / C\nTrapped & leaky\nnormal modes", "0.21 dB (8 kHz)\n<0.15 dB shear"),
-            (6.14, "PyRAM 1.3\n8-term Padé\nwide-angle PE", "0.010 dB vs 20 log r\n0.44 dB wedge"),
-            (8.06, "Bellhop3D\nConverged 3-D\nrelief field", "1.17 dB worst\nseamount flank"),
+            (1.95, "SCOOTER\nHankel sum over\n.grn wavenumbers", "0.008 dB vs\n20 log r (gated\ndirect arrival)"),
+            (3.52, "KRAKEN / C\nTrapped & leaky\nnormal modes", "0.21 dB (8 kHz)\n<0.15 dB shear"),
+            (5.09, "PyRAM 1.3\n8-term Padé\nwide-angle PE", "0.010 dB vs\n20 log r\n0.44 dB wedge"),
+            (6.66, "SPARC (D-343)\ntime-marched\nFFP pulses", "0.04 dB Lloyd\nimage; refracted\n2 faults (xfail)"),
+            (8.23, "Bellhop3D\nConverged 3-D\nrelief field", "1.17 dB worst\nseamount flank"),
         ]
         for bx, btitle, bstat in oracle_boxes:
-            ax_b.add_patch(FancyBboxPatch((bx, 0.42), 1.72, 2.98, boxstyle="round,pad=0.10", facecolor=SURFACE, edgecolor="#fdba74", lw=1.0))
-            ax_b.text(bx + 0.86, 3.22, btitle, ha="center", va="top", fontsize=6.9, fontweight="bold", color=INK)
-            ax_b.text(bx + 0.86, 0.95, bstat, ha="center", va="center", fontsize=6.8, fontweight="bold", color=GREEN, bbox=dict(boxstyle="round,pad=0.15", fc="#f0fdf4", ec="#86efac", lw=0.7))
+            ax_b.add_patch(FancyBboxPatch((bx, 0.42), 1.45, 2.98, boxstyle="round,pad=0.10", facecolor=SURFACE, edgecolor="#fdba74", lw=1.0))
+            ax_b.text(bx + 0.725, 3.22, btitle, ha="center", va="top", fontsize=6.4, fontweight="bold", color=INK)
+            ax_b.text(bx + 0.725, 0.95, bstat, ha="center", va="center", fontsize=6.2, fontweight="bold", color=GREEN, bbox=dict(boxstyle="round,pad=0.15", fc="#f0fdf4", ec="#86efac", lw=0.7))
 
         ax_b.annotate("", xy=(3.15, 5.14), xytext=(3.15, 4.10), arrowprops=dict(arrowstyle="<->", lw=1.8, color=ORANGE))
         ax_b.text(3.38, 4.62, "Verified by `tests/python/` (`oracle_gate.py`)", fontsize=7.4, fontweight="bold", color=ORANGE, va="center", bbox=BOX_WHITE)

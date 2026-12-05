@@ -32,12 +32,25 @@
   popoto_12km --sim-backend metal --intervals 4 8 --repeat-default`): the Metal-against-host difference at each
   interval, Metal's run-to-run spread (its `atomic_float` adds), and the time a ping; (3) the chain on those records
   (`--chain`). 8 there is worth it only if Metal at 8 stays within its own float32 floor of the host at 8.
+- **A steered transmit line's cone (`sonar-v3at`, D-344): in the Metal synthesis shader, written, never compiled or
+  run.** `synth_metal.metal` `synth_tx_directivity` mirrors `core/directivity.hpp` `line_directivity` (host and CUDA)
+  when `MetalSynthParams::tx_line_x` is set (four float fields `tx_line_x`, `tx_line_y`, `tx_line_z`,
+  `tx_line_offset` appended to the struct; `synth_metal.mm` fills them). Only a Mills-cross sonar's steered beam
+  sets them; the default (unsteered) beam leaves the element pattern as before. Held on Linux by text checks only
+  (`tests/python/test_mills_cross.py::test_metal_synthesis_carries_the_line_fields_in_both_struct_copies`: the
+  two struct copies field for field, the shader calling it in both directivity sites). On the first Apple run, add one
+  narrow-mode scene (`fls_120k_cross_narrow_avoidance`) on Metal against the host.
 - **Ready for Apple Silicon hardware validation (`M1` / `M2` / `M3` / `M4`):** Native GPU execution has not yet been run on physical macOS hardware because CI runs on Linux. When built on macOS with `-DSONAR_ENABLE_METAL=ON` (or default `AUTO`), both `ctest` and `pytest` automatically run end-to-end `Backend::Metal` parity checks against `Backend::Host`.
 - **Sources (`docs/REFERENCES.md` status words):** Knuth error-free `two_sum` and Dekker-Veltkamp FMA `two_prod` double-word arithmetic (standard algorithms; Joldes et al. 2017 Algorithm 6) and Apple Metal Shading Language 3.0 (`MTLLanguageVersion3_0`, `MTLMathModeSafe`, `MTLResourceStorageModeShared`, `atomic_float`) and Accelerate `vDSP` documentation: `unconfirmed` (none was opened for this repository; `docs/REFERENCES.md` had no row for them, one was added 2026-12-03; this document called them `confirmed` before); travel-time and phase error budgets: `ours`, measured on the host in `test_metal.cpp` and `test_metal_backend.py`.
 
 ---
 
 ## Architecture Overview
+
+Which stages have a Metal kernel beside host and CUDA (generated from `tools/architecture_diagrams.py` `STAGES` and
+`METAL_STAGES`; the same rows as a table in [`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md) section 5):
+
+![Backends: host, CUDA and Metal per stage](architecture/backends.png)
 
 ### 1. Zero-Copy Unified Memory (`SharedMetalBuffer`)
 

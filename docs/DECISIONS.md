@@ -7629,3 +7629,125 @@ dimension is ours and unconfirmed (config, not code).
   thermocline the traced launch angle gives depth within 0.005, 0.19 and 0.52 m where range times sin(elevation) is off
   by 2.69, 8.18 and 57 m (three targets, one profile, no noise).
 - **Tests:** `tests/python/test_mills_cross.py` (107; job `6b12b2eedccc34da944d6822`).
+
+### D-345 The overview documents and diagrams swept against the tree after D-344 (`sonar-l9cf`)
+
+2026-12-04. Ours. No code path, config, default, result or schema moved. Amends D-344's line "The 24 moved scenes'
+figures were not redrawn ... `fls_arrays.png` does not draw the transmit lines": both are done here.
+
+- **Worse or uncertain first:**
+  - `fls_arrays.png` drew the `look: boresight` panel over the `fls_120k` array from D-304 (a ninth FLS array in a
+    3 x 3 grid) until this sweep; it now has a fourth row and draws each Mills cross's transmit line about the transmit
+    lever arm (the record's one transmit element; the line's physical position is not configured).
+  - `docs/SCENARIOS.md` "Every scenario file" lacked `sas_auv_thermocline` and its twin (their rows sat in the
+    mesh-results table) and said 108; `handoff/OUTPUTS.md` said 102.
+  - `tests/python/test_metal_backend.py` defined `_struct_fields` twice; the (name, type) copy shadowed the names-only
+    one, so no comparison changed when they were merged. `tools/popoto_trade_study.py` still defines `_rounded` and
+    `_f` twice (identical copies).
+  - The simulation-chain figure, `backends.png` and seven documents still called the HFM re-seed interval opt-in after
+    D-338; SPARC was missing from nine oracle lists and two figures; the read-first paragraph stopped at D-337 and said
+    the Nix flake had never been evaluated (D-340).
+  - The 24 moved FLS scenes' pages and 3-D pages were made on the host with the NumPy engine, one ping, `--quick`
+    except the four mesh scenes; their facts match the committed index. Not regenerated on CUDA, and not compared
+    pixel for pixel with pages from the C++ engine.
+  - `docs/RECORD_FORMAT.md` now says a Metal default HFM record (interval 4) carries no `hfm_reseed_interval` key:
+    read from the rule in the code, not run (Metal has never run).
+  - `GPUSONAR_MILLS_ALL=1` (the whole-scene comparison of D-344) is not set by `tools/gpu_job.sh`; it ran as its own
+    job on `79a8798` (`6b1300985f905d98005671de`, 107 passed).
+- **Changed:** `README.md`, `ARCHITECTURE`, `ASSUMPTIONS_AND_REFERENCES`, `DEPLOYMENT`, `FUTURE_WORK`, `HANDOFF`,
+  `METAL`, `OPEN_SOURCE`, `POPOTO_PHYSICS_PRIMER`, `RAYS_VS_WAVES_ENGINEERING`, `RECORD_FORMAT`, `RESULTS` (a summary
+  of D-339 to D-344 from those entries), `SCENARIOS`, `STATUS`, `handoff/{README,OUTPUTS,SIMULATION,SOFTWARE,TESTS}`;
+  `tools/{architecture,hydrophone_layout,popoto_physics}_diagrams.py`; figures `architecture/simulation_chain.png`,
+  `architecture/backends.png`, `primer/08_rays_vs_waves_engineering.png`, `layouts/fls_arrays.png`, and the 24 moved
+  scenes' four views.
+- **Held by:** `tests/python/test_overview_docs.py` (since-paragraph to the last decision, one text; re-seed not
+  called opt-in; SPARC in the oracle lists and the chain figure; every scenario listed; physics-notes range),
+  `test_hydrophone_layouts.py` (transmit lines, no overlapping panel), `test_metal_backend.py` (no top-level name
+  defined twice under `tests/python`), `test_popoto_physics_primer.py` (nine oracle rows, SPARC among them; the count
+  went 8 -> 9). No test was weakened.
+
+### D-346 The system summary and the simulation set-up, generated from the tree (`sonar-fbv4`)
+
+2026-12-04. Ours. No code, default or result moved. The owner: "summarize in entirety what we have ... tell me all
+the scenarios and types, all the backends, all the simulation, all the chain, what is used where, what is used to
+validate"; "make explanations and diagrams for how the simulations are setup".
+
+- **Worse first (found, none fixed here; `sonar-kvjc`):**
+  - Wind and sea state never reach the `image_source` or `refracted` surface reflection (R = -1 unless the scene adds
+    `time_spread.surface`); 18 shipped scenes are affected silently, among them every FLS transit and traffic scene.
+  - A depth profile is silently dropped by `free_field`, `image_source` and `sediment` (no shipped scene hits it).
+  - `free_field` drops a site bed without a word (7 scenes). `environment.bubble_model` is never read by the simulator.
+    Inline environment bottoms lose shear and layers under the Bellhop tiers. `sediment` with `penetration: constant`
+    ignores the site's bottom. Bellhop3D ignores `altimetry`.
+  - A mesh echo uses one straight-line aspect for every path pair; shadows are tested on the straight line only
+    (except on `refracted`). Mesh scenes: FLS 8, SAS 2, long-range none.
+  - The live chain has no sound-speed-profile imaging option. 22 scenes put z = 0 at the seabed.
+  - Bellhop and Bellhop3D compute the paths of 40 of 128 scenarios (34 `eigenray`, 6 `eigenray3d`; every 12 km design
+    scene), and Bellhop runs inside the depth planner when an environment has a profile: they are part of the
+    simulation there, not only oracles. They stay (the owner: "Keep bellhop support though, for credibility"); an own
+    tracer at parity is `sonar-1b94`.
+  - Counts corrected: families by the sonar's `mode` are FLS 39, SAS 21, long-range 68; tiers after each `base:` chain
+    are free_field 45, image_source 28, sediment 2, refracted 13 (`handoff/SIMULATION.md` said 10), eigenray 34,
+    eigenray3d 6.
+- **Built:** `docs/SYSTEM_SUMMARY.md` with `docs/system_summary.json` (`tools/system_summary.py`: every scenario, the
+  capability matrix with its own rows for the sea surface and for meshes, backends, models, chains, validation; each
+  code claim tied to a file and pattern a test checks); `docs/SIMULATION_SETUP.md` with eight figures
+  (`tools/simulation_setup_diagrams.py`); a diagram each in `handoff/TESTS`, `OPEN_SOURCE`, `METAL`, `RECORD_FORMAT`,
+  `PHYSICS_NOTES` Sec. 47. All 128 scenarios have their four views on disk (checked by test; not re-rendered).
+- **Tests:** `tests/python/test_system_summary.py`, `tests/python/test_simulation_setup.py`.
+
+### D-347 Every Mills cross offers a 20 and a 5 degree beam; each beam has its own source level; `cycle_images` uses a Hann replica by default (`sonar-z7v9`)
+
+2026-12-04. The owner: "each of 120/170/330/300/750 should have a 20 and a 5 i think, take your recommendation on the
+other two". Ours; every hardware value unconfirmed. The source-level rule was chosen here (no recommendation had been
+put to the owner before); it was reported to the owner the same day.
+
+- **Worse or uncertain first:**
+  - Narrow mode on `fls_120k_cross` and `fls_400k_cross` radiates 12.04 dB more than in D-344 (its 24 elements against
+    the 6 of the default `v20`); on `fls_300k_cross` +8.52 dB and on `fls_750k_cross` +6.02 dB. `wide` (now `v20`) on
+    `fls_170k_cross` and `fls_330k_cross` is 12.04 dB lower. The narrow scenes are noise-free, so their elevations did
+    not move; the noise test's weakest-ping SNR rose from 31 / 50 dB to 42.6 / 60.7 dB. Narrow-scene pages were not
+    regenerated.
+  - The level rule, 20 log10(n / n_default) at equal per-element drive, is ours: the in-phase axial sum, with no
+    mutual impedance, drive limit or efficiency. `sonar_equation` and `viz/trace` still use the configured level,
+    which is the default beam's.
+  - A scene that replaces `transmit.beams` must name `default_beam`. `fls_330k_mesh_shipwreck` now sets
+    `default_beam: wide` instead of `schedule: [[wide]]`.
+  - `tools/fls_refraction_measure.py` names `replica_window="none"`, so the committed `narrow` rows stay D-344's; not
+    re-measured with Hann.
+- **No default result moved:** every default beam is unchanged, its record is the line-array sonar's bit for bit
+  (moved-scene template tests and whole pings on three scenes, both engines). No schema change: the level is carried in
+  the existing `transmit.waveform.source_level_db` and `amplitude`.
+- **Built:** `v20` (centre 6 of 24 elements, 20.00 degrees) and `v5` (24, 5.00 degrees) on all six crosses; D-344's
+  `wide` and `full` are aliases (`aliases:`); `transmit.default_beam`; per-beam `level_re_default_db`; a non-default
+  beam writes its block with its level. `cycle_images` uses `replica_window="hann"` by default ("none" selectable).
+- **Measured (ours), none -> hann:** avoidance scene 8.94 -> 7.62 degrees (truth 7.50), +0.12 -> +0.10 (0),
+  -6.98 -> -7.37 (-7.50); single point within 0.007 degrees either way; noise rms 0.0017 -> 0.0003 / 0.0007 degrees;
+  target closing at 0.5 m/s with `cell` 2.967 -> 3.017 (3.00).
+- **Tests:** `tests/python/test_mills_cross.py`. No test weakened; three beam-list overrides now name `default_beam`.
+
+### D-348 HFM results made at the old re-seed interval; the metocean fetchers' first live run (`sonar-7gmg`)
+
+2026-12-04. Ours. Amends D-338's list of results "made at interval 4".
+
+- **Worse first:**
+  - Every Open-Meteo request was refused with HTTP 429 (the daily limit of the shared outgoing address), so its parser
+    has never read a live response; its variable names and terms stay unconfirmed. Open-Meteo's free API is for
+    non-commercial use (unconfirmed: the terms page is on a host not reachable here): a commercial user needs their
+    paid plan or another source. The source stays opt-in and warns once a process. NDBC's public-domain statement is
+    unconfirmed for the same reason.
+  - The CUDA-made HFM results (gallery, deep 12 km Doppler baselines, depth-range sweep, audit measurements, the live
+    12 km example) were not regenerated, and the owner said to leave them ("leave the gpu files"): on the device the
+    4-to-8 move is inside its own run-to-run spread (6.7e-7 against 7.1e-7, D-338), and a rerun would take in every
+    change since.
+  - D-338's list overstated it: `popoto_12km.json`, `popoto_stage2.json`, `multipath_depth_study.json`,
+    `short_range_mode.json`, the Doppler evaluations of 2026-11-29 and `hfm_doppler_eval.json` were made with a
+    sampled HFM, an LFM or before the analytic HFM, never at interval 4.
+  - Two timings in `handoff/EXAMPLES.md` 5b were measured at interval 4 and are stale.
+- **Regenerated:** `docs/design/direct_sound_study.json` (host). 12 `peak_db_re_adc` values of the 3-row sonar's
+  coupling sets move, at most +5.1e-9 dB; the tree at interval 4 reproduces the committed file exactly.
+- **Fixed in the fetcher from the live NDBC file:** the declared charset, a one-line `FeedError` for refusals (a 404
+  station, an Open-Meteo error body), the medians' time window, no compiled module needed. NDBC's format confirmed
+  (its measurement-description and realtime-access pages, the live file). No fetched data, derived table or copied
+  fixture is committed (the owner: "dont commit any data we need the repo to stay commercial").
+- **Tests:** `tests/python/test_metocean_feeds.py` 4 -> 12.

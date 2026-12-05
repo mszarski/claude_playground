@@ -4,9 +4,11 @@ transmit line crossed with the horizontal receive line; docs/FLS_3D_DESIGN.md Se
     transmit:
       line:  {axis: [0, 0, 1], count: 24, pitch: 5.288e-3}       # the projector line (body frame), ours/unconfirmed
       beams:
-        - {id: wide, steer_deg: 0.0, elements: {first: 9, count: 6}, beamwidth_el_deg: transmit}
-        - {id: n1, steer_deg: -7.5}                               # the whole line driven: 0.886 lambda / L
-      schedule: [[wide]]                                          # one SET of beams per ping, cycled over pings
+        - {id: v20, aliases: [wide], elements: {first: 9, count: 6}, beamwidth_el_deg: transmit}
+        - {id: v5}                                                # the whole line driven: 0.886 lambda / L
+        - {id: n1, steer_deg: -7.5}
+      default_beam: v20                                           # its level is the configured source level
+      schedule: [[n1], [n2], [n3], [n4]]                          # one SET of beams per ping, cycled over pings
 
 A beam: `id`; `steer_deg` (elevation, positive UP, about the transmit boresight the `fov` block or `transmit.boresight`
 gives; time-delay steering, so the steer does not move across the band); `elements` (the driven sub-aperture of the
@@ -14,17 +16,31 @@ line, {first, count}; default the whole line); `beamwidth_el_deg` (FWHM at the b
 `transmit` for the width the transmit block gives as before this package, i.e. `fov.vertical_deg`,
 `transmit.beamwidth_el` or `transmit.aperture_height`; without it the driven aperture's `0.886 lambda / L`,
 lambda = c / f_c, c the record's sound speed, as `sonar.py` `_beamwidth` does for `aperture_height`); `waveform`
-(a reference: only `transmit`, the sonar's `transmit.waveform`, is built; per-beam waveforms are coded mode).
+(a reference: only `transmit`, the sonar's `transmit.waveform`, is built; per-beam waveforms are coded mode);
+`aliases` (other ids the schedule and `default_beam` may use for this beam; the record names the beam by `id`);
+`level_re_default_db` (this beam's source level in dB relative to the default beam's, overriding the rule below).
+
+`transmit.default_beam` (an id or alias; default: the first beam) is the sonar's own beam: the schedule when none is
+given is `[[default_beam]]`, and the sonar's configured source level (`transmit.waveform.source_level_db_rms`, or its
+uncalibrated `amplitude`) is THIS beam's level. Every other beam's level is scaled from it by its driven elements at
+equal per-element drive: `20 log10(n_beam / n_default)` dB (ours: on the beam axis the n elements' pressures add in
+phase, time-delay steering included, so the axial pressure is n times one element's and the level 20 log10 n above it:
+the far-field coherent sum whose normalised form is the pattern `line_pattern` gives, 1 on the axis; mutual radiation
+impedance between elements and a drive limit per element are not modelled). A quarter of the line against the whole
+line: 20 log10(6 / 24) = -12.04 dB. `level_re_default_db` on a beam replaces the rule for that
+beam (a drive that is not equal per element); on the default beam it is refused unless 0. A scene that overrides
+`transmit.beams` replaces the list, and with it `default_beam` must name a beam of the new list.
 
 A schedule entry is the set of beams sent in one ping. One beam per ping is built (wide and narrow modes); several
 beams in one ping is coded mode (docs/FLS_3D_DESIGN.md Sec. 7.5, sonar-j530) and is refused here. Ping `sequence`
 takes entry `sequence % len(schedule)`.
 
 The record carries the ping's beam with no schema change: its transmit element (`geometry.tx`) gets the beam's
-boresight and beamwidth. A STEERED line's pattern is a cone about the line axis, not the tilted plane of a tilted
-element pattern (Sec. 7.4); `transmit_line_of(record)` returns what the synthesis needs for it, read from the beam
-block that `make_record` writes into `metadata.extra_json` (free-form, RECORD_FORMAT.md) for every ping of a steered
-beam or of a schedule of more than one entry. A sonar without `transmit.beams` is what it was: nothing here runs.
+boresight and beamwidth, and its waveform's `source_level_db` and `amplitude` (existing fields) the beam's level. A
+STEERED line's pattern is a cone about the line axis, not the tilted plane of a tilted element pattern (Sec. 7.4);
+`transmit_line_of(record)` returns what the synthesis needs for it, read from the beam block that `make_record` writes
+into `metadata.extra_json` (free-form, RECORD_FORMAT.md) for every ping of a steered beam, of a schedule of more than one entry, or of a beam that is not the default. A sonar without `transmit.beams` is
+what it was: nothing here runs.
 """
 
 from __future__ import annotations
@@ -76,7 +92,7 @@ def validate(cfg: dict) -> dict | None:
     for a sonar without beams. Raises ValueError with what is wrong."""
     tx = cfg.get("transmit") or {}
     if not has_beams(cfg):
-        for key in ("line", "schedule"):
+        for key in ("line", "schedule", "default_beam"):
             if tx.get(key) is not None:
                 raise ValueError(f"transmit.{key} without transmit.beams: give the beams the line sends")
         return None
@@ -105,7 +121,8 @@ def validate(cfg: dict) -> dict | None:
     raw = tx["beams"]
     if not isinstance(raw, list):
         raise ValueError("transmit.beams: a list of {id, steer_deg, elements, beamwidth_el_deg, waveform}")
-    allowed = {"id", "steer_deg", "elements", "beamwidth_el_deg", "waveform"}
+    allowed = {"id", "aliases", "steer_deg", "elements", "beamwidth_el_deg", "waveform", "level_re_default_db"}
+    names: dict = {}                     # id or alias -> id
     for i, b in enumerate(raw):
         if not isinstance(b, dict) or b.get("id") in (None, ""):
             raise ValueError(f"transmit.beams[{i}]: every beam needs an `id`")
@@ -113,8 +130,15 @@ def validate(cfg: dict) -> dict | None:
         extra = set(b) - allowed
         if extra:
             raise ValueError(f"transmit.beams[{bid}]: unknown keys {sorted(extra)} (known: {sorted(allowed)})")
-        if bid in beams:
-            raise ValueError(f"transmit.beams: id {bid!r} given twice")
+        aliases = b.get("aliases") or []
+        if isinstance(aliases, str) or not isinstance(aliases, list):
+            raise ValueError(f"transmit.beams[{bid}].aliases: a list of ids, not {aliases!r}")
+        for name in [bid] + [str(a) for a in aliases]:
+            if not name:
+                raise ValueError(f"transmit.beams[{bid}].aliases: an alias must be a non-empty id")
+            if name in names:
+                raise ValueError(f"transmit.beams: id {name!r} given twice")
+            names[name] = bid
         if b.get("waveform") not in (None, "transmit"):
             raise ValueError(f"transmit.beams[{bid}].waveform {b['waveform']!r}: only `transmit` (the sonar's "
                              f"transmit.waveform); {CODED_MODE}")
@@ -160,12 +184,37 @@ def validate(cfg: dict) -> dict | None:
             if not 1.0 / 1.2 <= own / width <= 1.2:
                 raise ValueError(f"transmit.beams[{bid}]: the {n_drv} driven elements give {own:.2f} deg, "
                                  f"beamwidth_el_deg is {width:g} deg (more than 20 % apart)")
-        beams[bid] = {"id": bid, "steer_deg": steer, "first": first, "count": n_drv, "width": width}
+        level = b.get("level_re_default_db")
+        if level is not None:
+            try:
+                level = float(level)
+            except (TypeError, ValueError):
+                raise ValueError(f"transmit.beams[{bid}].level_re_default_db: dB, not {level!r}") from None
+            if not np.isfinite(level):
+                raise ValueError(f"transmit.beams[{bid}].level_re_default_db: a finite number of dB, not {level!r}")
+        beams[bid] = {"id": bid, "steer_deg": steer, "first": first, "count": n_drv, "width": width,
+                      "aliases": [str(a) for a in aliases], "level_given": level}
         order.append(bid)
+
+    default = tx.get("default_beam")
+    if default is None:
+        default = order[0]
+    elif str(default) not in names:
+        raise ValueError(f"transmit.default_beam {default!r}: no such beam (beams: {sorted(names)}); a scene that "
+                         f"replaces transmit.beams names the default beam of its list")
+    default = names[str(default)]
+    if beams[default]["level_given"] not in (None, 0.0):
+        raise ValueError(f"transmit.beams[{default}].level_re_default_db {beams[default]['level_given']:g}: the default "
+                         f"beam's level is the sonar's configured source level (0 dB here)")
+    n_default = beams[default]["count"]
+    for bid, beam in beams.items():
+        # Equal per-element drive: the axial pressure of n in-phase elements is n times one element's (ours).
+        rule = 0.0 if bid == default else float(20.0 * np.log10(beam["count"] / n_default))
+        beam["level_db"] = beam["level_given"] if beam["level_given"] is not None else rule
 
     sched = tx.get("schedule")
     if sched is None:
-        sched = [[order[0]]]
+        sched = [[default]]
     if not isinstance(sched, list) or not sched:
         raise ValueError("transmit.schedule: a non-empty list of pings, each a list of beam ids, e.g. [[wide]]")
     out = []
@@ -174,10 +223,11 @@ def validate(cfg: dict) -> dict | None:
         if len(ids) != 1:
             raise ValueError(f"transmit.schedule[{k}] {ids}: one beam per ping; {CODED_MODE}")
         for bid in ids:
-            if str(bid) not in beams:
+            if str(bid) not in names:
                 raise ValueError(f"transmit.schedule[{k}]: no beam {bid!r} (beams: {order})")
-        out.append([str(x) for x in ids])
-    return {"line": {"axis": axis, "count": count, "pitch": pitch}, "beams": beams, "schedule": out, "order": order}
+        out.append([names[str(x)] for x in ids])
+    return {"line": {"axis": axis, "count": count, "pitch": pitch}, "beams": beams, "schedule": out, "order": order,
+            "default": default}
 
 
 def beam_for(parsed: dict, sequence: int) -> dict:
@@ -195,17 +245,22 @@ def beam_width_rad(beam: dict, line: dict, wavelength: float, transmit_width: fl
     return 0.886 * float(wavelength) / (beam["count"] * line["pitch"])
 
 
+def level_db(parsed: dict, beam: dict) -> float:
+    """The beam's source level in dB relative to the default beam's (0 for the default beam; validate())."""
+    return float(beam["level_db"])
+
+
 def records_beam(parsed: dict, beam: dict) -> bool:
-    """Whether a ping of this beam carries the beam block in extra_json: a steered beam, or any beam of a schedule of
-    more than one ping. The single unsteered default leaves the record as it was."""
-    return beam["steer_deg"] != 0.0 or len(parsed["schedule"]) > 1
+    """Whether a ping of this beam carries the beam block in extra_json: a steered beam, a beam that is not the default,
+    or any beam of a schedule of more than one ping. The default beam alone leaves the record as it was."""
+    return beam["steer_deg"] != 0.0 or len(parsed["schedule"]) > 1 or beam["id"] != parsed.get("default")
 
 
 def beam_block(parsed: dict, beam: dict, slot: int, width_rad: float) -> dict:
     return {"id": beam["id"], "slot": int(slot), "slots": len(parsed["schedule"]),
             "steer_deg": float(beam["steer_deg"]), "beamwidth_el": float(width_rad),
             "line_axis": [float(v) for v in parsed["line"]["axis"]],
-            "elements": [int(beam["first"]), int(beam["count"])]}
+            "elements": [int(beam["first"]), int(beam["count"])], "level_re_default_db": level_db(parsed, beam)}
 
 
 def beam_of(record) -> dict | None:

@@ -7,7 +7,7 @@ is read programmatically from `configs/sonars/*.yaml` (`SonarModel.load`) and `c
 
 Outputs under `docs/layouts/` (or `--out DIR`):
   overview_all_sonars.png             dimensional & acoustic comparison of every base sonar in configs/sonars/
-  fls_arrays.png                      physical body-NED layouts of all 8 FLS arrays + `look: boresight` geometry
+  fls_arrays.png                      physical body-NED layouts of all 9 FLS receive arrays, the Mills-cross transmit lines + `look: boresight`
   sas_and_subbottom_arrays.png        physical body-NED layouts of SAS (`sas_rail`, `sas_auv`, `sas_minsas120`, `sas_uhf_600k`) & `subbottom`
   popoto_and_flank_arrays.png         physical body-NED layouts of all Flank/Popoto arrays + annotated 3x32 vehicle face
   beam_patterns_and_grating_lobes.png 1-D azimuth/elevation array factors & grating-lobe physics from YAML coordinates
@@ -534,8 +534,12 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
     items = [summaries[k] for k in fls_names if k in summaries]
 
     with plt.rc_context(RC):
-        fig = plt.figure(figsize=(18.2, 12.0))
-        gs = fig.add_gridspec(3, 3, left=0.052, right=0.985, top=0.895, bottom=0.06, hspace=0.46, wspace=0.20)
+        # Nine FLS panels and the `look` panel: four rows (with three rows, since fls_330k_3d (D-304) the `look` panel
+        # was drawn over the ninth array, fls_120k; found in the second documentation sweep, sonar-l9cf).
+        n_rows = (len(items) + 1 + 2) // 3
+        fig = plt.figure(figsize=(18.2, 4.0 * n_rows))
+        gs = fig.add_gridspec(n_rows, 3, left=0.052, right=0.985, top=1.0 - 1.26 / (4.0 * n_rows),
+                              bottom=0.72 / (4.0 * n_rows), hspace=0.46, wspace=0.20)
 
         for idx, meta in enumerate(items):
             r, c_idx = divmod(idx, 3)
@@ -572,6 +576,35 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
             lim_y = max(span_y * 0.58, abs(tx_mm[1]) + 2.0)
             top_z = max(el_h_mm * 0.85, abs(tx_mm[2]) * 1.28, span_y * 0.11)
             bot_z = min(-el_h_mm * 0.85, -tx_mm[2] - 0.22 * top_z, -span_y * 0.11)
+
+            # The Mills-cross transmit line of this receive line's `<name>_cross` sonar (sonar-v3at, D-344), drawn
+            # centred on the transmit lever arm (the record's one transmit element, which the line's pattern is about),
+            # along its axis projected on (y, -z); filled: the elements the default schedule's first beam drives.
+            cross = summaries.get(f"{meta['name']}_cross")
+            plan = cross["model"].beam_plan if cross is not None else None
+            if plan is not None:
+                line = plan["line"]
+                n_el, pitch_line_mm = int(line["count"]), float(line["pitch"]) * 1e3
+                axis = np.asarray(line["axis"], dtype=float)
+                beam = plan["beams"][plan["schedule"][0][0]]
+                drv = range(int(beam["first"]), int(beam["first"]) + int(beam["count"]))
+                w_line = max(el_w_mm, pitch_line_mm * 0.85)
+                ends = []
+                for k in range(n_el):
+                    off = (k - 0.5 * (n_el - 1)) * pitch_line_mm
+                    cy, cz = tx_mm[1] + off * axis[1], -(tx_mm[2] + off * axis[2])
+                    ends.append(cz)
+                    ax.add_patch(Rectangle((cy - w_line / 2, cz - pitch_line_mm * 0.42), w_line, pitch_line_mm * 0.84,
+                                           fc=ORANGE if k in drv else "none", ec=ORANGE, lw=0.6, alpha=0.9, zorder=4))
+                half = 0.5 * n_el * pitch_line_mm
+                top_z = max(top_z, max(ends) + 0.15 * half)
+                bot_z = min(bot_z, min(ends) - 0.15 * half)
+                lim_y = max(lim_y, w_line * 4.0)
+                ax.annotate(
+                    f"TX line of {meta['name']}_cross: {n_el} x {pitch_line_mm:.3g} mm = {n_el * pitch_line_mm:.1f} mm\n"
+                    f"default beam `{beam['id']}` drives el {beam['first']}-{beam['first'] + beam['count'] - 1} (filled)",
+                    (tx_mm[1] - w_line / 2, -tx_mm[2]), xytext=(-10, 0), textcoords="offset points", fontsize=6.6,
+                    color=ORANGE, ha="right", va="center", bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.84))
             ax.set_xlim(-lim_y, lim_y)
             ax.set_ylim(bot_z, max(top_z, el_h_mm * 0.95))
             ax.axhline(0.0, color=GRID, lw=0.6, zorder=0)
@@ -605,8 +638,8 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
             ax.set_xlabel("athwartships y (mm, +starboard right; +x ahead)", fontsize=7.8)
             ax.set_ylabel("up -z (mm)", fontsize=7.8)
 
-        # Panel 9 (bottom-right): Why cross-bow FLS requires `look: boresight` (D-257)
-        ax = fig.add_subplot(gs[2, 2])
+        # The panel after the arrays: why cross-bow FLS requires `look: boresight` (D-257)
+        ax = fig.add_subplot(gs[len(items) // 3, len(items) % 3])
         ax.set_xlim(-1.7, 2.0)
         ax.set_ylim(-1.18, 1.48)
         ax.set_aspect("equal", adjustable="box")
@@ -632,10 +665,12 @@ def draw_fls_arrays(summaries: dict[str, dict], out_path: Path) -> Path:
         ax.text(1.12, -0.40, "+z down (into page)", fontsize=6.9, color=MUTED)
         ax.set_title("Why cross-bow FLS configs require `chain.look: boresight` (D-257)", fontsize=7.9, loc="left", pad=4)
 
-        fig.suptitle("Forward-Looking Sonar (FLS) Physical Array Geometries in Body-NED Coordinates", fontsize=11.5, fontweight="bold", x=0.052, y=0.968, ha="left")
+        fig.suptitle("Forward-Looking Sonar (FLS) Physical Array Geometries in Body-NED Coordinates", fontsize=11.5, fontweight="bold", x=0.052,
+                     y=1.0 - 0.38 / (4.0 * n_rows), ha="left")
         fig.text(
-            0.052, 0.935,
-            "All 8 FLS arrays lie athwartships along +y (`axis: [0, 1, 0]`) looking forward (`boresight: [+x, 0, -sin(tilt)]`). Orange diamond = TX projector lever arm.",
+            0.052, 1.0 - 0.78 / (4.0 * n_rows),
+            "Receive lines along +y (`axis: [0, 1, 0]`) looking forward (`boresight: [+x, 0, -sin(tilt)]`). Orange diamond = TX lever arm; orange column = the "
+            "vertical transmit line of the `_cross` Mills-cross sonar on the same receive line (D-344; drawn about the lever arm).",
             fontsize=8.8, color=MUTED,
         )
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2185,10 +2220,12 @@ def mills_cross_section(base_names: list[str]) -> str:
         for bid in plan["order"]:
             b = plan["beams"][bid]
             w = math.degrees(tb.beam_width_rad(b, line, lam, tx_width))
-            beams.append(f"`{bid}` {b['steer_deg']:+g}° / {w:.1f}° ({b['count']} el.)")
+            alias = f" (alias {', '.join('`' + a + '`' for a in b['aliases'])})" if b.get("aliases") else ""
+            beams.append(f"`{bid}`{alias} {b['steer_deg']:+g}° / {w:.2f}° ({b['count']} el., "
+                         f"{tb.level_db(plan, b):+.2f} dB)")
         sched = ", ".join("[" + ", ".join(e) + "]" for e in plan["schedule"])
         rows.append(f"| `{name}` | `{name.removesuffix('_cross')}` | {line['count']} x {_fmt_len(line['pitch'])} = "
-                    f"{_fmt_len(line['count'] * line['pitch'])} | {'; '.join(beams)} | `{sched}` |")
+                    f"{_fmt_len(line['count'] * line['pitch'])} | {'; '.join(beams)} | `{plan['default']}`: `{sched}` |")
     if not rows:
         return ""
     return ("### 4.1 Mills-Cross FLS: Vertical Transmit Lines (`sonar-v3at`)\n\n"
@@ -2198,8 +2235,12 @@ def mills_cross_section(base_names: list[str]) -> str:
             "sonar's vertical field (`beamwidth_el_deg: transmit`): records the same as the line-array sonar's. Narrow mode "
             "(opt-in) steers the whole line across pings; a steered line's pattern is a cone about its axis "
             "(`core/directivity.hpp` `line_directivity`). Line lengths: `0.886 lambda / L = 5 deg` at the band centre "
-            "(ours); every value `unconfirmed`. Beams: id, steer (positive up) / FWHM at the band centre, driven elements.\n\n"
-            "| Sonar | Receive line of | Transmit line | Beams | Default schedule |\n| --- | --- | --- | --- | --- |\n"
+            "(ours); every value `unconfirmed`. Every cross offers `v20` (the centre 6 elements, 20 deg) and `v5` (all 24, 5 deg), "
+            "unsteered (`sonar-z7v9`; D-344's `wide` and `full` are aliases of them); `n1`.. steer the whole line. The configured "
+            "source level is the default beam's (`transmit.default_beam`); another beam's is `20 log10(n / n_default)` dB from it "
+            "at equal per-element drive (ours; a beam's `level_re_default_db` overrides it). Beams: id, steer (positive up) / "
+            "FWHM at the band centre and 1500 m/s, driven elements, level relative to the default beam.\n\n"
+            "| Sonar | Receive line of | Transmit line | Beams | Default beam: schedule |\n| --- | --- | --- | --- | --- |\n"
             + "\n".join(rows) + "\n")
 
 
@@ -2350,8 +2391,11 @@ def markdown_reference() -> str:
 
     L.append("## 4. Forward-Looking Sonar (FLS) Layouts (`fls_arrays.png`)\n")
     L.append(
-        "All eight FLS configurations place a uniform linear array athwartships along body `+y` (`axis: [0, 1, 0]`) looking "
-        "forward along `+x` (`fls_170k` tilts `+2.0 deg` up and `fls_330k` tilts `+3.5 deg` up via `fov.tilt_up_deg`).\n"
+        "The eight line-array FLS configurations place a uniform linear receive array athwartships along body `+y` (`axis: [0, 1, 0]`) looking "
+        "forward along `+x` (`fls_170k` tilts `+2.0 deg` up and `fls_330k` tilts `+3.5 deg` up via `fov.tilt_up_deg`); `fls_330k_3d` is a "
+        "`16 x 64` plane (D-304). Since D-344 every FLS scene that used a line-array sonar runs its Mills cross (`fls_*_cross`, Sec. 4.1): the "
+        "same receive line crossed with a vertical transmit line, drawn in `fls_arrays.png` as the orange column about the transmit lever arm "
+        "(filled: the elements the default beam drives).\n"
         "- **Pool ultrasound reference probes (`l12_5d`, `p4_2v`):** `50 MSPS`, `12-bit`, `64` receive channels per transmit "
         "(`confirmed` in the ultrasound reference source; `docs/HOLOSCAN_NOTES.md`). Because `l12_5d` has `128` elements (`0.30 mm` "
         "pitch, `38.1 mm` span), `receive.mux.groups` captures `0–63` and `64–127` on alternating transmits.\n"

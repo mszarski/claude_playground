@@ -3955,6 +3955,41 @@ JSON in the approved dataset, not committed); the CPU measurements are in `docs/
 | Audio by record | time stretch for records under 0.5 s: a 0.27 ms rail record x1833 (0.50 s), a 3 ms FLS record at 3.75-6.25 MHz x391 (1.17 s); the four `rail_*` scenes 290 WAV files, none all zero (272 silent before); nobody has listened | D-253; VISUALIZATION.md 15.1 |
 | Full GPU suite, three shards, seventh batch's tree `81364e0` | **3392 passed, 122 skipped, 4 xfailed, none failed**; the tracker-view branch alone 3357 passed | D-254 (jobs 6b0947c254072e8b71697a54, 6b0947c254072e8b71697a58, 6b0947c36c5d61fff188c461) |
 
+## Measured in D-339 to D-344 (batch 6; a summary, worst first; added 2026-12-04, `sonar-l9cf`)
+
+Sources: the decision entries D-339, D-342, D-343 and D-344 and the files they name
+(`docs/tasks/AUDIT_MEASUREMENTS.md` for D-339; `tests/python/test_sparc_oracle.py` for D-343;
+`tests/python/test_mills_cross.py`, job `6b12b2eedccc34da944d6822`, for D-344). Copied from those entries, not
+recomputed here. All ours, simulated. D-338's numbers are in "HFM re-seed interval of the echo kernel" above.
+
+**Worse, or not shown, first:**
+
+| What | Measured | Source |
+| --- | --- | --- |
+| False alarms at the deep 12 km site, `cfar.noise_model: map` alone | baseline `popoto_face_3x32` 7.3e-3 -> 3.2e-3 a ping (6000 pings, 95 % interval 1.9e-3 to 4.9e-3); sea-state-5 alternate 1.2e-2 -> 4.3e-3 (3000 pings) and 7.4e-3 -> 2.6e-3 (3500 pings, other seeds). No configuration is shown to hold 1e-3 at 95 % | D-339 |
+| The same with `cfar.false_alarms_per_ping: 2.0e-4` | baseline 4 in 6000 (6.7e-4, interval 1.8e-4 to 1.7e-3); alternate 9 in 6500 (1.4e-3); with 1e-4 the alternate 4 in 3500 (1.1e-3) | D-339 |
+| What `map` costs | the alternate's `oblique` target 30 -> 28 of 30 pings; margins -0.15 dB (-0.34 dB at a 1e-4 budget); thresholds: cell mean 4.94 -> about 5.3 to 5.4 dB, hull 6.88 -> 7.00 dB | D-339 |
+| The cause found | a 2 m cell mean holds 4.56 looks a row on the beams' noise, not the replica's 5.54; white noise on the same pings drops the detector's own count 13 times; the hull scale's top-K model draws from 283 looks where its window has about 400 chances | D-339 |
+| `refracted` tier against SPARC, two caustic passages | the 3-turn arrival 178.9 degrees from SPARC's (wrong sign), level +0.7 dB; strict expected failure | D-343 |
+| `refracted` tier against SPARC, near-grazing group in a gradient duct | 15.9 dB too loud; no path flagged as a caustic; cause not traced; strict expected failure | D-343 |
+| Image-source tier against SPARC | no head wave (SPARC: -40.7 dB re the direct arrival at 200 m); first bottom bounce phase off by up to -14 degrees near 17 degrees grazing, level within 0.43 dB; layered coefficient at one frequency correlates 0.83 to 0.88 over 60 ms | D-343 |
+| Energy SPARC carries that the `refracted` tier has no path for | 17 to 34 % of the window in the duct, 37 to 53 % in the channel | D-343 |
+| SPARC's reach | 12 km at 5 to 8 kHz: about 78 days coarse, about 3.4 years at the accuracy used | D-343 |
+| Steered transmit line, plane against cone | for a 7.5 degree steer the tilted plane is off by 1.00 degree at 30 degrees azimuth, 2.18 at 45, 3.73 at 60 | D-344 |
+| Narrow-mode elevation, close echoes | three echoes 0.2 m apart read 8.94 for a true 7.50 degrees with the default replica window, within 0.13 degrees with Hann; a target closing at 0.5 m/s reads +2.52 for +3.00 degrees (+2.97 with `cell`) | D-344 |
+| Cross against line-array records on CUDA | relative rms 2.36e-8 (`fls_120k_transit`), 5.27e-7 (`harbour_fls_750k`), the size of two runs of one sonar | D-344 |
+| Wind and wave feeds | never run against the live services (hosts not reachable here) | D-342 |
+
+**Better:**
+
+| What | Measured | Source |
+| --- | --- | --- |
+| SPARC agrees | free space: phase within 5.7 degrees at 150 m (0.73 at the halved step); Lloyd mirror image level +0.04 / +0.01 dB at 60 / 120 m; fluid waveguide against the image-source tier: window correlation 0.9970 / 0.9756 at 100 / 200 m; one caustic passage in the channel: phase -6.3 degrees, level -0.33 dB | D-343; `test_sparc_oracle.py` docstrings |
+| Mills cross default beam | record templates and whole pings (up to 3 each) bit for bit the line-array sonar's on the host, both engines, every field but `metadata.array_id` (24 scenes) | D-344 |
+| Narrow-mode elevation, one point at 50 m, no noise | within 0.007 degrees | D-344 |
+| Through the thermocline with the traced launch angle | depth within 0.005, 0.19 and 0.52 m where range times sin(elevation) is off by 2.69, 8.18 and 57 m (three targets, one profile, no noise) | D-344 |
+| Environment built in Python | resolves equal to the YAML path; the Wenz spectrum and Bellhop's default `.env` held bit for bit | D-342 |
+
 ## Measured in D-298 to D-313 (Waves 1 to 5; a summary, worst first; added 2026-12-03)
 
 Sources: the four committed JSONs `docs/calibration/open_*.json` (D-313, read for every D-313 number below) and,

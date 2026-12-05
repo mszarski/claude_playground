@@ -7,7 +7,7 @@ sonar: fls_330k_cross              # a classic Mills cross (sonar-v3at); its def
 fidelity: free_field
 sonar_overrides:
   fov: {vertical_deg: 20.0, tilt_up_deg: -10.0}
-  transmit: {waveform: {duration: 2.0e-3}, schedule: [[wide]]}   # sonar-v3at: the cross's 20 deg beam for the 20 deg field above (as fls_330k with this fov did)
+  transmit: {waveform: {duration: 2.0e-3}, default_beam: wide}   # sonar-v3at: the cross's 20 deg beam (v20) for the 20 deg field above (as fls_330k with this fov did); its default beam, so the configured 210 dB is its level (sonar-z7v9)
   receive: {kind: baseband, sample_rate: 60.0e+3, window: {range: [20.0, 98.0]}}
 environment: {base: coastal_12c, absorption: francois_garrison}
 platform:

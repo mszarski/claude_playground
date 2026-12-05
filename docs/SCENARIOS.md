@@ -660,8 +660,6 @@ Rendered via `tools/mesh_scenarios_showcase.py --backend cuda` on NVIDIA A10G (`
 | `sas_minsas_survey` (leg 0 reference) | `sas_minsas120` (310–350 kHz) | 2.1 × 1.9 cm | 2.00 cm | 21,367 | +66.3 dB | −14.4 dB | 1.22 s |
 | `sas_minsas_mesh_shipwreck` | `sas_minsas120` (310–350 kHz, 48 ch) | 2.1 × 1.9 cm | 1.50 cm | 390,149 | +83.7 dB | −17.2 dB | 0.66 s |
 | `sas_uhf_mesh_shipwreck` | `sas_uhf_600k` (550–650 kHz, 96 ch) | 1.0 × 0.75 cm | 0.75 cm | 527,591 | +100.9 dB | −5.8 dB | 3.91 s (14.8M px) |
-| `sas_auv_thermocline` | Stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) to points 1 m and 3 m above a medium-sand bed (`sonar-xp9i`): the focus SAS loses when one sound speed is assumed. | [Geometry](scenarios/sas_auv_thermocline.png) · [3-D](figures/scenes/sas_auv_thermocline_3d.png) · [Page](figures/scenes/sas_auv_thermocline.png) · [WebGL](figures/scenes/sas_auv_thermocline.html) |
-| `sas_auv_thermocline_iso` | Isovelocity twin of `sas_auv_thermocline`. | [Geometry](scenarios/sas_auv_thermocline_iso.png) · [3-D](figures/scenes/sas_auv_thermocline_iso_3d.png) · [Page](figures/scenes/sas_auv_thermocline_iso.png) · [WebGL](figures/scenes/sas_auv_thermocline_iso.html) |
 
 ### Rail SAS: `rail_objects`
 
@@ -1090,12 +1088,13 @@ Made by: `PYTHONPATH=python python3 tools/sst_validation.py --out docs/figures/s
 
 ## Every scenario file
 
-All 108 files in `configs/scenarios`, one line each (with side-by-side geometry, 3-D beam &
-scene, 2-D ray/signal and interactive 3-D WebGL links for all 108 in
+All 128 files in `configs/scenarios`, one line each (with side-by-side geometry, 3-D beam &
+scene, 2-D ray/signal and interactive 3-D WebGL links for all 128 in
 [`SCENARIO_ATLAS.md`](SCENARIO_ATLAS.md)). "Gallery" means `tools/gallery.py` runs
 it and the sections above show its figure and numbers. A scenario marked "needs Bellhop"
 runs at the `eigenray` tier and is skipped, with its tests, when `GPUSONAR_BELLHOP` is not
-set. **All 108 of 108** scenario files now have: (1) a 2-D geometry diagram in
+set. **All 128 of 128** scenario files now have (2026-12-04; the 24 FLS scenes moved to a Mills cross were redrawn in the
+second documentation sweep, `sonar-l9cf`, their pages on the host with the NumPy engine): (1) a 2-D geometry diagram in
 `docs/scenarios/<name>.png` (`tools/scenario_diagrams.py`, resolving site environments and
 sea states, one-way sources, mirror walls, short-range dual windows, pulse trains,
 range-dependent Bellhop sections and 3-D seabed contours), (2) a static 3-D scene, multipath
@@ -1203,6 +1202,8 @@ decides); the other shallow scenarios still state one far below what that rule w
 | `sas_auv_multipath_free` | The same in free field (`base: sas_auv_multipath`), for the difference. | [Geometry](scenarios/sas_auv_multipath_free.png) · [3-D](figures/scenes/sas_auv_multipath_free_3d.png) · [Page](figures/scenes/sas_auv_multipath_free.png) · [WebGL](figures/scenes/sas_auv_multipath_free.html) |
 | `sas_minsas_mesh_shipwreck` | 3-D triangle-mesh showcase (D-303; `ours`). Stripmap SAS pass (`sas_minsas120`, 330 kHz, 40 kHz BW, ~2.1 × 1.9 cm resolution, 64 pings) past an 18 m × 4.5 m × 3.0 m faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`), two proud `manta_mine`s (`sbr_bounces: 2`), and a 16 cm 3-bounce `trihedral` corner (`sbr_bounces: 3`) on a 300 pt/m² seabed. CUDA (`a10g-large`, job `6b10aaf52568543f63de1ad7`, 1.50 cm px): wreck peak +83.7 dB, shadow median −17.2 dB re sunlit seabed (0.66 s CUDA backprojection). | [Geometry](scenarios/sas_minsas_mesh_shipwreck.png) · [3-D](figures/scenes/sas_minsas_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_minsas_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_minsas_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_minsas_mesh_shipwreck.png) |
 | `sas_uhf_mesh_shipwreck` | 3-D triangle-mesh showcase (D-303; `ours`). Sub-centimetre stripmap SAS pass (`sas_uhf_600k`, 600 kHz, 100 kHz BW, 1.0 × 0.75 cm resolution, 64 pings; unconfirmed design values) over the identical shipwreck, proud `manta_mine`s, and 3-bounce `trihedral` corner on a 420 pt/m² seabed for 1-to-1 comparison with `sas_minsas_mesh_shipwreck`. CUDA (0.75 cm px, 14.8M pixels): wreck peak +100.9 dB, shadow median −5.8 dB re sunlit seabed (3.91 s CUDA backprojection). | [Geometry](scenarios/sas_uhf_mesh_shipwreck.png) · [3-D](figures/scenes/sas_uhf_mesh_shipwreck_3d.png) · [Page](figures/scenes/sas_uhf_mesh_shipwreck.png) · [WebGL](figures/scenes/sas_uhf_mesh_shipwreck.html) · [Showcase](figures/mesh_showcase/sas_uhf_mesh_shipwreck.png) |
+| `sas_auv_thermocline` | Stripmap SAS at 10 m over an illustrative thermocline (12-18 m, -10 m/s; ours) to points 1 m and 3 m above a medium-sand bed (`sonar-xp9i`, D-332): the focus SAS loses when one sound speed is assumed; `refracted` tier. | [Geometry](scenarios/sas_auv_thermocline.png) · [3-D](figures/scenes/sas_auv_thermocline_3d.png) · [Page](figures/scenes/sas_auv_thermocline.png) · [WebGL](figures/scenes/sas_auv_thermocline.html) |
+| `sas_auv_thermocline_iso` | Isovelocity twin of `sas_auv_thermocline` (1505.1 m/s, the speed at the sonar, everywhere). | [Geometry](scenarios/sas_auv_thermocline_iso.png) · [3-D](figures/scenes/sas_auv_thermocline_iso_3d.png) · [Page](figures/scenes/sas_auv_thermocline_iso.png) · [WebGL](figures/scenes/sas_auv_thermocline_iso.html) |
 
 ### Flank array (32 hydrophones, 6 to 10 kHz)
 

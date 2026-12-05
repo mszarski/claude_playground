@@ -1175,7 +1175,14 @@ def write_report(D, reqs, out_md):
              f"{d['range_for_13_db_m']:.0f} m, not the {d['max_range_m']:.0f} m of the receive window "
              f"({d['snr_at_max_range_db']:.0f} dB there). Objects are much stronger than one cell of sand. The array gain "
              "is evaluated at full range and is smaller closer in, so the curve is optimistic at short range.\n"
-             "- **170 kHz:** specified to 450 m after the first budget showed 14 dB at 600 m.\n")
+             "- **170 kHz:** specified to 450 m after the first budget showed 14 dB at 600 m.\n"
+             "- **Mills-cross beams (`sonar-z7v9`; ours):** the FLS columns are the line-array sonars', and each `fls_*_cross` sonar's\n"
+             '  default beam has the same configured level (210 dB on `fls_120k_cross`, `fls_170k_cross`, `fls_330k_cross`), so these\n'
+             "  budgets are its default beam's. Another beam radiates `20 log10(n / n_default)` dB from it at equal per-element drive\n"
+             '  (`python/gpusonar/transmit_beams.py`; `n` driven elements of the 24): `v5` (24) is +12.04 dB over `v20` (6) on every\n'
+             '  cross; on `fls_120k_cross` `v5` and the narrow beams are at 222 dB, and on `fls_170k_cross` and `fls_330k_cross`\n'
+             '  `v20` is at 198 dB, and the SNR on those beams moves by the same 12.04 dB (SL enters the budget once). Not redrawn\n'
+             "  in the figure; a real projector's drive limit, efficiency and mutual impedance are not modelled.\n")
     study = json.loads((ROOT / "docs" / "design" / "popoto_range_study.json").read_text())
     cur, lr = study["current_array"], D["popoto_long_range"]
     L.append("### Popoto array to 12 km: which frequency and how much power\n")

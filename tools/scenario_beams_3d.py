@@ -14,7 +14,7 @@ renders a three-panel figure:
      metres, with the un-exaggerated 3-D volumetric beam pattern;
   3. 2-D azimuth x elevation beam pattern `B(az, el)` (dB) with the -3 dB contour and measured Az x El beamwidths.
 
-    PYTHONPATH=python python3 tools/scenario_beams_3d.py                  # all 102 -> docs/figures/scenes/<name>_3d.png
+    PYTHONPATH=python python3 tools/scenario_beams_3d.py                  # every scenario -> docs/figures/scenes/<name>_3d.png
     PYTHONPATH=python python3 tools/scenario_beams_3d.py --only popoto_12km,flank_seamount_3d
 """
 
@@ -684,7 +684,7 @@ def render_scenario_3d(name: str, out_path: str) -> dict:
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--only", default="", help="comma-separated scenario names (default: all 102)")
+    ap.add_argument("--only", default="", help="comma-separated scenario names (default: every scenario)")
     ap.add_argument("--out", default=str(ROOT / "docs" / "figures" / "scenes"))
     args = ap.parse_args()
     out_dir = Path(args.out)
