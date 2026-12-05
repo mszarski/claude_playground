@@ -35,10 +35,13 @@ def test_the_bank_eval_chain_build_is_the_deployment_files_chain():
         assert doppler_bank_eval.chain_config("cpp", False, 3.0) == {"engine": "cpp", "backend": doppler_bank_eval.BACKEND}
         doppler_bank_eval.CHAIN_BUILD = "popoto_face_3x32"
         cfg = doppler_bank_eval.chain_config("cpp", False, 3.0)
-        assert cfg["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5} and cfg["bearings_deg"] == [-60.0, 60.0, 0.5]
+        # D-346: the long-range builds' cfar is the hull scale with the measured noise model at 2e-4 a ping.
+        assert cfg["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map", "false_alarms_per_ping": 2.0e-4}
+        assert cfg["bearings_deg"] == [-60.0, 60.0, 0.5]
         assert cfg["elevation"]["profile"]["supplied"]["source"] == "climatology" and cfg["engine"] == "cpp"
         assert "sync" not in cfg and "coverage" not in cfg
-        assert doppler_bank_eval.chain_config("cpp", False, 3.0, 3.0)["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5, "false_alarms_per_ping": 3.0}
+        assert doppler_bank_eval.chain_config("cpp", False, 3.0, 3.0)["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map",
+                                                                                 "false_alarms_per_ping": 3.0}
         doppler_bank_eval.CHAIN_SETS = ["cfar.hull_span_m=0.0"]
         assert doppler_bank_eval.chain_config("cpp", False, 3.0)["cfar"]["hull_span_m"] == 0.0
         deployed = json.dumps(doppler_bank_eval.build_chain("popoto_face_3x32_ss5"))
@@ -66,7 +69,13 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
                                                   )["popoto_face_3x32"]
     assert json.loads(store.read_text())["popoto_face_3x32"]["pings"] == 2
     assert got["sonar"] == "popoto_long_range_3row" and got["channels"] == 96 and got["pings"] == 2 and got["batches"] == 2
-    assert got["seeds"] == [30000, 30001] and got["chain"]["cfar"]["hull_span_m"] == 100.0 and got["budget"] == 1e-3
+    assert got["seeds"] == [30000, 30001] and got["chain"]["cfar"]["hull_span_m"] == 100.0
+    # D-346: the deployed chain's own budget (2e-4 a ping with the measured noise model), and the proof against it and POP-3.
+    assert got["chain"]["cfar"]["noise_model"] == "map" and got["budget"] == 2.0e-4 and got["requirement_per_ping"] == 1e-3
+    pr = got["proof"]
+    assert (pr["found"], pr["pings"], pr["budget"], pr["requirement"]) == (got["found"], 2, 2.0e-4, 1e-3)
+    assert pr["rate_upper_95_one_sided"] == pytest.approx(got["rate_upper_95_one_sided"])
+    assert not pr["shows_budget_95"] and not pr["shows_requirement_95"]          # two pings show nothing
     assert got["window_m"] == [11300.0, 12700.0]                    # the scene's receive window; the record runs a pulse further
     assert got["record_span_m"][0] == pytest.approx(11300.0, abs=5.0) and got["record_span_m"][1] > 12700.0
     assert got["found"] <= got["found_floor_0db"] and sum(got["pings_by_count"].values()) == 2
@@ -82,8 +91,40 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
     assert fix["sets"] == ["cfar.noise_model=map"] and fix["min_snr_db"] == 9.0 and fix["found"] <= fix["found_floor_0db"]
     assert fix["noise_looks"]["pings"] == 2 and 3.0 < fix["noise_looks"]["mean"] < 6.0 and fix["noise_looks"]["dilation_mean"] >= 1.0
     assert fix["hull"]["threshold_db"] > 0.0 and bare["hull"] is None and len(fix["thresholds_db"]) == 2
+    assert fix["proof"]["budget"] == 2.0e-4 and fix["proof"]["pings"] == 2
     with pytest.raises(ValueError):
         detector_search_factor.parse_variant("fix")
+
+
+def test_the_proof_verdicts_and_pooling_parts_on_disjoint_seeds():
+    """D-346's proof: the one-sided 95 % bound against the budget (2e-4) and POP-3 (1e-3); parts of one build, scene and chain
+    on disjoint seeds are summed; parts that differ or overlap are refused; a variant every part ran is pooled with its own
+    budget (the detector before D-346: 1e-3)."""
+    p = detector_search_factor.proof(0, 15000, 2.0e-4)                  # none in 15 000: bound 2.0e-4
+    assert p["shows_budget_95"] and p["shows_requirement_95"] and not p["contradicts_budget_95"]
+    p = detector_search_factor.proof(5, 10000, 2.0e-4)                  # 5e-4 a ping: bound 1.05e-3
+    assert not p["shows_budget_95"] and not p["shows_requirement_95"] and not p["contradicts_requirement_95"]
+    assert p["rate_upper_95_one_sided"] == pytest.approx(1.0513e-3, rel=1e-3)
+    p = detector_search_factor.proof(3, 10000, 2.0e-4)
+    assert p["shows_requirement_95"] and not p["shows_budget_95"] and p["contradicts_budget_95"] is False
+    assert detector_search_factor.proof(40, 10000, 2.0e-4)["contradicts_requirement_95"]
+    chain = {"cfar": {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map", "false_alarms_per_ping": 2.0e-4}}
+
+    def part(seeds, pings, found, before):
+        return {"b": {"scene": "s", "set": ["environment.sea_state=3"], "chain": chain, "budget": 2.0e-4, "seeds": seeds, "pings": pings,
+                      "found": found, "found_floor_0db": found + 1, "stopped_early": False,
+                      "variants": {"before": {"sets": ["cfar.noise_model=replica", "cfar.false_alarms_per_ping=1.0e-3"], "min_snr_db": 9.0,
+                                              "found": before, "found_floor_0db": before}}}}
+    got = detector_search_factor.pool([part([70000, 70199], 5000, 2, 30), part([71000, 71199], 5000, 1, 41)])["b"]
+    assert (got["pings"], got["found"], got["found_floor_0db"]) == (10000, 3, 5)
+    assert got["proof"]["shows_requirement_95"] and got["variants"]["before"]["proof"]["budget"] == pytest.approx(1e-3)
+    assert got["variants"]["before"]["found"] == 71 and got["variants"]["before"]["proof"]["contradicts_requirement_95"]
+    with pytest.raises(ValueError, match="overlap"):
+        detector_search_factor.pool([part([70000, 70199], 5000, 2, 30), part([70100, 70299], 5000, 1, 41)])
+    other = part([72000, 72199], 5000, 1, 41)
+    other["b"]["set"] = ["environment.sea_state=5"]
+    with pytest.raises(ValueError, match="differ"):
+        detector_search_factor.pool([part([70000, 70199], 5000, 2, 30), other])
 
 
 def test_the_deep12_sub_run_with_the_deployed_chain_and_arms_in_its_quick_host_form(tmp_path):

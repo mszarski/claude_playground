@@ -63,8 +63,9 @@ target-free pings (configs/scenarios/SCENE.yaml with its targets removed, as too
 `--set KEY=VALUE` changes the scene first, e.g. `--set environment.sea_state=3`; the scene's sonar replaced by the build's
 generated sonar), simulated `--batch` pings at a time (batch k with seed `--seed` + k, its pings later in time than the
 batch before), on `--backend` (the simulator's and the chain's), through the build's DEPLOYED chain (doppler_bank_eval.
-build_chain: the deployment file's chain less `sync` and `coverage`; engine cpp) at the default budget. Every detection
-is a false one. Two counts: the chain as deployed (its 9 dB floor) and the detector's own (the same chain with
+build_chain: the deployment file's chain less `sync` and `coverage`; engine cpp) at its own budget (`budget` in the JSON:
+the chain's `cfar.false_alarms_per_ping`, 2e-4 a ping on the long-range builds since D-346, with `cfar.noise_model: map`;
+1e-3 before). Every detection is a false one. Two counts: the chain as deployed (its 9 dB floor) and the detector's own (the same chain with
 `min_snr_db: 0`). Each with the exact 95 % Poisson interval of the rate (Garwood, two-sided) and the one-sided 95 % upper
 bound (about 3 / N a ping when none is seen). The budget is per ping of the window the record holds: the scene's window
 (1.4 km at the deep 12 km scenes), not the build's deployed window, whose thresholds the plan sets for its own extent. The
@@ -76,6 +77,13 @@ with those chain keys set (e.g. `fix=cfar.noise_model=map`, `nohull_fix=cfar.noi
 `cfar.noise_model: map` the looks each ping measured. The controlled replays of sonar-cl0q change the scene with `--set`
 (the same seeds: the same random draws, shaped otherwise): `receiver.ambient_noise.spectrum=flat` (the Wenz shape
 removed), `receiver.ambient_noise.coherence=independent` (no coherence between hydrophones), `reverberation=[]`.
+
+The proof of D-346 (the long-range default `noise_model: map` at 2e-4 a ping, the owner 2026-12-04): each `--scene` result
+carries `proof` (and each variant its own): the count, the exact 95 % interval, the one-sided 95 % upper bound, and whether
+that bound is at or under the chain's budget (`shows_budget_95`) and under POP-3's 1e-3 a ping (`shows_requirement_95`),
+or the interval lies wholly above either (`contradicts_*`). The detector before D-346 runs on the same pings as the variant
+`before=cfar.noise_model=replica;cfar.false_alarms_per_ping=1.0e-3`. `--pool A.json,B.json [--json FILE]` sums parts run
+as separate jobs on disjoint seeds (one job is limited to 3 h) and gives the proof on the sum.
 """
 import argparse
 import json
@@ -243,6 +251,9 @@ DEFAULT_MAPS = {
     "static": {r: (f"popoto_static_{r}row", {"receive": {"kind": "baseband", "sample_rate": 8000.0}}) for r in (2, 3)},
 }
 DEFAULT_BUDGET = 1e-3          # cfar.false_alarms_per_ping as shipped (live.DEFAULTS, detector.hpp)
+# POP-3's false-alarm requirement (docs/DESIGN.md, `false_alarms_per_ping <= 0.001`; tools/reference_plan.py), which the
+# 10 000-ping proof of D-346 is judged against beside the long-range builds' own budget (2e-4 a ping since D-346).
+REQUIREMENT_PER_PING = 1e-3
 MIN_SNR_DB = float(live.DEFAULTS["min_snr_db"])      # the chain's floor on what it reports (9 dB)
 
 
@@ -360,6 +371,67 @@ def poisson_upper_one_sided(n: int, level: float = 0.95) -> float:
     return float(0.5 * chi2.ppf(level, 2 * n + 2))
 
 
+def chain_budget(chain_cfg: dict) -> float:
+    """The false-alarm budget a chain's detector is planned for: its `cfar.false_alarms_per_ping`, else the chain's default
+    (1e-3). The long-range builds deploy 2e-4 since D-346."""
+    return float((chain_cfg.get("cfar") or {}).get("false_alarms_per_ping", DEFAULT_BUDGET))
+
+
+def proof(found: int, pings: int, budget: float, requirement: float = REQUIREMENT_PER_PING) -> dict:
+    """What a count of false detections shows (D-346's proof): the rate, its exact two-sided 95 % interval and one-sided 95 %
+    upper bound, and whether that bound is at or under the chain's budget and under POP-3's requirement. A bound over a
+    limit with the interval's lower end under it shows neither that the limit holds nor that it fails; `contradicts_*` says
+    when the interval lies wholly above the limit."""
+    lo, hi = poisson_interval(found)
+    upper = poisson_upper_one_sided(found) / pings if pings else float("inf")
+    return {"found": int(found), "pings": int(pings), "rate": found / pings if pings else None,
+            "rate_95": [lo / pings, hi / pings] if pings else None, "rate_upper_95_one_sided": upper,
+            "budget": float(budget), "requirement": float(requirement),
+            "shows_budget_95": bool(upper <= budget), "shows_requirement_95": bool(upper <= requirement),
+            "contradicts_budget_95": bool(pings and lo / pings > budget), "contradicts_requirement_95": bool(pings and lo / pings > requirement)}
+
+
+def proof_line(p: dict) -> str:
+    def verdict(shows, contradicts, limit):
+        return f"shown at or under {limit:.0e}" if shows else (f"over {limit:.0e} (interval wholly above)" if contradicts else f"not shown under {limit:.0e}")
+    return (f"{p['found']} in {p['pings']} pings, {p['rate']:.2e} a ping (95 %: {p['rate_95'][0]:.2e} to {p['rate_95'][1]:.2e}), one-sided 95 % "
+            f"upper bound {p['rate_upper_95_one_sided']:.2e}: budget {verdict(p['shows_budget_95'], p['contradicts_budget_95'], p['budget'])}; "
+            f"POP-3 {verdict(p['shows_requirement_95'], p['contradicts_requirement_95'], p['requirement'])}")
+
+
+def pool(results) -> dict:
+    """Several `--at-default --scene` JSONs of the same scene, build, `--set` list and chain on disjoint seeds, pooled per build
+    (D-346: the 10 000-ping proof run as several jobs under the 3 h limit): the counts summed, `proof` on the sum for the
+    deployed chain and for each variant every part ran. Refuses parts that differ in scene, set, chain or overlap in seeds."""
+    out = {}
+    for part in results:
+        for build, r in part.items():
+            o = out.setdefault(build, {"scene": r["scene"], "build": build, "set": r["set"], "chain": r["chain"], "budget": r.get("budget", DEFAULT_BUDGET),
+                                       "parts": [], "pings": 0, "found": 0, "found_floor_0db": 0, "stopped_early": False, "variants": {}})
+            if (r["scene"], r["set"], r["chain"]) != (o["scene"], o["set"], o["chain"]):
+                raise ValueError(f"{build}: parts differ in scene, --set or chain; not pooled")
+            for q in o["parts"]:
+                if not (r["seeds"][1] < q["seeds"][0] or q["seeds"][1] < r["seeds"][0]):
+                    raise ValueError(f"{build}: seeds {r['seeds']} overlap {q['seeds']}; not pooled")
+            o["parts"].append({"seeds": r["seeds"], "pings": r["pings"], "found": r["found"], "stopped_early": r["stopped_early"]})
+            o["pings"] += int(r["pings"])
+            o["found"] += int(r["found"])
+            o["found_floor_0db"] += int(r["found_floor_0db"])
+            o["stopped_early"] = o["stopped_early"] or bool(r["stopped_early"])
+            for name, v in (r.get("variants") or {}).items():
+                w = o["variants"].setdefault(name, {"sets": v["sets"], "min_snr_db": v["min_snr_db"], "found": 0, "found_floor_0db": 0, "pings": 0, "parts": 0})
+                w["found"] += int(v["found"])
+                w["found_floor_0db"] += int(v["found_floor_0db"])
+                w["pings"] += int(r["pings"])
+                w["parts"] += 1
+    for o in out.values():
+        o["proof"] = proof(o["found"], o["pings"], o["budget"])
+        for v in o["variants"].values():
+            if v["parts"] == len(o["parts"]):
+                v["proof"] = proof(v["found"], v["pings"], chain_budget(variant_chain(o["chain"], v["sets"])))
+    return out
+
+
 def parse_variant(text: str) -> tuple[str, list[str]]:
     """--variant NAME=KEY=VALUE[;KEY=VALUE...]: a named chain variant, dotted chain keys set on the deployed chain."""
     name, sep, rest = text.partition("=")
@@ -414,6 +486,7 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
         bare_cfgs = [bare, dict(copy.deepcopy(bare), min_snr_db=0.0)] if attribute else []
         bare_found = [0, 0]
         var_cfgs = [(name, variant_chain(chain_cfg, vs)) for name, vs in variants]
+        vc_cfg = dict(var_cfgs)
         var_floor = {name: float(c.get("min_snr_db", MIN_SNR_DB)) for name, c in var_cfgs}
         var_found = {name: {"found": 0, "found_floor_0db": 0, "detections": [], "looks": [], "dilation": []} for name, _ in var_cfgs}
         floor_check = [0, 0]                   # the deployed chain: found at 9 dB, and the 0 dB run's detections above 9 dB
@@ -470,7 +543,8 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                     lo0, hi0 = poisson_interval(found0)
                     w = records[0].samples
                     res = {"scene": scene, "build": build, "sonar": sonar_name, "set": list(sets), "pings": done, "asked": pings, "batches": k,
-                           "batch": batch, "seeds": [int(seed), int(seed) + k - 1], "backend": backend, "budget": DEFAULT_BUDGET,
+                           "batch": batch, "seeds": [int(seed), int(seed) + k - 1], "backend": backend, "budget": chain_budget(chain_cfg),
+                           "requirement_per_ping": REQUIREMENT_PER_PING,
                            "chain": {key: chain_cfg[key] for key in chain_cfg if key not in ("engine", "backend")},
                            "window_m": window,
                            "record_span_m": [float(w.start_time * records[0].environment.sound_speed / 2.0),
@@ -483,6 +557,7 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                            "pings_by_count": {str(c): v for c, v in sorted(per_ping.items())}, "seconds": round(time.time() - t0, 1),
                            "simulate_seconds": round(sim_s, 1), "chain_seconds": round(chain_s, 1), "chains_a_ping": 2 + len(bare_chains),
                            "stopped_early": False, "detections": detections}
+                    res["proof"] = proof(found, done, res["budget"])            # D-346: the deployed chain against its budget and POP-3
                     if attribute:
                         res.update(found_no_hull=bare_found[0], found_no_hull_floor_0db=bare_found[1],
                                    rate_upper_95_one_sided_no_hull=poisson_upper_one_sided(bare_found[0]) / done)
@@ -500,7 +575,8 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                                      "found_floor_0db": v["found_floor_0db"], "per_ping_floor_0db": v["found_floor_0db"] / done,
                                      "rate_95_floor_0db": [lo0_v / done, hi0_v / done],
                                      "thresholds_db": [sc["threshold_db"] for sc in (vc.detector or {}).get("scales", [])],
-                                     "hull": (vc.detector or {}).get("hull"), "detections": v["detections"]}
+                                     "hull": (vc.detector or {}).get("hull"), "detections": v["detections"],
+                                     "proof": proof(v["found"], done, chain_budget(vc_cfg[name]))}
                             if v["looks"]:
                                 lk = np.asarray(v["looks"])
                                 entry["noise_looks"] = {"mean": float(lk.mean()), "min": float(lk.min()), "max": float(lk.max()),
@@ -512,6 +588,9 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                     log(f"{build} at {scene}: {done} target-free pings, {found} false detections (floor 0 dB: {found0}), "
                         f"rate <= {res['rate_upper_95_one_sided']:.2e} a ping (95 %, one-sided); {(time.time() - t0) / done:.2f} s a ping "
                         f"(simulator {sim_s / done:.2f} s, {2 + len(bare_chains)} chains {chain_s / done:.2f} s)")
+                    if done >= pings or (max_seconds is not None and time.time() - t0 > max_seconds):
+                        log(f"{build}: deployed chain " + proof_line(res["proof"])
+                            + "".join(f"; variant {name}: " + proof_line(v["proof"]) for name, v in (res.get("variants") or {}).items()))
                     if max_seconds is not None and time.time() - t0 > max_seconds and done < pings:
                         res["stopped_early"] = True
                         log(f"{build}: stopped after {max_seconds:g} s at {done} pings of {pings}")
@@ -608,12 +687,23 @@ def main(argv=None) -> int:
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="--at-default --scene: change the scene first")
     ap.add_argument("--batch", type=int, default=20, help="--at-default --scene: pings simulated at a time")
     ap.add_argument("--attribute", action="store_true", help="--at-default --scene: the same pings also without the hull scale")
+    ap.add_argument("--pool", default=None, metavar="FILE[,FILE...]",
+                    help="pool --at-default --scene JSONs of one scene, build and chain on disjoint seeds (D-346's proof in parts): the counts and the proof")
     ap.add_argument("--variant", action="append", default=[], metavar="NAME=KEY=VALUE[;KEY=VALUE]",
                     help="--at-default --scene: the same pings also through the deployed chain with these chain keys set (sonar-cl0q)")
     args = ap.parse_args(argv)
     rows = [int(r) for r in args.rows.split(",") if r]
     store = Path(args.json) if args.json else None
-    if args.replay:
+    if args.pool:
+        got = pool([json.loads(Path(f).read_text()) for f in args.pool.split(",") if f])
+        for build, o in got.items():
+            say(f"{build} at {o['scene']} ({len(o['parts'])} parts{', one stopped early' if o['stopped_early'] else ''}): deployed chain " + proof_line(o["proof"]))
+            for name, v in o["variants"].items():
+                if "proof" in v:
+                    say(f"  variant {name} ({';'.join(v['sets'])}): " + proof_line(v["proof"]))
+        if store is not None:
+            store.write_text(json.dumps(got, indent=1, default=float) + "\n")
+    elif args.replay:
         got = replay(json.loads(Path(args.replay).read_text()), 20000 if args.seed is None else args.seed)
         if store is not None:
             store.write_text(json.dumps(got, indent=1, default=float) + "\n")

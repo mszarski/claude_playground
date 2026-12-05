@@ -84,7 +84,7 @@ def test_the_alternate_build_holds_the_trade_study_figure_at_sea_state_5():
     v = bs.derive(T.variant_spec(3, 32, "2k", 4.0, 203.0))          # the study's in-memory variant of the same option
     assert all(d[k] == v[k] for k in ("source_level_db", "pulse_s", "band_hz", "rows", "per_row", "window_m", "blind_range_m"))
     d_pre_q67 = copy.deepcopy(d)
-    d_pre_q67["deploy"]["chain"].pop("cfar", None)
+    d_pre_q67["deploy"]["chain"]["cfar"] = dict(d_pre_q67["deploy"]["chain"]["cfar"], hull_span_m=0.0)   # the hull alone off (D-346 keeps the budget)
     delta_th = bs.detection(d)["threshold_db"] - bs.detection(d_pre_q67)["threshold_db"]
     assert 0.05 < delta_th < 0.10
     grid = json.loads((ROOT / "docs" / "design" / "popoto_trade_study.json").read_text())["transmit"]["grid"]["results"]

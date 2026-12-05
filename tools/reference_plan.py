@@ -322,6 +322,9 @@ REQUIREMENT_OWNER = ("2026-11-26", "Large submerged mostly but also Large Ship i
 # non-shadow waters up to sea state 3 (6.9 m/s wind) on baseline popoto_face_3x32 (2 s, 197 dB HFM + cfar.hull_span_m: 100.0)
 # and up to sea state 5 (12.6 m/s wind) on alternate popoto_face_3x32_ss5 (4 s, 203 dB HFM); downward-refracting thermocline
 # shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive surface-layer reach.
+# The requirement's false-alarm rate (Q51 to Q68): 1e-3 a ping. Not the deployed budget: since D-346 the long-range builds plan
+# their detector at 2e-4 a ping (`cfar.false_alarms_per_ping`, buildspec.LONG_RANGE_CFAR) to hold this requirement.
+REQUIREMENT_FALSE_ALARMS_PER_PING = 1e-3
 SHADOW_SITES = ("summer_60m_mud_profile",)
 REQUIREMENT_OPEN = ("the specific operating area's measured profile, noise and bottom backscatter (illustrative sites are "
                     "tabulated below; `summer_60m_mud_profile`'s thermocline shadow on a near-surface ship is outside no-dive "
@@ -353,7 +356,8 @@ def requirement_scope_text() -> str:
     w3 = ac.sea_state_wind_speed(REQUIREMENT_DESIGNS["baseline"]["sea_state"])
     w5 = ac.sea_state_wind_speed(REQUIREMENT_DESIGNS["alternate"]["sea_state"])
     return (f"**Accepted requirement scope (Q51, Q52, Q55, Q62, Q67, Q68)**: single-ping `P_d >= {det['probability']:g}` at "
-            f"`false_alarms_per_ping <= {det['false_alarms_per_ping']:g}` for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
+            f"`false_alarms_per_ping <= {REQUIREMENT_FALSE_ALARMS_PER_PING:g}` (the deployed detector planned at {det['false_alarms_per_ping']:g} a ping "
+            f"with `cfar.noise_model: map` since D-346) for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
             f"(+25 dB reference classes) at 12 km in **non-shadow waters up to sea state 3 ({w3:g} m/s wind)** on the baseline "
             f"`popoto_face_3x32` (2 s, 197 dB HFM + `cfar.hull_span_m: 100.0`) and **up to sea state 5 ({w5:g} m/s wind)** on the "
             f"alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)); "
@@ -594,8 +598,32 @@ def false_alarm_text() -> str:
         verdict += "; where they come from: " + "; ".join(attr)
     w = fa[AUDIT_BUILDS["baseline"]]["window_m"]
     return ("**False alarms at the default budget, measured** (`docs/tasks/audit_measurements.json`, sonar-esy9; ours; the deployed chain "
-            f"with its hull scale on the deep scene's target-free pings, the scene's {w[0] / 1e3:.1f} to {w[1] / 1e3:.1f} km window): " + "; ".join(parts)
-            + f"; {verdict}.")
+            f"before D-346 (`noise_model: replica`, 1e-3 a ping) with its hull scale on the deep scene's target-free pings, the scene's "
+            f"{w[0] / 1e3:.1f} to {w[1] / 1e3:.1f} km window): " + "; ".join(parts) + f"; {verdict}." + d346_false_alarm_text())
+
+
+D346_SETS = ["cfar.noise_model=map", "cfar.false_alarms_per_ping=2.0e-4"]     # the long-range default since D-346 (buildspec.LONG_RANGE_CFAR)
+
+
+def d346_false_alarm_text() -> str:
+    """The long-range default since D-346 (`noise_model: map` at 2e-4 a ping, the owner 2026-12-04), as D-339 measured it on the
+    same pings as the chain before (docs/tasks/audit_measurements.json `noise_model`); empty when the file holds none."""
+    runs = (_audit().get("noise_model") or {}).get("runs") or []
+    parts = []
+    for name, b in AUDIT_BUILDS.items():
+        found = pings = 0
+        for r in runs:
+            c = next((c for c in (r.get("chains") or {}).values() if c.get("sets") == D346_SETS), None)
+            if r["build"] == b and r["background"] == "as the scene has it" and c is not None:
+                found += int(c["at_floor"]["found"])
+                pings += int(c["at_floor"]["pings"])
+        if pings:
+            parts.append(f"{name} `{b}` {found} in {pings} ({found / pings:.1e} a ping)")
+    if not parts:
+        return ""
+    return (" **The long-range default since D-346** (`cfar.noise_model: map`, `false_alarms_per_ping: 2.0e-4`; D-339's counts on the same "
+            "pings, `docs/tasks/AUDIT_MEASUREMENTS.md`): " + "; ".join(parts) + "; these counts cannot tell 5e-4 from 1.5e-3, and the "
+            "10 000-ping proof (`GPUSONAR_JOB=falsealarm`) has not run, so the status above stands.")
 
 
 SEA_STATE_OF = {"popoto_face_3x32": 3, "popoto_face_3x32_ss5": 5}

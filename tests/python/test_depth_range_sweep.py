@@ -97,7 +97,8 @@ def test_the_deployed_switch_exists_and_the_default_chain_is_unchanged(monkeypat
             e = default["elevation"]
             assert (e["ssp"], e["profile"], e["gradient_per_s"], e["gradient_sigma_per_s"], e["water_depth"]) == (None, None, None, 0.0, water)
             dep = drs.chain_for(spec, water, mp, deployed=True)
-            assert dep["cfar"] == built["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5}
+            assert dep["cfar"] == built["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map",
+                                                    "false_alarms_per_ping": 2.0e-4}       # D-346
             assert {k: v for k, v in dep["elevation"].items() if k != "water_depth"} == {
                 k: v for k, v in built["elevation"].items() if k not in ("water_depth", "sector_from_depth")}
             assert dep["elevation"]["water_depth"] == water and ("multipath_depth" in dep) == mp
