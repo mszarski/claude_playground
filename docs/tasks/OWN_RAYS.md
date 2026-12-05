@@ -64,43 +64,47 @@ Counted from the scenes as `sim/simulator.py` resolves them (`tools/own_rays_vs_
 | `surface` other than vacuum | silently written as vacuum (Bellhop provider, `write_env`: found here, not changed) | **refused** | `surface_coefficient` (any complex number) |
 | `surface_z` | 0 only | 0 only | any |
 
-## 4. The comparison
+## 4. Parity with converged Bellhop: the gate and the cause of every gap
 
-The table, worst first, is in `docs/RESULTS.md`, "The own eigenray tracer against Bellhop", and
-`docs/own_rays_vs_bellhop.json` (`tools/own_rays_vs_bellhop.py`, a permanent harness;
-`tests/python/test_own_rays_vs_bellhop.py`). Attribution of the worst rows (ours, measured 2026-12-05):
+The owner, 2026-12-05: "why doesnt our tracer match bellhop always (to some tolerance)? It should. I think that should
+be the gate, not just switching some scenarios, we are trying to make a general backend." The gate, its reference and
+the per-scene numbers are in `docs/RESULTS.md`, "The own eigenray tracer against converged Bellhop: the parity gate",
+and `docs/own_rays_vs_bellhop.json`; the test is `tests/python/test_own_rays_vs_bellhop.py::test_gate_against_converged_bellhop`
+(every eigenray scene; a scene outside the gate is a strict xfail naming its cause).
 
-- **`popoto_12km_ocean_front` is Bellhop's beam count, not the own tracer.** The scene gives Bellhop `n_beams: 201`.
-  On its 0 deg section (65 profile ranges): Bellhop at 201 beams against the own tracer, node median +1.70 dB, per
-  arrival level 4.05 dB at the median; Bellhop at **2001** beams against the own tracer, **+0.04 dB** median (90th
-  percentile 0.60 dB), per arrival 0.05 dB and 0.16 deg at the median; Bellhop 201 against Bellhop 2001, -1.52 dB
-  median. The own tracer takes `n_beams` as a lower bound on its fan, never as its fan.
-- **Over piecewise-linear beds (the fjords, the ridge, the seamount opening)** both ray codes are louder than a wave
-  oracle: PyRAM over the ridge's bed (`docs/PHYSICS_NOTES.md` Sec. 51.3; test
-  `test_over_a_ridge_the_pair_tube_follows_the_parabolic_equation`): Bellhop 1.7 to 1.9 dB, own 2.3 to 2.9 dB.
-  Neither follows the PE there; the own tracer is 0.5 to 1.2 dB further from it than Bellhop. Not traced further
-  (candidates: Bellhop's treatment of the vertices is unknown to us; the one-way, stair-stepped PE is not exact
-  either).
-- **Single-point coherent levels** (`ssp_thermocline_static_trial_3row` +10.70 dB, the 12 km family +1.17 dB) are
-  interference at one node; their incoherent sums differ by 0.63 and 0.39 dB.
-- Per-arrival level differences of 7 to 15 dB at the 95th percentile on the shallow or range-dependent scenes are
-  weak arrivals near the 20 dB floor, beside shadow edges and caustics, where the two methods' amplitudes differ most.
+**The reference.** Bellhop is run at its shipped beam count and at 4 and 10 times it (the ocean front: 10, 40, 100
+times). It is converged at a count when four times as many beams move its target level by at most 0.2 dB and its grid
+by at most 0.1 dB at the median and 0.5 dB at the 90th percentile (ours). The gate compares with the largest count.
+
+**The arrival comparison, proposed.** Arrival by arrival within 1 dB failed on scenes whose fields agree (grid p90
+0.02 dB): the two programs join beams into "arrivals" differently. The gate compares clusters instead: all arrivals of
+one bounce history within a tenth of a period of a Bellhop arrival, summed coherently, on each side. The arrival by
+arrival share is kept in the table (`single_arrival_share`).
+
+| Scene | Outside the gate by | Cause, with the evidence | Who is right |
+| --- | --- | --- | --- |
+| `popoto_env_deep_silt_1000m` | clusters 75.1 % | Bellhop's delays 4 to 23 us off the exact closed form of the depth-only profile (`refraction.solve`): median 10.5, p90 18.1 us; ours median 0.03, p90 0.19 us. The tolerance at 5 kHz is 20 us | **ours** (closed form) |
+| `popoto_env_summer_mud_60m` | clusters 84.8 % | against the closed form: ours level median 0.08 / p90 2.53 dB, delay p90 2.2 us; Bellhop 0.67 / 8.48 dB, 11.0 us | **ours nearer** (closed form) |
+| `popoto_12km_ocean_front` | clusters 73.9 % (target -0.02 dB, grid p90 0.09 dB against 20100 beams) | shipped 201 beams 3.70 dB from converged Bellhop; the cluster misses suspected to be Bellhop's delays in 400 m of water as in deep silt; not arbitrated | not arbitrated |
+| `fjord_static_trial_2row` | grid p90 1.36 dB, clusters 64.4 % | multi-bounce paths at the bed's 31 vertices; Bellhop's treatment of a vertex is unknown (its source is not read) | neither (PyRAM over the ridge: both about 1.7 dB too loud) |
+| `flank_ridge_nx2d` | target -0.61 dB, clusters 75.9 % | the same; in range windows ours and Bellhop within 0.2 dB of each other, 1.5 to 1.9 dB louder than PyRAM | neither |
+| `flank_seamount_3d_opening_nx2d` | clusters 87.2 % | the same (multi-bounce over relief) | not arbitrated |
+| `popoto_env_winter_sand_200m` | target -0.74 dB (grid p90 0.02 dB) | the target is 2 m deep: receivers within a beam's width of the surface; the arrival listing at the target (sonar-1b94 report) shows the near-surface bounce histories as the difference | Bellhop assumed |
+| `ssp_thermocline_static_trial_3row` | clusters 90.8 % | misses at receivers within a beam width of the surface or the bed (z = 0.5, 97.5 m in the listing) | not arbitrated |
+| `popoto_env_gravel_30m` | clusters 94.9 % | **a fault in ours, not found**: against the closed form ours is 1.66 dB off at the 90th percentile on arrivals with many bottom bounces, Bellhop 0.15 dB | **Bellhop** |
+
+**Found and fixed in ours.** Pair bracketing lost arrivals at receivers near a boundary; the default is now geometric hat
+beams, the construction Bellhop's own print file names ("Geometric hat beams in Cartesian coordinates"). Before -> after
+in `docs/RESULTS.md`. Dynamic ray tracing agrees with the ray spacing on smooth problems and with the image off a
+sloping plane (tests), so its 5 dB over the ridge was the vertices, not a fault in the p jumps. Bottom coefficients
+agree with BOUNCE within 0.025 dB (gravel, mud, sand), and with Bellhop to 0.003 dB a bounce on a level isovelocity bed.
 
 ## 5. Recommendation (the owner decides)
 
-- **Could switch now (18):** the one-way incoherent level at the target within 0.1 dB of Bellhop and the grid's 90th
-  percentile within 0.5 dB: `flank_patrol`, `_doppler`, `_doppler_tone`, `_doppler_underway`, `flank_target_1km`,
-  `_5km`, `_10km`, `flank_level_nx2d`, `flank_canyon_nx2d`, `popoto_trial_100m`, `_1000m`, `_2000m`,
-  `popoto_far_mover`, `_doppler`, `popoto_12km_large_submerged`, `_tone`, `popoto_env_deep_silt_1000m`,
-  `ssp_front_static_trial_2row`. A switch moves their records by those differences (none was run through the chain).
-- **Not yet, and why (16):** the `popoto_12km` family (5: -0.39 dB at the target node; the grid median -0.01 dB, so
-  a point effect of which arrivals the floor keeps; to be traced); `popoto_env_winter_sand_200m` (-1.52 dB at the target,
-  0.00 dB median); `popoto_env_gravel_30m` (-0.52 dB); `popoto_env_summer_mud_60m` (grid 90th percentile 1.84 dB);
-  the three fjords and the ridge and seamount opening (over relief: the PE says both codes are too loud, own more);
-  `ssp_front_testauv_trial_1row` (+1.61 dB) and `ssp_thermocline_static_trial_3row` (+0.63 dB);
-  `popoto_12km_ocean_front` (Bellhop's 201 beams are the outlier: with 2001 the two agree; switching would move the
-  scene's results towards a converged answer, a change of result the owner rules on).
-- **Time:** at 12 km one source depth's grid takes 8.0 s in Bellhop and 0.9 s (C++) or 2.0 s (NumPy) in the own tracer.
+No scene switches in this package. 26 of 35 meet the gate against converged Bellhop. Of the 9 that do not, 2 are
+Bellhop's error by a third reference (deep silt, summer mud), 1 is Bellhop's beam count and probably its delays
+(ocean front), 3 are relief where neither code follows the PE, 2 are receivers near a boundary, 1 is a fault in ours
+(gravel). The tracer is not yet a general backend at the gate everywhere.
 
 ## 6. N x 2-D and full 3-D: where N x 2-D is not enough, and by how much
 

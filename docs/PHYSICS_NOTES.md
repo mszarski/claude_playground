@@ -5870,3 +5870,15 @@ spherical amplitude: a cusp. The closed form, this tracer and Bellhop (geometric
 three rays (amplitudes 1.02e-2, 1.02e-2, 1.43e-2 against Bellhop's 1.19e-2, 1.25e-2, 1.08e-2; delays within 0.6 us):
 measured, `sonar-1b94`. SPARC's wave solution is 15.9 dB lower. A ray code needs a caustic correction (uniform
 asymptotics) or Gaussian beams there; neither is built. The strict xfail stays, its reason now naming the cause.
+
+**51.6 Hat beams, Bellhop's convergence, and the third references (sonar-1b94, the parity gate).** Bellhop's own print
+file names its default construction ("Geometric hat beams in Cartesian coordinates") and its automatic beam count
+("Number of beams in elevation"): read from the program's output, not its source. The own tracer's default arrivals are
+now hat beams (ours, from the textbook form, JKPS ch. 3: via secondary): each ray is a beam whose field at a receiver a
+vertical distance d away on its range is the ray amplitude times (1 - |d| / W), W = |q| d(alpha) / |cos theta|, with the
+ray's delay carried paraxially to the receiver; beams of consecutive rays with one bounce history whose delays at a
+receiver lie within a tenth of a period are joined into one arrival (their coherent sum about the weighted mean delay;
+our reading of what Bellhop's arrivals show). Over a bed vertex the beams leave the gap between rays reflected off two
+segments empty, as Bellhop's do; the pair construction filled it. Third references used: the exact closed form of a
+depth-only profile (Sec. 47) for delays and levels of every bounce history; BOUNCE for plane-wave coefficients; PyRAM
+for range-window means over relief. Measured numbers: `docs/RESULTS.md` and `docs/tasks/OWN_RAYS.md` section 4.

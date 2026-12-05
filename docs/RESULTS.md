@@ -4044,85 +4044,97 @@ recomputed here. All ours, simulated. D-338's numbers are in "HFM re-seed interv
 | Through the thermocline with the traced launch angle | depth within 0.005, 0.19 and 0.52 m where range times sin(elevation) is off by 2.69, 8.18 and 57 m (three targets, one profile, no noise) | D-344 |
 | Environment built in Python | resolves equal to the YAML path; the Wenz spectrum and Bellhop's default `.env` held bit for bit | D-342 |
 
-## The own eigenray tracer against Bellhop (`sonar-1b94`; opt-in `propagation.paths: own`; added 2026-12-05)
+## The own eigenray tracer against converged Bellhop: the parity gate (`sonar-1b94`; opt-in `propagation.paths: own`; 2026-12-05)
 
-Ours, measured on this machine's CPU (one core, C++ engine; the NumPy engine equals it to 1e-9, `test_own_rays.py`)
-with `tools/own_rays_vs_bellhop.py` at the branch `auditfix-32-ownrays`; Bellhop is the CMake build's Fortran
-`bellhop.exe`, run as a program. The full table, with every section of the ocean-front scene, is
-`docs/own_rays_vs_bellhop.json`; the physics `docs/PHYSICS_NOTES.md` Sec. 51; the gap list and the per-scene
-recommendation `docs/tasks/OWN_RAYS.md`. No scenario's results moved: nothing ships with `paths: own`.
+Ours, this machine's CPU, one core, the C++ engine (equal to NumPy, `test_own_rays.py`), `tools/own_rays_vs_bellhop.py`
+on branch `auditfix-36-rayparity`; Bellhop is the CMake build's Fortran `bellhop.exe`, run as a program. Full table:
+`docs/own_rays_vs_bellhop.json`; causes per scene: `docs/tasks/OWN_RAYS.md` section 4; physics: `docs/PHYSICS_NOTES.md`
+Sec. 51. The gate (the owner: parity with Bellhop on every scene, to a tolerance): against CONVERGED Bellhop, the
+one-way incoherent level at the target within 0.5 dB, the grid's node-by-node incoherent level within 1.0 dB at the
+90th percentile, and 95 % of Bellhop's arrivals within 10 dB of their node's strongest matched by an own cluster of the
+same bounce history within a tenth of a period and 1 dB. No scenario's results moved: nothing ships with `paths: own`.
 
-**Worst first, and what is not at parity.**
+**Worst first: 9 of 35 scenes do not meet the gate** (26 do).
 
-- **`popoto_12km_ocean_front`** (per-bearing range-dependent sections, 201 Bellhop beams): one-way level at the target
-  own minus Bellhop **+3.39 dB incoherent, +14.27 dB coherent**; over the grid's nodes +1.70 dB median; per arrival
-  level 4.26 dB at the median. **Bellhop's 201 beams are the outlier, not the own tracer:** on the 0 deg section Bellhop at
-  2001 beams agrees with the own tracer to +0.04 dB median (90th percentile 0.60 dB), and Bellhop at 201 against 2001
-  is -1.52 dB median (`docs/tasks/OWN_RAYS.md` section 4).
-- **`ssp_front_testauv_trial_1row`** +1.61 dB incoherent at the target; **`popoto_env_winter_sand_200m`** -1.52 dB
-  (its grid's median 0.00 dB: a point effect at the target's node); **`fjord_testauv_trial_1row`** +1.16 dB;
-  **`flank_ridge_nx2d`** -1.14 dB; `ssp_thermocline_static_trial_3row` +0.63 dB (+10.70 dB coherent: an interference
-  null at the target); `fjord_static_trial_2row` -0.53 dB (only 71 % of Bellhop's strong arrivals matched by bounce
-  counts); `popoto_env_gravel_30m` -0.52 dB; the `popoto_12km` family (5 scenes) -0.39 dB (coherent +1.02 to +1.17 dB).
-- Over piecewise-linear beds both ray codes are too loud against a wave oracle: PyRAM over `flank_ridge_nx2d`'s bed at
-  8 kHz, range-window means of the coherent field, Bellhop 1.7 to 1.9 dB and the own tracer 2.3 to 2.9 dB louder than
-  PE (the own tracer with dynamic ray tracing's tube was 4.8 to 5.6 dB: the default became the rays' own separation,
-  which carries the spreading at the bed's vertices). Over the level bed of `flank_level_nx2d` both are 0.3 to 0.5 dB
-  louder than PE and within 0.01 dB of each other.
-- Coherent levels at one point move by up to 14 dB where the field has a null there; the incoherent sums and the grid
-  medians are the comparison that carries.
+- **Bellhop is the one that is wrong (arbitrated):** `popoto_env_deep_silt_1000m` (arrival clusters 75.1 %): Bellhop's
+  delays are 4 to 23 us off the exact closed form of the depth-only profile (`refracted`'s `solve`), ours 0.00 to 0.04 us
+  (median 10.5 us against 0.03 us, p90 18.1 against 0.19 us; at 5 kHz the tolerance is 20 us). `popoto_env_summer_mud_60m`
+  (84.8 %): against the same closed form ours is within 0.08 dB at the median and 2.53 dB at the 90th percentile in level
+  and 2.2 us in delay; Bellhop 0.67 / 8.48 dB and 8.2 / 11.0 us.
+- **Bellhop unconverged as shipped:** `popoto_12km_ocean_front`'s 201 beams are 3.70 dB from converged Bellhop at the target
+  (-74.84 -> -71.14 dB at 20100 beams). Against converged Bellhop ours is -0.02 dB at the target and 0.09 dB grid p90;
+  its arrival clusters (73.9 %) fail, cause suspected to be Bellhop's delays in 400 m of range-dependent water (as in the
+  deep silt scene), not arbitrated. Twelve other scenes' shipped counts move Bellhop's own target level by more than
+  0.2 dB at four times the beams (the table's "no"): owner list below.
+- **Over piecewise-linear beds (3):** `fjord_static_trial_2row` (grid p90 1.36 dB, clusters 64.4 %), `flank_ridge_nx2d`
+  (target -0.61 dB, clusters 75.9 %), `flank_seamount_3d_opening_nx2d` (clusters 87.2 %). Range windows of the field over
+  the ridge against PyRAM: Bellhop 1.70 to 1.89 dB too loud, ours 1.54 to 1.73 dB (hat beams); neither follows the wave
+  oracle, and they agree with each other within 0.2 dB in windows; arrival by arrival they differ on multi-bounce paths
+  at the bed's vertices (Bellhop's treatment of a vertex is unknown to us: not read).
+- **Receivers near a boundary:** `popoto_env_winter_sand_200m`: -0.74 dB at its 2 m deep target (grid p90 0.02 dB,
+  clusters 99.2 %); `ssp_thermocline_static_trial_3row` (clusters 90.8 %, the misses at receivers within a beam width of
+  the surface or the bed). Not fixed.
+- **A fault in ours, not fixed:** `popoto_env_gravel_30m` (clusters 94.9 %): against the exact closed form, ours is within
+  0.00 dB at the median but 1.66 dB at the 90th percentile on arrivals with many bottom bounces, Bellhop 0.15 dB.
+- **What was a fault in ours and is fixed:** arrivals built by bracketing a receiver between two neighbouring rays left
+  receivers near a boundary without some arrivals; hat beams (Bellhop's printed construction) are the default now. Before
+  -> after at the target, against converged Bellhop: `popoto_env_winter_sand_200m` -1.85 -> -0.74 dB, the `popoto_12km`
+  family -0.39 -> -0.04 dB, `popoto_env_gravel_30m` -0.52 -> -0.11 dB, `flank_ridge_nx2d` -1.36 -> -0.61 dB,
+  `popoto_trial_1000m` and `_2000m` grid p90 0.12 / 0.33 -> 0.04 / 0.07 dB.
+- **Dynamic ray tracing is not faulty** on smooth problems: against the rays' own spacing within 0.012 dB at the 90th
+  percentile in a linear gradient and a two-layer profile, and both within 0.05 dB of the image solution off a sloping
+  plane bed (tests). Over the ridge it was 4.8 to 5.6 dB too loud against PyRAM because q along one ray cannot see the
+  spreading at a bed vertex; the hat beams' interpolation leaves that gap empty as Bellhop's does.
+- The smooth (curvilinear) bed option `own_bed: smooth` does not help against PyRAM (ridge: 2.0 to 3.0 dB too loud, against
+  1.5 to 1.7 dB with the piecewise-linear bed); not the default.
 
-**At parity (18 scenes):** one-way incoherent level at the target within 0.1 dB and the 90th percentile of the grid's
-node-by-node incoherent difference within 0.5 dB: the `flank_patrol` family (4), `flank_target_1km`, `_5km`, `_10km`,
-`flank_level_nx2d`, `flank_canyon_nx2d`, `popoto_trial_100m`, `_1000m`, `_2000m`, `popoto_far_mover` (2),
-`popoto_12km_large_submerged` (2), `popoto_env_deep_silt_1000m`, `ssp_front_static_trial_2row`. On the level-bed scenes
-per arrival: delay within 0.8 us at the 95th percentile, level within 0.07 dB, phase within 1.8 deg.
+**Owner list: shipped `n_beams` not converged (raising one moves a shipped result; none changed):** `popoto_12km_ocean_front`
+(201 beams; 3.70 dB at the target), and the automatic count on `ssp_front_testauv_trial_1row` (1.68 dB),
+`fjord_testauv_trial_1row` (0.85 then -0.31 dB: not converged at 5600 either), `ssp_thermocline_static_trial_3row` (0.60),
+`flank_ridge_nx2d` (0.33), `popoto_env_winter_sand_200m` (0.33), `fjord_static_trial_3row` (0.29), `fjord_static_trial_2row`,
+`ssp_front_static_trial_2row`, `popoto_env_summer_mud_60m` (0.1 to 0.2 dB at the target, the grid beyond the criterion).
 
-**Time** (one source depth's arrival grid; a ping asks for two or three): `popoto_12km` (50 x 331 nodes to 13.2 km)
-Bellhop 8.0 s, own C++ 0.9 s, own NumPy 2.0 s (`popoto_12km_two_ships`, the largest grid: 8.9 / 1.0 s). Every scene's
-pair of times is in the table.
+**Time** (one source depth's grid, shipped beams): `popoto_12km` Bellhop 8.8 s, own 1.4 s; `popoto_12km_two_ships` 9.5 /
+2.0 s; converged Bellhop on the ocean front (20100 beams, four sections) 52 s against own 3.0 s.
 
-| Scene | Features | Target level, own - Bellhop: coherent / incoherent (dB) | TL incoherent median / p90 abs (dB) | Arrivals: delay p50 / p95 (us), level p50 / p95 (dB), phase p95 (deg), matched | Bellhop / own (s) |
+| Scene | Bellhop beams: shipped (converged?) / reference | Bellhop target level shipped -> reference (dB) | Own minus converged Bellhop: target (dB), grid p90 (dB), arrival clusters within 1 dB | Gate | Bellhop / own (s, shipped beams) |
 | --- | --- | --- | --- | --- | --- |
-| `popoto_12km_ocean_front` | ocean_3d | +14.27 / +3.39 | +1.70 / 2.31 | 19.46 / 240.4, 4.26 / 14.81, 5.0, 0.945 | 3.0 / 2.7 |
-| `ssp_thermocline_static_trial_3row` | range_dependent_ssp | +10.70 / +0.63 | +0.07 / 0.89 | 1.99 / 12.3, 0.07 / 7.28, 2.1, 0.935 | 0.8 / 0.2 |
-| `flank_ridge_nx2d` | bathymetry | +3.58 / -1.14 | -0.05 / 1.16 | 0.21 / 40.8, 0.01 / 10.67, 5.4, 0.942 | 2.5 / 0.6 |
-| `ssp_front_testauv_trial_1row` | range_dependent_ssp | -2.71 / +1.61 | +0.77 / 1.08 | 0.43 / 3.8, 2.46 / 11.89, 10.2, 0.969 | 0.2 / 0.1 |
-| `popoto_env_winter_sand_200m` | level bed, one profile | -2.47 / -1.52 | -0.00 / 0.04 | 0.99 / 6.4, 0.01 / 0.12, 1.1, 0.992 | 2.9 / 0.8 |
-| `popoto_env_gravel_30m` | level bed, one profile | +1.39 / -0.52 | +0.00 / 0.39 | 0.09 / 0.4, 0.01 / 7.46, 2.4, 0.932 | 3.2 / 0.3 |
-| `fjord_static_trial_2row` | bathymetry | -1.22 / -0.53 | -0.66 / 2.32 | 2.68 / 380.8, 0.27 / 10.93, 24.2, 0.710 | 1.1 / 0.3 |
-| `popoto_12km` | level bed, one profile | +1.17 / -0.39 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 8.0 / 0.9 |
-| `popoto_12km_2row` | level bed, one profile | +1.17 / -0.39 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 7.8 / 0.9 |
-| `popoto_12km_3row` | level bed, one profile | +1.17 / -0.39 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 8.1 / 1.1 |
-| `popoto_12km_doppler` | level bed, one profile | +1.17 / -0.39 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 7.8 / 0.9 |
-| `popoto_env_summer_mud_60m` | level bed, one profile | -1.05 / -0.08 | +0.02 / 1.84 | 5.88 / 44.2, 0.14 / 10.00, 0.0, 0.892 | 0.8 / 0.2 |
-| `popoto_12km_two_ships` | level bed, one profile | +1.02 / -0.39 | -0.01 / 0.01 | 0.20 / 0.8, 0.02 / 0.07, 1.8, 0.973 | 8.9 / 1.0 |
-| `popoto_env_deep_silt_1000m` | level bed, one profile | -0.58 / -0.04 | -0.01 / 0.11 | 11.55 / 26.4, 0.03 / 0.19, 0.3, 0.993 | 2.1 / 1.0 |
-| `popoto_trial_2000m` | level bed, one profile | +0.56 / -0.00 | -0.00 / 0.27 | 0.03 / 0.1, 0.01 / 0.06, 1.0, 0.940 | 3.0 / 0.2 |
-| `fjord_static_trial_3row` | bathymetry | -0.53 / +0.28 | +0.85 / 1.71 | 1.04 / 3.9, 1.68 / 15.05, 1.6, 0.998 | 0.1 / 0.1 |
-| `ssp_front_static_trial_2row` | range_dependent_ssp | +0.43 / +0.08 | +0.06 / 0.40 | 1.23 / 4.8, 0.20 / 5.74, 8.2, 0.943 | 0.8 / 0.2 |
-| `flank_target_10km` | level bed, one profile | +0.21 / -0.00 | -0.00 / 0.00 | 0.15 / 0.6, 0.01 / 0.05, 1.1, 0.981 | 7.5 / 1.2 |
-| `popoto_far_mover` | level bed, one profile | -0.18 / -0.00 | -0.00 / 0.00 | 0.11 / 0.4, 0.01 / 0.06, 1.0, 0.986 | 4.2 / 0.6 |
-| `popoto_far_mover_doppler` | level bed, one profile | -0.18 / -0.00 | -0.00 / 0.00 | 0.11 / 0.4, 0.01 / 0.06, 1.0, 0.986 | 3.9 / 0.6 |
-| `popoto_12km_large_submerged_tone` | level bed, one profile | -0.11 / -0.01 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 8.2 / 0.9 |
-| `flank_canyon_nx2d` | level bed, one profile | +0.06 / -0.00 | -0.00 / 0.03 | 0.10 / 0.4, 0.00 / 0.06, 0.4, 0.996 | 2.6 / 0.8 |
-| `flank_target_5km` | level bed, one profile | +0.05 / -0.00 | -0.00 / 0.00 | 0.09 / 0.4, 0.00 / 0.06, 0.9, 0.986 | 2.6 / 0.5 |
-| `popoto_trial_100m` | level bed, one profile | -0.05 / +0.00 | -0.00 / 0.00 | 0.02 / 0.1, 0.00 / 0.03, 0.6, 0.990 | 0.2 / 0.1 |
-| `popoto_trial_1000m` | level bed, one profile | +0.02 / -0.01 | -0.00 / 0.04 | 0.02 / 0.1, 0.01 / 0.06, 0.8, 0.947 | 1.3 / 0.1 |
-| `flank_patrol_doppler_tone` | level bed, one profile | -0.02 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.8, 0.986 | 2.1 / 0.5 |
-| `flank_seamount_3d_opening_nx2d` | bathymetry | +0.01 / -0.00 | -0.02 / 0.92 | 0.19 / 24.0, 0.01 / 9.21, 1.5, 0.951 | 2.7 / 0.8 |
-| `flank_level_nx2d` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.10 / 0.4, 0.01 / 0.06, 1.0, 0.989 | 2.6 / 0.4 |
-| `flank_patrol` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.9, 0.986 | 2.1 / 0.5 |
-| `flank_patrol_doppler` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.9, 0.986 | 2.1 / 0.5 |
-| `flank_patrol_doppler_underway` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.9, 0.986 | 2.1 / 0.5 |
-| `popoto_12km_large_submerged` | level bed, one profile | +0.01 / -0.01 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 8.1 / 1.1 |
-| `fjord_testauv_trial_1row` | bathymetry | +0.00 / +1.16 | +0.76 / 1.37 | 0.97 / 9.3, 1.36 / 15.49, 1.7, 0.970 | 0.3 / 0.1 |
-| `flank_target_1km` | level bed, one profile | -0.00 / -0.00 | -0.00 / 0.00 | 0.08 / 0.2, 0.00 / 0.03, 0.6, 0.986 | 0.4 / 0.1 |
+| `fjord_static_trial_2row` | 2660 (no) / 26600 | -58.29 -> -58.34 | +0.08, 1.36, 64.4 % | **fail** | 1.3 / 0.4 |
+| `flank_ridge_nx2d` | 10841 (no) / 108410 | -60.47 -> -60.25 | -0.61, 0.93, 75.9 % | **fail** | 2.6 / 0.5 |
+| `flank_seamount_3d_opening_nx2d` | 12441 (yes) / 124410 | -56.43 -> -56.43 | -0.01, 0.67, 87.2 % | **fail** | 2.8 / 0.6 |
+| `popoto_12km_ocean_front` | 201 (no) / 20100 | -74.84 -> -71.14 | -0.02, 0.09, 73.9 % | **fail** | 3.4 / 3.0 |
+| `popoto_env_deep_silt_1000m` | 11201 (yes) / 112010 | -72.62 -> -72.62 | -0.01, 0.05, 75.1 % | **fail** | 2.2 / 1.3 |
+| `popoto_env_winter_sand_200m` | 9201 (no) / 92010 | -64.19 -> -63.86 | -0.74, 0.02, 99.2 % | **fail** | 3.1 / 1.2 |
+| `popoto_env_summer_mud_60m` | 5201 (no) / 52010 | -88.97 -> -88.88 | +0.04, 0.68, 84.8 % | **fail** | 0.9 / 0.3 |
+| `fjord_testauv_trial_1row` | 560 (no) / 5600 | -50.63 -> -50.09 | +0.21, 0.39, 95.1 % | pass | 0.3 / 0.1 |
+| `ssp_thermocline_static_trial_3row` | 2660 (no) / 26600 | -58.72 -> -58.08 | +0.02, 0.28, 90.8 % | **fail** | 0.8 / 0.2 |
+| `popoto_env_gravel_30m` | 4399 (yes) / 43990 | -53.51 -> -53.51 | -0.11, 0.06, 94.9 % | **fail** | 3.4 / 0.4 |
+| `popoto_trial_2000m` | 12655 (yes) / 126550 | -52.92 -> -52.91 | -0.01, 0.07, 95.2 % | pass | 3.2 / 0.3 |
+| `popoto_trial_1000m` | 7155 (yes) / 71550 | -48.52 -> -48.52 | -0.01, 0.04, 95.6 % | pass | 1.4 / 0.2 |
+| `popoto_12km_two_ships` | 14001 (yes) / 140010 | -67.23 -> -67.23 | -0.04, 0.02, 98.0 % | pass | 9.5 / 2.0 |
+| `popoto_12km` | 13201 (yes) / 132010 | -67.23 -> -67.23 | -0.04, 0.02, 98.2 % | pass | 8.8 / 1.4 |
+| `popoto_12km_2row` | 13201 (yes) / 132010 | -67.23 -> -67.23 | -0.04, 0.02, 98.2 % | pass | 8.9 / 1.5 |
+| `popoto_12km_3row` | 13201 (yes) / 132010 | -67.23 -> -67.23 | -0.04, 0.02, 98.2 % | pass | 8.6 / 1.4 |
+| `popoto_12km_doppler` | 13201 (yes) / 132010 | -67.23 -> -67.23 | -0.04, 0.02, 98.2 % | pass | 8.7 / 1.8 |
+| `ssp_front_testauv_trial_1row` | 586 (no) / 5860 | -46.50 -> -44.82 | -0.07, 0.19, 97.0 % | pass | 0.2 / 0.1 |
+| `ssp_front_static_trial_2row` | 2660 (no) / 26600 | -59.16 -> -59.05 | -0.03, 0.32, 96.8 % | pass | 0.8 / 0.2 |
+| `flank_elastic_layered_bottom` | 2640 (yes) / 26400 | -48.52 -> -48.52 | -0.00, 0.01, 97.8 % | pass | 1.5 / 0.4 |
+| `popoto_12km_large_submerged` | 13201 (yes) / 132010 | -67.32 -> -67.32 | -0.01, 0.02, 98.2 % | pass | 8.8 / 1.8 |
+| `popoto_12km_large_submerged_tone` | 13993 (yes) / 139930 | -67.32 -> -67.32 | -0.01, 0.02, 98.2 % | pass | 8.6 / 1.7 |
+| `flank_target_10km` | 16801 (yes) / 168010 | -66.06 -> -66.06 | -0.00, 0.02, 98.6 % | pass | 7.3 / 1.5 |
+| `flank_target_1km` | 2401 (yes) / 24010 | -52.09 -> -52.09 | -0.00, 0.01, 98.9 % | pass | 0.4 / 0.1 |
+| `flank_patrol` | 7201 (yes) / 72010 | -58.26 -> -58.25 | -0.01, 0.01, 98.9 % | pass | 2.3 / 0.7 |
+| `flank_patrol_doppler` | 7201 (yes) / 72010 | -58.26 -> -58.25 | -0.01, 0.01, 98.9 % | pass | 2.2 / 0.6 |
+| `flank_patrol_doppler_underway` | 7201 (yes) / 72010 | -58.26 -> -58.25 | -0.01, 0.01, 98.9 % | pass | 2.1 / 0.7 |
+| `flank_patrol_doppler_tone` | 7471 (yes) / 74710 | -58.26 -> -58.26 | -0.00, 0.01, 98.9 % | pass | 2.2 / 0.6 |
+| `flank_target_5km` | 8801 (yes) / 88010 | -61.50 -> -61.51 | +0.01, 0.02, 98.9 % | pass | 2.7 / 0.8 |
+| `popoto_far_mover` | 11521 (yes) / 115210 | -62.94 -> -62.94 | +0.00, 0.01, 99.0 % | pass | 4.2 / 1.0 |
+| `popoto_far_mover_doppler` | 11521 (yes) / 115210 | -62.94 -> -62.94 | +0.00, 0.01, 99.0 % | pass | 4.2 / 0.9 |
+| `popoto_trial_100m` | 2205 (yes) / 22050 | -35.69 -> -35.68 | -0.01, 0.01, 99.3 % | pass | 0.3 / 0.1 |
+| `flank_level_nx2d` | 10841 (yes) / 108410 | -61.51 -> -61.51 | -0.00, 0.02, 99.3 % | pass | 2.8 / 0.7 |
+| `fjord_static_trial_3row` | 300 (no) / 3000 | -40.03 -> -39.75 | +0.00, 0.07, 99.1 % | pass | 0.2 / 0.1 |
+| `flank_canyon_nx2d` | 10841 (yes) / 108410 | -63.94 -> -63.93 | -0.01, 0.04, 99.7 % | pass | 2.9 / 1.4 |
 
-Columns: the one-way level from the platform to the scene's first target point through each provider (the eigenrays
-the tier keeps); the grid's node-by-node incoherent level difference (own minus Bellhop; "TL" in the JSON keys, + =
-own louder) over nodes in the water; per arrival, Bellhop's arrivals within 20 dB of their node's strongest matched to
-an own arrival by surface and bottom bounces and nearest delay.
 
 ## Measured in D-298 to D-313 (Waves 1 to 5; a summary, worst first; added 2026-12-03)
 

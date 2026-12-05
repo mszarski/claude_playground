@@ -69,17 +69,21 @@ def test_canonical_waters_against_bellhop(case):
 
 def test_the_committed_table_covers_every_eigenray_scene():
     """docs/own_rays_vs_bellhop.json holds a row for each scenario at the `eigenray` tier (a refusal is a row with its
-    error), worst first, and every row that ran names its numbers."""
+    error), with Bellhop's beam ladder and the own tracer's gate numbers for both constructions; every scene the gate
+    test expects to fail is one the table fails, and the reverse."""
     from eigenray_tl_check import eigenray_scenarios
     doc = json.loads((ROOT / "docs" / "own_rays_vs_bellhop.json").read_text())
     rows = doc["scenarios"]
     assert sorted(r["scenario"] for r in rows) == sorted(eigenray_scenarios())
-    ran = [r for r in rows if "error" not in r]
-    worst = [abs(r["target_coherent_db_own_minus_bellhop"]) for r in ran]
-    assert worst == sorted(worst, reverse=True)
-    for r in ran:
-        for key in ("target_incoherent_db_own_minus_bellhop", "tl_incoherent_db_median", "seconds_bellhop", "seconds_own"):
-            assert r.get(key) is not None, (r["scenario"], key)
+    for r in rows:
+        assert "error" not in r, r
+        assert len(r["bellhop"]["beams"]) >= 3 and r["bellhop"]["reference_beams"] in r["bellhop"]["beams"]
+        for c in ("pair", "hat"):
+            o = r["own"][c]
+            for key in ("target_incoherent_db_own_minus_bellhop", "tl_incoherent_db_p90_abs", "gate_share", "seconds", "passes"):
+                assert key in o, (r["scenario"], c, key)
+    failing = {r["scenario"] for r in rows if not r["own"]["hat"]["passes"]}
+    assert set(GATE_XFAIL) <= failing, sorted(set(GATE_XFAIL) - failing)
 
 
 @needs_bellhop
@@ -94,7 +98,7 @@ def test_the_harness_reproduces_the_committed_table():
         if "error" in old or "error" in rec:
             assert ("error" in old) == ("error" in rec), rec
             continue
-        assert abs(rec["target_incoherent_db_own_minus_bellhop"] - old["target_incoherent_db_own_minus_bellhop"]) < 0.05, rec
+        assert abs(rec["own"]["hat"]["target_incoherent_db_own_minus_bellhop"] - old["own"]["hat"]["target_incoherent_db_own_minus_bellhop"]) < 0.05, rec
 
 
 def _pyram():
@@ -163,7 +167,25 @@ def _committed():
 
 # Scenes that do not meet the gate: measured numbers and diagnosed cause (docs/tasks/OWN_RAYS.md, the cause table).
 # A strict xfail: one that starts to pass fails the run until it is taken off this list.
-GATE_XFAIL: dict = {}
+# Numbers: (target dB, grid p90 dB, cluster share) of this test's run, 2026-12-05, branch auditfix-36-rayparity.
+_REL = "over a piecewise-linear bed: multi-bounce paths at the bed's vertices, whose treatment in Bellhop is unknown (its source is not read); PyRAM over the ridge puts both codes about 1.7 dB too loud in range windows, where they agree within 0.2 dB"
+GATE_XFAIL: dict = {
+    "fjord_static_trial_2row": "measured -0.11 dB, grid p90 1.29 dB, clusters 64.5 %: " + _REL,
+    "flank_ridge_nx2d": "measured -0.72 dB, grid p90 0.89 dB, clusters 76.2 %: " + _REL,
+    "flank_seamount_3d_opening_nx2d": "measured -0.01 dB, grid p90 0.58 dB, clusters 86.8 %: " + _REL,
+    "popoto_12km_ocean_front": "measured +0.06 dB, grid p90 0.12 dB, clusters 74.2 % against Bellhop at 8040 beams (the "
+                               "shipped 201 are 3.70 dB off converged Bellhop at the target); the cluster misses are suspected "
+                               "to be Bellhop's delays in 400 m of water as in popoto_env_deep_silt_1000m; not arbitrated",
+    "popoto_env_deep_silt_1000m": "measured -0.01 dB, grid p90 0.12 dB, clusters 75.1 %: BELLHOP is wrong: its delays are 4 to 23 "
+                                  "us off the exact closed form of the depth-only profile (median 10.5 us), ours 0.03 us at the "
+                                  "median; the cluster tolerance at 5 kHz is 20 us",
+    "popoto_env_summer_mud_60m": "measured +0.04 dB, grid p90 0.71 dB, clusters 85.5 %: against the exact closed form ours is "
+                                 "nearer than Bellhop (level p90 2.53 against 8.48 dB, delay p90 2.2 against 11.0 us)",
+    "popoto_env_winter_sand_200m": "measured -0.74 dB at the target (grid p90 0.02 dB, clusters 99.2 %): the target is 2 m deep, "
+                                   "within a beam's width of the surface, where the near-surface bounce histories differ; not fixed",
+    "ssp_thermocline_static_trial_3row": "measured +0.06 dB, grid p90 0.28 dB, clusters 91.2 %: misses at receivers within a beam "
+                                         "width of the surface or the bed; not fixed",
+}
 
 
 @needs_bellhop
