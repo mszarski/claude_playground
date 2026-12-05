@@ -83,7 +83,7 @@ on the shipped scenes is in `docs/RESULTS.md` ("Equivalence across families") an
 6. **sediment tier (penetration: constant) ignores the environment's bottom.** only `sediment_speed` and a constant transmission are used; the site's sediment does not set the buried echo. Evidence: `python/gpusonar/environment.py:898`. Proposed fix: warn when env.bottom is set and penetration is constant. **Status:** done (sonar-kvjc): WARNED (E62).
 7. **Mesh echoes take one aspect for every path pair.** Kirchhoff/SBR amplitudes are computed from the straight (refracted: earliest curved) geometry and reused on surface/bottom/Bellhop paths that arrive from other directions. Evidence: `python/gpusonar/sim/simulator.py:305`. Proposed fix: evaluate the facets per eigenray pair (launch/arrival directions), at least for the first bounce order. **Status:** done (sonar-kvjc): per pair of first-order legs (E68), default on, opt-out synthesis.per_path_targets: false; refracted: the refracted-tier package's.
 8. **Shadows are tested on the straight line only (all tiers but refracted).** a scatterer visible on the straight line keeps every bounce/Bellhop path; one hidden keeps none. Evidence: `python/gpusonar/sim/simulator.py:320`, `python/gpusonar/sim/simulator.py:315`. Proposed fix: test occlusion along each path's legs (image points / Bellhop launch angles). **Status:** done (sonar-kvjc): each leg's unfolded path (E69), default on, opt-out synthesis.per_path_shadows: false; sediment and tilted planes keep the straight line.
-9. **Bellhop3D silently ignores altimetry.** propagation.environment.altimetry is written for Bellhop (2-D) only; the 3-D writer has no such field. Evidence: `python/gpusonar/sim/bellhop3d.py:475`, `python/gpusonar/sim/bellhop.py:401`. Proposed fix: refuse altimetry under eigenray3d. **Status:** done (sonar-kvjc): REFUSED (E18).
+9. **Bellhop3D silently ignores altimetry.** propagation.environment.altimetry is written for Bellhop (2-D) only; the 3-D writer has no such field. Evidence: `python/gpusonar/sim/bellhop3d.py:475`, `python/gpusonar/sim/bellhop.py:406`. Proposed fix: refuse altimetry under eigenray3d. **Status:** done (sonar-kvjc): REFUSED (E18).
 10. **The live chain (FLS deploy and long-range) has no sound-speed-profile imaging option.** FLS fan and SAS offer the opt-in correction; the live chain images with one speed per ping. Evidence: `python/gpusonar/live.py` (no `sound_speed_profile`), `python/gpusonar/recon/fls.py:150`, `python/gpusonar/recon/sas.py:125`. Proposed fix: port recon/profile.py tables to the live chain's backprojection (both engines), opt-in. **Status:** open.
 11. **22 scenes put z = 0 at the seabed, not the sea surface.** every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it. Evidence: `python/gpusonar/sim/propagation.py:1295`, `python/gpusonar/sim/scene.py:583`. Proposed fix: refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header. **Status:** done (sonar-kvjc): REFUSED (E66); no shipped scene is refused. Done (sonar-x1jp, D-352): the 22 scenes re-framed to z = 0 at the surface with a stated water depth (ours); their record data are unchanged to 2e-7 of the peak (float32 samples), the pose z moved by the depth (tests/python/test_surface_frame.py).
 12. **Stale labels say the refracted tier is NumPy only.** both engines run it since D-332; the 2-D scene pages print 'NumPy only' and the engine docstring omits refracted. Evidence: `python/gpusonar/viz/trace.py:734`, `python/gpusonar/sim/propagation.py:1277`, `python/gpusonar/sim/engine.py:32`. Proposed fix: change the three texts (the pages then need redrawing). **Status:** done (sonar-kvjc): texts changed (E30, E31, E50).
@@ -210,13 +210,13 @@ Bellhop3D run on the CPU as processes.
 - [E8] `python/gpusonar/sim/propagation.py:1293`
 - [E9] `python/gpusonar/sim/refraction.py:632`
 - [E10] `python/gpusonar/environment.py:845`
-- [E11] `python/gpusonar/sim/bellhop.py:1070`
+- [E11] `python/gpusonar/sim/bellhop.py:1087`
 - [E12] `python/gpusonar/sim/bellhop3d.py:648`
 - [E13] `python/gpusonar/sim/propagation.py:205`
 - [E14] `python/gpusonar/sim/refraction.py` (no `wind`)
 - [E15] `python/gpusonar/sim/simulator.py` (no `bubble_model`)
 - [E16] `python/gpusonar/depthplan.py:180`
-- [E17] `python/gpusonar/sim/bellhop.py:401`
+- [E17] `python/gpusonar/sim/bellhop.py:406`
 - [E18] `python/gpusonar/sim/bellhop3d.py:475`
 - [E19] `python/gpusonar/sim/timespread.py:1271`
 - [E20] `python/gpusonar/sim/simulator.py:305`
@@ -231,19 +231,19 @@ Bellhop3D run on the CPU as processes.
 - [E29] `python/gpusonar/sim/engine.py:7`
 - [E30] `python/gpusonar/viz/trace.py:734`
 - [E31] `python/gpusonar/sim/propagation.py:1277`
-- [E32] `python/gpusonar/sim/bellhop.py:1080`
+- [E32] `python/gpusonar/sim/bellhop.py:1097`
 - [E33] `tests/python/test_sparc_oracle.py:490`
 - [E34] `tests/python/test_sparc_oracle.py:522`
 - [E35] `python/gpusonar/sim/scene.py:583`
 - [E36] `python/gpusonar/sim/propagation.py:186`
 - [E37] `python/gpusonar/sim/propagation.py:743`
-- [E38] `python/gpusonar/sim/bellhop.py:758`
+- [E38] `python/gpusonar/sim/bellhop.py:775`
 - [E39] `python/gpusonar/sim/reverb.py:40`
 - [E41] `python/gpusonar/sim/scene.py:661`
 - [E42] `python/gpusonar/environment.py:1102`
 - [E43] `python/gpusonar/environment.py:722`
 - [E44] `python/gpusonar/sim/timespread.py:1285`
-- [E45] `python/gpusonar/sim/bellhop.py:810`
+- [E45] `python/gpusonar/sim/bellhop.py:827`
 - [E46] `python/gpusonar/sim/propagation.py:1324`
 - [E47] `python/gpusonar/recon/fls.py:73`
 - [E48] `python/gpusonar/sim/refraction.py:843`
