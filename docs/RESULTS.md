@@ -293,7 +293,19 @@ challenge. Sinc interpolation, uniform weighting, no post-processing.
 
 ## Equivalence across families (sonar-kvjc, 2026-12-04 and 05)
 
-**What got worse, first.** (1) Two FLS acceptance tests cross their thresholds with the site's wind on the image_source
+**What got worse, first (batch 8's GPU suite, then measured here on the CPU).** (0a) The rough surface makes one deep
+target two detections at long range: a target 150 m deep seen from 225 m on the image_source tier with the 12 km site's
+5 m/s wind (the default `time_spread.surface`) gives a second detection behind the direct and surface arrivals: at 6 km
+6047.7 m, 13.2 dB beside 6008.0 m, 23.4 dB (ping 2 of 2); at 12 km 12029.4 m, 13.6 dB beside 12004.0 m, 31.5 dB (ping 1 of
+2); with `propagation.wind_speed: null` one detection on every ping (6007.9 to 6008.0 m, 23.3 to 23.9 dB; 12004.0 m, 31.7 to
+31.8 dB). It is the incoherent tail of the surface paths, spread tens of milliseconds after them. No shipped long-range
+scene shows it as shipped: the 12 km scenes run Bellhop with a stated flat surface; the controlled chain cases built on them
+(`tests/python/test_detector.py`, `test_multipath_depth.py`, `test_refraction_rays.py`) now state that flat surface. (0b)
+The shipped `popoto_face_2row_shallow` (image_source, 5 m/s) loses its target on the fourth of four pings in the
+wide-elevation chain of `tests/python/test_elevation.py` (below threshold; 15.3 dB with the flat surface); pings 2 and 3
+are 15.5 and 16.0 dB against 15.2 and 15.3 dB. That test is held as a strict expected failure. (Ours, the chain on the
+python engine, on `tests/python/test_multipath_depth.py` `chain_scenario` and on the scene, each with and without the opt-out.)
+(1) Two FLS acceptance tests cross their thresholds with the site's wind on the image_source
 surface by default (the owner, 2026-12-04: "switch them on directly in the existing scenes too") and are held as strict
 expected failures, not loosened: `fls_330k_transit`'s crossing boat tracks at 2.27 m/s (4.0 +- 1.2 wanted), and in the
 thinned `fls_170k_traffic` the closing boat is not classified a mover on the second of three seeds. Both pass with
