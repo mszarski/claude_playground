@@ -44,7 +44,7 @@ def test_python_built_with_a_base_equals_the_yaml_file():
 
 def test_a_scenario_on_a_python_environment_is_the_yaml_scenario():
     from gpusonar.config import load_scenario_config
-    env = eb.build("pool_20c_fresh", base="pool_20c_fresh", absorption="none")
+    env = eb.build("pool_20c_fresh", base="pool_20c_fresh", absorption="none", water_depth_m=1.684)   # the pool floor (D-352)
     got, want = eb.scenario(env, "rail_cylinder_glint"), load_scenario_config("rail_cylinder_glint")
     assert got["environment"] == want["environment"]
     assert {k: v for k, v in got.items() if k != "environment"} == {k: v for k, v in want.items() if k != "environment"}

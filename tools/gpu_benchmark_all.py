@@ -1178,10 +1178,10 @@ def group_hostonly(b):
     def motion():
         if not getattr(core, "HAVE_MOTION", False):
             return b.skip("motion estimation", "built without Ceres (GPUSONAR_CERES=1 in the job builds it); it has no CUDA path either way")
-        from gpusonar.motion import estimate_motion
+        from gpusonar.motion import MotionOptions, estimate_motion
         records = run_scenario(scenario_config("minefield_sas", 12 if q else max(int(round(80 * b.scale)), 12), 0.1 if q else 1.0)).records
         b.host_case("motion.estimate_motion", "displaced-phase-centre delays (NumPy) and the Ceres solve", {"pings": len(records)},
-                    lambda recs: estimate_motion(recs), lambda: [r.copy() for r in records])
+                    lambda recs: estimate_motion(recs, MotionOptions(seafloor_z="auto")), lambda: [r.copy() for r in records])   # the bed from the DVL (D-352)
     b.guard("motion estimation", motion)
 
     def chain_parts():

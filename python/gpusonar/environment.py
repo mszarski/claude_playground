@@ -974,8 +974,9 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
             site.take(prop, "bathymetry", cfg.get("bathymetry"), "propagation.bathymetry", "bathymetry")
         cfg["propagation"] = prop
 
-    # sonar-kvjc, finding 11: 22 scenes put z = 0 at the seabed (the platform at negative z); their tiers have no
-    # surface. Under a tier with a sea surface at z = 0 such a scene would put the surface on the seabed: refused.
+    # sonar-kvjc, finding 11: 22 scenes put z = 0 at the seabed (the platform at negative z) until D-352 moved them to
+    # the surface frame; their tiers have no surface. Under a tier with a sea surface at z = 0 such a scene would put the
+    # surface on the seabed: refused (a scene a user writes in that frame still is).
     if tier in ("image_source", "refracted", "eigenray", "eigenray3d"):
         top = 0.0 if tier not in ("image_source", "refracted") else (cfg.get("propagation") or {}).get("surface_z", 0.0)
         if top is not None:

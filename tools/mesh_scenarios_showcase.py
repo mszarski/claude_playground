@@ -307,7 +307,7 @@ def simulate_and_image_sas(name: str, backend, quick: bool) -> dict:
     pixel = spec["quick_pixel"] if quick else spec["pixel"]
     x = np.arange(spec["x"][0], spec["x"][1], pixel)
     y = np.arange(spec["y"][0], spec["y"][1], pixel)
-    power = chunked_sas_power(res.records, x, y, 0.0, backend)
+    power = chunked_sas_power(res.records, x, y, float(cfg["environment"]["water_depth"]), backend)   # on the bed (D-352)
     t_bp = time.perf_counter() - t1
 
     X, Y = np.meshgrid(x, y, indexing="ij")

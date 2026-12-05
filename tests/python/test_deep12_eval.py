@@ -140,13 +140,20 @@ def test_the_predictions_were_written_before_the_run_and_are_the_tools(monkeypat
     projector position the predictions were written with. They were written before the run with the face projector at the
     placeholder [4, 0, 0]; D-321 moved it to the bottom centre ([0, 0, 1.0]), which moves the planner's figures by 0.053 to 0.090 dB
     (its surface-image term takes the projector's depth). The record of what was predicted is kept, so the tool is run here at the
-    old position: a narrower check than before D-321 (it no longer says the file is what the shipped build gives today)."""
+    old position: a narrower check than before D-321 (it no longer says the file is what the shipped build gives today).
+
+    D-349 (said plainly): the predictions were also written with the detector before D-349 (`noise_model: replica`, 1e-3 a ping).
+    D-349's detector moves the rows' gain against noise (3.99 -> 4.02 dB), which reaches the predicted margin through the noise and
+    reverberation combination: -1.0e-4 to -2.1e-4 dB at sea state 5. So the tool is also run with that detector, by the explicit
+    keys that restore it (`buildspec.REPLICA_NOISE_CFAR`); the tolerance is unchanged (4.4e-5 dB at most then, as D-319 measured)."""
+    from gpusonar import buildspec as bs
     T = deep12_eval._study()[0]
     variant = T.variant_spec
 
     def at_the_position_predicted_with(*args, **kwargs):
         spec = variant(*args, **kwargs)
         spec["projector"]["position_m"] = [4.0, 0.0, 0.0]
+        spec.setdefault("operation", {}).setdefault("chain", {})["cfar"] = dict(bs.REPLICA_NOISE_CFAR)     # the detector predicted with
         return spec
 
     monkeypatch.setattr(T, "variant_spec", at_the_position_predicted_with)

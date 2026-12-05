@@ -1,0 +1,30 @@
+# Test data for tests/python/test_live_imaging_profile.py and test_live_cpp.py (D-353), not a catalogue scenario:
+# run it by path, run_scenario(str(path)).
+# Isovelocity twin of fls_120k_live_thermocline (D-353, sonar-87rm): the same scene, sonar, tier and seed in water of
+# one speed, 1499.443 m/s (the thermocline scene's speed at its sonar, 24 m), so that the two differ only in the
+# profile. The `refracted` tier in isovelocity water gives the image-source tier's paths (tests/python/test_refraction.py).
+name: fls_120k_live_thermocline_iso
+sonar: fls_120k
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [100.0, 200.0]}}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 60.0
+  reference_depth_m: 24.0
+  profile: {depth_m: [0.0, 18.0, 25.0, 60.0], speed_m_s: [1499.443, 1499.443, 1499.443, 1499.443]}
+  absorption: francois_garrison
+  illustrative: true
+  note: "isovelocity twin of fls_120k_live_thermocline: the speed at its sonar everywhere (ours)"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 24.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 3, interval: 0.5}
+scene:
+  - {type: sphere, label: at_sonar_depth, centre: [144.889, 38.823, 24.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+receiver:
+  adc: false
+seed: 8701

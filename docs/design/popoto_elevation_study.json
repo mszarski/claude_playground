@@ -928,8 +928,8 @@
       "gain_isotropic_noise_db": 15.051499783199056,
       "gain_uncorrelated_noise_db": 15.051499783199061,
       "rows_detection_gain_db": 0.0,
-      "detection_threshold_db": 15.833460084999967,
-      "detection_threshold_high_db": 17.4231709077325,
+      "detection_threshold_db": 16.14340964302249,
+      "detection_threshold_high_db": 17.684002792938486,
       "detection_probability": 0.5,
       "reverberation_margin_vs_32_at_half_wavelength_db": 0.0,
       "source_level_db": 197.0,
@@ -946,7 +946,7 @@
         "max_depth_m": 500.0,
         "mounting": "flat vertical face"
       },
-      "reach_ship_m": 12887.410019494258,
+      "reach_ship_m": 12732.844411865713,
       "snr_ship_db": {
         "500.0": 80.32295312318257,
         "1000.0": 67.95716295217417,
@@ -954,7 +954,7 @@
         "6000.0": 33.585209492337036,
         "12000.0": 17.648925532388027
       },
-      "reach_small_m": 5392.647403286442,
+      "reach_small_m": 5313.062355648341,
       "snr_small_db": {
         "500.0": 60.322953123182565,
         "1000.0": 47.95716295217418,
@@ -980,9 +980,9 @@
       "beamwidth_deg": 3.172753790536934,
       "gain_isotropic_noise_db": 15.051499783199056,
       "gain_uncorrelated_noise_db": 15.051499783199061,
-      "rows_detection_gain_db": 2.5352850599681513,
-      "detection_threshold_db": 13.298175025031815,
-      "detection_threshold_high_db": 14.882650650464365,
+      "rows_detection_gain_db": 2.55624087635902,
+      "detection_threshold_db": 13.58716876666347,
+      "detection_threshold_high_db": 15.128310880115437,
       "detection_probability": 0.5,
       "reverberation_margin_vs_32_at_half_wavelength_db": 0.0,
       "source_level_db": 197.0,
@@ -1000,7 +1000,7 @@
         "row_baseline_m": 1.5,
         "mounting": "flat vertical face"
       },
-      "reach_ship_m": 14199.07564067339,
+      "reach_ship_m": 14045.298169353413,
       "snr_ship_db": {
         "500.0": 80.32295312318257,
         "1000.0": 67.95716295217417,
@@ -1008,7 +1008,7 @@
         "6000.0": 33.585209492337036,
         "12000.0": 17.648925532388027
       },
-      "reach_small_m": 6081.42806369685,
+      "reach_small_m": 5999.447252591704,
       "snr_small_db": {
         "500.0": 60.322953123182565,
         "1000.0": 47.95716295217418,
@@ -1070,9 +1070,9 @@
       "beamwidth_deg": 3.172753790536934,
       "gain_isotropic_noise_db": 15.051499783199056,
       "gain_uncorrelated_noise_db": 15.051499783199061,
-      "rows_detection_gain_db": 3.992190069944673,
-      "detection_threshold_db": 11.841270015055294,
-      "detection_threshold_high_db": 13.418196464852976,
+      "rows_detection_gain_db": 4.02455640013806,
+      "detection_threshold_db": 12.11885324288443,
+      "detection_threshold_high_db": 13.656495510347288,
       "detection_probability": 0.5,
       "reverberation_margin_vs_32_at_half_wavelength_db": 0.0,
       "source_level_db": 197.0,
@@ -1090,7 +1090,7 @@
         "row_baseline_m": 1.5,
         "mounting": "flat vertical face"
       },
-      "reach_ship_m": 14990.989907191588,
+      "reach_ship_m": 14837.963002463173,
       "snr_ship_db": {
         "500.0": 80.32295312318257,
         "1000.0": 67.95716295217417,
@@ -1098,7 +1098,7 @@
         "6000.0": 33.585209492337036,
         "12000.0": 17.648925532388027
       },
-      "reach_small_m": 6508.694303756166,
+      "reach_small_m": 6425.4709983905295,
       "snr_small_db": {
         "500.0": 60.322953123182565,
         "1000.0": 47.95716295217418,

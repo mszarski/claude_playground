@@ -67,8 +67,8 @@ def test_settings_resolve():
 
 def test_incoherent_is_the_detectors_own_rows_gain():
     """`incoherent` = buildspec.detection's rows gain (the rows' reverberation as independent looks, as the noise):
-    3.99 dB for three rows of 32 and 2.54 for two (the study's `chain_rows_gain_db_against_noise`), below bound B's
-    10 log10(rows), and above the measured 3.38 / 2.47 dB (the rows' reverberation is partly correlated)."""
+    4.02 dB for three rows of 32 and 2.56 for two since D-349 (3.99 and 2.54 before; the study's `chain_rows_gain_db_against_noise`), below bound B's
+    10 log10(rows), and above the measured 3.47 / 2.49 dB (the rows' reverberation is partly correlated)."""
     for rows, spec in ((3, "popoto_face_3x32"), (2, "popoto_face_2x32")):
         det = bs.detection(bs.derive(bs.load(spec)))
         g = depthplan.rows_gain_against_reverberation("incoherent", det)[0]
@@ -106,9 +106,10 @@ def test_default_plan_is_unchanged(shelf3_shipped):
 
 
 def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
-    """With the study's measured 3.44 dB the +5 dB class's reach from the 3 x 32 face over the shelf moves from bound A's
-    1.78 km to 5.68 km (the farthest range held, gaps allowed; continuous coverage 0 -> 2.56 km) at the same own depth of the best
-    12 km margin (33 m), and its margin at 12 km from -5.25 to -4.53 dB
+    """With the study's measured 3.47 dB the +5 dB class's reach from the 3 x 32 face over the shelf moves from bound A's
+    1.78 km to 2.56 km (the farthest range held, gaps allowed; continuous coverage 0 -> 2.56 km) at the same own depth of the best
+    12 km margin (33 m), and its margin at 12 km from -5.53 to -4.81 dB. Before D-349 (budget 1e-3): 3.44 dB, 1.78 -> 5.68 km,
+    -5.25 -> -4.53 dB
     (docs/design/popoto_trade_study.json, shelf_with_measured_gain, run again at the bottom-centre projector, D-321; before:
     3.38 dB, 4.90 -> 8.80 km at 5 m, -2.95 -> -2.24 dB). The ship, noise-limited, barely moves."""
     _, _, _, P, g = shelf3
@@ -123,16 +124,21 @@ def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
         w = want["xl_auv"][bound]
         # the study's `reach_m` was written before reach meant continuous coverage (the owner, 2026-12-04): it is the farthest
         # range held, gaps allowed, which the plan now names `farthest_range_held_m` (changed, said plainly: read reach_m before)
-        assert r["own_depth_m"] == w["own_depth_m"] and r["farthest_range_held_m"] == w["reach_m"], (bound, r["farthest_range_held_m"], w)
+        # D-349: the study's rows block was run again and now writes both fields (continuous `reach_m`, `farthest_range_held_m`)
+        assert r["own_depth_m"] == w["own_depth_m"] and r["farthest_range_held_m"] == w["farthest_range_held_m"], (bound, r["farthest_range_held_m"], w)
+        assert r["reach_m"] == w["reach_m"], (bound, r["reach_m"], w)
         assert r["margin_db"] == pytest.approx(w["margin_db"], abs=0.01)
     assert P["default"]["classes"]["xl_auv"]["margin_planned"]["farthest_range_held_m"] == pytest.approx(1780.0)   # 4900 m before D-321
-    assert P["measured"]["classes"]["xl_auv"]["margin_planned"]["farthest_range_held_m"] == pytest.approx(5680.0)  # 8800 m before D-321
+    # D-349 (2e-4 a ping), said plainly: 5680 -> 2560 m (the 5.68 km lobe is no longer held); 8800 m before D-321
+    assert P["measured"]["classes"]["xl_auv"]["margin_planned"]["farthest_range_held_m"] == pytest.approx(2560.0)
     # continuous coverage at 33 m (sonar-9c0x): none at all with bound A (the first range, 1.0 km, is not held), 2.56 km with
-    # the measured gain; the depth of the largest reach: 49 m both (1.78 and 6.46 km)
+    # the measured gain; the depth of the largest reach: 57 and 13 m (1.78 and 5.68 km; 49 m both, 1.78 and 6.46 km, before D-349)
     assert P["default"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == 0.0
     assert P["measured"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == pytest.approx(2560.0)
-    assert tuple(P["default"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (49.0, 1780.0)
-    assert tuple(P["measured"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (49.0, 6460.0)
+    # D-349, said plainly: the depth of the largest reach moves, (49 m, 1.78 km) -> (57 m, 1.78 km) with bound A and
+    # (49 m, 6.46 km) -> (13 m, 5.68 km) with the measured gain
+    assert tuple(P["default"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (57.0, 1780.0)
+    assert tuple(P["measured"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (13.0, 5680.0)
     assert P["default"]["classes"]["xl_auv"]["margin_planned"]["own_depth_m"] == 33.0                      # 5 m before D-321
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation_db"] == g
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation"]["setting"] == g
@@ -144,8 +150,13 @@ def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
         assert np.all(m >= a - 1e-12)
         r = c["recommended"]
         assert r["margin_db"] <= r["margin_noise_only_db"] + 1e-12
-    inc = P["incoherent"]["classes"]["xl_auv"]["recommended"]
-    assert inc["margin_db"] >= P["measured"]["classes"]["xl_auv"]["recommended"]["margin_db"]
+    # The incoherent gain (4.02 dB) is above the measured (3.47 dB), so its margins are never lower. Changed for D-349, said plainly:
+    # this compared the two `recommended` margins, which since sonar-9c0x sit at the depth of the largest reach (here 13 m with the
+    # measured gain, another depth with the incoherent) and are not comparable; it held by coincidence before D-349. It now compares
+    # the best 12 km margins (`margin_planned`, as the pins above), and every own depth and range besides.
+    inc = P["incoherent"]["classes"]["xl_auv"]
+    assert inc["margin_planned"]["margin_db"] >= P["measured"]["classes"]["xl_auv"]["margin_planned"]["margin_db"]
+    assert np.all(np.asarray(inc["margin_worst_db"]) >= np.asarray(P["measured"]["classes"]["xl_auv"]["margin_worst_db"]) - 1e-12)
 
 
 def test_surface_term_takes_the_same_setting(shelf3):

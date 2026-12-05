@@ -293,7 +293,19 @@ challenge. Sinc interpolation, uniform weighting, no post-processing.
 
 ## Equivalence across families (sonar-kvjc, 2026-12-04 and 05)
 
-**What got worse, first.** (1) Two FLS acceptance tests cross their thresholds with the site's wind on the image_source
+**What got worse, first (batch 8's GPU suite, then measured here on the CPU).** (0a) The rough surface makes one deep
+target two detections at long range: a target 150 m deep seen from 225 m on the image_source tier with the 12 km site's
+5 m/s wind (the default `time_spread.surface`) gives a second detection behind the direct and surface arrivals: at 6 km
+6047.7 m, 13.2 dB beside 6008.0 m, 23.4 dB (ping 2 of 2); at 12 km 12029.4 m, 13.6 dB beside 12004.0 m, 31.5 dB (ping 1 of
+2); with `propagation.wind_speed: null` one detection on every ping (6007.9 to 6008.0 m, 23.3 to 23.9 dB; 12004.0 m, 31.7 to
+31.8 dB). It is the incoherent tail of the surface paths, spread tens of milliseconds after them. No shipped long-range
+scene shows it as shipped: the 12 km scenes run Bellhop with a stated flat surface; the controlled chain cases built on them
+(`tests/python/test_detector.py`, `test_multipath_depth.py`, `test_refraction_rays.py`) now state that flat surface. (0b)
+The shipped `popoto_face_2row_shallow` (image_source, 5 m/s) loses its target on the fourth of four pings in the
+wide-elevation chain of `tests/python/test_elevation.py` (below threshold; 15.3 dB with the flat surface); pings 2 and 3
+are 15.5 and 16.0 dB against 15.2 and 15.3 dB. That test is held as a strict expected failure. (Ours, the chain on the
+python engine, on `tests/python/test_multipath_depth.py` `chain_scenario` and on the scene, each with and without the opt-out.)
+(1) Two FLS acceptance tests cross their thresholds with the site's wind on the image_source
 surface by default (the owner, 2026-12-04: "switch them on directly in the existing scenes too") and are held as strict
 expected failures, not loosened: `fls_330k_transit`'s crossing boat tracks at 2.27 m/s (4.0 +- 1.2 wanted), and in the
 thinned `fls_170k_traffic` the closing boat is not classified a mover on the second of three seeds. Both pass with
@@ -4135,6 +4147,27 @@ same bounce history within a tenth of a period and 1 dB. No scenario's results m
 | `fjord_static_trial_3row` | 300 (no) / 3000 | -40.03 -> -39.75 | +0.00, 0.07, 99.1 % | pass | 0.2 / 0.1 |
 | `flank_canyon_nx2d` | 10841 (yes) / 108410 | -63.94 -> -63.93 | -0.01, 0.04, 99.7 % | pass | 2.9 / 1.4 |
 
+
+## Measured in D-349 (the long-range default `cfar.noise_model: map` at 2e-4 a ping; worst first; added 2026-12-05, `sonar-942c`)
+
+Sources: `docs/tasks/falsealarm_d349/` (the four parts, the two pools, the jobs; written by
+`tools/detector_search_factor.py --at-default --scene` and `--pool`), `docs/tasks/AUDIT_MEASUREMENTS.md` ("The proof of
+D-349"), and the regenerated planning files named below. All ours, simulated or computed; the illustrative deep site at
+12 km and assumed target strengths.
+
+| What | Measured | Source |
+| --- | --- | --- |
+| **POP-3's 1e-3 a ping, the 10 000-ping proof** | **not shown**: `popoto_face_3x32` at sea state 3, 9 in 10 000 target-free pings (9.0e-4; 95 % 4.1e-4 to 1.7e-3; one-sided bound 1.6e-3); `popoto_face_3x32_ss5` at sea state 5, 6 in 10 000 (6.0e-4; 2.2e-4 to 1.3e-3; bound 1.2e-3). POP-3 stays partly met | `pooled_base.json`, `pooled_alt.json`; jobs `6b13748bdccc34da9450791d`, `6b13748bdccc34da9450791f`, `6b13748c5f905d9800585936`, `6b13748cdccc34da94507927` (l4x1, tree `2150208`) |
+| The detector's own budget, 2e-4 a ping | the measured rate is 3 to 4.5 times it; both pooled 95 % intervals lie wholly above it: the budget is a setting, not the rate achieved | the same |
+| One part alone | `alt_a` 1 in 5000 has its bound (9.5e-4) under 1e-3, `alt_b` 5 in 5000 does not; the pool is the proof | `alt_a.json`, `alt_b.json` |
+| The detector before D-349 on the same pings | 82 and 71 in 10 000 (8.2e-3, 7.1e-3): about 9 and 12 times as many | the pools' `variants.before` |
+| Planning threshold, design point (`buildspec.detection`) | +0.28 to +0.31 dB on every long-range build: one row 15.8 -> 16.1 dB, three rows 11.8 -> 12.1 dB for P_d 0.5 | `docs/handoff/hardware_builds.json` |
+| Free-field margin at 12 km, ship (+25 dB) | 1 / 2 / 3 rows +1.8 / +4.4 / +5.8 -> +1.5 / +4.1 / +5.5 dB; P_d one row 0.93 -> 0.89; reach -150 to -190 m (ship), -80 to -115 m (small) | the same |
+| Depth planner (`popoto_depth_planner.json`, 39 plans, Bellhop) | recommended margins median -0.29 dB; eight `xl_auv` plans chosen by reach move their own depth (worst: `popoto_face_1x32` winter site 85 -> 21 m, margin at 12 km -12.7 -> -19.5 dB at an unchanged reach of 2.53 km); five reaches shorter, by up to 727 m (`popoto_face_2x32` `xl_auv`, `ladder_1` 7.61 -> 6.89 km); the shelf `xl_auv` worked example: 5 m loses its lone 3.98 km lobe (+0.25 -> -0.06 dB), 53 m leaves the 1.80 km tie, the plan stays 33 m | `docs/design/popoto_depth_planner.json`; `docs/handoff/EXAMPLES.md` section 13 |
+| 3 x 40 study, per-site 12 km margins | every one -0.27 to -0.31 dB, none changes sign | `docs/tasks/face3x40_study.json` |
+| Trade study, run again whole (`GPUSONAR_JOB=tradestudy`, cpu-xl job `6b13f315dccc34da94529b28`, tree `e1a452f`) | **six cells turn from held to not held**: `--transmit` `ship` at the deep site, sea state 5, 1 s at 200 dB (+0.14 -> -0.14 dB) and 2 s at 197 dB (+0.16 -> -0.12 dB); the grid's `xl_auv` over the shelf `2x96|1k|1s|197dB` bound B (+0.17 -> -0.11), `3x96|1k|1s|197dB` bound A (+0.21 -> -0.08), `3x96|2k|1s|197dB` B (+0.23 -> -0.04), `3x96|2k|2s|194dB` B (+0.25 -> -0.02); in the sensitivity four `xl_auv` cells at sea state 1 (winter sand `3x64` A, `1x64` noise only; slope `2x64` A and B). The smallest geometry that holds grows in 12 answers; with the sweep bank no geometry that fits the face holds `xl_auv` over the shelf (`3x32|2k|1s|200dB` before), and `3x96` bound B now holds it at no site. Every margin -0.26 to -0.32 dB (grid, 3402 cells, median -0.28; transmit, 416 cells, median -0.28); least energy a sea state unchanged (197 to 212 dB); crosscheck measured minus predicted -1.25 -> -1.27 dB (ship, 12 km), +6.18 -> +6.16 dB (`xl_auv`) | `docs/design/popoto_trade_study.{json,md}` |
+| Trade study, rows block | the measurement unchanged (row powers and correlations within 0.0003 dB); the detector's rows gain 3.99 -> 4.02 dB (three rows), 2.54 -> 2.56 dB (two); the shelf plans with the measured gain -0.30 to -0.31 dB; the 3 x 32 `xl_auv` with the measured gain no longer holds its 5.68 km lobe (farthest range held 5.68 -> 2.56 km at 33 m) | the same, `rows_measurement` |
+| `popoto_12km.json`, the deployment files' chain on simulated 12 km pings (L4 job `6b13f316dccc34da94529b2d`, tree `e1a452f`; the file before was D-273's, so this mixes every change since) | **worse**: in the gravel water detections off the ship 4 / 25 / 69 -> 0 / 45 / 120 in 6 pings (one / two / three rows), `uncertain` tracks 1 / 3 / 10 -> 0 / 10 / 20, three rows also a second mover track and three later-arrival tracks; better: winter sand 15 / 21 / 28 -> 0 / 0 / 15, Bellhop sand 5 / 6 / 6 -> 1 / 3 / 5. The ship detected where it was (6 of 6 in four waters, 0 of 6 in deep silt and summer mud), tracked from ping 3; median SNR +0.7 to +6.3 dB but winter sand two and three rows -0.8, -1.0 dB. Class cases: detections, tracks and classes unchanged, median SNR -0.9 to +5.2 dB. Three rows' depth readings in the class cases moved away from the truth (still within two of their wide sigmas): the ship at 12 km 238 ± 2514 -> 710 ± 2175 m (true 4 m), the submerged mover at 12 km 227 ± 2514 -> 784 ± 3438 m and at 6 km 53 ± 633 -> 326 ± 1790 m (true 150 m), the cylinder 38 ± 632 -> 288 ± 872 m; two rows' unchanged (`docs/DESIGN.md`, the class table). | `docs/design/popoto_12km.json`; `docs/handoff/OUTPUTS.md` section 2.1 |
 
 ## Measured in D-298 to D-313 (Waves 1 to 5; a summary, worst first; added 2026-12-03)
 

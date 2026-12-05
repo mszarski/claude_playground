@@ -95,3 +95,9 @@ def test_claude_and_agents_read_first_lists_are_mirrored():
         text = (ROOT / path).read_text(encoding="utf-8")
         return text.split("## Read first", 1)[1].split("\n## ", 1)[0]
     assert read_first("CLAUDE.md") == read_first("AGENTS.md")
+
+
+def test_no_scenario_is_left_in_the_seabed_frame(rows):
+    """sonar-x1jp (D-352): the tool's own count of seabed-origin scenes (platform at z < 0, z = 0 at the bed) is 0; it was 22
+    before the re-frame (tests/python/test_surface_frame.py holds the frame for every scenario)."""
+    assert [r["name"] for r in rows if any("seabed-origin" in n for n in r["notes"])] == []

@@ -4,32 +4,36 @@
 # on concave 90-degree deck/superstructure/cargo-hold corners, with exact LBVH ray-traced seabed shadows
 # (`cast_shadow: true`), flanked by two proud truncated-cone Manta bottom mines (`sbr_bounces: 2`) and a
 # 3-bounce triangular trihedral calibration corner (`sbr_bounces: 3`) on a dense speckle seabed (`ours`).
-# Frame: +x along-track north, +y starboard ground range, z = 0 on the seabed (+z down, sonar at z = -16 m).
+# Frame: +x along-track north, +y starboard ground range, +z down; the seabed at z = 40 m, the sonar at z = 24 m.
+# Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 16 m above the bed;
+# the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
 name: sas_minsas_mesh_shipwreck
 sonar: sas_minsas120
 fidelity: free_field
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 60.0e+3, window: {range: [35.0, 72.0]}}
   transmit: {waveform: {duration: 2.5e-3}}
-environment: {base: coastal_10c, absorption: francois_garrison}
+environment: {base: coastal_10c, water_depth_m: 40.0, absorption: francois_garrison}
+environment_overrides:
+  environment.water_depth_m: "the free field has no bed in its paths (direct paths only); the depth puts the scene in the suite's surface frame (D-352) and the scene's seafloor items lie on it"
 platform:
   speed: 2.176                   # 0.544 m per ping: half the 1.088 m array for uniform phase-centre spacing
   legs:
-    - {start: [2.6, 0.0, -16.0], heading_deg: 0.0, pings: 64}   # x = 2.6 -> 36.87 m, centred on wreck at x = 20 m
+    - {start: [2.6, 0.0, 24.0], heading_deg: 0.0, pings: 64}   # x = 2.6 -> 36.87 m, centred on wreck at x = 20 m
 pings: {interval: 0.25}
 scene:
-  - {type: seafloor, label: seabed, x_range: [4.0, 36.0], y_range: [34.0, 68.0], density: 300.0, lambert_mu_db: -26.0}
-  - {type: mesh, label: wreck_hull, shape: ship_hull, origin: [20.0, 44.0, 0.0], heading_deg: 2.5,
+  - {type: seafloor, label: seabed, x_range: [4.0, 36.0], y_range: [34.0, 68.0], depth: 40.0, density: 300.0, lambert_mu_db: -26.0}
+  - {type: mesh, label: wreck_hull, shape: ship_hull, origin: [20.0, 44.0, 40.0], heading_deg: 2.5,
      length_m: 18.0, beam_m: 4.5, depth_m: 3.0, deckhouse: true, cargo_hold: true, mast: true,
      n_stations: 28, n_waterlines: 10, reference: keel, reflection: 0.85,
      max_edge_m: 0.75, sbr_bounces: 2, sbr_max_edge_m: 0.22, cast_shadow: true}
-  - {type: mesh, label: manta_mine_fore, shape: manta_mine, origin: [29.0, 39.2, 0.0],
+  - {type: mesh, label: manta_mine_fore, shape: manta_mine, origin: [29.0, 39.2, 40.0],
      radius_bottom_m: 0.50, radius_top_m: 0.32, height_m: 0.48, n_azimuth: 28,
      reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 2, cast_shadow: true}
-  - {type: mesh, label: manta_mine_aft, shape: manta_mine, origin: [10.0, 40.5, 0.0],
+  - {type: mesh, label: manta_mine_aft, shape: manta_mine, origin: [10.0, 40.5, 40.0],
      radius_bottom_m: 0.50, radius_top_m: 0.32, height_m: 0.48, n_azimuth: 28,
      reflection: 0.85, max_edge_m: 0.18, sbr_bounces: 2, cast_shadow: true}
-  - {type: mesh, label: calibration_trihedral, shape: trihedral, origin: [32.2, 41.5, -0.09],
+  - {type: mesh, label: calibration_trihedral, shape: trihedral, origin: [32.2, 41.5, 39.91],
      edge_m: 0.16, boresight: [0.0, -0.933, -0.360], reflection: 0.45, max_edge_m: 0.06,
      sbr_bounces: 3, cast_shadow: true}
 synthesis: {beam_floor_db: -40.0}

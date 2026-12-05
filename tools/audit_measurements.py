@@ -368,6 +368,41 @@ def table_noise_runs(J: dict) -> str:
     return "\n".join(L)
 
 
+PROOF_DIR = ROOT / "docs" / "tasks" / "falsealarm_d349"     # D-349's 10 000-ping proof: four parts and the two pools
+
+
+def _verdict(q: dict, limit: str) -> str:
+    if q[f"shows_{limit}_95"]:
+        return "shown"
+    return "over (interval wholly above)" if q[f"contradicts_{limit}_95"] else "not shown"
+
+
+def table_proof_d349() -> str:
+    """D-349's proof (docs/tasks/falsealarm_d349/): each part and each build's pool, the deployed chain (noise_model map, 2e-4) at
+    the 9 dB floor against POP-3's 1e-3 and the budget of 2e-4, and the detector before D-349 on the same pings. Empty without the files."""
+    if not (PROOF_DIR / "jobs.json").exists():
+        return ""
+    jobs = json.loads((PROOF_DIR / "jobs.json").read_text())["parts"]
+    L = ["| Build | Sea state | Part | Pings (seeds) | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound (one-sided) | POP-3, 1e-3 | Budget, 2e-4 | At 0 dB | Before D-349 at 9 dB (rate) | Job |",
+         "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for pool, names in (("pooled_base.json", ("base_a", "base_b")), ("pooled_alt.json", ("alt_a", "alt_b"))):
+        rows = []
+        for n in names:
+            d = json.loads((PROOF_DIR / f"{n}.json").read_text())
+            rows.append((n, d[jobs[n]["build"]], jobs[n]))
+        P = json.loads((PROOF_DIR / pool).read_text())[rows[0][2]["build"]]
+        for n, r, j in rows + [("pooled", P, rows[0][2])]:
+            q, b = r["proof"], r["variants"]["before"]
+            seeds = (f"{r['seeds'][0]} to {r['seeds'][1]}" if n != "pooled" else
+                     " and ".join(f"{x['seeds'][0]} to {x['seeds'][1]}" for x in r["parts"]))
+            job = f"`{j['job']}`" if n != "pooled" else "both"
+            name = f"**{n}**" if n == "pooled" else n
+            L.append(f"| `{j['build']}` | {j['sea_state']} | {name} | {q['pings']} ({seeds}) | {q['found']} | {q['rate']:.1e} "
+                     f"({q['rate_95'][0]:.1e} to {q['rate_95'][1]:.1e}) | {q['rate_upper_95_one_sided']:.1e} | {_verdict(q, 'requirement')} | "
+                     f"{_verdict(q, 'budget')} | {r['found_floor_0db']} | {b['found']} ({b['proof']['rate']:.1e}) | {job} |")
+    return "\n".join(L)
+
+
 def blocks(J: dict) -> dict:
     extra = {}
     if J.get("noise_model"):
@@ -376,6 +411,8 @@ def blocks(J: dict) -> dict:
             D = {"deep12": J["noise_model"]["deep12"]}
             extra["noise_deep12_baseline"] = table_arms(D, "popoto_face_3x32", NOISE_ARMS)
             extra["noise_deep12_alternate"] = table_arms(D, "popoto_face_3x32_ss5", NOISE_ARMS)
+    if table_proof_d349():
+        extra["proof_d349"] = table_proof_d349()
     return {**extra, "false_alarm": table_false_alarm(J), "timing": table_timing(J),
             "baseline_arms": table_arms(J, "popoto_face_3x32", ("hull", "nohull", "z325")),
             "alternate_arms": table_arms(J, "popoto_face_3x32_ss5", ("hull", "nohull", "z190", "z395")),
@@ -423,7 +460,8 @@ def main(argv=None) -> int:
                      "(illustrative, assumed target strengths), simulator and chain on an NVIDIA L4", "tree": a.tree or prev.get("tree"),
              "false_alarm": prev.get("false_alarm", {}), "deep12": prev.get("deep12", {}), "depth_12km": prev.get("depth_12km", {}),
              "not_run": prev.get("not_run", []), "planner": prev.get("planner", {}), "false_alarm_runs": prev.get("false_alarm_runs", []),
-             "deep12_timing": prev.get("deep12_timing", []), **({"noise_model": prev["noise_model"]} if prev.get("noise_model") else {})}
+             "deep12_timing": prev.get("deep12_timing", []), **({"noise_model": prev["noise_model"]} if prev.get("noise_model") else {}),
+             **({"notes": prev["notes"]} if prev.get("notes") else {})}   # dated notes, appended by hand (D-349)
         if a.planner:
             J["planner"] = planner_depths()
         if a.false_alarm:

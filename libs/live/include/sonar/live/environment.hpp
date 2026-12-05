@@ -238,6 +238,10 @@ double profile_depth_sigma(double receiver_depth, double elevation, double slant
 /// from the cast: the path-weighted mean of exp(-d / L) (weight R - x: the bending at x moves the depth at R by R - x
 /// times it), with d = cast_distance + x (an upper bound on the distance). 1 when L <= 0.
 double cast_correlation(double cast_distance, double decorrelation, double range);
+/// The knots of a supplied profile anchored at `own` (m) with vertical scale `decay_m` (0: a uniform shift): the profile's
+/// own depths, `own` itself, and denser knots within 2.5 decay_m of it (the supplied rung's anchor_local). Also the
+/// live chain's imaging profile (imaging_profile.hpp, D-353).
+std::vector<double> anchored_knots(const std::vector<double>& ref_depth, double own, double decay_m);
 /// A measured cast's sigma at the knots for a depth at `range`: rho^2 sigma^2 + (1 - rho^2) far^2 (rho: cast_correlation),
 /// never below `sigma`. `sigma` unchanged when `far` is empty.
 std::vector<double> sigma_at_range(const std::vector<double>& sigma, const std::vector<double>& far, double cast_distance, double decorrelation,

@@ -165,7 +165,7 @@ def test_scenarios_with_motion_raster_and_sediment_run():
     cfg = load_scenario_config("rail_position_errors", {"pings": {"count": 12}})
     result = run_scenario(cfg)
     reported = np.array([np.array(r.geometry.rx_pose.position) for r in result.records])
-    assert np.allclose(reported[:, 1:], [0.0, -0.684])                   # the commanded line
+    assert np.allclose(reported[:, 1:], [0.0, 1.0])                      # the commanded line, 1.0 m deep (D-352)
     assert np.allclose(np.diff(reported[:, 0]), 0.002)
     assert all(np.allclose(r.geometry.rx_pose.velocity, 0.0) for r in result.records)   # stop and go
     # Wreck with large motion: a short stretch, to check it runs and the wreck is in the scene.
@@ -180,7 +180,7 @@ def test_scenarios_with_motion_raster_and_sediment_run():
     cfg["platform"]["raster"] = {"x": [-0.15, 0.151, 0.15], "y": [-0.15, 0.151, 0.15]}
     result = run_scenario(cfg)
     assert len(result.records) == 9
-    assert np.allclose(np.array(result.records[4].geometry.rx_pose.position), [0.0, 0.0, -1.5], atol=1e-9)
+    assert np.allclose(np.array(result.records[4].geometry.rx_pose.position), [0.0, 0.0, 8.5], atol=1e-9)   # 1.5 m over the bed at 10 m
 
 
 def test_seafloor_objects_scenario_has_shadows():
@@ -189,7 +189,7 @@ def test_seafloor_objects_scenario_has_shadows():
     scene = result.scene
     assert {"seafloor", "sphere", "box", "rocks"} <= set(scene.labels)
     assert len(scene.occluders) == 8                                     # sphere, box, six rocks
-    hidden = ~scene.visible(np.array([0.0, 0.0, -1.0]))
+    hidden = ~scene.visible(np.array([0.0, 0.0, 9.0]))                  # the sonar, 1 m over the bed at 10 m
     floor = np.isnan(scene.normals).any(axis=1)
     assert 0.02 < hidden[floor].mean() < 0.4                             # part of the floor is in shadow
 
@@ -207,7 +207,7 @@ def test_wreck_scenario_through_motion_estimation_and_imaging():
     result = run_scenario("wreck_sas", backend=gs.core.Backend.Cuda)
     records, truth = result.records, result.true_positions
     recon.prepare(records)
-    estimate = motion.estimate_motion(records)
+    estimate = motion.estimate_motion(records, motion.MotionOptions(seafloor_z=40.0))   # the bed of wreck_sas (D-352)
     wavelength = 1500.0 / 200e3
     assert np.abs(truth[:, 1]).max() > wavelength                    # more than a wavelength of sway
     assert np.sqrt(np.mean((estimate.y - truth[:, 1]) ** 2)) < wavelength / 5
@@ -215,7 +215,7 @@ def test_wreck_scenario_through_motion_estimation_and_imaging():
 
     x, y = np.arange(6.0, 13.0, 0.025), np.arange(39.0, 46.5, 0.025)
     X, Y = np.meshgrid(x, y, indexing="ij")
-    points = np.stack([X, Y, np.zeros_like(X)], axis=-1)
+    points = np.stack([X, Y, np.full_like(X, 40.0)], axis=-1)          # on the bed
 
     def image(recs):
         return np.abs(recon.sas_image(recs, points, interp="linear", backend=gs.core.Backend.Cuda)) ** 2

@@ -1,0 +1,36 @@
+# Test data for tests/python/test_live_imaging_profile.py and test_live_cpp.py (D-353), not a catalogue scenario:
+# run it by path, run_scenario(str(path)).
+# The live chain imaging through a sound-speed profile (D-353, sonar-87rm): the 120 kHz forward-looking sonar's line
+# array (fls_120k) in transit at the base of fls_120k_thermocline's strong thermocline, and one sphere at the sonar's
+# own depth (24 m) 150 m away, 15 degrees to starboard: inside the 183 m shadow boundary at that depth, so its first
+# echo comes by the direct path curved through the thermocline (and later by the bed and the surface). The chain's
+# fan lies in the array's plane, the plane of this target, where the correction is exact.
+# Water (ILLUSTRATIVE, ours: no measured site): fls_120k_thermocline's, a mixed layer 0-18 m, a thermocline 18-25 m
+# losing 15 m/s, slowly slower below to the bed at 60 m. The sonar moves ahead at 2 m/s.
+# Twin: fls_120k_live_thermocline_iso (the same scene in water of the sonar's speed everywhere).
+# Small enough for a CPU test: a 100-200 m window, three pings, no noise, no reverberation.
+name: fls_120k_live_thermocline
+sonar: fls_120k
+fidelity: refracted
+sonar_overrides:
+  receive: {kind: baseband, sample_rate: 40.0e+3, window: {range: [100.0, 200.0]}}
+environment:
+  base: coastal_12c_sand
+  water_depth_m: 60.0
+  reference_depth_m: 24.0
+  profile: {depth_m: [0.0, 18.0, 25.0, 60.0], speed_m_s: [1512.0, 1512.3, 1497.3, 1497.0]}
+  absorption: francois_garrison
+  illustrative: true
+  note: "thermocline profile illustrative (ours), sonar-xp9i; the live chain's imaging scene (sonar-87rm)"
+propagation:
+  max_order: 1
+platform:
+  position: [0.0, 0.0, 24.0]
+  rpy: [0.0, 0.0, 0.0]
+  velocity: [2.0, 0.0, 0.0]
+pings: {count: 3, interval: 0.5}
+scene:
+  - {type: sphere, label: at_sonar_depth, centre: [144.889, 38.823, 24.0], radius: 0.5, density: 60.0, mu_db: -8.0}
+receiver:
+  adc: false
+seed: 8701

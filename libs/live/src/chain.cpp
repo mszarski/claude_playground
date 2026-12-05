@@ -100,13 +100,14 @@ void backprojection_grid(double range_cell_m, const PingRecord& record, double g
 // `fine_out` (when not null) receives the map before the averaging, [n_bearing][n_cells * cell_samples], and its ranges.
 void line_map(const ChainOptions& opt_, const std::vector<double>& bearings, const PingRecord& record,
               std::vector<float>& last_power, std::vector<double>& last_ranges, std::int64_t& n_cells, std::int64_t& cell_samples,
-              std::vector<float>* fine_out = nullptr, std::vector<double>* fine_ranges_out = nullptr, double grid_start = kDerive) {
+              std::vector<float>* fine_out = nullptr, std::vector<double>* fine_ranges_out = nullptr, double grid_start = kDerive,
+              ImagingProfile* imaging = nullptr) {
   const auto n_b = static_cast<std::int64_t>(bearings.size());
   if (opt_.beamformer == "backprojection") {
     std::vector<double> fine;
     backprojection_grid(opt_.range_cell_m, record, grid_start, fine, last_ranges, n_cells, cell_samples);
     const std::int64_t k = cell_samples;
-    const std::vector<float> fine_power = range_bearing_power(record, fine, bearings, opt_.hann, opt_.backend, opt_.device);
+    const std::vector<float> fine_power = range_bearing_power(record, fine, bearings, opt_.hann, opt_.backend, opt_.device, imaging);
     last_power.assign(static_cast<std::size_t>(n_b * n_cells), 0.0F);
     for (std::int64_t j = 0; j < n_cells; ++j) {
       for (std::int64_t b = 0; b < n_b; ++b) {
@@ -184,8 +185,20 @@ void prepare(PingRecord& record, Backend backend, int device) {
 
 namespace {
 std::vector<std::complex<float>> range_bearing_image(const PingRecord& record, const std::vector<double>& ranges,
-                                                     const std::vector<double>& bearings, bool hann, Backend backend, int device);
+                                                     const std::vector<double>& bearings, bool hann, Backend backend, int device,
+                                                     ImagingProfile* imaging = nullptr);
 }  // namespace
+
+std::vector<float> range_bearing_power(const PingRecord& record, const std::vector<double>& ranges,
+                                       const std::vector<double>& bearings, bool hann, Backend backend, int device,
+                                       ImagingProfile* imaging) {
+  if (imaging == nullptr) return range_bearing_power(record, ranges, bearings, hann, backend, device);
+  // Through the profile: the recon kernel's profile path on every backend (Metal too, D-337), not the chain's own Metal map.
+  const std::vector<std::complex<float>> image = range_bearing_image(record, ranges, bearings, hann, backend, device, imaging);
+  std::vector<float> power(image.size());
+  for (std::size_t i = 0; i < power.size(); ++i) power[i] = std::norm(image[i]);
+  return power;
+}
 
 std::vector<float> range_bearing_power(const PingRecord& record, const std::vector<double>& ranges,
                                        const std::vector<double>& bearings, bool hann, Backend backend, int device) {
@@ -218,7 +231,8 @@ MapGeometry map_geometry(const PingRecord& record, const std::vector<double>& be
 
 namespace {
 std::vector<std::complex<float>> range_bearing_image(const PingRecord& record, const std::vector<double>& ranges,
-                                                     const std::vector<double>& bearings, bool hann, Backend backend, int device) {
+                                                     const std::vector<double>& bearings, bool hann, Backend backend, int device,
+                                                     ImagingProfile* imaging) {
   const MapGeometry g = map_geometry(record, bearings, hann);
   const std::vector<std::vector<float>> weights(1, g.weights);
   std::vector<Vec3d> points;
@@ -231,6 +245,13 @@ std::vector<std::complex<float>> range_bearing_image(const PingRecord& record, c
   recon::BpOptions o;
   o.interp = recon::Interp::Linear;
   o.device = device;
+  std::shared_ptr<const ImagingTable> table;   // held for the call (D-353)
+  if (imaging != nullptr) {
+    table = imaging->table(record, points);
+    imaging->add_fallbacks(ImagingProfile::fallback_count(*table, record, points));
+    o.profile = true;
+    o.profile_table = table->view;
+  }
   std::vector<std::complex<float>> image(points.size());
   recon::backproject(backend, inputs, points, o, image.data());
   return image;
@@ -410,6 +431,46 @@ LiveChain::LiveChain(const ChainOptions& options)
     throw std::runtime_error("LiveChain: backend metal, but no Metal device is usable here (built without Metal or no device); "
                              "use backend auto to run on the host when there is none");
   }
+  // D-353: the map through the configuration's sound-speed profile (auto: where one is given).
+  const auto profile = chain_imaging_profile(opt_);
+  if (!profile.first.empty()) {
+    imaging_ = std::make_shared<ImagingProfile>(profile.first, profile.second, opt_.imaging_profile.water_depth,
+                                                opt_.elevation.enabled ? opt_.elevation.surface_z : 0.0,
+                                                opt_.imaging_profile.anchor_local, opt_.imaging_profile.anchor_decay_m);
+  }
+}
+
+std::pair<std::vector<double>, std::vector<double>> chain_imaging_profile(const ChainOptions& c) {
+  const ImagingProfileOptions& p = c.imaging_profile;
+  if (p.mode != "auto" && p.mode != "on" && p.mode != "off") {
+    throw std::invalid_argument("LiveChain: imaging_profile '" + p.mode + "': one of auto, on, off");
+  }
+  if (p.ssp_depth.size() != p.ssp_speed.size()) {
+    throw std::invalid_argument("LiveChain: imaging_profile ssp: depth and speed must be as long as each other");
+  }
+  if (!std::isnan(p.water_depth) && !(std::isfinite(p.water_depth) && p.water_depth > 0.0)) {
+    throw std::invalid_argument("LiveChain: imaging_profile water_depth_m: metres above 0 (leave it out for no bed)");
+  }
+  if (!(std::isfinite(p.anchor_decay_m) && p.anchor_decay_m >= 0.0)) {
+    throw std::invalid_argument("LiveChain: imaging_profile anchor_decay_m: metres, 0 (a uniform shift) or more");
+  }
+  if (p.mode == "off") return {};
+  std::vector<double> depth = p.ssp_depth, speed = p.ssp_speed;
+  // auto takes only this option's own profile: elevation.ssp alone (the shipped face files) does not switch it on.
+  if (depth.empty() && p.mode == "auto") return {};
+  if (depth.empty() && c.elevation.enabled) {
+    depth = c.elevation.ssp_depth;
+    speed = c.elevation.ssp_speed;
+  }
+  const bool on = p.mode == "on";
+  const auto cannot = [&](const std::string& why) -> std::pair<std::vector<double>, std::vector<double>> {
+    if (on) throw std::invalid_argument("LiveChain: imaging_profile on: " + why);
+    return {};
+  };
+  if (depth.empty()) return cannot("no profile is given (imaging_profile.ssp, or with on elevation.ssp with elevation on)");
+  if (c.beamformer != "backprojection") return cannot("needs beamformer backprojection (the far-field beamformers have no travel times)");
+  if (c.doppler.mode != DopplerMode::Off) return cannot("not made for doppler sweep_bank (its hypotheses' maps are made apart from the map)");
+  return {depth, speed};
 }
 
 namespace {
@@ -729,7 +790,7 @@ Report LiveChain::process(PingRecord& record) {
   const auto map_of = [&](const PingRecord& prepared) {
     if (!stacked) {
       line_map(opt_, bearings, prepared, last_power, last_ranges, n_cells, cell_samples_, &fine_, &fine_ranges_,
-               grid_start);
+               grid_start, imaging_.get());
     } else {
       // Each row beamformed on its own, the rows' power added: a row's bearing response does not
       // depend on the elevation the arrival comes from.
@@ -737,7 +798,7 @@ Report LiveChain::process(PingRecord& record) {
       for (std::size_t k = 0; k < rows.size(); ++k) {
         const PingRecord sub = row_record(prepared, rows[k]);
         line_map(opt_, bearings, sub, k == 0 ? last_power : row_power, last_ranges, n_cells, cell_samples_,
-                 k == 0 ? &fine_ : &row_fine, &fine_ranges_, grid_start);
+                 k == 0 ? &fine_ : &row_fine, &fine_ranges_, grid_start, imaging_.get());
         if (k > 0) {
           for (std::size_t i = 0; i < last_power.size(); ++i) last_power[i] += row_power[i];
           for (std::size_t i = 0; i < fine_.size(); ++i) fine_[i] += row_fine[i];
@@ -764,7 +825,9 @@ Report LiveChain::process(PingRecord& record) {
   std::vector<double> given_level;           // combine cfar: the background the detector tests against (doppler.hpp)
   std::shared_ptr<SweepBankDeviceMaps> device_maps;
   if (!banked) {
-    if (opt_.backend == Backend::Cuda && opt_.beamformer == "backprojection") {
+    // The device-resident map has no profile path: with the imaging profile (D-353) the map is made by map_of below, on
+    // the device all the same (the recon kernel's profile path), and CUDA graphs are not used for it.
+    if (opt_.backend == Backend::Cuda && opt_.beamformer == "backprojection" && !imaging_) {
       backprojection_grid(opt_.range_cell_m, record, grid_start, fine_ranges_, last_ranges, n_cells, cell_samples_);
       std::int64_t skip = 0;
       if (bl.enabled) {
@@ -1344,6 +1407,7 @@ Report LiveChain::process(PingRecord& record) {
   }
   last_ns_ = record.transmit.time_ns;
   rep.pings_without_time = pings_without_time_;
+  rep.imaging_fallback_pixels = imaging_ ? imaging_->take_fallbacks() : -1;   // D-353: said only with the profile on
   const double t = static_cast<double>(record.transmit.time_ns - t0_ns_ + clock_offset_ns_) * 1e-9;
   // A monostatic echo shows the target where it was when the sound reached it: transmit + range / c, with the c that
   // turned the two-way time into range (the record's, after `sound_speed`). D-156; python/gpusonar/live.py the same.
@@ -1505,8 +1569,10 @@ Report LiveChain::process(PingRecord& record) {
       // An ambiguous elevation is one of several candidates, and which is picked changes from ping to ping: placing
       // the detection by it would move it by the range times the difference between their cosines (a kilometre at
       // 12 km) and break its track. The row's own bearing and the slant range are kept then, and the report says so.
-      d.bearing_uncorrected = eo.correct_bearing && e.ambiguous;
-      if (eo.correct_bearing && !e.ambiguous) {
+      d.bearing_uncorrected = eo.correct_bearing && e.ambiguous && !imaging_;
+      // D-353: through the profile the map's bearing is already the horizontal one at the array's depth and its range
+      // the curved path's: the elevation replaces neither (it gives elevation and depth). live.py the same.
+      if (eo.correct_bearing && !e.ambiguous && !imaging_) {
         // The line array gave the cone angle; with the elevation the horizontal bearing follows.
         const double e_range = rd_factor != 0.0 ? e.range + rd_factor * closing(h, u.x, u.y, u.z) : e.range;   // sonar-fyj
         px = f.origin.x - origin_.x + e_range * u.x;
@@ -1724,6 +1790,8 @@ std::string Report::json_part(std::size_t det_first, std::size_t det_last, std::
   // Only when some ping had no velocity from navigation (sonar-8is): every line without it is the one it was.
   if (pings_without_velocity > 0) s << ", \"pings_without_velocity\": " << pings_without_velocity;
   if (pings_without_time > 0) s << ", \"pings_without_time\": " << pings_without_time;   // sonar-4bs
+  // D-353: map points held at the straight line (no boundary-free path through the profile), this ping; only when on.
+  if (imaging_fallback_pixels >= 0) s << ", \"imaging_fallback_pixels\": " << imaging_fallback_pixels;
   s << ", \"detections\": [";
   for (std::size_t i = det_first; i < det_last; ++i) {
     const auto& d = detections[i];

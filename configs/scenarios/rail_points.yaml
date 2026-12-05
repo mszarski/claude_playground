@@ -1,12 +1,16 @@
 # Rail SAS: the P4-2v probe looking sideways, stepped along a motorised rail.
+# Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 1.684 m (`ours`: the pool floor 1.684 m down puts the probe on the rail 1.0 m deep, as in pool_fls_p4_2v;
+# the scene was written with z = 0 at the seabed before D-352, and every z moved down by 1.684 m).
 name: rail_points
 sonar: sas_rail
 fidelity: free_field
 sonar_overrides:
   receive: {window: {range: [1.9, 2.1]}}
-environment: {base: pool_20c_fresh, absorption: none}
+environment: {base: pool_20c_fresh, water_depth_m: 1.684, absorption: none}
+environment_overrides:
+  environment.water_depth_m: "the free field has no bed in its paths (direct paths only); the depth puts the scene in the suite's surface frame (D-352) and the scene's seafloor items lie on it"
 platform:
-  position: [0, 0, -0.684]         # the boresight (20 degrees down) meets z = 0 at 1.88 m ground range
+  position: [0, 0, 1.0]            # the boresight (20 degrees down) meets the floor (z = 1.684) at 1.88 m ground range
   rpy: [0, 0, 0]
   velocity: [0.02, 0, 0]           # with the interval below: 2 mm per ping
   stop_and_go: true
@@ -14,7 +18,7 @@ pings: {count: 151, interval: 0.1}
 scene:
   - type: points
     label: targets
-    positions: [[0.15, 1.88, 0.0], [0.13, 1.84, 0.0]]
+    positions: [[0.15, 1.88, 1.684], [0.13, 1.84, 1.684]]
     target_strength_db: 0.0
 receiver: {noise_rms: 0.0, adc: false}
 seed: 1
