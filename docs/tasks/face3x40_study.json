@@ -233,15 +233,15 @@
     }
    },
    "planner_free_field": {
-    "threshold_db": 11.841270015055294,
-    "rows_detection_gain_db": 3.992190069944673,
+    "threshold_db": 12.11885324288443,
+    "rows_detection_gain_db": 4.02455640013806,
     "gain_isotropic_noise_db": 15.051499783199056,
     "noise_spectrum_db": 51.45545609876641,
     "row_snr_ship_12km_db": 17.648925532388027,
-    "margin_ship_12km_db": 5.8076555173327336,
-    "margin_small_12km_db": -14.192344482667266,
-    "reach_ship_m": 14990.989907191588,
-    "pd_ship_12km": 0.9999999992223995
+    "margin_ship_12km_db": 5.530072289503597,
+    "margin_small_12km_db": -14.469927710496403,
+    "reach_ship_m": 14837.963002463173,
+    "pd_ship_12km": 0.9999999971015208
    },
    "planner_sites": {
     "deep_no_bottom_return": {
@@ -601,14 +601,14 @@
     }
    },
    "planner_free_field": {
-    "threshold_db": 11.815519886189291,
-    "rows_detection_gain_db": 3.98909144739293,
+    "threshold_db": 12.0947323627694,
+    "rows_detection_gain_db": 4.021793450732366,
     "gain_isotropic_noise_db": 15.051499783199056,
     "noise_spectrum_db": 51.45545609876641,
     "row_snr_ship_12km_db": 26.65922548902784,
-    "margin_ship_12km_db": 14.843705602838549,
-    "margin_small_12km_db": -5.156294397161451,
-    "reach_ship_m": 20515.21459567361,
+    "margin_ship_12km_db": 14.564493126258439,
+    "margin_small_12km_db": -5.435506873741561,
+    "reach_ship_m": 20329.050791460475,
     "pd_ship_12km": 1.0
    },
    "planner_sites": {
@@ -969,15 +969,15 @@
     }
    },
    "planner_free_field": {
-    "threshold_db": 11.791677312548398,
-    "rows_detection_gain_db": 3.9862141546995105,
+    "threshold_db": 12.072443228002781,
+    "rows_detection_gain_db": 4.019303466677597,
     "gain_isotropic_noise_db": 13.827282604285037,
     "noise_spectrum_db": 51.45545609876641,
     "row_snr_ship_12km_db": 16.42470835347401,
-    "margin_ship_12km_db": 4.633031040925612,
-    "margin_small_12km_db": -15.366968959074388,
-    "reach_ship_m": 14350.338875318355,
-    "pd_ship_12km": 0.9999951438161123
+    "margin_ship_12km_db": 4.352265125471229,
+    "margin_small_12km_db": -15.647734874528771,
+    "reach_ship_m": 14199.884476528954,
+    "pd_ship_12km": 0.9999869243296158
    },
    "planner_sites": {
     "deep_no_bottom_return": {
@@ -1337,14 +1337,14 @@
     }
    },
    "planner_free_field": {
-    "threshold_db": 11.791677312548398,
-    "rows_detection_gain_db": 3.9862141546995105,
+    "threshold_db": 12.072443228002781,
+    "rows_detection_gain_db": 4.019303466677597,
     "gain_isotropic_noise_db": 13.827282604285037,
     "noise_spectrum_db": 51.45545609876641,
     "row_snr_ship_12km_db": 22.42470835347401,
-    "margin_ship_12km_db": 10.633031040925612,
-    "margin_small_12km_db": -9.366968959074388,
-    "reach_ship_m": 17811.221453119848,
+    "margin_ship_12km_db": 10.352265125471229,
+    "margin_small_12km_db": -9.647734874528771,
+    "reach_ship_m": 17638.893915015768,
     "pd_ship_12km": 1.0
    },
    "planner_sites": {
@@ -1710,14 +1710,14 @@
     }
    },
    "planner_free_field": {
-    "threshold_db": 12.00019215469937,
-    "rows_detection_gain_db": 4.007028817191202,
+    "threshold_db": 12.27248909249872,
+    "rows_detection_gain_db": 4.038171265350936,
     "gain_isotropic_noise_db": 14.953722215704882,
     "noise_spectrum_db": 49.475708774957226,
     "row_snr_ship_12km_db": 29.149493992283116,
-    "margin_ship_12km_db": 17.149301837583746,
-    "margin_small_12km_db": -2.850698162416254,
-    "reach_ship_m": 20462.455071235196,
+    "margin_ship_12km_db": 16.877004899784396,
+    "margin_small_12km_db": -3.1229951002156042,
+    "reach_ship_m": 20309.74577797006,
     "pd_ship_12km": 1.0
    },
    "planner_sites": {
@@ -2078,15 +2078,15 @@
     }
    },
    "planner_free_field": {
-    "threshold_db": 11.872722812708563,
-    "rows_detection_gain_db": 3.9996269079233002,
+    "threshold_db": 12.147908807693094,
+    "rows_detection_gain_db": 4.031892159196607,
     "gain_isotropic_noise_db": 15.845899491216143,
     "noise_spectrum_db": 47.8618796124464,
     "row_snr_ship_12km_db": 14.467132967277394,
-    "margin_ship_12km_db": 2.5944101545688305,
-    "margin_small_12km_db": -17.40558984543117,
-    "reach_ship_m": 12970.94147954693,
-    "pd_ship_12km": 0.9860332900143897
+    "margin_ship_12km_db": 2.3192241595842997,
+    "margin_small_12km_db": -17.6807758404157,
+    "reach_ship_m": 12866.097583351011,
+    "pd_ship_12km": 0.9768975242583864
    },
    "planner_sites": {
     "deep_no_bottom_return": {
@@ -2446,14 +2446,14 @@
     }
    },
    "planner_free_field": {
-    "threshold_db": 11.765599239815733,
-    "rows_detection_gain_db": 3.983053990097792,
+    "threshold_db": 12.048104706176717,
+    "rows_detection_gain_db": 4.016541097973468,
     "gain_isotropic_noise_db": 13.827282604285037,
     "noise_spectrum_db": 51.45545609876641,
     "row_snr_ship_12km_db": 25.435008310113822,
-    "margin_ship_12km_db": 13.669409070298089,
-    "margin_small_12km_db": -6.330590929701911,
-    "reach_ship_m": 19738.76699780761,
+    "margin_ship_12km_db": 13.386903603937105,
+    "margin_small_12km_db": -6.613096396062895,
+    "reach_ship_m": 19554.532065884574,
     "pd_ship_12km": 1.0
    },
    "planner_sites": {
