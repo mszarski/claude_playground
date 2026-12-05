@@ -76,13 +76,17 @@ def _wet_nodes(prov):
 # that should be the gate"): against CONVERGED Bellhop, the one-way incoherent level at the target within 0.5 dB, the
 # grid's node-by-node incoherent level within 1.0 dB at the 90th percentile, and at least 95 % of Bellhop's arrivals
 # within 10 dB of their node's strongest matched by an own arrival of the same surface and bottom bounce counts within
-# a tenth of a period in delay and 1 dB in level. Bellhop is converged at a beam count when 4 times as many beams
+# a tenth of a period in delay and 1 dB in level, compared as CLUSTERS (all arrivals of that bounce history within the
+# delay tolerance, summed coherently, on each side: proposed in place of arrival by arrival because the two programs
+# join beams into arrivals differently; the arrival-by-arrival share is kept as `single_arrival_share`). Bellhop is converged at a beam count when 4 times as many beams
 # move its target level by at most 0.2 dB and its grid by at most 0.1 dB at the median and 0.5 dB at the 90th
 # percentile (ours).
 GATE = {"target_db": 0.5, "grid_p90_db": 1.0, "arrival_share": 0.95, "arrival_floor_db": 10.0, "arrival_level_db": 1.0,
         "delay_periods": 0.1}
 CONVERGED = {"target_db": 0.2, "grid_median_db": 0.1, "grid_p90_db": 0.5}
 LADDER = (1, 4, 10)
+# A scene whose shipped beam count is far from converged gets a longer ladder (its rungs: multiples of the shipped count)
+LADDER_BY_SCENE = {"popoto_12km_ocean_front": (1, 10, 40, 100)}
 
 
 def compare_arrivals(a_own, a_bh, wet, floor_db: float = 20.0):
@@ -91,7 +95,7 @@ def compare_arrivals(a_own, a_bh, wet, floor_db: float = 20.0):
     GATE periods and level within GATE dB)."""
     dt, dl, dp = [], [], []
     n_bh = n_matched = 0
-    n_gate = n_gate_ok = 0
+    n_gate = n_gate_ok = n_single_ok = 0
     tl = {"coh": [], "inc": []}
     f = a_bh.frequency
     t_tol = GATE["delay_periods"] / f
@@ -119,7 +123,18 @@ def compare_arrivals(a_own, a_bh, wet, floor_db: float = 20.0):
                 if gate[k]:
                     n_gate += 1
                     if j is not None and abs(to[j] - tb[k]) <= t_tol and abs(20 * np.log10(abs(ao[j]) / abs(ab[k]))) <= GATE["arrival_level_db"]:
-                        n_gate_ok += 1
+                        n_single_ok += 1
+                    # the cluster: every arrival of this bounce history within the delay tolerance, on each side,
+                    # summed coherently at the centre frequency (how beams are joined into "arrivals" differs
+                    # between the two programs; the cluster's field does not)
+                    mb = (a_bh.n_surface[iz][ir] == a_bh.n_surface[iz][ir][k]) & (a_bh.n_bottom[iz][ir] == a_bh.n_bottom[iz][ir][k]) \
+                        & (np.abs(tb - tb[k]) <= t_tol)
+                    mo = m & (np.abs(to - tb[k]) <= t_tol)
+                    if mo.any():
+                        cb = abs(np.sum(ab[mb] * np.exp(-2j * np.pi * f * (tb[mb] - tb[k]))))
+                        co = abs(np.sum(ao[mo] * np.exp(-2j * np.pi * f * (to[mo] - tb[k]))))
+                        if cb > 0 and co > 0 and abs(20 * np.log10(co / cb)) <= GATE["arrival_level_db"]:
+                            n_gate_ok += 1
                 if not strong[k]:
                     continue
                 n_bh += 1
@@ -135,6 +150,7 @@ def compare_arrivals(a_own, a_bh, wet, floor_db: float = 20.0):
     return {
         "arrivals_compared": n_bh, "matched_share": (n_matched / n_bh) if n_bh else None,
         "gate_arrivals": n_gate, "gate_share": (n_gate_ok / n_gate) if n_gate else None,
+        "single_arrival_share": (n_single_ok / n_gate) if n_gate else None,
         "delay_s_p50": pct(dt, 50), "delay_s_p95": pct(dt, 95),
         "level_db_p50": pct(dl, 50), "level_db_p95": pct(dl, 95),
         "phase_deg_p50": pct(dp, 50), "phase_deg_p95": pct(dp, 95),
@@ -182,9 +198,10 @@ def _worst(parts, key, fn=max):
     return fn(vals) if vals else None
 
 
-def run_scenario(name, engine="numpy", ladder=LADDER, constructions=("pair", "hat")):
+def run_scenario(name, engine="numpy", ladder=None, constructions=("pair", "hat")):
     """One scene: Bellhop at its shipped beam count and at `ladder` multiples of it (its own convergence), and the
     own tracer with each arrival construction, against the most-beams Bellhop (the reference)."""
+    ladder = ladder or LADDER_BY_SCENE.get(name, LADDER)
     pb, src, pt, cfg = build(name)
     rec = {"scenario": name, "frequency_hz": pb.frequency, "max_range_m": float(pb.ranges[-1]),
            "grid": [int(len(pb.depths)), int(len(pb.ranges))], "source_depth_m": float(src[2]),
