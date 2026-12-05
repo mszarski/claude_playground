@@ -337,7 +337,7 @@ coverage picture). By default the rows gain nothing against it (bound A, D-227's
 echo's own multipath; pessimistic by up to 10 log10(rows)), and every output is exactly as before. A gain g (dB) is
 added to one row's echo over reverberation: one row's SNR is combine(SNR + G, SRR + g) - G, G the rows' gain against
 noise (`buildspec.detection` `rows_gain_db`). The setting, `reverberation_rows_gain`, is `none` (the default), `incoherent`
-(g = G: the rows' reverberation as independent looks, as the noise is; 3.99 dB for three rows of 32, 2.54 for two; not
+(g = G: the rows' reverberation as independent looks, as the noise is; 4.02 dB for three rows of 32, 2.56 for two at the long-range budget of 2e-4 since D-349 (3.99 and 2.54 before); not
 10 log10(rows), bound B, which adding the rows' maps in power does not reach even against noise) or a number of dB used
 as given; one row gains nothing whatever is given (`depthplan.rows_gain_against_reverberation`). Where it is set:
 `depthplan.plan(..., reverberation_rows_gain=...)` (the plan's `reverberation.rows_gain_against_reverberation_db` states
