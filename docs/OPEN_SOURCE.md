@@ -44,6 +44,12 @@ No GPU was available, so no CUDA code path of any project was executed.
 
 ## 2. Summary table
 
+Where each outside program and data set enters, against what it checks (outside programs run as separate processes,
+never linked; drawn by `tools/simulation_setup_diagrams.py`; Bellhop and Bellhop3D are also the paths of the
+`eigenray` tiers, not only oracles: [`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md) section 1):
+
+![What checks each part](simulation_setup/validation_map.png)
+
 Roles: depend / vendor / port / test-oracle only / reference reading only / reject. All roles are PROPOSED.
 
 ### 2a. Capture / pipeline
@@ -474,14 +480,24 @@ Added for issues D-299, `sonar-mhu8`, `sonar-3k1`, `sonar-hpzg`, D-301, and D-30
    (Since 2026-12-04 `Scooter/sparc.exe` too, the time-marched pulse code, as a test oracle: section 3.19, D-343.)
 5. **Public ocean, bathymetry & crustal datasets (`WOA23`, `Argo` GDAC, `GEBCO`, `CRUST1.0`):**
    - **Wind and wave feeds (2026-12-04, sonar-z5oc; `python/gpusonar/metocean_feeds.py`, `tools/fetch_metocean.py`):**
-     NOAA NDBC realtime2 standard meteorological files (`www.ndbc.noaa.gov`; US Government data, public domain) and
-     Open-Meteo hourly JSON (`api.open-meteo.com`, `archive-api.open-meteo.com`, `marine-api.open-meteo.com`; no key for
-     non-commercial use, data CC BY 4.0 with attribution, commercial use needs their paid plan: the owner decides).
-     Both as remembered from the services' public descriptions; their terms pages were NOT opened in this package
-     (`unconfirmed`). Not usable (account or key needed): Copernicus Marine, ERA5 / CDS, Stormglass. Offline by default,
-     `--live` to fetch, a generic client name, cached locally; nothing fetched is committed; the tests read synthetic files
-     written in the tree. The fetchers have not been run against the live services (this session's network does not
-     reach those hosts).
+     **Licence position (the owner, 2026-12-04: "we need the repo to stay commercial"):**
+     - **Open-Meteo is NOT for commercial use on its free API.** Its free API (`api.open-meteo.com`,
+       `archive-api.open-meteo.com`, `marine-api.open-meteo.com`) is for non-commercial use; a commercial user needs
+       Open-Meteo's paid API plan or another source. Data CC BY 4.0 with attribution. `unconfirmed`: as remembered;
+       the terms and pricing pages are on `open-meteo.com`, which this session could not reach (sonar-7gmg). The source
+       stays opt-in (`--open-meteo`, or an Open-Meteo `.json` given to `--file`), and the module and the tool print that
+       warning once a process whenever it is used (`metocean_feeds.OpenMeteoTermsWarning`).
+     - **NOAA NDBC** realtime2 standard meteorological files (`www.ndbc.noaa.gov`): US federal government data (NOAA);
+       public domain `unconfirmed` here (NDBC's disclaimer link redirects to `www.nws.noaa.gov`, not reachable). NDBC's
+       realtime data access page (read 2026-12-04, confirmed) asks users to "limit your retrievals to a minimal level":
+       the fetcher caches by URL.
+     - **Nothing fetched is committed, nor any table derived from it, nor any fixture copied from it.** The tests read
+       files written by hand in the served layouts with made-up values. Not usable (account or key needed): Copernicus
+       Marine, ERA5 / CDS, Stormglass. Offline by default, `--live` to fetch, a generic client name and nothing else in
+       the request.
+     - Run live once (2026-12-04, sonar-7gmg; a public buoy and a round open-ocean point, nothing of the project's): the
+       NDBC fetcher read a realtime2 file end to end; every Open-Meteo request was refused with HTTP 429 (the free
+       tier's daily limit, exhausted for the shared outgoing address), so no Open-Meteo response has been parsed live.
    - **NOAA World Ocean Atlas 2023 (`WOA23`, Reagan et al. 2024, NOAA NCEI):** US Government work (public domain / `CC0`).
    - **Argo Global Data Assembly Centre (`Argo` GDAC, Wong et al. 2020):** `CC BY 4.0` ("These data were collected and made
      freely available by the International Argo Program and the national programs that contribute to it").

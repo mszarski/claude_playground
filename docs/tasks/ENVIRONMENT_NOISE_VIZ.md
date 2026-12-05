@@ -14,10 +14,17 @@ and wave data fetchers.
   chalk and limestone, vacuum or rigid bottom boundaries, layered columns that change with range, a coastline map, mode
   plots, a KRAKEN runner outside the tests, GMRT/EMODnet/sea-ice fetchers, marine-mammal weighting and exposure
   thresholds (proposed out of scope, below). Each has its reason in the table.
-- **Not run against the live services:** the wind and wave fetchers (`gpusonar/metocean_feeds.py`). This session's
-  network does not reach their hosts; they are tested offline against synthetic files written here in the served
-  formats. The column names and the Open-Meteo variable names and terms are as remembered from the services' public
-  descriptions, which were not opened in this package: `unconfirmed`.
+- **Open-Meteo never parsed live; its free API is non-commercial** (sonar-7gmg, 2026-12-04): the four hosts were allowed
+  for one test. The NDBC fetcher read a live realtime2 file of a public buoy end to end (columns, units line, "MM",
+  UTC, newest first: as written; confirmed also in NDBC's measurement descriptions page). Every Open-Meteo request was
+  refused with HTTP 429 ("Daily API request limit exceeded", the free tier's limit for the shared outgoing address), so
+  its variable names stay `unconfirmed`. Fixed from the live run: the server's declared charset (ISO-8859-1) is used,
+  a refusal is one line with the host's reason (`FeedError`; a 404 names a station with no realtime2 file), an
+  Open-Meteo error body is refused with its reason, the medians state their window, and the tool no longer needs the
+  compiled module. **Licences:** NDBC is US government data (public domain `unconfirmed`: the statement is on a host
+  not reachable here); Open-Meteo's free API is for non-commercial use, so a commercial user needs their paid plan or
+  another source (`unconfirmed`: open-meteo.com not reachable); the source is opt-in and warned about once a process.
+  Nothing fetched is committed.
 - **ISO 17208-2 not read** (paywalled; two open papers that state its correction were outside the network:
   `eprints.soton.ac.uk`, `escholarship.org`). The ship source level from a radiated-noise level uses the tree's own
   image model (`lloyd.py`); the standard's nominal source depth, hydrophone depression angles and averaging are inputs,
@@ -70,7 +77,7 @@ Status words for "had": **had** (in the tree before this package), **partly**, *
 | Real data: water Argo, WOA | had | `load_woa23_profile`, `load_ctd_cast`, `resolve_ssp_ladder` (D-299 to D-303) |
 | Real data: water Copernicus | not usable here | needs an account (Copernicus Marine) |
 | Real data: sediment maps, CRUST1 | had | `lookup_seabed_and_crust`, `parse_crust1_tile` (D-299) |
-| Real data: wind | **added** | `gpusonar/metocean_feeds.py` (NDBC `www.ndbc.noaa.gov`; Open-Meteo `api.open-meteo.com`, `archive-api.open-meteo.com`), `tools/fetch_metocean.py`. Not run live |
+| Real data: wind | **added** | `gpusonar/metocean_feeds.py` (NDBC `www.ndbc.noaa.gov`; Open-Meteo `api.open-meteo.com`, `archive-api.open-meteo.com`), `tools/fetch_metocean.py`. NDBC run live once (sonar-7gmg); Open-Meteo refused (HTTP 429), opt-in, non-commercial free API |
 | Real data: waves | **added** | same module (NDBC WVHT/DPD; Open-Meteo `marine-api.open-meteo.com`): H_s / 4 -> `rms_wave_height_m` |
 | Real data: sea ice | missing | would need NSIDC sea-ice concentration (`noaadata.apps.nsidc.org`, public; the suite has no ice boundary to feed) |
 | Sources and receivers as depth/range/frequency grids | partly | `run_bellhop(env, f, source_depth, receiver_depths, receiver_ranges)`; `viz.environment.transmission_loss_grid` on a range x depth grid; one frequency a call |

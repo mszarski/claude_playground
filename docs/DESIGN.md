@@ -1012,6 +1012,13 @@ The 13 dB of the last row and of the figure is a reference line (visible above n
 
 - **SAS:** with a 215 dB source a single cell of seabed stays 13 dB above noise out to 123 m, not the 200 m of the receive window (-8 dB there). Objects are much stronger than one cell of sand. The array gain is evaluated at full range and is smaller closer in, so the curve is optimistic at short range.
 - **170 kHz:** specified to 450 m after the first budget showed 14 dB at 600 m.
+- **Mills-cross beams (`sonar-z7v9`; ours):** the FLS columns are the line-array sonars', and each `fls_*_cross` sonar's
+  default beam has the same configured level (210 dB on `fls_120k_cross`, `fls_170k_cross`, `fls_330k_cross`), so these
+  budgets are its default beam's. Another beam radiates `20 log10(n / n_default)` dB from it at equal per-element drive
+  (`python/gpusonar/transmit_beams.py`; `n` driven elements of the 24): `v5` (24) is +12.04 dB over `v20` (6) on every
+  cross; on `fls_120k_cross` `v5` and the narrow beams are at 222 dB, and on `fls_170k_cross` and `fls_330k_cross`
+  `v20` is at 198 dB, and the SNR on those beams moves by the same 12.04 dB (SL enters the budget once). Not redrawn
+  in the figure; a real projector's drive limit, efficiency and mutual impedance are not modelled.
 
 ### Popoto array to 12 km: which frequency and how much power
 

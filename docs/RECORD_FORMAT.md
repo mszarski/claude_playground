@@ -81,6 +81,11 @@ Version **1.1.0** (`sonar-o6tv`, owner-approved) adds `waveform_type = 4` (`Wave
 
 ## File layout
 
+Where the record sits between the sources (simulator, recordings, boards) and the chains (from
+`tools/architecture_diagrams.py`; how the simulator fills it: [`SIMULATION_SETUP.md`](SIMULATION_SETUP.md) section 7):
+
+![Data flow through the one record](architecture/dataflow.png)
+
 ```
 /                                   attributes: schema_name, schema_version_{major,minor,patch},
                                                 created_by, config_yaml

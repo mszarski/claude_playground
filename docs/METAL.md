@@ -47,6 +47,11 @@
 
 ## Architecture Overview
 
+Which stages have a Metal kernel beside host and CUDA (generated from `tools/architecture_diagrams.py` `STAGES` and
+`METAL_STAGES`; the same rows as a table in [`SYSTEM_SUMMARY.md`](SYSTEM_SUMMARY.md) section 5):
+
+![Backends: host, CUDA and Metal per stage](architecture/backends.png)
+
 ### 1. Zero-Copy Unified Memory (`SharedMetalBuffer`)
 
 Apple Silicon SoCs (`M1`–`M4`) share a cache-coherent unified memory pool between CPU performance/efficiency cores, the Apple GPU, and Accelerate AMX coprocessors:

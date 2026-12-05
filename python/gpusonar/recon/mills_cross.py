@@ -67,12 +67,21 @@ def _levels(images, cell):
     return p
 
 
-def cycle_images(records, ranges, bearings_rad, *, interp: str = "sinc", window: str = "hann", replica_window: str = "none",
-                 backend=core.Backend.Host, sound_speed_profile: dict | None = None, image_depth=None) -> list:
+REPLICA_WINDOW = "hann"     # cycle_images' default replica window (sonar-z7v9; D-344 used "none")
+
+
+def cycle_images(records, ranges, bearings_rad, *, interp: str = "sinc", window: str = "hann",
+                 replica_window: str = REPLICA_WINDOW, backend=core.Backend.Host,
+                 sound_speed_profile: dict | None = None, image_depth=None) -> list:
     """One image a ping of a steer cycle, every one on the FIRST ping's fan points (fixed in the world), so that a
     static scatterer stays in its pixel while the platform moves between pings (ownship motion compensated; a target's
     own motion is not). The first image is `recon.fan_image([records[0]], ...)`; the others image their ping on its
-    points with the same weights rule. `sound_speed_profile` and `image_depth` as `fan_image`."""
+    points with the same weights rule. `sound_speed_profile` and `image_depth` as `fan_image`.
+
+    `replica_window` defaults to "hann" (the owner's choice, 2026-12-04, sonar-z7v9): a pixel's level across the cycle
+    must hold its own echo only, and the rectangular replica's range sidelobes carry a neighbour's (three echoes 0.2 m
+    apart read 8.94 deg for 7.50 with "none", D-344). "none" (the default before) and the other `recon.prepare`
+    windows stay selectable."""
     from .fls import FanImage, aperture_weights, fan_image, prepare
     records = list(records)
     first = fan_image([records[0]], ranges, bearings_rad, interp=interp, window=window, replica_window=replica_window,
