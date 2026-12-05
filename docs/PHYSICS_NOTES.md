@@ -5870,3 +5870,28 @@ spherical amplitude: a cusp. The closed form, this tracer and Bellhop (geometric
 three rays (amplitudes 1.02e-2, 1.02e-2, 1.43e-2 against Bellhop's 1.19e-2, 1.25e-2, 1.08e-2; delays within 0.6 us):
 measured, `sonar-1b94`. SPARC's wave solution is 15.9 dB lower. A ray code needs a caustic correction (uniform
 asymptotics) or Gaussian beams there; neither is built. The strict xfail stays, its reason now naming the cause.
+
+**51.6 Hat beams, Bellhop's convergence, and the third references (sonar-1b94, the parity gate).** Bellhop's own print
+file names its default construction ("Geometric hat beams in Cartesian coordinates") and its automatic beam count
+("Number of beams in elevation"): read from the program's output, not its source. The own tracer's default arrivals are
+now hat beams (ours, from the textbook form, JKPS ch. 3: via secondary): each ray is a beam whose field at a receiver a
+vertical distance d away on its range is the ray amplitude times (1 - |d| / W), W = |q| d(alpha) / |cos theta|, with the
+ray's delay carried paraxially to the receiver; beams of consecutive rays with one bounce history whose delays at a
+receiver lie within a tenth of a period are joined into one arrival (their coherent sum about the weighted mean delay;
+our reading of what Bellhop's arrivals show). Over a bed vertex the beams leave the gap between rays reflected off two
+segments empty, as Bellhop's do; the pair construction filled it. Third references used: the exact closed form of a
+depth-only profile (Sec. 47) for delays and levels of every bounce history; BOUNCE for plane-wave coefficients; PyRAM
+for range-window means over relief. Measured numbers: `docs/RESULTS.md` and `docs/tasks/OWN_RAYS.md` section 4.
+
+**51.7 Image beams (sonar-1b94, the parity gate, second round).** A hat beam within its width W of the surface or the
+bed also acts through its image across that boundary (the method of images applied to the beam; ours): a beam heading
+for the boundary lends its mirrored part (centre at 2 z_b - z, vertical slowness reversed) to the next bounce history,
+times the boundary's coefficient (-1 at the surface; the bottom's at the beam's grazing angle); a beam that has just
+come off it lends its mirrored part to the history before, divided by the coefficient of that reflection (both engines
+record each crossing's most recent reflection and its coefficient). Without it the beams' weights at a receiver within
+W of a boundary summed to less than one. Measured against the exact closed form: `popoto_env_gravel_30m` many-bounce
+arrivals p90 1.66 -> 0.00 dB; summer mud 2.53 -> 0.60 dB; the Lloyd mirror at receivers 0.5 to 2 m deep within 0.1 dB
+(test). The beam's taper beyond the last traced ray of a bounce history is not changed: the closed form keeps full
+amplitude to a history's edge, a beam does not (the closed-form test counts those edge arrivals apart). Over relief the
+water column's energy (incoherent intensity summed over depth, times range) is the comparison with PyRAM: over the
+ridge ours is within 0.62 dB in 500 m windows, Bellhop 0.71 dB.

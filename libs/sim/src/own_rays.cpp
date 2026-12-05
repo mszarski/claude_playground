@@ -162,6 +162,8 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
   out.n_bottom.assign(total, 0);
   out.n_caustic.assign(total, 0);
   out.refl.assign(total, std::complex<double>(0.0, 0.0));
+  out.last_kind.assign(total, 0);
+  out.last_coef.assign(total, std::complex<double>(1.0, 0.0));
   const std::int64_t n_int = static_cast<std::int64_t>(med.rb.size()) - 1;
   // the interval and layer of range 0 and depth zs (searchsorted right, minus one, clipped)
   const auto range_cell = [&](double r) {
@@ -182,6 +184,8 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
     State st{0.0, zs, std::cos(alpha[i]) / c0, std::sin(alpha[i]) / c0, 0.0, 0.0, 1.0 / c0};
     std::int64_t ns = 0, nb = 0, nc = 0;
     std::complex<double> refl(1.0, 0.0);
+    std::int64_t last_kind = 0;
+    std::complex<double> last_coef(1.0, 0.0);
     for (int it = 0; it < 400000; ++it) {
       const State s0 = st;
       double h = step_limit(med, s0, k, j, h_max);
@@ -224,6 +228,8 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
             const bool crossed = (sgn(s0.q) * sgn(s1.q) < 0) && (u >= s0.q / (dq != 0 ? dq : 1.0));
             out.n_caustic[at] = nc + (crossed ? 1 : 0);
             out.refl[at] = refl;
+            out.last_kind[at] = last_kind;
+            out.last_coef[at] = last_coef;
           }
         }
       }
@@ -255,9 +261,14 @@ Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, 
         if (which == 0) {
           ++ns;
           refl *= -1.0;
+          last_kind = 1;
+          last_coef = std::complex<double>(-1.0, 0.0);
         } else {
           ++nb;
-          refl *= bottom(med, std::asin(std::min(std::max(sin_g, 0.0), 1.0)));
+          const std::complex<double> rb = bottom(med, std::asin(std::min(std::max(sin_g, 0.0), 1.0)));
+          refl *= rb;
+          last_kind = 2;
+          last_coef = rb;
         }
       }
       for (int e = 0; e < 2; ++e) {  // depth layer edges

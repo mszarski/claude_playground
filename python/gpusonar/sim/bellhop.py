@@ -295,6 +295,11 @@ class OceanEnvironment:
     geoacoustics_by_range: list = None             # one half-space per bathymetry point: <root>.bty long format 'LL'
 
     def __post_init__(self):
+        if str(self.surface).lower() != "vacuum":
+            # write_env writes Bellhop's top option with a vacuum (pressure-release) surface whatever this field says;
+            # before sonar-1b94 another value was silently ignored. Refused instead (no shipped scene sets it).
+            raise ValueError(f"OceanEnvironment: surface {self.surface!r}: only 'vacuum' (a pressure-release sea surface) is "
+                             "written to Bellhop; another surface is not carried by the eigenray tier")
         if self.ssp_range is not None or self.ssp_speed_by_range is not None:
             self._check_sections()
         typed = [f.name for f in dataclasses.fields(self) if f.name.startswith("bottom_") and getattr(self, f.name) is not None]
@@ -749,7 +754,19 @@ def run_bellhop(env: OceanEnvironment, frequency: float, source_depth: float, re
         _t = _timer.start()
         arrivals = read_arrivals(arr_path, reflection_phase=reflection_phase)
         _timer.stop("bellhop.read_arrivals", _t)
+        arrivals.n_beams_used = _beams_from_print(os.path.join(tmp, "run.prt"))
         return arrivals
+
+
+def _beams_from_print(prt: str) -> int | None:
+    """The number of beams the program traced, from its own print file ("Number of beams in elevation = N", as
+    Fortran Bellhop prints it; None when absent). For the beam-count convergence of tools/own_rays_vs_bellhop.py."""
+    try:
+        with open(prt, "r", errors="replace") as f:
+            m = re.search(r"Number of beams in elevation\s*=\s*(\d+)", f.read())
+        return int(m.group(1)) if m else None
+    except OSError:
+        return None
 
 
 class BellhopProvider(EigenrayProvider):
