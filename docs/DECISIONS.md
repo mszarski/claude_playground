@@ -7918,3 +7918,27 @@ put to the owner before); it was reported to the owner the same day.
 - **Measured against isovelocity twins (ours, simulated):** FLS range -0.39 -> -0.13 m; long range without elevation
   -3.94 -> -0.02 m, bearing -0.62 -> +0.16 degrees; with elevation -2.38 -> +0.01 m; a climatology 12 m/s off 806.42
   -> 800.01 m (twin 800.00 m); `popoto_elevation_shallow` 1000.19 -> 1000.18 to 1000.19 m.
+
+### D-349 amended: the full GPU suite's three failures (`sonar-942c`)
+
+- **Amendment (2026-12-05, after the full GPU suite at `94480e2`: shard 2, 3 failed of 1882).**
+  - **`test_lloyd.py`, two pins.** The thresholds rose by D-349's amount, not more: one row (`popoto_face_1x32`) 15.8335 -> 16.1434 dB
+    (+0.310), three rows (`popoto_face_3x32`) 11.8413 -> 12.1189 dB (+0.278), computed with the code of `34b026d` and of the head.
+    The pins (15.6 and 11.6 dB, +-0.3) were already 0.23 and 0.24 dB off-centre before D-349, so a 0.3 dB rise crossed them.
+    Both builds are long-range (receive windows to 12.7 km); the static and test-AUV builds (windows 2 and 3 km) carry no `cfar`
+    and FLS / SAS keep the code defaults (held by `test_buildspec.py`'s Q67 test). Pins moved 15.6 -> 16.1 and 11.6 -> 12.1 dB, the
+    tolerance kept.
+  - **`test_deep12_eval.py::test_the_predictions_were_written_before_the_run_and_are_the_tools`.** The committed
+    `docs/tasks/deep12_round3_predictions.json` is the record of predictions made before the run (not regenerated). D-349's
+    detector moves the rows' gain against noise (3.99 -> 4.02 dB on these 1 s to 8 s variants), which reaches the predicted margin
+    through the noise and reverberation combination: -1.0e-4 to -2.1e-4 dB at sea state 5 (`ss5_hfm8p200` -1.03e-4,
+    `ss5_hfm4p203` -1.00e-4, `ss5_hfm8p203` -2.05e-4), at most -6.8e-6 at sea states 3 and 4. Said plainly: the test now runs the
+    tool with the detector the predictions were written with (`buildspec.REPLICA_NOISE_CFAR` laid over the variant, as it
+    already restores D-321's projector position), the tolerance 1e-4 unchanged; the largest difference is then 4.4e-5 dB, D-319's.
+  - **Not stale:** `docs/tasks/doppler_deep12_eval.json`'s measurements were made with the chain's code defaults
+    (`elevation={}`, `noise_model: replica`, 1e-3; `GPUSONAR_DOPPLER_DEEP12_CHAIN` unset), which D-349 does not change; its planner
+    columns would move by at most 2.1e-4 dB. The deployed chain at D-349's detector at the deep site is D-339's `fix_b2e4` arm
+    (`docs/tasks/audit_measurements.json`).
+  - Tests that read long-range thresholds, margins or the deep-12 and planning JSONs, not run before: 24 files, run
+    on the host with the built Bellhop and `GPUSONAR_REQUIRE_ORACLES=1`: 412 passed, none failed; 31 skipped (CUDA,
+    Holoscan, Sensor Bridge, opt-in measurements; no oracle).
