@@ -5845,11 +5845,14 @@ unwrapped phase.
 
 **51.4 The `refracted` tier's caustic count (D-343's first fault).** The closed form gave the tube's sign at the end of
 the path only (`kmah`, 0 or 1), so an even number of passages read as none: the channel's 3-turn path at 600 m passes
-two caustics and SPARC put it 178.9 deg from the tier. `caustic_passages` walks the path: J = d z / d(signed launch
-angle) at fixed horizontal distance on rays a (1 +- 1e-5), each boundary reflection's mirror flip undone, at 24 (m + 1)
-points (64 to 512); its sign changes are counted (a sample where the two rays have passed different numbers of channel
-ends is skipped; where the count's parity disagrees with `kmah` one passage is added). Paths with fewer than two channel
-contacts, or no turn, keep `kmah`. The arrival is multiplied by (+j)^n.
+two caustics and SPARC put it 178.9 deg from the tier. `caustic_passages` walks the path in closed form: on every leg
+(source to first contact, contact to contact, last contact to the end) it takes k = 16 interior depths in the order
+the ray travels them and evaluates the tube of the PARTIAL path (the same family cut at that leg and depth),
+J = dX/da sin(arrival) d0 with each boundary reflection's mirror flip undone (the expression `solve` evaluates at the
+end; dX/da by a central difference on a (1 +- 1e-5)); J is negative leaving the source and its sign changes are
+counted (a sample where a +- h leaves the family is skipped; where the count's parity disagrees with `kmah` one
+passage is added). Paths with fewer than two channel contacts, or no turn, keep `kmah`. A first version sampled the
+track at fixed horizontal distances by bisection and was far too slow on the FLS scenes (not kept). The arrival is multiplied by (+j)^n.
 
 **51.5 D-343's second fault is ray theory's, not the tier's.** At 500 m in the 1500 to 1530 m/s duct (10 m to 10 m) three
 rays (0.93 deg up and down, surface-reflected, one turn; 0.09 deg, two turns) arrive within 0.5 us at 5 to 7 times

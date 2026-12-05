@@ -470,7 +470,7 @@ def _paraxial_delay(cr, i, jr, zr):
 
 def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
              n_beams: int = 0, angles=(-80.0, 80.0), reflection_phase: str = "exp_plus_iwt",
-             caustic_clip: float = 10.0, step: float | None = None, traced=None) -> Arrivals:
+             caustic_clip: float = 10.0, step: float | None = None, traced=None, tube: str = "drt") -> Arrivals:
     """Arrivals on the receiver grid, in the form run_bellhop returns (sim/bellhop.Arrivals): per (depth, range)
     node, complex amplitude (caustic and boundary phases folded in, `reflection_phase` convention), delay, launch and
     arrival angles (rad, + towards greater depth), surface and bottom bounce counts."""
@@ -509,12 +509,11 @@ def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, recei
     launch = (1.0 - w) * alpha[i0] + w * alpha[i1]
     c_r = (1.0 - w) * cr["c"][i0, jr] + w * cr["c"][i1, jr]
     rng = rr[jr]
-    q_use = np.abs(q)
+    q_use = np.abs(q) if tube == "drt" else q_fd
     amp2 = c_r * np.cos(launch) / (c_s * rng * np.maximum(q_use, 1e-300))
     slant = np.hypot(rng, zr - float(source_depth))
     cap = (caustic_clip / slant) ** 2
     amp = np.sqrt(np.minimum(amp2, cap))
-    del q_fd
     near = np.where(w < 0.5, i0, i1)
     n_caustic = cr["n_caustic"][near, jr]
     refl = (1.0 - w) * cr["refl"][i0, jr] + w * cr["refl"][i1, jr]
@@ -576,7 +575,7 @@ class OwnRaysProvider(BellhopProvider):
     docstring). Everything after the arrivals is BellhopProvider's own code: the grid lookup and its first-order
     delay correction, the arrival floor and cap (D-105) or `max_arrivals`, the wind-speed loss per surface bounce,
     the per-bearing sections (`ocean_3d`, D-308; N x 2-D), reverberation over relief (`along_profile`).
-    `n_beams` > 0 is the number of rays in the fan (0: `default_ray_count`); `own_rays` overrides it for this
+    `n_beams` is a lower bound on the rays in the fan (else `default_ray_count`); `own_rays` sets it exactly for this
     program alone; `own_step` the largest step (m); `own_caustic_clip` the cap on a caustic's amplitude (times
     spherical spreading at the slant range). `engine`: "numpy" or "cpp" (sim/engine.py)."""
 
@@ -606,7 +605,10 @@ class OwnRaysProvider(BellhopProvider):
         if key not in self._cache:
             Medium(self.env, 1.0)
             name = self._engine_name()
-            n = int(self.own_rays) if self.own_rays else int(self.n_beams or 0)
+            # `own_rays` is the fan; else at least the default fan (`n_beams` is a Bellhop beam count, often set low to
+            # spare Bellhop's time: a coarse fan only coarsens this tracer's interpolation)
+            n = int(self.own_rays) if self.own_rays else max(int(self.n_beams or 0), default_ray_count(
+                self.env, self.frequency, float(self.ranges[-1]), self.angles))
             traced = trace_on(name, self.env, self.frequency, key, self.ranges, self.angles, n, step=self.own_step)
             self._cache[key] = arrivals(self.env, self.frequency, key, self.depths, self.ranges, n, self.angles,
                                         reflection_phase=self.reflection_phase, caustic_clip=self.own_caustic_clip,
