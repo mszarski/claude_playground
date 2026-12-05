@@ -588,7 +588,7 @@ def draw_sas_geometry(path):
     sc = load_scenario_config("sas_minsas_survey")
     win = sc["sonar_overrides"]["receive"]["window"]["range"]
     fig, ax = plt.subplots(figsize=(10.5, 5.4), constrained_layout=True)
-    alt = -sc["platform"]["legs"][0]["start"][2]
+    alt = float(sc["environment"]["water_depth"]) - sc["platform"]["legs"][0]["start"][2]   # z = 0 at the surface (D-352)
     for leg, col in zip(sc["platform"]["legs"], (BLUE, ORANGE)):
         h = np.radians(leg["heading_deg"])
         start = np.asarray(leg["start"][:2], dtype=float)

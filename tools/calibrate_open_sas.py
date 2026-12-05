@@ -430,20 +430,22 @@ def _run_compact_sas_sim(
     cfg["synthesis"] = {"beam_floor_db": -18.0}
     track_len = (n_pings - 1) * 0.544
     x_start = 0.5 * (roi_m - track_len)
-    cfg["platform"]["legs"] = [{"start": [x_start, 0.0, -14.0], "heading_deg": 0.0, "pings": int(n_pings)}]
+    bed_z = float(cfg["environment"]["water_depth"])         # the scene's seabed (D-352: z = 0 at the sea surface)
+    cfg["platform"]["legs"] = [{"start": [x_start, 0.0, bed_z - 14.0], "heading_deg": 0.0, "pings": int(n_pings)}]   # 14 m altitude
 
     sea = {
         "type": "seafloor",
         "label": "seabed",
         "x_range": [0.0, float(roi_m)],
         "y_range": [float(y0), float(y1)],
+        "depth": bed_z,
         "density": float(density),
         "lambert_mu_db": -27.0,
     }
     if dem_rel_m is not None:
         xs_dem = np.linspace(0.0, roi_m, dem_rel_m.shape[0])
         ys_dem = np.linspace(y0, y1, dem_rel_m.shape[1])
-        sea["bathymetry"] = {"x": xs_dem.tolist(), "y": ys_dem.tolist(), "depth": dem_rel_m.tolist()}
+        sea["bathymetry"] = {"x": xs_dem.tolist(), "y": ys_dem.tolist(), "depth": (bed_z + dem_rel_m).tolist()}
     cfg["scene"] = [sea]
     cfg["seed"] = int(seed)
 
@@ -453,7 +455,7 @@ def _run_compact_sas_sim(
     gx = np.arange(0.0, roi_m, pixel_m)
     gy = np.arange(y0, y1, pixel_m)
     X, Y = np.meshgrid(gx, gy, indexing="ij")
-    pts = np.stack([X, Y, np.zeros_like(X)], axis=-1)
+    pts = np.stack([X, Y, np.full_like(X, bed_z)], axis=-1)
     if dem_rel_m is not None:
         bed = make_bathymetry(sea["bathymetry"])
         pts[..., 2] = bed.depth(X, Y)

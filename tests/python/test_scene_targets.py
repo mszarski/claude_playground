@@ -456,9 +456,9 @@ def run_cylinder_sas(turn_deg):
     cfg["sonar_overrides"]["receive"]["window"]["range"] = [1.96, 2.03]      # the rod only: a third of the samples
     result = run_scenario(cfg)
     recon.prepare(result.records)
-    # The glint line: one radius from the axis (y = 1.88, z = -0.01) towards the rail (y = 0, z = -0.684).
+    # The glint line: one radius from the axis (y = 1.88, z = 1.674) towards the rail (y = 0, z = 1.0; D-352's surface frame).
     toward = np.array([-1.88, -0.674]) / np.hypot(1.88, 0.674)
-    glint_y, glint_z = 1.88 + 0.01 * toward[0], -0.01 + 0.01 * toward[1]
+    glint_y, glint_z = 1.88 + 0.01 * toward[0], 1.674 + 0.01 * toward[1]
     xs, ys = np.arange(0.05, 0.2501, 0.002), np.arange(1.86, 1.8851, 0.0004)
     X, Y = np.meshgrid(xs, ys, indexing="ij")
     grid = np.stack([X, Y, np.full(X.shape, glint_z)], axis=-1)
@@ -545,7 +545,7 @@ def test_scenarios_with_targets_run():
     scene, rec = result.scene, result.records[0]
     assert {"seafloor", "sphere", "cylinder"} == set(scene.labels) and len(scene.occluders) == 2
     assert len(scene.modifiers) == 3 and scene.lambert[scene.label_masks()["seafloor"]].all()
-    sonar_at, centre, a = np.array([0.0, 0.0, -1.0]), np.array([5.0, -1.0, -0.3]), 0.3
+    sonar_at, centre, a = np.array([0.0, 0.0, 9.0]), np.array([5.0, -1.0, 9.7]), 0.3       # D-352: the bed at z = 10
     glint = centre + a * (sonar_at - centre) / np.linalg.norm(sonar_at - centre)
     r0, b0 = np.linalg.norm(glint - sonar_at), np.arctan2(glint[1], glint[0])
     ranges, bearings = r0 + np.arange(-0.1, 0.1001, 0.004), b0 + np.radians(np.arange(-2.0, 2.01, 0.1))

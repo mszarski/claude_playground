@@ -388,8 +388,8 @@ bottom under `sediment` with `penetration: constant` (`environment.bottom`); a w
 `time_spread.surface` (`environment.bubble_model`). Naming the key under `environment_overrides` with its reason states
 the drop instead (no warning; `_environment_stated`). `tests/python/test_site_equivalence.py` holds the whole catalogue
 to this rule. A platform or a placed scatterer above the sea surface (z < `surface_z`, z down) on a tier with a surface
-(`image_source`, `refracted`, `eigenray`, `eigenray3d`) is refused: the scenes written with z = 0 at the seabed (negative
-z up; `docs/SYSTEM_SUMMARY.md` lists them) run only on tiers without a surface.
+(`image_source`, `refracted`, `eigenray`, `eigenray3d`) is refused: a scene written with z = 0 at the seabed (negative
+z up) runs only on a tier without a surface. No shipped scene is written so since the re-frame of sonar-x1jp (`tests/python/test_surface_frame.py`).
 
 `config.load_scenario_config(name, overrides)` returns the scenario EXPANDED: the environment resolved (with
 `sound_speed`, `temperature`, `water_depth`, `site_water_depth`, `wind_speed`, ...) and every block holding the

@@ -5,14 +5,18 @@
 # Turn the rod (heading_deg) by more than the rail subtends and it never presents its side:
 # only the weak returns of its ends remain. k a = 115 at 2.72 MHz.
 # `resolved: true` is needed: the rod is in its own near field (L^2 / lambda = 18 m).
+# Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 1.684 m (`ours`: the pool floor 1.684 m down puts the probe on the rail 1.0 m deep, as in pool_fls_p4_2v;
+# the scene was written with z = 0 at the seabed before D-352, and every z moved down by 1.684 m).
 name: rail_cylinder_glint
 sonar: sas_rail
 fidelity: free_field
 sonar_overrides:
   receive: {window: {range: [1.9, 2.1]}}
-environment: {base: pool_20c_fresh, absorption: none}
+environment: {base: pool_20c_fresh, water_depth_m: 1.684, absorption: none}
+environment_overrides:
+  environment.water_depth_m: "the free field has no bed in its paths (direct paths only); the depth puts the scene in the suite's surface frame (D-352) and the scene's seafloor items lie on it"
 platform:
-  position: [0, 0, -0.684]
+  position: [0, 0, 1.0]
   rpy: [0, 0, 0]
   velocity: [0.02, 0, 0]           # with the interval below: 2 mm per ping
   stop_and_go: true
@@ -20,7 +24,7 @@ pings: {count: 151, interval: 0.1}
 scene:
   - type: target
     label: rod
-    origin: [0.15, 1.88, -0.01]
+    origin: [0.15, 1.88, 1.674]
     heading_deg: 0.0
     shapes:
       - {shape: cylinder, start: [-0.05, 0, 0], end: [0.05, 0, 0], radius: 0.01, resolved: true, spacing: 0.00025}

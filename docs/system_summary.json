@@ -745,7 +745,7 @@
     "E35"
    ],
    "fix": "refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header",
-   "status": "done (sonar-kvjc): REFUSED (E66); no shipped scene is refused; the 22 scenes keep their frame (re-framing moves their records: the pose is in every record)",
+   "status": "done (sonar-kvjc): REFUSED (E66); no shipped scene is refused. Done (sonar-x1jp, D-352): the 22 scenes re-framed to z = 0 at the surface with a stated water depth (ours); their record data are unchanged to 2e-7 of the peak (float32 samples), the pose z moved by the depth (tests/python/test_surface_frame.py)",
    "title": "22 scenes put z = 0 at the seabed, not the sea surface",
    "what": "every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it"
   },
@@ -808,8 +808,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "flat interface 0.0 m",
-   "bottom": "interface 0.0 m, penetration fluid: medium_sand; no reflection",
+   "bathymetry": "flat interface 10.0 m",
+   "bottom": "interface 10.0 m, penetration fluid: medium_sand; no reflection",
    "chain": "volume, sediment interface (recon.image_volume)",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -817,15 +817,13 @@
    "motion": "raster, stop-and-go",
    "name": "buried_cylinder",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -1.5 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "GAUSSIAN",
    "reverberation": "none",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 10.0,
    "site_not_simulated": [],
    "site_not_simulated_stated": [],
    "site_wind_m_s": 0.0,
@@ -847,8 +845,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "flat interface 0.0 m + scene seafloor points",
-   "bottom": "interface 0.0 m, penetration fluid: medium_sand; no reflection",
+   "bathymetry": "flat interface 10.0 m + scene seafloor points",
+   "bottom": "interface 10.0 m, penetration fluid: medium_sand; no reflection",
    "chain": "volume, sediment interface (recon.image_volume); gallery run_buried",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -856,15 +854,13 @@
    "motion": "raster, stop-and-go",
    "name": "buried_objects",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -1.5 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "GAUSSIAN",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 10.0,
    "site_not_simulated": [],
    "site_not_simulated_stated": [],
    "site_wind_m_s": 0.0,
@@ -1934,8 +1930,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 30 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 30 m, stated)",
    "chain": "FLS fan image + live chain (FLS deploy)",
    "engines": "NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared)",
    "family": "FLS",
@@ -1943,17 +1939,17 @@
    "motion": "moving 3.6 m/s",
    "name": "fls_120k_mesh_shipwreck",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -14 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 12,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 30.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "fls_120k_cross",
    "sonar_type": "Mills cross (Tx line 24 x Rx line 128)",
@@ -2647,8 +2643,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 30 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 30 m, stated)",
    "chain": "FLS fan image + live chain (FLS deploy)",
    "engines": "NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared)",
    "family": "FLS",
@@ -2656,17 +2652,17 @@
    "motion": "moving 2.45 m/s",
    "name": "fls_330k_mesh_shipwreck",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -10 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 12,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 30.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "fls_330k_cross",
    "sonar_type": "Mills cross (Tx line 24 x Rx line 128)",
@@ -2723,8 +2719,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 30 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 30 m, stated)",
    "chain": "FLS fan image + live chain (FLS deploy)",
    "engines": "NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared)",
    "family": "FLS",
@@ -2732,17 +2728,17 @@
    "motion": "moving 2 m/s",
    "name": "fls_400k_mesh_shipwreck",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -8 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 12,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 30.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "fls_400k_cross",
    "sonar_type": "Mills cross (Tx line 24 x Rx line 256)",
@@ -2762,8 +2758,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 12 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 12 m, stated)",
    "chain": "FLS fan image + live chain (FLS deploy)",
    "engines": "NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared)",
    "family": "FLS",
@@ -2771,17 +2767,17 @@
    "motion": "moving 1.1 m/s",
    "name": "fls_750k_mesh_harbour_hull",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -4 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 12,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 12.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "fls_750k_cross",
    "sonar_type": "Mills cross (Tx line 24 x Rx line 64)",
@@ -2801,8 +2797,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 10 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 10 m, stated)",
    "chain": "FLS fan image + live chain (FLS deploy)",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "FLS",
@@ -2810,17 +2806,17 @@
    "motion": "static",
    "name": "fls_glints_on_sediment",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -1 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 10.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "fls_300k_cross",
    "sonar_type": "Mills cross (Tx line 24 x Rx line 128)",
@@ -2877,8 +2873,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 12 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 12 m, stated)",
    "chain": "FLS fan image + live chain (FLS deploy); gallery run_fls",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "FLS",
@@ -2886,17 +2882,17 @@
    "motion": "static",
    "name": "harbour_fls_750k",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -2 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 12.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "fls_750k_cross",
    "sonar_type": "Mills cross (Tx line 24 x Rx line 64)",
@@ -2916,8 +2912,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image); gallery run_sas",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -2925,17 +2921,17 @@
    "motion": "straight run + sway/heave",
    "name": "minefield_sas",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -15 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 80,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_auv",
    "sonar_type": "line (16)",
@@ -4768,8 +4764,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none",
-   "bottom": "none in paths",
+   "bathymetry": "flat 1.684 m (reverb/scene only)",
+   "bottom": "none in paths (site bed 1.684 m, stated)",
    "chain": "SAS backprojection (recon.sas_image)",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -4777,17 +4773,17 @@
    "motion": "moving 0.02 m/s, stop-and-go",
    "name": "rail_cylinder_glint",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -0.684 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 151,
    "pulse": "GAUSSIAN",
    "reverberation": "none",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 1.684,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_rail",
    "sonar_type": "line (64)",
@@ -4807,8 +4803,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 1.684 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 1.684 m, stated)",
    "chain": "SAS backprojection (recon.sas_image); gallery run_rail",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -4816,17 +4812,17 @@
    "motion": "moving 0.02 m/s, stop-and-go",
    "name": "rail_objects",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -0.684 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 151,
    "pulse": "GAUSSIAN",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 1.684,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_rail",
    "sonar_type": "line (64)",
@@ -4846,8 +4842,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none",
-   "bottom": "none in paths",
+   "bathymetry": "flat 1.684 m (reverb/scene only)",
+   "bottom": "none in paths (site bed 1.684 m, stated)",
    "chain": "SAS backprojection (recon.sas_image)",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -4855,17 +4851,17 @@
    "motion": "moving 0.02 m/s, stop-and-go",
    "name": "rail_points",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -0.684 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 151,
    "pulse": "GAUSSIAN",
    "reverberation": "none",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 1.684,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_rail",
    "sonar_type": "line (64)",
@@ -4885,8 +4881,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none",
-   "bottom": "none in paths",
+   "bathymetry": "flat 1.684 m (reverb/scene only)",
+   "bottom": "none in paths (site bed 1.684 m, stated)",
    "chain": "SAS backprojection (recon.sas_image)",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -4894,17 +4890,17 @@
    "motion": "straight run + sway/heave",
    "name": "rail_position_errors",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -0.684 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 151,
    "pulse": "GAUSSIAN",
    "reverberation": "none",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 1.684,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_rail",
    "sonar_type": "line (64)",
@@ -5113,8 +5109,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image); gallery run_sas_survey",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -5122,17 +5118,17 @@
    "motion": "survey legs (1)",
    "name": "sas_minsas_boulder_field",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -12 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_minsas120",
    "sonar_type": "line (48)",
@@ -5152,8 +5148,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image)",
    "engines": "NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared)",
    "family": "SAS",
@@ -5161,17 +5157,17 @@
    "motion": "survey legs (1)",
    "name": "sas_minsas_mesh_shipwreck",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -16 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_minsas120",
    "sonar_type": "line (48)",
@@ -5191,8 +5187,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image); gallery run_sas_survey",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -5200,17 +5196,17 @@
    "motion": "survey legs (1)",
    "name": "sas_minsas_rocky_ripples",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -12 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_minsas120",
    "sonar_type": "line (48)",
@@ -5230,8 +5226,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image); gallery run_sas_survey",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -5239,17 +5235,17 @@
    "motion": "survey legs (1)",
    "name": "sas_minsas_speckle",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -12 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_minsas120",
    "sonar_type": "line (48)",
@@ -5269,8 +5265,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image); gallery run_sas_survey",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -5278,17 +5274,17 @@
    "motion": "survey legs (2)",
    "name": "sas_minsas_survey",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -12 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_minsas120",
    "sonar_type": "line (48)",
@@ -5308,8 +5304,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image)",
    "engines": "NumPy or C++; synthesis C++ kernel; mesh facets NumPy (shared)",
    "family": "SAS",
@@ -5317,17 +5313,17 @@
    "motion": "survey legs (1)",
    "name": "sas_uhf_mesh_shipwreck",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -16 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_uhf_600k",
    "sonar_type": "line (96)",
@@ -5347,8 +5343,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 10 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 10 m, stated)",
    "chain": "FLS fan image + live chain (FLS deploy); gallery run_fls",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "FLS",
@@ -5356,17 +5352,17 @@
    "motion": "static",
    "name": "seafloor_objects_fls",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -1 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 1,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 10.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "fls_300k_cross",
    "sonar_type": "Mills cross (Tx line 24 x Rx line 128)",
@@ -5649,8 +5645,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only)",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image)",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -5658,17 +5654,17 @@
    "motion": "moving 1.6 m/s",
    "name": "stripmap_points",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -15 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 90,
    "pulse": "LFM",
    "reverberation": "none",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_auv",
    "sonar_type": "line (16)",
@@ -5688,8 +5684,8 @@
   },
   {
    "backends": "host, CUDA, Metal (never compiled)",
-   "bathymetry": "none + scene seafloor points",
-   "bottom": "none in paths",
+   "bathymetry": "flat 40 m (reverb/scene only) + scene seafloor points",
+   "bottom": "none in paths (site bed 40 m, stated)",
    "chain": "SAS backprojection (recon.sas_image); gallery run_sas",
    "engines": "NumPy or C++; synthesis C++ kernel",
    "family": "SAS",
@@ -5697,17 +5693,17 @@
    "motion": "straight run + sway/heave",
    "name": "wreck_sas",
    "noise": "none",
-   "notes": [
-    "seabed-origin frame: platform at z = -15 m (z = 0 is the bed, not the sea surface)"
-   ],
+   "notes": [],
    "paths_by": "ours",
    "pings": 80,
    "pulse": "LFM",
    "reverberation": "seabed points (scene)",
    "site_bottom": null,
-   "site_depth_m": null,
+   "site_depth_m": 40.0,
    "site_not_simulated": [],
-   "site_not_simulated_stated": [],
+   "site_not_simulated_stated": [
+    "environment.water_depth_m"
+   ],
    "site_wind_m_s": 0.0,
    "sonar": "sas_auv",
    "sonar_type": "line (16)",
