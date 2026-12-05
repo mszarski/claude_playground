@@ -39,7 +39,7 @@ t0 = time.perf_counter()
 records = run_scenario(cfg).records
 # One fan, fixed in the world (ownship motion out). The Hann replica window lowers the range sidelobes: with the
 # three echoes 0.2 m apart, the rectangular replica lets the level echo's sidelobes into the others' pixels and the
-# float read 8.94 deg for 7.50 (measured here); with Hann 7.62.
+# float read 8.94 deg for 7.50 (measured here); with Hann 7.62. Hann is cycle_images' default since sonar-z7v9.
 images = mills_cross.cycle_images(records, ranges, bearings, replica_window="hann")
 est = mills_cross.narrow_elevation(images, records)
 both = mills_cross.combine_steers(images)

@@ -143,9 +143,9 @@ at the sector's 60 deg edge (0.75 of a 5 deg beam; ours, `tests/python/test_mill
 grows as `1 / cos(steer)` (1.5 % at 10 deg). So synthesis got a new directivity form (kernel code: host and CUDA share
 it, the Metal shader has it **unrun on Apple hardware**, NumPy mirrors it). (2) The imaging kernel was not changed: its
 transmit weighting (`directivity_weight`, `fov_factor`, both off by default) still treats a steered ping's transmit as
-a tilted element. (3) Every beam radiates the sonar's configured source level (ours); a quarter of the line at the
-whole line's per-element drive would give about 12 dB less (20 log10 4), so the wide beam's link budget is not
-re-derived. (4) Narrow mode's elevation assumes the same scatterer in a pixel on every ping of a cycle: a target or
+a tilted element. (3) The sonar's configured source level is its default beam's (`transmit.default_beam`); since
+`sonar-z7v9` any other beam's is `20 log10(n / n_default)` dB from it at equal per-element drive (ours), so a quarter of
+the line is 12.04 dB below the whole line; a real line's drive limit and mutual impedance are not modelled. (4) Narrow mode's elevation assumes the same scatterer in a pixel on every ping of a cycle: a target or
 platform that moves between pings smears it (measured below); the profile correction takes the narrow-mode depth per
 target in the measurement tool and per pixel in `fan_image`, but no chain or gallery runs narrow mode. (5) Coded
 transmit (Sec. 7.5) is not built (`sonar-j530`): the config refuses several beams a ping or a per-beam waveform.
@@ -370,7 +370,8 @@ transmit:
     f_stop: 130.0e+3
     duration: 10.0e-3
     window_alpha: 0.1
-    source_level_db_rms: 210.0   # with the full line driven; a quarter driven is about 12 dB lower (ours: 20 log10 4)
+    source_level_db_rms: 210.0   # with the full line driven; a quarter driven is about 12 dB lower (ours: 20 log10 4;
+                                 # as built in sonar-z7v9: the level is the default beam's, others scaled from it)
 receive:
   kind: real
   sample_rate: 0.5e+6
