@@ -81,19 +81,19 @@ by at most 0.1 dB at the median and 0.5 dB at the 90th percentile (ours). The ga
 one bounce history within a tenth of a period of a Bellhop arrival, summed coherently, on each side. The arrival by
 arrival share is kept in the table (`single_arrival_share`).
 
-| Scene | Outside the gate by | Cause, with the evidence | Who is right |
-| --- | --- | --- | --- |
-| `popoto_env_deep_silt_1000m` | clusters 75.1 % | Bellhop's delays 4 to 23 us off the exact closed form of the depth-only profile (`refraction.solve`): median 10.5, p90 18.1 us; ours median 0.03, p90 0.19 us. The tolerance at 5 kHz is 20 us | **ours** (closed form) |
-| `popoto_env_summer_mud_60m` | clusters 84.8 % | against the closed form: ours level median 0.08 / p90 2.53 dB, delay p90 2.2 us; Bellhop 0.67 / 8.48 dB, 11.0 us | **ours nearer** (closed form) |
-| `popoto_12km_ocean_front` | clusters 73.9 % (target -0.02 dB, grid p90 0.09 dB against 20100 beams) | shipped 201 beams 3.70 dB from converged Bellhop; the cluster misses suspected to be Bellhop's delays in 400 m of water as in deep silt; not arbitrated | not arbitrated |
-| `fjord_static_trial_2row` | grid p90 1.36 dB, clusters 64.4 % | multi-bounce paths at the bed's 31 vertices; Bellhop's treatment of a vertex is unknown (its source is not read) | neither (PyRAM over the ridge: both about 1.7 dB too loud) |
-| `flank_ridge_nx2d` | target -0.61 dB, clusters 75.9 % | the same; in range windows ours and Bellhop within 0.2 dB of each other, 1.5 to 1.9 dB louder than PyRAM | neither |
-| `flank_seamount_3d_opening_nx2d` | clusters 87.2 % | the same (multi-bounce over relief) | not arbitrated |
-| `popoto_env_winter_sand_200m` | target -0.74 dB (grid p90 0.02 dB) | the target is 2 m deep: receivers within a beam's width of the surface; the arrival listing at the target (sonar-1b94 report) shows the near-surface bounce histories as the difference | Bellhop assumed |
-| `ssp_thermocline_static_trial_3row` | clusters 90.8 % | misses at receivers within a beam width of the surface or the bed (z = 0.5, 97.5 m in the listing) | not arbitrated |
-| `popoto_env_gravel_30m` | clusters 94.9 % | **a fault in ours, not found**: against the closed form ours is 1.66 dB off at the 90th percentile on arrivals with many bottom bounces, Bellhop 0.15 dB | **Bellhop** |
+The verdict for every scene, and the cause table, are in `docs/RESULTS.md` ("Verdict per scene"). In short: 29
+scenes at the gate against converged Bellhop; `popoto_env_deep_silt_1000m` and `popoto_12km_ocean_front` at the gate
+against the exact closed form, where Bellhop is shown wrong (its delays up to 20 us off; the front's shipped 201
+beams); `flank_ridge_nx2d` and `flank_seamount_3d_opening_nx2d` at the gate against PyRAM (column energy in 500 m
+windows within 1.0 dB); outside: `fjord_static_trial_2row` (both codes 1.1 to 2.2 dB above PyRAM over slopes to 8.9 deg,
+PE in doubt, unarbitrated) and `popoto_env_summer_mud_60m` (ours 81 to 89 % of the exact arrival clusters, Bellhop 79 %;
+cause not found). Tests: `test_gate_against_converged_bellhop`,
+`test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form`,
+`test_over_relief_ours_meets_the_gate_against_the_wave_reference`.
 
-**Found and fixed in ours.** Pair bracketing lost arrivals at receivers near a boundary; the default is now geometric hat
+**Found and fixed in ours.** Image beams across the surface and the bed (a beam within its width of a boundary lent
+nothing across it: gravel's many-bounce tail, winter sand's 2 m target, the thermocline's edge receivers). Pair
+bracketing lost arrivals at receivers near a boundary; the default is now geometric hat
 beams, the construction Bellhop's own print file names ("Geometric hat beams in Cartesian coordinates"). Before -> after
 in `docs/RESULTS.md`. Dynamic ray tracing agrees with the ray spacing on smooth problems and with the image off a
 sloping plane (tests), so its 5 dB over the ridge was the vertices, not a fault in the p jumps. Bottom coefficients
