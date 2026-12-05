@@ -462,6 +462,7 @@ EVIDENCE = {
     "E57": ("python/gpusonar/environment.py", r"class SiteNotSimulatedWarning\(UserWarning\):", "present"),
     "E58": ("python/gpusonar/environment.py", r"is NOT on the image_source paths", "present"),
     "E68": ("python/gpusonar/sim/perpath.py", r"def pair_amplitudes\(", "present"),
+    "E70": ("python/gpusonar/environment.py", r"def _spread_surface\(cfg: dict, wind, site\) -> None:", "present"),
     "E69": ("python/gpusonar/sim/perpath.py", r"def leg_visible\(", "present"),
     "E67": ("python/gpusonar/environment.py", r'prop\["wind_speed"\] = float\(wind\)', "present"),
     "E59": ("python/gpusonar/environment.py", r'surf\["bubble_loss_db"\] = \{"model": str\(env\["bubble_model"\]\)\}', "present"),
@@ -512,12 +513,13 @@ CAPABILITIES = [
      {"free_field": "n/a (none)", "image_source": "yes, flat R = -1 E36", "sediment": "n/a (none)", "refracted": "yes, flat R = -1",
       "eigenray": "yes (vacuum)", "eigenray3d": "yes (vacuum)"}, ""),
     ("surface", "wind speed / sea state: coherent surface loss on bounce paths",
-     {"free_field": "n/a", "image_source": "yes by default (sonar-kvjc) E13 E67; opt-out propagation.wind_speed: null; WARNED with tilted planes E58 E65",
+     {"free_field": "n/a", "image_source": "yes by default as time_spread.surface E70; coherent-only by propagation.surface_loss: coherent E13 E67; flat by propagation.wind_speed: null; WARNED with tilted planes E58",
       "sediment": "n/a",
-      "refracted": "WARNED E64 (yes with time_spread.surface; the tier's own loss: sonar-1b94, no wind in E14)",
-      "eigenray": "yes E11", "eigenray3d": "yes E12"},
-     "sea_state becomes wind_speed everywhere (acoustics.resolve_sea_state); image_source takes the eigenray tier's coherent loss "
-     "(same key, same function), on by default since the owner's decision of 2026-12-04"),
+      "refracted": "yes by default as time_spread.surface E70 (no coherent-only form: WARNED E64; no wind in the tier itself E14)",
+      "eigenray": "yes by default as time_spread.surface E70; Bellhop's coherent factor by surface_loss: coherent E11",
+      "eigenray3d": "as eigenray E70 E12"},
+     "sea_state becomes wind_speed everywhere (acoustics.resolve_sea_state); on by default since the owner's decision of 2026-12-04, "
+     "energy-aware since sonar-kvjc step A: the coherent part on the ray, the incoherent rest spread after it (sim/timespread.py)"),
     ("surface", "surface roughness, time and Doppler spread (time_spread.surface)",
      {"free_field": "n/a (no bounce)", "image_source": "yes; REFUSED with tilted planes E19", "sediment": "n/a",
       "refracted": "yes", "eigenray": "yes", "eigenray3d": "yes; relief WARNED E44"},
@@ -582,9 +584,9 @@ FINDINGS = [
      ["E10", "E13", "E14"],
      "site wind_speed (or sea_state) sets surface reverberation and noise but the bounce paths keep R = -1 unless the scene adds time_spread.surface; the Bellhop tiers apply the coherent loss (E11, E12)",
      "apply acoustics.surface_coherent_reflection per surface bounce in ImageSourceProvider / RefractedProvider (opt-in key), or warn that the paths are flat",
-     "image_source done (sonar-kvjc): on by default (E13, E67; the 18 shipped scenes of section 2 moved, docs/RESULTS.md), opt-out "
-     "`propagation.wind_speed: null`; WARNED with tilted planes (E58, E65); refracted WARNED (E64), its own loss is the refracted-tier "
-     "package's (sonar-1b94)"),
+     "done (sonar-kvjc): on by default on every tier with a surface as time_spread.surface (E70; the shipped image_source scenes of "
+     "section 2 moved, docs/RESULTS.md; no Bellhop scene moved: each windy one states a flat surface); coherent-only by "
+     "`propagation.surface_loss: coherent`, flat by `propagation.wind_speed: null`; WARNED with tilted planes (E58)"),
     ("free_field drops a site bed without a word",
      ["E1"],
      "a scenario with water_depth_m and bottom under free_field has no bottom path; reverberation and scene seafloor items still use the bed",

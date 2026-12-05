@@ -74,11 +74,11 @@ BASE = {"name": "t", "sonar": "flank_32", "fidelity": "image_source",
         "scene": [{"type": "points", "positions": [[0.0, 200.0, 30.0]], "target_strength_db": 10.0}], "seed": 3}
 # Change D (sound speed follows temperature): `coastal_12c` no longer types 1500 m/s beside 12 deg C, so the spelled-out
 # copy does not either; both get the water's own speed (Mackenzie: 1496.8 m/s).
-# sonar-kvjc: the image_source surface takes the site's wind (coherent loss at the band centre) by default, so the
-# spelled-out copy spells it too.
+# sonar-kvjc: the image_source surface takes the site's wind by default (as time_spread.surface since its step A), so
+# the spelled-out copy spells it too.
 SPELLED = {**BASE, "environment": {"temperature": 12.0, "salinity": 35.0},
-           "propagation": {"bottom_z": 60.0, "max_order": 1, "bottom": {"speed": 1650.0, "density": 1.9, "attenuation": 0.8},
-                           "wind_speed": 7.0, "frequency": 8000.0},
+           "propagation": {"bottom_z": 60.0, "max_order": 1, "bottom": {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}},
+           "time_spread": {"surface": {"wind_speed": 7.0}},
            "reverberation": [{"boundary_z": 60.0, "mu_db": -27.0}, {"boundary_z": 0.0, "model": "chapman_harris", "wind_speed": 7.0}],
            "absorption": "ainslie_mccolm", "receiver": {"adc": False, "ambient_noise": {"wind_speed": 7.0, "shipping": 0.3}}}
 ONCE = {**BASE, "environment": {"base": "coastal_12c_sand", "water_depth_m": 60.0, "wind_speed_m_s": 7.0, "shipping": 0.3, "absorption": "ainslie_mccolm",
@@ -104,8 +104,8 @@ def test_blocks_take_their_site_values_and_contradictions_are_errors():
     sonar = SonarModel.load("flank_32", BASE["sonar_overrides"])
     env = environment.resolve(ONCE["environment"], strict=True)
     out = environment.apply_to_scenario(ONCE, env, sonar)
-    assert out["propagation"] == {"max_order": 1, "bottom_z": 60.0, "bottom": {"speed": 1650.0, "density": 1.9, "attenuation": 0.8},
-                                  "wind_speed": 7.0, "frequency": sonar.center_frequency}   # wind and frequency: sonar-kvjc
+    assert out["propagation"] == {"max_order": 1, "bottom_z": 60.0, "bottom": {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}}
+    assert out["time_spread"] == {"surface": {"wind_speed": 7.0}}                     # the site's wind on the surface: sonar-kvjc
     assert out["reverberation"] == [{"mu_db": -27.0, "boundary_z": 60.0}, {"model": "chapman_harris", "boundary_z": 0.0, "wind_speed": 7.0}]
     assert out["receiver"]["ambient_noise"] == {"model": "wenz", "wind_speed": 7.0, "shipping": 0.3} and out["absorption"] == "ainslie_mccolm"
     assert "reverberation[1].wind_speed" in out["_environment_filled"]

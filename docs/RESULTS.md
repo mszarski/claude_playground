@@ -291,57 +291,59 @@ challenge. Sinc interpolation, uniform weighting, no post-processing.
   offset is uniform; the challenge's own reference images show it too (peaks at 10.175, 20.155,
   40.188 mm), so it is a property of the data, not of the kernel.
 
-## Equivalence across families (sonar-kvjc, 2026-12-04)
+## Equivalence across families (sonar-kvjc, 2026-12-04 and 05)
 
-**What got worse, first.** (1) With the site's wind now on the image_source surface bounces by default (the owner,
-2026-12-04: "switch them on directly in the existing scenes too"), five acceptance tests on the FLS transit scenes cross
-their thresholds and are held as strict expected failures, not loosened: `fls_120k_transit`'s crossing boat tracks at
-2.89 m/s (4.0 +- 1 wanted; 3.43 m/s with `propagation.wind_speed: null`), `fls_330k_transit`'s at 1.85 m/s (4.0 +- 1.2;
-3.47 with the opt-out), `fls_170k_traffic`'s closing boat is no longer tracked, and the FLS deployment run misses the anchored
-boat by 2.538 m (2.5 m allowed, both live engines alike) (`tests/python/test_realistic_scenes.py`,
-`tests/python/test_fls_deploy.py`; ours, measured with `tests/python/test_realistic_scenes.py`'s `quick` and the gallery
-runners). (2) At FLS and SAS frequencies the coherent-only loss exp(-Gamma^2/2), Gamma = 2 k h sin(grazing), removes the
-surface-reflected paths entirely (Gamma >> 1 with the Pierson-Moskowitz height of a 4 to 10 m/s wind): -188 to -3083 dB on
-the pairs with a surface bounce below. That is the eigenray tier's model applied unchanged (its own docstring: it overstates
-the loss, the scattered energy still travels); `time_spread.surface` is the better-founded choice where the forward scatter
-matters. (3) The one-ping end-to-end runs (record RMS and peak) of the worst cases did not finish on the shared CPU within the
-2 h limit: not measured here (GPU-job item).
+**What got worse, first.** (1) Two FLS acceptance tests cross their thresholds with the site's wind on the image_source
+surface by default (the owner, 2026-12-04: "switch them on directly in the existing scenes too") and are held as strict
+expected failures, not loosened: `fls_330k_transit`'s crossing boat tracks at 2.27 m/s (4.0 +- 1.2 wanted), and in the
+thinned `fls_170k_traffic` the closing boat is not classified a mover on the second of three seeds. Both pass with
+`propagation.wind_speed: null` (the flat surface of before), measured in the same run (`tests/python/test_realistic_scenes.py`;
+ours). (2) The record-level before -> after (record RMS and peak, one ping end to end) is not measured: the runs did not finish
+on the shared CPU (GPU-job item). (3) The per-pair targets and shadows (`sim/perpath.py`) change the records of
+`fls_120k_quay_multipath`, the four FLS transit scenes, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sst_echo_level` and
+`sst_pursuit`; their size is not measured either (the same item).
+
+**The wind model.** The first form of the fix (the eigenray tier's coherent-only exp(-Gamma^2/2) per bounce) removed the
+surface-bounce paths at FLS and SAS frequencies (-188 to -3083 dB on those pairs: Gamma >> 1) and failed five acceptance tests.
+The default is now energy-aware: the site's wind becomes `time_spread.surface` (sim/timespread.py: the coherent part
+exp(-Gamma^2) of the intensity on the specular ray, the incoherent rest as taps spread after it; TR 0702 eqs. 89-103
+`confirmed`, facet model `ours`), on image_source, refracted, eigenray and eigenray3d alike. With it three of the five tests pass
+again (`fls_120k_transit`, the FLS deployment run in both live engines). The coherent-only form stays selectable
+(`propagation.surface_loss: coherent`). No long-range Bellhop result moves: every shipped Bellhop scene with wind states a flat
+surface (`propagation.wind_speed: 0` under `environment_overrides`).
 
 The table: every shipped image_source scene whose paths change, two-way level at the scene's target scatterers (incoherent
-sum of |amplitude|^2 over all eigenray pairs, spreading and boundary reflections, before beam patterns, absorption and the
-pulse), after minus before, worst first. The strongest pair (the direct path) never changes. Source: ours,
+sum of |amplitude|^2 over all eigenray pairs, the time-spread taps included, spreading and boundary reflections, before beam
+patterns, absorption and the pulse), after minus before, worst first. Source: ours,
 `PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/equivalence_evidence.py --print`, `docs/benchmarks/equivalence_kvjc.json`.
+(`popoto_passive_moving_ships` takes the default too and has no target scatterers to measure.)
 
-| scenario | wind (m/s) | band centre (kHz) | level at targets, all pairs (dB) | strongest pair (dB) | pairs with a surface bounce (dB) |
+| scenario | site wind (m/s) | level at targets, all pairs (dB) | strongest pair (dB) | pairs with a surface bounce, taps included (dB) | strongest surface-bounce pair (dB) |
 | --- | --- | --- | --- | --- | --- |
-| `popoto_static_trial_2row` | 5 | 5 | -7.26 | 0.00 | -7.69 |
-| `popoto_testauv_trial_1row` | 5 | 5 | -7.22 | 0.00 | -7.99 |
-| `popoto_face_2row_shallow` | 5 | 5 | -7.20 | 0.00 | -7.56 |
-| `popoto_static_trial_3row` | 5 | 5 | -6.02 | 0.00 | -10.34 |
-| `sst_pursuit` | 8 | 9.9 | -5.88 | 0.00 | -345.58 |
-| `fls_120k_sea_state_mine` | 9.8 | 120 | -5.28 | 0.00 | n/a |
-| `fls_170k_ship_wake_curtain` | 4 | 170 | -4.96 | 0.00 | -187.82 |
-| `fls_120k_transit` | 5 | 120 | -4.20 | 0.00 | -424.83 |
-| `fls_120k_transit_line` | 5 | 120 | -4.20 | 0.00 | -424.83 |
-| `fls_330k_transit` | 5 | 330 | -4.20 | 0.00 | -3083 |
-| `sas_auv_mesh_multipath` | 6.9 | 200 | -4.00 | 0.00 | n/a |
-| `fls_170k_traffic` | 5 | 170 | -3.92 | 0.00 | -316.15 |
-| `fls_170k_transit` | 5 | 170 | -3.90 | 0.00 | -375.61 |
-| `popoto_elevation_shallow` | 5 | 5 | -3.00 | 0.00 | -4.02 |
-| `popoto_testauv_direct_overload` | 5 | 5 | -1.61 | 0.00 | -3.27 |
-| `popoto_testauv_direct_overload_fast` | 5 | 5 | -1.61 | 0.00 | -3.27 |
-| `popoto_testauv_direct_overload_gain_switch` | 5 | 5 | -1.61 | 0.00 | -3.27 |
-| `popoto_static_passing` | 5 | 5 | -0.49 | 0.00 | -0.91 |
-| `popoto_elevation_rehearsal` | 5 | 5 | -0.40 | 0.00 | -0.71 |
+| `popoto_static_trial_2row` | 5 | -1.07 | +0.00 | -1.10 | -0.16 |
+| `popoto_elevation_shallow` | 5 | -0.88 | +0.00 | -1.08 | -0.87 |
+| `fls_170k_ship_wake_curtain` | 4 | -0.79 | +0.00 | -1.21 | -3.62 |
+| `sst_pursuit` | 8 | +0.79 | +3.46 | +1.03 | +3.91 |
+| `sas_auv_mesh_multipath` | 6.9 | +0.78 | +0.00 | +1.26 | -0.88 |
+| `fls_170k_traffic` | 5 | -0.77 | +0.03 | -1.39 | +0.03 |
+| `fls_120k_sea_state_mine` | 9.8 | -0.63 | +0.00 | -0.92 | -8.65 |
+| `popoto_face_2row_shallow` | 5 | +0.50 | +0.00 | +0.51 | -0.12 |
+| `popoto_testauv_trial_1row` | 5 | +0.33 | +0.00 | +0.35 | -0.34 |
+| `popoto_static_trial_3row` | 5 | +0.29 | +0.00 | +0.35 | -3.27 |
+| `fls_330k_transit` | 5 | -0.28 | +0.00 | -0.47 | -3.97 |
+| `fls_170k_transit` | 5 | -0.17 | +0.00 | -0.30 | -2.47 |
+| `popoto_testauv_direct_overload` | 5 | +0.14 | +0.00 | +0.23 | -2.91 |
+| `popoto_testauv_direct_overload_fast` | 5 | +0.14 | +0.00 | +0.23 | -2.91 |
+| `popoto_testauv_direct_overload_gain_switch` | 5 | +0.14 | +0.00 | +0.23 | -2.91 |
+| `fls_120k_transit` | 5 | -0.07 | +0.00 | -0.11 | -2.27 |
+| `fls_120k_transit_line` | 5 | -0.07 | +0.00 | -0.11 | -2.27 |
+| `popoto_static_passing` | 5 | +0.05 | +0.00 | +0.09 | -0.76 |
+| `popoto_elevation_rehearsal` | 5 | +0.04 | +0.00 | +0.08 | -0.21 |
 
 The other fixes moved no shipped record: no shipped scene has an environment bubble law without its own
-`time_spread.surface.bubble_loss_db` (popoto_12km_deep_sea_state_5 types the same law), no shipped Bellhop scene has an inline
-bottom with shear or layers (`tests/python/test_site_equivalence.py` holds both), and the per-pair targets and shadows
-(`sim/perpath.py`) change the records of `fls_120k_quay_multipath`, the four FLS transit scenes, `pool_fls_p4_2v_walls`,
-`sas_auv_multipath`, `sst_echo_level` and `sst_pursuit` (a rigid target or an occluder on a tier with bounce paths): their
-record-level change is not measured here (the same GPU-job item); on `fls_120k_transit` and `fls_330k_transit` the per-path
-opt-out alone left the tracker's numbers unchanged (measured, as above). Warnings now said on loading, moving nothing: seven
-free_field scenes with a site bed (docs/SYSTEM_SUMMARY.md section 2).
+`time_spread.surface.bubble_loss_db`, and no shipped Bellhop scene has an inline bottom with shear or layers
+(`tests/python/test_site_equivalence.py` holds both). Warnings now said on loading, moving nothing: seven free_field scenes
+with a site bed (`docs/SYSTEM_SUMMARY.md` section 2).
 
 ## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
 

@@ -240,11 +240,6 @@ def _misses(report, truth, t_last):
 TRUTH_MISS_M = 2.5      # m: the file's classify.max_fit_rms; measured 0.36 to 1.85 m (both engines alike)
 
 
-@pytest.mark.xfail(
-    reason=("sonar-kvjc: moved by the image_source coherent surface loss, on by default since the owner's decision of 2026-12-04 "
-            "(propagation.wind_speed from the site; attributed by the fls_120k_transit measurement with `propagation.wind_speed: null`, this test not run with the opt-out). The surface "
-            "targets lose the surface-reflected paths entirely at FLS frequencies (exp(-Gamma^2/2) with Gamma >> 1, the coherent-only "
-            "loss, which overstates the loss: TR 0702 Sec. 5.4). Not loosened: the owner's rule"), strict=True)   # measured: boat_at_anchor 2.538 m (< 2.5 wanted), both engines alike
 @pytest.mark.parametrize("engine", ["python", "cpp"])
 def test_with_its_deployment_file_an_fls_tracks_ahead_and_near_the_truth(transit, engine):
     """The mirrored-astern failure (D-253) is the defaults' half: every track behind the sonar (measured 20 to 265 m

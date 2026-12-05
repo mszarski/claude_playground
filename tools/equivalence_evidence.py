@@ -13,7 +13,9 @@ from the platform's start position:
   absorption and the pulse), after minus before;
 - `strongest_path_change_db`: the strongest single pair (the peak a matched filter sees before the beams), after minus
   before;
-- `surface_paths_change_db`: the pairs with at least one surface bounce, summed, after minus before.
+- `surface_paths_change_db`: the pairs with at least one surface bounce (the time-spread taps included), summed, after
+  minus before;
+- `coherent_surface_change_db`: the strongest pair with a surface bounce (its coherent arrival), after minus before.
 One representative case (the worst by level) is also run end to end (`--full <name>`, one ping, both settings):
 record RMS and peak sample in the target's delay window. Every number here is ours, from this tool at the commit
 named in the JSON.
@@ -36,7 +38,7 @@ NOT_TARGETS = ("seafloor", "rocks", "sea_surface", "ship_wake", "polar_grid", "s
 
 # fix -> (what it is, the opt-out overrides given to the loader)
 FIXES = {
-    "wind_on_image_source": ("finding 2: the site's coherent surface loss on the image_source paths",
+    "wind_on_image_source": ("finding 2 (step A form): the site's wind as time_spread.surface on the image_source paths",
                              {"propagation": {"wind_speed": None}}),
     "per_path": ("findings 7 and 8: rigid targets and shadows per eigenray pair",
                  {"synthesis": {"per_path_targets": False, "per_path_shadows": False}}),
@@ -78,20 +80,29 @@ def _targets(cfg):
 def levels(cfg):
     from gpusonar.sim.propagation import make_provider
     env = cfg["environment"]
+    from gpusonar.sonar import SonarModel
+    fc = float(SonarModel.load(cfg["sonar"], cfg.get("sonar_overrides")).center_frequency)
     prov = make_provider(cfg.get("fidelity", "free_field"), env["sound_speed"], cfg.get("propagation"), engine="numpy")
+    if cfg.get("time_spread"):
+        # the default surface since sonar-kvjc step A is time_spread.surface: its coherent arrival and its incoherent taps
+        from gpusonar.sim import timespread
+        spread = dict(cfg["time_spread"])
+        spread.setdefault("seed", int(cfg.get("seed", 0)))
+        prov = timespread.wrap(prov, spread, frequency=fc)
     scene = _targets(cfg)
     if scene is None:
         return None
     plat = cfg.get("platform") or {}
     pos = np.asarray(plat.get("position") or (plat.get("legs") or [{}])[0].get("start") or [0.0, 0.0, 0.0], dtype=float)
-    pts, amps, _ = scene.evaluate(0.0, pos, pos, frequency=float(cfg["propagation"].get("frequency") or 1.0e+4),
+    pts, amps, _ = scene.evaluate(0.0, pos, pos, frequency=fc,
                                   sound_speed=env["sound_speed"])
     out = prov.eigenrays(pos, pts)
     a = np.where(out.valid, out.amplitude, 0.0)
     pair = (amps[:, None, None] * a[:, :, None] * a[:, None, :])                     # monostatic: back = out
     surf = (out.n_surface[:, :, None] + out.n_surface[:, None, :]) > 0
     p = np.abs(pair) ** 2
-    return {"level": float(p.sum()), "strongest": float(p.max()), "surface": float(p[surf].sum())}
+    return {"level": float(p.sum()), "strongest": float(p.max()), "surface": float(p[surf].sum()),
+            "surface_peak": float(p[surf].max()) if np.any(surf) else 0.0}
 
 
 def db(after, before):
@@ -121,10 +132,11 @@ def table(names=None):
                 continue
             rows.append({"fix": fix, "scenario": name, "tier": on.get("fidelity"),
                          "wind_m_s": on["propagation"].get("wind_speed"),
-                         "frequency_hz": on["propagation"].get("frequency"),
+                         "time_spread_surface": (on.get("time_spread") or {}).get("surface"),
                          "level_change_db": db(a["level"], b["level"]),
                          "strongest_path_change_db": db(a["strongest"], b["strongest"]),
-                         "surface_paths_change_db": db(a["surface"], b["surface"])})
+                         "surface_paths_change_db": db(a["surface"], b["surface"]),
+                         "coherent_surface_change_db": db(a["surface_peak"], b["surface_peak"])})
     rows.sort(key=lambda r: (r.get("level_change_db") is None, r.get("level_change_db") or 0.0, r["scenario"]))
     return rows
 
