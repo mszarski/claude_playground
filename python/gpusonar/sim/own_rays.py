@@ -236,6 +236,7 @@ def trace(env: OceanEnvironment, frequency: float, source_depth: float, ranges, 
     nb = np.zeros(n, dtype=np.int64)
     nc = np.zeros(n, dtype=np.int64)
     refl = np.ones(n, dtype=complex)
+    last = {"kind": np.zeros(n, dtype=np.int64), "coef": np.ones(n, dtype=complex)}   # the most recent reflection
     alive = np.ones(n, dtype=bool)
     nr = len(ranges)
     out = {name: np.zeros((n, nr)) for name in ("z", "tau", "xi", "zeta", "c", "q", "p")}
@@ -243,6 +244,8 @@ def trace(env: OceanEnvironment, frequency: float, source_depth: float, ranges, 
     for name in ("n_surface", "n_bottom", "n_caustic"):
         out[name] = np.zeros((n, nr), dtype=np.int64)
     out["refl"] = np.zeros((n, nr), dtype=complex)
+    out["last_kind"] = np.zeros((n, nr), dtype=np.int64)
+    out["last_coef"] = np.ones((n, nr), dtype=complex)
     extra = 0
     tol = 1e-9
     for _it in range(400000):
@@ -254,13 +257,14 @@ def trace(env: OceanEnvironment, frequency: float, source_depth: float, ranges, 
         h = _step_limit(med, s0, ki, ji, h_max)
         s1, h = _land(med, s0, ki, ji, h, tol)
         # receiver crossings inside the step (no event inside a step: they end it)
-        extra += _record(out, ranges, idx, s0, s1, h, med, ki, ji, ns, nb, nc, refl)
+        extra += _record(out, ranges, idx, s0, s1, h, med, ki, ji, ns, nb, nc, refl, last)
         q_old = s0["q"]
         for key in st:
             st[key][idx] = s1[key]
         nc[idx] += (np.sign(s1["q"]) * np.sign(q_old) < 0).astype(np.int64)
-        _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficient)
-    return {"alpha": alpha, "cross": out, "extra": extra, "c_source": float(c0[0]), "n_rays": n, "medium": med}
+        _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficient, last)
+    return {"alpha": alpha, "cross": out, "extra": extra, "c_source": float(c0[0]), "n_rays": n, "medium": med,
+            "bottom": bottom}
 
 
 def _derivs(med, s, k, j):
@@ -359,7 +363,7 @@ def _land(med, s0, k, j, h, tol):
     return s1, h
 
 
-def _record(out, ranges, idx, s0, s1, h, med, k, j, ns, nb, nc, refl):
+def _record(out, ranges, idx, s0, s1, h, med, k, j, ns, nb, nc, refl, last):
     """Each receiver range crossed forward inside the step: the state there by cubic Hermite in r (z and tau, with
     their r-derivatives at both ends) and linear (the rest). Returns how many crossings were not the ray's first at
     that range."""
@@ -406,10 +410,12 @@ def _record(out, ranges, idx, s0, s1, h, med, k, j, ns, nb, nc, refl):
         crossed = (np.sign(q0) * np.sign(q1) < 0) & (u >= q0 / np.where(q0 - q1 != 0, q0 - q1, 1.0))
         out["n_caustic"][rows, jr] = nc[rows] + crossed.astype(np.int64)
         out["refl"][rows, jr] = refl[rows]
+        out["last_kind"][rows, jr] = last["kind"][rows]
+        out["last_coef"][rows, jr] = last["coef"][rows]
     return extra
 
 
-def _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficient):
+def _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficient, last):
     """At the end of a step: whatever cell edge the ray stands on (within 10 tol) acts. A layer or interval edge
     moves the ray into the next cell (and kicks p by the jump of the medium's gradient across it); the surface or the
     bed reflects it (direction mirrored, p kicked, coefficient and count). A ray leaves the box, or dies when its
@@ -445,9 +451,14 @@ def _events(med, st, idx, k, j, ns, nb, refl, alive, bottom, tol, min_coefficien
         if which == "top":
             ns[rows] += 1
             refl[rows] *= -1.0
+            last["kind"][rows] = 1
+            last["coef"][rows] = -1.0
         else:
             nb[rows] += 1
-            refl[rows] *= bottom(np.arcsin(np.clip(sin_g, 0.0, 1.0)))
+            rb = bottom(np.arcsin(np.clip(sin_g, 0.0, 1.0)))
+            refl[rows] *= rb
+            last["kind"][rows] = 2
+            last["coef"][rows] = rb
     # depth layer edges (not where the edge is the surface or the bed)
     for row, step in ((0, -1), (1, +1)):
         moving = (tz < 0.0) if step < 0 else (tz > 0.0)
@@ -513,60 +524,109 @@ def _pack(frequency, source_depth, rd, rr, iz, jr, cols):
     return out
 
 
-def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic_clip):
+def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic_clip, images: bool = True):
     """Arrivals from geometric hat beams (ours, from the textbook form, JKPS ch. 3: via secondary): every ray is
     the axis of a beam whose field at a receiver a vertical distance d from it, on its range, is the ray amplitude
     times (1 - |d| / W), W = |q| d(alpha) / |cos theta| the ray tube's vertical half-width (zero beyond W), with the
-    ray's own delay carried to the receiver depth (`_paraxial_delay`), bounce coefficients and caustic phase. The
-    beams of consecutive rays with one bounce history whose delays at a receiver lie within a tenth of a period are
-    joined into one arrival (their complex sum, about their weighted mean delay): our reading of the joining of
-    arrival pairs that Bellhop's arrivals show, not taken from its source."""
+    ray's own delay carried to the receiver depth (paraxially), bounce coefficients and caustic phase. The beams of
+    consecutive rays with one bounce history whose delays at a receiver lie within a tenth of a period are joined into
+    one arrival (their complex sum, about their weighted mean delay): our reading of the joining of arrival pairs that
+    Bellhop's arrivals show, not taken from its source.
+
+    `images` (default, sonar-1b94 parity work): a beam within its width of the surface or the bed also acts through
+    its image across that boundary (the method of images applied to the beam; ours): a beam heading for the boundary
+    lends its mirrored part to the next bounce history (times the boundary's coefficient), and a beam that has just
+    come off it lends its mirrored part to the history before (divided by the coefficient of that reflection). Without
+    it, a receiver within a beam's width of a boundary lost the part of each beam that lay beyond the boundary: the
+    beams' weights there summed to less than one (the Lloyd mirror at a receiver 0.5 to 2 m deep is the test)."""
     cr = tr["cross"]
     alpha = tr["alpha"]
     d_alpha = abs(float(alpha[1] - alpha[0]))
     c_s = tr["c_source"]
     ri, rj = np.nonzero(cr["have"])
-    z = cr["z"][ri, rj]
-    cos_t = np.abs(cr["c"][ri, rj] * cr["xi"][ri, rj])
-    half = np.abs(cr["q"][ri, rj]) * d_alpha / np.maximum(cos_t, 1e-12)
+    g = {k: cr[k][ri, rj] for k in ("z", "tau", "xi", "zeta", "c", "q", "p", "refl", "n_surface", "n_bottom", "n_caustic")}
+    g["i"], g["jr"] = ri, rj
+    if images and "last_kind" in cr and "medium" in tr:
+        med = tr["medium"]
+        lk, lc = cr["last_kind"][ri, rj], cr["last_coef"][ri, rj]
+        kk = med.range_cell(rr[rj])
+        za_t, sl_t, ra_t = med.boundary("top", kk)
+        za_b, sl_b, ra_b = med.boundary("bed", kk)
+        z_top = za_t + sl_t * (rr[rj] - ra_t)
+        z_bed = za_b + sl_b * (rr[rj] - ra_b)
+        half0 = np.abs(g["q"]) * d_alpha / np.maximum(np.abs(g["c"] * g["xi"]), 1e-12)
+        extra = []
+        for zb, kind, toward in ((z_top, 1, g["zeta"] < 0.0), (z_bed, 2, g["zeta"] > 0.0)):
+            near = np.abs(g["z"] - zb) < half0
+            fwd = near & toward                                   # not yet reflected: lends to the next history
+            back = near & ~toward & (lk == kind)                  # just reflected there: lends to the history before
+            for sel, sign in ((fwd, +1), (back, -1)):
+                if not sel.any():
+                    continue
+                e = {k: v[sel].copy() for k, v in g.items()}
+                e["z"] = 2.0 * zb[sel] - e["z"]
+                e["zeta"] = -e["zeta"]
+                key = "n_surface" if kind == 1 else "n_bottom"
+                e[key] = e[key] + sign
+                if sign > 0:
+                    if kind == 1:
+                        coef = np.full(int(sel.sum()), -1.0 + 0j)
+                    else:
+                        sin_g = np.clip(np.abs(e["c"] * e["zeta"]), 0.0, 1.0)
+                        coef = tr["bottom"](np.arcsin(sin_g)) if "bottom" in tr else np.ones(int(sel.sum()), complex)
+                    e["refl"] = e["refl"] * coef
+                else:
+                    e["refl"] = e["refl"] / np.where(lc[sel] != 0, lc[sel], 1.0)
+                extra.append(e)
+        for e in extra:
+            for k in g:
+                g[k] = np.concatenate([g[k], e[k]])
+    z = g["z"]
+    half = np.abs(g["q"]) * d_alpha / np.maximum(np.abs(g["c"] * g["xi"]), 1e-12)
     first = np.searchsorted(rd, z - half, side="right")
     last = np.searchsorted(rd, z + half, side="left")
     cnt = np.maximum(last - first, 0)
-    rep = np.repeat(np.arange(len(ri)), cnt)
+    rep = np.repeat(np.arange(len(z)), cnt)
     offs = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
     iz = first[rep] + offs
-    i, jr = ri[rep], rj[rep]
+    b = {k: v[rep] for k, v in g.items()}
+    i, jr = b["i"], b["jr"]
     zr = rd[iz]
-    weight = 1.0 - np.abs(zr - z[rep]) / half[rep]
+    dz = zr - b["z"]
+    weight = 1.0 - np.abs(dz) / half[rep]
     rng = rr[jr]
-    amp2 = cr["c"][i, jr] * np.cos(alpha[i]) / (c_s * rng * np.maximum(np.abs(cr["q"][i, jr]), 1e-300))
+    amp2 = b["c"] * np.cos(alpha[i]) / (c_s * rng * np.maximum(np.abs(b["q"]), 1e-300))
     cap = (caustic_clip / np.hypot(rng, zr - source_depth)) ** 2
-    a = np.sqrt(np.minimum(amp2, cap)) * weight * cr["refl"][i, jr] * (1j) ** (cr["n_caustic"][i, jr] % 4)
-    t = _paraxial_delay(cr, i, jr, zr)
-    ns, nb = cr["n_surface"][i, jr], cr["n_bottom"][i, jr]
+    a = np.sqrt(np.minimum(amp2, cap)) * weight * b["refl"] * (1j) ** (b["n_caustic"] % 4)
+    n = dz * b["c"] * b["xi"]
+    okq = np.abs(b["q"]) > 1e-6
+    t = b["tau"] + dz * b["zeta"] + np.where(okq, 0.5 * b["p"] / np.where(okq, b["q"], 1.0) * n * n, 0.0)
+    ns, nb = b["n_surface"], b["n_bottom"]
+    arr_ang = np.arctan2(b["zeta"], b["xi"])
     # join consecutive beams of one history at one receiver whose delays agree within a tenth of a period
     node = iz.astype(np.int64) * len(rr) + jr
     order = np.lexsort((i, nb, ns, node))
-    node, i, jr, iz, ns, nb, a, t = (v[order] for v in (node, i, jr, iz, ns, nb, a, t))
+    node, i, jr, iz, ns, nb, a, t, arr_ang = (v[order] for v in (node, i, jr, iz, ns, nb, a, t, arr_ang))
     join = np.zeros(len(order), dtype=bool)
     if len(order) > 1:
-        join[1:] = ((node[1:] == node[:-1]) & (ns[1:] == ns[:-1]) & (nb[1:] == nb[:-1]) & (i[1:] == i[:-1] + 1)
+        join[1:] = ((node[1:] == node[:-1]) & (ns[1:] == ns[:-1]) & (nb[1:] == nb[:-1]) & (i[1:] - i[:-1] <= 1)
                     & (np.abs(t[1:] - t[:-1]) < 0.1 / frequency))
     group = np.cumsum(~join) - 1
     starts = np.flatnonzero(~join)
+    if len(starts) == 0:
+        return _pack(frequency, source_depth, rd, rr, np.zeros(0, int), np.zeros(0, int),
+                     (np.zeros(0, complex), np.zeros(0), np.zeros(0), np.zeros(0), np.zeros(0, int), np.zeros(0, int)))
     mag = np.abs(a)
-    wsum = np.add.reduceat(mag, starts) if len(starts) else np.zeros(0)
-    tm = np.add.reduceat(mag * t, starts) / np.where(wsum > 0, wsum, 1.0) if len(starts) else np.zeros(0)
-    tm = np.where(wsum > 0, tm, t[starts] if len(starts) else tm)
+    wsum = np.add.reduceat(mag, starts)
+    wdiv = np.where(wsum > 0, wsum, 1.0)
+    tm = np.where(wsum > 0, np.add.reduceat(mag * t, starts) / wdiv, t[starts])
     shift = np.exp(-2j * np.pi * frequency * (t - tm[group]))
-    a_g = np.add.reduceat(a * shift, starts) if len(starts) else np.zeros(0, dtype=complex)
+    a_g = np.add.reduceat(a * shift, starts)
     if reflection_phase == "legacy_d36":
         a_g = np.conj(a_g)
-    launch = np.add.reduceat(mag * alpha[i], starts) / np.where(wsum > 0, wsum, 1.0) if len(starts) else np.zeros(0)
-    arr_ang = np.arctan2(cr["zeta"][i, jr], cr["xi"][i, jr])
-    arrive = np.add.reduceat(mag * arr_ang, starts) / np.where(wsum > 0, wsum, 1.0) if len(starts) else np.zeros(0)
-    out = _pack(frequency, source_depth, rd, rr, iz[starts], jr[starts], (a_g, tm, launch, arrive, ns[starts], nb[starts]))
-    return out
+    launch = np.add.reduceat(mag * alpha[i], starts) / wdiv
+    arrive = np.add.reduceat(mag * arr_ang, starts) / wdiv
+    return _pack(frequency, source_depth, rd, rr, iz[starts], jr[starts], (a_g, tm, launch, arrive, ns[starts], nb[starts]))
 
 
 # --- arrivals on the grid --------------------------------------------------------------------------------------------
@@ -789,4 +849,4 @@ def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays
     out = _engine.call("sim_own_rays_trace", tables, alpha, zs, ranges, h_max, float(min_coefficient), 1e-9)
     extra = int(out.pop("extra"))
     c0 = float(med.eval(np.zeros(1), np.full(1, zs), med.range_cell(np.zeros(1)), med.depth_cell(np.full(1, zs)))[0][0])
-    return {"alpha": alpha, "cross": out, "extra": extra, "c_source": c0, "n_rays": n, "medium": med}
+    return {"alpha": alpha, "cross": out, "extra": extra, "c_source": c0, "n_rays": n, "medium": med, "bottom": bottom}

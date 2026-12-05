@@ -34,6 +34,9 @@ struct Crossings {
   std::vector<double> z, tau, xi, zeta, c, q, p;
   std::vector<std::int64_t> n_surface, n_bottom, n_caustic;
   std::vector<std::complex<double>> refl;
+  // the ray's most recent boundary reflection before the crossing: 0 none, 1 the surface, 2 the bed, and its coefficient
+  std::vector<std::int64_t> last_kind;
+  std::vector<std::complex<double>> last_coef;
   std::int64_t extra = 0;
 };
 

@@ -732,6 +732,8 @@ void bind_simcpp(py::module_& m) {
         d["n_bottom"] = to_array(std::move(c.n_bottom), {n, r});
         d["n_caustic"] = to_array(std::move(c.n_caustic), {n, r});
         d["refl"] = to_array(std::move(c.refl), {n, r});
+        d["last_kind"] = to_array(std::move(c.last_kind), {n, r});
+        d["last_coef"] = to_array(std::move(c.last_coef), {n, r});
         d["extra"] = c.extra;
         return d;
       },
