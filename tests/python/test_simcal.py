@@ -102,15 +102,15 @@ def test_frames_from_another_beamformer_are_relative(log):
 
 def sas_image(density, seed=5):
     cfg = load_scenario_config("sas_minsas_speckle")
-    cfg["scene"] = [{"type": "seafloor", "label": "seabed", "x_range": [0.0, 4.0], "y_range": [48.5, 51.5], "density": density,
+    cfg["scene"] = [{"type": "seafloor", "label": "seabed", "x_range": [0.0, 4.0], "y_range": [48.5, 51.5], "depth": 40.0, "density": density,
                      "lambert_mu_db": -27.0},
-                    {"type": "box", "label": "block", "min": [1.6, 49.0, -0.4], "max": [2.2, 49.4, 0.0], "density": 4000.0, "mu_db": -8.0}]
-    cfg["platform"]["legs"][0].update(start=[-3.0, 0.0, -12.0], pings=20)
+                    {"type": "box", "label": "block", "min": [1.6, 49.0, 39.6], "max": [2.2, 49.4, 40.0], "density": 4000.0, "mu_db": -8.0}]
+    cfg["platform"]["legs"][0].update(start=[-3.0, 0.0, 28.0], pings=20)      # 12 m over the bed at z = 40 (D-352)
     cfg["seed"] = seed
     records = run_scenario(cfg, backend=HOST).records
     x, y = np.arange(0.3, 3.7, 0.02), np.arange(48.7, 51.3, 0.02)
     X, Y = np.meshgrid(x, y, indexing="ij")
-    return np.abs(recon.sas_image(records, np.stack([X, Y, np.zeros_like(X)], axis=-1), interp="linear", backend=HOST)) ** 2
+    return np.abs(recon.sas_image(records, np.stack([X, Y, np.full_like(X, 40.0)], axis=-1), interp="linear", backend=HOST)) ** 2
 
 
 @pytest.fixture(scope="module")

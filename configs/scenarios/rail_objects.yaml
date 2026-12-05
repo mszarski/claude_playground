@@ -4,23 +4,27 @@
 # `rail_position_errors` for the perturbed case.
 # Limit: the tiled floor is 40,000 scatterers per square metre, far below one per
 # resolution cell (about a third of a millimetre in range), so it is a sparse texture.
+# Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 1.684 m (`ours`: the pool floor 1.684 m down puts the probe on the rail 1.0 m deep, as in pool_fls_p4_2v;
+# the scene was written with z = 0 at the seabed before D-352, and every z moved down by 1.684 m).
 name: rail_objects
 sonar: sas_rail
 fidelity: free_field
 sonar_overrides:
   receive: {window: {range: [1.9, 2.1]}}
-environment: {base: pool_20c_fresh, absorption: none}
+environment: {base: pool_20c_fresh, water_depth_m: 1.684, absorption: none}
+environment_overrides:
+  environment.water_depth_m: "the free field has no bed in its paths (direct paths only); the depth puts the scene in the suite's surface frame (D-352) and the scene's seafloor items lie on it"
 platform:
-  position: [0, 0, -0.684]
+  position: [0, 0, 1.0]
   rpy: [0, 0, 0]
   velocity: [0.02, 0, 0]
   stop_and_go: true
 pings: {count: 151, interval: 0.1}
 scene:
-  - {type: seafloor, label: floor, x_range: [-0.05, 0.35], y_range: [1.76, 1.99], density: 40000.0, lambert_mu_db: -25.0}
-  - {type: sphere, label: ball, centre: [0.08, 1.85, -0.02], radius: 0.02, density: 800000.0, mu_db: -10.0}
-  - {type: cylinder, label: pipe, start: [0.14, 1.83, -0.01], end: [0.22, 1.87, -0.01], radius: 0.01, density: 800000.0, mu_db: -10.0}
-  - {type: box, label: brick, min: [0.20, 1.90, -0.03], max: [0.26, 1.93, 0.0], density: 500000.0, mu_db: -12.0}
-  - {type: rocks, label: pebbles, x_range: [0.02, 0.30], y_range: [1.94, 1.98], count: 10, radius_range: [0.004, 0.008], density: 2000000.0, mu_db: -12.0}
+  - {type: seafloor, label: floor, x_range: [-0.05, 0.35], y_range: [1.76, 1.99], depth: 1.684, density: 40000.0, lambert_mu_db: -25.0}
+  - {type: sphere, label: ball, centre: [0.08, 1.85, 1.664], radius: 0.02, density: 800000.0, mu_db: -10.0}
+  - {type: cylinder, label: pipe, start: [0.14, 1.83, 1.674], end: [0.22, 1.87, 1.674], radius: 0.01, density: 800000.0, mu_db: -10.0}
+  - {type: box, label: brick, min: [0.20, 1.90, 1.654], max: [0.26, 1.93, 1.684], density: 500000.0, mu_db: -12.0}
+  - {type: rocks, label: pebbles, x_range: [0.02, 0.30], y_range: [1.94, 1.98], depth: 1.684, count: 10, radius_range: [0.004, 0.008], density: 2000000.0, mu_db: -12.0}
 receiver: {noise_rms: 0.0, adc: false}
 seed: 15

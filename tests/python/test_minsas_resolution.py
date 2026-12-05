@@ -11,6 +11,7 @@ from gpusonar.sim import run_scenario
 from gpusonar.sonar import SonarModel
 
 HOST = gs.core.Backend.Host
+BED = 40.0               # the seabed of the MINSAS scenes: z = 0 at the sea surface since D-352 (it was z = 0 on the bed)
 
 
 def half_power_width(values, step):
@@ -30,15 +31,15 @@ def half_power_width(values, step):
 
 def point_response(speed, ground_range=45.0):
     cfg = load_scenario_config("sas_minsas_boulder_field", {"platform": {"speed": speed}})
-    cfg["scene"] = [{"type": "points", "positions": [[16.0, ground_range, 0.0]], "target_strength_db": 0.0}]
+    cfg["scene"] = [{"type": "points", "positions": [[16.0, ground_range, BED]], "target_strength_db": 0.0}]
     records = run_scenario(cfg, backend=HOST).records
     d = 0.002
     x, y = 16.0 + np.arange(-40, 41) * d, ground_range + np.arange(-40, 41) * d
     X, Y = np.meshgrid(x, y, indexing="ij")
-    img = recon.sas_image(records, np.stack([X, Y, np.zeros_like(X)], axis=-1), interp="linear", backend=HOST)
+    img = recon.sas_image(records, np.stack([X, Y, np.full_like(X, BED)], axis=-1), interp="linear", backend=HOST)
     i, j = np.unravel_index(np.abs(img).argmax(), img.shape)
     xw = 16.0 + np.arange(-400, 401) * 0.01
-    cut = np.abs(recon.sas_image(records, np.stack([xw, np.full_like(xw, y[j]), np.zeros_like(xw)], axis=-1)[None],
+    cut = np.abs(recon.sas_image(records, np.stack([xw, np.full_like(xw, y[j]), np.full_like(xw, BED)], axis=-1)[None],
                                  interp="linear", backend=HOST))[0]
     side = 20 * np.log10(np.where(np.abs(xw - 16.0) > 0.2, cut, 0.0).max() / cut.max())
     return (x[i], y[j]), half_power_width(img[:, j], d), half_power_width(img[i, :], d), side
@@ -71,15 +72,15 @@ def test_uneven_phase_centres_raise_along_track_ambiguities():
 def test_weighting_for_display_trades_range_width_for_sidelobes():
     # The survey figures use a Hamming-weighted replica and a beam-weighted aperture 1.6 beamwidths long.
     cfg = load_scenario_config("sas_minsas_boulder_field")
-    cfg["scene"] = [{"type": "points", "positions": [[16.0, 50.0, 0.0]], "target_strength_db": 0.0}]
+    cfg["scene"] = [{"type": "points", "positions": [[16.0, 50.0, BED]], "target_strength_db": 0.0}]
     out = {}
     for window in ("none", "hamming"):
         records = run_scenario(cfg, backend=HOST).records
         yw = 50.0 + np.arange(-250, 251) * 0.002
         xw = 16.0 + np.arange(-250, 251) * 0.002
         kw = dict(interp="linear", fov_factor=1.6, directivity_weight=True, replica_window=window, backend=HOST)
-        across = np.abs(recon.sas_image(records, np.stack([np.full_like(yw, 16.0), yw, np.zeros_like(yw)], axis=-1)[None], **kw))[0]
-        along = np.abs(recon.sas_image(records, np.stack([xw, np.full_like(xw, 50.0), np.zeros_like(xw)], axis=-1)[None], **kw))[0]
+        across = np.abs(recon.sas_image(records, np.stack([np.full_like(yw, 16.0), yw, np.full_like(yw, BED)], axis=-1)[None], **kw))[0]
+        along = np.abs(recon.sas_image(records, np.stack([xw, np.full_like(xw, 50.0), np.full_like(xw, BED)], axis=-1)[None], **kw))[0]
         far = 20 * np.log10(np.where(np.abs(yw - 50.0) > 0.1, across, 0.0).max() / across.max())
         near_along = 20 * np.log10(np.where(np.abs(xw - 16.0) > 0.05, along, 0.0).max() / along.max())
         out[window] = (half_power_width(across, 0.002), far, half_power_width(along, 0.002), near_along)
@@ -100,14 +101,14 @@ def test_along_track_ambiguity_falls_with_finer_element_pitch(count, width, limi
     # that far up and down the track; the beam patterns set how strong it is.
     cfg = load_scenario_config("sas_minsas_boulder_field",
                                {"sonar_overrides": {"array": {"count": count, "pitch": 1.088 / count, "element_width": width}}})
-    cfg["scene"] = [{"type": "points", "positions": [[16.0, 50.0, 0.0]], "target_strength_db": 0.0}]
+    cfg["scene"] = [{"type": "points", "positions": [[16.0, 50.0, BED]], "target_strength_db": 0.0}]
     cfg.pop("synthesis", None)                                   # keep paths far down the beams
     records = run_scenario(cfg, backend=HOST).records
     kw = dict(interp="linear", fov_factor=1.6, directivity_weight=True, replica_window="hamming", backend=HOST)
-    peak = np.abs(recon.sas_image(records, np.array([[[16.0, 50.0, 0.0]]]), **kw)).max()
+    peak = np.abs(recon.sas_image(records, np.array([[[16.0, 50.0, BED]]]), **kw)).max()
     x, y = np.arange(4.0, 30.0, 0.04), np.arange(49.5, 51.5, 0.04)
     X, Y = np.meshgrid(x, y, indexing="ij")
-    img = np.abs(recon.sas_image(records, np.stack([X, Y, np.zeros_like(X)], axis=-1), **kw))
+    img = np.abs(recon.sas_image(records, np.stack([X, Y, np.full_like(X, BED)], axis=-1), **kw))
     img[np.abs(X - 16.0) < 1.0] = 0.0
     ghost = 20 * np.log10(img.max() / peak)
     assert limit[0] < ghost < limit[1]

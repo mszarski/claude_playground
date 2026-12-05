@@ -85,7 +85,7 @@ on the shipped scenes is in `docs/RESULTS.md` ("Equivalence across families") an
 8. **Shadows are tested on the straight line only (all tiers but refracted).** a scatterer visible on the straight line keeps every bounce/Bellhop path; one hidden keeps none. Evidence: `python/gpusonar/sim/simulator.py:320`, `python/gpusonar/sim/simulator.py:315`. Proposed fix: test occlusion along each path's legs (image points / Bellhop launch angles). **Status:** done (sonar-kvjc): each leg's unfolded path (E69), default on, opt-out synthesis.per_path_shadows: false; sediment and tilted planes keep the straight line.
 9. **Bellhop3D silently ignores altimetry.** propagation.environment.altimetry is written for Bellhop (2-D) only; the 3-D writer has no such field. Evidence: `python/gpusonar/sim/bellhop3d.py:475`, `python/gpusonar/sim/bellhop.py:401`. Proposed fix: refuse altimetry under eigenray3d. **Status:** done (sonar-kvjc): REFUSED (E18).
 10. **The live chain (FLS deploy and long-range) has no sound-speed-profile imaging option.** FLS fan and SAS offer the opt-in correction; the live chain images with one speed per ping. Evidence: `python/gpusonar/live.py` (no `sound_speed_profile`), `python/gpusonar/recon/fls.py:150`, `python/gpusonar/recon/sas.py:125`. Proposed fix: port recon/profile.py tables to the live chain's backprojection (both engines), opt-in. **Status:** open.
-11. **22 scenes put z = 0 at the seabed, not the sea surface.** every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it. Evidence: `python/gpusonar/sim/propagation.py:1295`, `python/gpusonar/sim/scene.py:583`. Proposed fix: refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header. **Status:** done (sonar-kvjc): REFUSED (E66); no shipped scene is refused; the 22 scenes keep their frame (re-framing moves their records: the pose is in every record).
+11. **22 scenes put z = 0 at the seabed, not the sea surface.** every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it. Evidence: `python/gpusonar/sim/propagation.py:1295`, `python/gpusonar/sim/scene.py:583`. Proposed fix: refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header. **Status:** done (sonar-kvjc): REFUSED (E66); no shipped scene is refused. Done (sonar-x1jp, D-352): the 22 scenes re-framed to z = 0 at the surface with a stated water depth (ours); their record data are unchanged to 2e-7 of the peak (float32 samples), the pose z moved by the depth (tests/python/test_surface_frame.py).
 12. **Stale labels say the refracted tier is NumPy only.** both engines run it since D-332; the 2-D scene pages print 'NumPy only' and the engine docstring omits refracted. Evidence: `python/gpusonar/viz/trace.py:734`, `python/gpusonar/sim/propagation.py:1277`, `python/gpusonar/sim/engine.py:32`. Proposed fix: change the three texts (the pages then need redrawing). **Status:** done (sonar-kvjc): texts changed (E30, E31, E50).
 <!-- /system_summary:findings -->
 
@@ -101,14 +101,14 @@ Scenario-level facts from the tree (computed per scenario):
 - **free_field with a site bed (bed not in paths; said on loading): 7**: `fls_120k_cluttered_seabed`, `fls_120k_cluttered_seabed_line`, `fls_120k_cross_narrow_avoidance`, `fls_120k_rough_surface`, `fls_330k_3d_avoidance`, `sas_auv_multipath_free`, `sst_sediment_reverb`
 - **free_field with a site bed (bed not in paths; silent): 0**
 - **scene seafloor depth differs from the site bed: 0**
-- **seabed-origin frame (platform at z < 0: z = 0 is the bed, not the surface): 22**: `buried_cylinder`, `buried_objects`, `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`, `fls_750k_mesh_harbour_hull`, `fls_glints_on_sediment`, `harbour_fls_750k`, `minefield_sas`, `rail_cylinder_glint`, `rail_objects`, `rail_points`, `rail_position_errors`, `sas_minsas_boulder_field`, `sas_minsas_mesh_shipwreck`, `sas_minsas_rocky_ripples`, `sas_minsas_speckle`, `sas_minsas_survey`, `sas_uhf_mesh_shipwreck`, `seafloor_objects_fls`, `stripmap_points`, `wreck_sas`
+- **seabed-origin frame (platform at z < 0: z = 0 is the bed, not the surface): 0**
 - **no `fidelity:` key (free_field by default): 0**
 - **environment.bubble_model set but not simulated: 0**
 - **environment.bubble_model taken from the environment by time_spread.surface: 1**: `popoto_trial_sea_state_bubble`
 - **environment.bubble_model repeated by hand under time_spread.surface.bubble_loss_db: 1**: `popoto_12km_deep_sea_state_5`
 - **loading the scenario warns: 7**: `fls_120k_cluttered_seabed`, `fls_120k_cluttered_seabed_line`, `fls_120k_cross_narrow_avoidance`, `fls_120k_rough_surface`, `fls_330k_3d_avoidance`, `sas_auv_multipath_free`, `sst_sediment_reverb`
 - **a site value the tier does not simulate, said on loading (SiteNotSimulatedWarning, sonar-kvjc): 7**: `fls_120k_cluttered_seabed`, `fls_120k_cluttered_seabed_line`, `fls_120k_cross_narrow_avoidance`, `fls_120k_rough_surface`, `fls_330k_3d_avoidance`, `sas_auv_multipath_free`, `sst_sediment_reverb`
-- **a site value the tier does not simulate, stated under environment_overrides: 0**
+- **a site value the tier does not simulate, stated under environment_overrides: 20**: `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`, `fls_750k_mesh_harbour_hull`, `fls_glints_on_sediment`, `harbour_fls_750k`, `minefield_sas`, `rail_cylinder_glint`, `rail_objects`, `rail_points`, `rail_position_errors`, `sas_minsas_boulder_field`, `sas_minsas_mesh_shipwreck`, `sas_minsas_rocky_ripples`, `sas_minsas_speckle`, `sas_minsas_survey`, `sas_uhf_mesh_shipwreck`, `seafloor_objects_fls`, `stripmap_points`, `wreck_sas`
 - **scenarios missing a committed view (geometry, 2-D page, 3-D, HTML): 0**
 <!-- /system_summary:attention -->
 
@@ -208,9 +208,9 @@ Bellhop3D run on the CPU as processes.
 - [E6] `python/gpusonar/environment.py:898`
 - [E7] `python/gpusonar/environment.py:944`
 - [E8] `python/gpusonar/sim/propagation.py:1293`
-- [E9] `python/gpusonar/sim/refraction.py:568`
+- [E9] `python/gpusonar/sim/refraction.py:632`
 - [E10] `python/gpusonar/environment.py:845`
-- [E11] `python/gpusonar/sim/bellhop.py:1065`
+- [E11] `python/gpusonar/sim/bellhop.py:1070`
 - [E12] `python/gpusonar/sim/bellhop3d.py:648`
 - [E13] `python/gpusonar/sim/propagation.py:205`
 - [E14] `python/gpusonar/sim/refraction.py` (no `wind`)
@@ -218,7 +218,7 @@ Bellhop3D run on the CPU as processes.
 - [E16] `python/gpusonar/depthplan.py:180`
 - [E17] `python/gpusonar/sim/bellhop.py:401`
 - [E18] `python/gpusonar/sim/bellhop3d.py:475`
-- [E19] `python/gpusonar/sim/timespread.py:1265`
+- [E19] `python/gpusonar/sim/timespread.py:1271`
 - [E20] `python/gpusonar/sim/simulator.py:305`
 - [E21] `python/gpusonar/sim/simulator.py:320`
 - [E22] `python/gpusonar/sim/simulator.py:315`
@@ -231,33 +231,33 @@ Bellhop3D run on the CPU as processes.
 - [E29] `python/gpusonar/sim/engine.py:7`
 - [E30] `python/gpusonar/viz/trace.py:734`
 - [E31] `python/gpusonar/sim/propagation.py:1277`
-- [E32] `python/gpusonar/sim/bellhop.py:1075`
-- [E33] `tests/python/test_sparc_oracle.py:486`
-- [E34] `tests/python/test_sparc_oracle.py:521`
+- [E32] `python/gpusonar/sim/bellhop.py:1080`
+- [E33] `tests/python/test_sparc_oracle.py:490`
+- [E34] `tests/python/test_sparc_oracle.py:522`
 - [E35] `python/gpusonar/sim/scene.py:583`
 - [E36] `python/gpusonar/sim/propagation.py:186`
 - [E37] `python/gpusonar/sim/propagation.py:743`
 - [E38] `python/gpusonar/sim/bellhop.py:758`
 - [E39] `python/gpusonar/sim/reverb.py:40`
 - [E41] `python/gpusonar/sim/scene.py:661`
-- [E42] `python/gpusonar/environment.py:1101`
+- [E42] `python/gpusonar/environment.py:1102`
 - [E43] `python/gpusonar/environment.py:722`
-- [E44] `python/gpusonar/sim/timespread.py:1279`
+- [E44] `python/gpusonar/sim/timespread.py:1285`
 - [E45] `python/gpusonar/sim/bellhop.py:810`
-- [E46] `python/gpusonar/sim/propagation.py:1321`
+- [E46] `python/gpusonar/sim/propagation.py:1324`
 - [E47] `python/gpusonar/recon/fls.py:73`
-- [E48] `python/gpusonar/sim/refraction.py:761`
+- [E48] `python/gpusonar/sim/refraction.py:843`
 - [E49] `python/gpusonar/sim/propagation.py:742`
 - [E50] `python/gpusonar/sim/engine.py:32`
 - [E51] `python/gpusonar/metocean_feeds.py:95`
 - [E53] `python/gpusonar/sim/propagation.py` (no `rms_wave_height|rms_height`)
-- [E54] `python/gpusonar/environment.py:1033`
+- [E54] `python/gpusonar/environment.py:1034`
 - [E55] `python/gpusonar/sim/timespread.py:326`
 - [E56] `python/gpusonar/environment.py:798`
 - [E57] `python/gpusonar/environment.py:663`
 - [E58] `python/gpusonar/environment.py:849`
-- [E59] `python/gpusonar/environment.py:1047`
-- [E60] `python/gpusonar/environment.py:1060`
+- [E59] `python/gpusonar/environment.py:1048`
+- [E60] `python/gpusonar/environment.py:1061`
 - [E61] `python/gpusonar/environment.py:950`
 - [E62] `python/gpusonar/environment.py:821`
 - [E63] `python/gpusonar/environment.py:814`
@@ -382,8 +382,9 @@ Ours, from this sweep; each is a statement of what the tree lacks, not a measure
 2. **Wind on the paths the FLS uses.** The FLS transit and traffic scenes run `image_source` with a site wind
    (5 m/s on `fls_120k_transit`, section 9 of `SIMULATION_SETUP.md`) that does not reach their surface bounce (section
    2, the wind list): their surface multipath is that of a flat sea whatever the wind.
-3. **A frame check for the seabed-origin scenes.** 22 scenes put z = 0 at the seabed (section 2). Any trial
-   rehearsal built from them must be re-framed before a surface-aware tier is used.
+3. **Done (D-352): the seabed-origin scenes re-framed.** The 22 scenes that put z = 0 at the seabed now put it at the
+   sea surface with a stated water depth (`ours`); section 2 counts 0 left, and `tests/python/test_surface_frame.py`
+   holds every scenario to the frame. The depths are placeholders a trial rehearsal replaces with its site's.
 4. **The long-range chain on recorded Popoto data,** including the board stream, clocks and navigation adapter
    (`docs/tasks/VEHICLE_ADAPTERS.md`, 17 open questions, `sonar-o7m`): nothing in the tree has read a real board
    frame.
@@ -429,8 +430,8 @@ paths see, and what the site has that they do not.
 | scenario | family | sonar type | tier (paths by) | sound speed | profile acts | surface | bottom | bathymetry | reverberation | noise |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `asiaex_dahl_2004` | long-range | line (1) | image_source (ours) | isovelocity 1525.0 | n/a | flat, R = -1.0 + time spread (wind / rms height: coherent loss and spread) | fluid 1767 m/s, 1.845 | flat 105 m | none | none |
-| `buried_cylinder` | SAS | line (4) | sediment (ours) | isovelocity 1500.0 | n/a | none in paths | interface 0.0 m, penetration fluid: medium_sand; no reflection | flat interface 0.0 m | none | none |
-| `buried_objects` | SAS | line (4) | sediment (ours) | isovelocity 1500.0 | n/a | none in paths | interface 0.0 m, penetration fluid: medium_sand; no reflection | flat interface 0.0 m + scene seafloor points | seabed points (scene) | none |
+| `buried_cylinder` | SAS | line (4) | sediment (ours) | isovelocity 1500.0 | n/a | none in paths | interface 10.0 m, penetration fluid: medium_sand; no reflection | flat interface 10.0 m | none | none |
+| `buried_objects` | SAS | line (4) | sediment (ours) | isovelocity 1500.0 | n/a | none in paths | interface 10.0 m, penetration fluid: medium_sand; no reflection | flat interface 10.0 m + scene seafloor points | seabed points (scene) | none |
 | `fjord_static_trial_2row` | long-range | 2 rows x 32 | eigenray (Bellhop) | depth profile | yes | flat, pressure release; site wind 1.9 m/s off for paths (stated override) | fluid 1600 m/s, 1.8 | range profile (same on every bearing) | basin | wenz |
 | `fjord_static_trial_3row` | long-range | 3 rows x 32 | eigenray (Bellhop) | depth profile | yes | flat, pressure release; site wind 1.9 m/s off for paths (stated override) | fluid 1600 m/s, 1.8 | range profile (same on every bearing) | basin | wenz |
 | `fjord_testauv_trial_1row` | long-range | line (32) | eigenray (Bellhop) | depth profile | yes | flat, pressure release; site wind 1.9 m/s off for paths (stated override) | fluid 1600 m/s, 1.8 | range profile (same on every bearing) | basin | wenz |
@@ -459,7 +460,7 @@ paths see, and what the site has that they do not.
 | `fls_120k_cross_narrow_avoidance` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 40 m, said) | flat 40 m (reverb/scene only) | none | white |
 | `fls_120k_cross_narrow_thermocline` | FLS | Mills cross (Tx line 24 x Rx line 128) | refracted (ours) | depth profile | yes | flat, R = -1.0 | fluid 1650 m/s, 1.9 | flat 60 m | lambert -27 dB | none |
 | `fls_120k_cross_narrow_thermocline_iso` | FLS | Mills cross (Tx line 24 x Rx line 128) | refracted (ours) | depth profile | yes | flat, R = -1.0 | fluid 1650 m/s, 1.9 | flat 60 m | lambert -27 dB | none |
-| `fls_120k_mesh_shipwreck` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
+| `fls_120k_mesh_shipwreck` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 30 m, stated) | flat 30 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
 | `fls_120k_quay_multipath` | FLS | Mills cross (Tx line 24 x Rx line 128) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 | fluid 1650 m/s, 1.9 | tilted plane [0.0, 0.0875] + 1 wall(s) + scene seafloor points | seabed points (scene) | wenz |
 | `fls_120k_rough_surface` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths + sea_surface facets | none in paths (site bed 60 m, said) | flat 60 m (reverb/scene only) | lambert -27 dB | wenz |
 | `fls_120k_sea_state_mine` | FLS | Mills cross (Tx line 24 x Rx line 128) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 + time spread (wind / rms height: coherent loss and spread) | fluid 1650 m/s, 1.9 | flat 30 m | none | none |
@@ -478,14 +479,14 @@ paths see, and what the site has that they do not.
 | `fls_330k_3d_avoidance` | FLS | 2-D array (16 rows x 64) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 24 m, said) | flat 24 m (reverb/scene only) | none | white |
 | `fls_330k_3d_thermocline` | FLS | 2-D array (16 rows x 64) | refracted (ours) | depth profile | yes | flat, R = -1.0 | fluid 1650 m/s, 1.9 | flat 60 m | none | none |
 | `fls_330k_3d_thermocline_iso` | FLS | 2-D array (16 rows x 64) | refracted (ours) | depth profile | yes | flat, R = -1.0 | fluid 1650 m/s, 1.9 | flat 60 m | none | none |
-| `fls_330k_mesh_shipwreck` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
+| `fls_330k_mesh_shipwreck` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 30 m, stated) | flat 30 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
 | `fls_330k_transit` | FLS | Mills cross (Tx line 24 x Rx line 128) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 + time spread (wind / rms height: coherent loss and spread) | fluid 1650 m/s, 1.9 | flat 60 m | lambert -27 dB, chapman_harris, seabed points (scene) | wenz |
-| `fls_400k_mesh_shipwreck` | FLS | Mills cross (Tx line 24 x Rx line 256) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `fls_750k_mesh_harbour_hull` | FLS | Mills cross (Tx line 24 x Rx line 64) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `fls_glints_on_sediment` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
+| `fls_400k_mesh_shipwreck` | FLS | Mills cross (Tx line 24 x Rx line 256) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 30 m, stated) | flat 30 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `fls_750k_mesh_harbour_hull` | FLS | Mills cross (Tx line 24 x Rx line 64) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 12 m, stated) | flat 12 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `fls_glints_on_sediment` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 10 m, stated) | flat 10 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
 | `fls_highlight_target_aspect` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none | none | none |
-| `harbour_fls_750k` | FLS | Mills cross (Tx line 24 x Rx line 64) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `minefield_sas` | SAS | line (16) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
+| `harbour_fls_750k` | FLS | Mills cross (Tx line 24 x Rx line 64) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 12 m, stated) | flat 12 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `minefield_sas` | SAS | line (16) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
 | `point_grid_flank_32` | long-range | line (32) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths | none | none | none |
 | `point_grid_fls_300k` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none | none | none |
 | `point_grid_fls_750k` | FLS | Mills cross (Tx line 24 x Rx line 64) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none | none | none |
@@ -535,22 +536,22 @@ paths see, and what the site has that they do not.
 | `popoto_trial_100m` | long-range | line (8) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | flat 30 m | lambert -27 dB | wenz |
 | `popoto_trial_2000m` | long-range | line (8) | eigenray (Bellhop) | isovelocity 1496.8 | n/a | flat, pressure release | fluid 1600 m/s, 1.8 | flat 30 m | lambert -27 dB | wenz |
 | `popoto_trial_sea_state_bubble` | long-range | line (32) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 + time spread (wind / rms height: coherent loss and spread) + bubble loss (time_spread) (environment bubble_model apl_1994 taken) | fluid 1650 m/s, 1.9 | flat 40 m | none | wenz |
-| `rail_cylinder_glint` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths | none | none | none |
-| `rail_objects` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `rail_points` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths | none | none | none |
-| `rail_position_errors` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths | none | none | none |
+| `rail_cylinder_glint` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths (site bed 1.684 m, stated) | flat 1.684 m (reverb/scene only) | none | none |
+| `rail_objects` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths (site bed 1.684 m, stated) | flat 1.684 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `rail_points` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths (site bed 1.684 m, stated) | flat 1.684 m (reverb/scene only) | none | none |
+| `rail_position_errors` | SAS | line (64) | free_field (ours) | isovelocity 1482.4 | n/a | none in paths | none in paths (site bed 1.684 m, stated) | flat 1.684 m (reverb/scene only) | none | none |
 | `sas_auv_mesh_multipath` | SAS | line (16) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 + time spread (wind / rms height: coherent loss and spread) | medium_sand | flat 25 m | none | none |
 | `sas_auv_multipath` | SAS | line (16) | image_source (ours) | isovelocity 1496.8 | n/a | flat, R = -1.0 | medium_sand | flat 25 m + scene seafloor points | seabed points (scene) | none |
 | `sas_auv_multipath_free` | SAS | line (16) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 25 m, said) | flat 25 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
 | `sas_auv_thermocline` | SAS | line (16) | refracted (ours) | depth profile | yes | flat, R = -1.0 | medium_sand | flat 25 m + scene seafloor points | seabed points (scene) | none |
 | `sas_auv_thermocline_iso` | SAS | line (16) | refracted (ours) | depth profile | yes | flat, R = -1.0 | medium_sand | flat 25 m + scene seafloor points | seabed points (scene) | none |
-| `sas_minsas_boulder_field` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `sas_minsas_mesh_shipwreck` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `sas_minsas_rocky_ripples` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `sas_minsas_speckle` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `sas_minsas_survey` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `sas_uhf_mesh_shipwreck` | SAS | line (96) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
-| `seafloor_objects_fls` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
+| `sas_minsas_boulder_field` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `sas_minsas_mesh_shipwreck` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `sas_minsas_rocky_ripples` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `sas_minsas_speckle` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `sas_minsas_survey` | SAS | line (48) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `sas_uhf_mesh_shipwreck` | SAS | line (96) | free_field (ours) | isovelocity 1489.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
+| `seafloor_objects_fls` | FLS | Mills cross (Tx line 24 x Rx line 128) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 10 m, stated) | flat 10 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
 | `ssp_front_static_trial_2row` | long-range | 2 rows x 32 | eigenray (Bellhop) | range-dependent | yes | flat, pressure release; site wind 5 m/s off for paths (stated override) | fluid 1650 m/s, 1.9 | flat 100 m | none | wenz |
 | `ssp_front_testauv_trial_1row` | long-range | line (32) | eigenray (Bellhop) | range-dependent | yes | flat, pressure release; site wind 5 m/s off for paths (stated override) | fluid 1650 m/s, 1.9 | flat 30 m | none | wenz |
 | `ssp_thermocline_static_trial_3row` | long-range | 3 rows x 32 | eigenray (Bellhop) | range-dependent | yes | flat, pressure release; site wind 5 m/s off for paths (stated override) | fluid 1650 m/s, 1.9 | flat 100 m | none | wenz |
@@ -558,8 +559,8 @@ paths see, and what the site has that they do not.
 | `sst_echo_level` | long-range | line (4) | image_source (ours) | isovelocity 1489.8 | n/a | flat, R = -1.0 | constant R = 0.5 | flat 600 m | none | none |
 | `sst_pursuit` | long-range | line (5) | image_source (ours) | isovelocity 1500.0 | n/a | flat, R = -1.0 + time spread (wind / rms height: coherent loss and spread) | constant R = 0.5 | flat 1275 m | chapman_harris | wenz |
 | `sst_sediment_reverb` | long-range | line (8) | free_field (ours) | isovelocity 1500.0 | n/a | none in paths | none in paths (site bed 20 m, said) | flat 20 m (reverb/scene only) | fluid_sediment | none |
-| `stripmap_points` | SAS | line (16) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none | none | none |
-| `wreck_sas` | SAS | line (16) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths | none + scene seafloor points | seabed points (scene) | none |
+| `stripmap_points` | SAS | line (16) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) | none | none |
+| `wreck_sas` | SAS | line (16) | free_field (ours) | isovelocity 1496.8 | n/a | none in paths | none in paths (site bed 40 m, stated) | flat 40 m (reverb/scene only) + scene seafloor points | seabed points (scene) | none |
 <!-- /system_summary:scenarios_physics -->
 
 ### 11.2 Run: targets, platform, pulse, engines, backends, chain, committed views

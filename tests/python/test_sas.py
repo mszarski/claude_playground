@@ -22,7 +22,7 @@ def stripmap():
 def test_grid_follows_the_paper_geometry(stripmap):
     records = stripmap.records
     bw = records[0].geometry.rx[0].beamwidth_az
-    grid = recon.stripmap_grid(records, (36.0, 48.0), 0.05)
+    grid = recon.stripmap_grid(records, (36.0, 48.0), 0.05, plane_z="seafloor")
     track = records[-1].rx_positions().mean(axis=0)[0] - records[0].rx_positions().mean(axis=0)[0]
     margin = 48.0 * np.tan(bw / 2)
     # The grid does not start at the first ping: it starts where the far corner has the
@@ -30,17 +30,19 @@ def test_grid_follows_the_paper_geometry(stripmap):
     assert grid.x[0] == pytest.approx(margin)
     assert grid.x[-1] == pytest.approx(track - margin, abs=0.05)
     assert grid.points.shape == (len(grid.x), len(grid.y), 3)
-    np.testing.assert_allclose(grid.points[..., 2], 0.0)            # on the seafloor, z = 0
-    assert records[0].rx_positions()[:, 2].max() < 0                # the sonar is above it: negative z
+    # On the seafloor, taken from the records' water depth: z = 40 since D-352 put z = 0 at the sea surface (it was z = 0
+    # on the seabed before).
+    np.testing.assert_allclose(grid.points[..., 2], 40.0)
+    assert 0.0 < records[0].rx_positions()[:, 2].max() < 40.0      # the sonar is under the surface and above the bed
     # Without the margin the grid spans the whole track.
-    loose = recon.stripmap_grid(records, (36.0, 48.0), 0.05, full_support=False)
+    loose = recon.stripmap_grid(records, (36.0, 48.0), 0.05, full_support=False, plane_z="seafloor")
     assert loose.x[0] == 0.0 and loose.x[-1] == pytest.approx(track, abs=0.05)
     with pytest.raises(ValueError, match="full angular support"):
         recon.stripmap_grid(records[:10], (36.0, 48.0), 0.05)
 
 
 def test_stripmap_targets_focus_where_they_are(stripmap):
-    grid = recon.stripmap_grid(stripmap.records, (36.0, 47.0), (0.02, 0.04))
+    grid = recon.stripmap_grid(stripmap.records, (36.0, 47.0), (0.02, 0.04), plane_z="seafloor")
     stats = {}
     img = np.abs(recon.sas_image(stripmap.records, grid.points, interp="linear", stats=stats))
     assert img.shape == grid.shape
@@ -98,10 +100,10 @@ def test_processed_beam_sets_the_resolution(stripmap):
 def test_cross_track_resolution_is_set_by_bandwidth(stripmap):
     target = stripmap.scene.positions[0]
     y = target[1] + np.arange(-0.15, 0.1501, 0.001)
-    pts = np.column_stack([np.full_like(y, target[0]), y, np.zeros_like(y)])[:, None, :]
+    pts = np.column_stack([np.full_like(y, target[0]), y, np.full_like(y, target[2])])[:, None, :]
     img = np.abs(recon.sas_image(stripmap.records, pts, cull_block=0)[:, 0])
     w3 = width_at_level(y, img, -3.0)
-    slant = np.linalg.norm(target - np.array([target[0], 0.0, -15.0]))
+    slant = np.linalg.norm(target - np.array([target[0], 0.0, target[2] - 15.0]))   # 15 m altitude
     ground_factor = slant / target[1]               # ground range resolution = slant / cos(grazing)
     theory = 0.886 * 1500.0 / (2 * 40e3) * ground_factor   # flat 40 kHz sweep (10% Tukey taper)
     assert w3 == pytest.approx(theory, rel=0.10)
@@ -143,7 +145,7 @@ def test_rail_resolves_two_targets(rail):
     x = np.arange(0.12, 0.16, 2e-4)
     y = np.arange(1.82, 1.90, 5e-4)
     X, Y = np.meshgrid(x, y, indexing="ij")
-    pts = np.stack([X, Y, np.zeros_like(X)], axis=-1)
+    pts = np.stack([X, Y, np.full_like(X, a[2])], axis=-1)          # on the pool floor
     img = np.abs(recon.sas_image(records, pts, interp="linear", fov_factor=0.0, cull_block=0))
     for t in (a, b):
         ix, iy = np.argmin(np.abs(x - t[0])), np.argmin(np.abs(y - t[1]))

@@ -332,7 +332,8 @@ from gpusonar import recon
 from gpusonar.sim import run_scenario
 
 result = run_scenario("stripmap_points")                 # 90 pings past three targets
-grid = recon.stripmap_grid(result.records, ground_range=(36.0, 47.0), pixel=(0.02, 0.04))
+grid = recon.stripmap_grid(result.records, ground_range=(36.0, 47.0), pixel=(0.02, 0.04),
+                            plane_z="seafloor")                # the bed, from the records' water depth
 image = recon.sas_image(result.records, grid.points)     # along-track x ground range, complex
 ```
 

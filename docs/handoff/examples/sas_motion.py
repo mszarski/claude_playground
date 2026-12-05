@@ -46,7 +46,8 @@ t1 = time.perf_counter()
 recon.prepare(records)                     # conditioning and pulse compression, in place
 x, y = np.arange(6.0, 13.0, pixel), np.arange(39.0, 46.5, pixel)
 X, Y = np.meshgrid(x, y, indexing="ij")
-points = np.stack([X, Y, np.zeros_like(X)], axis=-1)       # the seafloor plane, z = 0
+bed = float(cfg["environment"]["water_depth"])            # z = 0 at the sea surface: the seafloor is at the water depth
+points = np.stack([X, Y, np.full_like(X, bed)], axis=-1)   # the seafloor plane
 
 
 def image(recs):
@@ -61,7 +62,7 @@ panels = {"Navigation only": image(records)}
 t2 = time.perf_counter()
 if not gs.core.HAVE_MOTION:
     raise SystemExit("this build has no motion estimation (Ceres not found at configure time)")
-estimate = motion.estimate_motion(records)                 # displaced-phase-centre delays, then the Ceres solve
+estimate = motion.estimate_motion(records, motion.MotionOptions(seafloor_z=bed))   # displaced-phase-centre delays, then the Ceres solve
 t3 = time.perf_counter()
 corrected = [r.copy() for r in records]
 motion.apply_motion(corrected, estimate)

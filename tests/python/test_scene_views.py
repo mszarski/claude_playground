@@ -154,8 +154,8 @@ def test_general_plane_paths_bounce_on_their_planes_and_are_as_long_as_the_image
 @pytest.mark.parametrize("engine", ["numpy", "cpp"])
 def test_sediment_refracted_path_is_the_providers(engine):
     cfg, sonar, p = _resolved("buried_cylinder", engine=engine)
-    src = np.array([0.1, -0.2, -1.5])
-    pts = np.array([[0.0, 0.0, 0.3], [0.6, 0.4, 0.5], [0.2, 0.0, -0.4]])  # two buried, one in the water
+    src = np.array([0.1, -0.2, 8.5])                                       # the interface at z = 10 (D-352)
+    pts = np.array([[0.0, 0.0, 10.3], [0.6, 0.4, 10.5], [0.2, 0.0, 9.6]])  # two buried, one in the water
     try:
         eig = p.eigenrays(src, pts)
     except sim_engine.EngineUnavailable as exc:

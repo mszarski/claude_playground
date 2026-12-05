@@ -9,7 +9,7 @@ from gpusonar import pipeline, taps
 from gpusonar.sim import run_scenario
 
 STEPS = [{"stage": "prepare"}, {"stage": "whiten", "gamma": 0.1},
-         {"stage": "sas_image", "ground_range": [38.0, 44.0], "pixel": [0.04, 0.08], "interp": "linear"},
+         {"stage": "sas_image", "ground_range": [38.0, 44.0], "pixel": [0.04, 0.08], "interp": "linear", "plane_z": "seafloor"},
          {"stage": "drc", "target_median": 0.2}]
 
 

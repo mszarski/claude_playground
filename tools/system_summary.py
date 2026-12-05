@@ -629,8 +629,9 @@ FINDINGS = [
      ["E1", "E35"],
      "every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it",
      "refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header",
-     "done (sonar-kvjc): REFUSED (E66); no shipped scene is refused; the 22 scenes keep their frame (re-framing moves their "
-     "records: the pose is in every record)"),
+     "done (sonar-kvjc): REFUSED (E66); no shipped scene is refused. Done (sonar-x1jp, D-352): the 22 scenes re-framed to "
+     "z = 0 at the surface with a stated water depth (ours); their record data are unchanged to 2e-7 of the peak (float32 samples), the pose z "
+     "moved by the depth (tests/python/test_surface_frame.py)"),
     ("Stale labels say the refracted tier is NumPy only",
      ["E30", "E31", "E50"],
      "both engines run it since D-332; the 2-D scene pages print 'NumPy only' and the engine docstring omits refracted",

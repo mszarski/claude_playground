@@ -8,7 +8,8 @@ config, and showcase renderer (`sonar-rwst`):
     with zero derivation warnings.
   - Six mesh scenarios (`sas_minsas_mesh_shipwreck`, `sas_uhf_mesh_shipwreck`,
     `fls_120k_mesh_shipwreck`, `fls_330k_mesh_shipwreck`, `fls_400k_mesh_shipwreck`,
-    `fls_750k_mesh_harbour_hull`): proud NED coordinate convention (`z <= 0` above `z = 0` seabed),
+    `fls_750k_mesh_harbour_hull`): proud NED coordinate convention (z = 0 at the sea surface since D-352: `z <= bed`
+    above the seabed at the scene's water depth),
     Kirchhoff PO + multi-bounce SBR (`sbr_bounces >= 2`), and positive ray-traced LBVH seabed
     shadow fraction.
   - CLI & quick smoke execution of `tools/mesh_scenarios_showcase.py`, plus verification of all 8
@@ -159,9 +160,12 @@ def test_mesh_scenarios_proud_geometry_sbr_and_lbvh_shadows(scenario_name: str):
     assert sc.labels[0] in ("seabed", "harbour_mud")
     bed_slice = slice(offsets[0], offsets[1])
     non_bed_pts = sc.positions[offsets[1] :]
-    # Seabed is at z = 0 (+z down in NED): every proud target vertex/centroid must sit at z <= 0 (above seabed)
-    assert float(non_bed_pts[:, 2].min()) < -4.5
-    assert float(non_bed_pts[:, 2].max()) <= 1e-6
+    # The seabed is at the water depth (+z down in NED, z = 0 at the surface since D-352): every proud target
+    # vertex/centroid must sit at z <= bed (above the seabed), and the hull rises more than 4.5 m above it
+    bed = float(cfg["environment"]["water_depth"])
+    assert float(sc.positions[bed_slice][:, 2].max()) == pytest.approx(bed)
+    assert float(non_bed_pts[:, 2].min()) < bed - 4.5
+    assert float(non_bed_pts[:, 2].max()) <= bed + 1e-6
 
     plat = cfg["platform"]
     if "legs" in plat:

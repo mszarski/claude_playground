@@ -435,17 +435,20 @@ sonar: sas_auv                  # configs/sonars/sas_auv.yaml: array, waveform, 
 fidelity: free_field            # propagation tier: free_field | image_source | sediment | eigenray | eigenray3d
 sonar_overrides:                # merged into the sonar config for this scenario only
   receive: {kind: baseband, sample_rate: 100.0e+3, window: {range: [38.0, 52.0]}}
-environment: {base: coastal_12c, absorption: none}   # one site: configs/environments/coastal_12c.yaml, changed here
+environment: {base: coastal_12c, water_depth_m: 40.0, absorption: none}   # one site: configs/environments/coastal_12c.yaml, changed here
+environment_overrides:          # the free field has no bed in its paths: the depth places the scene, and it says so
+  environment.water_depth_m: "..."
 platform:
-  position: [0, 0, -15.0]       # m, north-east-down; the seafloor is z = 0 in this scene, so 15 m altitude
+  position: [0, 0, 25.0]        # m, north-east-down; z = 0 at the sea surface, the seafloor at z = 40, so 15 m altitude
   rpy: [0, 0, 0]                # roll, pitch, yaw, rad
   velocity: [1.2, 0, 0]         # m/s; 0.24 m per ping
   motion: {sway_rms: 0.01, heave_rms: 0.004, correlation_pings: 8.0,   # the TRUE track wanders by this much
-           nav_knows_disturbance: false, dvl_altitude_noise: 0.001}    # navigation reports the straight line
+           nav_knows_disturbance: false, dvl_altitude_noise: 0.001,    # navigation reports the straight line
+           seafloor_depth: 40.0}                                       # the DVL's bed
 pings: {count: 80, interval: 0.2}                    # s between transmits
 scene:                          # a list of items; each draws scatterers from the scenario's one generator
-  - {type: seafloor, label: seafloor, x_range: [-3.0, 22.0], y_range: [34.0, 53.0], density: 25.0, lambert_mu_db: -27.0}
-  - {type: box, label: wreck, min: [8.0, 41.0, -1.0], max: [11.0, 42.0, 0.0], density: 120.0, mu_db: -15.0}
+  - {type: seafloor, label: seafloor, x_range: [-3.0, 22.0], y_range: [34.0, 53.0], depth: 40.0, density: 25.0, lambert_mu_db: -27.0}
+  - {type: box, label: wreck, min: [8.0, 41.0, 39.0], max: [11.0, 42.0, 40.0], density: 120.0, mu_db: -15.0}
 receiver: {noise_rms: 0.0, adc: false}               # no added noise, no quantisation
 seed: 5                         # numpy default_rng(seed): scene, motion, noise, reverberation
 ```
