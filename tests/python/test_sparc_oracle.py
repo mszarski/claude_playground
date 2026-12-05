@@ -392,6 +392,7 @@ def case_refracted(depth, speed, zs: float, zr: float, ranges, *, fc: float = FC
                 "t": float(tg), "n": len(ks), "phase_deg": float(np.degrees(np.angle(cg / a_tier))) if a_tier else None,
                 "amp_db": float(20 * math.log10(abs(cg) / abs(a_tier))) if a_tier else None,
                 "turns": [int(sol["turns"][j]) for j in js], "kmah": [int(sol["kmah"][j]) for j in js],
+                "n_caustic": [int(sol["n_caustic"][j]) for j in js],
                 "n_surface": [int(sol["n_surface"][j]) for j in js], "n_bottom": [int(sol["n_bottom"][j]) for j in js],
                 "clipped": [bool(sol["caustic"][j]) for j in js],
                 "launch_deg": [float(np.degrees(sol["a"][j])) for j in js]})
@@ -482,7 +483,10 @@ def test_refracted_tier_in_a_gradient_duct():
 @slow
 @pytest.mark.xfail(strict=True, reason="measured: at 500 m in the duct the tier's coincident group (two surface-reflected "
                    "1-turn paths at 0.93 deg launch and a 2-turn path at 0.09 deg with +j) is 15.9 dB louder than SPARC's "
-                   "arrival at that delay; the window's peak 17.0 dB too loud. Not fixed here (sonar-1a0t report)")
+                   "arrival at that delay; the window's peak 17.0 dB too loud. Cause (sonar-1b94): a cusp, three rays "
+                   "coalescing within 0.5 us at 5 to 7 times spherical amplitude; Bellhop's geometric beams and the own "
+                   "tracer give the same three rays within 1.3 dB, so geometric ray theory itself, not the tier, fails "
+                   "here. Not fixed (a ray code needs a caustic correction or Gaussian beams for it)")
 def test_refracted_tier_level_near_grazing_in_the_duct():
     """Every fitted group, single or coincident, within 3 dB of SPARC's level at that delay. Fails at 500 m (above)."""
     for rec in _case("duct"):
@@ -515,11 +519,12 @@ def test_refracted_tier_one_caustic_passage_in_a_channel():
 
 
 @slow
-@pytest.mark.xfail(strict=True, reason="measured (D-332's limit, now against a wave solution): the 3-turn path at 600 m "
-                   "(launch -10.7 deg, two caustic passages) carries no phase in the tier (its 0/1 index) and SPARC's "
-                   "arrival is 178.9 deg from it, level +0.7 dB: the tier's arrival has the wrong sign")
 def test_refracted_tier_two_caustic_passages_in_a_channel():
+    """The 3-turn path at 600 m (launch -10.7 deg) passes two caustics. Before sonar-1b94 the tier took the passages
+    from the sign of the tube at the end only (0 or 1: `kmah`), gave it no phase, and SPARC's arrival was 178.9 deg
+    from it (a strict xfail, D-343). The tier now counts the tube's sign changes along the path (`n_caustic`, 2: a
+    factor -1). Bound: 30 deg (the one-passage bound)."""
     rec = {r["range"]: r for r in _case("channel")}[600.0]
     three = [a for a in rec["arrivals"] if a["turns"] == [3]]
-    assert len(three) == 1
+    assert len(three) == 1 and three[0]["n_caustic"] == [2] and three[0]["kmah"] == [0]
     assert abs(three[0]["phase_deg"]) < 30.0, three

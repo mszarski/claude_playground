@@ -498,6 +498,65 @@ def ray_points(prof: LayeredProfile, zs: float, a, d0, m, zt, horizontal_range, 
     bisection on the closed form of the leg it lies in (vectorised over rays and samples). The chord between
     neighbouring samples is within (R / n)^2 / (8 rho) of the arc, rho = c / (p |g|) >= c / |g|: 2.3 mm for R = 300 m,
     n = 24, |g| = 1 / s. For walking a curved path through occluders."""
+    return _track(prof, zs, a, d0, m, zt, horizontal_range, n)[0]
+
+
+def caustic_passages(prof: LayeredProfile, zs: float, a, d0, m, zt, k: int = 16, rel_step: float = 1e-5):
+    """The number of caustics each eigenray (launch magnitude a, family (d0, m), end depth zt) passes on its way
+    (sonar-1b94; D-343's first fault). Along the path, the tube of the partial path (the same family cut at an earlier
+    contact count m' and a depth z on its leg), J = dX/da sin(arrival) d0 with each boundary reflection's mirror flip
+    undone (the expression `solve` evaluates at the end), is negative leaving the source and changes sign at each
+    caustic. It is evaluated at k interior depths of every leg, in the order the ray travels them (closed form: no
+    bisection), with dX/da by a central difference on a (1 +- rel_step); a sample where a +- h falls outside the family
+    is skipped. Before, only the sign at the end was used (0 or 1 passages: an even number was not seen, and the 3-turn
+    path in D-343's channel had the wrong sign). Ours."""
+    a = np.asarray(a, dtype=float).ravel()
+    d0 = np.asarray(d0, dtype=float).ravel()
+    m = np.asarray(m).ravel().astype(int)
+    zt = np.asarray(zt, dtype=float).ravel()
+    n = len(a)
+    if n == 0:
+        return np.zeros(0, dtype=int)
+    c_s = float(prof.c(zs))
+    top, bot, _, _ = channel(prof, make_ray(a, c_s), zs, a)
+    up = d0 < 0
+    legs = int(m.max()) + 1
+    frac = (np.arange(k) + 0.5) / k
+    # samples [n, legs, k]: leg 0 from the source to the first contact (or to zt), leg i from contact i to the next
+    leg = np.arange(legs)[None, :]
+    is_top = up[:, None] ^ (leg % 2 == 0)                        # contact `leg` (1-based) is the channel's top
+    start = np.where(leg == 0, zs, np.where(is_top, top[:, None], bot[:, None]))
+    first_end = np.where(up, top, bot)[:, None]
+    nxt = np.where(leg == 0, first_end, np.where(is_top, bot[:, None], top[:, None]))
+    end = np.where(leg == m[:, None], zt[:, None], nxt)
+    z = start[..., None] + frac[None, None, :] * (end - start)[..., None]
+    shape = z.shape
+    rep = lambda v: np.broadcast_to(np.asarray(v)[:, None, None], shape).ravel()      # noqa: E731
+    am, dm, zz = rep(a), rep(d0), z.ravel()
+    mm = np.broadcast_to(leg[..., None], shape).ravel()
+    active = (np.broadcast_to(leg[..., None], shape) <= m[:, None, None]).ravel()
+    h = np.minimum(np.maximum(rel_step * am, 1e-9), 0.25 * np.minimum(am, 0.5 * np.pi - am))
+    ft = family_terms(prof, zs, am, dm, mm, zz)
+    xp = family_terms(prof, zs, am + h, dm, mm, zz)
+    xm = family_terms(prof, zs, am - h, dm, mm, zz)
+    ok = active & ft["valid"] & xp["valid"] & xm["valid"]
+    deriv = (xp["x"] - xm["x"]) / (2.0 * h)
+    flip = np.where((ft["n_surface"] + ft["n_bottom"]) % 2 == 0, 1.0, -1.0)
+    jt = (deriv * dm * ft["sin_arrival"] * flip).reshape(n, legs * k)
+    ok = (ok & (jt.ravel() != 0.0) & np.isfinite(jt.ravel())).reshape(n, legs * k)
+    count = np.zeros(n, dtype=int)
+    prev = -np.ones(n)
+    for col in range(legs * k):
+        v = np.sign(jt[:, col])
+        flipped = ok[:, col] & (v != prev)
+        count += flipped
+        prev = np.where(ok[:, col], v, prev)
+    return count
+
+
+def _track(prof: LayeredProfile, zs: float, a, d0, m, zt, horizontal_range, n: int = 24, free: bool = False):
+    """(points [R, n + 1, 2], contacts passed [R, n + 1], boundary reflections passed [R, n + 1]) of `ray_points`;
+    `free`: the ray's own track to the distance R (no end depth imposed; m should exceed the contacts it makes)."""
     a, d0, zt, rr = (np.asarray(v, dtype=float).ravel() for v in (a, d0, zt, horizontal_range))
     m = np.asarray(m).ravel().astype(int)
     c_s = float(prof.c(zs))
@@ -535,8 +594,13 @@ def ray_points(prof: LayeredProfile, zs: float, a, d0, m, zt, horizontal_range, 
         below = x < offset
         lo, hi = np.where(below, mid, lo), np.where(below, hi, mid)
     depth = z_a + 0.5 * (lo + hi) * (z_b - z_a)
-    depth[:, 0], depth[:, -1] = zs, zt
-    return np.stack([r, depth], axis=-1)
+    depth[:, 0] = zs
+    if not free:
+        depth[:, -1] = zt
+    # boundary reflections among the j contacts passed: contacts alternate top / bottom from the first direction
+    n_top = np.where(up[:, None], (j + 1) // 2, j // 2)
+    n_bnd = np.where(top_turn[:, None], 0, n_top) + np.where(bot_turn[:, None], 0, j - n_top)
+    return np.stack([r, depth], axis=-1), j, n_bnd
 
 
 # --- the provider --------------------------------------------------------------------------------------------------
@@ -628,6 +692,22 @@ class RefractedProvider(EigenrayProvider):
             return layered_reflection(grazing, img.frequency, c_bed, img.layers, **img.bottom, convention=img.reflection_phase)
         return rayleigh_reflection(grazing, c_bed, **img.bottom, convention=img.reflection_phase)
 
+    def _caustic_count(self, sol, zs: float) -> np.ndarray:
+        """Caustics passed by each eigenray (sonar-1b94): `kmah` (the sign of the tube at the end: 0 or 1) where a path
+        has fewer than two channel contacts with a turn among them (it cannot pass two), else counted along the path
+        (`caustic_passages`, closed form, shared Python on both engines); where the count's parity disagrees with `kmah` (a passage
+        between two samples missed) one passage is added, so the end sign always agrees with the tube's."""
+        kmah = np.asarray(sol["kmah"], dtype=int)
+        count = kmah.copy()
+        walk = (sol["turns"] >= 1) & (sol["turns"] + sol["n_surface"] + sol["n_bottom"] >= 2)
+        if np.any(walk):
+            w = np.flatnonzero(walk)
+            zt_w = np.clip(np.asarray(self._last_zt)[sol["point"][w]], 0.0, self.profile.bottom)
+            got = caustic_passages(self.profile, zs, np.abs(sol["a"][w]), sol["family_d0"][w], sol["family_m"][w], zt_w)
+            got = np.where(got % 2 != kmah[w] % 2, got + 1, got)
+            count[w] = got
+        return count
+
     def eigenrays(self, source, points) -> EigenraySet:
         _engine.ran("eigenrays", self._engine_name())
         source = np.asarray(source, dtype=float).reshape(3)
@@ -655,6 +735,7 @@ class RefractedProvider(EigenrayProvider):
             warnings.warn(f"refracted: {int(outside.sum())} field point(s) lie more than 1 cm outside the water (0 to {prof.bottom:g} m); "
                           "they are moved onto the nearest boundary", RuntimeWarning, stacklevel=2)
         zt = np.clip(zt, 0.0, prof.bottom)
+        self._last_zt = zt
         horiz = points[:, :2] - source[:2]
         rng = np.linalg.norm(horiz, axis=1)
         unit = np.divide(horiz, rng[:, None], out=np.tile([1.0, 0.0], (len(points), 1)), where=rng[:, None] > 0)
@@ -687,7 +768,8 @@ class RefractedProvider(EigenrayProvider):
             # the arc's absorption against the kernel's over c * delay (band centre)
             amp *= 10.0 ** (-(sol["att"] - self._absorption[1] * self.sound_speed * sol["t"]) / 20.0)
         sign = 1j if self.reflection_phase == "exp_plus_iwt" else -1j
-        amp *= np.where(sol["kmah"] == 1, sign, 1.0 + 0j)
+        sol["n_caustic"] = self._caustic_count(sol, zs)
+        amp *= sign ** (sol["n_caustic"] % 4)
         c_surface = float(prof.c(0.0))
         g_surf = np.arccos(np.clip(sol["p"] * c_surface, 0.0, 1.0))
         g_bed = np.arccos(np.clip(sol["p"] * float(prof.c(prof.bottom)), 0.0, 1.0))

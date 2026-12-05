@@ -78,6 +78,13 @@ def capture_ping():
 
     def simulate_ping(*args, **kwargs):
         first = "args" not in box
+        # The decomposition into single (outbound, return) pairs takes one amplitude per scatterer; the per-pair
+        # evaluation of rigid targets and shadows (sim/perpath.py, sonar-kvjc, on by default) gives each pair its own,
+        # which this capture cannot split. The captured ping is therefore made with them off, and that is said in the
+        # box (`per_path_off`), for the page to state. Scenes with no rigid target or occluder are not affected.
+        kwargs["per_path_targets"] = False
+        kwargs["per_path_shadows"] = False
+        box["per_path_off"] = True
         if first:
             rng = kwargs.get("rng")
             box.update(args=args, kwargs=dict(kwargs), active=True,

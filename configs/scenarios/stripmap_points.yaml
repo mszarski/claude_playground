@@ -1,21 +1,25 @@
 # Stripmap SAS with known navigation: three point targets on a flat seafloor.
-# Frame: origin on the seafloor below the first ping (ASASIN Sec. II-B), z down,
-# so the sonar flies at z = -altitude.
+# Frame: origin at the sea surface above the first ping, z down; the seafloor at z = 40, so the sonar flies
+# at z = 40 - altitude (ASASIN Sec. II-B puts the origin on the seafloor; D-352 moved it to the surface).
+# Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 40.0 m (`ours`: a plain shelf depth; the sonar flies 15 m above the bed;
+# the scene was written with z = 0 at the seabed before D-352, and every z moved down by 40.0 m).
 name: stripmap_points
 sonar: sas_auv
 fidelity: free_field
 sonar_overrides:
   receive: {window: {range: [38.0, 52.0]}}
-environment: {base: coastal_12c, absorption: none}
+environment: {base: coastal_12c, water_depth_m: 40.0, absorption: none}
+environment_overrides:
+  environment.water_depth_m: "the free field has no bed in its paths (direct paths only); the depth puts the scene in the suite's surface frame (D-352) and the scene's seafloor items lie on it"
 platform:
-  position: [0, 0, -15.0]          # 15 m altitude
+  position: [0, 0, 25.0]          # 15 m altitude
   rpy: [0, 0, 0]
   velocity: [1.6, 0, 0]            # 0.32 m per ping: half the receive array length
 pings: {count: 90, interval: 0.2}
 scene:
   - type: points
     label: targets
-    positions: [[14.4, 41.2, 0.0], [12.0, 38.0, 0.0], [17.0, 45.0, 0.0]]
+    positions: [[14.4, 41.2, 40.0], [12.0, 38.0, 40.0], [17.0, 45.0, 40.0]]
     target_strength_db: 0.0
 receiver: {noise_rms: 0.0, adc: false}
 seed: 1

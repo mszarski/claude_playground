@@ -1,0 +1,26 @@
+# Equivalence across families (sonar-kvjc): the 32-hydrophone flank line over an inline bottom that is both elastic
+# (shear_speed) and layered (one soft layer over the half-space), on the eigenray tier (Bellhop). Since sonar-kvjc the
+# environment's whole inline bottom reaches Bellhop (bottom_shear_speed, bottom_shear_attenuation, layers: the .brc
+# reflection table); before, only speed, density and attenuation did. Opt-out: give the ocean keys as null
+# (`propagation.environment.bottom_shear_speed: null`, `propagation.environment.layers: null`).
+# tests/python/test_equivalence_scenes.py shows it acting (needs Bellhop: the build's, or GPUSONAR_BELLHOP).
+# Frame: z down from the sea surface; 60 m of water, the array at 20 m, a target 600 m off at 40 m. Small: 1 ping.
+# Placeholders: every bottom number (an illustrative limestone under a silt layer), the target strength.
+name: flank_elastic_layered_bottom
+sonar: flank_32
+fidelity: eigenray
+sonar_overrides:
+  receive: {window: {range: [450.0, 750.0]}}
+environment:
+  base: coastal_12c
+  water_depth_m: 60.0
+  wind_speed_m_s: 0.0
+  bottom: {speed: 2400.0, density: 2.2, attenuation: 0.2, shear_speed: 1000.0, shear_attenuation: 0.5,
+           layers: [{thickness_m: 1.0, speed: 1560.0, density: 1.6, attenuation: 0.3}]}
+  absorption: ainslie_mccolm
+platform: {position: [0, 0, 20.0], rpy: [0, 0, 0], velocity: [0, 0, 0]}
+pings: {count: 1}
+scene:
+  - {type: points, label: target, positions: [[0.0, 600.0, 40.0]], target_strength_db: 10.0}
+receiver: {noise_rms: 0.0, adc: false}
+seed: 3304

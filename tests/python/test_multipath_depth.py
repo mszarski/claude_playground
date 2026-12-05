@@ -362,7 +362,14 @@ def chain_scenario(range_m, ts_db, sonar_rows=1, pings=4, former=False):
     cfg.pop("truth", None)
     cfg.pop("reverberation", None)
     cfg["fidelity"] = "image_source"
-    cfg["propagation"] = {"surface_z": 0.0, "bottom_z": None, "max_order": 1}
+    cfg["propagation"] = {"surface_z": 0.0, "bottom_z": None, "max_order": 1,
+                         # sonar-kvjc: the flat surface this case is built on, stated. Its purpose is the grouping of the
+                         # resolved image arrivals (direct and surface paths) into one detection and the depth read
+                         # from their delays; the scenario it comes from (popoto_12km) states a flat surface for its
+                         # eigenrays too. With the site's wind as the default time_spread.surface, the surface paths'
+                         # incoherent tail forms a second detection 40 m (6 km) / 25 m (12 km) behind, 10 to 18 dB down
+                         # (measured, docs/RESULTS.md "Equivalence across families").
+                         "wind_speed": None}
     cfg["sonar_overrides"]["receive"]["window"] = {"range": [range_m - 500.0, range_m + 500.0]}
     cfg["platform"] = {"position": [0.0, 0.0, 225.0], "rpy": [0.0, 0.0, 0.0], "velocity": [0.0, 0.0, 0.0]}
     cfg["pings"] = {"count": pings, "interval": 18.0}

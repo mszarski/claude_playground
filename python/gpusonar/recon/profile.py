@@ -88,18 +88,21 @@ def _knots(profile: dict, water_depth: float | None):
 
 def profile_table(profile: dict, sensor_depths, c_ref: float, max_range: float, depth_span, *,
                   dr: float = DEFAULT_DR, dz: float = DEFAULT_DZ, dzs: float = DEFAULT_DZS, max_turns: int = 2,
-                  water_depth: float | None = None, tol: float = 1e-11, jump_tol: float = DEFAULT_JUMP_TOL) -> dict:
+                  water_depth: float | None = None, tol: float = 1e-11, jump_tol: float = DEFAULT_JUMP_TOL,
+                  allow_exact: bool = True) -> dict:
     """The kernel's tables for a profile ({depth: [...], speed: [...]}, or depth_m / speed_m_s; water_depth or
     `water_depth` key: the bed, else no bed): a table at each distinct sensor depth (to 1 um) when there are at most
     MAX_EXACT_DEPTHS, else nodes `dzs` apart covering them, point depths over `depth_span` (min, max) in steps `dz`, horizontal
-    ranges 0 to `max_range` in steps `dr`; `c_ref` the speed of the straight part (any positive value: the record's)."""
+    ranges 0 to `max_range` in steps `dr`; `c_ref` the speed of the straight part (any positive value: the record's).
+    `allow_exact` False: nodes `dzs` apart whatever the number of distinct depths (a receiver that moves vertically
+    during the echo's flight: the kernel needs every depth in between, not only the listed ends; table_for passes it)."""
     prof = _knots(profile, water_depth)
     zs = np.asarray(sensor_depths, dtype=float).ravel()
     if zs.size == 0 or not np.all(np.isfinite(zs)):
         raise ValueError("profile_table: needs the sensors' depths")
     lo, hi = float(zs.min()), float(zs.max())
     distinct = np.unique(np.round(zs, 6))
-    exact = len(distinct) <= MAX_EXACT_DEPTHS
+    exact = allow_exact and len(distinct) <= MAX_EXACT_DEPTHS
     if exact:                                  # a table at each sensor depth, no interpolation in it
         nodes, step = distinct, 1.0
     else:
@@ -170,5 +173,11 @@ def table_for(records, points: np.ndarray, profile: dict, **kwargs) -> dict:
     flight = 2.0 * np.hypot(reach, float(np.ptp(pts[:, 2])) + 100.0) / (0.9 * c_ref)
     speed = max(float(np.linalg.norm(np.asarray(r.geometry.rx_pose.velocity))) for r in records)
     reach += 0.5 + speed * flight
+    # A receiver that moves vertically (or turns) during the flight is at depths between the listed ends: those need
+    # nodes dzs apart with linear interpolation, not exact depths, which the kernel would miss between them (sonar-87rm:
+    # a fan image with 0.5 m/s of heave was 99.5 % empty before, measured).
+    still = all(float(r.geometry.rx_pose.velocity[2]) == 0.0 and not np.any(np.asarray(r.geometry.rx_pose.rates, dtype=float))
+                for r in records)
+    kwargs.setdefault("allow_exact", still)
     return profile_table(profile, sensor_depths(records, flight), c_ref, reach,
                          (float(pts[:, 2].min()), float(pts[:, 2].max())), **kwargs)

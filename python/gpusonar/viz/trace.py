@@ -731,7 +731,7 @@ _SOURCES = {
     "sediment": ("one refracted ray into a fluid sediment", "Snell; J&R (2007) through the notes", "confirmed"),
     "eigenray": ("Bellhop 2-D eigenrays, looked up on a range-depth grid", "Bellhop (GPL-3, separate process), not re-validated; lookup ours", "ours"),
     "eigenray3d": ("Bellhop3D 3-D eigenrays, merged and scaled to its TL run", "Bellhop3D (GPL-3, separate process); merge ours", "ours"),
-    "refracted": ("curved paths through a depth-only profile, closed form per layer (NumPy only)", "ray theory derived in PHYSICS_NOTES 47; Bellhop as oracle", "ours"),
+    "refracted": ("curved paths through a depth-only profile, closed form per layer (NumPy and C++, D-332)", "ray theory derived in PHYSICS_NOTES 47; Bellhop as oracle", "ours"),
     "surface_pressure_release": ("surface reflection coefficient -1", "pressure release", "ours"),
     "rayleigh_fluid": ("Rayleigh fluid half-space reflection", "standard; sediment table via secondary (REFERENCES 3.1)", "via secondary"),
     "rayleigh_elastic": ("elastic half-space reflection", "J&R (2007) (9.34)-(9.40); shear values unconfirmed", "confirmed"),

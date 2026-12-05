@@ -183,6 +183,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
     depth = env.get("site_water_depth", env.get("water_depth"))
     wind = float(env.get("wind_speed") or 0.0)
     notes = []
+    unused = list(cfg.get("_environment_unused") or [])        # site keys the tier does not simulate, said (sonar-kvjc)
+    stated = list(cfg.get("_environment_stated") or [])        # the same, stated under environment_overrides
 
     # sound speed
     ssp_speed = ocean.get("ssp_speed") if tier in ("eigenray", "eigenray3d") else None
@@ -201,15 +203,20 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
     elif tier in ("eigenray3d", "refracted"):
         ssp_acts = "local profile only (warned)"
     else:
-        ssp_acts = "NO: one speed" + (" (warned)" if ssp.startswith("range") else " (silent)")
+        said = ssp.startswith("range") or "environment.profile" in unused or "environment.profile" in stated
+        ssp_acts = "NO: one speed" + (" (warned)" if said else " (silent)")
 
     # surface
     if tier in ("free_field", "sediment"):
         surface = "none in paths"
     elif tier in ("image_source", "refracted"):
         surface = "none" if prop.get("surface_z", 0.0) is None else f"flat, R = {prop.get('surface_coefficient', -1.0)}"
-        if wind > 0 and not (cfg.get("time_spread") or {}).get("surface"):
-            surface += f"; site wind {wind:g} m/s NOT in paths"
+        w = float(prop.get("wind_speed") or 0.0) if tier == "image_source" else 0.0
+        if w > 0:
+            surface += f" + coherent loss ({w:g} m/s, propagation.wind_speed)"
+        elif wind > 0 and not (cfg.get("time_spread") or {}).get("surface"):
+            how = "said" if "propagation.wind_speed" in unused else ("stated" if "propagation.wind_speed" in stated else "silent")
+            surface += f"; site wind {wind:g} m/s NOT in paths ({how})"
     else:
         w = float(prop.get("wind_speed") or 0.0)
         surface = f"flat + coherent loss ({w:g} m/s)" if w > 0 else "flat, pressure release"
@@ -226,7 +233,10 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
     if any(i.get("type") == "sea_surface" for i in items):
         surface += " + sea_surface facets"
     if env.get("bubble_model") and not (isinstance(ts.get("surface"), dict) and ts["surface"].get("bubble_loss_db") is not None):
-        surface += f"; bubble_model {env['bubble_model']} NOT in sim"
+        how = "said" if "environment.bubble_model" in unused else ("stated" if "environment.bubble_model" in stated else "silent")
+        surface += f"; bubble_model {env['bubble_model']} NOT in sim ({how})" if tier not in ("free_field", "sediment") else ""
+    elif env.get("bubble_model") and "time_spread.surface.bubble_loss_db" in cfg.get("_environment_filled", []):
+        surface += f" (environment bubble_model {env['bubble_model']} taken)"
     elif env.get("bubble_model"):
         surface += f" (environment bubble_model {env['bubble_model']} repeated by hand)"
 
@@ -235,7 +245,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
     if tier == "free_field":
         bottom = "none in paths"
         if depth is not None:
-            bottom += f" (site bed {float(depth):g} m, silent)"
+            how = "said" if "environment.water_depth_m" in unused else ("stated" if "environment.water_depth_m" in stated else "silent")
+            bottom += f" (site bed {float(depth):g} m, {how})"
             bathy = f"flat {float(depth):g} m (reverb/scene only)"
     elif tier == "sediment":
         pen = prop.get("penetration", "constant")
@@ -260,6 +271,8 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
             {"speed": ocean.get("bottom_speed"), "density": ocean.get("bottom_density")} if ocean.get("bottom_speed") is not None
             else ocean.get("bottom"))
         bottom = _bottom_text(b, sediments)
+        if float(ocean.get("bottom_shear_speed") or 0.0) > 0 and "elastic" not in bottom:
+            bottom += ", elastic"
         if ocean.get("layers") or ocean.get("brc"):
             bottom += ", layered (.brc)"
         if tier == "eigenray3d" and prop.get("bathymetry") is not None:
@@ -364,6 +377,7 @@ def scenario_row(name: str, sediments: dict, runners: dict) -> dict:
         "engines": engines, "backends": backends, "chain": chain, "views": views, "notes": notes, "warnings": warned,
         "site_wind_m_s": wind, "site_depth_m": None if depth is None else float(depth),
         "site_bottom": env.get("bottom") if isinstance(env.get("bottom"), (str, type(None))) else "inline",
+        "site_not_simulated": unused, "site_not_simulated_stated": stated,
     }
 
 
@@ -403,12 +417,12 @@ EVIDENCE = {
     "E10": ("python/gpusonar/environment.py", r'site.take\(prop, "wind_speed", wind, "propagation.wind_speed"', "present"),
     "E11": ("python/gpusonar/sim/bellhop.py", r"loss = acoustics.surface_coherent_reflection", "present"),
     "E12": ("python/gpusonar/sim/bellhop3d.py", r"surface_coherent_reflection\(np.arccos\(cos_s\), self.wind_speed", "present"),
-    "E13": ("python/gpusonar/sim/propagation.py", r"wind", "absent"),
+    "E13": ("python/gpusonar/sim/propagation.py", r"self.wind_speed = 0.0 if wind_speed is None else float\(wind_speed\)", "present"),
     "E14": ("python/gpusonar/sim/refraction.py", r"wind", "absent"),
     "E15": ("python/gpusonar/sim/simulator.py", r"bubble_model", "absent"),
     "E16": ("python/gpusonar/depthplan.py", r'"bubble_model": env.get\("bubble_model"\)', "present"),
     "E17": ("python/gpusonar/sim/bellhop.py", r"if self.altimetry is not None:", "present"),
-    "E18": ("python/gpusonar/sim/bellhop3d.py", r"altimetry", "absent"),
+    "E18": ("python/gpusonar/sim/bellhop3d.py", r"eigenray3d: a sea-surface shape \(propagation.environment.altimetry\) is not supported", "present"),
     "E19": ("python/gpusonar/sim/timespread.py", r"time_spread: not with an image_source provider that has bottom_slope", "present"),
     "E20": ("python/gpusonar/sim/simulator.py", r"points, amplitudes, velocities = scene.evaluate\(scenario_time, tx_position, rx_reference,", "present"),
     "E21": ("python/gpusonar/sim/simulator.py", r"seen = scene.visible\(tx_position, points\) & scene.visible\(rx_reference, points\)", "present"),
@@ -420,8 +434,8 @@ EVIDENCE = {
     "E27": ("python/gpusonar/live.py", r"sound_speed_profile", "absent"),
     "E28": ("python/gpusonar/fls3d.py", r"sound_speed_profile works with method='backproject' only", "present"),
     "E29": ("python/gpusonar/sim/engine.py", r"Echo synthesis for analytic pulses is C\+\+ only", "present"),
-    "E30": ("python/gpusonar/viz/trace.py", r"closed form per layer \(NumPy only\)", "present"),
-    "E31": ("python/gpusonar/sim/propagation.py", r"`refracted` \(opt-in, NumPy only in phase 1\)", "present"),
+    "E30": ("python/gpusonar/viz/trace.py", r"closed form per layer \(NumPy and C\+\+, D-332\)", "present"),
+    "E31": ("python/gpusonar/sim/propagation.py", r"`refracted` \(opt-in; NumPy and C\+\+ since D-332\)", "present"),
     "E32": ("python/gpusonar/sim/bellhop.py", r"# First-order delay correction from the grid node to the actual point.", "present"),
     "E33": ("tests/python/test_sparc_oracle.py", r"def test_refracted_tier_level_near_grazing_in_the_duct", "present"),
     "E34": ("tests/python/test_sparc_oracle.py", r"def test_refracted_tier_two_caustic_passages_in_a_channel", "present"),
@@ -439,10 +453,25 @@ EVIDENCE = {
     "E47": ("python/gpusonar/recon/fls.py", r"image_depth", "present"),
     "E48": ("python/gpusonar/sim/refraction.py", r"apparent_sensor", "present"),
     "E49": ("python/gpusonar/sim/propagation.py", r"elastic_shear", "present"),
-    "E50": ("python/gpusonar/sim/engine.py", r'- eigenrays: "cpp" \| "numpy" \(free_field, image_source, sediment\)', "present"),
+    "E50": ("python/gpusonar/sim/engine.py", r'- eigenrays: "cpp" \| "numpy" \(free_field, image_source, sediment, refracted\)', "present"),
+    "E66": ("python/gpusonar/environment.py", r"must be re-framed to z = 0 at", "present"),
     "E51": ("python/gpusonar/metocean_feeds.py", r"def ", "present"),
     "E53": ("python/gpusonar/sim/propagation.py", r"rms_wave_height|rms_height", "absent"),
     "E55": ("python/gpusonar/sim/timespread.py", r'loss = cfg.get\("bubble_loss_db", 0.0\)', "present"),
+    "E56": ("python/gpusonar/environment.py", r"the environment's depth profile \(thermocline\) is NOT simulated", "present"),
+    "E57": ("python/gpusonar/environment.py", r"class SiteNotSimulatedWarning\(UserWarning\):", "present"),
+    "E58": ("python/gpusonar/environment.py", r"is NOT on the image_source paths", "present"),
+    "E68": ("python/gpusonar/sim/perpath.py", r"def pair_amplitudes\(", "present"),
+    "E70": ("python/gpusonar/environment.py", r"def _spread_surface\(cfg: dict, wind, site\) -> None:", "present"),
+    "E69": ("python/gpusonar/sim/perpath.py", r"def leg_visible\(", "present"),
+    "E67": ("python/gpusonar/environment.py", r'prop\["wind_speed"\] = float\(wind\)', "present"),
+    "E59": ("python/gpusonar/environment.py", r'surf\["bubble_loss_db"\] = \{"model": str\(env\["bubble_model"\]\)\}', "present"),
+    "E60": ("python/gpusonar/environment.py", r"bubble law \(\{env\['bubble_model'\]!r\}\) is NOT simulated", "present"),
+    "E61": ("python/gpusonar/environment.py", r'\("shear_speed", "bottom_shear_speed"\), \("shear_attenuation", "bottom_shear_attenuation"\),', "present"),
+    "E62": ("python/gpusonar/environment.py", r"is NOT used by fidelity 'sediment' with penetration", "present"),
+    "E63": ("python/gpusonar/environment.py", r"is NOT in the paths of fidelity 'free_field'", "present"),
+    "E64": ("python/gpusonar/environment.py", r"is NOT on the refracted paths", "present"),
+    "E65": ("python/gpusonar/sim/propagation.py", r"image_source: wind_speed \(the coherent surface loss\) is not taken with bottom_slope", "present"),
     "E54": ("python/gpusonar/environment.py", r'site.take\(surf, "rms_height", env.get\("rms_wave_height"\)', "present"),
 }
 
@@ -450,9 +479,10 @@ EVIDENCE = {
 # long-range alike; which families have a scene that exercises the row is computed from the scenario rows.
 CAPABILITIES = [
     ("water", "depth-only sound-speed profile (thermocline)",
-     {"free_field": "IGNORED E1", "image_source": "IGNORED E2", "sediment": "IGNORED", "refracted": "yes E4",
+     {"free_field": "WARNED E56", "image_source": "WARNED E56", "sediment": "WARNED E56", "refracted": "yes E4",
       "eigenray": "yes", "eigenray3d": "yes"},
-     "free_field, image_source and sediment run at the one speed at the sonar; no warning for a depth profile (E3 warns only for profiles_by_range)"),
+     "free_field, image_source and sediment run at the one speed at the sonar; a depth profile there is said (E56, E57: once per "
+     "scenario, the key named; environment_overrides states it instead) since sonar-kvjc; before, nothing was said"),
     ("water", "range-dependent profile (profiles_by_range)",
      {"free_field": "WARNED E3", "image_source": "WARNED E3", "sediment": "WARNED E3", "refracted": "WARNED E3",
       "eigenray": "yes", "eigenray3d": "REFUSED E5"},
@@ -461,18 +491,18 @@ CAPABILITIES = [
      {"free_field": "n/a", "image_source": "n/a", "sediment": "n/a", "refracted": "n/a", "eigenray": "yes E45",
       "eigenray3d": "REFUSED E46"}, "eigenray: per-azimuth 2-D sections (Nx2-D), not 3-D rays"),
     ("bottom", "a bed in the paths (flat)",
-     {"free_field": "IGNORED E1", "image_source": "yes", "sediment": "approx (interface, no reflection)", "refracted": "yes",
+     {"free_field": "WARNED E63", "image_source": "yes", "sediment": "approx (interface, no reflection)", "refracted": "yes",
       "eigenray": "yes", "eigenray3d": "yes"},
-     "free_field: a site water depth and bottom are dropped from the paths without a word (reverberation and scene seafloor still use them)"),
+     "free_field: a site water depth and bottom are not in the paths, said on loading since sonar-kvjc (reverberation and scene seafloor still use them)"),
     ("bottom", "named sediment / fluid half-space",
-     {"free_field": "IGNORED", "image_source": "yes", "sediment": "IGNORED unless penetration fluid|rough E6",
+     {"free_field": "WARNED E63", "image_source": "yes", "sediment": "WARNED unless penetration fluid|rough E6 E62",
       "refracted": "yes", "eigenray": "yes", "eigenray3d": "yes"}, ""),
     ("bottom", "elastic bottom (shear)",
      {"free_field": "WARNED E8", "image_source": "yes", "sediment": "opt-in elastic_shear E49", "refracted": "yes",
-      "eigenray": "named row yes; environment dict shear IGNORED E7", "eigenray3d": "named row yes; dict shear IGNORED E7"}, ""),
+      "eigenray": "yes (named row; environment dict shear since sonar-kvjc E61)", "eigenray3d": "yes (named row; dict shear E61)"}, ""),
     ("bottom", "layered sediment",
-     {"free_field": "IGNORED", "image_source": "yes (bottom.layers)", "sediment": "REFUSED E37", "refracted": "yes",
-      "eigenray": ".brc yes; environment dict layers IGNORED E7", "eigenray3d": ".brc yes; dict layers IGNORED E7"}, ""),
+     {"free_field": "WARNED E63", "image_source": "yes (bottom.layers)", "sediment": "REFUSED E37", "refracted": "yes",
+      "eigenray": ".brc yes; environment dict layers since sonar-kvjc E61", "eigenray3d": ".brc yes; dict layers E61"}, ""),
     ("bottom", "tilted bed, walls",
      {"free_field": "n/a", "image_source": "yes", "sediment": "n/a", "refracted": "REFUSED E9",
       "eigenray": "range profile only E38", "eigenray3d": "yes (3-D grid)"}, ""),
@@ -483,22 +513,25 @@ CAPABILITIES = [
      {"free_field": "n/a (none)", "image_source": "yes, flat R = -1 E36", "sediment": "n/a (none)", "refracted": "yes, flat R = -1",
       "eigenray": "yes (vacuum)", "eigenray3d": "yes (vacuum)"}, ""),
     ("surface", "wind speed / sea state: coherent surface loss on bounce paths",
-     {"free_field": "n/a", "image_source": "IGNORED E10 E13 (unless time_spread.surface)", "sediment": "n/a",
-      "refracted": "IGNORED E10 E14 (unless time_spread.surface)",
-      "eigenray": "yes E11", "eigenray3d": "yes E12"},
-     "sea_state becomes wind_speed everywhere (acoustics.resolve_sea_state); only the Bellhop tiers put it on the paths"),
+     {"free_field": "n/a", "image_source": "yes by default as time_spread.surface E70; coherent-only by propagation.surface_loss: coherent E13 E67; flat by propagation.wind_speed: null; WARNED with tilted planes E58",
+      "sediment": "n/a",
+      "refracted": "yes by default as time_spread.surface E70 (no coherent-only form: WARNED E64; no wind in the tier itself E14)",
+      "eigenray": "yes by default as time_spread.surface E70; Bellhop's coherent factor by surface_loss: coherent E11",
+      "eigenray3d": "as eigenray E70 E12"},
+     "sea_state becomes wind_speed everywhere (acoustics.resolve_sea_state); on by default since the owner's decision of 2026-12-04, "
+     "energy-aware since sonar-kvjc step A: the coherent part on the ray, the incoherent rest spread after it (sim/timespread.py)"),
     ("surface", "surface roughness, time and Doppler spread (time_spread.surface)",
      {"free_field": "n/a (no bounce)", "image_source": "yes; REFUSED with tilted planes E19", "sediment": "n/a",
       "refracted": "yes", "eigenray": "yes", "eigenray3d": "yes; relief WARNED E44"},
      "opt-in; rms_wave_height_m reaches only this wrapper (E54), not the paths (E53)"),
     ("surface", "bubble layer loss (environment.bubble_model)",
-     {"free_field": "n/a", "sediment": "n/a"} | {t: "IGNORED from the environment E15; opt-in by hand in time_spread E55"
+     {"free_field": "n/a", "sediment": "n/a"} | {t: "yes with time_spread.surface (taken from the environment E59, applied E55); WARNED without it E60"
                                                  for t in ("image_source", "refracted", "eigenray", "eigenray3d")},
-     "read by the planners (depthplan, coverage, multipath_depth: E16); the simulator applies a bubble loss only when a scene "
-     "repeats it under time_spread.surface.bubble_loss_db"),
+     "read by the planners (depthplan, coverage, multipath_depth: E16); the simulator applies it at each surface bounce of the "
+     "time-spread paths (no reader in simulator.py, E15)"),
     ("surface", "altimetry (wave shape)",
      {"free_field": "n/a", "image_source": "n/a", "sediment": "n/a", "refracted": "n/a",
-      "eigenray": "yes, opt-in via propagation.environment.altimetry E17", "eigenray3d": "IGNORED E18"},
+      "eigenray": "yes, opt-in via propagation.environment.altimetry E17", "eigenray3d": "REFUSED E18"},
      "a scene sea_surface item (E41) adds facets that scatter; it does not move the reflecting surface"),
     ("surface", "surface reverberation (chapman_harris, kraus_surface, bubble_layer_surface)",
      {t: "yes E43" for t in TIERS}, "scattering-function method through the tier's eigenrays; flat boundary (E39)"),
@@ -508,15 +541,17 @@ CAPABILITIES = [
      {t: "opt-in, builds the environment" for t in TIERS},
      "Python only; never run against the live services (D-342)"),
     ("targets", "mesh targets (Kirchhoff PO, SBR, material)",
-     {"free_field": "yes", "image_source": "approx: one aspect reused on every bounce pair E20",
-      "sediment": "approx (one aspect)", "refracted": "approx: curved-path aspect at centroid E48",
-      "eigenray": "approx: straight-line aspect on every Bellhop pair E20", "eigenray3d": "approx: as eigenray"},
-     "the facets are evaluated once a ping from the straight (or, refracted, earliest curved) geometry, then every eigenray pair carries that amplitude; facet code NumPy, shared by both engines (E23)"),
+     {"free_field": "yes", "image_source": "yes per first-order leg pair E68; higher orders: straight-line aspect",
+      "sediment": "yes, the refracted leg's aspect E68", "refracted": "approx: curved-path aspect at centroid E48",
+      "eigenray": "yes per first-order leg pair E68 (classes by bounce counts)", "eigenray3d": "as eigenray E68"},
+     "since sonar-kvjc (synthesis.per_path_targets, default on; false: one straight-line aspect on every pair, E20) a rigid "
+     "target is evaluated per pair of first-order legs; facet code NumPy, shared by both engines (E23)"),
     ("targets", "mesh / occluder shadows",
-     {"free_field": "yes, straight line E21", "image_source": "approx: straight line only E21", "sediment": "approx: straight line",
-      "refracted": "yes, earliest curved path E22", "eigenray": "approx: straight line only E21",
-      "eigenray3d": "approx: straight line only E21"},
-     "bounce and Bellhop paths are not tested for blockage: a scatterer visible on the straight line keeps every path"),
+     {"free_field": "yes, straight line E21", "image_source": "yes, each leg's unfolded path E69; tilted planes: straight line",
+      "sediment": "approx: straight line", "refracted": "yes, earliest curved path E22",
+      "eigenray": "approx: each leg unfolded straight between z = 0 and the depth E69",
+      "eigenray3d": "as eigenray over a level bed E69; relief: straight line"},
+     "since sonar-kvjc (synthesis.per_path_shadows, default on; false: the straight line for every path, E21)"),
     ("targets", "boundary reverberation",
      {t: "yes" for t in TIERS} | {"image_source": "yes; tilted bed REFUSED E24"}, ""),
 ]
@@ -536,55 +571,71 @@ CHAIN = [
 ]
 
 # Findings, worst first: (title, evidence ids, what is ignored or wrong, proposed fix)
+# Findings, worst first: (title, evidence ids, what is ignored or wrong, proposed fix, status). The status says what
+# sonar-kvjc did about it ("open": nothing yet).
 FINDINGS = [
     ("A depth profile (thermocline) is silently dropped by free_field, image_source and sediment",
      ["E1", "E2", "E3"],
      "an environment with `profile` under these tiers runs at the one speed at the sonar; only `profiles_by_range` warns",
-     "warn (or refuse unless `environment_overrides` names it) when env.profile is set and the tier has one speed; point to `refracted`"),
+     "warn (or refuse unless `environment_overrides` names it) when env.profile is set and the tier has one speed; point to `refracted`",
+     "done (sonar-kvjc): WARNED, a SiteNotSimulatedWarning naming `environment.profile` (E56, E57); an isovelocity profile is not "
+     "said; no shipped scene warns"),
     ("Wind / sea state does not reach the image_source and refracted paths",
      ["E10", "E13", "E14"],
      "site wind_speed (or sea_state) sets surface reverberation and noise but the bounce paths keep R = -1 unless the scene adds time_spread.surface; the Bellhop tiers apply the coherent loss (E11, E12)",
-     "apply acoustics.surface_coherent_reflection per surface bounce in ImageSourceProvider / RefractedProvider (opt-in key), or warn that the paths are flat"),
+     "apply acoustics.surface_coherent_reflection per surface bounce in ImageSourceProvider / RefractedProvider (opt-in key), or warn that the paths are flat",
+     "done (sonar-kvjc): on by default on every tier with a surface as time_spread.surface (E70; the shipped image_source scenes of "
+     "section 2 moved, docs/RESULTS.md; no Bellhop scene moved: each windy one states a flat surface); coherent-only by "
+     "`propagation.surface_loss: coherent`, flat by `propagation.wind_speed: null`; WARNED with tilted planes (E58)"),
     ("free_field drops a site bed without a word",
      ["E1"],
      "a scenario with water_depth_m and bottom under free_field has no bottom path; reverberation and scene seafloor items still use the bed",
-     "warn when env has water_depth_m and the tier is free_field"),
+     "warn when env has water_depth_m and the tier is free_field", "done (sonar-kvjc): WARNED (E63)"),
     ("environment.bubble_model is never read by the simulator",
      ["E15", "E16", "E55"],
      "the planners apply the bubble loss; the simulator applies one only when the scene repeats it by hand under time_spread.surface.bubble_loss_db (popoto_12km_deep_sea_state_5 does; E55); a site with bubble_model and no such line simulates no bubble loss without a word",
-     "fill time_spread.surface.bubble_loss_db from environment.bubble_model in apply_to_scenario when time_spread.surface is set, and warn when it is not"),
+     "fill time_spread.surface.bubble_loss_db from environment.bubble_model in apply_to_scenario when time_spread.surface is set, and warn when it is not",
+     "done (sonar-kvjc): taken from the environment with time_spread.surface (E59), WARNED without it (E60); no shipped scene moves"),
     ("Environment dict bottoms lose shear and layers under eigenray / eigenray3d",
      ["E7"],
      "apply_to_scenario copies speed, density, attenuation only; `shear_speed`, `layers` of an inline environment bottom are dropped for Bellhop while image_source and refracted honour them",
-     "pass the whole dict as propagation.environment.bottom (OceanEnvironment accepts shear and layers)"),
+     "pass the whole dict as propagation.environment.bottom (OceanEnvironment accepts shear and layers)",
+     "done (sonar-kvjc): shear and layers passed (E61); no shipped scene has them inline, so none moves"),
     ("sediment tier (penetration: constant) ignores the environment's bottom",
      ["E6"],
      "only `sediment_speed` and a constant transmission are used; the site's sediment does not set the buried echo",
-     "warn when env.bottom is set and penetration is constant"),
+     "warn when env.bottom is set and penetration is constant", "done (sonar-kvjc): WARNED (E62)"),
     ("Mesh echoes take one aspect for every path pair",
      ["E20"],
      "Kirchhoff/SBR amplitudes are computed from the straight (refracted: earliest curved) geometry and reused on surface/bottom/Bellhop paths that arrive from other directions",
-     "evaluate the facets per eigenray pair (launch/arrival directions), at least for the first bounce order"),
+     "evaluate the facets per eigenray pair (launch/arrival directions), at least for the first bounce order",
+     "done (sonar-kvjc): per pair of first-order legs (E68), default on, opt-out synthesis.per_path_targets: false; refracted: "
+     "the refracted-tier package's"),
     ("Shadows are tested on the straight line only (all tiers but refracted)",
      ["E21", "E22"],
      "a scatterer visible on the straight line keeps every bounce/Bellhop path; one hidden keeps none",
-     "test occlusion along each path's legs (image points / Bellhop launch angles)"),
+     "test occlusion along each path's legs (image points / Bellhop launch angles)",
+     "done (sonar-kvjc): each leg's unfolded path (E69), default on, opt-out synthesis.per_path_shadows: false; sediment and "
+     "tilted planes keep the straight line"),
     ("Bellhop3D silently ignores altimetry",
      ["E18", "E17"],
      "propagation.environment.altimetry is written for Bellhop (2-D) only; the 3-D writer has no such field",
-     "refuse altimetry under eigenray3d"),
+     "refuse altimetry under eigenray3d", "done (sonar-kvjc): REFUSED (E18)"),
     ("The live chain (FLS deploy and long-range) has no sound-speed-profile imaging option",
      ["E27", "E25", "E26"],
      "FLS fan and SAS offer the opt-in correction; the live chain images with one speed per ping",
-     "port recon/profile.py tables to the live chain's backprojection (both engines), opt-in"),
+     "port recon/profile.py tables to the live chain's backprojection (both engines), opt-in", "open"),
     ("22 scenes put z = 0 at the seabed, not the sea surface",
      ["E1", "E35"],
      "every free_field SAS and mesh FLS scene and the sediment pair place the platform at negative z over a bed at z = 0 (no surface exists in those tiers, so nothing is wrong today); switching such a scene to image_source, refracted or a Bellhop tier would put the sea surface on the seabed, and nothing refuses it",
-     "refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header"),
+     "refuse a platform or scatterer at z < 0 when the tier has a surface (surface_z = 0), and state the frame in each scene's header",
+     "done (sonar-kvjc): REFUSED (E66); no shipped scene is refused. Done (sonar-x1jp, D-352): the 22 scenes re-framed to "
+     "z = 0 at the surface with a stated water depth (ours); their record data are unchanged to 2e-7 of the peak (float32 samples), the pose z "
+     "moved by the depth (tests/python/test_surface_frame.py)"),
     ("Stale labels say the refracted tier is NumPy only",
      ["E30", "E31", "E50"],
      "both engines run it since D-332; the 2-D scene pages print 'NumPy only' and the engine docstring omits refracted",
-     "change the three texts (the pages then need redrawing)"),
+     "change the three texts (the pages then need redrawing)", "done (sonar-kvjc): texts changed (E30, E31, E50)"),
 ]
 
 
@@ -650,16 +701,24 @@ def block_attention(rows) -> list:
         ("profile present, tier runs one speed (silent)", names(lambda r: r["ssp_acts"].endswith("(silent)"))),
         ("profile present, tier runs one speed (warned)", names(lambda r: r["ssp_acts"].endswith("(warned)") and r["ssp_acts"].startswith("NO"))),
         ("site wind > 0 but the paths' surface is flat with no loss (image_source, refracted: silent)",
-         names(lambda r: "NOT in paths" in r["surface"] and "wind" in r["surface"])),
+         names(lambda r: "NOT in paths (silent)" in r["surface"])),
+        ("site wind > 0 but the paths' surface is flat with no loss (image_source, refracted: said on loading; "
+         "`propagation.wind_speed: site` puts it on the paths)", names(lambda r: "NOT in paths (said)" in r["surface"])),
+        ("image_source paths with the site's coherent surface loss (propagation.wind_speed)", names(lambda r: "propagation.wind_speed)" in r["surface"])),
         ("site wind > 0, Bellhop paths flat by a stated environment_overrides", names(lambda r: "stated override" in r["surface"])),
-        ("free_field with a site bed (bed not in paths)", names(lambda r: "silent" in r["bottom"])),
+        ("free_field with a site bed (bed not in paths; said on loading)", names(lambda r: "site bed" in r["bottom"] and "said" in r["bottom"])),
+        ("free_field with a site bed (bed not in paths; silent)", names(lambda r: "site bed" in r["bottom"] and "silent" in r["bottom"])),
         ("scene seafloor depth differs from the site bed", names(lambda r: any("scene seafloor" in n for n in r["notes"]))),
         ("seabed-origin frame (platform at z < 0: z = 0 is the bed, not the surface)",
          names(lambda r: any("seabed-origin" in n for n in r["notes"]))),
         ("no `fidelity:` key (free_field by default)", names(lambda r: r["tier_default"])),
         ("environment.bubble_model set but not simulated", names(lambda r: "NOT in sim" in r["surface"])),
+        ("environment.bubble_model taken from the environment by time_spread.surface", names(lambda r: "bubble_model" in r["surface"] and "taken)" in r["surface"])),
         ("environment.bubble_model repeated by hand under time_spread.surface.bubble_loss_db", names(lambda r: "repeated by hand" in r["surface"])),
         ("loading the scenario warns", names(lambda r: r["warnings"])),
+        ("a site value the tier does not simulate, said on loading (SiteNotSimulatedWarning, sonar-kvjc)",
+         names(lambda r: r["site_not_simulated"])),
+        ("a site value the tier does not simulate, stated under environment_overrides", names(lambda r: r["site_not_simulated_stated"])),
     ]
     for title, ns in groups:
         L.append(f"- **{title}: {len(ns)}**" + (f": {', '.join(f'`{n}`' for n in ns)}" if ns else ""))
@@ -708,8 +767,9 @@ def block_evidence() -> list:
 
 def block_findings() -> list:
     L = []
-    for i, (title, ev, what, fix) in enumerate(FINDINGS, 1):
-        L.append(f"{i}. **{title}.** {what}. Evidence: {', '.join(_evidence_line(e) for e in ev)}. Proposed fix: {fix}.")
+    for i, (title, ev, what, fix, status) in enumerate(FINDINGS, 1):
+        L.append(f"{i}. **{title}.** {what}. Evidence: {', '.join(_evidence_line(e) for e in ev)}. Proposed fix: {fix}. "
+                 f"**Status:** {status}.")
     return L
 
 
@@ -765,7 +825,7 @@ def build_json(rows) -> dict:
     return {"generated_by": "tools/system_summary.py", "scenarios": rows,
             "capabilities": [{"group": g, "feature": f, "tiers": c, "note": n} for g, f, c, n in CAPABILITIES],
             "chain": [{"feature": f, "families": c, "note": n} for f, c, n in CHAIN],
-            "findings": [{"title": t, "evidence": e, "what": w, "fix": x} for t, e, w, x in FINDINGS],
+            "findings": [{"title": t, "evidence": e, "what": w, "fix": x, "status": st} for t, e, w, x, st in FINDINGS],
             "evidence": {k: {"file": p, "pattern": pat, "kind": kind} for k, (p, pat, kind) in EVIDENCE.items()},
             "in_progress_2026_12_04": list(IN_PROGRESS)}
 

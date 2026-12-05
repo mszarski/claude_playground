@@ -188,9 +188,23 @@ class ImageSourceProvider(EigenrayProvider):
                  walls: list[dict] | None = None, bottom: dict | None = None,
                  engine: str | None = None, arrival_floor_db: float | None = None, max_order_cap: int | None = None,
                  bottom_slope=None, wall_order: int | None = None,
-                 reflection_phase: str = "exp_plus_iwt", frequency: float | None = None):
+                 reflection_phase: str = "exp_plus_iwt", frequency: float | None = None,
+                 wind_speed: float | None = None):
         self.sound_speed = float(sound_speed)
         self.engine = engine
+        # Opt-in coherent loss at each surface bounce (sonar-kvjc, finding 2; `propagation.wind_speed`, the key and the
+        # physics of the eigenray tier, sim/bellhop.py): every surface bounce of a path is multiplied by
+        # acoustics.surface_coherent_reflection(grazing, wind_speed, frequency, sound_speed), exp(-Gamma^2 / 2),
+        # Gamma = 2 k h sin(grazing), h the Pierson-Moskowitz height of the wind (in acoustics; the
+        # Rayleigh-parameter coherent reflection, a standard result not checked against print: `ours`, as for the
+        # eigenray tier, viz/trace.py `rough_surface_coherent`). In
+        # isovelocity water every bounce of one image path grazes at the angle of the straight line to the image.
+        # None or 0 (the default): the flat pressure-release surface it always was. Applied after either engine's
+        # paths, so the two engines stay equal. With bottom_slope or {point, normal} walls it is refused (a tilted
+        # bounce changes the grazing angle at the next surface bounce, which the paths do not carry).
+        self.wind_speed = 0.0 if wind_speed is None else float(wind_speed)
+        if not (np.isfinite(self.wind_speed) and self.wind_speed >= 0.0):
+            raise ValueError(f"image_source: wind_speed {wind_speed!r}: a wind speed in m/s, 0 or more")
         self.reflection_phase = _check_reflection_phase(reflection_phase, "image_source: reflection_phase")
         self.surface_z = surface_z
         self.bottom_z = bottom_z
@@ -272,6 +286,23 @@ class ImageSourceProvider(EigenrayProvider):
         elif self.wall_order is not None:
             raise ValueError("image_source: wall_order applies to walls given as {point, normal, coefficient} (or with "
                              "bottom_slope); {axis, position} walls are applied once")
+        if self.wind_speed > 0.0:
+            if self.general:
+                raise ValueError("image_source: wind_speed (the coherent surface loss) is not taken with bottom_slope or a "
+                                 "{point, normal} wall: a tilted bounce changes the grazing angle of the next surface bounce")
+            if self.frequency is None or not (np.isfinite(self.frequency) and self.frequency > 0.0):
+                raise ValueError("image_source: wind_speed (the coherent surface loss) needs `frequency` (Hz) > 0")
+
+    def _surface_loss(self, es: EigenraySet) -> EigenraySet:
+        """The opt-in coherent loss of every surface bounce (`wind_speed`), on paths of either engine; unchanged
+        without it."""
+        if self.wind_speed <= 0.0 or self.surface_z is None or not np.any(es.n_surface):
+            return es
+        from .. import acoustics
+        grazing = np.arcsin(np.clip(np.abs(es.launch[..., 2]), 0.0, 1.0))
+        loss = acoustics.surface_coherent_reflection(grazing, self.wind_speed, self.frequency, self.sound_speed)
+        es.amplitude = es.amplitude * loss ** es.n_surface
+        return es
 
     def _order_for(self, source, points) -> int:
         """The bounce order of this call: `max_order` when it was given, else the energy criterion of the class
@@ -282,7 +313,7 @@ class ImageSourceProvider(EigenrayProvider):
             return 0
         pts = points if len(points) <= 256 else points[np.unique(np.linspace(0, len(points) - 1, 256).astype(int))]
         probe = (self._planes.eigenrays(source, pts, self.max_order_cap + 1, 0) if self.general
-                 else self._eigenrays_numpy(source, pts, self.max_order_cap + 1, walls=False))
+                 else self._surface_loss(self._eigenrays_numpy(source, pts, self.max_order_cap + 1, walls=False)))
         mag = np.abs(probe.amplitude)
         rel = mag / np.maximum(mag.max(axis=1, keepdims=True), 1e-300)
         bounces = (probe.n_surface + probe.n_bottom)[0]
@@ -329,6 +360,9 @@ class ImageSourceProvider(EigenrayProvider):
                 yield img, ns, nb
 
     def eigenrays(self, source, points) -> EigenraySet:
+        return self._surface_loss(self._eigenrays(source, points))
+
+    def _eigenrays(self, source, points) -> EigenraySet:
         source = np.asarray(source, dtype=float)
         points = np.atleast_2d(np.asarray(points, dtype=float))
         # Field points are [S, 3] (or one point [3]) on both engines. Before a-wallaxis any other shape sent the C++
@@ -1240,7 +1274,7 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
     - `eigenray`: sim.bellhop.BellhopProvider; `options["environment"]` is the
       OceanEnvironment's keyword arguments and the rest go to the provider (`sound_speed`
       is not used: the environment's profile gives it);
-    - `refracted` (opt-in, NumPy only in phase 1): sim.refraction.RefractedProvider, curved paths through the
+    - `refracted` (opt-in; NumPy and C++ since D-332): sim.refraction.RefractedProvider, curved paths through the
       depth-only profile `options["profile"]` with the image-source tier's boundaries and bounce order;
     - `eigenray3d` (opt-in): sim.bellhop3d.Bellhop3DProvider (Bellhop3D over a 3-D
       `bathymetry`), the same `environment` and the provider's keywords; an unknown key is
@@ -1265,14 +1299,17 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
         _refuse_unknown(options, _SEDIMENT_KEYS, "sediment: ")
         return _with_engine(SedimentProvider(sound_speed, **options), engine)
     if tier == "refracted":
-        # Opt-in (sonar-xp9i, phase 1): curved paths through a depth-only profile, NumPy only (sim/refraction.py).
+        # Opt-in (sonar-xp9i): curved paths through a depth-only profile, NumPy and C++ since D-332 (sim/refraction.py).
         from .refraction import RefractedProvider
         return RefractedProvider(sound_speed, **dict(options, **({"engine": engine} if engine is not None else {})))
     if tier == "eigenray":
-        from .bellhop import BellhopProvider, OceanEnvironment
+        # `paths: bellhop` (the default) runs the Bellhop program; `paths: own` (opt-in, sonar-1b94) our own tracer,
+        # sim/own_rays.py, on the selected engine, with everything else of the tier unchanged.
+        from .bellhop import OceanEnvironment
+        from .own_rays import make_eigenray_provider
         opts = dict(options)
         env = OceanEnvironment(**opts.pop("environment"))
-        return BellhopProvider(env, **opts)
+        return make_eigenray_provider(env, opts, engine=engine)
     if tier == "eigenray3d":
         # Bellhop3D (opt-in; sim/bellhop3d.py). Keys are checked here: a misspelt one is refused with the nearest.
         import difflib
@@ -1304,6 +1341,13 @@ def two_way_paths(provider: EigenrayProvider, tx_position, rx_reference, points,
     """
     out = provider.eigenrays(tx_position, points)
     back = provider.eigenrays(rx_reference, points)
+    return pair_eigenrays(out, back, tx_position, rx_reference, amplitudes, velocities, lambert, normals, engine=engine)
+
+
+def pair_eigenrays(out: EigenraySet, back: EigenraySet, tx_position, rx_reference, amplitudes,
+                   velocities=None, lambert=None, normals=None, engine: str | None = None):
+    """The pairing of `two_way_paths` on eigenray sets already computed (sim/perpath.py calls it on sets reduced to one
+    ray each). Either engine; the result is that of `two_way_paths`."""
     # Rays with a path-length rate (frequency spreading within a ping) give each end of a
     # pair its own velocity: the scatterer's plus the leg's rate along the ray.
     rates = [None if e.range_rate is None or not np.any(e.range_rate) else e.range_rate for e in (out, back)]

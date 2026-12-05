@@ -161,7 +161,9 @@ def _hull_span_threshold_delta(build_name: str) -> float:
     from gpusonar import buildspec as bs
     d = bs.derive(bs.load(build_name))
     d_pre = copy.deepcopy(d)
-    d_pre["deploy"]["chain"].pop("cfar", None)
+    # The hull scale alone off (D-349: the rest of the deployed `cfar`, the budget of 2e-4 and the noise model, stays): the
+    # hull's own cost on the threshold, as before D-349 when the hull was the whole of the long-range `cfar`.
+    d_pre["deploy"]["chain"]["cfar"] = dict(d_pre["deploy"]["chain"]["cfar"], hull_span_m=0.0)
     return bs.detection(d)["threshold_db"] - bs.detection(d_pre)["threshold_db"]
 
 
@@ -278,9 +280,10 @@ def test_pop3_states_the_baseline_and_the_alternate_by_sea_state(built):
     # The committed transmit grid (docs/design/popoto_trade_study.json) was run again on 2026-12-03 on the builds as shipped (the
     # projector at the bottom centre of the face, D-321; D-293's third CFAR scale): the build's own plan is the grid's cell again.
     # Before -> after (the planner takes the projector's depth for its surface image): large_submerged +5.31 -> +4.32 dB, own
-    # depth 445 -> 325 m; ship +6.27 -> +6.22 dB.
-    assert D["baseline"]["margins_db"]["large_submerged"] == pytest.approx(4.32, abs=0.05)
-    assert D["baseline"]["margins_db"]["ship"] == pytest.approx(6.22, abs=0.05)
+    # depth 445 -> 325 m; ship +6.27 -> +6.22 dB. D-349 (the long-range detector at 2e-4 a ping; the grid run again in cpu-xl job
+    # 6b13f315dccc34da94529b28), said plainly: large_submerged +4.32 -> +4.04 dB, ship +6.22 -> +5.95 dB.
+    assert D["baseline"]["margins_db"]["large_submerged"] == pytest.approx(4.04, abs=0.05)
+    assert D["baseline"]["margins_db"]["ship"] == pytest.approx(5.95, abs=0.05)
     for c in ("large_submerged", "ship"):
         b = grid["deep_no_bottom_return__ss3__apl_1994"]["2 s 197 dB"][c]["margin_db"]
         a = grid["deep_no_bottom_return__ss5__apl_1994"]["4 s 203 dB"][c]["margin_db"]

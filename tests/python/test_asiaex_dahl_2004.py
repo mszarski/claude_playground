@@ -85,7 +85,9 @@ def test_the_record_has_the_arrivals_where_the_geometry_puts_them(cfg):
     src, rx, c, depth = _geometry(cfg)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        res = run_scenario(NAME, {"time_spread": None, "pings": {"count": 1}})
+        # The reproduction states its surface: flat, no time spreading (since sonar-kvjc the site's wind would otherwise
+        # become time_spread.surface by default; the arrivals measured here are the flat-surface image arrivals).
+        res = run_scenario(NAME, {"time_spread": None, "propagation": {"wind_speed": None}, "pings": {"count": 1}})
     rec = res.records[0]
     fs, t0 = rec.samples.sample_rate, rec.samples.start_time
     x = sv.samples_of(res, 0)[0]

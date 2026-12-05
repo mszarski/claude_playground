@@ -74,8 +74,11 @@ BASE = {"name": "t", "sonar": "flank_32", "fidelity": "image_source",
         "scene": [{"type": "points", "positions": [[0.0, 200.0, 30.0]], "target_strength_db": 10.0}], "seed": 3}
 # Change D (sound speed follows temperature): `coastal_12c` no longer types 1500 m/s beside 12 deg C, so the spelled-out
 # copy does not either; both get the water's own speed (Mackenzie: 1496.8 m/s).
+# sonar-kvjc: the image_source surface takes the site's wind by default (as time_spread.surface since its step A), so
+# the spelled-out copy spells it too.
 SPELLED = {**BASE, "environment": {"temperature": 12.0, "salinity": 35.0},
            "propagation": {"bottom_z": 60.0, "max_order": 1, "bottom": {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}},
+           "time_spread": {"surface": {"wind_speed": 7.0}},
            "reverberation": [{"boundary_z": 60.0, "mu_db": -27.0}, {"boundary_z": 0.0, "model": "chapman_harris", "wind_speed": 7.0}],
            "absorption": "ainslie_mccolm", "receiver": {"adc": False, "ambient_noise": {"wind_speed": 7.0, "shipping": 0.3}}}
 ONCE = {**BASE, "environment": {"base": "coastal_12c_sand", "water_depth_m": 60.0, "wind_speed_m_s": 7.0, "shipping": 0.3, "absorption": "ainslie_mccolm",
@@ -102,6 +105,7 @@ def test_blocks_take_their_site_values_and_contradictions_are_errors():
     env = environment.resolve(ONCE["environment"], strict=True)
     out = environment.apply_to_scenario(ONCE, env, sonar)
     assert out["propagation"] == {"max_order": 1, "bottom_z": 60.0, "bottom": {"speed": 1650.0, "density": 1.9, "attenuation": 0.8}}
+    assert out["time_spread"] == {"surface": {"wind_speed": 7.0}}                     # the site's wind on the surface: sonar-kvjc
     assert out["reverberation"] == [{"mu_db": -27.0, "boundary_z": 60.0}, {"model": "chapman_harris", "boundary_z": 0.0, "wind_speed": 7.0}]
     assert out["receiver"]["ambient_noise"] == {"model": "wenz", "wind_speed": 7.0, "shipping": 0.3} and out["absorption"] == "ainslie_mccolm"
     assert "reverberation[1].wind_speed" in out["_environment_filled"]
@@ -159,6 +163,9 @@ def test_every_shipped_scenario_states_its_site_once():
             warnings.simplefilter("error", UserWarning)                       # no stale override, no unexplained sound speed
             warnings.filterwarnings("ignore", message=".*unconfirmed.*")
             warnings.filterwarnings("ignore", message=".*placeholder.*")
+            # sonar-kvjc: a site value the scene's tier does not simulate is said (SiteNotSimulatedWarning); which shipped
+            # scenes say what is held by tests/python/test_site_equivalence.py and docs/SYSTEM_SUMMARY.md, not here.
+            warnings.filterwarnings("ignore", category=environment.SiteNotSimulatedWarning)
             cfg = load_scenario_config(name)
         env = cfg["environment"]
         assert env["_resolved"] and env["sound_speed"] > 1400.0
@@ -167,9 +174,10 @@ def test_every_shipped_scenario_states_its_site_once():
         for key in site_keys["propagation"]:
             if key == "bottom" and typed.get("fidelity") == "sediment":
                 # The sediment tier's `bottom` is the medium the buried objects lie in, typed beside the tier's own
-                # `sediment_speed` and `interface_z` (which were always typed there). Such a scene has no stated water
+                # `sediment_speed` and `interface_z` (which were always typed there). Such a scene had no stated water
                 # depth, and an environment bottom needs one, so the rule is not applied to this key of this tier
-                # (narrowed 2026-11-26 when buried_cylinder and buried_objects took `penetration: fluid`).
+                # (narrowed 2026-11-26 when buried_cylinder and buried_objects took `penetration: fluid`; since D-352
+                # they state a water depth, and the bottom stays typed under the tier).
                 assert set(typed["propagation"]["bottom"]) <= {"sediment", "speed", "density", "attenuation"}, name
                 continue
             assert key not in (typed.get("propagation") or {}), f"{name}: propagation.{key} is typed; it belongs to the environment"

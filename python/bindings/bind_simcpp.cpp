@@ -10,6 +10,7 @@
 #include <cstring>
 #include <optional>
 
+#include "sonar/sim/own_rays.hpp"
 #include "sonar/sim/paths.hpp"
 #include "sonar/sim/refraction.hpp"
 #include "sonar/sim/reverb.hpp"
@@ -667,6 +668,76 @@ void bind_simcpp(py::module_& m) {
     return sim::refraction::Profile(std::vector<double>(depth.data(), depth.data() + depth.size()),
                                     std::vector<double>(speed.data(), speed.data() + speed.size()), has_bottom);
   };
+  m.def(
+      "sim_own_rays_trace",
+      [](const py::dict& med, const ArrD& alpha, double zs, const ArrD& ranges, double h_max, double min_coefficient,
+         double tol) -> py::dict {
+        const auto vec = [&](const char* key) {
+          const auto a = med[key].cast<ArrD>();
+          return std::vector<double>(a.data(), a.data() + a.size());
+        };
+        const auto ivec = [&](const char* key) {
+          const auto a = med[key].cast<py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>>();
+          return std::vector<std::int64_t>(a.data(), a.data() + a.size());
+        };
+        sim::own_rays::Medium m;
+        m.zg = vec("zg");
+        m.cm = vec("cm");
+        m.gm = vec("gm");
+        m.n_sec = med["n_sec"].cast<int>();
+        m.n_z = static_cast<int>(m.zg.size());
+        m.rb = vec("rb");
+        m.sec_m = ivec("sec_m");
+        m.sec_m1 = ivec("sec_m1");
+        m.sec_r0 = vec("sec_r0");
+        m.sec_dr = vec("sec_dr");
+        {
+          const auto ins = ivec("sec_inside");
+          m.sec_inside.assign(ins.begin(), ins.end());
+        }
+        m.top_za = vec("top_za");
+        m.top_sl = vec("top_sl");
+        m.top_ra = vec("top_ra");
+        m.bed_za = vec("bed_za");
+        m.bed_sl = vec("bed_sl");
+        m.bed_ra = vec("bed_ra");
+        m.depth = med["depth"].cast<double>();
+        m.r_box = med["r_box"].cast<double>();
+        m.bt_g = vec("bt_g");
+        m.bt_mag = vec("bt_mag");
+        m.bt_phase = vec("bt_phase");
+        const std::size_t n_int = m.rb.size() - 1;
+        if (m.cm.size() != static_cast<std::size_t>(m.n_sec * m.n_z) || m.gm.size() != static_cast<std::size_t>(m.n_sec * (m.n_z - 1)) ||
+            m.sec_m.size() != n_int || m.sec_m1.size() != n_int || m.sec_r0.size() != n_int || m.sec_dr.size() != n_int ||
+            m.sec_inside.size() != n_int || m.top_za.size() != n_int || m.bed_za.size() != n_int || m.bt_g.size() < 2 ||
+            m.bt_mag.size() != m.bt_g.size() || m.bt_phase.size() != m.bt_g.size())
+          throw std::invalid_argument("sim_own_rays_trace: medium tables of inconsistent sizes");
+        const std::vector<double> al(alpha.data(), alpha.data() + alpha.size()), rr(ranges.data(), ranges.data() + ranges.size());
+        sim::own_rays::Crossings c;
+        {
+          py::gil_scoped_release release;
+          c = sim::own_rays::trace(m, al, zs, rr, h_max, min_coefficient, tol);
+        }
+        const py::ssize_t n = c.n_rays, r = c.n_ranges;
+        py::dict d;
+        d["have"] = to_array<std::uint8_t, bool>(std::move(c.have), {n, r});
+        d["z"] = to_array(std::move(c.z), {n, r});
+        d["tau"] = to_array(std::move(c.tau), {n, r});
+        d["xi"] = to_array(std::move(c.xi), {n, r});
+        d["zeta"] = to_array(std::move(c.zeta), {n, r});
+        d["c"] = to_array(std::move(c.c), {n, r});
+        d["q"] = to_array(std::move(c.q), {n, r});
+        d["p"] = to_array(std::move(c.p), {n, r});
+        d["n_surface"] = to_array(std::move(c.n_surface), {n, r});
+        d["n_bottom"] = to_array(std::move(c.n_bottom), {n, r});
+        d["n_caustic"] = to_array(std::move(c.n_caustic), {n, r});
+        d["refl"] = to_array(std::move(c.refl), {n, r});
+        d["extra"] = c.extra;
+        return d;
+      },
+      py::arg("medium"), py::arg("alpha"), py::arg("zs"), py::arg("ranges"), py::arg("h_max"), py::arg("min_coefficient"),
+      py::arg("tol"),
+      "own_rays.py `trace` in C++ (sonar-1b94): each ray's first forward crossing of every receiver range.");
   m.def(
       "sim_refracted_solve",
       [make_profile](const ArrD& depth, const ArrD& speed, bool has_bottom, double zs, const ArrD& zt, const ArrD& rng,

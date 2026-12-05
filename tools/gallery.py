@@ -109,6 +109,12 @@ def sweep_frames(image, radius, n=10):
     return [np.where(radius <= e, image, 0.0) for e in edges], [f"echoes back from within {e:.4g} m" for e in edges]
 
 
+def bed_z(cfg) -> float:
+    """The seabed's z in a scene (z = 0 at the sea surface, z down: the scene's water depth; D-352 moved the scenes that
+    had z = 0 on the bed to this frame). The SAS, rail and buried-object images are formed on it."""
+    return float(cfg["environment"]["water_depth"])
+
+
 def object_levels(scene, power, to_pixel, median=None):
     """Mean image power over each labelled object's scatterers, in dB over the image median."""
     median = float(np.median(power)) if median is None else float(median)
@@ -205,7 +211,7 @@ def run_sas(name, cfg, backend, quick):
     pixel = p["pixel"] * (2 if quick else 1)
     x, y = np.arange(*p["x"], pixel), np.arange(*p["y"], pixel)
     X, Y = np.meshgrid(x, y, indexing="ij")
-    points = np.stack([X, Y, np.zeros_like(X)], axis=-1)
+    points = np.stack([X, Y, np.full_like(X, bed_z(cfg))], axis=-1)
 
     def image(recs):
         return np.abs(recon.sas_image(recs, points, interp="linear", backend=backend)) ** 2
@@ -213,7 +219,7 @@ def run_sas(name, cfg, backend, quick):
     panels = {"Navigation only": image(records)}
     metrics = {"scatterers": len(result.scene), "pings": len(records)}
     if core.HAVE_MOTION:
-        estimate = motion.estimate_motion(records)
+        estimate = motion.estimate_motion(records, motion.MotionOptions(seafloor_z=bed_z(cfg)))
         corrected = [r.copy() for r in records]
         motion.apply_motion(corrected, estimate)
         panels["Estimated motion"] = image(corrected)
@@ -260,7 +266,7 @@ def run_rail(name, cfg, backend, quick):
     pixel = 0.002 if quick else 0.001
     x, y = np.arange(-0.02, 0.32, pixel), np.arange(1.78, 1.985, pixel)
     X, Y = np.meshgrid(x, y, indexing="ij")
-    points = np.stack([X, Y, np.zeros_like(X)], axis=-1)
+    points = np.stack([X, Y, np.full_like(X, bed_z(cfg))], axis=-1)
     power = np.abs(recon.sas_image(records, points, interp="linear", backend=backend)) ** 2
 
     def to_pixel(pts):
@@ -297,11 +303,12 @@ def run_buried(name, cfg, backend, quick):
     recon.prepare(records, backend=backend)
     step = 0.04 if quick else 0.02
     x, y = np.arange(-0.6, 0.7001, step), np.arange(-0.5, 0.7001, step)
-    depths = np.arange(0.02, 0.5001, 0.01)
+    depths = np.arange(0.02, 0.5001, 0.01)                  # below the interface
     prop = cfg["propagation"]
-    vol = recon.image_volume(records, x, y, depths, interface_z=float(prop["interface_z"]),
+    iface = float(prop["interface_z"])                        # the bed (D-352: z = 0 at the surface)
+    vol = recon.image_volume(records, x, y, iface + depths, interface_z=iface,
                              sediment_speed=float(prop["sediment_speed"]), backend=backend)
-    plain = recon.image_volume(records, x, y, depths, backend=backend)
+    plain = recon.image_volume(records, x, y, iface + depths, backend=backend)
     mag = np.abs(vol.data)
 
     def top_of(mag_, cx, cy):
@@ -319,7 +326,7 @@ def run_buried(name, cfg, backend, quick):
     fig, axes = plt.subplots(1, 3, figsize=(14, 4.4), constrained_layout=True)
     for ax, depth, title in ((axes[0], 0.25, "Depth slice at 0.25 m (cylinder top)"),
                              (axes[1], 0.14, "Depth slice at 0.14 m (sphere top)")):
-        m = ax.imshow(20 * np.log10(np.maximum(vol.depth_slice(depth) / ref, 1e-6)),
+        m = ax.imshow(20 * np.log10(np.maximum(vol.depth_slice(iface + depth) / ref, 1e-6)),
                       extent=[y[0], y[-1], x[-1], x[0]], cmap="gray", vmin=-6, vmax=30, aspect="equal")
         ax.set_title(title)
         ax.set_xlabel("y (m)")
@@ -1235,7 +1242,7 @@ def run_sas_survey(name, cfg, backend, quick):
     pixel = 0.08 if quick else 0.02                        # 2 cm: the image resolves 2.0 cm x 2.6 cm
     x, y = np.arange(*p["x"], pixel), np.arange(*p["y"], pixel)
     X, Y = np.meshgrid(x, y, indexing="ij")
-    points = np.stack([X, Y, np.zeros_like(X)], axis=-1)
+    points = np.stack([X, Y, np.full_like(X, bed_z(cfg))], axis=-1)
 
     def to_pixel(pts):
         i = np.rint((pts[:, 0] - x[0]) / pixel).astype(int)
@@ -1505,8 +1512,8 @@ QUICK = {
     "fls_120k_transit": lambda c: _thin_transit(c),
     "fls_170k_transit": lambda c: _thin_transit(c),
     "fls_330k_transit": lambda c: _thin_transit(c),
-    "sas_minsas_survey": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[9.0, 0.0, -12.0]),
-                                    c["platform"]["legs"][1].update(pings=40, start=[31.0, 100.0, -12.0])),
+    "sas_minsas_survey": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[9.0, 0.0, c["platform"]["legs"][0]["start"][2]]),
+                                    c["platform"]["legs"][1].update(pings=40, start=[31.0, 100.0, c["platform"]["legs"][1]["start"][2]])),
     "popoto_far_mover": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=12)),
     "popoto_12km": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
     "popoto_env_summer_mud_60m": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=16)),
@@ -1516,9 +1523,9 @@ QUICK = {
     "fls_120k_cluttered_seabed": lambda c: _thin_transit(c),
     "fls_120k_rough_surface": lambda c: _thin_transit(c),
     "fls_170k_traffic": lambda c: _thin_transit(c),
-    "sas_minsas_boulder_field": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[4.0, 0.0, -12.0])),
+    "sas_minsas_boulder_field": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[4.0, 0.0, c["platform"]["legs"][0]["start"][2]])),
     "sas_minsas_speckle": lambda c: _scale_density(c, 0.02),
-    "sas_minsas_rocky_ripples": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[4.0, 0.0, -12.0])),
+    "sas_minsas_rocky_ripples": lambda c: (_scale_density(c, 0.5), c["platform"]["legs"][0].update(pings=40, start=[4.0, 0.0, c["platform"]["legs"][0]["start"][2]])),
     "flank_patrol": lambda c: (c["pings"].update(count=4), c["propagation"].update(max_arrivals=8),
                                c["sonar_overrides"].update(transmit={"waveform": {"duration": 0.2}})),
 }

@@ -291,6 +291,72 @@ challenge. Sinc interpolation, uniform weighting, no post-processing.
   offset is uniform; the challenge's own reference images show it too (peaks at 10.175, 20.155,
   40.188 mm), so it is a property of the data, not of the kernel.
 
+## Equivalence across families (sonar-kvjc, 2026-12-04 and 05)
+
+**What got worse, first (batch 8's GPU suite, then measured here on the CPU).** (0a) The rough surface makes one deep
+target two detections at long range: a target 150 m deep seen from 225 m on the image_source tier with the 12 km site's
+5 m/s wind (the default `time_spread.surface`) gives a second detection behind the direct and surface arrivals: at 6 km
+6047.7 m, 13.2 dB beside 6008.0 m, 23.4 dB (ping 2 of 2); at 12 km 12029.4 m, 13.6 dB beside 12004.0 m, 31.5 dB (ping 1 of
+2); with `propagation.wind_speed: null` one detection on every ping (6007.9 to 6008.0 m, 23.3 to 23.9 dB; 12004.0 m, 31.7 to
+31.8 dB). It is the incoherent tail of the surface paths, spread tens of milliseconds after them. No shipped long-range
+scene shows it as shipped: the 12 km scenes run Bellhop with a stated flat surface; the controlled chain cases built on them
+(`tests/python/test_detector.py`, `test_multipath_depth.py`, `test_refraction_rays.py`) now state that flat surface. (0b)
+The shipped `popoto_face_2row_shallow` (image_source, 5 m/s) loses its target on the fourth of four pings in the
+wide-elevation chain of `tests/python/test_elevation.py` (below threshold; 15.3 dB with the flat surface); pings 2 and 3
+are 15.5 and 16.0 dB against 15.2 and 15.3 dB. That test is held as a strict expected failure. (Ours, the chain on the
+python engine, on `tests/python/test_multipath_depth.py` `chain_scenario` and on the scene, each with and without the opt-out.)
+(1) Two FLS acceptance tests cross their thresholds with the site's wind on the image_source
+surface by default (the owner, 2026-12-04: "switch them on directly in the existing scenes too") and are held as strict
+expected failures, not loosened: `fls_330k_transit`'s crossing boat tracks at 2.27 m/s (4.0 +- 1.2 wanted), and in the
+thinned `fls_170k_traffic` the closing boat is not classified a mover on the second of three seeds. Both pass with
+`propagation.wind_speed: null` (the flat surface of before), measured in the same run (`tests/python/test_realistic_scenes.py`;
+ours). (2) The record-level before -> after (record RMS and peak, one ping end to end) is not measured: the runs did not finish
+on the shared CPU (GPU-job item). (3) The per-pair targets and shadows (`sim/perpath.py`) change the records of
+`fls_120k_quay_multipath`, the four FLS transit scenes, `pool_fls_p4_2v_walls`, `sas_auv_multipath`, `sst_echo_level` and
+`sst_pursuit`; their size is not measured either (the same item).
+
+**The wind model.** The first form of the fix (the eigenray tier's coherent-only exp(-Gamma^2/2) per bounce) removed the
+surface-bounce paths at FLS and SAS frequencies (-188 to -3083 dB on those pairs: Gamma >> 1) and failed five acceptance tests.
+The default is now energy-aware: the site's wind becomes `time_spread.surface` (sim/timespread.py: the coherent part
+exp(-Gamma^2) of the intensity on the specular ray, the incoherent rest as taps spread after it; TR 0702 eqs. 89-103
+`confirmed`, facet model `ours`), on image_source, refracted, eigenray and eigenray3d alike. With it three of the five tests pass
+again (`fls_120k_transit`, the FLS deployment run in both live engines). The coherent-only form stays selectable
+(`propagation.surface_loss: coherent`). No long-range Bellhop result moves: every shipped Bellhop scene with wind states a flat
+surface (`propagation.wind_speed: 0` under `environment_overrides`).
+
+The table: every shipped image_source scene whose paths change, two-way level at the scene's target scatterers (incoherent
+sum of |amplitude|^2 over all eigenray pairs, the time-spread taps included, spreading and boundary reflections, before beam
+patterns, absorption and the pulse), after minus before, worst first. Source: ours,
+`PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/equivalence_evidence.py --print`, `docs/benchmarks/equivalence_kvjc.json`.
+(`popoto_passive_moving_ships` takes the default too and has no target scatterers to measure.)
+
+| scenario | site wind (m/s) | level at targets, all pairs (dB) | strongest pair (dB) | pairs with a surface bounce, taps included (dB) | strongest surface-bounce pair (dB) |
+| --- | --- | --- | --- | --- | --- |
+| `popoto_static_trial_2row` | 5 | -1.07 | +0.00 | -1.10 | -0.16 |
+| `popoto_elevation_shallow` | 5 | -0.88 | +0.00 | -1.08 | -0.87 |
+| `fls_170k_ship_wake_curtain` | 4 | -0.79 | +0.00 | -1.21 | -3.62 |
+| `sst_pursuit` | 8 | +0.79 | +3.46 | +1.03 | +3.91 |
+| `sas_auv_mesh_multipath` | 6.9 | +0.78 | +0.00 | +1.26 | -0.88 |
+| `fls_170k_traffic` | 5 | -0.77 | +0.03 | -1.39 | +0.03 |
+| `fls_120k_sea_state_mine` | 9.8 | -0.63 | +0.00 | -0.92 | -8.65 |
+| `popoto_face_2row_shallow` | 5 | +0.50 | +0.00 | +0.51 | -0.12 |
+| `popoto_testauv_trial_1row` | 5 | +0.33 | +0.00 | +0.35 | -0.34 |
+| `popoto_static_trial_3row` | 5 | +0.29 | +0.00 | +0.35 | -3.27 |
+| `fls_330k_transit` | 5 | -0.28 | +0.00 | -0.47 | -3.97 |
+| `fls_170k_transit` | 5 | -0.17 | +0.00 | -0.30 | -2.47 |
+| `popoto_testauv_direct_overload` | 5 | +0.14 | +0.00 | +0.23 | -2.91 |
+| `popoto_testauv_direct_overload_fast` | 5 | +0.14 | +0.00 | +0.23 | -2.91 |
+| `popoto_testauv_direct_overload_gain_switch` | 5 | +0.14 | +0.00 | +0.23 | -2.91 |
+| `fls_120k_transit` | 5 | -0.07 | +0.00 | -0.11 | -2.27 |
+| `fls_120k_transit_line` | 5 | -0.07 | +0.00 | -0.11 | -2.27 |
+| `popoto_static_passing` | 5 | +0.05 | +0.00 | +0.09 | -0.76 |
+| `popoto_elevation_rehearsal` | 5 | +0.04 | +0.00 | +0.08 | -0.21 |
+
+The other fixes moved no shipped record: no shipped scene has an environment bubble law without its own
+`time_spread.surface.bubble_loss_db`, and no shipped Bellhop scene has an inline bottom with shear or layers
+(`tests/python/test_site_equivalence.py` holds both). Warnings now said on loading, moving nothing: seven free_field scenes
+with a site bed (`docs/SYSTEM_SUMMARY.md` section 2).
+
 ## Gallery regenerated with `FLANK_MULTIPATH = True` and `RANGE_DOPPLER = "full"` (D-279)
 
 Full-size gallery on an L4 on branch `claude/gpu-sonar-suite-u289p5` (Hugging Face job `6b0d19b56c5d61fff190b8fd`),
@@ -3989,6 +4055,108 @@ recomputed here. All ours, simulated. D-338's numbers are in "HFM re-seed interv
 | Narrow-mode elevation, one point at 50 m, no noise | within 0.007 degrees | D-344 |
 | Through the thermocline with the traced launch angle | depth within 0.005, 0.19 and 0.52 m where range times sin(elevation) is off by 2.69, 8.18 and 57 m (three targets, one profile, no noise) | D-344 |
 | Environment built in Python | resolves equal to the YAML path; the Wenz spectrum and Bellhop's default `.env` held bit for bit | D-342 |
+
+## The own eigenray tracer against Bellhop (`sonar-1b94`; opt-in `propagation.paths: own`; added 2026-12-05)
+
+Ours, measured on this machine's CPU (one core, C++ engine; the NumPy engine equals it to 1e-9, `test_own_rays.py`)
+with `tools/own_rays_vs_bellhop.py` at the branch `auditfix-32-ownrays`; Bellhop is the CMake build's Fortran
+`bellhop.exe`, run as a program. The full table, with every section of the ocean-front scene, is
+`docs/own_rays_vs_bellhop.json`; the physics `docs/PHYSICS_NOTES.md` Sec. 51; the gap list and the per-scene
+recommendation `docs/tasks/OWN_RAYS.md`. No scenario's results moved: nothing ships with `paths: own`.
+
+**Worst first, and what is not at parity.**
+
+- **`popoto_12km_ocean_front`** (per-bearing range-dependent sections, 201 Bellhop beams): one-way level at the target
+  own minus Bellhop **+3.39 dB incoherent, +14.27 dB coherent**; over the grid's nodes +1.70 dB median; per arrival
+  level 4.26 dB at the median. **Bellhop's 201 beams are the outlier, not the own tracer:** on the 0 deg section Bellhop at
+  2001 beams agrees with the own tracer to +0.04 dB median (90th percentile 0.60 dB), and Bellhop at 201 against 2001
+  is -1.52 dB median (`docs/tasks/OWN_RAYS.md` section 4).
+- **`ssp_front_testauv_trial_1row`** +1.61 dB incoherent at the target; **`popoto_env_winter_sand_200m`** -1.52 dB
+  (its grid's median 0.00 dB: a point effect at the target's node); **`fjord_testauv_trial_1row`** +1.16 dB;
+  **`flank_ridge_nx2d`** -1.14 dB; `ssp_thermocline_static_trial_3row` +0.63 dB (+10.70 dB coherent: an interference
+  null at the target); `fjord_static_trial_2row` -0.53 dB (only 71 % of Bellhop's strong arrivals matched by bounce
+  counts); `popoto_env_gravel_30m` -0.52 dB; the `popoto_12km` family (5 scenes) -0.39 dB (coherent +1.02 to +1.17 dB).
+- Over piecewise-linear beds both ray codes are too loud against a wave oracle: PyRAM over `flank_ridge_nx2d`'s bed at
+  8 kHz, range-window means of the coherent field, Bellhop 1.7 to 1.9 dB and the own tracer 2.3 to 2.9 dB louder than
+  PE (the own tracer with dynamic ray tracing's tube was 4.8 to 5.6 dB: the default became the rays' own separation,
+  which carries the spreading at the bed's vertices). Over the level bed of `flank_level_nx2d` both are 0.3 to 0.5 dB
+  louder than PE and within 0.01 dB of each other.
+- Coherent levels at one point move by up to 14 dB where the field has a null there; the incoherent sums and the grid
+  medians are the comparison that carries.
+
+**At parity (19 scenes; `flank_elastic_layered_bottom`, sonar-kvjc's elastic and layered inline bottom, added on 2026-12-05 with the same harness on this machine's CPU):** one-way incoherent level at the target within 0.1 dB and the 90th percentile of the grid's
+node-by-node incoherent difference within 0.5 dB: the `flank_patrol` family (4), `flank_target_1km`, `_5km`, `_10km`,
+`flank_level_nx2d`, `flank_canyon_nx2d`, `popoto_trial_100m`, `_1000m`, `_2000m`, `popoto_far_mover` (2),
+`popoto_12km_large_submerged` (2), `popoto_env_deep_silt_1000m`, `ssp_front_static_trial_2row`, `flank_elastic_layered_bottom`. On the level-bed scenes
+per arrival: delay within 0.8 us at the 95th percentile, level within 0.07 dB, phase within 1.8 deg.
+
+**Time** (one source depth's arrival grid; a ping asks for two or three): `popoto_12km` (50 x 331 nodes to 13.2 km)
+Bellhop 8.0 s, own C++ 0.9 s, own NumPy 2.0 s (`popoto_12km_two_ships`, the largest grid: 8.9 / 1.0 s). Every scene's
+pair of times is in the table.
+
+| Scene | Features | Target level, own - Bellhop: coherent / incoherent (dB) | TL incoherent median / p90 abs (dB) | Arrivals: delay p50 / p95 (us), level p50 / p95 (dB), phase p95 (deg), matched | Bellhop / own (s) |
+| --- | --- | --- | --- | --- | --- |
+| `popoto_12km_ocean_front` | ocean_3d | +14.27 / +3.39 | +1.70 / 2.31 | 19.46 / 240.4, 4.26 / 14.81, 5.0, 0.945 | 3.0 / 2.7 |
+| `ssp_thermocline_static_trial_3row` | range_dependent_ssp | +10.70 / +0.63 | +0.07 / 0.89 | 1.99 / 12.3, 0.07 / 7.28, 2.1, 0.935 | 0.8 / 0.2 |
+| `flank_ridge_nx2d` | bathymetry | +3.58 / -1.14 | -0.05 / 1.16 | 0.21 / 40.8, 0.01 / 10.67, 5.4, 0.942 | 2.5 / 0.6 |
+| `ssp_front_testauv_trial_1row` | range_dependent_ssp | -2.71 / +1.61 | +0.77 / 1.08 | 0.43 / 3.8, 2.46 / 11.89, 10.2, 0.969 | 0.2 / 0.1 |
+| `popoto_env_winter_sand_200m` | level bed, one profile | -2.47 / -1.52 | -0.00 / 0.04 | 0.99 / 6.4, 0.01 / 0.12, 1.1, 0.992 | 2.9 / 0.8 |
+| `popoto_env_gravel_30m` | level bed, one profile | +1.39 / -0.52 | +0.00 / 0.39 | 0.09 / 0.4, 0.01 / 7.46, 2.4, 0.932 | 3.2 / 0.3 |
+| `fjord_static_trial_2row` | bathymetry | -1.22 / -0.53 | -0.66 / 2.32 | 2.68 / 380.8, 0.27 / 10.93, 24.2, 0.710 | 1.1 / 0.3 |
+| `popoto_12km` | level bed, one profile | +1.17 / -0.39 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 8.0 / 0.9 |
+| `popoto_12km_2row` | level bed, one profile | +1.17 / -0.39 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 7.8 / 0.9 |
+| `popoto_12km_3row` | level bed, one profile | +1.17 / -0.39 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 8.1 / 1.1 |
+| `popoto_12km_doppler` | level bed, one profile | +1.17 / -0.39 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 7.8 / 0.9 |
+| `popoto_env_summer_mud_60m` | level bed, one profile | -1.05 / -0.08 | +0.02 / 1.84 | 5.88 / 44.2, 0.14 / 10.00, 0.0, 0.892 | 0.8 / 0.2 |
+| `popoto_12km_two_ships` | level bed, one profile | +1.02 / -0.39 | -0.01 / 0.01 | 0.20 / 0.8, 0.02 / 0.07, 1.8, 0.973 | 8.9 / 1.0 |
+| `popoto_env_deep_silt_1000m` | level bed, one profile | -0.58 / -0.04 | -0.01 / 0.11 | 11.55 / 26.4, 0.03 / 0.19, 0.3, 0.993 | 2.1 / 1.0 |
+| `popoto_trial_2000m` | level bed, one profile | +0.56 / -0.00 | -0.00 / 0.27 | 0.03 / 0.1, 0.01 / 0.06, 1.0, 0.940 | 3.0 / 0.2 |
+| `fjord_static_trial_3row` | bathymetry | -0.53 / +0.28 | +0.85 / 1.71 | 1.04 / 3.9, 1.68 / 15.05, 1.6, 0.998 | 0.1 / 0.1 |
+| `ssp_front_static_trial_2row` | range_dependent_ssp | +0.43 / +0.08 | +0.06 / 0.40 | 1.23 / 4.8, 0.20 / 5.74, 8.2, 0.943 | 0.8 / 0.2 |
+| `flank_target_10km` | level bed, one profile | +0.21 / -0.00 | -0.00 / 0.00 | 0.15 / 0.6, 0.01 / 0.05, 1.1, 0.981 | 7.5 / 1.2 |
+| `popoto_far_mover` | level bed, one profile | -0.18 / -0.00 | -0.00 / 0.00 | 0.11 / 0.4, 0.01 / 0.06, 1.0, 0.986 | 4.2 / 0.6 |
+| `popoto_far_mover_doppler` | level bed, one profile | -0.18 / -0.00 | -0.00 / 0.00 | 0.11 / 0.4, 0.01 / 0.06, 1.0, 0.986 | 3.9 / 0.6 |
+| `popoto_12km_large_submerged_tone` | level bed, one profile | -0.11 / -0.01 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 8.2 / 0.9 |
+| `flank_canyon_nx2d` | level bed, one profile | +0.06 / -0.00 | -0.00 / 0.03 | 0.10 / 0.4, 0.00 / 0.06, 0.4, 0.996 | 2.6 / 0.8 |
+| `flank_target_5km` | level bed, one profile | +0.05 / -0.00 | -0.00 / 0.00 | 0.09 / 0.4, 0.00 / 0.06, 0.9, 0.986 | 2.6 / 0.5 |
+| `popoto_trial_100m` | level bed, one profile | -0.05 / +0.00 | -0.00 / 0.00 | 0.02 / 0.1, 0.00 / 0.03, 0.6, 0.990 | 0.2 / 0.1 |
+| `popoto_trial_1000m` | level bed, one profile | +0.02 / -0.01 | -0.00 / 0.04 | 0.02 / 0.1, 0.01 / 0.06, 0.8, 0.947 | 1.3 / 0.1 |
+| `flank_patrol_doppler_tone` | level bed, one profile | -0.02 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.8, 0.986 | 2.1 / 0.5 |
+| `flank_elastic_layered_bottom` | level bed, elastic layered bottom (`sonar-kvjc`) | -0.01 / -0.00 | +0.00 / 0.05 | 0.07 / 0.2, 0.00 / 0.02, 1.5, 0.973 | 1.6 / 0.3 |
+| `flank_seamount_3d_opening_nx2d` | bathymetry | +0.01 / -0.00 | -0.02 / 0.92 | 0.19 / 24.0, 0.01 / 9.21, 1.5, 0.951 | 2.7 / 0.8 |
+| `flank_level_nx2d` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.10 / 0.4, 0.01 / 0.06, 1.0, 0.989 | 2.6 / 0.4 |
+| `flank_patrol` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.9, 0.986 | 2.1 / 0.5 |
+| `flank_patrol_doppler` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.9, 0.986 | 2.1 / 0.5 |
+| `flank_patrol_doppler_underway` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.9, 0.986 | 2.1 / 0.5 |
+| `popoto_12km_large_submerged` | level bed, one profile | +0.01 / -0.01 | -0.01 / 0.01 | 0.19 / 0.8, 0.02 / 0.07, 1.8, 0.975 | 8.1 / 1.1 |
+| `fjord_testauv_trial_1row` | bathymetry | +0.00 / +1.16 | +0.76 / 1.37 | 0.97 / 9.3, 1.36 / 15.49, 1.7, 0.970 | 0.3 / 0.1 |
+| `flank_target_1km` | level bed, one profile | -0.00 / -0.00 | -0.00 / 0.00 | 0.08 / 0.2, 0.00 / 0.03, 0.6, 0.986 | 0.4 / 0.1 |
+
+Columns: the one-way level from the platform to the scene's first target point through each provider (the eigenrays
+the tier keeps); the grid's node-by-node incoherent level difference (own minus Bellhop; "TL" in the JSON keys, + =
+own louder) over nodes in the water; per arrival, Bellhop's arrivals within 20 dB of their node's strongest matched to
+an own arrival by surface and bottom bounces and nearest delay.
+
+## Measured in D-349 (the long-range default `cfar.noise_model: map` at 2e-4 a ping; worst first; added 2026-12-05, `sonar-942c`)
+
+Sources: `docs/tasks/falsealarm_d349/` (the four parts, the two pools, the jobs; written by
+`tools/detector_search_factor.py --at-default --scene` and `--pool`), `docs/tasks/AUDIT_MEASUREMENTS.md` ("The proof of
+D-349"), and the regenerated planning files named below. All ours, simulated or computed; the illustrative deep site at
+12 km and assumed target strengths.
+
+| What | Measured | Source |
+| --- | --- | --- |
+| **POP-3's 1e-3 a ping, the 10 000-ping proof** | **not shown**: `popoto_face_3x32` at sea state 3, 9 in 10 000 target-free pings (9.0e-4; 95 % 4.1e-4 to 1.7e-3; one-sided bound 1.6e-3); `popoto_face_3x32_ss5` at sea state 5, 6 in 10 000 (6.0e-4; 2.2e-4 to 1.3e-3; bound 1.2e-3). POP-3 stays partly met | `pooled_base.json`, `pooled_alt.json`; jobs `6b13748bdccc34da9450791d`, `6b13748bdccc34da9450791f`, `6b13748c5f905d9800585936`, `6b13748cdccc34da94507927` (l4x1, tree `2150208`) |
+| The detector's own budget, 2e-4 a ping | the measured rate is 3 to 4.5 times it; both pooled 95 % intervals lie wholly above it: the budget is a setting, not the rate achieved | the same |
+| One part alone | `alt_a` 1 in 5000 has its bound (9.5e-4) under 1e-3, `alt_b` 5 in 5000 does not; the pool is the proof | `alt_a.json`, `alt_b.json` |
+| The detector before D-349 on the same pings | 82 and 71 in 10 000 (8.2e-3, 7.1e-3): about 9 and 12 times as many | the pools' `variants.before` |
+| Planning threshold, design point (`buildspec.detection`) | +0.28 to +0.31 dB on every long-range build: one row 15.8 -> 16.1 dB, three rows 11.8 -> 12.1 dB for P_d 0.5 | `docs/handoff/hardware_builds.json` |
+| Free-field margin at 12 km, ship (+25 dB) | 1 / 2 / 3 rows +1.8 / +4.4 / +5.8 -> +1.5 / +4.1 / +5.5 dB; P_d one row 0.93 -> 0.89; reach -150 to -190 m (ship), -80 to -115 m (small) | the same |
+| Depth planner (`popoto_depth_planner.json`, 39 plans, Bellhop) | recommended margins median -0.29 dB; eight `xl_auv` plans chosen by reach move their own depth (worst: `popoto_face_1x32` winter site 85 -> 21 m, margin at 12 km -12.7 -> -19.5 dB at an unchanged reach of 2.53 km); five reaches shorter, by up to 727 m (`popoto_face_2x32` `xl_auv`, `ladder_1` 7.61 -> 6.89 km); the shelf `xl_auv` worked example: 5 m loses its lone 3.98 km lobe (+0.25 -> -0.06 dB), 53 m leaves the 1.80 km tie, the plan stays 33 m | `docs/design/popoto_depth_planner.json`; `docs/handoff/EXAMPLES.md` section 13 |
+| 3 x 40 study, per-site 12 km margins | every one -0.27 to -0.31 dB, none changes sign | `docs/tasks/face3x40_study.json` |
+| Trade study, run again whole (`GPUSONAR_JOB=tradestudy`, cpu-xl job `6b13f315dccc34da94529b28`, tree `e1a452f`) | **six cells turn from held to not held**: `--transmit` `ship` at the deep site, sea state 5, 1 s at 200 dB (+0.14 -> -0.14 dB) and 2 s at 197 dB (+0.16 -> -0.12 dB); the grid's `xl_auv` over the shelf `2x96|1k|1s|197dB` bound B (+0.17 -> -0.11), `3x96|1k|1s|197dB` bound A (+0.21 -> -0.08), `3x96|2k|1s|197dB` B (+0.23 -> -0.04), `3x96|2k|2s|194dB` B (+0.25 -> -0.02); in the sensitivity four `xl_auv` cells at sea state 1 (winter sand `3x64` A, `1x64` noise only; slope `2x64` A and B). The smallest geometry that holds grows in 12 answers; with the sweep bank no geometry that fits the face holds `xl_auv` over the shelf (`3x32|2k|1s|200dB` before), and `3x96` bound B now holds it at no site. Every margin -0.26 to -0.32 dB (grid, 3402 cells, median -0.28; transmit, 416 cells, median -0.28); least energy a sea state unchanged (197 to 212 dB); crosscheck measured minus predicted -1.25 -> -1.27 dB (ship, 12 km), +6.18 -> +6.16 dB (`xl_auv`) | `docs/design/popoto_trade_study.{json,md}` |
+| Trade study, rows block | the measurement unchanged (row powers and correlations within 0.0003 dB); the detector's rows gain 3.99 -> 4.02 dB (three rows), 2.54 -> 2.56 dB (two); the shelf plans with the measured gain -0.30 to -0.31 dB; the 3 x 32 `xl_auv` with the measured gain no longer holds its 5.68 km lobe (farthest range held 5.68 -> 2.56 km at 33 m) | the same, `rows_measurement` |
+| `popoto_12km.json`, the deployment files' chain on simulated 12 km pings (L4 job `6b13f316dccc34da94529b2d`, tree `e1a452f`; the file before was D-273's, so this mixes every change since) | **worse**: in the gravel water detections off the ship 4 / 25 / 69 -> 0 / 45 / 120 in 6 pings (one / two / three rows), `uncertain` tracks 1 / 3 / 10 -> 0 / 10 / 20, three rows also a second mover track and three later-arrival tracks; better: winter sand 15 / 21 / 28 -> 0 / 0 / 15, Bellhop sand 5 / 6 / 6 -> 1 / 3 / 5. The ship detected where it was (6 of 6 in four waters, 0 of 6 in deep silt and summer mud), tracked from ping 3; median SNR +0.7 to +6.3 dB but winter sand two and three rows -0.8, -1.0 dB. Class cases: detections, tracks and classes unchanged, median SNR -0.9 to +5.2 dB. Three rows' depth readings in the class cases moved away from the truth (still within two of their wide sigmas): the ship at 12 km 238 ± 2514 -> 710 ± 2175 m (true 4 m), the submerged mover at 12 km 227 ± 2514 -> 784 ± 3438 m and at 6 km 53 ± 633 -> 326 ± 1790 m (true 150 m), the cylinder 38 ± 632 -> 288 ± 872 m; two rows' unchanged (`docs/DESIGN.md`, the class table). | `docs/design/popoto_12km.json`; `docs/handoff/OUTPUTS.md` section 2.1 |
 
 ## Measured in D-298 to D-313 (Waves 1 to 5; a summary, worst first; added 2026-12-03)
 

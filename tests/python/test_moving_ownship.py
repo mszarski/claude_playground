@@ -92,7 +92,7 @@ def test_ambient_noise_in_a_baseband_record_has_the_stated_level():
 def test_survey_legs_look_at_one_patch_from_both_sides():
     cfg = load_scenario_config("sas_minsas_survey")
     # One marker abeam of each leg's first pings (the transmit beam is 5.4 degrees wide).
-    cfg["scene"] = [{"type": "points", "label": "marker", "positions": [[0.4, 50.0, 0.0], [39.6, 50.0, 0.0]]}]
+    cfg["scene"] = [{"type": "points", "label": "marker", "positions": [[0.4, 50.0, 40.0], [39.6, 50.0, 40.0]]}]   # on the bed (D-352)
     for leg in cfg["platform"]["legs"]:
         leg["pings"] = 3
     result = run_scenario(cfg)

@@ -7751,3 +7751,194 @@ put to the owner before); it was reported to the owner the same day.
   (its measurement-description and realtime-access pages, the live file). No fetched data, derived table or copied
   fixture is committed (the owner: "dont commit any data we need the repo to stay commercial").
 - **Tests:** `tests/python/test_metocean_feeds.py` 4 -> 12.
+
+### D-349 The long-range default is `cfar.noise_model: map` at `false_alarms_per_ping: 2.0e-4`; its 10 000-ping proof does not show POP-3 (`sonar-942c`; the owner, 2026-12-04, "make it the default")
+
+- **Worse, or not shown, first.**
+  - **The proof ran and does not show POP-3.** On the deep site at 12 km, 10 000 target-free pings a build (four L4 jobs on
+    disjoint seeds, tree `2150208`, pooled with `tools/detector_search_factor.py --pool`; `docs/tasks/falsealarm_d349/`; ours,
+    simulated): `popoto_face_3x32` at sea state 3, 9 false detections (9.0e-4 a ping; 95 % 4.1e-4 to 1.7e-3; one-sided bound
+    1.6e-3); `popoto_face_3x32_ss5` at sea state 5, 6 (6.0e-4; 2.2e-4 to 1.3e-3; bound 1.2e-3). Neither bound is at or under
+    POP-3's 1e-3: POP-3 stays partly met and `tools/design_report.py --check` exits 1. One part alone (`alt_a`, 1 in 5000)
+    has its bound under 1e-3; its twin has 5 in 5000; the pool is the proof.
+  - **The measured rate is 3 to 4.5 times the detector's own budget of 2e-4**, and both pooled 95 % intervals lie wholly
+    above it: the budget is the detector's setting, not the rate it achieves at this site.
+  - Every long-range threshold rises: planning (`buildspec.detection`) +0.28 to +0.31 dB; one-row face at 12 km margin
+    +1.8 -> +1.5 dB, P_d 0.93 -> 0.89; two and three rows +4.4 -> +4.1 and +5.8 -> +5.5 dB; reach -150 to -190 m (ship),
+    -80 to -115 m (small). At the deep site (D-339) sample +0.28, cell mean +0.56 to +0.67, hull +0.25 dB; the sea-state-5
+    face's `oblique` hull 30 -> 28 of 30 pings, margins 0.14 to 0.29 dB lower.
+  - Depth planner (`docs/design/popoto_depth_planner.json`, regenerated with Bellhop): recommended margins median -0.29 dB;
+    eight `xl_auv` plans chosen by reach change own depth (worst `popoto_face_1x32` winter site 85 -> 21 m, -12.7 -> -19.5 dB
+    at 12 km at an unchanged 2.53 km reach); five reaches shorter, by up to 727 m (`popoto_face_2x32` `xl_auv`). The shelf
+    worked example (`docs/handoff/EXAMPLES.md` section 13): 5 m loses its lone 3.98 km lobe, 53 m leaves the 1.80 km tie; the
+    plan stays 33 m. 3 x 40 study: every per-site margin -0.27 to -0.31 dB, none changes sign.
+  - Not measured: the shallower sites, the 3 x 40 faces, the one- and two-row files, recorded noise, Metal. The planning
+    figures plan the cell mean on the replica's looks; the deployed chain measures fewer at the deep site, so the plans are
+    slightly optimistic there.
+  - **The trade study (run again whole: `GPUSONAR_JOB=tradestudy`, cpu-xl job `6b13f315dccc34da94529b28`, tree `e1a452f`) turns
+    six cells from held to not held:** `--transmit` `ship` at the deep site, sea state 5, 1 s at 200 dB (+0.14 -> -0.14 dB) and 2 s
+    at 197 dB (+0.16 -> -0.12 dB); the grid's `xl_auv` over the shelf `2x96|1k|1s|197dB` B (+0.17 -> -0.11), `3x96|1k|1s|197dB` A
+    (+0.21 -> -0.08), `3x96|2k|1s|197dB` B (+0.23 -> -0.04), `3x96|2k|2s|194dB` B (+0.25 -> -0.02); and four sensitivity cells
+    (`xl_auv`, sea state 1). The smallest geometry that holds grows in 12 answers; with the sweep bank no geometry that fits the
+    face holds `xl_auv` over the shelf (`3x32|2k|1s|200dB` before). Every margin -0.26 to -0.32 dB; least energy a sea state
+    unchanged.
+  - **`popoto_12km.json` (L4 job `6b13f316dccc34da94529b2d`, tree `e1a452f`; the file before was D-273's, so this mixes every
+    change since):** in the gravel water the detections off the ship rose 25 -> 45 and 69 -> 120 in 6 pings (two, three rows),
+    `uncertain` tracks 3 -> 10 and 10 -> 20. Every ship detection and track as before (6 of 6 in four waters, 0 of 6 in deep silt
+    and summer mud; track at ping 3); median SNR +0.7 to +6.3 dB except the winter sand's two and three rows (-0.8, -1.0 dB);
+    the class cases' detections, tracks and classes unchanged, but three rows' depth readings moved away from the truth
+    (still within two of their wide sigmas): ship at 12 km 238 -> 710 m (true 4 m), submerged mover 227 -> 784 m (12 km) and
+    53 -> 326 m (6 km; true 150 m), cylinder 38 -> 288 m. Better: winter sand 15 / 21 / 28 -> 0 / 0 / 15 off the ship, Bellhop sand 5 / 6 / 6 -> 1 / 3 / 5.
+  - Both jobs' outputs carried no tree (a tarball without git): `e1a452f` stamped by hand in each file, said so there.
+- **Better.** The detector before D-349 on the same 10 000 pings gave 82 and 71 false detections (8.2e-3, 7.1e-3 a ping):
+  about nine and twelve times as many. D-339's counts: 44 -> 4 in 6000 (sea state 3), 63 -> 9 in 6500 (sea state 5);
+  detection held on every seed.
+- **Changed.** `buildspec.LONG_RANGE_CFAR` = `{hull_span_m: 100.0, hull_highlights: 5, noise_model: map,
+  false_alarms_per_ping: 2.0e-4}` for every build whose receive window closes at 5 km or more; the ten generated long-range
+  deployment files and the hand-written `configs/deploy/popoto_vehicle.yaml`. FLS, SAS, static, test-AUV and both engines'
+  code defaults (`replica`, 1e-3) unchanged; no engine code changed. The detector before D-349 by explicit keys:
+  `cfar: {noise_model: replica, false_alarms_per_ping: 1.0e-3}` (`buildspec.REPLICA_NOISE_CFAR`). POP-3's requirement text
+  keeps 1e-3. `tools/detector_search_factor.py`: the deployed chain's own budget, `proof`, `--pool`. `tools/reference_plan.py`
+  states the pooled proof in POP-3's text (`d349_proof_text`, read from the pools). `tools/audit_measurements.py` writes the
+  proof table and carries dated `notes`. Regenerated: the depth planner, the 3 x 40 study with its sites and document,
+  projector requirements, `hardware_builds.json`, `derived.json`, `DESIGN.md`, `link_budgets.png`, the whole trade study and `popoto_12km.json` (the two
+  jobs above; the trade study's rows block: the measurement unchanged, the detector's rows gain 3.99 -> 4.02 dB, the 3 x 32
+  `xl_auv` with the measured gain no longer holds its 5.68 km lobe); HARDWARE.md's
+  tables, EXAMPLES.md section 13, OUTPUTS.md section 2.1 and HANDOFF.md's checked figures brought to them. `AUDIT_MEASUREMENTS.md` / `audit_measurements.json`: a dated note that
+  "as deployed" is the chain before D-349; the measurements are not rewritten.
+- **Held by.** `test_deployment_defaults.py` (both engines plan the same; the old keys give the old plan);
+  `test_buildspec.py` (Q67 and the D-349 planning threshold); `test_audit_measurements.py` (the proof and pooling; the
+  committed pools are their parts; the audit document and POP-3's text state them); `test_reach_plan.py`
+  (`test_d349_moves_every_long_range_plan_by_its_threshold_alone`). Pinned values moved, stated before -> after: design-point
+  margins in `test_buildspec` (1.9 / 4.4 / 5.9, 0.94 -> 1.5 / 4.1 / 5.5, 0.89); `test_face3x40` (5.81 / 4.63 / 17.15 / 2.59 ->
+  5.53 / 4.35 / 16.88 / 2.32); the hull-cost tests of `test_design` / `test_alternate_design` switch off the hull alone (they
+  still require 0.05 to 0.10 dB). Said plainly: `test_reach_plan`'s sonar-9c0x bit-for-bit pin now compares the plans
+  committed just before D-349 (`tests/python/data/depth_plan_before_d349.json`), unchanged in what it asserts; D-349's own
+  movement is pinned by the new test. `test_rows_reverberation_gain`: the study's `farthest_range_held_m` read for it (the rows block now writes it), reach-chosen
+  depths (49 m, 1.78 km) -> (57 m, 1.78 km) and (49 m, 6.46 km) -> (13 m, 5.68 km), measured-gain farthest range 5.68 -> 2.56 km;
+  and, said plainly, its comparison of the incoherent and measured plans moved from the reach-chosen `recommended` margins (not
+  comparable since sonar-9c0x; it held by coincidence) to `margin_planned` and every cell. `test_design`'s POP-3
+  baseline pins `large_submerged` +4.32 -> +4.04 dB, `ship` +6.22 -> +5.95 dB (the regenerated grid's cells). `test_popoto_trade_study`'s
+  shelf `xl_auv` reach-planned depth on its coarse grid (33 m, 2 km) -> (69 m, 2 km): 33 m no longer holds the 2 km first range,
+  37 and 69 m do, and the tie goes to the better 12 km margin. None loosened.
+
+### D-350 Our own 2-D eigenray tracer beside Bellhop, opt-in (`propagation.paths: own`); the `refracted` tier counts every caustic passage (`sonar-1b94`)
+
+- **Worse or not at parity, first.** 16 of the 35 `eigenray` scenes are not within 0.1 dB of Bellhop at the target
+  (ours, `tools/own_rays_vs_bellhop.py`, `docs/own_rays_vs_bellhop.json`; C++ engine; Bellhop the CMake-built Fortran
+  program). Worst: `popoto_12km_ocean_front` +3.39 dB incoherent, where Bellhop's shipped 201 beams are not converged
+  (at 2001 beams it agrees with the own tracer to +0.04 dB median on the 0 deg section); `ssp_front_testauv_trial_1row`
+  +1.61, `popoto_env_winter_sand_200m` -1.52 (grid median 0.00), `fjord_testauv_trial_1row` +1.16, `flank_ridge_nx2d`
+  -1.14, the `popoto_12km` family -0.39 dB (cause not traced). Over a piecewise-linear bed both ray codes are louder
+  than PyRAM, ours more (2.3 to 2.9 dB against Bellhop's 1.7 to 1.9 dB); the own tracer's dynamic-ray-tracing amplitude
+  was 4.8 to 5.6 dB too loud there and the default became the neighbouring rays' separation: the fault in the first is
+  not found. D-343's near-grazing group in a gradient duct (15.9 dB) is not fixed: three rays at a cusp, where the
+  closed form, the own tracer and Bellhop's geometric beams agree within 1.3 dB, so its strict expected failure stays
+  with that reason. N x 2-D echo paths from a 3-D `bathymetry` are not built. The Bellhop provider writes a vacuum
+  surface whatever `surface` says (found, not changed here). One bound of a new test was raised after measurement
+  (median phase 2.0 to 3.0 degrees on the slope case).
+- **The owner's gate (2026-12-05): parity with Bellhop on every scene to a tolerance, no partial switch** ("we are
+  trying to make a general backend"). No scene is switched; the parity work continues under `sonar-1b94`.
+- **Built.** `sim/own_rays.py` and `libs/sim/src/own_rays.cpp`, equal ray by ray to 1e-9 relative; a clean room: no
+  Bellhop, Bellhop3D or bellhopcxx source was read. RK4 rays landing on every profile, range, bathymetry and altimetry
+  edge; arrivals from neighbouring ray pairs with a paraxial delay correction (`docs/PHYSICS_NOTES.md` Sec. 51, ours).
+  `OwnRaysProvider` subclasses `BellhopProvider` and replaces only the program, so the grid lookup, the arrival floor
+  and cap, wind, time spread, per-bearing sections (D-308) and `along_profile` are the tier's own. Refused: SSP
+  interpolation N/P/S, `geoacoustics_by_range`, a non-vacuum surface (no shipped scene uses them). 19 scenes within
+  0.1 dB at the target and 0.5 dB at the grid's 90th percentile, `flank_elastic_layered_bottom` among them. One arrival
+  grid at 12 km: Bellhop 8.0 s, own C++ 0.9 s, own NumPy 2.0 s (ours, this machine's CPU). Bellhop stays the default
+  and every Bellhop tier and oracle test is unchanged (the owner: "Keep bellhop support though, for credibility").
+- **The `refracted` tier's caustic count** takes the partial path's ray tube at 16 depths a leg in travel order
+  (`refraction.caustic_passages`): the 3-turn channel path has SPARC's sign, and that strict expected failure of D-343
+  is removed (the test asserts 2 passages and a phase within 30 degrees of SPARC's).
+- **N x 2-D against 3-D (cited, not rerun: D-149, D-197, D-202):** wrong only behind steep relief across the bearing
+  (-3.98 / -2.33 dB at 4.5 / 6 km behind a seamount's flank; +6.16 dB down a canyon); exact for every shipped
+  `eigenray` scene, which use one profile on every bearing. A full 3-D tracer is not built (`docs/tasks/OWN_RAYS.md`).
+
+### D-351 Equivalence across families: what a site states is simulated or said, and the sea surface takes the site's wind by default (`sonar-kvjc`; the owner, 2026-12-04, "switch them on directly in the existing scenes too")
+
+- **Worse, first.**
+  - **Three acceptance tests are strict expected failures, none loosened; each passes with
+    `propagation.wind_speed: null`:** `fls_330k_transit`'s crossing boat tracks at 2.27 m/s against 4.0 +/- 1.2;
+    `fls_170k_traffic`'s closing boat is not a mover on one seed of three; `popoto_face_2row_shallow` loses its target on
+    ping 4 of 4 in the wide-elevation chain (15.3 dB with the flat surface, under threshold with the rough one).
+  - **The rough surface can turn one deep target into two detections on the image_source tier:** a target 150 m deep
+    seen from 225 m at 5 m/s: 6008.0 m at 23.4 dB and a second at 6047.7 m, 13.2 dB; 12004.0 m at 31.5 dB and
+    12029.4 m, 13.6 dB (the incoherent tail of the surface paths). The controlled cases of `test_detector.py` and
+    `test_multipath_depth.py` now state the flat surface their source scene states (said plainly: tests changed, no
+    threshold). No shipped long-range scene shows it as shipped: the 12 km scenes run Bellhop and state a flat surface.
+  - One test is 20 to 35 times slower (`test_elevation` on `popoto_static_trial_2row`: 1079 s in the GPU job against
+    31 to 52 s): the taps on a 16-bounce image series; not changed.
+  - Record-level before -> after is not measured. The scene pages decompose arrivals with the per-path change off.
+    Cross-ping ghosts, the sediment tier's shadows and tilted planes keep the straight-line treatment.
+- **Done.** A site value a tier does not simulate is said (`SiteNotSimulatedWarning`; a catalogue test over every
+  scenario). The site's wind becomes `time_spread.surface` on every tier with a surface (TR 0702's coherent and
+  incoherent split, the model of `sim/timespread.py`; `propagation.surface_loss: coherent` keeps the coherent-only
+  factor, which removed FLS and SAS surface paths outright; `propagation.wind_speed: null` the flat surface). Levels
+  at the targets moved by at most -1.07 dB (`popoto_static_trial_2row`; table in `docs/RESULTS.md`, "Equivalence
+  across families", `docs/benchmarks/equivalence_kvjc.json`; ours). The environment's bubble law goes through
+  `time_spread.surface`. Inline shear and layers reach Bellhop and Bellhop3D. Rigid targets and shadows are evaluated
+  per eigenray leg pair (`sim/perpath.py`; `synthesis.per_path_targets`, `per_path_shadows`). Bellhop3D refuses
+  altimetry. Four scenes added (132). The reproductions of published measurements state their own surface
+  (`tools/sst_validation.py`, `test_asiaex_dahl_2004.py`): their pinned numbers did not move.
+
+### D-352 The 22 seabed-origin scenes are in the suite's one frame: z = 0 at the sea surface, z down, with a stated water depth (`sonar-x1jp`; the owner, 2026-12-04, "shouldnt we fix the scene?")
+
+- **Worse or new, first.** Every water depth is a new number and ours: 10 m (`buried_cylinder`, `buried_objects`,
+  `fls_glints_on_sediment`, `seafloor_objects_fls`), 12 m (`harbour_fls_750k`, `fls_750k_mesh_harbour_hull`), 30 m (the
+  three FLS mesh shipwrecks), 40 m (the nine SAS seabed scenes), 1.684 m (the four rail scenes: the probe 1.0 m deep,
+  as `pool_fls_p4_2v`). Records of these scenes now carry a water depth. The record data equal the old ones to 2.0e-7
+  of the peak, not bit for bit: samples are stored as float32 and path lengths 30 to 40 m further from the origin round
+  differently (`buried_objects` is bit-equal); the test's bound is ten float32 steps (6e-7). The GPU-made gallery
+  figures of ten of them are stale in frame only.
+- **Done.** Every absolute z moved by the depth; tiers and sound speeds unchanged; free-field scenes state the bed's
+  drop under `environment_overrides`. Images formed on z = 0 are formed on the bed (`plane_z: seafloor`,
+  `MotionOptions(seafloor_z=...)`; `tools/gallery.py` `bed_z`); the library defaults (plane z = 0) are unchanged.
+  `tests/python/test_surface_frame.py`: all 132 scenarios in the surface frame, translation equality on four scenes.
+  D-351's refusal of a seabed-origin scene on a tier with a surface stays. `docs/SYSTEM_SUMMARY.md` counts 0 (was 22).
+  Frame pins changed, said plainly: `test_sas.py`, `test_scene_objects.py`, `test_mesh_showcase_scenarios.py`.
+
+### D-353 The live chain can image its map through a depth-only sound-speed profile, both engines; off in every shipped file (`sonar-87rm`)
+
+- **Worse or uncertain, first.** As first built, with `auto` taking `elevation.ssp`, the seven face files lost every
+  detection at 12 km (5 a ping -> 0: in their illustrative climatology there is no boundary-free path from 225 m
+  beyond 8.85 km and those pixels were dropped), range at 1 km went 1000.19 -> 1007.12 m (the profile not anchored to
+  the measured speed) and bearing with the elevation stage +0.17 -> +0.50 degrees (corrected twice). All three are
+  fixed, and `auto` now acts only on an explicit `imaging_profile.ssp`: no shipped file names one, and the seven are
+  bit for bit the chain before (tests). Switched on (`mode: on`) for `popoto_vehicle_elevation` on `popoto_12km_deep`:
+  detections 5 a ping and 5 tracks as before, tracks up to 6.2 m along range, every map point on the one-speed
+  fallback. With the elevation stage, bearing against the isovelocity twin +0.17 -> +0.20 degrees, and a fallback
+  point's cone bearing is left uncorrected. CUDA takes the recon kernel's profile path, not the device-resident or
+  graph map; Metal never compiled. Switching the face files on is the owner's decision.
+- **Built.** `imaging_profile: {mode, ssp, water_depth_m, anchor_local, anchor_decay_m}`; libs/live `ImagingProfile`,
+  a port of `recon/profile.py` `profile_table` with tables equal to the bit, used by both engines (libs/live links
+  libs/sim privately); tables anchored to the record's speed at the array; the one-speed delay kept where there is no
+  boundary-free path and counted (`imaging_fallback_pixels`); with elevation on, the map's range and bearing are
+  reported. `recon/profile.py` `table_for` fixed for a vertically moving receiver (its image was 99.5 % empty).
+- **Measured against isovelocity twins (ours, simulated):** FLS range -0.39 -> -0.13 m; long range without elevation
+  -3.94 -> -0.02 m, bearing -0.62 -> +0.16 degrees; with elevation -2.38 -> +0.01 m; a climatology 12 m/s off 806.42
+  -> 800.01 m (twin 800.00 m); `popoto_elevation_shallow` 1000.19 -> 1000.18 to 1000.19 m.
+
+### D-349 amended: the full GPU suite's three failures (`sonar-942c`)
+
+- **Amendment (2026-12-05, after the full GPU suite at `94480e2`: shard 2, 3 failed of 1882).**
+  - **`test_lloyd.py`, two pins.** The thresholds rose by D-349's amount, not more: one row (`popoto_face_1x32`) 15.8335 -> 16.1434 dB
+    (+0.310), three rows (`popoto_face_3x32`) 11.8413 -> 12.1189 dB (+0.278), computed with the code of `34b026d` and of the head.
+    The pins (15.6 and 11.6 dB, +-0.3) were already 0.23 and 0.24 dB off-centre before D-349, so a 0.3 dB rise crossed them.
+    Both builds are long-range (receive windows to 12.7 km); the static and test-AUV builds (windows 2 and 3 km) carry no `cfar`
+    and FLS / SAS keep the code defaults (held by `test_buildspec.py`'s Q67 test). Pins moved 15.6 -> 16.1 and 11.6 -> 12.1 dB, the
+    tolerance kept.
+  - **`test_deep12_eval.py::test_the_predictions_were_written_before_the_run_and_are_the_tools`.** The committed
+    `docs/tasks/deep12_round3_predictions.json` is the record of predictions made before the run (not regenerated). D-349's
+    detector moves the rows' gain against noise (3.99 -> 4.02 dB on these 1 s to 8 s variants), which reaches the predicted margin
+    through the noise and reverberation combination: -1.0e-4 to -2.1e-4 dB at sea state 5 (`ss5_hfm8p200` -1.03e-4,
+    `ss5_hfm4p203` -1.00e-4, `ss5_hfm8p203` -2.05e-4), at most -6.8e-6 at sea states 3 and 4. Said plainly: the test now runs the
+    tool with the detector the predictions were written with (`buildspec.REPLICA_NOISE_CFAR` laid over the variant, as it
+    already restores D-321's projector position), the tolerance 1e-4 unchanged; the largest difference is then 4.4e-5 dB, D-319's.
+  - **Not stale:** `docs/tasks/doppler_deep12_eval.json`'s measurements were made with the chain's code defaults
+    (`elevation={}`, `noise_model: replica`, 1e-3; `GPUSONAR_DOPPLER_DEEP12_CHAIN` unset), which D-349 does not change; its planner
+    columns would move by at most 2.1e-4 dB. The deployed chain at D-349's detector at the deep site is D-339's `fix_b2e4` arm
+    (`docs/tasks/audit_measurements.json`).
+  - Tests that read long-range thresholds, margins or the deep-12 and planning JSONs, not run before: 24 files, run
+    on the host with the built Bellhop and `GPUSONAR_REQUIRE_ORACLES=1`: 412 passed, none failed; 31 skipped (CUDA,
+    Holoscan, Sensor Bridge, opt-in measurements; no oracle).

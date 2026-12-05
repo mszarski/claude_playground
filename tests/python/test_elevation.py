@@ -638,6 +638,12 @@ def test_a_bounce_is_never_an_echo_groups_object_in_either_engine():
         assert image["kind"] == "multipath" and image["parent"] == real["id"], engine
 
 
+@pytest.mark.xfail(reason=(
+    "sonar-kvjc: the shipped scene popoto_face_2row_shallow takes the site's wind (5 m/s) as time_spread.surface by default since "
+    "the owner's decision of 2026-12-04; its fourth ping then has no detection (the target at 2995 m: 15.3 dB with the flat "
+    "surface, below the threshold with the rough one; pings 2 and 3: 15.5 and 16.0 dB against 15.2 and 15.3), measured with "
+    "this test's chain, python engine. With `propagation.wind_speed: null` the test's last ping has its detection. Not loosened: "
+    "the owner's rule"), strict=True)
 def test_two_rows_on_the_face_candidates_reach_the_track_and_the_water_depth_decides():
     """Two rows on the face. 100 m of water, a target at 60 m depth 3 km away: every arrival is within 4 degrees of level,
     less than half a repeat (5.7 degrees). Searching only where the water lets an echo come from, two rows

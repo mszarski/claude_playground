@@ -217,8 +217,14 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                   backend=core.Backend.Host, engine: str | None = None,
                   front_end_truth=None, previous_pings: list | None = None,
                   cross_ping=None, cross_rng: np.random.Generator | None = None,
-                  hfm_reseed_interval: int | None = None) -> "core.PingRecord":
+                  hfm_reseed_interval: int | None = None, per_path_targets: bool = True,
+                  per_path_shadows: bool = True) -> "core.PingRecord":
     """Simulate one transmit and return its record.
+
+    `per_path_targets`, `per_path_shadows` (sonar-kvjc; on by default, the owner's decision of 2026-12-04; a scenario's
+    `synthesis.per_path_targets: false` / `synthesis.per_path_shadows: false` give the behaviour of before): rigid targets
+    are evaluated per pair of first-order eigenray legs and occluders are tested along each leg, on the image_source,
+    sediment and Bellhop tiers (sim/perpath.py). The cross-ping ghosts (`cross_ping`) keep the straight-line evaluation.
 
     `hfm_reseed_interval` (sonar-td8u; sim/reseed.py): samples between exact phase evaluations of a hyperbolic sweep in
     the echo kernel, for every kernel call of this ping (the two-way echoes, `cross_ping`, one-way `sources`, the
@@ -299,7 +305,12 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
         points, amplitudes, velocities = scene.evaluate(scenario_time, tx_position, rx_reference,
                                                         frequency=sonar.center_frequency, sound_speed=c,
                                                         apparent_sensor=None if curved is None else curved.apparent_sensor)
-        if scene.occluders and curved is not None:
+        from . import perpath
+        per_path = curved is None and (per_path_targets or per_path_shadows) and perpath.applies(provider, scene)
+        straight_amplitudes = amplitudes
+        if scene.occluders and per_path and per_path_shadows:
+            pass                                       # every leg is tested in perpath.per_path_two_way
+        elif scene.occluders and curved is not None:
             # Shadowing along the curved paths (the refracted tier): every chord of the earliest path must be clear.
             seen = (scene.visible_along(*curved.earliest_paths(tx_position, points), tx_position, points)
                     & scene.visible_along(*curved.earliest_paths(rx_reference, points), rx_reference, points))
@@ -319,10 +330,17 @@ def simulate_ping(sonar: SonarModel, pose: "core.Pose", scene: Scene, *,
                 rx_paths=None if curved is None else curved.earliest_paths(rx_reference, points),
             )
         _timer.lap("scene_evaluate")
-        q, p, amp, vq, vp = two_way_paths(provider, tx_position, rx_reference, points, amplitudes,
-                                          velocities, scene.lambert,
-                                          scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None,
-                                          engine=engine)
+        if per_path:
+            q, p, amp, vq, vp = perpath.per_path_two_way(
+                provider, scene, scenario_time, tx_position, rx_reference, points, amplitudes, velocities, scene.lambert,
+                scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None,
+                frequency=sonar.center_frequency, sound_speed=c, aspect=per_path_targets, shadows=per_path_shadows,
+                engine=engine, straight=straight_amplitudes)
+        else:
+            q, p, amp, vq, vp = two_way_paths(provider, tx_position, rx_reference, points, amplitudes,
+                                              velocities, scene.lambert,
+                                              scene.normals_at(scenario_time) if len(scene.normals) == len(scene) else None,
+                                              engine=engine)
         _timer.lap("paths")
         if beam_floor_db is not None and len(amp):
             # Skip paths that leave and return far down both beam patterns: with narrow
@@ -1013,7 +1031,9 @@ def _run_scenario(name_or_config, overrides, output, backend, engine) -> Scenari
         fitted_noise=(rx_cfg.get("ambient_noise") if (rx_cfg.get("ambient_noise") or {}).get("model") == "fitted" else None),
         sources=sources, transmit=bool(pings.get("transmit", True)),
         reverberation=cfg.get("reverberation"),
-        beam_floor_db=(cfg.get("synthesis") or {}).get("beam_floor_db"), engine=engine)
+        beam_floor_db=(cfg.get("synthesis") or {}).get("beam_floor_db"), engine=engine,
+        per_path_targets=bool((cfg.get("synthesis") or {}).get("per_path_targets", True)),
+        per_path_shadows=bool((cfg.get("synthesis") or {}).get("per_path_shadows", True)))
     reseed = check_hfm_reseed_interval((cfg.get("synthesis") or {}).get("hfm_reseed_interval"))
     if reseed is not None:                 # opt-in (sonar-td8u): absent, the calls are the ones made before the key existed
         ping_kwargs["hfm_reseed_interval"] = reseed

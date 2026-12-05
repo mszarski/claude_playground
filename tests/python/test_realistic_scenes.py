@@ -150,7 +150,16 @@ def test_fls_120k_transit_tracks_static_and_moving_targets_from_a_moving_auv():
     assert max(m["detections_per_ping"]) <= 15
 
 
-@pytest.mark.parametrize("name", ["fls_170k_transit", "fls_330k_transit"])
+KVJC_WIND = pytest.mark.xfail(
+    reason=("sonar-kvjc: moved by the site's wind on the image_source surface, on by default since the owner's decision of 2026-12-04 "
+            "(as time_spread.surface, the energy-aware form of its step A: the coherent part on the ray, the incoherent rest spread "
+            "after it). With `propagation.wind_speed: null` (the flat surface of before) this test passes, measured in the same "
+            "package. Not loosened: the owner's rule"), strict=True)
+
+
+@pytest.mark.parametrize("name", ["fls_170k_transit",
+                                  pytest.param("fls_330k_transit", marks=KVJC_WIND)])   # boat_under_way 2.27 m/s (4.0 +- 1.2 wanted)
+
 def test_high_frequency_fls_sees_the_surface_targets_in_its_tilted_beam(name):
     m = quick(name)
     t = m["targets"]
@@ -209,6 +218,7 @@ def test_fls_170k_separates_closing_crossing_and_anchored_boats():
     assert t["boat_at_anchor"]["tracked"] and t["boat_at_anchor"]["track_speed_m_s"] < 2.5
 
 
+@KVJC_WIND        # measured: the closing boat not classified a mover on the second seed
 def test_fls_170k_false_movers_stay_rare_over_seeds():
     """A guard on the rate, not one draw (sonar-4pon). The full-size gallery's one false mover on this scene (D-251's
     regeneration; 0 before) is a track on the crossing boat's still wake: the wake is many fixed bubble highlights,

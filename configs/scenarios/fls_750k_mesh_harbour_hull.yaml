@@ -2,6 +2,8 @@
 # approaching (~28 m down to ~16 m range over 12 pings at 4 m altitude) a sunken/moored 14 m x 3.6 m x 2.2 m
 # faceted `ship_hull` (`sbr_bounces: 2`, `cast_shadow: true`) beside a 90-degree L-shaped `dihedral` harbour
 # quay wall corner (`sbr_bounces: 2`, `cast_shadow: true`) and two harbour pilings on high-density harbour mud (`ours`).
+# Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 12.0 m (`ours`: a plain harbour berth depth; the sonar runs 4 m above the mud;
+# the scene was written with z = 0 at the seabed before D-352, and every z moved down by 12.0 m).
 name: fls_750k_mesh_harbour_hull
 sonar: fls_750k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_750k's, record for record
 fidelity: free_field
@@ -9,22 +11,24 @@ sonar_overrides:
   array: {boresight: [0.9876883, 0.0, 0.1564345]}       # forward, tilted 9 degrees down towards harbour floor
   transmit: {boresight: [0.9876883, 0.0, 0.1564345]}
   receive: {kind: baseband, sample_rate: 300.0e+3, window: {range: [10.0, 38.0]}, tvg: null}
-environment: {base: coastal_12c, absorption: francois_garrison}
+environment: {base: coastal_12c, water_depth_m: 12.0, absorption: francois_garrison}
+environment_overrides:
+  environment.water_depth_m: "the free field has no bed in its paths (direct paths only); the depth puts the scene in the suite's surface frame (D-352) and the scene's seafloor items lie on it"
 platform:
-  position: [0.0, 0.0, -4.0]     # 4 m above harbour mud floor (z = 0)
+  position: [0.0, 0.0, 8.0]     # 4 m above the harbour mud floor (z = 12)
   rpy: [0.0, 0.0, 0.0]
   velocity: [1.1, 0.0, 0.0]      # 12 pings x 1.0 s -> x = 0.0..12.1 m (hull range ~28.1 m -> 16.1 m)
 pings: {count: 12, interval: 1.0}
 scene:
-  - {type: seafloor, label: harbour_mud, x_range: [11.0, 37.5], y_range: [-15.0, 15.0], density: 340.0, lambert_mu_db: -28.0}
-  - {type: mesh, label: sunken_hull, shape: ship_hull, origin: [28.0, -2.2, 0.0], heading_deg: -95.5,
+  - {type: seafloor, label: harbour_mud, x_range: [11.0, 37.5], y_range: [-15.0, 15.0], depth: 12.0, density: 340.0, lambert_mu_db: -28.0}
+  - {type: mesh, label: sunken_hull, shape: ship_hull, origin: [28.0, -2.2, 12.0], heading_deg: -95.5,
      length_m: 14.0, beam_m: 3.6, depth_m: 2.2, deckhouse: true, cargo_hold: true, mast: true,
      n_stations: 28, n_waterlines: 10, reference: keel, reflection: 0.85,
      max_edge_m: 0.58, sbr_bounces: 2, cast_shadow: true}
-  - {type: mesh, label: quay_corner, shape: dihedral, origin: [31.5, 5.8, -1.6], heading_deg: -162.0,
+  - {type: mesh, label: quay_corner, shape: dihedral, origin: [31.5, 5.8, 10.4], heading_deg: -162.0,
      leg_m: 6.0, height_m: 3.2, angle_deg: 90.0, reflection: 0.90, max_edge_m: 0.55,
      sbr_bounces: 2, cast_shadow: true}
-  - {type: cylinder, label: piling_1, start: [22.0, 6.2, -3.2], end: [22.0, 6.2, 0.0], radius: 0.16, density: 800.0, mu_db: -10.0}
-  - {type: cylinder, label: piling_2, start: [25.0, 7.2, -3.2], end: [25.0, 7.2, 0.0], radius: 0.16, density: 800.0, mu_db: -10.0}
+  - {type: cylinder, label: piling_1, start: [22.0, 6.2, 8.8], end: [22.0, 6.2, 12.0], radius: 0.16, density: 800.0, mu_db: -10.0}
+  - {type: cylinder, label: piling_2, start: [25.0, 7.2, 8.8], end: [25.0, 7.2, 12.0], radius: 0.16, density: 800.0, mu_db: -10.0}
 receiver: {noise_rms: 0.0, adc: false}
 seed: 4750

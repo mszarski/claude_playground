@@ -21,7 +21,7 @@ SAS_DEFAULTS = dict(interp="sinc", fov_factor=1.13, cull_block=16, position_look
 def stripmap():
     records = run_scenario("stripmap_points").records
     recon.prepare(records)
-    grid = recon.stripmap_grid(records, (38.0, 44.0), (0.05, 0.1))
+    grid = recon.stripmap_grid(records, (38.0, 44.0), (0.05, 0.1), plane_z="seafloor")
     reference = recon.sas_image(records, grid.points)          # one host call over the whole grid
     return records, grid, reference
 

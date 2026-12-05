@@ -4,31 +4,35 @@
 # glints (sim/targets.py): a sphere (TS = 10 log10(a^2 / 4) = -16.5 dB at any aspect, the
 # glint on its near side) and a cylinder lying across the line of sight (a glint line; one
 # ping sees the part of it about the foot of the perpendicular from the sonar).
-# Frame: the seafloor is z = 0, the sonar is 1 m above it (z = -1, z is down).
+# The sonar is 1 m above the seafloor.
+# Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 10.0 m (`ours`: a plain shallow depth; the sonar runs 1 m above the bed;
+# the scene was written with z = 0 at the seabed before D-352, and every z moved down by 10.0 m).
 # The sediment numbers are bottom.PLACEHOLDER_SAND: illustrative, not a measured sediment.
 name: fls_glints_on_sediment
 sonar: fls_300k_cross              # a classic Mills cross (sonar-v3at); its default beam is fls_300k's, record for record
 fidelity: free_field
 sonar_overrides:
   receive: {kind: baseband, sample_rate: 150.0e+3, window: {range: [3.0, 10.5]}, tvg: null}
-environment: {base: coastal_12c, absorption: none}
+environment: {base: coastal_12c, water_depth_m: 10.0, absorption: none}
+environment_overrides:
+  environment.water_depth_m: "the free field has no bed in its paths (direct paths only); the depth puts the scene in the suite's surface frame (D-352) and the scene's seafloor items lie on it"
 platform:
-  position: [0, 0, -1.0]
+  position: [0, 0, 9.0]
   rpy: [0, 0, 0]
   velocity: [0, 0, 0]
 pings: {count: 1, interval: 0.5}
 scene:
-  - {type: seafloor, label: seafloor, x_range: [3.5, 10.0], y_range: [-2.5, 2.5], density: 250.0,
+  - {type: seafloor, label: seafloor, x_range: [3.5, 10.0], y_range: [-2.5, 2.5], depth: 10.0, density: 250.0,
      model: fluid_sediment, rho: 1.9, nu: 1.1, delta: 0.0147, w2: 2.0e-5, gamma2: 3.25, sigma2: 0.002}
   - type: target
     label: sphere
-    origin: [5.0, -1.0, -0.3]
+    origin: [5.0, -1.0, 9.7]
     occlude: true
     shapes:
       - {shape: sphere, radius: 0.3}
   - type: target
     label: cylinder
-    origin: [6.5, 0.8, -0.15]
+    origin: [6.5, 0.8, 9.85]
     heading_deg: 80.0                # the axis: 10 degrees off square to the line of sight
     occlude: true
     shapes:

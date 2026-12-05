@@ -1,8 +1,10 @@
 # 3D near-field imaging of a buried object (ASASIN Sec. III-B): a cylinder 0.5 m long,
 # 0.3 m below a flat sediment interface, surveyed by a downward-looking sonar rastered
 # over a 1.8 m square 1.5 m above the bed. Sound refracts at the interface (1500 m/s in
-# water, 1700 m/s in sediment). Image it with recon.image_volume(..., interface_z=0.0,
+# water, 1700 m/s in sediment). Image it with recon.image_volume(..., interface_z=10.0,
 # sediment_speed=1700.0).
+# Frame (D-352, sonar-x1jp): z = 0 at the sea surface, z down; water depth 10.0 m (`ours`: a plain shallow sand site; the sonar rasters 1.5 m above the bed;
+# the scene was written with z = 0 at the seabed before D-352, and every z moved down by 10.0 m).
 # Sediment: the scene states only a sound speed (1700 m/s, kept). `penetration: fluid` also needs a
 # density and a loss, so the scene names the medium sand class: density ratio 1.845 and loss
 # 0.884 dB per wavelength (10.4 dB/m at 20 kHz at 1700 m/s) are that class's published values in
@@ -11,15 +13,15 @@
 name: buried_cylinder
 sonar: subbottom
 fidelity: sediment
-propagation: {sediment_speed: 1700.0, interface_z: 0.0, penetration: fluid, bottom: {sediment: medium_sand, speed: 1700.0}}
-environment: {sound_speed_m_s: 1500.0, absorption: none}
+propagation: {sediment_speed: 1700.0, interface_z: 10.0, penetration: fluid, bottom: {sediment: medium_sand, speed: 1700.0}}
+environment: {sound_speed_m_s: 1500.0, water_depth_m: 10.0, absorption: none}
 platform:
-  position: [0, 0, -1.5]
+  position: [0, 0, 8.5]
   rpy: [0, 0, 0]
   velocity: [0, 0, 0]
   raster: {x: [-0.9, 0.9001, 0.075], y: [-0.9, 0.9001, 0.075]}
 pings: {count: 1, interval: 0.05}
 scene:
-  - {type: wire, label: cylinder, start: [-0.25, 0.0, 0.3], end: [0.25, 0.0, 0.3], spacing: 0.02}
+  - {type: wire, label: cylinder, start: [-0.25, 0.0, 10.3], end: [0.25, 0.0, 10.3], spacing: 0.02}
 receiver: {noise_rms: 0.0, adc: false}
 seed: 1

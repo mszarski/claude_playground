@@ -2110,7 +2110,8 @@ def _set_scenario_sound_speed(cfg: dict, c_val: float) -> dict:
     ovr = dict(env_in.get("overrides") or {})
     ovr["sound_speed_m_s"] = "fitted by calibrate_hydrophones"
     env_in["overrides"] = ovr
-    out.pop("_environment_filled", None)
+    for derived_key in ("_environment_filled", "_environment_unused", "_environment_stated"):
+        out.pop(derived_key, None)
     sonar = SonarModel.load(out["sonar"], out.get("sonar_overrides"))
     env_res = site.resolve(env_in, strict=False)
     out = site.apply_to_scenario(out, env_res, sonar)

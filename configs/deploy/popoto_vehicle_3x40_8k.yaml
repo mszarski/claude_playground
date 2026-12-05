@@ -58,10 +58,10 @@ chain:
       note: 'bottom: included, stated (bottom_scattering); surface: included, derived: Chapman-Harris at the wind of the site, 5 m/s (an extrapolation: 8 kHz is outside
         its fitted 0.4-6.4 kHz)'
       steer_deg: 60.0
-      rows_gain_db: 4.0
+      rows_gain_db: 4.03
     own_depth_limits_m: [5.0, 500.0]
     bottom_clearance_m: 10.0
-  cfar: {hull_span_m: 100.0, hull_highlights: 5}
+  cfar: {hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 0.0002}
 output:
   recording: /data/sonar/popoto_%Y%m%d_%H%M%S.h5
   report: /data/sonar/popoto_%Y%m%d_%H%M%S.jsonl

@@ -1,0 +1,271 @@
+"""Our own 2-D eigenray tracer (`propagation.paths: own` on the `eigenray` tier; sim/own_rays.py; sonar-1b94).
+
+Oracles that need no external program: the image method in isovelocity water (exact), the `refracted` tier's closed
+form in a depth-only profile (exact ray theory, PHYSICS_NOTES Sec. 47), and the C++ engine against the NumPy one. The
+comparison with Bellhop is tests/python/test_own_rays_vs_bellhop.py (a permanent test: the owner keeps Bellhop as
+the credibility oracle)."""
+
+from __future__ import annotations
+
+import math
+import warnings
+
+import numpy as np
+import pytest
+
+from gpusonar.sim import bellhop as bh
+from gpusonar.sim import own_rays as orr
+from gpusonar.sim import refraction as rf
+from gpusonar.sim.propagation import make_provider, rayleigh_reflection
+
+
+def _iso_env(**kw):
+    return bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8,
+                               bottom_attenuation=0.5, **kw)
+
+
+def _match(arr, iz, ir, ns, nb, t):
+    m = (arr.n_surface[iz][ir] == ns) & (arr.n_bottom[iz][ir] == nb)
+    if not m.any():
+        return None
+    j = np.flatnonzero(m)[np.argmin(np.abs(arr.delay[iz][ir][m] - t))]
+    return j
+
+
+def test_isovelocity_waveguide_against_the_image_method():
+    """Water 100 m of 1500 m/s over a fluid half-space: every image path with up to 3 bounces each way, at 4 depths and
+    5 ranges, against the exact image delay, 1 / R spreading times (-1)^ns R_b(grazing)^nb. Measured (ours, numpy,
+    default fan): delay within 3e-8 s, level within 0.02 dB, phase within 0.5 deg."""
+    env = _iso_env()
+    zs, f = 30.0, 2000.0
+    rd = np.array([12.0, 37.0, 61.0, 88.0])
+    rr = np.array([300.0, 900.0, 1700.0, 2600.0, 3900.0])
+    arr = orr.arrivals(env, f, zs, rd, rr)
+    worst = np.zeros(3)
+    n = 0
+    for iz, zr in enumerate(rd):
+        for ir, r in enumerate(rr):
+            for m in range(-4, 5):          # images 2 m D +- zs
+                for zi in (2 * m * 100.0 + zs, 2 * m * 100.0 - zs):
+                    dz = zr - zi
+                    R = math.hypot(r, dz)
+                    ns, nb = _counts(zi, zr, 100.0)
+                    if ns > 3 or nb > 3:
+                        continue
+                    graz = math.atan2(abs(dz), r)
+                    coef = (-1.0) ** ns * complex(rayleigh_reflection(np.array([graz]), 1500.0, 1700.0, 1.8, 0.5)[0]) ** nb
+                    if abs(coef) < 1e-3:
+                        continue
+                    j = _match(arr, iz, ir, ns, nb, R / 1500.0)
+                    assert j is not None, (zr, r, ns, nb)
+                    a = arr.amplitude[iz][ir][j]
+                    worst = np.maximum(worst, [abs(arr.delay[iz][ir][j] - R / 1500.0),
+                                               abs(20 * math.log10(abs(a) / (abs(coef) / R))),
+                                               abs(math.degrees(np.angle(a / (coef / R))))])
+                    n += 1
+    assert n > 200
+    assert worst[0] < 3e-8 and worst[1] < 0.02 and worst[2] < 0.5, worst
+
+
+def _counts(z_img, zr, d):
+    """Surface and bottom bounces of the image path from image z_img to zr in a waveguide 0..d (unfold the line)."""
+    ns = nb = 0
+    lo, hi = sorted((z_img, zr))
+    k = math.floor(lo / d) + 1
+    while k * d < hi:
+        if k % 2 == 0:
+            ns += 1
+        else:
+            nb += 1
+        k += 1
+    return ns, nb
+
+
+GRAD_Z, GRAD_C = [0.0, 30.0, 100.0], [1510.0, 1505.0, 1490.0]
+
+
+def test_depth_profile_against_the_closed_form():
+    """A two-layer depth-only profile (ours, illustrative): the paths with no bottom bounce (the closed form's bottom
+    coefficient is not the point here), against `refracted`'s exact ray theory. Measured (ours, numpy, 2793 rays):
+    delay p50 1.7e-9 s, max 5.9e-7 s (beside a shadow edge); level p90 0.004 dB, max 0.75 dB (likewise). Bounds:
+    delay median 2e-8 s and max 2e-6 s; level median 0.01 dB, 90 % within 0.05 dB, max 1.5 dB; caustic count equal."""
+    env = bh.OceanEnvironment(depth=100.0, ssp_depth=GRAD_Z, ssp_speed=GRAD_C, bottom_speed=1700.0, bottom_density=1.8,
+                              bottom_attenuation=0.5)
+    prof = rf.LayeredProfile(GRAD_Z, GRAD_C, 100.0)
+    zs = 30.0
+    rd, rr = np.arange(5, 100, 10.0), np.arange(200, 4001, 400.0)
+    sol = rf.solve(prof, zs, np.repeat(rd, len(rr)), np.tile(rr, len(rd)), max_order=6, max_turns=8)
+    arr = orr.arrivals(env, 2000.0, zs, rd, rr, n_beams=2793)
+    dt, dl = [], []
+    for k in range(len(sol["t"])):
+        if sol["caustic"][k] or sol["n_bottom"][k] > 0:
+            continue
+        iz, ir = divmod(int(sol["point"][k]), len(rr))
+        j = _match(arr, iz, ir, sol["n_surface"][k], 0, sol["t"][k])
+        if j is None:
+            continue
+        dt.append(abs(arr.delay[iz][ir][j] - sol["t"][k]))
+        dl.append(abs(20 * math.log10(abs(arr.amplitude[iz][ir][j]) / sol["amplitude"][k])))
+    dt, dl = np.array(dt), np.array(dl)
+    assert len(dt) > 60
+    assert np.median(dt) < 2e-8 and dt.max() < 2e-6, (np.median(dt), dt.max())
+    assert np.median(dl) < 0.01 and np.percentile(dl, 90) < 0.05 and dl.max() < 1.5, (np.median(dl), dl.max())
+
+
+def test_caustic_phase_counts_every_passage_in_a_channel():
+    """D-343's channel (1620 m/s at 0 and 60 m, 1500 at 30 m; 20 m to 20 m): the 3-turn path at 600 m passes two
+    caustics (phase -1, SPARC's sign) and the 2-turn pair at 500 m one (+j). The own tracer counts zeros of q along each
+    ray; the `refracted` tier counts sign changes of its tube along the path (both fixed by sonar-1b94)."""
+    env = bh.OceanEnvironment(depth=60.0, ssp_depth=[0.0, 30.0, 60.0], ssp_speed=[1620.0, 1500.0, 1620.0],
+                              bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.0)
+    arr = orr.arrivals(env, 1000.0, 20.0, [20.0], [500.0, 600.0], n_beams=6001)
+    prov = rf.RefractedProvider(1600.0, {"depth": [0.0, 30.0, 60.0], "speed": [1620.0, 1500.0, 1620.0]}, bottom_z=60.0,
+                                bottom={"speed": 1700.0, "density": 1.8, "attenuation": 0.0}, max_order=0, max_turns=8,
+                                engine="numpy")
+    prov.eigenrays([0.0, 0.0, 20.0], [[500.0, 0.0, 20.0], [600.0, 0.0, 20.0]])
+    sol = prov.last
+    for ir, r in enumerate((500.0, 600.0)):
+        for k in np.flatnonzero(sol["point"] == ir):
+            j = _match(arr, 0, ir, 0, 0, sol["t"][k])
+            assert j is not None and abs(arr.delay[0][ir][j] - sol["t"][k]) < 1e-6
+            phase = np.angle(arr.amplitude[0][ir][j], deg=True)
+            want = 90.0 * (sol["n_caustic"][k] % 4)
+            assert abs(((phase - want) + 180.0) % 360.0 - 180.0) < 1.0, (r, sol["turns"][k], sol["n_caustic"][k], phase)
+    three = (sol["point"] == 1) & (sol["turns"] == 3)
+    assert three.any() and np.all(sol["n_caustic"][three] == 2) and np.all(sol["kmah"][three] == 0)
+    two = (sol["point"] == 0) & (sol["turns"] == 2)
+    assert two.any() and np.all(sol["n_caustic"][two] == 1)
+
+
+def test_unsupported_features_are_refused():
+    with pytest.raises(orr.OwnRaysError, match="ssp_interpolation"):
+        orr.Medium(bh.OceanEnvironment(depth=50.0, ssp_depth=[0.0, 50.0], ssp_speed=[1500.0, 1490.0], ssp_interpolation="S",
+                                       bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5), 100.0)
+    with pytest.raises(orr.OwnRaysError, match="vacuum"):
+        orr.Medium(bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface="rigid"), 100.0)
+    env = bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, bathymetry=[[0.0, 40.0], [500.0, 50.0]],
+                              geoacoustics_by_range=["medium_sand", "fine_silt"], sediment="medium_sand")
+    with pytest.raises(orr.OwnRaysError, match="geoacoustics_by_range"):
+        make_provider("eigenray", 1500.0, {"environment": {"depth": 50.0, "sound_speed": 1500.0, "sediment": "medium_sand",
+                                                           "bathymetry": [[0.0, 40.0], [500.0, 50.0]],
+                                                           "geoacoustics_by_range": ["medium_sand", "fine_silt"]},
+                                           "frequency": 1000.0, "max_range": 400.0, "paths": "own"})
+    del env
+    with pytest.raises(ValueError, match="paths"):
+        make_provider("eigenray", 1500.0, {"environment": {"depth": 50.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
+                                           "frequency": 1000.0, "max_range": 400.0, "paths": "owm"})
+    with pytest.raises(ValueError, match="own_rays"):
+        make_provider("eigenray", 1500.0, {"environment": {"depth": 50.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
+                                           "frequency": 1000.0, "max_range": 400.0, "own_rays": 2000})
+    with pytest.raises(orr.OwnRaysError, match="source depth"):
+        orr.arrivals(_iso_env(), 1000.0, 120.0, [10.0], [100.0])
+
+
+def _own_provider(engine="numpy", **kw):
+    opts = {"environment": {"depth": 100.0, "ssp_depth": GRAD_Z, "ssp_speed": GRAD_C, "sediment": "medium_sand"},
+            "frequency": 2000.0, "max_range": 3000.0, "range_step": 50.0, "depth_step": 5.0, "paths": "own"}
+    opts.update(kw)
+    return make_provider("eigenray", 1500.0, opts, engine=engine)
+
+
+def test_the_provider_is_the_eigenray_tier_with_another_program():
+    """`paths: own` builds the tier's provider with our arrivals: the same grid, the same lookup, the record's engine
+    note says `own_numpy`; with no `paths`, or `paths: bellhop`, the provider is Bellhop's, unchanged."""
+    from gpusonar.sim import engine as _engine
+    prov = _own_provider()
+    assert isinstance(prov, orr.OwnRaysProvider) and isinstance(prov, bh.BellhopProvider)
+    assert prov.tier == "eigenray" and prov.program == "own"
+    base = make_provider("eigenray", 1500.0, {"environment": {"depth": 100.0, "sound_speed": 1500.0, "sediment": "medium_sand"},
+                                              "frequency": 2000.0, "max_range": 3000.0})
+    assert type(base) is bh.BellhopProvider
+    token = _engine.begin_ping()
+    try:
+        es = prov.eigenrays([0.0, 0.0, 30.0], [[1000.0, 0.0, 40.0], [2500.0, 10.0, 70.0]])
+        ran = dict(_engine._ran.get())
+    finally:
+        _engine._ran.reset(token)
+    assert ran.get("eigenrays") == ["own_numpy"]
+    assert es.valid.sum(axis=1).min() >= 3
+    first = np.min(np.where(es.valid, es.delay, np.inf), axis=1)
+    slant = np.hypot([1000.0, 2500.0], [10.0, 40.0])
+    assert np.all(slant / 1510.0 <= first) and np.all(first <= 1.01 * slant / 1490.0), first
+
+
+def test_wind_speed_acts_on_surface_bounces_as_on_the_bellhop_tier():
+    """Weather (the owner, 2026-12-04: "we need even sea surface support for weather"): `wind_speed` takes the same key
+    and the same code path (BellhopProvider.eigenrays: acoustics.surface_coherent_reflection per surface bounce, at the
+    surface grazing angle from the launch angle by Snell's law). The own tier's arrivals with wind are its calm
+    arrivals times that loss to the power of each arrival's surface bounces, bit for bit."""
+    from gpusonar import acoustics
+    calm = _own_provider(max_arrivals=200)
+    windy = _own_provider(max_arrivals=200, wind_speed=12.0)
+    pts = np.array([[800.0, 0.0, 20.0], [2200.0, 0.0, 55.0]])
+    a, b = calm.eigenrays([0.0, 0.0, 30.0], pts), windy.eigenrays([0.0, 0.0, 30.0], pts)
+    assert np.array_equal(a.valid.sum(axis=1), b.valid.sum(axis=1))
+    c_src, c_surf = calm.env.speed_at(30.0), calm.env.speed_at(0.0)
+    for i in range(len(pts)):                    # the slots are ranked by level, which the loss reorders: by delay
+        ia = np.flatnonzero(a.valid[i])[np.argsort(a.delay[i][a.valid[i]])]
+        ib = np.flatnonzero(b.valid[i])[np.argsort(b.delay[i][b.valid[i]])]
+        assert np.array_equal(a.delay[i][ia], b.delay[i][ib])
+        launch = np.arcsin(np.clip(a.launch[i, ia, 2], -1.0, 1.0))
+        cos_s = np.clip(np.cos(launch) * c_surf / c_src, -1.0, 1.0)
+        loss = acoustics.surface_coherent_reflection(np.arccos(cos_s), 12.0, 2000.0, c_surf)
+        assert np.allclose(b.amplitude[i][ib], a.amplitude[i][ia] * loss ** a.n_surface[i][ia], rtol=1e-12, atol=0.0)
+    assert np.any((a.n_surface > 0) & a.valid) and np.abs(b.amplitude).sum() < np.abs(a.amplitude).sum()
+
+
+def test_range_dependence_bathymetry_altimetry_and_a_layered_bottom_run():
+    """Every OceanEnvironment feature the `eigenray` scenes use is carried: a range-dependent field (Bellhop's 'Q'),
+    a sloping bed, an altimetry, a layered bottom. A smoke test with physical checks: the first arrival's delay is
+    between the straight path at the fastest speed and 1 % beyond it at the slowest; three paths or more everywhere."""
+    env = bh.OceanEnvironment(depth=150.0, ssp_depth=[0.0, 50.0, 150.0], ssp_range=[0.0, 2000.0, 4000.0],
+                              ssp_speed_by_range=[[1510.0, 1500.0, 1495.0], [1505.0, 1500.0, 1494.0], [1500.0, 1499.0, 1496.0]],
+                              bathymetry=[[0.0, 100.0], [2500.0, 150.0], [4000.0, 90.0]], altimetry=[[0.0, 0.5], [1000.0, 1.5], [4000.0, 0.5]],
+                              bottom={"speed": 1700.0, "density": 1.9, "attenuation": 0.3,
+                                      "layers": [{"thickness_m": 2.0, "speed": 1550.0, "density": 1.5, "attenuation": 0.2}]})
+    arr = orr.arrivals(env, 1500.0, 40.0, [20.0, 60.0], [500.0, 3000.0])
+    for iz, z in enumerate((20.0, 60.0)):
+        for ir, r in enumerate((500.0, 3000.0)):
+            d = arr.delay[iz][ir]
+            assert len(d) >= 3
+            slant = math.hypot(r, z - 40.0)
+            assert slant / 1510.0 <= d.min() <= 1.01 * slant / 1494.0, (z, r, d.min())
+
+
+@pytest.mark.parametrize("case", ["iso", "profile", "range"])
+def test_the_cpp_engine_equals_numpy(case):
+    """libs/sim own_rays.cpp against sim/own_rays.py `trace`, ray by ray at every receiver range: the same crossings,
+    bounce and caustic counts; positions, delays and the tube to 1e-9 relative (one compiled without fused
+    multiply-adds, the other NumPy: they round alike but not bit for bit)."""
+    from gpusonar.sim import engine as _engine
+    if not hasattr(_engine.core, "sim_own_rays_trace"):
+        pytest.skip("the extension module has no sim_own_rays_trace (older than the sources)")
+    if case == "iso":
+        env = _iso_env()
+    elif case == "profile":
+        env = bh.OceanEnvironment(depth=100.0, ssp_depth=GRAD_Z, ssp_speed=GRAD_C, sediment="medium_sand")
+    else:
+        env = bh.OceanEnvironment(depth=150.0, ssp_depth=[0.0, 50.0, 150.0], ssp_range=[0.0, 2000.0],
+                                  ssp_speed_by_range=[[1510.0, 1500.0, 1495.0], [1500.0, 1499.0, 1496.0]],
+                                  bathymetry=[[0.0, 100.0], [2500.0, 150.0], [4000.0, 90.0]], sediment="medium_sand")
+    rr = np.arange(250.0, 4001.0, 250.0)
+    a = orr.trace(env, 1500.0, 40.0, rr, n_rays=401)
+    b = orr.trace_cpp(env, 1500.0, 40.0, rr, n_rays=401)
+    ca, cb = a["cross"], b["cross"]
+    assert np.array_equal(ca["have"], cb["have"]) and a["extra"] == b["extra"]
+    for key in ("n_surface", "n_bottom", "n_caustic"):
+        assert np.array_equal(ca[key], cb[key]), key
+    h = ca["have"]
+    for key in ("z", "tau", "xi", "zeta", "c", "q", "p"):
+        scale = np.max(np.abs(ca[key][h])) + 1e-300
+        assert np.max(np.abs(ca[key][h] - cb[key][h])) <= 1e-9 * scale, key
+    assert np.allclose(ca["refl"][h], cb["refl"][h], rtol=1e-9, atol=1e-12)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        pa = orr.arrivals(env, 1500.0, 40.0, [30.0, 80.0], rr, n_beams=401, traced=a)
+        pb = orr.arrivals(env, 1500.0, 40.0, [30.0, 80.0], rr, n_beams=401, traced=b)
+    for iz in range(2):
+        for ir in range(len(rr)):
+            assert len(pa.delay[iz][ir]) == len(pb.delay[iz][ir])
+            assert np.allclose(pa.delay[iz][ir], pb.delay[iz][ir], rtol=0.0, atol=1e-10)
+            assert np.allclose(pa.amplitude[iz][ir], pb.amplitude[iz][ir], rtol=1e-7, atol=0.0)
