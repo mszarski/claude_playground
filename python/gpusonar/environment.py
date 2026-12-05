@@ -749,6 +749,28 @@ def _refuse_above_surface(cfg: dict, top: float, tier: str) -> None:
                                "the sea surface before it runs on a tier with a surface")
 
 
+SURFACE_LOSS_MODES = ("spread", "coherent")
+
+
+def _surface_loss_mode(prop: dict, cfg: dict) -> str:
+    """`propagation.surface_loss` (taken out of the block: no provider takes it): `spread` (default) or `coherent`."""
+    mode = prop.pop("surface_loss", "spread")
+    if mode not in SURFACE_LOSS_MODES:
+        raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: propagation.surface_loss: {mode!r}; one of {', '.join(SURFACE_LOSS_MODES)}")
+    return mode
+
+
+def _spread_surface(cfg: dict, wind, site) -> None:
+    """The site's wind on the surface bounces as the energy-aware default (sonar-kvjc, A): `time_spread.surface` with the
+    site's wind (sim/timespread.py: the coherent part exp(-Gamma^2) of the intensity stays on the specular ray, the
+    incoherent rest arrives as taps spread in delay after it, TR 0702 eqs. 89-103 `confirmed`, facet model `ours`). A
+    surface-bounce path at high Gamma therefore arrives spread and decorrelated, not removed."""
+    spread = dict(cfg.get("time_spread") or {})
+    spread["surface"] = {"wind_speed": float(wind)}
+    cfg["time_spread"] = spread
+    site.filled.append("time_spread.surface")
+
+
 def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
     """A copy of scenario `cfg` in which every block that needs a site value has it from the resolved environment
     `env` (`resolve`), in the explicit form the simulator has always read. Values typed in a block are kept; one that
@@ -813,6 +835,7 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
         # (R = -1, the opt-out, stated in the scenario). With time_spread.surface the wrapper takes the loss and its
         # spread instead (sim/timespread.py), as before. Tilted planes cannot take it (refused by the provider): said.
         general = prop.get("bottom_slope") is not None or any("normal" in w for w in prop.get("walls") or [])
+        mode = _surface_loss_mode(prop, cfg)
         if prop.get("wind_speed") == "site":
             if wind is None:
                 raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: propagation.wind_speed: site needs environment.wind_speed_m_s (or sea_state)")
@@ -826,9 +849,14 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
                                    f"the site's wind ({float(wind):g} m/s) is NOT on the image_source paths: with bottom_slope or a "
                                    "{point, normal} wall the surface reflects flat (R = -1) with no coherent loss. State it with "
                                    "propagation.wind_speed: null")
-            else:
+            elif mode == "coherent":
+                # `propagation.surface_loss: coherent`: the coherent-only factor exp(-Gamma^2/2) per bounce, the form of
+                # the first sonar-kvjc commit (it removes the scattered energy from the path: it overstates the loss)
                 prop["wind_speed"] = float(wind)
                 site.filled.append("propagation.wind_speed")
+            else:
+                _spread_surface(cfg, wind, site)
+                spread_surface = True
         if sonar is not None and prop.get("wind_speed") is not None and float(prop["wind_speed"]) > 0.0:
             site.take(prop, "frequency", float(sonar.center_frequency), "propagation.frequency", "the sonar's band centre")
         cfg["propagation"] = prop
@@ -840,12 +868,20 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
         site.take(prop, "bottom_z", depth, "propagation.bottom_z", "environment.water_depth_m")
         if prop.get("bottom_z") is not None and "bottom_coefficient" not in prop and bottom is not None:
             site.take(prop, "bottom", {"sediment": bottom} if isinstance(bottom, str) else bottom, "propagation.bottom", "environment.bottom")
-        if wind is not None and float(wind) > 0.0 and prop.get("surface_z", 0.0) is not None and not spread_surface:
-            # sonar-kvjc, finding 2: the refracted tier has no coherent surface loss of its own yet (its tracer is being
-            # reworked, sonar-1b94); said.
-            site.not_simulated("propagation.wind_speed",
-                               f"the site's wind ({float(wind):g} m/s) is NOT on the refracted paths: the surface reflects flat (R = -1) with "
-                               "no coherent loss. Add time_spread.surface for the loss and spread at each surface bounce")
+        mode = _surface_loss_mode(prop, cfg)
+        if "wind_speed" in prop and prop["wind_speed"] is None:
+            prop.pop("wind_speed")                        # the opt-out: the flat surface, stated in the scenario
+        elif wind is not None and float(wind) > 0.0 and prop.get("surface_z", 0.0) is not None and not spread_surface:
+            if mode == "coherent":
+                # the refracted tier has no coherent-only loss of its own (its tracer is the sonar-1b94 package's): said
+                site.not_simulated("propagation.wind_speed",
+                                   f"the site's wind ({float(wind):g} m/s) is NOT on the refracted paths with surface_loss: coherent (the tier has "
+                                   "no coherent-only loss); leave surface_loss out for the time-spread surface")
+            else:
+                # sonar-kvjc, A: the energy-aware default, as on image_source and the Bellhop tiers (the wrapper takes the
+                # refracted tier's surface speed itself, sim/timespread.py `wrap`)
+                _spread_surface(cfg, wind, site)
+                spread_surface = True
         prof = None if env.get("profile") is None else (env["profile"]["depth"], env["profile"]["speed"])
         if prof is None and prop.get("profile") is None:
             raise EnvironmentError(f"scenario {cfg.get('name', '')!r}: fidelity refracted needs a sound-speed profile (environment.profile)")
@@ -922,7 +958,18 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
                 start, n = sonar.window(env["sound_speed"])
                 prop["max_range"] = float(np.ceil(1.1 * 0.5 * env["sound_speed"] * (start + n / sonar.sample_rate)))
                 site.filled.append("propagation.max_range")
+        mode = _surface_loss_mode(prop, cfg)
+        typed_wind = "wind_speed" in prop
         site.take(prop, "wind_speed", wind, "propagation.wind_speed", "environment.wind_speed_m_s")
+        if typed_wind and prop.get("wind_speed") is None:
+            prop.pop("wind_speed")                        # the opt-out: Bellhop's flat pressure-release surface, stated
+        if (mode == "spread" and not typed_wind and wind is not None and float(wind) > 0.0 and not spread_surface):
+            # sonar-kvjc, A: the same energy-aware default as image_source, so the tiers agree. The wrapper takes the
+            # provider's coherent loss over (sim/timespread.py `wrap`: Bellhop's own factor is set to 0 and the split is
+            # the wrapper's, with the speeds at the ocean's surface). `surface_loss: coherent` keeps Bellhop's
+            # coherent-only factor alone, as before sonar-kvjc.
+            _spread_surface(cfg, wind, site)
+            spread_surface = True
         if tier == "eigenray3d":
             site.take(prop, "bathymetry", cfg.get("bathymetry"), "propagation.bathymetry", "bathymetry")
         cfg["propagation"] = prop

@@ -167,37 +167,61 @@ def test_time_spread_takes_over_the_image_source_coherent_loss_without_counting_
     assert prov.wind_speed == 0.0 and wrapped.surface is not None and wrapped.surface["rms_height"] > 0.0
 
 
-def test_a_windy_site_puts_its_coherent_loss_on_the_image_source_paths_by_default():
-    # On by default since the owner's decision of 2026-12-04 ("switch them on directly in the existing scenes too").
+def test_a_windy_site_puts_its_surface_on_the_image_source_paths_by_default():
+    # On by default since the owner's decision of 2026-12-04; energy-aware since sonar-kvjc's step A: the site's wind goes
+    # to time_spread.surface (coherent part on the ray, the rest spread after it), not the coherent-only factor.
     windy = _site(wind_speed_m_s=5.0)
     out, said = _apply({"name": "s", "fidelity": "image_source"}, windy)
-    assert not said and out["propagation"]["wind_speed"] == 5.0 and "propagation.wind_speed" in out["_environment_filled"]
+    assert not said and "wind_speed" not in out["propagation"]
+    assert out["time_spread"]["surface"] == {"wind_speed": 5.0} and "time_spread.surface" in out["_environment_filled"]
+    # the coherent-only form of before step A, by key
+    out, said = _apply({"name": "s", "fidelity": "image_source", "propagation": {"surface_loss": "coherent"}}, windy)
+    assert not said and out["propagation"]["wind_speed"] == 5.0 and "time_spread" not in out
+    assert "surface_loss" not in out["propagation"]                       # taken out: no provider takes it
+    with pytest.raises(ValueError, match="surface_loss"):
+        _apply({"name": "s", "fidelity": "image_source", "propagation": {"surface_loss": "lambert"}}, windy)
     out, said = _apply({"name": "s", "fidelity": "image_source", "propagation": {"wind_speed": "site"}}, windy)
     assert not said and out["propagation"]["wind_speed"] == 5.0
     # the opt-out: an explicit null is the flat surface of before, stated, not said
     out, said = _apply({"name": "s", "fidelity": "image_source", "propagation": {"wind_speed": None}}, windy)
-    assert not said and out["propagation"]["wind_speed"] is None
-    # time_spread.surface takes the loss and its spread itself (as before)
+    assert not said and out["propagation"]["wind_speed"] is None and "time_spread" not in out
+    # a scene's own time_spread.surface is kept as it is
     out, said = _apply({"name": "s", "fidelity": "image_source", "time_spread": {"surface": True}}, windy)
-    assert not said and "wind_speed" not in out["propagation"]
+    assert not said and "wind_speed" not in out["propagation"] and out["time_spread"]["surface"]["wind_speed"] == 5.0
     with pytest.raises(ValueError, match=r"propagation\.wind_speed"):              # a typed wind that is not the site's
         _apply({"name": "s", "fidelity": "image_source", "propagation": {"wind_speed": 9.0}}, windy)
-    stated = {"name": "s", "fidelity": "image_source", "propagation": {"wind_speed": 0.0},
-              "environment_overrides": {"propagation.wind_speed": "the flat surface on purpose, for the comparison"}}
-    out, said = _apply(stated, windy)
-    assert not said and out["propagation"]["wind_speed"] == 0.0
     out, said = _apply({"name": "s", "fidelity": "image_source"}, _site(wind_speed_m_s=0.0))
-    assert not said and "wind_speed" not in out["propagation"]
-    # tilted planes cannot take it: said, and the provider is not given it
+    assert not said and "time_spread" not in out
+    # tilted planes cannot take it (time spreading is refused with them): said
     out, said = _apply({"name": "s", "fidelity": "image_source", "propagation": {"bottom_slope": [0.05, 0.0]}}, windy)
-    assert [w for w in said if "propagation.wind_speed" in str(w.message)] and "wind_speed" not in out["propagation"]
+    assert [w for w in said if "propagation.wind_speed" in str(w.message)] and "time_spread" not in out
+    # applying twice changes nothing
+    once, _ = _apply({"name": "s", "fidelity": "image_source"}, windy)
+    twice, _ = _apply({k: v for k, v in once.items() if not k.startswith("_")}, windy)
+    assert twice["time_spread"] == once["time_spread"] and twice["propagation"] == once["propagation"]
 
 
-def test_a_windy_site_on_the_refracted_tier_is_said():
+@pytest.mark.parametrize("tier", ["eigenray", "eigenray3d"])
+def test_the_bellhop_tiers_take_the_same_energy_aware_surface(tier):
+    windy = _site(wind_speed_m_s=5.0)
+    out, _ = _apply({"name": "s", "fidelity": tier}, windy)
+    assert out["time_spread"]["surface"] == {"wind_speed": 5.0} and out["propagation"]["wind_speed"] == 5.0
+    out, _ = _apply({"name": "s", "fidelity": tier, "propagation": {"surface_loss": "coherent"}}, windy)
+    assert "time_spread" not in out and out["propagation"]["wind_speed"] == 5.0          # Bellhop's own factor, as before
+    stated = {"name": "s", "fidelity": tier, "propagation": {"wind_speed": 0.0},
+              "environment_overrides": {"propagation.wind_speed": "flat eigenrays on purpose"}}
+    out, _ = _apply(stated, windy)
+    assert "time_spread" not in out and out["propagation"]["wind_speed"] == 0.0
+    out, _ = _apply({"name": "s", "fidelity": tier, "propagation": {"wind_speed": None}}, windy)
+    assert "time_spread" not in out and "wind_speed" not in out["propagation"]
+
+
+def test_a_windy_site_on_the_refracted_tier_takes_the_time_spread_surface():
     out, said = _apply({"name": "s", "fidelity": "refracted"}, _site(wind_speed_m_s=5.0, profile=PROFILE))
-    assert any("propagation.wind_speed" in str(w.message) and "refracted" in str(w.message) for w in said)
-    out, said = _apply({"name": "s", "fidelity": "refracted", "time_spread": {"surface": True}}, _site(wind_speed_m_s=5.0, profile=PROFILE))
-    assert not said
+    assert not said and out["time_spread"]["surface"] == {"wind_speed": 5.0}
+    out, said = _apply({"name": "s", "fidelity": "refracted", "propagation": {"surface_loss": "coherent"}},
+                       _site(wind_speed_m_s=5.0, profile=PROFILE))
+    assert any("propagation.wind_speed" in str(w.message) for w in said) and "time_spread" not in out
 
 
 # --- finding 4: environment.bubble_model ----------------------------------------------------------------------------
@@ -333,7 +357,7 @@ def test_the_catalogue_rule_finds_each_silent_drop_it_names():
              ({"name": "s", "fidelity": "free_field"}, _site(), "environment.water_depth_m"),
              ({"name": "s", "fidelity": "image_source", "propagation": {"bottom_slope": [0.05, 0.0]}}, _site(wind_speed_m_s=5.0),
               "environment.wind_speed_m_s"),
-             ({"name": "s", "fidelity": "image_source", "propagation": {"wind_speed": "site"}},
+             ({"name": "s", "fidelity": "image_source", "propagation": {"surface_loss": "coherent"}},
               _site(wind_speed_m_s=5.0, bubble_model="apl_1994"), "environment.bubble_model")]
     for cfg, env_in, key in cases:
         out, _ = _apply(cfg, env_in)
