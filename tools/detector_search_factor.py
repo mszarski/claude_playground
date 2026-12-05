@@ -64,7 +64,7 @@ target-free pings (configs/scenarios/SCENE.yaml with its targets removed, as too
 generated sonar), simulated `--batch` pings at a time (batch k with seed `--seed` + k, its pings later in time than the
 batch before), on `--backend` (the simulator's and the chain's), through the build's DEPLOYED chain (doppler_bank_eval.
 build_chain: the deployment file's chain less `sync` and `coverage`; engine cpp) at its own budget (`budget` in the JSON:
-the chain's `cfar.false_alarms_per_ping`, 2e-4 a ping on the long-range builds since D-346, with `cfar.noise_model: map`;
+the chain's `cfar.false_alarms_per_ping`, 2e-4 a ping on the long-range builds since D-349, with `cfar.noise_model: map`;
 1e-3 before). Every detection is a false one. Two counts: the chain as deployed (its 9 dB floor) and the detector's own (the same chain with
 `min_snr_db: 0`). Each with the exact 95 % Poisson interval of the rate (Garwood, two-sided) and the one-sided 95 % upper
 bound (about 3 / N a ping when none is seen). The budget is per ping of the window the record holds: the scene's window
@@ -78,10 +78,10 @@ with those chain keys set (e.g. `fix=cfar.noise_model=map`, `nohull_fix=cfar.noi
 (the same seeds: the same random draws, shaped otherwise): `receiver.ambient_noise.spectrum=flat` (the Wenz shape
 removed), `receiver.ambient_noise.coherence=independent` (no coherence between hydrophones), `reverberation=[]`.
 
-The proof of D-346 (the long-range default `noise_model: map` at 2e-4 a ping, the owner 2026-12-04): each `--scene` result
+The proof of D-349 (the long-range default `noise_model: map` at 2e-4 a ping, the owner 2026-12-04): each `--scene` result
 carries `proof` (and each variant its own): the count, the exact 95 % interval, the one-sided 95 % upper bound, and whether
 that bound is at or under the chain's budget (`shows_budget_95`) and under POP-3's 1e-3 a ping (`shows_requirement_95`),
-or the interval lies wholly above either (`contradicts_*`). The detector before D-346 runs on the same pings as the variant
+or the interval lies wholly above either (`contradicts_*`). The detector before D-349 runs on the same pings as the variant
 `before=cfar.noise_model=replica;cfar.false_alarms_per_ping=1.0e-3`. `--pool A.json,B.json [--json FILE]` sums parts run
 as separate jobs on disjoint seeds (one job is limited to 3 h) and gives the proof on the sum.
 """
@@ -252,7 +252,7 @@ DEFAULT_MAPS = {
 }
 DEFAULT_BUDGET = 1e-3          # cfar.false_alarms_per_ping as shipped (live.DEFAULTS, detector.hpp)
 # POP-3's false-alarm requirement (docs/DESIGN.md, `false_alarms_per_ping <= 0.001`; tools/reference_plan.py), which the
-# 10 000-ping proof of D-346 is judged against beside the long-range builds' own budget (2e-4 a ping since D-346).
+# 10 000-ping proof of D-349 is judged against beside the long-range builds' own budget (2e-4 a ping since D-349).
 REQUIREMENT_PER_PING = 1e-3
 MIN_SNR_DB = float(live.DEFAULTS["min_snr_db"])      # the chain's floor on what it reports (9 dB)
 
@@ -373,12 +373,12 @@ def poisson_upper_one_sided(n: int, level: float = 0.95) -> float:
 
 def chain_budget(chain_cfg: dict) -> float:
     """The false-alarm budget a chain's detector is planned for: its `cfar.false_alarms_per_ping`, else the chain's default
-    (1e-3). The long-range builds deploy 2e-4 since D-346."""
+    (1e-3). The long-range builds deploy 2e-4 since D-349."""
     return float((chain_cfg.get("cfar") or {}).get("false_alarms_per_ping", DEFAULT_BUDGET))
 
 
 def proof(found: int, pings: int, budget: float, requirement: float = REQUIREMENT_PER_PING) -> dict:
-    """What a count of false detections shows (D-346's proof): the rate, its exact two-sided 95 % interval and one-sided 95 %
+    """What a count of false detections shows (D-349's proof): the rate, its exact two-sided 95 % interval and one-sided 95 %
     upper bound, and whether that bound is at or under the chain's budget and under POP-3's requirement. A bound over a
     limit with the interval's lower end under it shows neither that the limit holds nor that it fails; `contradicts_*` says
     when the interval lies wholly above the limit."""
@@ -401,7 +401,7 @@ def proof_line(p: dict) -> str:
 
 def pool(results) -> dict:
     """Several `--at-default --scene` JSONs of the same scene, build, `--set` list and chain on disjoint seeds, pooled per build
-    (D-346: the 10 000-ping proof run as several jobs under the 3 h limit): the counts summed, `proof` on the sum for the
+    (D-349: the 10 000-ping proof run as several jobs under the 3 h limit): the counts summed, `proof` on the sum for the
     deployed chain and for each variant every part ran. Refuses parts that differ in scene, set, chain or overlap in seeds."""
     out = {}
     for part in results:
@@ -557,7 +557,7 @@ def at_default_scene(scene: str, builds, pings: int, seed: int, backend: str = "
                            "pings_by_count": {str(c): v for c, v in sorted(per_ping.items())}, "seconds": round(time.time() - t0, 1),
                            "simulate_seconds": round(sim_s, 1), "chain_seconds": round(chain_s, 1), "chains_a_ping": 2 + len(bare_chains),
                            "stopped_early": False, "detections": detections}
-                    res["proof"] = proof(found, done, res["budget"])            # D-346: the deployed chain against its budget and POP-3
+                    res["proof"] = proof(found, done, res["budget"])            # D-349: the deployed chain against its budget and POP-3
                     if attribute:
                         res.update(found_no_hull=bare_found[0], found_no_hull_floor_0db=bare_found[1],
                                    rate_upper_95_one_sided_no_hull=poisson_upper_one_sided(bare_found[0]) / done)
@@ -688,7 +688,7 @@ def main(argv=None) -> int:
     ap.add_argument("--batch", type=int, default=20, help="--at-default --scene: pings simulated at a time")
     ap.add_argument("--attribute", action="store_true", help="--at-default --scene: the same pings also without the hull scale")
     ap.add_argument("--pool", default=None, metavar="FILE[,FILE...]",
-                    help="pool --at-default --scene JSONs of one scene, build and chain on disjoint seeds (D-346's proof in parts): the counts and the proof")
+                    help="pool --at-default --scene JSONs of one scene, build and chain on disjoint seeds (D-349's proof in parts): the counts and the proof")
     ap.add_argument("--variant", action="append", default=[], metavar="NAME=KEY=VALUE[;KEY=VALUE]",
                     help="--at-default --scene: the same pings also through the deployed chain with these chain keys set (sonar-cl0q)")
     args = ap.parse_args(argv)

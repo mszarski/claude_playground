@@ -161,8 +161,8 @@ def _hull_span_threshold_delta(build_name: str) -> float:
     from gpusonar import buildspec as bs
     d = bs.derive(bs.load(build_name))
     d_pre = copy.deepcopy(d)
-    # The hull scale alone off (D-346: the rest of the deployed `cfar`, the budget of 2e-4 and the noise model, stays): the
-    # hull's own cost on the threshold, as before D-346 when the hull was the whole of the long-range `cfar`.
+    # The hull scale alone off (D-349: the rest of the deployed `cfar`, the budget of 2e-4 and the noise model, stays): the
+    # hull's own cost on the threshold, as before D-349 when the hull was the whole of the long-range `cfar`.
     d_pre["deploy"]["chain"]["cfar"] = dict(d_pre["deploy"]["chain"]["cfar"], hull_span_m=0.0)
     return bs.detection(d)["threshold_db"] - bs.detection(d_pre)["threshold_db"]
 

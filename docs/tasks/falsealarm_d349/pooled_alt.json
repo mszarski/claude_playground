@@ -1,0 +1,141 @@
+{
+ "popoto_face_3x32_ss5": {
+  "scene": "popoto_12km_deep_sea_state_5",
+  "build": "popoto_face_3x32_ss5",
+  "set": [
+   "environment.sea_state=5"
+  ],
+  "chain": {
+   "bearings_deg": [
+    -60.0,
+    60.0,
+    0.5
+   ],
+   "look": "starboard",
+   "elevation": {
+    "sector_deg": [
+     -30.0,
+     30.0,
+     0.25
+    ],
+    "sector_from_rays": {},
+    "multipath_sigma": {},
+    "attitude_time": "arrival",
+    "attitude_rate_sigma_deg_s": 0.5,
+    "roll_sigma_deg": 0.2,
+    "water_depth": null,
+    "water_depth_sigma_m": 5.0,
+    "ssp": {
+     "depth": [
+      0.0,
+      50.0,
+      200.0,
+      600.0,
+      1000.0
+     ],
+     "speed": [
+      1510.0,
+      1509.0,
+      1492.0,
+      1486.0,
+      1492.0
+     ]
+    },
+    "gradient_per_s": null,
+    "gradient_sigma_per_s": 0.05,
+    "profile": {
+     "supplied": {
+      "sigma_profile_m_s": [
+       6.0,
+       7.0,
+       7.0,
+       7.0,
+       4.0
+      ],
+      "anchor_local": true,
+      "anchor_decay_m": 75.0,
+      "sample_sigma_m_s": 0.2,
+      "source": "climatology",
+      "svs_check": true
+     }
+    }
+   },
+   "cfar": {
+    "hull_span_m": 100.0,
+    "hull_highlights": 5,
+    "noise_model": "map",
+    "false_alarms_per_ping": 0.0002
+   }
+  },
+  "budget": 0.0002,
+  "parts": [
+   {
+    "seeds": [
+     72000,
+     72199
+    ],
+    "pings": 5000,
+    "found": 1,
+    "stopped_early": false
+   },
+   {
+    "seeds": [
+     73000,
+     73199
+    ],
+    "pings": 5000,
+    "found": 5,
+    "stopped_early": false
+   }
+  ],
+  "pings": 10000,
+  "found": 6,
+  "found_floor_0db": 14,
+  "stopped_early": false,
+  "variants": {
+   "before": {
+    "sets": [
+     "cfar.noise_model=replica",
+     "cfar.false_alarms_per_ping=1.0e-3"
+    ],
+    "min_snr_db": 9.0,
+    "found": 71,
+    "found_floor_0db": 386,
+    "pings": 10000,
+    "parts": 2,
+    "proof": {
+     "found": 71,
+     "pings": 10000,
+     "rate": 0.0071,
+     "rate_95": [
+      0.005545158905449903,
+      0.008955683910710062
+     ],
+     "rate_upper_95_one_sided": 0.008650202954712248,
+     "budget": 0.001,
+     "requirement": 0.001,
+     "shows_budget_95": false,
+     "shows_requirement_95": false,
+     "contradicts_budget_95": true,
+     "contradicts_requirement_95": true
+    }
+   }
+  },
+  "proof": {
+   "found": 6,
+   "pings": 10000,
+   "rate": 0.0006,
+   "rate_95": [
+    0.0002201894253490851,
+    0.0013059474022518685
+   ],
+   "rate_upper_95_one_sided": 0.0011842395652420289,
+   "budget": 0.0002,
+   "requirement": 0.001,
+   "shows_budget_95": false,
+   "shows_requirement_95": false,
+   "contradicts_budget_95": true,
+   "contradicts_requirement_95": false
+  }
+ }
+}

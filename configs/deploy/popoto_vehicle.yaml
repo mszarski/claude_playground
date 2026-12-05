@@ -25,13 +25,14 @@ chain:                           # gpusonar/live.py; anything left out keeps its
   look: starboard
   cfar: {hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}
   # hull_span_m, hull_highlights: D-288 detector, long-range default since D-293 (Q67): 100 m resolved-hull energy integrator.
-  # noise_model: map, false_alarms_per_ping: 2.0e-4: the long-range default since D-346 (the owner, 2026-12-04; D-339): the cell
+  # noise_model: map, false_alarms_per_ping: 2.0e-4: the long-range default since D-349 (the owner, 2026-12-04; D-339): the cell
   # statistics planned on each ping's measured looks, the hull counting every sample as a draw, at a budget of 2e-4 a ping.
   # What it rests on (docs/DEPLOYMENT.md): at the deep 12 km site with the three-row faces, 4 false detections in 6000
   # target-free pings (sea state 3) and 9 in 6500 (sea state 5), against 44 and 63 with the chain before (D-339); the
-  # 10 000-ping proof against POP-3's 1e-3 a ping has not run; never measured on this one-row file's array. Costs: every
+  # 10 000-ping proof (docs/tasks/falsealarm_d349/): 9 and 6 in 10 000, 3 to 4.5 times the budget, POP-3's 1e-3 not
+  # shown at 95 %; never measured on this one-row file's array. Costs: every
   # threshold rises (the single sample's by the budget, the cell mean's and the hull's also by the measured looks); the
-  # sea-state-5 face's `oblique` 30 -> 28 of 30 pings (D-339). The detector before D-346, by explicit keys:
+  # sea-state-5 face's `oblique` 30 -> 28 of 30 pings (D-339). The detector before D-349, by explicit keys:
   # `cfar: {hull_span_m: 100.0, hull_highlights: 5, noise_model: replica, false_alarms_per_ping: 1.0e-3}`.
   # What the hull scale's default rested on when it was made (D-293): false alarms with it measured as 0 in 4 target-free pings
   # (D-288's popoto_12km_deep run, job 6b0ea55a6c5d61fff19305f5); showing a budget of 1e-3 a ping needs on the order of 3000

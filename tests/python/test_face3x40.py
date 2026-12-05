@@ -144,7 +144,7 @@ def test_the_band_numbers(numbers):
 def test_the_planner_free_field_margins(numbers):
     """The planner's free-field 12 km margins (buildspec.performance; ship-sized +25 dB target), ours, as the study states them."""
     m = {n: v["planner_free_field"]["margin_ship_12km_db"] for n, v in numbers.items()}
-    # D-346 (the owner, 2026-12-04): the long-range budget of 2e-4 a ping costs every build 0.27 to 0.28 dB, said plainly:
+    # D-349 (the owner, 2026-12-04): the long-range budget of 2e-4 a ping costs every build 0.27 to 0.28 dB, said plainly:
     # 5.81 / 4.63 / 17.15 / 2.59 dB before (D-293's +5.8 dB) -> 5.53 / 4.35 / 16.88 / 2.32 dB.
     assert m["popoto_face_3x32"] == pytest.approx(5.53, abs=0.02)
     assert m["popoto_face_3x40"] == pytest.approx(4.35, abs=0.02)          # worse by the row's 1.2 dB of gain against isotropic noise

@@ -1,0 +1,10 @@
+{
+ "what": "D-349's proof: tools/detector_search_factor.py --at-default --scene popoto_12km_deep_sea_state_5, the deployed chain (cfar.noise_model map, false_alarms_per_ping 2e-4) and the variant `before` (noise_model replica, 1e-3) on the same pings; GPUSONAR_JOB=falsealarm, upload path falsealarm_d349; tree 2150208; pooled with --pool (pooled_base.json, pooled_alt.json); ours, simulated",
+ "tree": "2150208",
+ "parts": {
+  "base_a": {"job": "6b13748bdccc34da9450791d", "flavor": "l4x1", "build": "popoto_face_3x32", "sea_state": 3, "seed": 70000},
+  "base_b": {"job": "6b13748bdccc34da9450791f", "flavor": "l4x1", "build": "popoto_face_3x32", "sea_state": 3, "seed": 71000},
+  "alt_a": {"job": "6b13748c5f905d9800585936", "flavor": "l4x1", "build": "popoto_face_3x32_ss5", "sea_state": 5, "seed": 72000},
+  "alt_b": {"job": "6b13748cdccc34da94507927", "flavor": "l4x1", "build": "popoto_face_3x32_ss5", "sea_state": 5, "seed": 73000}
+ }
+}

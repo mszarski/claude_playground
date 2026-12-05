@@ -143,11 +143,11 @@ compute:
 
 # chain.cfar is not written here: buildspec gives every long-range build (window >= 5 km) `cfar: {hull_span_m: 100.0,
 # hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}` (hull scale: detector D-288, default D-293, owner
-# approval Q67; measured noise model and budget: D-339, default D-346, the owner 2026-12-04). False alarms at the deep 12 km
+# approval Q67; measured noise model and budget: D-339, default D-349, the owner 2026-12-04). False alarms at the deep 12 km
 # site with them: 4 in 6000 target-free pings (popoto_face_3x32), 9 in 6500 (popoto_face_3x32_ss5), D-339; the 10 000-ping
-# proof against POP-3's 1e-3 is not run. Costs: two contacts within 100 m on one beam merge; tracker radial sigma 15 -> 52.2 m;
+# proof (docs/tasks/falsealarm_d349/): 9 and 6 in 10 000, POP-3's 1e-3 not shown at 95 %. Costs: two contacts within 100 m on one beam merge; tracker radial sigma 15 -> 52.2 m;
 # thresholds at the deep site +0.28 dB (sample), +0.56 to +0.67 dB (cell mean), +0.25 dB (hull), D-339's map. The detector
-# before D-346: `operation.chain: {cfar: {noise_model: replica, false_alarms_per_ping: 1.0e-3}}`.
+# before D-349: `operation.chain: {cfar: {noise_model: replica, false_alarms_per_ping: 1.0e-3}}`.
 operation:
   range_m: [null, 12700.0]       # the receive window; null: from the pulse's blind range. A choice made here, not the owner's
   # The coverage picture on the report line (chain.coverage), on for the face builds (the owner). It needs a SITE: water depth,

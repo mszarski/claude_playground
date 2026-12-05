@@ -424,7 +424,7 @@ def test_the_budgets_threshold_is_the_deployed_detectors_and_no_gain_is_counted_
     # thresholds are 0.12 to 0.15 dB higher.
     # D-256: the 2 s pulse carries 10 log10 2 = 3.01 dB more energy at the same 197 dB, and the window opening at 1.5 km instead
     # of 0.75 km lowers the thresholds by 0.019 / 0.014 / 0.012 dB: +1.9 / +4.4 / +5.9 dB and 0.94 / 1.00 / 1.00 (1 s linear: above).
-    # D-346 (the owner, 2026-12-04): the long-range budget of 2e-4 a ping raises the deployed detector's thresholds, said
+    # D-349 (the owner, 2026-12-04): the long-range budget of 2e-4 a ping raises the deployed detector's thresholds, said
     # plainly: +1.82 / +4.35 / +5.81 dB and 0.93 / 1.00 / 1.00 -> +1.51 / +4.06 / +5.53 dB and 0.89 / 1.00 / 1.00; the old
     # expectations (1.9 / 4.4 / 5.9 and 0.94) hold with `cfar: {noise_model: replica, false_alarms_per_ping: 1.0e-3}`.
     for p, margin, pd in ((one, 1.5, 0.89), (two, 4.1, 1.0), (three, 5.5, 1.0)):
@@ -763,14 +763,14 @@ def test_short_range_mode_spec_validates_warns_derives_and_loads_in_sonar_model(
 
 
 # The long-range builds' `chain.cfar` (D-288 / D-293 hull scale; D-339's measured noise model and a false-alarm budget of 2e-4
-# a ping, the long-range default since D-346, the owner 2026-12-04).
+# a ping, the long-range default since D-349, the owner 2026-12-04).
 LONG_RANGE_CFAR = {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map", "false_alarms_per_ping": 2.0e-4}
 
 
 def test_q67_long_range_hull_span_cfar_default_and_short_range_unchanged():
-    """Q67 and D-346: long-range builds (`window_range[1] >= 5000 m`) emit `chain.cfar: {hull_span_m: 100.0,
+    """Q67 and D-349: long-range builds (`window_range[1] >= 5000 m`) emit `chain.cfar: {hull_span_m: 100.0,
     hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}` by default, while short-range static/test-AUV
-    builds omit `cfar` unless explicitly configured. Before D-346 the long-range `cfar` was the hull scale alone (the
+    builds omit `cfar` unless explicitly configured. Before D-349 the long-range `cfar` was the hull scale alone (the
     chain's own `noise_model: replica` and budget of 1e-3 a ping)."""
     long_builds = {"popoto_face_1x32", "popoto_face_2x32", "popoto_face_3x32", "popoto_face_3x32_ss5"}
     for name in STAGES + FACE_3X40:
@@ -788,16 +788,16 @@ def test_q67_long_range_hull_span_cfar_default_and_short_range_unchanged():
     override = copy.deepcopy(bs.load("popoto_face_3x32"))
     override["operation"]["chain"] = {"cfar": {"hull_span_m": 0.0}}
     assert bs.chain_config(override)["cfar"] == dict(LONG_RANGE_CFAR, hull_span_m=0.0)
-    # The detector before D-346 stays selectable by explicit keys: the replica's noise model at the chain's budget of 1e-3.
+    # The detector before D-349 stays selectable by explicit keys: the replica's noise model at the chain's budget of 1e-3.
     old = copy.deepcopy(bs.load("popoto_face_3x32"))
     old["operation"]["chain"] = {"cfar": dict(bs.REPLICA_NOISE_CFAR)}
     assert bs.REPLICA_NOISE_CFAR == {"noise_model": "replica", "false_alarms_per_ping": 1.0e-3}
     assert bs.chain_config(old)["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "replica", "false_alarms_per_ping": 1.0e-3}
 
 
-def test_d346_the_planning_threshold_follows_the_deployed_budget_and_the_old_keys_give_the_old_one():
-    """D-346: the link budget's threshold is asked of the deployed detector (`buildspec.detection`), so the budget of 2e-4
-    a ping raises it on every long-range build; the explicit old keys give back the threshold before D-346 exactly. The
+def test_d349_the_planning_threshold_follows_the_deployed_budget_and_the_old_keys_give_the_old_one():
+    """D-349: the link budget's threshold is asked of the deployed detector (`buildspec.detection`), so the budget of 2e-4
+    a ping raises it on every long-range build; the explicit old keys give back the threshold before D-349 exactly. The
     planning figure has no ping's map, so `noise_model: map` plans the cell statistics on the replica's looks (the
     chain measures them each ping)."""
     spec = bs.load("popoto_face_3x32")
@@ -807,10 +807,10 @@ def test_d346_the_planning_threshold_follows_the_deployed_budget_and_the_old_key
     old["operation"]["chain"] = {"cfar": dict(bs.REPLICA_NOISE_CFAR)}
     d_old = bs.derive(old)
     hull_only = copy.deepcopy(d_old)
-    hull_only["deploy"]["chain"]["cfar"] = {"hull_span_m": 100.0, "hull_highlights": 5}      # the deployment file before D-346
+    hull_only["deploy"]["chain"]["cfar"] = {"hull_span_m": 100.0, "hull_highlights": 5}      # the deployment file before D-349
     new, before, hull = bs.detection(d_new), bs.detection(d_old), bs.detection(hull_only)
     assert new["false_alarms_per_ping"] == pytest.approx(2.0e-4) and before["false_alarms_per_ping"] == pytest.approx(1.0e-3)
-    assert before["threshold_db"] == pytest.approx(hull["threshold_db"], abs=1e-9)          # the explicit keys: the detector before D-346
+    assert before["threshold_db"] == pytest.approx(hull["threshold_db"], abs=1e-9)          # the explicit keys: the detector before D-349
     assert 0.1 < new["threshold_db"] - before["threshold_db"] < 0.6, (new["threshold_db"], before["threshold_db"])   # five times tighter
 
 

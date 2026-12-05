@@ -322,7 +322,7 @@ REQUIREMENT_OWNER = ("2026-11-26", "Large submerged mostly but also Large Ship i
 # non-shadow waters up to sea state 3 (6.9 m/s wind) on baseline popoto_face_3x32 (2 s, 197 dB HFM + cfar.hull_span_m: 100.0)
 # and up to sea state 5 (12.6 m/s wind) on alternate popoto_face_3x32_ss5 (4 s, 203 dB HFM); downward-refracting thermocline
 # shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive surface-layer reach.
-# The requirement's false-alarm rate (Q51 to Q68): 1e-3 a ping. Not the deployed budget: since D-346 the long-range builds plan
+# The requirement's false-alarm rate (Q51 to Q68): 1e-3 a ping. Not the deployed budget: since D-349 the long-range builds plan
 # their detector at 2e-4 a ping (`cfar.false_alarms_per_ping`, buildspec.LONG_RANGE_CFAR) to hold this requirement.
 REQUIREMENT_FALSE_ALARMS_PER_PING = 1e-3
 SHADOW_SITES = ("summer_60m_mud_profile",)
@@ -357,7 +357,7 @@ def requirement_scope_text() -> str:
     w5 = ac.sea_state_wind_speed(REQUIREMENT_DESIGNS["alternate"]["sea_state"])
     return (f"**Accepted requirement scope (Q51, Q52, Q55, Q62, Q67, Q68)**: single-ping `P_d >= {det['probability']:g}` at "
             f"`false_alarms_per_ping <= {REQUIREMENT_FALSE_ALARMS_PER_PING:g}` (the deployed detector planned at {det['false_alarms_per_ping']:g} a ping "
-            f"with `cfar.noise_model: map` since D-346) for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
+            f"with `cfar.noise_model: map` since D-349) for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
             f"(+25 dB reference classes) at 12 km in **non-shadow waters up to sea state 3 ({w3:g} m/s wind)** on the baseline "
             f"`popoto_face_3x32` (2 s, 197 dB HFM + `cfar.hull_span_m: 100.0`) and **up to sea state 5 ({w5:g} m/s wind)** on the "
             f"alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)); "
@@ -598,22 +598,22 @@ def false_alarm_text() -> str:
         verdict += "; where they come from: " + "; ".join(attr)
     w = fa[AUDIT_BUILDS["baseline"]]["window_m"]
     return ("**False alarms at the default budget, measured** (`docs/tasks/audit_measurements.json`, sonar-esy9; ours; the deployed chain "
-            f"before D-346 (`noise_model: replica`, 1e-3 a ping) with its hull scale on the deep scene's target-free pings, the scene's "
-            f"{w[0] / 1e3:.1f} to {w[1] / 1e3:.1f} km window): " + "; ".join(parts) + f"; {verdict}." + d346_false_alarm_text())
+            f"before D-349 (`noise_model: replica`, 1e-3 a ping) with its hull scale on the deep scene's target-free pings, the scene's "
+            f"{w[0] / 1e3:.1f} to {w[1] / 1e3:.1f} km window): " + "; ".join(parts) + f"; {verdict}." + d349_false_alarm_text())
 
 
-D346_SETS = ["cfar.noise_model=map", "cfar.false_alarms_per_ping=2.0e-4"]     # the long-range default since D-346 (buildspec.LONG_RANGE_CFAR)
+D349_SETS = ["cfar.noise_model=map", "cfar.false_alarms_per_ping=2.0e-4"]     # the long-range default since D-349 (buildspec.LONG_RANGE_CFAR)
 
 
-def d346_false_alarm_text() -> str:
-    """The long-range default since D-346 (`noise_model: map` at 2e-4 a ping, the owner 2026-12-04), as D-339 measured it on the
+def d349_false_alarm_text() -> str:
+    """The long-range default since D-349 (`noise_model: map` at 2e-4 a ping, the owner 2026-12-04), as D-339 measured it on the
     same pings as the chain before (docs/tasks/audit_measurements.json `noise_model`); empty when the file holds none."""
     runs = (_audit().get("noise_model") or {}).get("runs") or []
     parts = []
     for name, b in AUDIT_BUILDS.items():
         found = pings = 0
         for r in runs:
-            c = next((c for c in (r.get("chains") or {}).values() if c.get("sets") == D346_SETS), None)
+            c = next((c for c in (r.get("chains") or {}).values() if c.get("sets") == D349_SETS), None)
             if r["build"] == b and r["background"] == "as the scene has it" and c is not None:
                 found += int(c["at_floor"]["found"])
                 pings += int(c["at_floor"]["pings"])
@@ -621,9 +621,57 @@ def d346_false_alarm_text() -> str:
             parts.append(f"{name} `{b}` {found} in {pings} ({found / pings:.1e} a ping)")
     if not parts:
         return ""
-    return (" **The long-range default since D-346** (`cfar.noise_model: map`, `false_alarms_per_ping: 2.0e-4`; D-339's counts on the same "
-            "pings, `docs/tasks/AUDIT_MEASUREMENTS.md`): " + "; ".join(parts) + "; these counts cannot tell 5e-4 from 1.5e-3, and the "
-            "10 000-ping proof (`GPUSONAR_JOB=falsealarm`) has not run, so the status above stands.")
+    text = (" **The long-range default since D-349** (`cfar.noise_model: map`, `false_alarms_per_ping: 2.0e-4`; D-339's counts on the "
+            "same pings, `docs/tasks/AUDIT_MEASUREMENTS.md`): " + "; ".join(parts) + ".")
+    proof = d349_proof_text()
+    return text + (" " + proof if proof else " The 10 000-ping proof (`GPUSONAR_JOB=falsealarm`) has not run, so the status above stands.")
+
+
+PROOF_DIR = ROOT / "docs" / "tasks" / "falsealarm_d349"     # D-349's proof: four parts on disjoint seeds, pooled (detector_search_factor.py --pool)
+PROOF_FILES = {"baseline": "pooled_base.json", "alternate": "pooled_alt.json"}
+
+
+def d349_proof() -> dict:
+    """The pooled proof of D-349 by role ({} when the files are absent): docs/tasks/falsealarm_d349/pooled_{base,alt}.json."""
+    out = {}
+    for role, f in PROOF_FILES.items():
+        path = PROOF_DIR / f
+        if path.exists():
+            out[role] = json.loads(path.read_text())[AUDIT_BUILDS[role]]
+    return out
+
+
+def d349_proof_text() -> str:
+    """D-349's 10 000-ping proof as the pooled JSONs give it, worst first: POP-3 shown or not, the rate against the detector's own
+    budget, then the detector before D-349 on the same pings. Every number read from the files; empty when they are absent."""
+    P = d349_proof()
+    if len(P) != len(PROOF_FILES):
+        return ""
+    parts, ratios, folds, shown, above = [], [], [], [], []
+    for role, r in P.items():
+        q, b = r["proof"], r["variants"]["before"]
+        sea = (r.get("set") or [""])[0].split("=")[-1]
+        parts.append(f"{role} `{r['build']}` at sea state {sea}: {q['found']} in {q['pings']} ({q['rate']:.1e} a ping; 95 %: "
+                     f"{q['rate_95'][0]:.1e} to {q['rate_95'][1]:.1e}; one-sided 95 % upper bound {q['rate_upper_95_one_sided']:.1e})")
+        ratios.append(q["rate"] / q["budget"])
+        folds.append(b["found"] / q["found"] if q["found"] else float("inf"))
+        shown.append(bool(q["shows_requirement_95"]))
+        above.append(bool(q["contradicts_budget_95"]))
+    before = " and ".join(f"{r['variants']['before']['found']} in {r['variants']['before']['pings']}" for r in P.values())
+    if all(shown):
+        verdict = "POP-3's 1e-3 a ping is shown at 95 % for both builds"
+    elif any(shown):
+        verdict = ("**POP-3 is not shown for both builds**: only the " + " and ".join(k for k, v in zip(P, shown) if v) +
+                   "'s one-sided 95 % upper bound is at or under 1e-3, so POP-3 stays partly met")
+    else:
+        verdict = "**POP-3 is not shown**: neither one-sided 95 % upper bound is at or under 1e-3, so POP-3 stays partly met"
+    where = ("both 95 % intervals lie wholly above it" if all(above) else
+             "the 95 % intervals lie wholly above it for " + (" and ".join(k for k, v in zip(P, above) if v) or "neither build"))
+    return (f"**The 10 000-ping proof ran** (`docs/tasks/falsealarm_d349/pooled_base.json`, `pooled_alt.json`; four L4 jobs on "
+            f"disjoint seeds, pooled; ours): " + "; ".join(parts) + f". {verdict}. The measured rate is {min(ratios):.1f} to "
+            f"{max(ratios):.1f} times the detector's own budget of 2e-4 a ping, and {where}: the budget is a setting, "
+            f"not the rate achieved. The detector before D-349 on the same pings: {before} "
+            f"({min(folds):.1f} to {max(folds):.1f} times as many).")
 
 
 SEA_STATE_OF = {"popoto_face_3x32": 3, "popoto_face_3x32_ss5": 5}

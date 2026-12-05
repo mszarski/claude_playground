@@ -186,7 +186,7 @@ SCHEMA = {
     "operation": {
         "range_m": ("vec2", "m", True, "[first, last] range the receive window covers; first null: the blind range of the pulse", "requirement", "must be given"),
         "bearings_deg": ("list", "deg", False, "[first, last, step] from broadside", "requirement", "[-60, 60, 0.5]"),
-        "chain": ("map", "", False, "settings of the chain laid over the defaults (docs/CONFIGURATION.md; long-range builds with receive window >= 5 km and multiscale detection default `cfar` to `{hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}`: the hull scale, detector D-288, default D-293 / Q67; the measured noise model and budget, D-339, default D-346; the detector before D-346: `cfar: {noise_model: replica, false_alarms_per_ping: 1.0e-3}`)", "", "the defaults (`cfar: {hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}` when window >= 5 km)"),
+        "chain": ("map", "", False, "settings of the chain laid over the defaults (docs/CONFIGURATION.md; long-range builds with receive window >= 5 km and multiscale detection default `cfar` to `{hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}`: the hull scale, detector D-288, default D-293 / Q67; the measured noise model and budget, D-339, default D-349; the detector before D-349: `cfar: {noise_model: replica, false_alarms_per_ping: 1.0e-3}`)", "", "the defaults (`cfar: {hull_span_m: 100.0, hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}` when window >= 5 km)"),
         "site_kind": (("open", "enclosed"), "", False, "the water the build is deployed in. enclosed: a fjord, a harbour, a basin, where sound keeps arriving for about a second after "
                       "every strong arrival: the deployment file gets `chain.min_snr_db: 15` (buildspec.ENCLOSED_WATER_CHAIN; docs/DEPLOYMENT.md, a trial in a fjord or a harbour), "
                       "laid under `operation.chain`. Stacked rows there also need a cast for their depth: `sound_speed.rung: profile` with the site's profile, which is site data and "
@@ -233,14 +233,15 @@ ROW_WORDS = {2: "two_rows", 3: "three_rows", 4: "four_rows"}
 DEFAULT_CHAIN = {"bearings_deg": [-60.0, 60.0, 0.5], "look": "starboard"}
 # Long-range Popoto deployments (receive window closing at >= 5 km, multiscale detector) default `chain.cfar` to the
 # 100 m resolved-hull energy integrator (`hull_span_m: 100.0, hull_highlights: 5`, detector D-288, default D-293 / owner approval Q67, sonar-2bjq)
-# and, since D-346 (the owner, 2026-12-04), to the detector planned on each ping's measured noise (`noise_model: map`, D-339,
+# and, since D-349 (the owner, 2026-12-04), to the detector planned on each ping's measured noise (`noise_model: map`, D-339,
 # docs/PHYSICS_NOTES.md Sec. 49) at a false-alarm budget of 2e-4 a ping: at the deep 12 km site the chain before ran 7.3e-3
 # and 8.6e-3 false detections a ping against POP-3's 1e-3; with these keys 6.7e-4 and 1.4e-3 (D-339, 6000 and 6500 pings;
-# the 10 000-ping proof is tools/detector_search_factor.py's, not yet run). Short-range (< 5 km) static and test-AUV builds
+# the 10 000-ping proof, docs/tasks/falsealarm_d349/: 9 and 6 in 10 000 pings, 3 to 4.5 times this budget, so POP-3's
+# 1e-3 is not shown at 95 %; the budget is the detector's setting, not the rate achieved). Short-range (< 5 km) static and test-AUV builds
 # keep point-only CFAR (`0.0` / omitted) and the chain's own noise model and budget unless `operation.chain.cfar` sets them.
 LONG_RANGE_WINDOW_MIN_M = 5000.0
 LONG_RANGE_CFAR = {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map", "false_alarms_per_ping": 2.0e-4}
-# The detector before D-346, selectable by explicit keys (`operation.chain.cfar`, or a deployment file's `chain.cfar`): the
+# The detector before D-349, selectable by explicit keys (`operation.chain.cfar`, or a deployment file's `chain.cfar`): the
 # replica's noise model at the chain's own budget of 1e-3 a ping (live.DEFAULTS).
 REPLICA_NOISE_CFAR = {"noise_model": "replica", "false_alarms_per_ping": 1.0e-3}
 # What a deployment file's `chain` gains for enclosed water (`operation.site_kind: enclosed`: a fjord, a harbour), laid over
@@ -1187,7 +1188,7 @@ def chain_config(spec: dict, sync: bool | None = None) -> dict:
         chain["coverage"] = coverage.of_build(spec, spec["operation"]["coverage"])     # raises when the site lacks water depth, bottom or wind
     op_chain = get(spec, "operation", "chain", {}) or {}
     if window_range(spec)[1] >= LONG_RANGE_WINDOW_MIN_M and op_chain.get("cell_statistic", "multiscale") == "multiscale":
-        chain["cfar"] = copy.deepcopy(LONG_RANGE_CFAR)          # D-288 / D-293 (Q67): 100 m hull; D-346: measured noise model at 2e-4 a ping
+        chain["cfar"] = copy.deepcopy(LONG_RANGE_CFAR)          # D-288 / D-293 (Q67): 100 m hull; D-349: measured noise model at 2e-4 a ping
     if get(spec, "operation", "site_kind", "open") == "enclosed":
         chain = deep_merge(chain, ENCLOSED_WATER_CHAIN)     # a fjord or a harbour: the late tail's clutter stays under 15 dB; the build's own `operation.chain` still wins
     chain = deep_merge(chain, op_chain)

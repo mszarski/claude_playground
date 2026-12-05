@@ -3990,6 +3990,25 @@ recomputed here. All ours, simulated. D-338's numbers are in "HFM re-seed interv
 | Through the thermocline with the traced launch angle | depth within 0.005, 0.19 and 0.52 m where range times sin(elevation) is off by 2.69, 8.18 and 57 m (three targets, one profile, no noise) | D-344 |
 | Environment built in Python | resolves equal to the YAML path; the Wenz spectrum and Bellhop's default `.env` held bit for bit | D-342 |
 
+## Measured in D-349 (the long-range default `cfar.noise_model: map` at 2e-4 a ping; worst first; added 2026-12-05, `sonar-942c`)
+
+Sources: `docs/tasks/falsealarm_d349/` (the four parts, the two pools, the jobs; written by
+`tools/detector_search_factor.py --at-default --scene` and `--pool`), `docs/tasks/AUDIT_MEASUREMENTS.md` ("The proof of
+D-349"), and the regenerated planning files named below. All ours, simulated or computed; the illustrative deep site at
+12 km and assumed target strengths.
+
+| What | Measured | Source |
+| --- | --- | --- |
+| **POP-3's 1e-3 a ping, the 10 000-ping proof** | **not shown**: `popoto_face_3x32` at sea state 3, 9 in 10 000 target-free pings (9.0e-4; 95 % 4.1e-4 to 1.7e-3; one-sided bound 1.6e-3); `popoto_face_3x32_ss5` at sea state 5, 6 in 10 000 (6.0e-4; 2.2e-4 to 1.3e-3; bound 1.2e-3). POP-3 stays partly met | `pooled_base.json`, `pooled_alt.json`; jobs `6b13748bdccc34da9450791d`, `6b13748bdccc34da9450791f`, `6b13748c5f905d9800585936`, `6b13748cdccc34da94507927` (l4x1, tree `2150208`) |
+| The detector's own budget, 2e-4 a ping | the measured rate is 3 to 4.5 times it; both pooled 95 % intervals lie wholly above it: the budget is a setting, not the rate achieved | the same |
+| One part alone | `alt_a` 1 in 5000 has its bound (9.5e-4) under 1e-3, `alt_b` 5 in 5000 does not; the pool is the proof | `alt_a.json`, `alt_b.json` |
+| The detector before D-349 on the same pings | 82 and 71 in 10 000 (8.2e-3, 7.1e-3): about 9 and 12 times as many | the pools' `variants.before` |
+| Planning threshold, design point (`buildspec.detection`) | +0.28 to +0.31 dB on every long-range build: one row 15.8 -> 16.1 dB, three rows 11.8 -> 12.1 dB for P_d 0.5 | `docs/handoff/hardware_builds.json` |
+| Free-field margin at 12 km, ship (+25 dB) | 1 / 2 / 3 rows +1.8 / +4.4 / +5.8 -> +1.5 / +4.1 / +5.5 dB; P_d one row 0.93 -> 0.89; reach -150 to -190 m (ship), -80 to -115 m (small) | the same |
+| Depth planner (`popoto_depth_planner.json`, 39 plans, Bellhop) | recommended margins median -0.29 dB; eight `xl_auv` plans chosen by reach move their own depth (worst: `popoto_face_1x32` winter site 85 -> 21 m, margin at 12 km -12.7 -> -19.5 dB at an unchanged reach of 2.53 km); five reaches shorter, by up to 727 m (`popoto_face_2x32` `xl_auv`, `ladder_1` 7.61 -> 6.89 km); the shelf `xl_auv` worked example: 5 m loses its lone 3.98 km lobe (+0.25 -> -0.06 dB), 53 m leaves the 1.80 km tie, the plan stays 33 m | `docs/design/popoto_depth_planner.json`; `docs/handoff/EXAMPLES.md` section 13 |
+| 3 x 40 study, per-site 12 km margins | every one -0.27 to -0.31 dB, none changes sign | `docs/tasks/face3x40_study.json` |
+| Not regenerated | the trade study and `popoto_12km.json` (their numbers are of the detector before D-349) | `docs/design/popoto_trade_study.json`, `docs/design/popoto_12km.json` |
+
 ## Measured in D-298 to D-313 (Waves 1 to 5; a summary, worst first; added 2026-12-03)
 
 Sources: the four committed JSONs `docs/calibration/open_*.json` (D-313, read for every D-313 number below) and,
