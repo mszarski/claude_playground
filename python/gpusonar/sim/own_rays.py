@@ -470,10 +470,19 @@ def _paraxial_delay(cr, i, jr, zr):
 
 def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
              n_beams: int = 0, angles=(-80.0, 80.0), reflection_phase: str = "exp_plus_iwt",
-             caustic_clip: float = 10.0, step: float | None = None, traced=None, tube: str = "drt") -> Arrivals:
+             caustic_clip: float = 10.0, step: float | None = None, traced=None, tube: str = "pair") -> Arrivals:
     """Arrivals on the receiver grid, in the form run_bellhop returns (sim/bellhop.Arrivals): per (depth, range)
     node, complex amplitude (caustic and boundary phases folded in, `reflection_phase` convention), delay, launch and
-    arrival angles (rad, + towards greater depth), surface and bottom bounce counts."""
+    arrival angles (rad, + towards greater depth), surface and bottom bounce counts.
+
+    `tube`: the ray tube that sets the amplitude. "pair" (default): the two rays' own separation at the receiver range,
+    |dz| cos(theta) / d(alpha); it carries the spreading a bed's vertex puts between rays that reflect off different
+    segments, which dynamic ray tracing along one ray does not see (over `flank_ridge_nx2d`'s bed, against PyRAM, "drt"
+    was 4.8 to 5.6 dB too loud in range windows and "pair" 2.3 to 2.9 dB, Bellhop 1.7 to 1.9 dB; over a level bed the
+    three agree to 0.01 dB; measured, sonar-1b94), and it stays finite at a caustic. "drt": |q| of dynamic ray
+    tracing, interpolated (kept for comparison)."""
+    if tube not in ("pair", "drt"):
+        raise ValueError(f"own rays: tube {tube!r}: pair or drt")
     from .propagation import _check_reflection_phase
     _check_reflection_phase(reflection_phase, "own rays: reflection_phase")
     rd = np.atleast_1d(np.asarray(receiver_depths, dtype=float))

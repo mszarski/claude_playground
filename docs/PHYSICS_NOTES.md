@@ -5837,8 +5837,13 @@ for z and tau, linear for the rest). Two neighbouring rays with the same surface
 there bracket a receiver depth give one arrival, at weight w = (z_r - z_i) / (z_{i+1} - z_i): delay (1 - w) t_i + w t_{i+1}
 with t_i = tau_i + zeta_i dz + p_i / (2 q_i) (dz c xi_i)^2 (the paraxial travel time, Cerveny ch. 4: via secondary; the
 second-order term cut the delay error against the closed form from 9.5e-7 to 2.5e-8 s at the 90th percentile, measured);
-amplitude |A|^2 = (c_r / c_s) cos(a_s) / (r |q_w|), q_w interpolated (energy in a tube of width q da at range r, ours;
-equal to Sec. 47's tube); capped at `own_caustic_clip` (10) times spherical spreading at the slant range; the boundary
+amplitude |A|^2 = (c_r / c_s) cos(a_s) / (r Q) (energy in a tube of width Q da at range r, ours; equal to Sec. 47's
+tube), Q the pair's own separation |z_{i+1} - z_i| cos(theta) / d(alpha) (the default, `tube="pair"`) or |q| of dynamic
+ray tracing interpolated (`tube="drt"`). Over a piecewise-linear bed the pair carries the spreading between rays that
+reflect off different segments, which q along one ray cannot (the vertex is a delta of curvature): against PyRAM over
+`flank_ridge_nx2d`'s bed at 8 kHz, range-window means of the coherent field were 4.8 to 5.6 dB too loud with q, 2.3 to
+2.9 dB with the pair, Bellhop 1.7 to 1.9 dB; over the level bed all three within 0.01 dB of each other and 0.3 to 0.5 dB
+of PyRAM (measured, sonar-1b94); capped at `own_caustic_clip` (10) times spherical spreading at the slant range; the boundary
 coefficients' product interpolated; the caustic count of the nearer ray: (+j)^n in exp(+i omega t). The suite's
 reflection coefficients (rayleigh_reflection, layered_reflection) are tabulated at 9001 grazing angles in |R| and
 unwrapped phase.

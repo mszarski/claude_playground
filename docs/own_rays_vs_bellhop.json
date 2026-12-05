@@ -1,0 +1,1836 @@
+{
+ "what": "own eigenray tracer (paths: own) against Bellhop on the eigenray scenarios; worst first by the coherent one-way level at the target (tools/own_rays_vs_bellhop.py; sonar-1b94; ours)",
+ "scenarios": [
+  {
+   "scenario": "popoto_12km_ocean_front",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    40,
+    133
+   ],
+   "source_depth_m": 20.0,
+   "target": [
+    8180.0,
+    8150.0,
+    6.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "ocean_3d"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 126665,
+     "matched_share": 0.9449098014447559,
+     "delay_s_p50": 1.923246874291351e-05,
+     "delay_s_p95": 0.00024043518060912195,
+     "level_db_p50": 4.0474866918495325,
+     "level_db_p95": 14.447968308394541,
+     "phase_deg_p50": 1.1328047256494107,
+     "phase_deg_p95": 4.7754623864532775,
+     "tl_coherent_db_median": 0.337774989388094,
+     "tl_coherent_db_p90_abs": 7.319560275549284,
+     "tl_incoherent_db_median": 1.696301449856759,
+     "tl_incoherent_db_p90_abs": 2.3082762867191873,
+     "bearing_deg": 0.0
+    },
+    {
+     "arrivals_compared": 127638,
+     "matched_share": 0.952067566085335,
+     "delay_s_p50": 1.945500413413903e-05,
+     "delay_s_p95": 0.00023894637956085583,
+     "level_db_p50": 4.089715735646081,
+     "level_db_p95": 14.43024410196765,
+     "phase_deg_p50": 1.1275298997325884,
+     "phase_deg_p95": 4.743557208146356,
+     "tl_coherent_db_median": 0.31803002131224356,
+     "tl_coherent_db_p90_abs": 7.210427428743201,
+     "tl_incoherent_db_median": 1.6938217438335892,
+     "tl_incoherent_db_p90_abs": 2.3119027040820335,
+     "bearing_deg": 90.0
+    },
+    {
+     "arrivals_compared": 127948,
+     "matched_share": 0.9652046143745897,
+     "delay_s_p50": 1.1909057176628934e-05,
+     "delay_s_p95": 0.0001585736221525469,
+     "level_db_p50": 4.229324142088638,
+     "level_db_p95": 14.810042939533705,
+     "phase_deg_p50": 1.1929408235503816,
+     "phase_deg_p95": 5.027996401103669,
+     "tl_coherent_db_median": 0.33491002034964323,
+     "tl_coherent_db_p90_abs": 6.4519820329977815,
+     "tl_incoherent_db_median": 1.6706433234376878,
+     "tl_incoherent_db_p90_abs": 2.221207617420522,
+     "bearing_deg": 180.0
+    },
+    {
+     "arrivals_compared": 125586,
+     "matched_share": 0.9763508671348717,
+     "delay_s_p50": 1.2234759707574483e-05,
+     "delay_s_p95": 0.00015083168246654566,
+     "level_db_p50": 4.260376600232272,
+     "level_db_p95": 14.802646469611986,
+     "phase_deg_p50": 1.1605303696291518,
+     "phase_deg_p95": 4.797383641852946,
+     "tl_coherent_db_median": 0.31290991450380484,
+     "tl_coherent_db_p90_abs": 6.668112668357968,
+     "tl_incoherent_db_median": 1.6317956075041036,
+     "tl_incoherent_db_p90_abs": 2.178035114273816,
+     "bearing_deg": 270.0
+    }
+   ],
+   "arrivals_compared": 126665,
+   "matched_share": 0.9449098014447559,
+   "delay_s_p50": 1.945500413413903e-05,
+   "delay_s_p95": 0.00024043518060912195,
+   "level_db_p50": 4.260376600232272,
+   "level_db_p95": 14.810042939533705,
+   "phase_deg_p50": 1.1929408235503816,
+   "phase_deg_p95": 5.027996401103669,
+   "tl_coherent_db_median": 0.337774989388094,
+   "tl_coherent_db_p90_abs": 7.319560275549284,
+   "tl_incoherent_db_median": 1.696301449856759,
+   "tl_incoherent_db_p90_abs": 2.3119027040820335,
+   "seconds_bellhop": 2.9930375579860993,
+   "seconds_own": 2.68078533699736,
+   "target_incoherent_db_own_minus_bellhop": 3.3869653339689307,
+   "target_coherent_db_own_minus_bellhop": 14.26517201946099,
+   "target_incoherent_db_bellhop": -74.83980212361386,
+   "bellhop_program": null
+  },
+  {
+   "scenario": "ssp_thermocline_static_trial_3row",
+   "frequency_hz": 5000.0,
+   "max_range_m": 2660.0,
+   "grid": [
+    100,
+    25
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    300.0,
+    2583.0,
+    60.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "range_dependent_ssp"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 66146,
+     "matched_share": 0.9354155958032232,
+     "delay_s_p50": 1.9935836057527467e-06,
+     "delay_s_p95": 1.2284010925434066e-05,
+     "level_db_p50": 0.07400156065483317,
+     "level_db_p95": 7.284950561073838,
+     "phase_deg_p50": 0.37859580771786894,
+     "phase_deg_p95": 2.0883448445020254,
+     "tl_coherent_db_median": 0.02803583554122292,
+     "tl_coherent_db_p90_abs": 4.009569575173625,
+     "tl_incoherent_db_median": 0.07326129856454149,
+     "tl_incoherent_db_p90_abs": 0.8853418337769158,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 66146,
+   "matched_share": 0.9354155958032232,
+   "delay_s_p50": 1.9935836057527467e-06,
+   "delay_s_p95": 1.2284010925434066e-05,
+   "level_db_p50": 0.07400156065483317,
+   "level_db_p95": 7.284950561073838,
+   "phase_deg_p50": 0.37859580771786894,
+   "phase_deg_p95": 2.0883448445020254,
+   "tl_coherent_db_median": 0.02803583554122292,
+   "tl_coherent_db_p90_abs": 4.009569575173625,
+   "tl_incoherent_db_median": 0.07326129856454149,
+   "tl_incoherent_db_p90_abs": 0.8853418337769158,
+   "seconds_bellhop": 0.7833188739896286,
+   "seconds_own": 0.18823071700171567,
+   "target_incoherent_db_own_minus_bellhop": 0.6265248122427636,
+   "target_coherent_db_own_minus_bellhop": 10.703741715364501,
+   "target_incoherent_db_bellhop": -58.72073566341722,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_ridge_nx2d",
+   "frequency_hz": 8000.0,
+   "max_range_m": 6776.0,
+   "grid": [
+    30,
+    272
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    0.0,
+    5000.0,
+    30.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "bathymetry"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 137231,
+     "matched_share": 0.9424401192150461,
+     "delay_s_p50": 2.1018063756095273e-07,
+     "delay_s_p95": 4.079740519378193e-05,
+     "level_db_p50": 0.014838186570326017,
+     "level_db_p95": 10.665032321357899,
+     "phase_deg_p50": 0.15413008820444069,
+     "phase_deg_p95": 5.424649577693702,
+     "tl_coherent_db_median": 0.02560075412548086,
+     "tl_coherent_db_p90_abs": 6.5620053649601315,
+     "tl_incoherent_db_median": -0.046108236095384614,
+     "tl_incoherent_db_p90_abs": 1.1572190414230055,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 137231,
+   "matched_share": 0.9424401192150461,
+   "delay_s_p50": 2.1018063756095273e-07,
+   "delay_s_p95": 4.079740519378193e-05,
+   "level_db_p50": 0.014838186570326017,
+   "level_db_p95": 10.665032321357899,
+   "phase_deg_p50": 0.15413008820444069,
+   "phase_deg_p95": 5.424649577693702,
+   "tl_coherent_db_median": 0.02560075412548086,
+   "tl_coherent_db_p90_abs": 6.5620053649601315,
+   "tl_incoherent_db_median": -0.046108236095384614,
+   "tl_incoherent_db_p90_abs": 1.1572190414230055,
+   "seconds_bellhop": 2.472532311992836,
+   "seconds_own": 0.5898780830029864,
+   "target_incoherent_db_own_minus_bellhop": -1.1399816471832693,
+   "target_coherent_db_own_minus_bellhop": 3.5787834097460234,
+   "target_incoherent_db_bellhop": -60.46885793820096,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "ssp_front_testauv_trial_1row",
+   "frequency_hz": 5000.0,
+   "max_range_m": 560.0,
+   "grid": [
+    30,
+    25
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    120.0,
+    485.0,
+    15.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "range_dependent_ssp"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 15203,
+     "matched_share": 0.9686903900545945,
+     "delay_s_p50": 4.287200684460757e-07,
+     "delay_s_p95": 3.766404799032672e-06,
+     "level_db_p50": 2.4621048448585285,
+     "level_db_p95": 11.888868968029799,
+     "phase_deg_p50": 3.432556064214207,
+     "phase_deg_p95": 10.166486989188371,
+     "tl_coherent_db_median": -0.12113629649589527,
+     "tl_coherent_db_p90_abs": 1.7774881508679627,
+     "tl_incoherent_db_median": 0.7721789776509035,
+     "tl_incoherent_db_p90_abs": 1.0828166972423974,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 15203,
+   "matched_share": 0.9686903900545945,
+   "delay_s_p50": 4.287200684460757e-07,
+   "delay_s_p95": 3.766404799032672e-06,
+   "level_db_p50": 2.4621048448585285,
+   "level_db_p95": 11.888868968029799,
+   "phase_deg_p50": 3.432556064214207,
+   "phase_deg_p95": 10.166486989188371,
+   "tl_coherent_db_median": -0.12113629649589527,
+   "tl_coherent_db_p90_abs": 1.7774881508679627,
+   "tl_incoherent_db_median": 0.7721789776509035,
+   "tl_incoherent_db_p90_abs": 1.0828166972423974,
+   "seconds_bellhop": 0.2113532280054642,
+   "seconds_own": 0.09008950299175922,
+   "target_incoherent_db_own_minus_bellhop": 1.6075965684180389,
+   "target_coherent_db_own_minus_bellhop": -2.710946428996529,
+   "target_incoherent_db_bellhop": -46.498538623876904,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_env_winter_sand_200m",
+   "frequency_hz": 5000.0,
+   "max_range_m": 9201.0,
+   "grid": [
+    50,
+    231
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    8000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 273388,
+     "matched_share": 0.9916236264942133,
+     "delay_s_p50": 9.86229677035766e-07,
+     "delay_s_p95": 6.449832450661219e-06,
+     "level_db_p50": 0.01114344536883574,
+     "level_db_p95": 0.1173354367511071,
+     "phase_deg_p50": 0.19870329362821368,
+     "phase_deg_p95": 1.0711895130446747,
+     "tl_coherent_db_median": -0.006309288789672468,
+     "tl_coherent_db_p90_abs": 0.7108378063412624,
+     "tl_incoherent_db_median": -0.004524056427196538,
+     "tl_incoherent_db_p90_abs": 0.04219568010847633,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 273388,
+   "matched_share": 0.9916236264942133,
+   "delay_s_p50": 9.86229677035766e-07,
+   "delay_s_p95": 6.449832450661219e-06,
+   "level_db_p50": 0.01114344536883574,
+   "level_db_p95": 0.1173354367511071,
+   "phase_deg_p50": 0.19870329362821368,
+   "phase_deg_p95": 1.0711895130446747,
+   "tl_coherent_db_median": -0.006309288789672468,
+   "tl_coherent_db_p90_abs": 0.7108378063412624,
+   "tl_incoherent_db_median": -0.004524056427196538,
+   "tl_incoherent_db_p90_abs": 0.04219568010847633,
+   "seconds_bellhop": 2.9308944039948983,
+   "seconds_own": 0.7859162090026075,
+   "target_incoherent_db_own_minus_bellhop": -1.518448895009854,
+   "target_coherent_db_own_minus_bellhop": -2.4732841809981636,
+   "target_incoherent_db_bellhop": -64.188971807513,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_env_gravel_30m",
+   "frequency_hz": 5000.0,
+   "max_range_m": 4201.0,
+   "grid": [
+    30,
+    106
+   ],
+   "source_depth_m": 8.0,
+   "target": [
+    800.0,
+    3000.0,
+    3.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 279088,
+     "matched_share": 0.931741959525311,
+     "delay_s_p50": 9.467436756782632e-08,
+     "delay_s_p95": 3.586728483107038e-07,
+     "level_db_p50": 0.006762594157973378,
+     "level_db_p95": 7.4560100792039545,
+     "phase_deg_p50": 0.7390069850276236,
+     "phase_deg_p95": 2.4409119733151687,
+     "tl_coherent_db_median": -0.0044587527623826595,
+     "tl_coherent_db_p90_abs": 0.9461201481275663,
+     "tl_incoherent_db_median": 0.003997106601175104,
+     "tl_incoherent_db_p90_abs": 0.38678827530809856,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 279088,
+   "matched_share": 0.931741959525311,
+   "delay_s_p50": 9.467436756782632e-08,
+   "delay_s_p95": 3.586728483107038e-07,
+   "level_db_p50": 0.006762594157973378,
+   "level_db_p95": 7.4560100792039545,
+   "phase_deg_p50": 0.7390069850276236,
+   "phase_deg_p95": 2.4409119733151687,
+   "tl_coherent_db_median": -0.0044587527623826595,
+   "tl_coherent_db_p90_abs": 0.9461201481275663,
+   "tl_incoherent_db_median": 0.003997106601175104,
+   "tl_incoherent_db_p90_abs": 0.38678827530809856,
+   "seconds_bellhop": 3.2171649869997054,
+   "seconds_own": 0.2598234539909754,
+   "target_incoherent_db_own_minus_bellhop": -0.5183640343787275,
+   "target_coherent_db_own_minus_bellhop": 1.3947270881862366,
+   "target_incoherent_db_bellhop": -53.50983096750072,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "fjord_static_trial_2row",
+   "frequency_hz": 5000.0,
+   "max_range_m": 2660.0,
+   "grid": [
+    90,
+    25
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    300.0,
+    2583.0,
+    60.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "bathymetry"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 62380,
+     "matched_share": 0.7102436678422571,
+     "delay_s_p50": 2.6771901644462304e-06,
+     "delay_s_p95": 0.00038078945482276005,
+     "level_db_p50": 0.2674439799263701,
+     "level_db_p95": 10.928224156247758,
+     "phase_deg_p50": 0.8505046089312724,
+     "phase_deg_p95": 24.16579692086108,
+     "tl_coherent_db_median": -0.8884819957931385,
+     "tl_coherent_db_p90_abs": 9.78163032508348,
+     "tl_incoherent_db_median": -0.6643843205352367,
+     "tl_incoherent_db_p90_abs": 2.3162236378715937,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 62380,
+   "matched_share": 0.7102436678422571,
+   "delay_s_p50": 2.6771901644462304e-06,
+   "delay_s_p95": 0.00038078945482276005,
+   "level_db_p50": 0.2674439799263701,
+   "level_db_p95": 10.928224156247758,
+   "phase_deg_p50": 0.8505046089312724,
+   "phase_deg_p95": 24.16579692086108,
+   "tl_coherent_db_median": -0.8884819957931385,
+   "tl_coherent_db_p90_abs": 9.78163032508348,
+   "tl_incoherent_db_median": -0.6643843205352367,
+   "tl_incoherent_db_p90_abs": 2.3162236378715937,
+   "seconds_bellhop": 1.0757370099890977,
+   "seconds_own": 0.316704180004308,
+   "target_incoherent_db_own_minus_bellhop": -0.5301961010145178,
+   "target_coherent_db_own_minus_bellhop": -1.2238184583823823,
+   "target_incoherent_db_bellhop": -58.2886223638846,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_12km",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    50,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 808632,
+     "matched_share": 0.9753188100396719,
+     "delay_s_p50": 1.9328979572463822e-07,
+     "delay_s_p95": 7.90700503427999e-07,
+     "level_db_p50": 0.01537242016967294,
+     "level_db_p95": 0.0693338373263489,
+     "phase_deg_p50": 0.4084829528323608,
+     "phase_deg_p95": 1.8231182380822533,
+     "tl_coherent_db_median": -0.007188784342322057,
+     "tl_coherent_db_p90_abs": 0.24491679645294454,
+     "tl_incoherent_db_median": -0.00614426241092265,
+     "tl_incoherent_db_p90_abs": 0.00792413023502591,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 808632,
+   "matched_share": 0.9753188100396719,
+   "delay_s_p50": 1.9328979572463822e-07,
+   "delay_s_p95": 7.90700503427999e-07,
+   "level_db_p50": 0.01537242016967294,
+   "level_db_p95": 0.0693338373263489,
+   "phase_deg_p50": 0.4084829528323608,
+   "phase_deg_p95": 1.8231182380822533,
+   "tl_coherent_db_median": -0.007188784342322057,
+   "tl_coherent_db_p90_abs": 0.24491679645294454,
+   "tl_incoherent_db_median": -0.00614426241092265,
+   "tl_incoherent_db_p90_abs": 0.00792413023502591,
+   "seconds_bellhop": 7.974269787999219,
+   "seconds_own": 0.928956684001605,
+   "target_incoherent_db_own_minus_bellhop": -0.3936117974346587,
+   "target_coherent_db_own_minus_bellhop": 1.1714715205810649,
+   "target_incoherent_db_bellhop": -67.22792949599074,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_12km_2row",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    50,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 808632,
+     "matched_share": 0.9753188100396719,
+     "delay_s_p50": 1.9328979572463822e-07,
+     "delay_s_p95": 7.90700503427999e-07,
+     "level_db_p50": 0.01537242016967294,
+     "level_db_p95": 0.0693338373263489,
+     "phase_deg_p50": 0.4084829528323608,
+     "phase_deg_p95": 1.8231182380822533,
+     "tl_coherent_db_median": -0.007188784342322057,
+     "tl_coherent_db_p90_abs": 0.24491679645294454,
+     "tl_incoherent_db_median": -0.00614426241092265,
+     "tl_incoherent_db_p90_abs": 0.00792413023502591,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 808632,
+   "matched_share": 0.9753188100396719,
+   "delay_s_p50": 1.9328979572463822e-07,
+   "delay_s_p95": 7.90700503427999e-07,
+   "level_db_p50": 0.01537242016967294,
+   "level_db_p95": 0.0693338373263489,
+   "phase_deg_p50": 0.4084829528323608,
+   "phase_deg_p95": 1.8231182380822533,
+   "tl_coherent_db_median": -0.007188784342322057,
+   "tl_coherent_db_p90_abs": 0.24491679645294454,
+   "tl_incoherent_db_median": -0.00614426241092265,
+   "tl_incoherent_db_p90_abs": 0.00792413023502591,
+   "seconds_bellhop": 7.840562267010682,
+   "seconds_own": 0.9443405829952098,
+   "target_incoherent_db_own_minus_bellhop": -0.3936117974346587,
+   "target_coherent_db_own_minus_bellhop": 1.1714715205810649,
+   "target_incoherent_db_bellhop": -67.22792949599074,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_12km_3row",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    50,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 808632,
+     "matched_share": 0.9753188100396719,
+     "delay_s_p50": 1.9328979572463822e-07,
+     "delay_s_p95": 7.90700503427999e-07,
+     "level_db_p50": 0.01537242016967294,
+     "level_db_p95": 0.0693338373263489,
+     "phase_deg_p50": 0.4084829528323608,
+     "phase_deg_p95": 1.8231182380822533,
+     "tl_coherent_db_median": -0.007188784342322057,
+     "tl_coherent_db_p90_abs": 0.24491679645294454,
+     "tl_incoherent_db_median": -0.00614426241092265,
+     "tl_incoherent_db_p90_abs": 0.00792413023502591,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 808632,
+   "matched_share": 0.9753188100396719,
+   "delay_s_p50": 1.9328979572463822e-07,
+   "delay_s_p95": 7.90700503427999e-07,
+   "level_db_p50": 0.01537242016967294,
+   "level_db_p95": 0.0693338373263489,
+   "phase_deg_p50": 0.4084829528323608,
+   "phase_deg_p95": 1.8231182380822533,
+   "tl_coherent_db_median": -0.007188784342322057,
+   "tl_coherent_db_p90_abs": 0.24491679645294454,
+   "tl_incoherent_db_median": -0.00614426241092265,
+   "tl_incoherent_db_p90_abs": 0.00792413023502591,
+   "seconds_bellhop": 8.080719885008875,
+   "seconds_own": 1.1391117349994602,
+   "target_incoherent_db_own_minus_bellhop": -0.3936117974346587,
+   "target_coherent_db_own_minus_bellhop": 1.1714715205810649,
+   "target_incoherent_db_bellhop": -67.22792949599074,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_12km_doppler",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    50,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 808632,
+     "matched_share": 0.9753188100396719,
+     "delay_s_p50": 1.9328979572463822e-07,
+     "delay_s_p95": 7.90700503427999e-07,
+     "level_db_p50": 0.01537242016967294,
+     "level_db_p95": 0.0693338373263489,
+     "phase_deg_p50": 0.4084829528323608,
+     "phase_deg_p95": 1.8231182380822533,
+     "tl_coherent_db_median": -0.007188784342322057,
+     "tl_coherent_db_p90_abs": 0.24491679645294454,
+     "tl_incoherent_db_median": -0.00614426241092265,
+     "tl_incoherent_db_p90_abs": 0.00792413023502591,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 808632,
+   "matched_share": 0.9753188100396719,
+   "delay_s_p50": 1.9328979572463822e-07,
+   "delay_s_p95": 7.90700503427999e-07,
+   "level_db_p50": 0.01537242016967294,
+   "level_db_p95": 0.0693338373263489,
+   "phase_deg_p50": 0.4084829528323608,
+   "phase_deg_p95": 1.8231182380822533,
+   "tl_coherent_db_median": -0.007188784342322057,
+   "tl_coherent_db_p90_abs": 0.24491679645294454,
+   "tl_incoherent_db_median": -0.00614426241092265,
+   "tl_incoherent_db_p90_abs": 0.00792413023502591,
+   "seconds_bellhop": 7.768048564001219,
+   "seconds_own": 0.9471885570092127,
+   "target_incoherent_db_own_minus_bellhop": -0.3936117974346587,
+   "target_coherent_db_own_minus_bellhop": 1.1714715205810649,
+   "target_incoherent_db_bellhop": -67.22792949599074,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_env_summer_mud_60m",
+   "frequency_hz": 5000.0,
+   "max_range_m": 5201.0,
+   "grid": [
+    40,
+    131
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    4000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 44940,
+     "matched_share": 0.8916555407209613,
+     "delay_s_p50": 5.883549021312717e-06,
+     "delay_s_p95": 4.422490511846178e-05,
+     "level_db_p50": 0.13915688437851528,
+     "level_db_p95": 9.995921615020297,
+     "phase_deg_p50": 0.00866115651423123,
+     "phase_deg_p95": 0.040489864728403074,
+     "tl_coherent_db_median": 0.004565400699421295,
+     "tl_coherent_db_p90_abs": 3.7511100072685863,
+     "tl_incoherent_db_median": 0.018591097281853305,
+     "tl_incoherent_db_p90_abs": 1.8360373224154678,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 44940,
+   "matched_share": 0.8916555407209613,
+   "delay_s_p50": 5.883549021312717e-06,
+   "delay_s_p95": 4.422490511846178e-05,
+   "level_db_p50": 0.13915688437851528,
+   "level_db_p95": 9.995921615020297,
+   "phase_deg_p50": 0.00866115651423123,
+   "phase_deg_p95": 0.040489864728403074,
+   "tl_coherent_db_median": 0.004565400699421295,
+   "tl_coherent_db_p90_abs": 3.7511100072685863,
+   "tl_incoherent_db_median": 0.018591097281853305,
+   "tl_incoherent_db_p90_abs": 1.8360373224154678,
+   "seconds_bellhop": 0.8467659419984557,
+   "seconds_own": 0.2451901930035092,
+   "target_incoherent_db_own_minus_bellhop": -0.08347276404279569,
+   "target_coherent_db_own_minus_bellhop": -1.050594007117951,
+   "target_incoherent_db_bellhop": -88.96973538720331,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_12km_two_ships",
+   "frequency_hz": 5000.0,
+   "max_range_m": 14001.0,
+   "grid": [
+    50,
+    351
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    12000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 891132,
+     "matched_share": 0.9734506223544884,
+     "delay_s_p50": 2.016148989980593e-07,
+     "delay_s_p95": 8.13679938183042e-07,
+     "level_db_p50": 0.01589437452424178,
+     "level_db_p95": 0.06593764884383259,
+     "phase_deg_p50": 0.42409204903109754,
+     "phase_deg_p95": 1.8496147150239672,
+     "tl_coherent_db_median": -0.007770205221219905,
+     "tl_coherent_db_p90_abs": 0.2650183098190152,
+     "tl_incoherent_db_median": -0.00670537181392587,
+     "tl_incoherent_db_p90_abs": 0.008024015784413507,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 891132,
+   "matched_share": 0.9734506223544884,
+   "delay_s_p50": 2.016148989980593e-07,
+   "delay_s_p95": 8.13679938183042e-07,
+   "level_db_p50": 0.01589437452424178,
+   "level_db_p95": 0.06593764884383259,
+   "phase_deg_p50": 0.42409204903109754,
+   "phase_deg_p95": 1.8496147150239672,
+   "tl_coherent_db_median": -0.007770205221219905,
+   "tl_coherent_db_p90_abs": 0.2650183098190152,
+   "tl_incoherent_db_median": -0.00670537181392587,
+   "tl_incoherent_db_p90_abs": 0.008024015784413507,
+   "seconds_bellhop": 8.905132975996821,
+   "seconds_own": 1.0063627429917688,
+   "target_incoherent_db_own_minus_bellhop": -0.39318791234725836,
+   "target_coherent_db_own_minus_bellhop": 1.0187478341739649,
+   "target_incoherent_db_bellhop": -67.22835338107868,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_env_deep_silt_1000m",
+   "frequency_hz": 5000.0,
+   "max_range_m": 11201.0,
+   "grid": [
+    50,
+    281
+   ],
+   "source_depth_m": 50.0,
+   "target": [
+    800.0,
+    10000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 105067,
+     "matched_share": 0.9928521800374999,
+     "delay_s_p50": 1.1552109222101592e-05,
+     "delay_s_p95": 2.639905744200588e-05,
+     "level_db_p50": 0.028163395705171478,
+     "level_db_p95": 0.19250550891806503,
+     "phase_deg_p50": 0.013667001505756601,
+     "phase_deg_p95": 0.30445933175366213,
+     "tl_coherent_db_median": 0.013140579223267251,
+     "tl_coherent_db_p90_abs": 3.6448094642827256,
+     "tl_incoherent_db_median": -0.00789787734644958,
+     "tl_incoherent_db_p90_abs": 0.10746540672127389,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 105067,
+   "matched_share": 0.9928521800374999,
+   "delay_s_p50": 1.1552109222101592e-05,
+   "delay_s_p95": 2.639905744200588e-05,
+   "level_db_p50": 0.028163395705171478,
+   "level_db_p95": 0.19250550891806503,
+   "phase_deg_p50": 0.013667001505756601,
+   "phase_deg_p95": 0.30445933175366213,
+   "tl_coherent_db_median": 0.013140579223267251,
+   "tl_coherent_db_p90_abs": 3.6448094642827256,
+   "tl_incoherent_db_median": -0.00789787734644958,
+   "tl_incoherent_db_p90_abs": 0.10746540672127389,
+   "seconds_bellhop": 2.130081835988676,
+   "seconds_own": 0.9561991899972782,
+   "target_incoherent_db_own_minus_bellhop": -0.035502935850814765,
+   "target_coherent_db_own_minus_bellhop": -0.5812151053260095,
+   "target_incoherent_db_bellhop": -72.62331351411362,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_trial_2000m",
+   "frequency_hz": 27500.0,
+   "max_range_m": 2301.0,
+   "grid": [
+    30,
+    231
+   ],
+   "source_depth_m": 5.0,
+   "target": [
+    0.0,
+    2000.0,
+    15.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 194778,
+     "matched_share": 0.9397365205516023,
+     "delay_s_p50": 3.350959160153266e-08,
+     "delay_s_p95": 1.4987448709868898e-07,
+     "level_db_p50": 0.007846994604881974,
+     "level_db_p95": 0.06427379389590239,
+     "phase_deg_p50": 0.1519309840632737,
+     "phase_deg_p95": 0.9952529773974998,
+     "tl_coherent_db_median": -0.006075626117941678,
+     "tl_coherent_db_p90_abs": 0.7140296911697663,
+     "tl_incoherent_db_median": -0.004360791271409984,
+     "tl_incoherent_db_p90_abs": 0.26559570211515127,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 194778,
+   "matched_share": 0.9397365205516023,
+   "delay_s_p50": 3.350959160153266e-08,
+   "delay_s_p95": 1.4987448709868898e-07,
+   "level_db_p50": 0.007846994604881974,
+   "level_db_p95": 0.06427379389590239,
+   "phase_deg_p50": 0.1519309840632737,
+   "phase_deg_p95": 0.9952529773974998,
+   "tl_coherent_db_median": -0.006075626117941678,
+   "tl_coherent_db_p90_abs": 0.7140296911697663,
+   "tl_incoherent_db_median": -0.004360791271409984,
+   "tl_incoherent_db_p90_abs": 0.26559570211515127,
+   "seconds_bellhop": 3.047048253007233,
+   "seconds_own": 0.1974936600017827,
+   "target_incoherent_db_own_minus_bellhop": -0.0023415818813390388,
+   "target_coherent_db_own_minus_bellhop": 0.5636376419260856,
+   "target_incoherent_db_bellhop": -52.9156466683084,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "fjord_static_trial_3row",
+   "frequency_hz": 5000.0,
+   "max_range_m": 180.0,
+   "grid": [
+    90,
+    25
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    30.0,
+    147.0,
+    18.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "bathymetry"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 11625,
+     "matched_share": 0.9976774193548387,
+     "delay_s_p50": 1.0421922927925098e-06,
+     "delay_s_p95": 3.944509029184944e-06,
+     "level_db_p50": 1.6790192720660864,
+     "level_db_p95": 15.048667281045057,
+     "phase_deg_p50": 0.004903330847146569,
+     "phase_deg_p95": 1.598277349735971,
+     "tl_coherent_db_median": 0.01335504109978337,
+     "tl_coherent_db_p90_abs": 1.0730745369169736,
+     "tl_incoherent_db_median": 0.8472914946981804,
+     "tl_incoherent_db_p90_abs": 1.7117289549692023,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 11625,
+   "matched_share": 0.9976774193548387,
+   "delay_s_p50": 1.0421922927925098e-06,
+   "delay_s_p95": 3.944509029184944e-06,
+   "level_db_p50": 1.6790192720660864,
+   "level_db_p95": 15.048667281045057,
+   "phase_deg_p50": 0.004903330847146569,
+   "phase_deg_p95": 1.598277349735971,
+   "tl_coherent_db_median": 0.01335504109978337,
+   "tl_coherent_db_p90_abs": 1.0730745369169736,
+   "tl_incoherent_db_median": 0.8472914946981804,
+   "tl_incoherent_db_p90_abs": 1.7117289549692023,
+   "seconds_bellhop": 0.13707914399856236,
+   "seconds_own": 0.06689315299445298,
+   "target_incoherent_db_own_minus_bellhop": 0.28089588477195804,
+   "target_coherent_db_own_minus_bellhop": -0.5320966607803754,
+   "target_incoherent_db_bellhop": -40.03405575119739,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "ssp_front_static_trial_2row",
+   "frequency_hz": 5000.0,
+   "max_range_m": 2660.0,
+   "grid": [
+    100,
+    25
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    300.0,
+    2583.0,
+    60.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "range_dependent_ssp"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 67612,
+     "matched_share": 0.9430278648760575,
+     "delay_s_p50": 1.2314618472730743e-06,
+     "delay_s_p95": 4.764024558778771e-06,
+     "level_db_p50": 0.19750080679071008,
+     "level_db_p95": 5.73787992505241,
+     "phase_deg_p50": 2.5188173828477485,
+     "phase_deg_p95": 8.199831234269759,
+     "tl_coherent_db_median": -0.07875437085461055,
+     "tl_coherent_db_p90_abs": 2.6902094062261246,
+     "tl_incoherent_db_median": 0.05691631437160351,
+     "tl_incoherent_db_p90_abs": 0.4019497595898015,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 67612,
+   "matched_share": 0.9430278648760575,
+   "delay_s_p50": 1.2314618472730743e-06,
+   "delay_s_p95": 4.764024558778771e-06,
+   "level_db_p50": 0.19750080679071008,
+   "level_db_p95": 5.73787992505241,
+   "phase_deg_p50": 2.5188173828477485,
+   "phase_deg_p95": 8.199831234269759,
+   "tl_coherent_db_median": -0.07875437085461055,
+   "tl_coherent_db_p90_abs": 2.6902094062261246,
+   "tl_incoherent_db_median": 0.05691631437160351,
+   "tl_incoherent_db_p90_abs": 0.4019497595898015,
+   "seconds_bellhop": 0.7674595870048506,
+   "seconds_own": 0.1977804830094101,
+   "target_incoherent_db_own_minus_bellhop": 0.0849013539761927,
+   "target_coherent_db_own_minus_bellhop": 0.42879292648976275,
+   "target_incoherent_db_bellhop": -59.157353429335075,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_target_10km",
+   "frequency_hz": 8000.0,
+   "max_range_m": 10501.0,
+   "grid": [
+    50,
+    421
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    0.0,
+    10000.0,
+    50.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 767800,
+     "matched_share": 0.981151341495181,
+     "delay_s_p50": 1.5129225294785442e-07,
+     "delay_s_p95": 6.432138599077324e-07,
+     "level_db_p50": 0.007191243546721024,
+     "level_db_p95": 0.049355819179562915,
+     "phase_deg_p50": 0.18361675237615427,
+     "phase_deg_p95": 1.0911985312567956,
+     "tl_coherent_db_median": -0.0033986792175678625,
+     "tl_coherent_db_p90_abs": 0.2381396803205288,
+     "tl_incoherent_db_median": -0.0034757812537874184,
+     "tl_incoherent_db_p90_abs": 0.004875579306970955,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 767800,
+   "matched_share": 0.981151341495181,
+   "delay_s_p50": 1.5129225294785442e-07,
+   "delay_s_p95": 6.432138599077324e-07,
+   "level_db_p50": 0.007191243546721024,
+   "level_db_p95": 0.049355819179562915,
+   "phase_deg_p50": 0.18361675237615427,
+   "phase_deg_p95": 1.0911985312567956,
+   "tl_coherent_db_median": -0.0033986792175678625,
+   "tl_coherent_db_p90_abs": 0.2381396803205288,
+   "tl_incoherent_db_median": -0.0034757812537874184,
+   "tl_incoherent_db_p90_abs": 0.004875579306970955,
+   "seconds_bellhop": 7.543932378001045,
+   "seconds_own": 1.1619615210074699,
+   "target_incoherent_db_own_minus_bellhop": -0.003832718436129312,
+   "target_coherent_db_own_minus_bellhop": 0.21377920075099155,
+   "target_incoherent_db_bellhop": -66.06398392497545,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_far_mover",
+   "frequency_hz": 8000.0,
+   "max_range_m": 7201.0,
+   "grid": [
+    50,
+    289
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    6000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 391401,
+     "matched_share": 0.9862161823807297,
+     "delay_s_p50": 1.0681354734032311e-07,
+     "delay_s_p95": 4.3135890404055743e-07,
+     "level_db_p50": 0.005707085121593998,
+     "level_db_p95": 0.058712957278936585,
+     "phase_deg_p50": 0.1550396743641526,
+     "phase_deg_p95": 0.9839802910300457,
+     "tl_coherent_db_median": -0.0031961232395581723,
+     "tl_coherent_db_p90_abs": 0.17053980689427206,
+     "tl_incoherent_db_median": -0.003323277027864705,
+     "tl_incoherent_db_p90_abs": 0.0047947951047950495,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 391401,
+   "matched_share": 0.9862161823807297,
+   "delay_s_p50": 1.0681354734032311e-07,
+   "delay_s_p95": 4.3135890404055743e-07,
+   "level_db_p50": 0.005707085121593998,
+   "level_db_p95": 0.058712957278936585,
+   "phase_deg_p50": 0.1550396743641526,
+   "phase_deg_p95": 0.9839802910300457,
+   "tl_coherent_db_median": -0.0031961232395581723,
+   "tl_coherent_db_p90_abs": 0.17053980689427206,
+   "tl_incoherent_db_median": -0.003323277027864705,
+   "tl_incoherent_db_p90_abs": 0.0047947951047950495,
+   "seconds_bellhop": 4.21226561399817,
+   "seconds_own": 0.6446406809991458,
+   "target_incoherent_db_own_minus_bellhop": -0.003070433196285194,
+   "target_coherent_db_own_minus_bellhop": -0.1785187295314472,
+   "target_incoherent_db_bellhop": -62.93854930966614,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_far_mover_doppler",
+   "frequency_hz": 8000.0,
+   "max_range_m": 7201.0,
+   "grid": [
+    50,
+    289
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    800.0,
+    6000.0,
+    4.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 391401,
+     "matched_share": 0.9862161823807297,
+     "delay_s_p50": 1.0681354734032311e-07,
+     "delay_s_p95": 4.3135890404055743e-07,
+     "level_db_p50": 0.005707085121593998,
+     "level_db_p95": 0.058712957278936585,
+     "phase_deg_p50": 0.1550396743641526,
+     "phase_deg_p95": 0.9839802910300457,
+     "tl_coherent_db_median": -0.0031961232395581723,
+     "tl_coherent_db_p90_abs": 0.17053980689427206,
+     "tl_incoherent_db_median": -0.003323277027864705,
+     "tl_incoherent_db_p90_abs": 0.0047947951047950495,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 391401,
+   "matched_share": 0.9862161823807297,
+   "delay_s_p50": 1.0681354734032311e-07,
+   "delay_s_p95": 4.3135890404055743e-07,
+   "level_db_p50": 0.005707085121593998,
+   "level_db_p95": 0.058712957278936585,
+   "phase_deg_p50": 0.1550396743641526,
+   "phase_deg_p95": 0.9839802910300457,
+   "tl_coherent_db_median": -0.0031961232395581723,
+   "tl_coherent_db_p90_abs": 0.17053980689427206,
+   "tl_incoherent_db_median": -0.003323277027864705,
+   "tl_incoherent_db_p90_abs": 0.0047947951047950495,
+   "seconds_bellhop": 3.9047862389998045,
+   "seconds_own": 0.6156397529994138,
+   "target_incoherent_db_own_minus_bellhop": -0.003070433196285194,
+   "target_coherent_db_own_minus_bellhop": -0.1785187295314472,
+   "target_incoherent_db_bellhop": -62.93854930966614,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_12km_large_submerged_tone",
+   "frequency_hz": 5300.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    50,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    -3157.6,
+    11784.3,
+    50.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 809374,
+     "matched_share": 0.9752722474406146,
+     "delay_s_p50": 1.9264322648204768e-07,
+     "delay_s_p95": 7.886049098626557e-07,
+     "level_db_p50": 0.015303325702551957,
+     "level_db_p95": 0.07000987490715269,
+     "phase_deg_p50": 0.4151972752093857,
+     "phase_deg_p95": 1.7974186177242932,
+     "tl_coherent_db_median": -0.0076792695848107335,
+     "tl_coherent_db_p90_abs": 0.24944475972323862,
+     "tl_incoherent_db_median": -0.006103112795645736,
+     "tl_incoherent_db_p90_abs": 0.007968430232617068,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 809374,
+   "matched_share": 0.9752722474406146,
+   "delay_s_p50": 1.9264322648204768e-07,
+   "delay_s_p95": 7.886049098626557e-07,
+   "level_db_p50": 0.015303325702551957,
+   "level_db_p95": 0.07000987490715269,
+   "phase_deg_p50": 0.4151972752093857,
+   "phase_deg_p95": 1.7974186177242932,
+   "tl_coherent_db_median": -0.0076792695848107335,
+   "tl_coherent_db_p90_abs": 0.24944475972323862,
+   "tl_incoherent_db_median": -0.006103112795645736,
+   "tl_incoherent_db_p90_abs": 0.007968430232617068,
+   "seconds_bellhop": 8.22208223900816,
+   "seconds_own": 0.9000279909960227,
+   "target_incoherent_db_own_minus_bellhop": -0.007684880962841589,
+   "target_coherent_db_own_minus_bellhop": -0.11274299807006116,
+   "target_incoherent_db_bellhop": -67.3191981036485,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_canyon_nx2d",
+   "frequency_hz": 8000.0,
+   "max_range_m": 6776.0,
+   "grid": [
+    62,
+    272
+   ],
+   "source_depth_m": 50.0,
+   "target": [
+    0.0,
+    5000.0,
+    50.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 219524,
+     "matched_share": 0.9960368797944644,
+     "delay_s_p50": 9.81366172769782e-08,
+     "delay_s_p95": 4.267743417996072e-07,
+     "level_db_p50": 0.0034615362132544092,
+     "level_db_p95": 0.055483326730079566,
+     "phase_deg_p50": 0.05717257957002514,
+     "phase_deg_p95": 0.4183842681538029,
+     "tl_coherent_db_median": -0.002041983077836488,
+     "tl_coherent_db_p90_abs": 0.14602049959518004,
+     "tl_incoherent_db_median": -0.0018120009105748961,
+     "tl_incoherent_db_p90_abs": 0.027753221185014727,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 219524,
+   "matched_share": 0.9960368797944644,
+   "delay_s_p50": 9.81366172769782e-08,
+   "delay_s_p95": 4.267743417996072e-07,
+   "level_db_p50": 0.0034615362132544092,
+   "level_db_p95": 0.055483326730079566,
+   "phase_deg_p50": 0.05717257957002514,
+   "phase_deg_p95": 0.4183842681538029,
+   "tl_coherent_db_median": -0.002041983077836488,
+   "tl_coherent_db_p90_abs": 0.14602049959518004,
+   "tl_incoherent_db_median": -0.0018120009105748961,
+   "tl_incoherent_db_p90_abs": 0.027753221185014727,
+   "seconds_bellhop": 2.6430680970079266,
+   "seconds_own": 0.7780899720091838,
+   "target_incoherent_db_own_minus_bellhop": -0.0006125138312356171,
+   "target_coherent_db_own_minus_bellhop": 0.05643605413006014,
+   "target_incoherent_db_bellhop": -63.939445112052226,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_target_5km",
+   "frequency_hz": 8000.0,
+   "max_range_m": 5501.0,
+   "grid": [
+    50,
+    221
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    0.0,
+    5000.0,
+    50.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 241134,
+     "matched_share": 0.9860077799066079,
+     "delay_s_p50": 8.524567440826303e-08,
+     "delay_s_p95": 3.587505110536068e-07,
+     "level_db_p50": 0.00481557042404314,
+     "level_db_p95": 0.059542068616381255,
+     "phase_deg_p50": 0.1529512912723534,
+     "phase_deg_p95": 0.9172542964919859,
+     "tl_coherent_db_median": -0.0028704295544838146,
+     "tl_coherent_db_p90_abs": 0.14432278485672212,
+     "tl_incoherent_db_median": -0.003407598152676417,
+     "tl_incoherent_db_p90_abs": 0.0046474381915439745,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 241134,
+   "matched_share": 0.9860077799066079,
+   "delay_s_p50": 8.524567440826303e-08,
+   "delay_s_p95": 3.587505110536068e-07,
+   "level_db_p50": 0.00481557042404314,
+   "level_db_p95": 0.059542068616381255,
+   "phase_deg_p50": 0.1529512912723534,
+   "phase_deg_p95": 0.9172542964919859,
+   "tl_coherent_db_median": -0.0028704295544838146,
+   "tl_coherent_db_p90_abs": 0.14432278485672212,
+   "tl_incoherent_db_median": -0.003407598152676417,
+   "tl_incoherent_db_p90_abs": 0.0046474381915439745,
+   "seconds_bellhop": 2.5761605680017965,
+   "seconds_own": 0.5342150360083906,
+   "target_incoherent_db_own_minus_bellhop": -0.0027821542316956993,
+   "target_coherent_db_own_minus_bellhop": 0.054991220939989205,
+   "target_incoherent_db_bellhop": -61.50454145942621,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_trial_100m",
+   "frequency_hz": 27500.0,
+   "max_range_m": 401.0,
+   "grid": [
+    30,
+    41
+   ],
+   "source_depth_m": 5.0,
+   "target": [
+    0.0,
+    100.0,
+    15.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 10559,
+     "matched_share": 0.9896770527512075,
+     "delay_s_p50": 2.3814962807344742e-08,
+     "delay_s_p95": 6.291814005354713e-08,
+     "level_db_p50": 0.0038719270739290433,
+     "level_db_p95": 0.02589796437118491,
+     "phase_deg_p50": 0.03510354247204196,
+     "phase_deg_p95": 0.5910544908069607,
+     "tl_coherent_db_median": -0.002139866956780829,
+     "tl_coherent_db_p90_abs": 0.11603849764045306,
+     "tl_incoherent_db_median": -0.002392097528004315,
+     "tl_incoherent_db_p90_abs": 0.004507903441107674,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 10559,
+   "matched_share": 0.9896770527512075,
+   "delay_s_p50": 2.3814962807344742e-08,
+   "delay_s_p95": 6.291814005354713e-08,
+   "level_db_p50": 0.0038719270739290433,
+   "level_db_p95": 0.02589796437118491,
+   "phase_deg_p50": 0.03510354247204196,
+   "phase_deg_p95": 0.5910544908069607,
+   "tl_coherent_db_median": -0.002139866956780829,
+   "tl_coherent_db_p90_abs": 0.11603849764045306,
+   "tl_incoherent_db_median": -0.002392097528004315,
+   "tl_incoherent_db_p90_abs": 0.004507903441107674,
+   "seconds_bellhop": 0.24732610100181773,
+   "seconds_own": 0.08685548799985554,
+   "target_incoherent_db_own_minus_bellhop": 0.00035807855657310483,
+   "target_coherent_db_own_minus_bellhop": -0.048558227147935895,
+   "target_incoherent_db_bellhop": -35.68599601034295,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_trial_1000m",
+   "frequency_hz": 27500.0,
+   "max_range_m": 1301.0,
+   "grid": [
+    30,
+    131
+   ],
+   "source_depth_m": 5.0,
+   "target": [
+    0.0,
+    1000.0,
+    15.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 70138,
+     "matched_share": 0.947018734494853,
+     "delay_s_p50": 2.100501111934605e-08,
+     "delay_s_p95": 9.045342256319695e-08,
+     "level_db_p50": 0.006130419034549959,
+     "level_db_p95": 0.060558868019053934,
+     "phase_deg_p50": 0.14684550040048722,
+     "phase_deg_p95": 0.807598338548068,
+     "tl_coherent_db_median": -0.007611336700138178,
+     "tl_coherent_db_p90_abs": 0.38026426746149034,
+     "tl_incoherent_db_median": -0.004532128910474168,
+     "tl_incoherent_db_p90_abs": 0.04195742646898573,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 70138,
+   "matched_share": 0.947018734494853,
+   "delay_s_p50": 2.100501111934605e-08,
+   "delay_s_p95": 9.045342256319695e-08,
+   "level_db_p50": 0.006130419034549959,
+   "level_db_p95": 0.060558868019053934,
+   "phase_deg_p50": 0.14684550040048722,
+   "phase_deg_p95": 0.807598338548068,
+   "tl_coherent_db_median": -0.007611336700138178,
+   "tl_coherent_db_p90_abs": 0.38026426746149034,
+   "tl_incoherent_db_median": -0.004532128910474168,
+   "tl_incoherent_db_p90_abs": 0.04195742646898573,
+   "seconds_bellhop": 1.3180647379922448,
+   "seconds_own": 0.10398408699256834,
+   "target_incoherent_db_own_minus_bellhop": -0.00603109063652596,
+   "target_coherent_db_own_minus_bellhop": 0.024134881420351917,
+   "target_incoherent_db_bellhop": -48.52227744473354,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_patrol_doppler_tone",
+   "frequency_hz": 8300.0,
+   "max_range_m": 4501.0,
+   "grid": [
+    50,
+    226
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    -596.0,
+    2900.0,
+    60.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 210545,
+     "matched_share": 0.986012491391389,
+     "delay_s_p50": 7.166333926278412e-08,
+     "delay_s_p95": 3.123055697606949e-07,
+     "level_db_p50": 0.004185237485260384,
+     "level_db_p95": 0.05606657672649605,
+     "phase_deg_p50": 0.14722633451522413,
+     "phase_deg_p95": 0.8373094232563826,
+     "tl_coherent_db_median": -0.003039396424149307,
+     "tl_coherent_db_p90_abs": 0.13901752237131845,
+     "tl_incoherent_db_median": -0.0033649352199743255,
+     "tl_incoherent_db_p90_abs": 0.0044380613039749816,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 210545,
+   "matched_share": 0.986012491391389,
+   "delay_s_p50": 7.166333926278412e-08,
+   "delay_s_p95": 3.123055697606949e-07,
+   "level_db_p50": 0.004185237485260384,
+   "level_db_p95": 0.05606657672649605,
+   "phase_deg_p50": 0.14722633451522413,
+   "phase_deg_p95": 0.8373094232563826,
+   "tl_coherent_db_median": -0.003039396424149307,
+   "tl_coherent_db_p90_abs": 0.13901752237131845,
+   "tl_incoherent_db_median": -0.0033649352199743255,
+   "tl_incoherent_db_p90_abs": 0.0044380613039749816,
+   "seconds_bellhop": 2.1097913150006207,
+   "seconds_own": 0.4811271179933101,
+   "target_incoherent_db_own_minus_bellhop": -0.0037341481289416834,
+   "target_coherent_db_own_minus_bellhop": -0.016624420959772124,
+   "target_incoherent_db_bellhop": -58.25553526492919,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_seamount_3d_opening_nx2d",
+   "frequency_hz": 8000.0,
+   "max_range_m": 7776.0,
+   "grid": [
+    50,
+    312
+   ],
+   "source_depth_m": 50.0,
+   "target": [
+    -104.6,
+    1496.3,
+    50.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "bathymetry"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 175359,
+     "matched_share": 0.9509349391819069,
+     "delay_s_p50": 1.8906342391655784e-07,
+     "delay_s_p95": 2.4000036606963477e-05,
+     "level_db_p50": 0.007741696612638998,
+     "level_db_p95": 9.211948975079068,
+     "phase_deg_p50": 0.09161430192811618,
+     "phase_deg_p95": 1.5187187952212142,
+     "tl_coherent_db_median": 0.002972400596285117,
+     "tl_coherent_db_p90_abs": 5.675482151366398,
+     "tl_incoherent_db_median": -0.01756910922574057,
+     "tl_incoherent_db_p90_abs": 0.9228071272040101,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 175359,
+   "matched_share": 0.9509349391819069,
+   "delay_s_p50": 1.8906342391655784e-07,
+   "delay_s_p95": 2.4000036606963477e-05,
+   "level_db_p50": 0.007741696612638998,
+   "level_db_p95": 9.211948975079068,
+   "phase_deg_p50": 0.09161430192811618,
+   "phase_deg_p95": 1.5187187952212142,
+   "tl_coherent_db_median": 0.002972400596285117,
+   "tl_coherent_db_p90_abs": 5.675482151366398,
+   "tl_incoherent_db_median": -0.01756910922574057,
+   "tl_incoherent_db_p90_abs": 0.9228071272040101,
+   "seconds_bellhop": 2.6842448620009236,
+   "seconds_own": 0.7702767409937223,
+   "target_incoherent_db_own_minus_bellhop": -0.004941507960083413,
+   "target_coherent_db_own_minus_bellhop": 0.011585617985261365,
+   "target_incoherent_db_bellhop": -56.42895565844122,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_level_nx2d",
+   "frequency_hz": 8000.0,
+   "max_range_m": 6776.0,
+   "grid": [
+    25,
+    272
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    1039.6,
+    4890.7,
+    50.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 171777,
+     "matched_share": 0.9893990464381145,
+     "delay_s_p50": 1.006216976406904e-07,
+     "delay_s_p95": 4.0078711871505135e-07,
+     "level_db_p50": 0.00543617910099292,
+     "level_db_p95": 0.0566504586023188,
+     "phase_deg_p50": 0.15377182784697063,
+     "phase_deg_p95": 0.9805850018267996,
+     "tl_coherent_db_median": -0.0023346941681462955,
+     "tl_coherent_db_p90_abs": 0.15674193593036304,
+     "tl_incoherent_db_median": -0.003490621149990986,
+     "tl_incoherent_db_p90_abs": 0.004629692846446096,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 171777,
+   "matched_share": 0.9893990464381145,
+   "delay_s_p50": 1.006216976406904e-07,
+   "delay_s_p95": 4.0078711871505135e-07,
+   "level_db_p50": 0.00543617910099292,
+   "level_db_p95": 0.0566504586023188,
+   "phase_deg_p50": 0.15377182784697063,
+   "phase_deg_p95": 0.9805850018267996,
+   "tl_coherent_db_median": -0.0023346941681462955,
+   "tl_coherent_db_p90_abs": 0.15674193593036304,
+   "tl_incoherent_db_median": -0.003490621149990986,
+   "tl_incoherent_db_p90_abs": 0.004629692846446096,
+   "seconds_bellhop": 2.5869561190047534,
+   "seconds_own": 0.4378299620002508,
+   "target_incoherent_db_own_minus_bellhop": -0.002448800167371701,
+   "target_coherent_db_own_minus_bellhop": 0.009488896623651044,
+   "target_incoherent_db_bellhop": -61.50703605693606,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_patrol",
+   "frequency_hz": 8000.0,
+   "max_range_m": 4501.0,
+   "grid": [
+    50,
+    226
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    -596.0,
+    2900.0,
+    60.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 210616,
+     "matched_share": 0.9860504425114901,
+     "delay_s_p50": 7.135293900173423e-08,
+     "delay_s_p95": 3.059290362816824e-07,
+     "level_db_p50": 0.004179274556389001,
+     "level_db_p95": 0.05595631560430546,
+     "phase_deg_p50": 0.15238544138651447,
+     "phase_deg_p95": 0.8583263715412754,
+     "tl_coherent_db_median": -0.003517563324927794,
+     "tl_coherent_db_p90_abs": 0.1288715610779451,
+     "tl_incoherent_db_median": -0.0034544338388920815,
+     "tl_incoherent_db_p90_abs": 0.004442322233810224,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 210616,
+   "matched_share": 0.9860504425114901,
+   "delay_s_p50": 7.135293900173423e-08,
+   "delay_s_p95": 3.059290362816824e-07,
+   "level_db_p50": 0.004179274556389001,
+   "level_db_p95": 0.05595631560430546,
+   "phase_deg_p50": 0.15238544138651447,
+   "phase_deg_p95": 0.8583263715412754,
+   "tl_coherent_db_median": -0.003517563324927794,
+   "tl_coherent_db_p90_abs": 0.1288715610779451,
+   "tl_incoherent_db_median": -0.0034544338388920815,
+   "tl_incoherent_db_p90_abs": 0.004442322233810224,
+   "seconds_bellhop": 2.13832179599558,
+   "seconds_own": 0.4634713489940623,
+   "target_incoherent_db_own_minus_bellhop": -0.003432057289572299,
+   "target_coherent_db_own_minus_bellhop": 0.006735202797472084,
+   "target_incoherent_db_bellhop": -58.25583735576856,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_patrol_doppler",
+   "frequency_hz": 8000.0,
+   "max_range_m": 4501.0,
+   "grid": [
+    50,
+    226
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    -596.0,
+    2900.0,
+    60.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 210616,
+     "matched_share": 0.9860504425114901,
+     "delay_s_p50": 7.135293900173423e-08,
+     "delay_s_p95": 3.059290362816824e-07,
+     "level_db_p50": 0.004179274556389001,
+     "level_db_p95": 0.05595631560430546,
+     "phase_deg_p50": 0.15238544138651447,
+     "phase_deg_p95": 0.8583263715412754,
+     "tl_coherent_db_median": -0.003517563324927794,
+     "tl_coherent_db_p90_abs": 0.1288715610779451,
+     "tl_incoherent_db_median": -0.0034544338388920815,
+     "tl_incoherent_db_p90_abs": 0.004442322233810224,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 210616,
+   "matched_share": 0.9860504425114901,
+   "delay_s_p50": 7.135293900173423e-08,
+   "delay_s_p95": 3.059290362816824e-07,
+   "level_db_p50": 0.004179274556389001,
+   "level_db_p95": 0.05595631560430546,
+   "phase_deg_p50": 0.15238544138651447,
+   "phase_deg_p95": 0.8583263715412754,
+   "tl_coherent_db_median": -0.003517563324927794,
+   "tl_coherent_db_p90_abs": 0.1288715610779451,
+   "tl_incoherent_db_median": -0.0034544338388920815,
+   "tl_incoherent_db_p90_abs": 0.004442322233810224,
+   "seconds_bellhop": 2.0611730590026127,
+   "seconds_own": 0.4526360729942098,
+   "target_incoherent_db_own_minus_bellhop": -0.003432057289572299,
+   "target_coherent_db_own_minus_bellhop": 0.006735202797472084,
+   "target_incoherent_db_bellhop": -58.25583735576856,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_patrol_doppler_underway",
+   "frequency_hz": 8000.0,
+   "max_range_m": 4501.0,
+   "grid": [
+    50,
+    226
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    -596.0,
+    2900.0,
+    60.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 210616,
+     "matched_share": 0.9860504425114901,
+     "delay_s_p50": 7.135293900173423e-08,
+     "delay_s_p95": 3.059290362816824e-07,
+     "level_db_p50": 0.004179274556389001,
+     "level_db_p95": 0.05595631560430546,
+     "phase_deg_p50": 0.15238544138651447,
+     "phase_deg_p95": 0.8583263715412754,
+     "tl_coherent_db_median": -0.003517563324927794,
+     "tl_coherent_db_p90_abs": 0.1288715610779451,
+     "tl_incoherent_db_median": -0.0034544338388920815,
+     "tl_incoherent_db_p90_abs": 0.004442322233810224,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 210616,
+   "matched_share": 0.9860504425114901,
+   "delay_s_p50": 7.135293900173423e-08,
+   "delay_s_p95": 3.059290362816824e-07,
+   "level_db_p50": 0.004179274556389001,
+   "level_db_p95": 0.05595631560430546,
+   "phase_deg_p50": 0.15238544138651447,
+   "phase_deg_p95": 0.8583263715412754,
+   "tl_coherent_db_median": -0.003517563324927794,
+   "tl_coherent_db_p90_abs": 0.1288715610779451,
+   "tl_incoherent_db_median": -0.0034544338388920815,
+   "tl_incoherent_db_p90_abs": 0.004442322233810224,
+   "seconds_bellhop": 2.145191319010337,
+   "seconds_own": 0.48409469799662475,
+   "target_incoherent_db_own_minus_bellhop": -0.003432057289572299,
+   "target_coherent_db_own_minus_bellhop": 0.006735202797472084,
+   "target_incoherent_db_bellhop": -58.25583735576856,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "popoto_12km_large_submerged",
+   "frequency_hz": 5000.0,
+   "max_range_m": 13201.0,
+   "grid": [
+    50,
+    331
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    -3157.6,
+    11784.3,
+    50.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 808632,
+     "matched_share": 0.9753188100396719,
+     "delay_s_p50": 1.9328979572463822e-07,
+     "delay_s_p95": 7.90700503427999e-07,
+     "level_db_p50": 0.01537242016967294,
+     "level_db_p95": 0.0693338373263489,
+     "phase_deg_p50": 0.4084829528323608,
+     "phase_deg_p95": 1.8231182380822533,
+     "tl_coherent_db_median": -0.007188784342322057,
+     "tl_coherent_db_p90_abs": 0.24491679645294454,
+     "tl_incoherent_db_median": -0.00614426241092265,
+     "tl_incoherent_db_p90_abs": 0.00792413023502591,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 808632,
+   "matched_share": 0.9753188100396719,
+   "delay_s_p50": 1.9328979572463822e-07,
+   "delay_s_p95": 7.90700503427999e-07,
+   "level_db_p50": 0.01537242016967294,
+   "level_db_p95": 0.0693338373263489,
+   "phase_deg_p50": 0.4084829528323608,
+   "phase_deg_p95": 1.8231182380822533,
+   "tl_coherent_db_median": -0.007188784342322057,
+   "tl_coherent_db_p90_abs": 0.24491679645294454,
+   "tl_incoherent_db_median": -0.00614426241092265,
+   "tl_incoherent_db_p90_abs": 0.00792413023502591,
+   "seconds_bellhop": 8.078724270002567,
+   "seconds_own": 1.0521635549957864,
+   "target_incoherent_db_own_minus_bellhop": -0.007376393669815684,
+   "target_coherent_db_own_minus_bellhop": 0.006283473552684882,
+   "target_incoherent_db_bellhop": -67.31950659094153,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "fjord_testauv_trial_1row",
+   "frequency_hz": 5000.0,
+   "max_range_m": 560.0,
+   "grid": [
+    90,
+    25
+   ],
+   "source_depth_m": 10.0,
+   "target": [
+    120.0,
+    485.0,
+    15.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "bathymetry"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 27398,
+     "matched_share": 0.9695963208993357,
+     "delay_s_p50": 9.690979624887852e-07,
+     "delay_s_p95": 9.304947598842692e-06,
+     "level_db_p50": 1.3591955884732185,
+     "level_db_p95": 15.49399613259403,
+     "phase_deg_p50": 0.12212681294754674,
+     "phase_deg_p95": 1.7039648136464673,
+     "tl_coherent_db_median": 0.21143219842447014,
+     "tl_coherent_db_p90_abs": 3.629301718981384,
+     "tl_incoherent_db_median": 0.763520163895547,
+     "tl_incoherent_db_p90_abs": 1.3697290997685057,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 27398,
+   "matched_share": 0.9695963208993357,
+   "delay_s_p50": 9.690979624887852e-07,
+   "delay_s_p95": 9.304947598842692e-06,
+   "level_db_p50": 1.3591955884732185,
+   "level_db_p95": 15.49399613259403,
+   "phase_deg_p50": 0.12212681294754674,
+   "phase_deg_p95": 1.7039648136464673,
+   "tl_coherent_db_median": 0.21143219842447014,
+   "tl_coherent_db_p90_abs": 3.629301718981384,
+   "tl_incoherent_db_median": 0.763520163895547,
+   "tl_incoherent_db_p90_abs": 1.3697290997685057,
+   "seconds_bellhop": 0.3451309770025546,
+   "seconds_own": 0.09233406498969998,
+   "target_incoherent_db_own_minus_bellhop": 1.1579617999926342,
+   "target_coherent_db_own_minus_bellhop": 0.004483163882511576,
+   "target_incoherent_db_bellhop": -50.633009623715466,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
+   "scenario": "flank_target_1km",
+   "frequency_hz": 8000.0,
+   "max_range_m": 1501.0,
+   "grid": [
+    50,
+    61
+   ],
+   "source_depth_m": 30.0,
+   "target": [
+    0.0,
+    1000.0,
+    50.0
+   ],
+   "engine": "cpp",
+   "features": [],
+   "sections": [
+    {
+     "arrivals_compared": 28128,
+     "matched_share": 0.9856726393629124,
+     "delay_s_p50": 7.757232434180139e-08,
+     "delay_s_p95": 2.083162799371152e-07,
+     "level_db_p50": 0.0037239362357895964,
+     "level_db_p95": 0.028367035714447136,
+     "phase_deg_p50": 0.05266890360986229,
+     "phase_deg_p95": 0.6460621818460711,
+     "tl_coherent_db_median": -0.0010266700563109467,
+     "tl_coherent_db_p90_abs": 0.13056071168717467,
+     "tl_incoherent_db_median": -0.002649158955993873,
+     "tl_incoherent_db_p90_abs": 0.004197095774717111,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 28128,
+   "matched_share": 0.9856726393629124,
+   "delay_s_p50": 7.757232434180139e-08,
+   "delay_s_p95": 2.083162799371152e-07,
+   "level_db_p50": 0.0037239362357895964,
+   "level_db_p95": 0.028367035714447136,
+   "phase_deg_p50": 0.05266890360986229,
+   "phase_deg_p95": 0.6460621818460711,
+   "tl_coherent_db_median": -0.0010266700563109467,
+   "tl_coherent_db_p90_abs": 0.13056071168717467,
+   "tl_incoherent_db_median": -0.002649158955993873,
+   "tl_incoherent_db_p90_abs": 0.004197095774717111,
+   "seconds_bellhop": 0.393820653000148,
+   "seconds_own": 0.11007700799382292,
+   "target_incoherent_db_own_minus_bellhop": -0.0035624164581733453,
+   "target_coherent_db_own_minus_bellhop": -0.00330499296288167,
+   "target_incoherent_db_bellhop": -52.091225805792014,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
+  }
+ ]
+}

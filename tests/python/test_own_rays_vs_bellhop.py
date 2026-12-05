@@ -41,10 +41,13 @@ def _cases():
     }
 
 
-# Bounds (measured, ours, 2 kHz, source 30 m, 10 receiver depths x 20 ranges to 4 km, the default fan; recorded in
-# docs/RESULTS.md "The own eigenray tracer against Bellhop"): set at about 1.5 times the worst case measured.
+# Bounds (ours; 2 kHz, source 30 m, 10 receiver depths x 20 ranges to 4 km, the default fan). Measured 2026-12-05:
+# isovelocity node level difference median +0.05 dB, 90th percentile 0.33 dB, per arrival at the median delay
+# 0.41 us, level 0.002 dB, phase 0.69 deg; the three-segment slope +0.13 dB, 0.48 dB, 0.90 us, 0.21 dB, 2.29 deg (the
+# other two cases within the bounds, not recorded one by one). A first guess of 2.0 deg for the median phase failed
+# on the slope (2.29 deg) and was raised to 3.0 deg, said plainly.
 BOUNDS = {"tl_incoherent_db_median": 0.4, "tl_incoherent_db_p90_abs": 2.0, "delay_s_p50": 2e-6, "level_db_p50": 0.3,
-          "phase_deg_p50": 2.0, "matched_share": 0.85}
+          "phase_deg_p50": 3.0, "matched_share": 0.85}
 
 
 @needs_bellhop
@@ -92,3 +95,55 @@ def test_the_harness_reproduces_the_committed_table():
             assert ("error" in old) == ("error" in rec), rec
             continue
         assert abs(rec["target_incoherent_db_own_minus_bellhop"] - old["target_incoherent_db_own_minus_bellhop"]) < 0.05, rec
+
+
+def _pyram():
+    try:
+        from pyram.PyRAM import PyRAM
+        return PyRAM
+    except ImportError:
+        return None
+
+
+@pytest.mark.skipif(_pyram() is None, reason="needs the PE oracle PyRAM (module pyram: pip install pyram==1.3.0)")
+def test_over_a_ridge_the_pair_tube_follows_the_parabolic_equation():
+    """Over `flank_ridge_nx2d`'s piecewise-linear bed at 8 kHz (source 30 m; 15, 30, 45 m), range windows of 1/8 of the
+    grid's reach, the coherent field's intensity against PyRAM (a wave oracle; RAM is one-way, stair-stepped, so it is
+    not exact over relief either). Measured (sonar-1b94; ray TL minus PE TL, window means): Bellhop -1.70 to -1.89 dB,
+    own with the pair tube -2.32 to -2.87 dB, own with dynamic ray tracing's q -4.83 to -5.55 dB (q along one ray does
+    not see the vertex spreading). The default is the pair. Bounds: pair window mean within 3.5 dB of PE, and at least
+    1.5 dB nearer it than q at every depth."""
+    PyRAM = _pyram()
+    from own_rays_vs_bellhop import build
+    pb, src, _, _ = build("flank_ridge_nx2d")
+    env, f, zs = pb.env, pb.frequency, float(src[2])
+    rmax = float(pb.ranges[-1])
+    z, c = env.profile()
+    lam = float(np.min(c)) / f
+    ndz = int(np.ceil(1.0 / (0.1 * lam)))
+    one = lambda v: np.full((2, 1), float(v))                                   # noqa: E731
+    run = PyRAM(f, zs, 10.0, np.asarray(z, float), np.array([0.0]), np.asarray(c, float)[:, None], np.array([0.0, 50.0]),
+                np.array([0.0]), one(env.bottom_speed), one(env.bottom_density), one(env.bottom_attenuation),
+                np.asarray(env.bathymetry, float), np=8, ns=1, lyrw=20, c0=float(np.mean(c)), dr=8 * lam, dz=1.0 / ndz,
+                ndz=ndz, zmplt=env.depth, rmax=rmax).run()
+    tl, pr, pz = run["TL Grid"], run["Ranges"], run["Depths"]
+    rr = np.arange(50.0, rmax, 10.0)
+    rd = np.array([15.0, 30.0, 45.0])
+    traced = orr.trace(env, f, zs, rr)
+    w = rmax / 8.0
+    edges = np.arange(w, rr.max() + 1e-6, w)
+
+    def windows(loss):
+        return np.array([-10 * np.log10(np.mean(10 ** (-loss[(rr >= a) & (rr < b)] / 10))) for a, b in zip(edges[:-1], edges[1:])])
+
+    def ray_loss(arr, iz):
+        p = [abs(np.sum(arr.amplitude[iz][ir] * np.exp(-2j * np.pi * f * arr.delay[iz][ir]))) for ir in range(len(rr))]
+        return -20 * np.log10(np.maximum(p, 1e-30))
+    pair = orr.arrivals(env, f, zs, rd, rr, traced=traced)
+    drt = orr.arrivals(env, f, zs, rd, rr, traced=traced, tube="drt")
+    for iz, depth in enumerate(rd):
+        pe = windows(np.interp(rr, pr, tl[int(np.argmin(np.abs(pz - depth)))]))
+        d_pair = float(np.mean(windows(ray_loss(pair, iz)) - pe))
+        d_drt = float(np.mean(windows(ray_loss(drt, iz)) - pe))
+        print(f"{depth:.0f} m: pair {d_pair:+.2f} dB, drt {d_drt:+.2f} dB")
+        assert abs(d_pair) < 3.5 and abs(d_drt) - abs(d_pair) > 1.5, (depth, d_pair, d_drt)

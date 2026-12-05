@@ -693,6 +693,20 @@ separate process. Nothing changes in `libs/` or `python/gpusonar/`.
   case was therefore not run beyond the 30 m waveguide at 1 kHz.
 - **Licence:** as for the other toolbox programs (3.6, 3.18): a separate executable, never linked, never committed.
 
+### 3.20 Our own eigenray tracer beside Bellhop, 2026-12-05 (sonar-1b94)
+
+- **Decision:** `propagation.paths: own` (opt-in) makes the `eigenray` tier's arrivals with our own code
+  (`python/gpusonar/sim/own_rays.py`, `libs/sim/src/own_rays.cpp`), so that a scene can run with no GPL program. The
+  owner keeps Bellhop as the default and as the oracle ("Keep bellhop support though, for credibility"): nothing of
+  3.18 changes.
+- **Clean room:** written from the open literature (Jensen, Kuperman, Porter and Schmidt's ray chapter, Cerveny's
+  dynamic ray tracing, Porter and Bucker 1987: via secondary; the interface and reflection jumps derived here,
+  `docs/PHYSICS_NOTES.md` Sec. 51). No source of Bellhop, Bellhop3D, bellhopcxx or bellhopcuda was read, copied or
+  translated; Bellhop is a program run on the `.env` files the tier already wrote, and its `.arr` is read by the reader
+  the tier already had. No dependency added.
+- **Comparison:** `tools/own_rays_vs_bellhop.py`, `docs/own_rays_vs_bellhop.json`, `tests/python/test_own_rays_vs_bellhop.py`
+  (Bellhop as a program; PyRAM as a test oracle over relief).
+
 ## 4. ASASIN coverage map
 
 **No public ASASIN code or data was found.** How this was checked: (a) the arXiv abstract page for 2101.05888 has no code link and its comment field is
