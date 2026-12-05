@@ -1947,6 +1947,47 @@ CPU and GPU results after D-153 to D-155 (real-time loopback, row-strength rule,
 
 Decisions already taken are in `DECISIONS.md` and are not repeated here.
 
+**Waiting on the owner at the handoff of 2026-12-05 (after D-353; the newest questions, worst first)**
+
+A. **The false-alarm requirement (POP-3) is not shown, and the default that was meant to show it costs margin
+   (D-349).** `cfar.noise_model: map` at a budget of 2e-4 is the long-range default (the owner, 2026-12-04). Its
+   10 000-ping proof gave 9 and 6 false detections (one-sided 95 % bounds 1.6e-3 and 1.2e-3 against 1e-3; the detector
+   before gave 82 and 71 on the same pings); the rate is 3 to 4.5 times the budget. It costs 0.26 to 0.32 dB on every
+   long-range margin, ten trade-study cells go from held to not held, and with the sweep bank no geometry that fits
+   the face holds `xl_auv` over the shelf. Keep it, or return to opt-in until a setting both shows 1e-3 and keeps
+   those cells? Measure a tighter budget as an opt-in variant first (`sonar-5scv`; recommended)?
+B. **The site's wind on the sea surface by default (D-351).** Three acceptance tests are strict expected failures that
+   pass with `propagation.wind_speed: null` (`fls_330k_transit` boat speed 2.27 m/s against 4.0 +/- 1.2;
+   `fls_170k_traffic`'s closing boat not a mover on one seed; `popoto_face_2row_shallow` loses its target on ping 4 of
+   4), and one deep target can give two detections at 6 and 12 km on the image_source tier at 5 m/s. Keep the default
+   on in those scenes, or state the flat surface there until the second detection is settled (`sonar-lmxz`)?
+C. **Switch scenes from Bellhop to the own tracer (D-350 and its amendment)?** The owner's gate is parity on every
+   scene. 33 of 35 `eigenray` scenes meet a gate (29 against converged Bellhop, 2 against the exact closed form where
+   Bellhop is off, 2 against PyRAM over relief). Outside: `fjord_static_trial_2row` (ours and Bellhop agree to 0.06 dB,
+   both 1.1 to 2.2 dB above PyRAM over 8.9 degree slopes; unarbitrated) and `popoto_env_summer_mud_60m` (81 to 89 % of
+   the exact arrival clusters, Bellhop 79 %; cause not found). Hold the switch until both are resolved (recommended),
+   or accept them as no worse than Bellhop? No scene is switched; Bellhop stays the default either way.
+D. **Ten shipped scenes run Bellhop with beam counts that are not converged** (`sonar-k1gh`; list in `RESULTS.md`,
+   "The own eigenray tracer against Bellhop"): worst `popoto_12km_ocean_front` (3.70 dB at 201 beams),
+   `ssp_front_testauv_trial_1row` (1.68 dB), `fjord_testauv_trial_1row` (not converged at 5600 beams). Raising
+   `n_beams` moves shipped results. Raise them, with before -> after a scene (recommended)?
+E. **Live-chain profile imaging (D-353) is off in every shipped file.** Switch it on for the seven face files that
+   carry an illustrative profile? Not recommended until a measured profile exists: at 12 km every map point falls back
+   to the one-speed delay; the gain is at short and medium range with a real thermocline (range error against the
+   isovelocity twin -2.38 -> +0.01 m at 800 m).
+F. **The 22 water depths of the re-framed scenes are ours (D-352):** 10 m (the buried-object and FLS seabed-object
+   scenes), 12 m (harbour), 30 m (FLS shipwrecks), 40 m (SAS seabed scenes), 1.684 m (rail). Confirm or replace. Should
+   the library's default image plane become the seabed (it is z = 0, so a seabed scene must name its plane)? That moves
+   a default.
+G. **Full 3-D ray tracing.** N x 2-D is exact for every shipped `eigenray` scene and wrong only behind steep relief
+   across the bearing (-3.98 dB behind a seamount's flank, +6.16 dB down a canyon; D-149, D-197, D-202). Not built;
+   build it only if a scene needs it (recommended)?
+H. **The four metocean hosts stay allowed for testing (the owner, 2026-12-05); Open-Meteo's terms of use are
+   unconfirmed** (its free service is believed to be non-commercial only; `sonar-p5z2`). Nothing fetched is committed.
+I. **Housekeeping only the owner can do:** rotate the two API keys of the development environment (a subagent printed
+   one into its own tool output on 2026-12-04; it was not committed or sent anywhere), and note that the job service's
+   private dataset had 14.8 GB of old source snapshots removed on 2026-12-05 with the owner's leave.
+
 **The Popoto array**
 
 1. **Two rows or three on the face?** Two rows at 3 km in 100 m of water read the sea
