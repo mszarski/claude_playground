@@ -257,8 +257,6 @@ std::vector<double> sigma_at_range(const std::vector<double>& sigma, const std::
   return out;
 }
 
-namespace {
-
 std::vector<double> anchored_knots(const std::vector<double>& ref_depth, double own, double decay_m) {
   std::vector<double> base = ref_depth;
   auto insert_unique = [&](double z, bool exact) {
@@ -298,8 +296,6 @@ std::vector<double> anchored_knots(const std::vector<double>& ref_depth, double 
   }
   return out;
 }
-
-}  // namespace
 
 SoundSpeedLadder::SoundSpeedLadder(const ProfileOptions& options) : opt_(options) {
   if (!opt_.enabled) return;

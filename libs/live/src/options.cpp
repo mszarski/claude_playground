@@ -432,6 +432,13 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   // auto (as gpusonar.live): CUDA when the build has it and a device is present, else the host. Without the key: the host.
   else if (is("backend")) c.backend = p.sbl.backend = parse_backend(value);
   else if (is("cuda_graph")) c.cuda_graph = on();
+  // D-353: the map through a depth-only sound-speed profile (chain.hpp ImagingProfileOptions).
+  else if (is("imaging_profile")) c.imaging_profile.mode = option_choice(key, value, {"auto", "on", "off"});
+  else if (is("imaging_profile_ssp_depth")) c.imaging_profile.ssp_depth = option_numbers(key, value);
+  else if (is("imaging_profile_ssp_speed")) c.imaging_profile.ssp_speed = option_numbers(key, value);
+  else if (is("imaging_profile_water_depth_m")) c.imaging_profile.water_depth = v();
+  else if (is("imaging_profile_anchor_local")) c.imaging_profile.anchor_local = on();
+  else if (is("imaging_profile_anchor_decay_m")) c.imaging_profile.anchor_decay_m = v();
   else if (is("sbl_kernels")) c.sbl.kernels = p.sbl.kernels = on();
   else if (is("tracker_range_sigma")) c.tracker.range_sigma = v();
   else if (is("tracker_bearing_sigma_deg")) c.tracker.bearing_sigma = v() * kDeg;
@@ -822,6 +829,14 @@ std::string options_json(const ChainOptions& c) {
       .num("coverage_reverb_rows_gain_against_reverb_db", v.reverb_rows_gain_against_reverb_db);
   j.text("backend", c.backend == Backend::Cuda ? "cuda" : (c.backend == Backend::Metal ? "metal" : "host"));
   if (c.cuda_graph) j.flag("cuda_graph", c.cuda_graph);
+  // D-353: said only when not the default (auto with no profile of its own), so that every other line is as before.
+  const ImagingProfileOptions& ip = c.imaging_profile;
+  if (ip.mode != "auto" || !ip.ssp_depth.empty() || !ip.ssp_speed.empty() || !std::isnan(ip.water_depth) || !ip.anchor_local ||
+      ip.anchor_decay_m != 0.0) {
+    j.text("imaging_profile", ip.mode).list("imaging_profile_ssp_depth", ip.ssp_depth).list("imaging_profile_ssp_speed", ip.ssp_speed)
+        .num("imaging_profile_water_depth_m", ip.water_depth).flag("imaging_profile_anchor_local", ip.anchor_local)
+        .num("imaging_profile_anchor_decay_m", ip.anchor_decay_m);
+  }
   return j.str();
 }
 

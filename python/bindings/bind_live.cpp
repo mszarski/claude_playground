@@ -17,6 +17,7 @@
 #include "sonar/live/decimate.hpp"
 #include "sonar/live/doppler_batched.hpp"
 #include "sonar/live/environment.hpp"
+#include "sonar/live/imaging_profile.hpp"
 #include "sonar/live/elevation.hpp"
 #include "sonar/live/option_value.hpp"
 #include "sonar/live/options.hpp"
@@ -1520,6 +1521,86 @@ void bind_live(py::module_& m) {
       "The C++ chain's multiscale detector (libs/live detector.hpp) on a map: its statistic on `backend` (multiscale_cells: `level`, "
       "`background`, `peak`, `flag` [n_bearing, n_cells], flags before sidelobes are dropped) and its `detections`. `plan`: live_detector_plan's. "
       "For holding the device's statistic to the host's (tests/python/test_detector_device.py).");
+  // D-353: the imaging profile's tables (libs/live imaging_profile.hpp), as the dict core.backproject takes for
+  // `refraction=` (recon/profile.py profile_table's form).
+  const auto table_dict = [](const live::ImagingTable& t) {
+    const recon::BpProfileTable& v = t.view;
+    const std::vector<py::ssize_t> shape{v.n_zs, v.nz, v.nr};
+    py::array_t<float> excess(shape), dsin(shape);
+    std::memcpy(excess.mutable_data(), t.excess.data(), t.excess.size() * sizeof(float));
+    std::memcpy(dsin.mutable_data(), t.dsin.data(), t.dsin.size() * sizeof(float));
+    py::dict d;
+    d["excess"] = excess;
+    d["dsin"] = dsin;
+    d["zs0"] = v.zs0;
+    d["dzs"] = v.dzs;
+    d["z0"] = v.z0;
+    d["dz"] = v.dz;
+    d["r0"] = v.r0;
+    d["dr"] = v.dr;
+    d["c_ref"] = v.c_ref;
+    d["knot_z"] = std::vector<double>(v.knot_z, v.knot_z + v.n_knots);
+    d["knot_c"] = std::vector<double>(v.knot_c, v.knot_c + v.n_knots);
+    d["angle_margin"] = static_cast<double>(v.angle_margin);
+    if (v.zs_exact != 0) d["zs_nodes"] = std::vector<double>(v.zs_nodes, v.zs_nodes + v.n_zs);
+    return d;
+  };
+  m.def("live_refracted_angle_grid", &live::refracted_angle_grid,
+        "sim/refraction.py `_angle_grid` in C++ (libs/live imaging_profile.hpp): the launch fan the imaging profile's tables are solved on.");
+  m.def(
+      "live_profile_table",
+      [table_dict](const std::vector<double>& depth, const std::vector<double>& speed, double water_depth,
+                   const std::vector<double>& sensor_depths, double c_ref, double max_range, double z_lo, double z_hi, double dr,
+                   double dz, double dzs, int max_turns, double tol, double jump_tol, bool allow_exact) {
+        std::shared_ptr<const live::ImagingTable> t;
+        {
+          py::gil_scoped_release release;
+          t = live::profile_table(depth, speed, water_depth, sensor_depths, c_ref, max_range, z_lo, z_hi, dr, dz, dzs, max_turns, tol,
+                                  jump_tol, allow_exact);
+        }
+        return table_dict(*t);
+      },
+      py::arg("depth"), py::arg("speed"), py::arg("water_depth"), py::arg("sensor_depths"), py::arg("c_ref"), py::arg("max_range"),
+      py::arg("z_lo"), py::arg("z_hi"), py::arg("dr") = live::kProfileDr, py::arg("dz") = live::kProfileDz,
+      py::arg("dzs") = live::kProfileDzs, py::arg("max_turns") = 2, py::arg("tol") = 1e-11, py::arg("jump_tol") = live::kProfileJumpTol,
+      py::arg("allow_exact") = true,
+      "recon/profile.py `profile_table` in C++ (libs/live imaging_profile.hpp; water_depth NaN: no bed): the live chain's tables.");
+  py::class_<live::ImagingProfile, std::shared_ptr<live::ImagingProfile>>(
+      m, "LiveImagingProfile",
+      "The live chain's sound-speed profile for its map (D-353; libs/live imaging_profile.hpp): `table(record, points)` gives the\n"
+      "kernel's tables for a record and its map's points [n, 3] (cached by what they need), as the dict core.backproject takes\n"
+      "for `refraction=`. The Python engine's LiveChain and the C++ chain build their tables with this one class.")
+      .def(py::init<std::vector<double>, std::vector<double>, double, double, bool, double>(), py::arg("depth"), py::arg("speed"),
+           py::arg("water_depth") = kNaN, py::arg("surface_z") = 0.0, py::arg("anchor_local") = true, py::arg("anchor_decay_m") = 0.0)
+      .def(
+          "table",
+          [table_dict](live::ImagingProfile& p, const PingRecord& record,
+                       const py::array_t<double, py::array::c_style | py::array::forcecast>& points) {
+            if (points.ndim() != 2 || points.shape(1) != 3) throw py::value_error("LiveImagingProfile.table: points [n, 3]");
+            std::vector<Vec3d> pts(static_cast<std::size_t>(points.shape(0)));
+            const double* q = points.data();
+            for (std::size_t i = 0; i < pts.size(); ++i) pts[i] = Vec3d(q[3 * i], q[3 * i + 1], q[3 * i + 2]);
+            std::shared_ptr<const live::ImagingTable> t;
+            {
+              py::gil_scoped_release release;
+              t = p.table(record, pts);
+            }
+            return table_dict(*t);
+          },
+          py::arg("record"), py::arg("points"))
+      .def(
+          "fallbacks",
+          [](live::ImagingProfile& p, const PingRecord& record, const py::array_t<double, py::array::c_style | py::array::forcecast>& points) {
+            if (points.ndim() != 2 || points.shape(1) != 3) throw py::value_error("LiveImagingProfile.fallbacks: points [n, 3]");
+            std::vector<Vec3d> pts(static_cast<std::size_t>(points.shape(0)));
+            const double* q = points.data();
+            for (std::size_t i = 0; i < pts.size(); ++i) pts[i] = Vec3d(q[3 * i], q[3 * i + 1], q[3 * i + 2]);
+            py::gil_scoped_release release;
+            return live::ImagingProfile::fallback_count(*p.table(record, pts), record, pts);
+          },
+          py::arg("record"), py::arg("points"),
+          "Map points of `points` held at the straight line on either leg (no boundary-free path through the profile).")
+      .def_property_readonly("builds", &live::ImagingProfile::builds, "Tables built so far.");
   m.def(
       "live_beam_samples",
       [](const PingRecord& record, const std::vector<double>& ranges, double bearing, bool hann, Backend backend) {
@@ -1738,6 +1819,18 @@ void bind_live(py::module_& m) {
           o.cuda_graph = kw["cuda_graph"].cast<bool>();
         }
         get("sound_speed", o.sound_speed);
+        // D-353: the map through a depth-only sound-speed profile (live.py cpp_chain_options says these only when not
+        // the default).
+        if (kw.contains("imaging_profile")) {
+          const auto mode = kw["imaging_profile"].cast<std::string>();
+          if (mode != "auto" && mode != "on" && mode != "off") throw py::value_error("imaging_profile: one of auto, on, off");
+          o.imaging_profile.mode = mode;
+        }
+        if (kw.contains("imaging_profile_ssp_depth")) o.imaging_profile.ssp_depth = kw["imaging_profile_ssp_depth"].cast<std::vector<double>>();
+        if (kw.contains("imaging_profile_ssp_speed")) o.imaging_profile.ssp_speed = kw["imaging_profile_ssp_speed"].cast<std::vector<double>>();
+        get("imaging_profile_water_depth_m", o.imaging_profile.water_depth);
+        if (kw.contains("imaging_profile_anchor_local")) o.imaging_profile.anchor_local = kw["imaging_profile_anchor_local"].cast<bool>();
+        get("imaging_profile_anchor_decay_m", o.imaging_profile.anchor_decay_m);
         if (kw.contains("dead_channels")) o.dead_channels = kw["dead_channels"].cast<std::vector<std::int64_t>>();
         if (kw.contains("elevation")) {
           const Keys e(kw["elevation"].cast<py::dict>());
@@ -1943,6 +2036,10 @@ void bind_live(py::module_& m) {
         std::copy(c.last_power.begin(), c.last_power.end(), power.mutable_data());
         return py::make_tuple(power, c.last_ranges, c.bearings);
       })
+      .def_property_readonly("imaging_profile", &live::LiveChain::imaging_profile,
+                             "D-353: True when the map is imaged through a sound-speed profile (imaging_profile auto with one, or on).")
+      .def_property_readonly("imaging_table_builds", &live::LiveChain::imaging_table_builds,
+                             "D-353: profile tables the chain has built (0 when off).")
       .def_property_readonly(
           "cuda_graph_launches", &live::LiveChain::cuda_graph_launches,
           "Cumulative CUDA Graph launches executed by this chain instance (CUDA Runtime Stream Capture API, "
