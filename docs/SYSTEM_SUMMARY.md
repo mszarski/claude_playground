@@ -208,9 +208,9 @@ Bellhop3D run on the CPU as processes.
 - [E6] `python/gpusonar/environment.py:898`
 - [E7] `python/gpusonar/environment.py:944`
 - [E8] `python/gpusonar/sim/propagation.py:1293`
-- [E9] `python/gpusonar/sim/refraction.py:568`
+- [E9] `python/gpusonar/sim/refraction.py:632`
 - [E10] `python/gpusonar/environment.py:845`
-- [E11] `python/gpusonar/sim/bellhop.py:1065`
+- [E11] `python/gpusonar/sim/bellhop.py:1070`
 - [E12] `python/gpusonar/sim/bellhop3d.py:648`
 - [E13] `python/gpusonar/sim/propagation.py:205`
 - [E14] `python/gpusonar/sim/refraction.py` (no `wind`)
@@ -218,7 +218,7 @@ Bellhop3D run on the CPU as processes.
 - [E16] `python/gpusonar/depthplan.py:180`
 - [E17] `python/gpusonar/sim/bellhop.py:401`
 - [E18] `python/gpusonar/sim/bellhop3d.py:475`
-- [E19] `python/gpusonar/sim/timespread.py:1265`
+- [E19] `python/gpusonar/sim/timespread.py:1271`
 - [E20] `python/gpusonar/sim/simulator.py:305`
 - [E21] `python/gpusonar/sim/simulator.py:320`
 - [E22] `python/gpusonar/sim/simulator.py:315`
@@ -231,9 +231,9 @@ Bellhop3D run on the CPU as processes.
 - [E29] `python/gpusonar/sim/engine.py:7`
 - [E30] `python/gpusonar/viz/trace.py:734`
 - [E31] `python/gpusonar/sim/propagation.py:1277`
-- [E32] `python/gpusonar/sim/bellhop.py:1075`
-- [E33] `tests/python/test_sparc_oracle.py:486`
-- [E34] `tests/python/test_sparc_oracle.py:521`
+- [E32] `python/gpusonar/sim/bellhop.py:1080`
+- [E33] `tests/python/test_sparc_oracle.py:490`
+- [E34] `tests/python/test_sparc_oracle.py:522`
 - [E35] `python/gpusonar/sim/scene.py:583`
 - [E36] `python/gpusonar/sim/propagation.py:186`
 - [E37] `python/gpusonar/sim/propagation.py:743`
@@ -242,11 +242,11 @@ Bellhop3D run on the CPU as processes.
 - [E41] `python/gpusonar/sim/scene.py:661`
 - [E42] `python/gpusonar/environment.py:1101`
 - [E43] `python/gpusonar/environment.py:722`
-- [E44] `python/gpusonar/sim/timespread.py:1279`
+- [E44] `python/gpusonar/sim/timespread.py:1285`
 - [E45] `python/gpusonar/sim/bellhop.py:810`
-- [E46] `python/gpusonar/sim/propagation.py:1321`
+- [E46] `python/gpusonar/sim/propagation.py:1324`
 - [E47] `python/gpusonar/recon/fls.py:73`
-- [E48] `python/gpusonar/sim/refraction.py:761`
+- [E48] `python/gpusonar/sim/refraction.py:843`
 - [E49] `python/gpusonar/sim/propagation.py:742`
 - [E50] `python/gpusonar/sim/engine.py:32`
 - [E51] `python/gpusonar/metocean_feeds.py:95`

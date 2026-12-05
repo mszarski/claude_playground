@@ -35,6 +35,7 @@
 #include "sonar/live/doa.hpp"
 #include "sonar/live/doppler.hpp"
 #include "sonar/live/elevation.hpp"
+#include "sonar/live/imaging_profile.hpp"
 #include "sonar/live/sync.hpp"
 #include "sonar/live/tonal.hpp"
 
@@ -106,6 +107,18 @@ struct StreamOptions {
   /// clock_discipline the stamps use it once it spans clock_min_span_s with a sigma at most clock_max_sigma_ppm.
   bool clock_estimate = false, clock_discipline = false;
   double clock_bin_s = 1.0, clock_window_s = 600.0, clock_min_span_s = 300.0, clock_max_sigma_ppm = 0.5;
+};
+
+/// The map imaged through a depth-only sound-speed profile (D-353, sonar-87rm; imaging_profile.hpp): the backprojection
+/// kernel takes each leg's travel time through the profile (recon::BpProfileTable) instead of range over the record's one
+/// speed. `mode` "auto" (the default): on where the configuration gives a profile (`ssp_depth`/`ssp_speed` here, else
+/// the elevation's `ssp` with elevation on), with the backprojection beamformer and the Doppler sweep bank off; else
+/// off, the chain bit for bit as before. "on": as auto, but a configuration it cannot act in is refused. "off": the
+/// record's one speed even with a profile (the chain before D-353). live.py `imaging_profile` is the same rule.
+struct ImagingProfileOptions {
+  std::string mode = "auto";
+  std::vector<double> ssp_depth, ssp_speed;   ///< m (below the surface, elevation.surface_z), m/s; empty: elevation's
+  double water_depth = kNaN;                  ///< m: the bed for the tables (paths that touch it are not taken); NaN: none
 };
 
 struct ChainOptions {
@@ -207,7 +220,12 @@ struct ChainOptions {
   int device = 0;
   bool cuda_graph = false;           ///< opt-in steady-state CUDA Graph capture/replay on Backend::Cuda
   GratingVetoOptions grating_veto;   ///< opt-in sub-band split grating-lobe veto (sonar-68e); off by default
+  ImagingProfileOptions imaging_profile;  ///< D-353: auto (on where a profile is given), on, off
 };
+
+/// The profile the map is imaged through with these options (depth, speed), or empty vectors for the record's one speed
+/// (ImagingProfileOptions). Refuses `on` where it cannot act. live.py imaging_profile_choice is the same rule.
+std::pair<std::vector<double>, std::vector<double>> chain_imaging_profile(const ChainOptions& c);
 
 /// The range estimate a chain with these options uses: `range_estimate` when given, else `first` for
 /// cell_multiscale and `centroid` for mean and peak (D-158). live.py chain_range_estimate is the same rule.
@@ -309,6 +327,11 @@ void prepare(PingRecord& record, Backend backend = Backend::Host, int device = 0
 /// Range x bearing power [n_bearing][n_range] by the backprojection kernel, row major.
 std::vector<float> range_bearing_power(const PingRecord& record, const std::vector<double>& ranges,
                                        const std::vector<double>& bearings, bool hann, Backend backend, int device = 0);
+/// The same through a depth-only sound-speed profile (D-353): `imaging` gives the kernel's table for the map's points;
+/// null is the call above. Any backend (the recon kernel's profile path: host, CUDA, Metal).
+std::vector<float> range_bearing_power(const PingRecord& record, const std::vector<double>& ranges,
+                                       const std::vector<double>& bearings, bool hann, Backend backend, int device,
+                                       ImagingProfile* imaging);
 
 /// The compressed, beamformed COMPLEX samples of one line of hydrophones at `ranges` (m, any spacing; the map's own
 /// is a quarter of a metre for 4-6 kHz) along one bearing (rad from broadside, the map's convention): what the map's
@@ -367,6 +390,9 @@ class LiveChain {
   /// CUDA Runtime Stream Capture / `cudaGraphExec_t` replay (`confirmed`; the steady-state replay is
   /// our design, `ours`; a related idea in NVIDIA/cuRF v0.1.0, README level only: docs/OPEN_SOURCE.md 3.15).
   std::uint64_t cuda_graph_launches() const { return cuda_graph_launches_; }
+  /// D-353: whether the map is imaged through a profile, and how many profile tables the chain has built (0: off).
+  bool imaging_profile() const { return imaging_ != nullptr; }
+  std::int64_t imaging_table_builds() const { return imaging_ ? imaging_->builds() : 0; }
   /// Zero-copy borrowed DLPack v1.0 (`confirmed`) view of the latest ping's fine power map
   /// [n_bearings, n_fine_samples] (kDLCUDA on GPU device memory when CUDA resident maps hold it,
   /// kDLCPU on host otherwise; our design, `ours`; a related idea in NVIDIA/cuRF v0.1.0, README level
@@ -427,6 +453,7 @@ class LiveChain {
   bool tap_tracker_ = false, tap_classifier_ = false, tracker_tapped_ = false, tap_detector_ = false, detector_tapped_ = false;
   std::vector<ClassEvidence> evidence_;
   std::uint64_t cuda_graph_launches_ = 0;
+  std::shared_ptr<ImagingProfile> imaging_;   ///< D-353: the map's profile and its tables; null: the record's one speed
   std::shared_ptr<PlainCudaGraphCache> plain_cuda_cache_;
   std::shared_ptr<SweepBankDeviceMaps> last_device_maps_;
   std::shared_ptr<std::vector<float>> last_fine_host_;

@@ -1239,7 +1239,9 @@ def _every_option_chain(tmp_path):
                                             "svs_check": True, "svs_flag_sigmas": 2.5, "svs_fallback_sigmas": 5.0},
                                "ensemble": {"gradients_per_s": [0.0, 0.017, -0.05], "extent_m": [20.0, 50.0], "sigma_members": False},
                                "family": {"kind": "mixed_layer", "gradient_per_s": 0.016, "layer_depth_m": 30.0, "thermocline_gradient_per_s": -0.2,
-                                          "thermocline_thickness_m": 40.0, "sigma_m_s": 0.5}}})
+                                          "thermocline_thickness_m": 40.0, "sigma_m_s": 0.5}}},
+        # D-353 (off: the beamformer above is farfield, which `on` refuses; auto would be off here too)
+        imaging_profile={"mode": "off", "ssp": {"depth": [0.0, 60.0, 120.0], "speed": [1501.0, 1494.0, 1490.5]}, "water_depth_m": 150.0})
     (tmp_path / "cast.txt").write_text("0 1500\n50 1495.5\n100 1493.25\n")
     chain["sync"] = dict(chain["sync"], min_quality=0.5, search_time=0.003, tolerance_us=2.0)
     chain["sync"]["reference"] = dict(chain["sync"]["reference"], dedicated=True, clip_level=1.5)
@@ -1319,6 +1321,8 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     assert via_text["classify_max_step_fraction"] == pytest.approx(0.55) and "classify_max_step_fraction" not in defaults
     assert via_text["multipath_static"] is True and "multipath_static" not in defaults
     assert "classify_walls" in via_text and "classify_walls" not in defaults
+    assert via_text["imaging_profile"] == "off" and "imaging_profile" not in defaults           # D-353: said only when given
+    assert via_text["imaging_profile_ssp_speed"] == pytest.approx([1501.0, 1494.0, 1490.5]) and via_text["imaging_profile_water_depth_m"] == 150.0
     assert len(_same_options(via_text, defaults)) > 100
 
 
@@ -2250,3 +2254,109 @@ def test_a_plan_made_for_measured_looks_seen_before_is_the_same_plan(pings, engi
     for a, b in zip(first[:n], first[n:]):
         assert [(d["range_m"], d["bearing_deg"], d["snr_db"]) for d in a["detections"]] == \
                [(d["range_m"], d["bearing_deg"], d["snr_db"]) for d in b["detections"]]
+
+
+# --- D-353: the map through a depth-only sound-speed profile (sonar-87rm) ---------------------------------------------
+
+SCENES = ROOT / "tests" / "python" / "data" / "scenes"
+FLS_SSP = {"depth": [0.0, 18.0, 25.0, 60.0], "speed": [1512.0, 1512.3, 1497.3, 1497.0]}
+
+
+@pytest.fixture(scope="module")
+def fls_thermocline():
+    """tests/python/data/scenes/fls_120k_live_thermocline.yaml: the 120 kHz line array at 24 m at the base of a strong
+    thermocline, one sphere at its own depth 150 m away (test_live_imaging_profile.py says what the scene is)."""
+    from gpusonar.sim import run_scenario
+    return run_scenario(str(SCENES / "fls_120k_live_thermocline.yaml")).records
+
+
+def _fls_chain(**kw):
+    from gpusonar.config import load_yaml
+    chain = load_yaml(ROOT / "configs" / "deploy" / "fls_120k.yaml")["chain"]
+    return dict(chain, backend="host", bearings_deg=[-10.0, 40.0, 0.4], **kw)
+
+
+def _long_chain(**kw):
+    from gpusonar.config import load_yaml
+    chain = load_yaml(ROOT / "configs" / "deploy" / "popoto_vehicle_elevation.yaml")["chain"]
+    chain = {k: v for k, v in chain.items() if k not in ("sync", "coverage", "elevation")}
+    return dict(chain, backend="host", **kw)
+
+
+LONG_SSP = {"depth": [0.0, 50.0, 100.0, 150.0, 200.0], "speed": [1520.0, 1495.0, 1470.0, 1469.0, 1468.0]}
+
+
+@pytest.mark.parametrize("case", ["fls", "long_range"])
+def test_the_imaging_profile_gives_the_same_report_in_both_engines(case, fls_thermocline):
+    """With a profile (imaging_profile.ssp, auto) both engines image through the same tables (core.LiveImagingProfile in
+    the Python engine, libs/live ImagingProfile in the C++ one) and give the same detections and tracks, to the tolerances
+    the plain map's parity holds (0.05 m, 0.05 deg, 0.05 dB); and the profile moved the map (the reports differ from the
+    one-speed chain's). FLS: fls_120k_live_thermocline; long range: popoto_live_thermocline (the three-row face's chain
+    without its elevation stage, test_live_imaging_profile.py)."""
+    if case == "fls":
+        records, cfg = fls_thermocline, _fls_chain(imaging_profile={"ssp": FLS_SSP, "water_depth_m": 60.0})
+        plain_cfg = _fls_chain()
+    else:
+        from gpusonar.sim import run_scenario
+        records = run_scenario(str(SCENES / "popoto_live_thermocline.yaml")).records
+        cfg, plain_cfg = _long_chain(imaging_profile={"ssp": LONG_SSP, "water_depth_m": 200.0}), _long_chain()
+    with LiveChain(dict(cfg, engine="python")) as chain:
+        want = chain.run(copies(records))
+        assert chain._imaging is not None and chain._imaging.builds == 1          # one table set for the still depth
+    with LiveChain(dict(cfg, engine="cpp")) as chain:
+        got = chain.run(copies(records))
+        assert chain._cpp.imaging_profile and chain._cpp.imaging_table_builds == 1
+    _same_bank_reports_without_rates(want, got)
+    assert sum(len(r["detections"]) for r in want) >= 2
+    with LiveChain(dict(plain_cfg, engine="python")) as chain:
+        plain = chain.run(copies(records))
+    assert _line_hash(plain) != _line_hash(want)
+
+
+def _same_bank_reports_without_rates(want, got):
+    assert len(want) == len(got)
+    for w, g in zip(want, got):
+        assert len(w["detections"]) == len(g["detections"])
+        for a, b in zip(sorted(w["detections"], key=lambda d: d["range_m"]), sorted(g["detections"], key=lambda d: d["range_m"])):
+            assert a["range_m"] == pytest.approx(b["range_m"], abs=0.05) and a["bearing_deg"] == pytest.approx(b["bearing_deg"], abs=0.05)
+            assert a["snr_db"] == pytest.approx(b["snr_db"], abs=0.05)
+        assert [(t["id"], t["kind"], t["parent"]) for t in w["tracks"]] == [(t["id"], t["kind"], t["parent"]) for t in g["tracks"]]
+        for a, b in zip(w["tracks"], g["tracks"]):
+            for key in ("x", "y", "vx", "vy", "range_m"):
+                assert a[key] == pytest.approx(b[key], abs=0.05), key
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+def test_without_a_profile_the_chain_is_bit_for_bit_as_before(pings, engine):
+    """imaging_profile auto (the default) with no profile, and off with one, give the report lines of the chain without
+    the option, to the bit: the map is made by the code before D-353 (no table is built)."""
+    ssp = {"depth": [0.0, 50.0], "speed": [1500.0, 1490.0]}
+    lines = {}
+    for name, extra in (("default", {}), ("auto", {"imaging_profile": {"mode": "auto"}}),
+                        ("off_with_profile", {"imaging_profile": {"mode": "off", "ssp": ssp}})):
+        with LiveChain(dict(CHAIN, engine=engine, **extra)) as chain:
+            lines[name] = _line_hash(chain.run(copies(pings)))
+            assert (chain._imaging if engine == "python" else chain._cpp.imaging_table_builds) in (None, 0)
+    assert lines["default"] == lines["auto"] == lines["off_with_profile"]
+
+
+@needs_exe
+def test_program_images_through_the_profile_like_the_binding(fls_thermocline, tmp_path):
+    """build/bin/sonar_live given the profile as key=value text (program_options) gives the binding's report."""
+    from gpusonar import live
+    cfg = _fls_chain(imaging_profile={"ssp": FLS_SSP, "water_depth_m": 60.0})
+    path = tmp_path / "pings.h5"
+    w = core.RecordWriter(str(path))
+    for r in copies(fls_thermocline):
+        w.write(r)
+    w.close()
+    flat = live.program_options(cfg)
+    assert flat["imaging_profile"] == "auto" and "imaging_profile_ssp_depth" in flat
+    out = subprocess.run([str(EXE), "--replay", str(path), "--report", str(tmp_path / "rep.jsonl")] + [f"{k}={v}" for k, v in flat.items()],
+                         capture_output=True, text=True, timeout=600)
+    assert out.returncode == 0, out.stderr
+    got = [json.loads(line) for line in (tmp_path / "rep.jsonl").read_text().splitlines()]
+    with LiveChain(dict(cfg, engine="cpp")) as chain:
+        want = chain.run(copies(fls_thermocline))
+    assert [[(d["range_m"], d["bearing_deg"]) for d in r["detections"]] for r in got] == \
+        [[(d["range_m"], d["bearing_deg"]) for d in r["detections"]] for r in want]

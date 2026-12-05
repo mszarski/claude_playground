@@ -622,6 +622,33 @@ candidates are 12° apart, kilometres in depth, and the multipath depth is known
 **Cost.** 20 to 45 ms per examined detection at 6 to 12 km, 80 ms at 3 km, 0.2 s at 1 km with the search to 500 m (one
 core); 0.50 against 0.54 s per ping on the 12 km test window with one detection.
 
+### The map through the profile (`chain.imaging_profile`, `sonar-87rm`)
+
+**Worse first.** Through the shipped face files' illustrative climatology (`elevation.ssp`, 1510 to 1486 m/s) a
+vehicle at 225 m has no path without a surface or bottom contact to its own depth beyond 8.85 km (ours, measured with
+`recon/profile.py`), so the 11.3 to 12.7 km window of `popoto_12km_deep` has no map at all: five detections a ping
+became none on `popoto_vehicle_elevation.yaml` (three pings, Python engine; the same on the 3 x 40 and Sea State 5 files, and in the C++ engine). With the
+elevation stage on, the map's range is not what the report gives (the elevation search reports a range of its own) and
+its bearing correction is applied a second time: on `popoto_live_thermocline` (test data) the bearing error against the
+isovelocity twin went +0.17 -> +0.50 degrees. The tables take the profile's speeds as they are, not anchored to the
+speed the vehicle measures (the ladder's `anchor_local` is not applied): on `popoto_elevation_shallow` (1496.8 m/s
+water, the climatology says 1509 m/s at 30 m) the face file's detection moved 1000.19 -> 1007.12 m and its track's depth
+54.5 -> 41.7 m (the target is at 1000 m and 50 m). Until the owner decides, `imaging_profile: {mode: off}` keeps a face file's
+chain as it was.
+
+What it does: the backprojection kernel takes each leg's travel time through the profile (the offline imaging
+correction of D-332, `recon/profile.py`), so an echo at the array's own depth is placed where it is, in range and, off
+broadside, in bearing (its curved arrival angle is not read as a cone angle). Measured (ours, test data under
+`tests/python/data/scenes`, against each scene's isovelocity twin): the 120 kHz forward-looking line array at 24 m in
+a strong thermocline, a sphere at 150 m, range -0.39 -> -0.11 to -0.15 m and bearing -0.09 -> -0.01 degrees; the
+three-row face at 60 m in a -0.5 /s gradient without its elevation stage, a point at 800 m and 30 degrees, range
+-3.94 -> -0.02 m and bearing -0.62 -> +0.16 degrees. A table set costs 0.2 to 0.3 s for 1.5 to 6 km at one depth and
+4 s for the FLS window (one core); it is built once while the vehicle keeps its depth and speed.
+
+How to set it: `auto` (default) acts where the file gives a profile (`imaging_profile.ssp`, else `elevation.ssp`);
+`off` is the chain before this option; `on` refuses a file it cannot act in. Give `water_depth_m` where the bed is known.
+The keys: `CONFIGURATION.md`.
+
 ### Rays through the profile the vehicle holds (`multipath_depth.rays`, `elevation.ray_method: arcs`)
 
 Both depths can come from one ray calculation through whatever the sound-speed ladder holds this ping. The stacked

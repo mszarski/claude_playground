@@ -1,0 +1,104 @@
+// The live chain's imaging through a depth-only sound-speed profile (sonar-87rm, D-353): the chain's range x bearing
+// map made by the backprojection kernel with each leg's travel time through the profile (recon::BpProfileTable)
+// instead of range over the record's one speed. The offline imaging path has done this since D-332
+// (python/gpusonar/recon/profile.py `profile_table`, `table_for`); this file is the C++ port of those two functions
+// that both live-chain engines use (live.py calls it through the binding `core.LiveImagingProfile`), so that the two
+// engines image through the same tables.
+//
+//   profile_table  recon/profile.py `profile_table`, operation for operation (its knots as sim/refraction.py
+//                  LayeredProfile builds them, its angle grid `_angle_grid`, `_drop_jumps`, the angle margin): the
+//                  tables are libs/sim refraction.cpp `first_arrival_table`'s, the one solver both use.
+//                  tests/python/test_live_imaging_profile.py holds it equal to the Python function.
+//   ImagingProfile the chain's sizing and cache: one table per distinct (sensor depths, record speed, reach, depth
+//                  span), sized as `table_for` sizes it but with the reach and the depth span rounded outwards to whole
+//                  table steps (ours: so that a vehicle at a steady depth reuses its table ping after ping), the depths
+//                  measured from `surface_z` (elevation.surface_z), and nodes in sensor depth spaced `dzs` (linear
+//                  between) whenever the receiver moves vertically during the echo's flight (recon/profile.py lists
+//                  only the ends of that motion as exact depths, which the kernel then misses between them).
+//
+// What it does not do: the chain's fan lies in the array's plane, so the correction is exact for an echo at the array's
+// own depth and partial for one above or below it (D-332: a line array measures no depth). The earliest path without a
+// surface or bottom contact is the only one corrected; where there is none (a shadow zone) the kernel drops the pixel,
+// so such water has no map. Host code; the tables go to the kernel on any backend.
+#pragma once
+
+#include <cstdint>
+#include <list>
+#include <memory>
+#include <vector>
+
+#include "sonar/core/record.hpp"
+#include "sonar/recon/backproject.hpp"
+
+namespace sonar::live {
+
+/// recon/profile.py's defaults (DEFAULT_DR, DEFAULT_DZ, DEFAULT_DZS, MAX_EXACT_DEPTHS, DEFAULT_JUMP_TOL), max_turns 2
+/// and tol 1e-11 as `profile_table` takes them; their sources are stated there.
+inline constexpr double kProfileDr = 0.25;
+inline constexpr double kProfileDz = 0.05;
+inline constexpr double kProfileDzs = 0.02;
+inline constexpr int kProfileMaxExactDepths = 16;
+inline constexpr double kProfileJumpTol = 4.0e-8;
+
+/// The launch-angle fan the first-arrival solver brackets its roots on: sim/refraction.py `_angle_grid` (np.geomspace
+/// and np.arange as NumPy computes them, then np.unique).
+std::vector<double> refracted_angle_grid();
+
+/// A profile's knots as sim/refraction.py LayeredProfile builds them (the first speed continued to the surface, the
+/// last gradient to the bottom; `water_depth` NaN: no bottom, the last gradient continued to 20 km).
+struct ProfileKnots {
+  std::vector<double> depth, speed;
+  double bottom = 0.0;
+  bool has_bottom = false;
+};
+ProfileKnots layered_knots(const std::vector<double>& depth, const std::vector<double>& speed, double water_depth);
+
+/// The kernel's tables, owned; `view` points into them (do not copy an ImagingTable and keep the copy's view).
+struct ImagingTable {
+  std::vector<float> excess, dsin;  ///< [n_zs, nz, nr]
+  recon::BpProfileTable view;
+  ImagingTable() = default;
+  ImagingTable(const ImagingTable&) = delete;
+  ImagingTable& operator=(const ImagingTable&) = delete;
+};
+
+/// recon/profile.py `profile_table` (same arguments; water_depth NaN: none). `allow_exact` false: nodes `dzs` apart
+/// whatever the number of distinct depths (the chain's choice for a receiver that moves vertically; true is Python's).
+std::shared_ptr<const ImagingTable> profile_table(const std::vector<double>& depth, const std::vector<double>& speed,
+                                                  double water_depth, const std::vector<double>& sensor_depths, double c_ref,
+                                                  double max_range, double z_lo, double z_hi, double dr = kProfileDr,
+                                                  double dz = kProfileDz, double dzs = kProfileDzs, int max_turns = 2,
+                                                  double tol = 1e-11, double jump_tol = kProfileJumpTol, bool allow_exact = true);
+
+/// What a table for one record and one set of image points needs (the cache's key).
+struct ImagingTableSpec {
+  std::vector<double> sensor_depths;  ///< below the surface (m)
+  double c_ref = 0.0, max_range = 0.0, z_lo = 0.0, z_hi = 0.0;
+  bool allow_exact = true;
+  bool operator==(const ImagingTableSpec& o) const {
+    return sensor_depths == o.sensor_depths && c_ref == o.c_ref && max_range == o.max_range && z_lo == o.z_lo && z_hi == o.z_hi &&
+           allow_exact == o.allow_exact;
+  }
+};
+/// `table_for`'s sizing for one record (its transmitter and its receive reference point, the array centre) and these
+/// points, depths below `surface_z`, reach and depth span rounded outwards to whole steps (see the file's comment).
+ImagingTableSpec imaging_table_spec(const PingRecord& record, const std::vector<Vec3d>& points, double surface_z);
+
+/// The chain's profile and its tables. `table` returns the kernel's table for a record and its map's points, built
+/// once per distinct spec (the last `kCacheSize` kept), its depths moved back by `surface_z` into the record's frame.
+class ImagingProfile {
+ public:
+  static constexpr std::size_t kCacheSize = 8;
+  ImagingProfile(std::vector<double> depth, std::vector<double> speed, double water_depth, double surface_z);
+  std::shared_ptr<const ImagingTable> table(const PingRecord& record, const std::vector<Vec3d>& points);
+  /// Tables built so far (a rebuild each ping means the cache misses: a diving vehicle, a changing record speed).
+  std::int64_t builds() const { return builds_; }
+
+ private:
+  std::vector<double> depth_, speed_;
+  double water_depth_, surface_z_;
+  std::list<std::pair<ImagingTableSpec, std::shared_ptr<const ImagingTable>>> cache_;
+  std::int64_t builds_ = 0;
+};
+
+}  // namespace sonar::live
