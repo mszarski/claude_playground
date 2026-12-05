@@ -218,3 +218,68 @@ def test_gate_against_converged_bellhop(name, request):
     assert target is None or abs(target) <= h.GATE["target_db"], (name, target, p90, share)
     assert p90 <= h.GATE["grid_p90_db"], (name, target, p90, share)
     assert share >= h.GATE["arrival_share"], (name, target, p90, share)
+
+
+# --- third references: where Bellhop is shown wrong, the gate is against the exact closed form ----------------------
+
+def _closed_form_cluster_share(env, f, zs, arr, nodes, max_order=14):
+    """Share of the exact closed form's arrivals (sim/refraction.py `solve` for a depth-only profile over a level bed,
+    bottom coefficient applied per bounce; no caustic-clipped arrival) within 10 dB of their node's strongest that an
+    `arr` cluster (same bounce counts, within a tenth of a period) matches within 1 dB; and the largest |delay error|
+    of the matched arrivals (s)."""
+    from gpusonar.sim import refraction as rf
+    z, c = env.profile()
+    bed = {"speed": env.bottom_speed, "density": env.bottom_density, "attenuation": env.bottom_attenuation}
+    prov = rf.RefractedProvider(float(np.interp(zs, z, c)), {"depth": list(z), "speed": list(c)}, bottom_z=env.depth,
+                                bottom=bed, max_order=max_order, max_turns=6, engine="numpy")
+    pts = np.array([[arr.ranges[ir], 0.0, arr.depths[iz]] for iz, ir in nodes])
+    prov.eigenrays([0.0, 0.0, zs], pts)
+    sol = prov.last
+    tol = 0.1 / f
+    ok = n = 0
+    worst_dt = 0.0
+    for p, (iz, ir) in enumerate(nodes):
+        sel = np.flatnonzero((sol["point"] == p) & ~sol["caustic"])
+        if not len(sel):
+            continue
+        g = np.arccos(np.clip(sol["p"][sel] * float(np.interp(env.depth, z, c)), 0.0, 1.0))
+        amp = sol["amplitude"][sel] * np.abs(prov._bottom_coefficient(g)) ** sol["n_bottom"][sel]
+        top = amp.max()
+        for k, a_ex in zip(sel, amp):
+            if a_ex < 10 ** (-0.5) * top:
+                continue
+            n += 1
+            m = ((arr.n_surface[iz][ir] == sol["n_surface"][k]) & (arr.n_bottom[iz][ir] == sol["n_bottom"][k])
+                 & (np.abs(arr.delay[iz][ir] - sol["t"][k]) <= tol))
+            if not m.any():
+                continue
+            worst_dt = max(worst_dt, float(np.max(np.abs(arr.delay[iz][ir][m] - sol["t"][k]))))
+            cl = abs(np.sum(arr.amplitude[iz][ir][m] * np.exp(-2j * np.pi * f * (arr.delay[iz][ir][m] - sol["t"][k]))))
+            if cl > 0 and abs(20 * np.log10(cl / a_ex)) <= 1.0:
+                ok += 1
+    return (ok / n if n else 1.0), n, worst_dt
+
+
+@needs_bellhop
+@pytest.mark.parametrize("name", ["popoto_env_deep_silt_1000m", "popoto_env_summer_mud_60m"])
+def test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form(name):
+    """The verdict for these scenes is the gate against the EXACT reference (the closed form of their depth-only
+    profile over a level bed), not against Bellhop: at least 95 % of the exact arrivals within 10 dB of their node's
+    strongest matched by an own cluster within a tenth of a period and 1 dB, on 40 random nodes in the water. Bellhop's
+    share and its largest delay error are measured and printed beside ours (2026-12-05: deep silt, Bellhop's delays 4 to
+    23 us off; summer mud, Bellhop level p90 8.48 dB off)."""
+    import own_rays_vs_bellhop as h
+    pb, src, _, _ = h.build(name)
+    po, _, _, _ = h.build(name, "own", "numpy")
+    rng = np.random.default_rng(7)
+    wet = h._wet_nodes(pb)
+    cand = np.argwhere(wet)
+    nodes = [tuple(v) for v in cand[rng.choice(len(cand), 40, replace=False)]]
+    a_own = po.arrivals_for(src[2])
+    a_bh = pb.arrivals_for(src[2])
+    ours, n, dt_ours = _closed_form_cluster_share(pb.env, pb.frequency, float(src[2]), a_own, nodes)
+    theirs, _, dt_bh = _closed_form_cluster_share(pb.env, pb.frequency, float(src[2]), a_bh, nodes)
+    print(f"{name}: exact arrivals {n}; ours {100 * ours:.1f} % (worst delay {1e6 * dt_ours:.2f} us), "
+          f"Bellhop {100 * theirs:.1f} % (worst delay {1e6 * dt_bh:.2f} us)")
+    assert n > 50
+    assert ours >= 0.95, (name, ours, theirs)
