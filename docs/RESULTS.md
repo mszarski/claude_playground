@@ -4084,10 +4084,10 @@ recommendation `docs/tasks/OWN_RAYS.md`. No scenario's results moved: nothing sh
 - Coherent levels at one point move by up to 14 dB where the field has a null there; the incoherent sums and the grid
   medians are the comparison that carries.
 
-**At parity (18 scenes):** one-way incoherent level at the target within 0.1 dB and the 90th percentile of the grid's
+**At parity (19 scenes; `flank_elastic_layered_bottom`, sonar-kvjc's elastic and layered inline bottom, added on 2026-12-05 with the same harness on this machine's CPU):** one-way incoherent level at the target within 0.1 dB and the 90th percentile of the grid's
 node-by-node incoherent difference within 0.5 dB: the `flank_patrol` family (4), `flank_target_1km`, `_5km`, `_10km`,
 `flank_level_nx2d`, `flank_canyon_nx2d`, `popoto_trial_100m`, `_1000m`, `_2000m`, `popoto_far_mover` (2),
-`popoto_12km_large_submerged` (2), `popoto_env_deep_silt_1000m`, `ssp_front_static_trial_2row`. On the level-bed scenes
+`popoto_12km_large_submerged` (2), `popoto_env_deep_silt_1000m`, `ssp_front_static_trial_2row`, `flank_elastic_layered_bottom`. On the level-bed scenes
 per arrival: delay within 0.8 us at the 95th percentile, level within 0.07 dB, phase within 1.8 deg.
 
 **Time** (one source depth's arrival grid; a ping asks for two or three): `popoto_12km` (50 x 331 nodes to 13.2 km)
@@ -4122,6 +4122,7 @@ pair of times is in the table.
 | `popoto_trial_100m` | level bed, one profile | -0.05 / +0.00 | -0.00 / 0.00 | 0.02 / 0.1, 0.00 / 0.03, 0.6, 0.990 | 0.2 / 0.1 |
 | `popoto_trial_1000m` | level bed, one profile | +0.02 / -0.01 | -0.00 / 0.04 | 0.02 / 0.1, 0.01 / 0.06, 0.8, 0.947 | 1.3 / 0.1 |
 | `flank_patrol_doppler_tone` | level bed, one profile | -0.02 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.8, 0.986 | 2.1 / 0.5 |
+| `flank_elastic_layered_bottom` | level bed, elastic layered bottom (`sonar-kvjc`) | -0.01 / -0.00 | +0.00 / 0.05 | 0.07 / 0.2, 0.00 / 0.02, 1.5, 0.973 | 1.6 / 0.3 |
 | `flank_seamount_3d_opening_nx2d` | bathymetry | +0.01 / -0.00 | -0.02 / 0.92 | 0.19 / 24.0, 0.01 / 9.21, 1.5, 0.951 | 2.7 / 0.8 |
 | `flank_level_nx2d` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.10 / 0.4, 0.01 / 0.06, 1.0, 0.989 | 2.6 / 0.4 |
 | `flank_patrol` | level bed, one profile | +0.01 / -0.00 | -0.00 / 0.00 | 0.07 / 0.3, 0.00 / 0.06, 0.9, 0.986 | 2.1 / 0.5 |

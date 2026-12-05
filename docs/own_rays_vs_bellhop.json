@@ -1413,6 +1413,61 @@
    "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af32-ownrays/python/gpusonar/_bin/bellhop.exe"
   },
   {
+   "scenario": "flank_elastic_layered_bottom",
+   "frequency_hz": 8000.0,
+   "max_range_m": 1649.9999999999998,
+   "grid": [
+    50,
+    201
+   ],
+   "source_depth_m": 20.0,
+   "target": [
+    0.0,
+    600.0,
+    40.0
+   ],
+   "engine": "cpp",
+   "features": [
+    "layered_bottom",
+    "elastic_bottom"
+   ],
+   "sections": [
+    {
+     "arrivals_compared": 110230,
+     "matched_share": 0.972548308083099,
+     "delay_s_p50": 6.595516544027902e-08,
+     "delay_s_p95": 1.9253364593740933e-07,
+     "level_db_p50": 0.0013416328657408648,
+     "level_db_p95": 0.020283707184317983,
+     "phase_deg_p50": 0.3312149461466757,
+     "phase_deg_p95": 1.5029251781821198,
+     "tl_coherent_db_median": -0.0004608292154438133,
+     "tl_coherent_db_p90_abs": 0.21350685043828255,
+     "tl_incoherent_db_median": 0.0024071134171285407,
+     "tl_incoherent_db_p90_abs": 0.04515030713285586,
+     "bearing_deg": null
+    }
+   ],
+   "arrivals_compared": 110230,
+   "matched_share": 0.972548308083099,
+   "delay_s_p50": 6.595516544027902e-08,
+   "delay_s_p95": 1.9253364593740933e-07,
+   "level_db_p50": 0.0013416328657408648,
+   "level_db_p95": 0.020283707184317983,
+   "phase_deg_p50": 0.3312149461466757,
+   "phase_deg_p95": 1.5029251781821198,
+   "tl_coherent_db_median": -0.0004608292154438133,
+   "tl_coherent_db_p90_abs": 0.21350685043828255,
+   "tl_incoherent_db_median": 0.0024071134171285407,
+   "tl_incoherent_db_p90_abs": 0.04515030713285586,
+   "seconds_bellhop": 1.5935680779803079,
+   "seconds_own": 0.3412434259953443,
+   "target_incoherent_db_own_minus_bellhop": -0.000915926699207148,
+   "target_coherent_db_own_minus_bellhop": -0.012283897975883917,
+   "target_incoherent_db_bellhop": -48.520933946912294,
+   "bellhop_program": "/home/user/claude_playground/.claude/worktrees/af33-equiv/python/gpusonar/_bin/bellhop.exe"
+  },
+  {
    "scenario": "flank_seamount_3d_opening_nx2d",
    "frequency_hz": 8000.0,
    "max_range_m": 7776.0,
