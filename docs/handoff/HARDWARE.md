@@ -586,7 +586,7 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 | At its design range, 12.7 km | ship: margin +0.1 dB, Pd 0.52; small: margin -19.9 dB, Pd 0.00 |
 | At 12 km | ship: one row's SNR 17.6 dB, margin +1.5 dB, Pd 0.89; small: margin -18.5 dB, Pd 0.00 |
 
-**Simulated trials:** `popoto_12km` (the same row as `popoto_long_range`): the ship at 12 km detected on 6 of 6 pings and tracked from ping 3 in 100 m over sand, as a mover at 6.2 m/s (image-source paths) (`docs/design/popoto_12km.json`; regenerated on an L4 under D-251, D-260 and D-273: the same detections and track ping).
+**Simulated trials:** `popoto_12km` (the same row as `popoto_long_range`): the ship at 12 km detected on 6 of 6 pings and tracked from ping 3 in 100 m over sand, as a mover at 6.2 m/s (image-source paths) (`docs/design/popoto_12km.json`; regenerated on an L4 under D-251, D-260, D-273 and D-349 (job `6b13f316dccc34da94529b2d`, the deployment file's detector at 2e-4 a ping): the same detections and track ping).
 
 **Tests that exercise it** (under `tests/python/` unless a path is given): `test_buildspec.py`, `test_deployment_defaults.py` (the coverage picture and its site), `test_source_level.py`, `test_sim.py`, `test_hardcoded.py`; the `popoto_12km` scenario in `test_live_cpp.py`, `test_detect.py`, `test_detector.py`, `test_classify.py`, `test_realistic_scenes.py`, `tests/cpp/test_live.cpp`. Its self-tests: `tools/build_from_spec.py configs/builds/popoto_face_1x32.yaml --out DIR --self-test`.
 
@@ -818,7 +818,7 @@ noise-limited at 12 km (their planned margins 0.6 to 1.4 dB lower). Example: `fl
 over background by the noise-only budget, 10.3 dB with the term, 6.9 dB in the simulated data; it is not detected. **Water decides more than the design does**: in simulation the
 ship is detected at 12 km on 6 of 6 pings in 100 m over sand and in the gravel and winter-sand waters, and on
 0 of 6 in the deep-silt and summer-mud waters, with three rows as with one (`docs/design/popoto_12km.json`,
-`tools/popoto_12km_study.py`; regenerated on L4 in D-273 job `6b0c0bef6c5d61fff18f23ba` on tree `80c96bb`, on the 2 s hyperbolic baseline: `tools/regen_stale.py` passes no 1 s override to `popoto_12km_study.py`, correction recorded in D-275).
+`tools/popoto_12km_study.py`; regenerated for D-349 on L4 job `6b13f316dccc34da94529b2d` on tree `e1a452f`, the 2 s hyperbolic baseline and the deployment files' detector at 2e-4 a ping; before it D-273's job `6b0c0bef6c5d61fff18f23ba`). Worse since then: in the gravel water two and three rows give 45 and 120 detections off the ship in 6 pings (25 and 69 before; `docs/handoff/OUTPUTS.md` section 2.1).
 
 The budget, as `python/gpusonar/buildspec.py` (`budget`, `performance`, `detection`) computes it for the face:
 

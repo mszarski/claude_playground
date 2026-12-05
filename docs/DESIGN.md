@@ -736,23 +736,23 @@ No measured target strength of a ship, an unmanned vehicle or a submarine is cit
 | ship at 12 km, non-ducting water, array at 10 m | 1 | 0 of 6 | — | — | no track | | | |  | 0 |
 | ship at 12 km, non-ducting water, array at 10 m | 2 | 0 of 6 | — | — | no track | | | |  | 0 |
 | ship at 12 km, non-ducting water, array at 10 m | 3 | 0 of 6 | — | — | no track | | | |  | 0 |
-| ship at 12 km, non-ducting water, array at the planned depth | 1 | 6 of 6 | 21.2 dB | 3 | mover | +0.5 m/s | -0.6° | none | — | 0 |
-| ship at 12 km, non-ducting water, array at the planned depth | 2 | 6 of 6 | 21.4 dB | 3 | mover | +0.7 m/s | -0.5° | 238 ± 2514 m (4 m) | yes | 0 |
-| ship at 12 km, non-ducting water, array at the planned depth | 3 | 6 of 6 | 21.4 dB | 3 | mover | +0.1 m/s | -0.6° | 238 ± 2514 m (4 m) | yes | 0 |
-| submerged mover at 12 km, non-ducting water, array at the depth that holds both | 1 | 6 of 6 | 25.8 dB | 3 | mover | +0.0 m/s | -0.4° | none | — | 0 |
-| submerged mover at 12 km, non-ducting water, array at the depth that holds both | 2 | 6 of 6 | 26.4 dB | 3 | mover | -0.3 m/s | -0.4° | 227 ± 2514 m (150 m) | yes | 0 |
-| submerged mover at 12 km, non-ducting water, array at the depth that holds both | 3 | 6 of 6 | 26.3 dB | 3 | mover | -0.0 m/s | -0.4° | 227 ± 2514 m (150 m) | yes | 0 |
-| submerged mover at 6 km, non-ducting water, array at the depth that holds both | 1 | 6 of 6 | 37.4 dB | 3 | mover | -0.1 m/s | -0.8° | none | — | 0 |
-| submerged mover at 6 km, non-ducting water, array at the depth that holds both | 2 | 6 of 6 | 38.3 dB | 3 | mover | +0.0 m/s | -1.1° | 51 ± 633 m (150 m) | yes | 0 |
-| submerged mover at 6 km, non-ducting water, array at the depth that holds both | 3 | 6 of 6 | 38.5 dB | 3 | mover | +0.0 m/s | -1.1° | 53 ± 633 m (150 m) | yes | 0 |
-| rigid cylinder 100 m x 10 m crossing broadside at 6 km, non-ducting water | 3 | 6 of 6 | 26.5 dB | 3 | mover | -1.6 m/s | -0.6° | 38 ± 632 m (150 m) | yes | 0 |
-| submerged mover (60 m deep) at 12 km, 100 m over sand, Bellhop, array at 30 m | 3 | 6 of 6 | 24.0 dB | 3 | mover | +0.1 m/s | -0.3° | 7 ± 2514 m (60 m) | yes | 0 |
+| ship at 12 km, non-ducting water, array at the planned depth | 1 | 6 of 6 | 23.0 dB | 3 | mover | +0.4 m/s | -0.5° | none | — | 0 |
+| ship at 12 km, non-ducting water, array at the planned depth | 2 | 6 of 6 | 22.8 dB | 3 | mover | +0.5 m/s | -0.6° | 237 ± 2514 m (4 m) | yes | 0 |
+| ship at 12 km, non-ducting water, array at the planned depth | 3 | 6 of 6 | 22.7 dB | 3 | mover | +0.5 m/s | -0.5° | 710 ± 2175 m (4 m) | yes | 0 |
+| submerged mover at 12 km, non-ducting water, array at the depth that holds both | 1 | 6 of 6 | 26.1 dB | 3 | mover | +0.0 m/s | -0.4° | none | — | 0 |
+| submerged mover at 12 km, non-ducting water, array at the depth that holds both | 2 | 6 of 6 | 26.3 dB | 3 | mover | -0.2 m/s | -0.4° | 227 ± 2514 m (150 m) | yes | 0 |
+| submerged mover at 12 km, non-ducting water, array at the depth that holds both | 3 | 6 of 6 | 26.3 dB | 3 | mover | +0.1 m/s | -0.3° | 784 ± 3438 m (150 m) | yes | 0 |
+| submerged mover at 6 km, non-ducting water, array at the depth that holds both | 1 | 6 of 6 | 39.8 dB | 3 | mover | +0.2 m/s | -0.8° | none | — | 0 |
+| submerged mover at 6 km, non-ducting water, array at the depth that holds both | 2 | 6 of 6 | 40.1 dB | 3 | mover | +0.2 m/s | -1.1° | 52 ± 633 m (150 m) | yes | 0 |
+| submerged mover at 6 km, non-ducting water, array at the depth that holds both | 3 | 6 of 6 | 40.3 dB | 3 | mover | +0.2 m/s | -1.0° | 326 ± 1790 m (150 m) | yes | 0 |
+| rigid cylinder 100 m x 10 m crossing broadside at 6 km, non-ducting water | 3 | 6 of 6 | 25.6 dB | 3 | mover | -0.9 m/s | +0.3° | 288 ± 872 m (150 m) | yes | 0 |
+| submerged mover (60 m deep) at 12 km, 100 m over sand, Bellhop, array at 30 m | 3 | 6 of 6 | 29.2 dB | 3 | mover | -0.1 m/s | -0.2° | 49 ± 771 m (60 m) | yes | 0 |
 
 Not run: the submerged mover in 100 m over sand with Bellhop, rows 1 and 2 (minutes each); the cylinder, rows 1 and 2.
 
 (A detection is counted as the target's when the ranges it covers reach the straight-line range to the target within 20 m: the chain's detector reports one detection for a group of arrivals, at their energy-weighted mean range. With two rows the generated deployment file keeps each detection at the row's own range and bearing (`elevation.correct_bearing: false`): placed with a wrongly picked elevation angle, detections jumped by up to a kilometre at 12 km and the track broke.)
 
-The ship is lost with the array at 10 m and held at the planned depth; the submerged mover is tracked and classed as a mover at 6 and 12 km with nothing known of the sound-speed profile; the depth it reports then carries a sigma of kilometres at 12 km, which is the honest figure. The cylinder is detected on all 6 pings (median 26.5 dB) as it crosses broadside; off that aspect its echo falls by tens of decibels (the cylinder table above), and aspect, not range, decides it.
+The ship is lost with the array at 10 m and held at the planned depth; the submerged mover is tracked and classed as a mover at 6 and 12 km with nothing known of the sound-speed profile; the depth it reports then carries a sigma of kilometres at 12 km, which is the honest figure. The cylinder is detected on all 6 pings (median 25.6 dB) as it crosses broadside; off that aspect its echo falls by tens of decibels (the cylinder table above), and aspect, not range, decides it.
 
 ### The 12 km design point
 
@@ -824,34 +824,34 @@ In shallow water sound is ducted: Bellhop for 100 m of isovelocity water over sa
 
 | Water | Rows | Ship detected on | Median SNR | Track confirmed at ping | Track on the ship | Later arrivals tracked / classed multipath | Other tracks |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| popoto_12km: 100 m isovelocity over sand, image-source paths | 1 | 6 of 6 pings | 20.1 dB | 3 | mover at 5.8 m/s | 0 / 0 | 1 mover |
-| popoto_12km: 100 m isovelocity over sand, image-source paths | 2 | 6 of 6 pings | 16.6 dB | 3 | mover at 6.0 m/s | 0 / 0 | 1 mover |
-| popoto_12km: 100 m isovelocity over sand, image-source paths | 3 | 6 of 6 pings | 16.8 dB | 3 | mover at 6.3 m/s | 0 / 0 | 1 mover |
-| the same without reverberation (noise only) | 1 | 6 of 6 pings | 20.1 dB | 3 | mover at 6.1 m/s | 0 / 0 | 1 mover |
-| the same without reverberation (noise only) | 2 | 6 of 6 pings | 16.5 dB | 3 | mover at 5.5 m/s | 0 / 0 | 1 mover |
-| the same without reverberation (noise only) | 3 | 6 of 6 pings | 16.5 dB | 3 | mover at 6.0 m/s | 0 / 0 | 1 mover |
-| popoto_12km: 100 m isovelocity over sand, Bellhop | 1 | 6 of 6 pings | 25.1 dB | 3 | mover at 6.4 m/s, multipath at 7.3 m/s | 0 / 0 | 1 mover, 1 multipath |
-| popoto_12km: 100 m isovelocity over sand, Bellhop | 2 | 6 of 6 pings | 20.2 dB | 3 | mover at 6.2 m/s | 1 / 1 | 1 mover, 1 multipath |
-| popoto_12km: 100 m isovelocity over sand, Bellhop | 3 | 6 of 6 pings | 21.2 dB | 3 | mover at 6.1 m/s | 1 / 0 | 2 mover |
-| popoto_env_deep_silt_1000m at 12 km, Bellhop | 1 | 0 of 6 pings | — | — | none | 2 / 1 | 1 mover, 1 multipath |
-| popoto_env_deep_silt_1000m at 12 km, Bellhop | 2 | 0 of 6 pings | — | — | none | 2 / 1 | 1 mover, 1 multipath |
+| popoto_12km: 100 m isovelocity over sand, image-source paths | 1 | 6 of 6 pings | 20.8 dB | 3 | mover at 6.0 m/s | 0 / 0 | 1 mover |
+| popoto_12km: 100 m isovelocity over sand, image-source paths | 2 | 6 of 6 pings | 20.2 dB | 3 | mover at 6.2 m/s | 0 / 0 | 1 mover |
+| popoto_12km: 100 m isovelocity over sand, image-source paths | 3 | 6 of 6 pings | 19.8 dB | 3 | mover at 6.3 m/s | 0 / 0 | 1 mover |
+| the same without reverberation (noise only) | 1 | 6 of 6 pings | 21.0 dB | 3 | mover at 6.1 m/s | 0 / 0 | 1 mover |
+| the same without reverberation (noise only) | 2 | 6 of 6 pings | 19.8 dB | 3 | mover at 6.3 m/s | 0 / 0 | 1 mover |
+| the same without reverberation (noise only) | 3 | 6 of 6 pings | 20.1 dB | 3 | mover at 6.2 m/s | 0 / 0 | 1 mover |
+| popoto_12km: 100 m isovelocity over sand, Bellhop | 1 | 6 of 6 pings | 27.5 dB | 3 | mover at 6.4 m/s | 0 / 0 | 1 mover |
+| popoto_12km: 100 m isovelocity over sand, Bellhop | 2 | 6 of 6 pings | 26.5 dB | 3 | mover at 6.2 m/s | 1 / 1 | 1 mover, 1 multipath |
+| popoto_12km: 100 m isovelocity over sand, Bellhop | 3 | 6 of 6 pings | 25.7 dB | 3 | mover at 6.2 m/s | 1 / 1 | 1 mover, 1 multipath |
+| popoto_env_deep_silt_1000m at 12 km, Bellhop | 1 | 0 of 6 pings | — | — | none | 2 / 0 | 1 mover, 1 uncertain |
+| popoto_env_deep_silt_1000m at 12 km, Bellhop | 2 | 0 of 6 pings | — | — | none | 2 / 0 | 1 mover, 1 uncertain |
 | popoto_env_deep_silt_1000m at 12 km, Bellhop | 3 | 0 of 6 pings | — | — | none | 2 / 1 | 1 mover, 1 multipath |
-| popoto_env_gravel_30m at 12 km, Bellhop | 1 | 6 of 6 pings | 36.3 dB | 3 | mover at 6.5 m/s | 0 / 0 | 1 mover, 1 uncertain |
-| popoto_env_gravel_30m at 12 km, Bellhop | 2 | 6 of 6 pings | 36.5 dB | 3 | mover at 6.3 m/s | 0 / 0 | 1 mover, 3 uncertain |
-| popoto_env_gravel_30m at 12 km, Bellhop | 3 | 6 of 6 pings | 36.7 dB | 3 | mover at 6.3 m/s | 0 / 0 | 1 mover, 10 uncertain |
+| popoto_env_gravel_30m at 12 km, Bellhop | 1 | 6 of 6 pings | 38.2 dB | 3 | mover at 6.4 m/s | 0 / 0 | 1 mover |
+| popoto_env_gravel_30m at 12 km, Bellhop | 2 | 6 of 6 pings | 38.2 dB | 3 | mover at 6.4 m/s | 0 / 0 | 1 mover, 10 uncertain |
+| popoto_env_gravel_30m at 12 km, Bellhop | 3 | 6 of 6 pings | 38.3 dB | 3 | mover at 6.2 m/s, uncertain at 9.9 m/s, uncertain at 17.5 m/s | 3 / 0 | 2 mover, 20 uncertain |
 | popoto_env_summer_mud_60m at 12 km, Bellhop | 1 | 0 of 6 pings | — | — | none | 0 / 0 |  |
 | popoto_env_summer_mud_60m at 12 km, Bellhop | 2 | 0 of 6 pings | — | — | none | 0 / 0 |  |
 | popoto_env_summer_mud_60m at 12 km, Bellhop | 3 | 0 of 6 pings | — | — | none | 0 / 0 |  |
-| popoto_env_winter_sand_200m at 12 km, Bellhop | 1 | 6 of 6 pings | 32.3 dB | 3 | mover at 6.3 m/s | 4 / 0 | 1 mover, 4 uncertain |
-| popoto_env_winter_sand_200m at 12 km, Bellhop | 2 | 6 of 6 pings | 35.4 dB | 3 | mover at 6.2 m/s, multipath at 7.5 m/s | 1 / 1 | 1 mover, 2 multipath |
-| popoto_env_winter_sand_200m at 12 km, Bellhop | 3 | 6 of 6 pings | 36.1 dB | 3 | mover at 6.2 m/s, multipath at 6.6 m/s, uncertain at 3.2 m/s, mover at 3.9 m/s | 1 / 1 | 2 mover, 2 multipath, 1 uncertain |
+| popoto_env_winter_sand_200m at 12 km, Bellhop | 1 | 6 of 6 pings | 34.9 dB | 3 | mover at 6.2 m/s | 0 / 0 | 1 mover |
+| popoto_env_winter_sand_200m at 12 km, Bellhop | 2 | 6 of 6 pings | 34.6 dB | 3 | mover at 6.4 m/s | 0 / 0 | 1 mover |
+| popoto_env_winter_sand_200m at 12 km, Bellhop | 3 | 6 of 6 pings | 35.1 dB | 3 | mover at 6.2 m/s | 0 / 0 | 1 mover |
 
-A detection is a group of arrivals, not one arrival (the chain's detector merges what the tracker cannot keep apart): its range is the energy-weighted mean of the group. In Bellhop's fields the ship's detection spans 6 to 170 m, its first arrival is within 14 m of the ship and its range reads -5 m (median) behind it; the study counts a detection as the ship's when the ranges it covers reach the ship, and no later arrival is tracked on its own.
+A detection is a group of arrivals, not one arrival (the chain's detector merges what the tracker cannot keep apart): its range is the energy-weighted mean of the group. In Bellhop's fields the ship's detection spans 38 to 162 m, its first arrival is within 99 m of the ship and its range reads -4 m (median) behind it; the study counts a detection as the ship's when the ranges it covers reach the ship, and no later arrival is tracked on its own.
 
 
-Where reverberation rather than noise decides: in the image-source case the ship's SNR with and without the scenario's bottom and surface reverberation is 1 row: 20.1 dB against 20.1 dB; 2 rows: 16.6 dB against 16.5 dB; 3 rows: 16.8 dB against 16.5 dB. The image-source paths spread spherically with two bounces and carry far less energy to 12 km than Bellhop's ducted field, so they sit near the noise-limited budget; the Bellhop rows are the shallow-water case.
+Where reverberation rather than noise decides: in the image-source case the ship's SNR with and without the scenario's bottom and surface reverberation is 1 row: 20.8 dB against 21.0 dB; 2 rows: 20.2 dB against 19.8 dB; 3 rows: 19.8 dB against 20.1 dB. The image-source paths spread spherically with two bounces and carry far less energy to 12 km than Bellhop's ducted field, so they sit near the noise-limited budget; the Bellhop rows are the shallow-water case.
 
-**A target near the surface is the hard case for straight rays.** The scenario's ship is at 4 m and the array at 10 m: at 12 km the direct path and the surface-reflected one (reflection −1) differ by 6.7 mm, a small fraction of the 30 cm wavelength, and nearly cancel: 20 log₁₀(2 sin(2π z₁ z₂ / λR)) = -17 dB on each leg against the budget's free-field loss, before the bottom's bounces put energy back. The noise-limited budget above does not contain this (it is the cautious case for spreading, not for the surface image); the image-source rows of the table do: there the ship is detected on 6 / 6 / 6 of 6 pings with 1 / 2 / 3 rows (median SNR 20.1 / 16.6 / 16.8 dB over the local background). In Bellhop's field for the same water it is detected on 6 / 6 / 6 of 6 pings with 1 / 2 / 3 rows (median SNR 25.1 / 20.2 / 21.2 dB over the local background). Which is right for a given day is the environment's to say: **the 12 km detection of a shallow target rests on the water ducting sound, or on the array's depth, not on the array's size.** The surface term is now in the planner's budget and own depth is planned (*Surface interference, own depth, and target classes* above): in non-ducting water the ship is lost with the array at this depth and held with it deep.
+**A target near the surface is the hard case for straight rays.** The scenario's ship is at 4 m and the array at 10 m: at 12 km the direct path and the surface-reflected one (reflection −1) differ by 6.7 mm, a small fraction of the 30 cm wavelength, and nearly cancel: 20 log₁₀(2 sin(2π z₁ z₂ / λR)) = -17 dB on each leg against the budget's free-field loss, before the bottom's bounces put energy back. The noise-limited budget above does not contain this (it is the cautious case for spreading, not for the surface image); the image-source rows of the table do: there the ship is detected on 6 / 6 / 6 of 6 pings with 1 / 2 / 3 rows (median SNR 20.8 / 20.2 / 19.8 dB over the local background). In Bellhop's field for the same water it is detected on 6 / 6 / 6 of 6 pings with 1 / 2 / 3 rows (median SNR 27.5 / 26.5 / 25.7 dB over the local background). Which is right for a given day is the environment's to say: **the 12 km detection of a shallow target rests on the water ducting sound, or on the array's depth, not on the array's size.** The surface term is now in the planner's budget and own depth is planned (*Surface interference, own depth, and target classes* above): in non-ducting water the ship is lost with the array at this depth and held with it deep.
 
 The environments differ by far more than the row count does: the row count buys two to four decibels, the water tens. A downward-refracting profile over a soft bottom can leave nothing at 12 km whatever the array.
 
