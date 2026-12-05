@@ -7751,3 +7751,73 @@ put to the owner before); it was reported to the owner the same day.
   (its measurement-description and realtime-access pages, the live file). No fetched data, derived table or copied
   fixture is committed (the owner: "dont commit any data we need the repo to stay commercial").
 - **Tests:** `tests/python/test_metocean_feeds.py` 4 -> 12.
+
+### D-349 The long-range default is `cfar.noise_model: map` at `false_alarms_per_ping: 2.0e-4`; its 10 000-ping proof does not show POP-3 (`sonar-942c`; the owner, 2026-12-04, "make it the default")
+
+- **Worse, or not shown, first.**
+  - **The proof ran and does not show POP-3.** On the deep site at 12 km, 10 000 target-free pings a build (four L4 jobs on
+    disjoint seeds, tree `2150208`, pooled with `tools/detector_search_factor.py --pool`; `docs/tasks/falsealarm_d349/`; ours,
+    simulated): `popoto_face_3x32` at sea state 3, 9 false detections (9.0e-4 a ping; 95 % 4.1e-4 to 1.7e-3; one-sided bound
+    1.6e-3); `popoto_face_3x32_ss5` at sea state 5, 6 (6.0e-4; 2.2e-4 to 1.3e-3; bound 1.2e-3). Neither bound is at or under
+    POP-3's 1e-3: POP-3 stays partly met and `tools/design_report.py --check` exits 1. One part alone (`alt_a`, 1 in 5000)
+    has its bound under 1e-3; its twin has 5 in 5000; the pool is the proof.
+  - **The measured rate is 3 to 4.5 times the detector's own budget of 2e-4**, and both pooled 95 % intervals lie wholly
+    above it: the budget is the detector's setting, not the rate it achieves at this site.
+  - Every long-range threshold rises: planning (`buildspec.detection`) +0.28 to +0.31 dB; one-row face at 12 km margin
+    +1.8 -> +1.5 dB, P_d 0.93 -> 0.89; two and three rows +4.4 -> +4.1 and +5.8 -> +5.5 dB; reach -150 to -190 m (ship),
+    -80 to -115 m (small). At the deep site (D-339) sample +0.28, cell mean +0.56 to +0.67, hull +0.25 dB; the sea-state-5
+    face's `oblique` hull 30 -> 28 of 30 pings, margins 0.14 to 0.29 dB lower.
+  - Depth planner (`docs/design/popoto_depth_planner.json`, regenerated with Bellhop): recommended margins median -0.29 dB;
+    eight `xl_auv` plans chosen by reach change own depth (worst `popoto_face_1x32` winter site 85 -> 21 m, -12.7 -> -19.5 dB
+    at 12 km at an unchanged 2.53 km reach); five reaches shorter, by up to 727 m (`popoto_face_2x32` `xl_auv`). The shelf
+    worked example (`docs/handoff/EXAMPLES.md` section 13): 5 m loses its lone 3.98 km lobe, 53 m leaves the 1.80 km tie; the
+    plan stays 33 m. 3 x 40 study: every per-site margin -0.27 to -0.31 dB, none changes sign.
+  - Not measured: the shallower sites, the 3 x 40 faces, the one- and two-row files, recorded noise, Metal. The planning
+    figures plan the cell mean on the replica's looks; the deployed chain measures fewer at the deep site, so the plans are
+    slightly optimistic there.
+  - **The trade study (run again whole: `GPUSONAR_JOB=tradestudy`, cpu-xl job `6b13f315dccc34da94529b28`, tree `e1a452f`) turns
+    six cells from held to not held:** `--transmit` `ship` at the deep site, sea state 5, 1 s at 200 dB (+0.14 -> -0.14 dB) and 2 s
+    at 197 dB (+0.16 -> -0.12 dB); the grid's `xl_auv` over the shelf `2x96|1k|1s|197dB` B (+0.17 -> -0.11), `3x96|1k|1s|197dB` A
+    (+0.21 -> -0.08), `3x96|2k|1s|197dB` B (+0.23 -> -0.04), `3x96|2k|2s|194dB` B (+0.25 -> -0.02); and four sensitivity cells
+    (`xl_auv`, sea state 1). The smallest geometry that holds grows in 12 answers; with the sweep bank no geometry that fits the
+    face holds `xl_auv` over the shelf (`3x32|2k|1s|200dB` before). Every margin -0.26 to -0.32 dB; least energy a sea state
+    unchanged.
+  - **`popoto_12km.json` (L4 job `6b13f316dccc34da94529b2d`, tree `e1a452f`; the file before was D-273's, so this mixes every
+    change since):** in the gravel water the detections off the ship rose 25 -> 45 and 69 -> 120 in 6 pings (two, three rows),
+    `uncertain` tracks 3 -> 10 and 10 -> 20. Every ship detection and track as before (6 of 6 in four waters, 0 of 6 in deep silt
+    and summer mud; track at ping 3); median SNR +0.7 to +6.3 dB except the winter sand's two and three rows (-0.8, -1.0 dB);
+    the class cases' detections, tracks and classes unchanged, but three rows' depth readings moved away from the truth
+    (still within two of their wide sigmas): ship at 12 km 238 -> 710 m (true 4 m), submerged mover 227 -> 784 m (12 km) and
+    53 -> 326 m (6 km; true 150 m), cylinder 38 -> 288 m. Better: winter sand 15 / 21 / 28 -> 0 / 0 / 15 off the ship, Bellhop sand 5 / 6 / 6 -> 1 / 3 / 5.
+  - Both jobs' outputs carried no tree (a tarball without git): `e1a452f` stamped by hand in each file, said so there.
+- **Better.** The detector before D-349 on the same 10 000 pings gave 82 and 71 false detections (8.2e-3, 7.1e-3 a ping):
+  about nine and twelve times as many. D-339's counts: 44 -> 4 in 6000 (sea state 3), 63 -> 9 in 6500 (sea state 5);
+  detection held on every seed.
+- **Changed.** `buildspec.LONG_RANGE_CFAR` = `{hull_span_m: 100.0, hull_highlights: 5, noise_model: map,
+  false_alarms_per_ping: 2.0e-4}` for every build whose receive window closes at 5 km or more; the ten generated long-range
+  deployment files and the hand-written `configs/deploy/popoto_vehicle.yaml`. FLS, SAS, static, test-AUV and both engines'
+  code defaults (`replica`, 1e-3) unchanged; no engine code changed. The detector before D-349 by explicit keys:
+  `cfar: {noise_model: replica, false_alarms_per_ping: 1.0e-3}` (`buildspec.REPLICA_NOISE_CFAR`). POP-3's requirement text
+  keeps 1e-3. `tools/detector_search_factor.py`: the deployed chain's own budget, `proof`, `--pool`. `tools/reference_plan.py`
+  states the pooled proof in POP-3's text (`d349_proof_text`, read from the pools). `tools/audit_measurements.py` writes the
+  proof table and carries dated `notes`. Regenerated: the depth planner, the 3 x 40 study with its sites and document,
+  projector requirements, `hardware_builds.json`, `derived.json`, `DESIGN.md`, `link_budgets.png`, the whole trade study and `popoto_12km.json` (the two
+  jobs above; the trade study's rows block: the measurement unchanged, the detector's rows gain 3.99 -> 4.02 dB, the 3 x 32
+  `xl_auv` with the measured gain no longer holds its 5.68 km lobe); HARDWARE.md's
+  tables, EXAMPLES.md section 13, OUTPUTS.md section 2.1 and HANDOFF.md's checked figures brought to them. `AUDIT_MEASUREMENTS.md` / `audit_measurements.json`: a dated note that
+  "as deployed" is the chain before D-349; the measurements are not rewritten.
+- **Held by.** `test_deployment_defaults.py` (both engines plan the same; the old keys give the old plan);
+  `test_buildspec.py` (Q67 and the D-349 planning threshold); `test_audit_measurements.py` (the proof and pooling; the
+  committed pools are their parts; the audit document and POP-3's text state them); `test_reach_plan.py`
+  (`test_d349_moves_every_long_range_plan_by_its_threshold_alone`). Pinned values moved, stated before -> after: design-point
+  margins in `test_buildspec` (1.9 / 4.4 / 5.9, 0.94 -> 1.5 / 4.1 / 5.5, 0.89); `test_face3x40` (5.81 / 4.63 / 17.15 / 2.59 ->
+  5.53 / 4.35 / 16.88 / 2.32); the hull-cost tests of `test_design` / `test_alternate_design` switch off the hull alone (they
+  still require 0.05 to 0.10 dB). Said plainly: `test_reach_plan`'s sonar-9c0x bit-for-bit pin now compares the plans
+  committed just before D-349 (`tests/python/data/depth_plan_before_d349.json`), unchanged in what it asserts; D-349's own
+  movement is pinned by the new test. `test_rows_reverberation_gain`: the study's `farthest_range_held_m` read for it (the rows block now writes it), reach-chosen
+  depths (49 m, 1.78 km) -> (57 m, 1.78 km) and (49 m, 6.46 km) -> (13 m, 5.68 km), measured-gain farthest range 5.68 -> 2.56 km;
+  and, said plainly, its comparison of the incoherent and measured plans moved from the reach-chosen `recommended` margins (not
+  comparable since sonar-9c0x; it held by coincidence) to `margin_planned` and every cell. `test_design`'s POP-3
+  baseline pins `large_submerged` +4.32 -> +4.04 dB, `ship` +6.22 -> +5.95 dB (the regenerated grid's cells). `test_popoto_trade_study`'s
+  shelf `xl_auv` reach-planned depth on its coarse grid (33 m, 2 km) -> (69 m, 2 km): 33 m no longer holds the 2 km first range,
+  37 and 69 m do, and the tie goes to the better 12 km margin. None loosened.
