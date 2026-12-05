@@ -60,7 +60,7 @@ class Medium:
     bathymetry or altimetry point) is a breakpoint of `rb`; between two breakpoints the medium is bilinear in (r, z)
     and the boundaries are straight."""
 
-    def __init__(self, env: OceanEnvironment, r_box: float):
+    def __init__(self, env: OceanEnvironment, r_box: float, bed: str = "linear"):
         if env.ssp_interpolation != "C":
             raise OwnRaysError(f"paths: own: ssp_interpolation {env.ssp_interpolation!r} is not carried (only C, c-linear); "
                                "use the Bellhop program for it")
@@ -83,6 +83,10 @@ class Medium:
         if env.bathymetry is not None:
             b = np.asarray(env.bathymetry, float)
             self.bed_r, self.bed_z = b[:, 0], b[:, 1]
+            if bed == "smooth":
+                self.bed_r, self.bed_z = smooth_profile(self.bed_r, self.bed_z)
+            elif bed != "linear":
+                raise OwnRaysError(f"paths: own: own_bed {bed!r}: linear or smooth")
         else:
             self.bed_r, self.bed_z = np.array([0.0]), np.array([self.depth])
         if env.altimetry is not None:
@@ -152,6 +156,29 @@ class Medium:
         return za, slope, a
 
 
+def smooth_profile(r, z, spacing: float | None = None):
+    """A bed through the same points, smooth (C1): a Catmull-Rom curve through the bathymetry points (each point's
+    slope the centred difference of its neighbours'; ours, after the textbook cubic Hermite form), sampled at 1/32 of
+    each segment (at most 5 m) and held as short straight segments, so that a vertex of the piecewise-linear bed
+    becomes a turn spread over its neighbouring segments (`own_bed: smooth`; an option, compared with PyRAM in
+    docs/tasks/OWN_RAYS.md)."""
+    r, z = np.asarray(r, float), np.asarray(z, float)
+    if len(r) < 3:
+        return r, z
+    m = np.zeros(len(r))
+    m[1:-1] = (z[2:] - z[:-2]) / (r[2:] - r[:-2])
+    m[0], m[-1] = (z[1] - z[0]) / (r[1] - r[0]), (z[-1] - z[-2]) / (r[-1] - r[-2])
+    rs, zs = [r[0]], [z[0]]
+    for k in range(len(r) - 1):
+        h = r[k + 1] - r[k]
+        n = int(np.clip(np.ceil(h / min(5.0, h / 32.0) if spacing is None else h / spacing), 1, 4096))
+        u = np.arange(1, n + 1) / n
+        h00, h10, h01, h11 = 2 * u ** 3 - 3 * u ** 2 + 1, u ** 3 - 2 * u ** 2 + u, -2 * u ** 3 + 3 * u ** 2, u ** 3 - u ** 2
+        rs.extend(r[k] + u * h)
+        zs.extend(h00 * z[k] + h10 * h * m[k] + h01 * z[k + 1] + h11 * h * m[k + 1])
+    return np.array(rs), np.array(zs)
+
+
 # --- the bottom ------------------------------------------------------------------------------------------------------
 
 class BottomTable:
@@ -194,11 +221,12 @@ def default_ray_count(env: OceanEnvironment, frequency: float, r_max: float, ang
 
 
 def trace(env: OceanEnvironment, frequency: float, source_depth: float, ranges, angles=(-80.0, 80.0),
-          n_rays: int = 0, r_box: float | None = None, step: float | None = None, min_coefficient: float = 1e-6):
+          n_rays: int = 0, r_box: float | None = None, step: float | None = None, min_coefficient: float = 1e-6,
+          bed: str = "linear"):
     """Trace a fan of rays and return, at every receiver range, each ray's first forward crossing (dict of arrays
     [n_rays, n_ranges]: have, z, tau, xi, zeta, c, q, n_surface, n_bottom, n_caustic, refl (complex)), plus the
     launch angles, and the count of further crossings (`extra`, a ray that came back across a range: not used)."""
-    ranges, med, bottom, n, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step)
+    ranges, med, bottom, n, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed)
     k = med.range_cell(np.zeros(n))
     j = med.depth_cell(np.full(n, zs))
     c0 = med.eval(np.zeros(n), np.full(n, zs), k, j)[0]
@@ -466,11 +494,87 @@ def _paraxial_delay(cr, i, jr, zr):
     return cr["tau"][i, jr] + dz * cr["zeta"][i, jr] + second
 
 
+def _pack(frequency, source_depth, rd, rr, iz, jr, cols):
+    """Arrivals in the run_bellhop layout from flat per-arrival columns (a, delay, launch, arrival, ns, nb)."""
+    node = iz.astype(np.int64) * len(rr) + jr
+    order = np.argsort(node, kind="stable")
+    counts = np.bincount(node[order], minlength=len(rd) * len(rr))
+    cuts = np.cumsum(counts)[:-1]
+    split = [np.split(v[order], cuts) for v in cols]
+    out = Arrivals(float(frequency), rd, rr, source_depth=float(source_depth))
+    for a_iz in range(len(rd)):
+        lo, hi = a_iz * len(rr), (a_iz + 1) * len(rr)
+        out.amplitude.append(split[0][lo:hi])
+        out.delay.append(split[1][lo:hi])
+        out.launch_angle.append(split[2][lo:hi])
+        out.arrival_angle.append(split[3][lo:hi])
+        out.n_surface.append(split[4][lo:hi])
+        out.n_bottom.append(split[5][lo:hi])
+    return out
+
+
+def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic_clip):
+    """Arrivals from geometric hat beams (ours, from the textbook form, JKPS ch. 3: via secondary): every ray is
+    the axis of a beam whose field at a receiver a vertical distance d from it, on its range, is the ray amplitude
+    times (1 - |d| / W), W = |q| d(alpha) / |cos theta| the ray tube's vertical half-width (zero beyond W), with the
+    ray's own delay carried to the receiver depth (`_paraxial_delay`), bounce coefficients and caustic phase. The
+    beams of consecutive rays with one bounce history whose delays at a receiver lie within a tenth of a period are
+    joined into one arrival (their complex sum, about their weighted mean delay): our reading of the joining of
+    arrival pairs that Bellhop's arrivals show, not taken from its source."""
+    cr = tr["cross"]
+    alpha = tr["alpha"]
+    d_alpha = abs(float(alpha[1] - alpha[0]))
+    c_s = tr["c_source"]
+    ri, rj = np.nonzero(cr["have"])
+    z = cr["z"][ri, rj]
+    cos_t = np.abs(cr["c"][ri, rj] * cr["xi"][ri, rj])
+    half = np.abs(cr["q"][ri, rj]) * d_alpha / np.maximum(cos_t, 1e-12)
+    first = np.searchsorted(rd, z - half, side="right")
+    last = np.searchsorted(rd, z + half, side="left")
+    cnt = np.maximum(last - first, 0)
+    rep = np.repeat(np.arange(len(ri)), cnt)
+    offs = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+    iz = first[rep] + offs
+    i, jr = ri[rep], rj[rep]
+    zr = rd[iz]
+    weight = 1.0 - np.abs(zr - z[rep]) / half[rep]
+    rng = rr[jr]
+    amp2 = cr["c"][i, jr] * np.cos(alpha[i]) / (c_s * rng * np.maximum(np.abs(cr["q"][i, jr]), 1e-300))
+    cap = (caustic_clip / np.hypot(rng, zr - source_depth)) ** 2
+    a = np.sqrt(np.minimum(amp2, cap)) * weight * cr["refl"][i, jr] * (1j) ** (cr["n_caustic"][i, jr] % 4)
+    t = _paraxial_delay(cr, i, jr, zr)
+    ns, nb = cr["n_surface"][i, jr], cr["n_bottom"][i, jr]
+    # join consecutive beams of one history at one receiver whose delays agree within a tenth of a period
+    node = iz.astype(np.int64) * len(rr) + jr
+    order = np.lexsort((i, nb, ns, node))
+    node, i, jr, iz, ns, nb, a, t = (v[order] for v in (node, i, jr, iz, ns, nb, a, t))
+    join = np.zeros(len(order), dtype=bool)
+    if len(order) > 1:
+        join[1:] = ((node[1:] == node[:-1]) & (ns[1:] == ns[:-1]) & (nb[1:] == nb[:-1]) & (i[1:] == i[:-1] + 1)
+                    & (np.abs(t[1:] - t[:-1]) < 0.1 / frequency))
+    group = np.cumsum(~join) - 1
+    starts = np.flatnonzero(~join)
+    mag = np.abs(a)
+    wsum = np.add.reduceat(mag, starts) if len(starts) else np.zeros(0)
+    tm = np.add.reduceat(mag * t, starts) / np.where(wsum > 0, wsum, 1.0) if len(starts) else np.zeros(0)
+    tm = np.where(wsum > 0, tm, t[starts] if len(starts) else tm)
+    shift = np.exp(-2j * np.pi * frequency * (t - tm[group]))
+    a_g = np.add.reduceat(a * shift, starts) if len(starts) else np.zeros(0, dtype=complex)
+    if reflection_phase == "legacy_d36":
+        a_g = np.conj(a_g)
+    launch = np.add.reduceat(mag * alpha[i], starts) / np.where(wsum > 0, wsum, 1.0) if len(starts) else np.zeros(0)
+    arr_ang = np.arctan2(cr["zeta"][i, jr], cr["xi"][i, jr])
+    arrive = np.add.reduceat(mag * arr_ang, starts) / np.where(wsum > 0, wsum, 1.0) if len(starts) else np.zeros(0)
+    out = _pack(frequency, source_depth, rd, rr, iz[starts], jr[starts], (a_g, tm, launch, arrive, ns[starts], nb[starts]))
+    return out
+
+
 # --- arrivals on the grid --------------------------------------------------------------------------------------------
 
 def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, receiver_depths, receiver_ranges,
              n_beams: int = 0, angles=(-80.0, 80.0), reflection_phase: str = "exp_plus_iwt",
-             caustic_clip: float = 10.0, step: float | None = None, traced=None, tube: str = "pair") -> Arrivals:
+             caustic_clip: float = 10.0, step: float | None = None, traced=None, tube: str = "pair",
+             construction: str = "hat") -> Arrivals:
     """Arrivals on the receiver grid, in the form run_bellhop returns (sim/bellhop.Arrivals): per (depth, range)
     node, complex amplitude (caustic and boundary phases folded in, `reflection_phase` convention), delay, launch and
     arrival angles (rad, + towards greater depth), surface and bottom bounce counts.
@@ -480,14 +584,25 @@ def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, recei
     segments, which dynamic ray tracing along one ray does not see (over `flank_ridge_nx2d`'s bed, against PyRAM, "drt"
     was 4.8 to 5.6 dB too loud in range windows and "pair" 2.3 to 2.9 dB, Bellhop 1.7 to 1.9 dB; over a level bed the
     three agree to 0.01 dB; measured, sonar-1b94), and it stays finite at a caustic. "drt": |q| of dynamic ray
-    tracing, interpolated (kept for comparison)."""
+    tracing, interpolated (kept for comparison).
+
+    `construction`: "hat" (default since the parity work of sonar-1b94) sums geometric hat beams (`_hat_arrivals`),
+    the construction Bellhop's printout names for its default run ("Geometric hat beams in Cartesian coordinates");
+    "pair" brackets each receiver between two neighbouring rays of one bounce history, which leaves a receiver near
+    the surface or the bed without the arrivals whose neighbouring rays differ there in bounce count (measured at the
+    targets of `popoto_env_winter_sand_200m`, 2 m deep: -1.52 dB against Bellhop with "pair", -0.41 dB with "hat";
+    `popoto_12km`, 5 m: -0.39 and -0.04 dB). `tube` applies to "pair" only."""
     if tube not in ("pair", "drt"):
         raise ValueError(f"own rays: tube {tube!r}: pair or drt")
+    if construction not in ("pair", "hat"):
+        raise ValueError(f"own rays: construction {construction!r}: pair or hat")
     from .propagation import _check_reflection_phase
     _check_reflection_phase(reflection_phase, "own rays: reflection_phase")
     rd = np.atleast_1d(np.asarray(receiver_depths, dtype=float))
     rr = np.atleast_1d(np.asarray(receiver_ranges, dtype=float))
     tr = traced if traced is not None else trace(env, frequency, source_depth, rr, angles, n_beams, step=step)
+    if construction == "hat":
+        return _hat_arrivals(tr, float(frequency), float(source_depth), rd, rr, reflection_phase, caustic_clip)
     cr = tr["cross"]
     alpha = tr["alpha"]
     d_alpha = float(alpha[1] - alpha[0])
@@ -576,7 +691,7 @@ def make_eigenray_provider(env: OceanEnvironment, options: dict, engine: str | N
     return OwnRaysProvider(env, engine=engine, **opts)
 
 
-OWN_ONLY_KEYS = ("own_rays", "own_step", "own_caustic_clip")
+OWN_ONLY_KEYS = ("own_rays", "own_step", "own_caustic_clip", "own_construction", "own_bed")
 
 
 class OwnRaysProvider(BellhopProvider):
@@ -589,16 +704,20 @@ class OwnRaysProvider(BellhopProvider):
     spherical spreading at the slant range). `engine`: "numpy" or "cpp" (sim/engine.py)."""
 
     def __init__(self, env, frequency, max_range, *, engine=None, own_rays=None, own_step=None,
-                 own_caustic_clip=10.0, **kw):
+                 own_caustic_clip=10.0, own_construction="hat", own_bed="linear", **kw):
         super().__init__(env, frequency, max_range, **kw)
         self.engine = engine
         self.own_rays = own_rays
         self.own_step = own_step
         self.own_caustic_clip = float(own_caustic_clip)
+        if own_construction not in ("pair", "hat"):
+            raise ValueError(f"propagation.own_construction {own_construction!r}: pair or hat")
+        self.own_construction = own_construction
+        self.own_bed = own_bed
         self.program = PROGRAM
         self.program_args = []
         # refuse now what the tracer does not carry (an error at the first ping would come later)
-        Medium(env, 1.0)
+        Medium(env, 1.0, own_bed)
 
     def _engine_name(self) -> str:
         from . import engine as _engine
@@ -618,29 +737,30 @@ class OwnRaysProvider(BellhopProvider):
             # spare Bellhop's time: a coarse fan only coarsens this tracer's interpolation)
             n = int(self.own_rays) if self.own_rays else max(int(self.n_beams or 0), default_ray_count(
                 self.env, self.frequency, float(self.ranges[-1]), self.angles))
-            traced = trace_on(name, self.env, self.frequency, key, self.ranges, self.angles, n, step=self.own_step)
+            traced = trace_on(name, self.env, self.frequency, key, self.ranges, self.angles, n, step=self.own_step,
+                              bed=self.own_bed)
             self._cache[key] = arrivals(self.env, self.frequency, key, self.depths, self.ranges, n, self.angles,
                                         reflection_phase=self.reflection_phase, caustic_clip=self.own_caustic_clip,
-                                        traced=traced)
+                                        traced=traced, construction=self.own_construction)
         return self._cache[key]
 
     def _eigenray_label(self) -> str:
         return "own_" + self._engine_name()
 
 
-def trace_on(engine: str, env, frequency, source_depth, ranges, angles, n_rays, step=None):
+def trace_on(engine: str, env, frequency, source_depth, ranges, angles, n_rays, step=None, bed="linear"):
     """`trace` on the selected engine ("numpy", or "cpp": libs/sim own_rays.cpp, the same algorithm ray by ray)."""
     if engine == "cpp":
-        return trace_cpp(env, frequency, source_depth, ranges, angles, n_rays, step=step)
-    return trace(env, frequency, source_depth, ranges, angles, n_rays, step=step)
+        return trace_cpp(env, frequency, source_depth, ranges, angles, n_rays, step=step, bed=bed)
+    return trace(env, frequency, source_depth, ranges, angles, n_rays, step=step, bed=bed)
 
 
-def _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step):
+def _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed):
     """What both engines start from: the medium, the bottom table, the fan, the largest step."""
     ranges = np.asarray(ranges, dtype=float)
     if r_box is None:
         r_box = 1.05 * float(ranges.max()) + 100.0
-    med = Medium(env, r_box)
+    med = Medium(env, r_box, bed)
     bottom = BottomTable(env, frequency)
     n = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
     alpha = np.radians(np.linspace(float(angles[0]), float(angles[1]), n))
@@ -654,10 +774,10 @@ def _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step):
 
 
 def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays=0, r_box=None, step=None,
-              min_coefficient: float = 1e-6):
+              min_coefficient: float = 1e-6, bed: str = "linear"):
     """`trace` on the C++ engine (libs/sim own_rays.cpp): the same tables, the same algorithm ray by ray."""
     from . import engine as _engine
-    ranges, med, bottom, n, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step)
+    ranges, med, bottom, n, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed)
     tables = {"zg": med.zg, "cm": np.ascontiguousarray(med.cm), "gm": np.ascontiguousarray(med.gm), "n_sec": int(len(med.sr)),
               "rb": med.rb, "sec_m": med.sec[0].astype(np.int64), "sec_m1": med.sec[1].astype(np.int64),
               "sec_r0": med.sec[2].astype(float), "sec_dr": med.sec[3].astype(float),

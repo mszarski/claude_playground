@@ -139,11 +139,60 @@ def test_over_a_ridge_the_pair_tube_follows_the_parabolic_equation():
     def ray_loss(arr, iz):
         p = [abs(np.sum(arr.amplitude[iz][ir] * np.exp(-2j * np.pi * f * arr.delay[iz][ir]))) for ir in range(len(rr))]
         return -20 * np.log10(np.maximum(p, 1e-30))
-    pair = orr.arrivals(env, f, zs, rd, rr, traced=traced)
-    drt = orr.arrivals(env, f, zs, rd, rr, traced=traced, tube="drt")
+    pair = orr.arrivals(env, f, zs, rd, rr, traced=traced, construction="pair")
+    drt = orr.arrivals(env, f, zs, rd, rr, traced=traced, tube="drt", construction="pair")
     for iz, depth in enumerate(rd):
         pe = windows(np.interp(rr, pr, tl[int(np.argmin(np.abs(pz - depth)))]))
         d_pair = float(np.mean(windows(ray_loss(pair, iz)) - pe))
         d_drt = float(np.mean(windows(ray_loss(drt, iz)) - pe))
         print(f"{depth:.0f} m: pair {d_pair:+.2f} dB, drt {d_drt:+.2f} dB")
         assert abs(d_pair) < 3.5 and abs(d_drt) - abs(d_pair) > 1.5, (depth, d_pair, d_drt)
+
+
+# --- the gate over every eigenray scene (the owner, 2026-12-05: parity with converged Bellhop is the gate) -----------
+
+def _scenes():
+    from eigenray_tl_check import eigenray_scenarios
+    return eigenray_scenarios()
+
+
+def _committed():
+    path = ROOT / "docs" / "own_rays_vs_bellhop.json"
+    return {r["scenario"]: r for r in json.loads(path.read_text())["scenarios"]} if path.exists() else {}
+
+
+# Scenes that do not meet the gate: measured numbers and diagnosed cause (docs/tasks/OWN_RAYS.md, the cause table).
+# A strict xfail: one that starts to pass fails the run until it is taken off this list.
+GATE_XFAIL: dict = {}
+
+
+@needs_bellhop
+@pytest.mark.parametrize("name", _scenes())
+def test_gate_against_converged_bellhop(name, request):
+    """Own tracer (`paths: own`, its defaults) against Bellhop at the scene's converged beam count (the committed
+    table's `reference_beams`: the fewest beams from which four times as many move Bellhop's target level by at most
+    0.2 dB and its grid by 0.1 dB median / 0.5 dB p90). The gate (tools/own_rays_vs_bellhop.py GATE): incoherent
+    level at the target within 0.5 dB, grid p90 within 1.0 dB, and 95 % of Bellhop's arrivals within 10 dB of their
+    node's strongest matched by bounce counts within a tenth of a period in delay and 1 dB in level."""
+    import own_rays_vs_bellhop as h
+    if name in GATE_XFAIL:
+        request.applymarker(pytest.mark.xfail(strict=True, reason=GATE_XFAIL[name]))
+    row = _committed().get(name)
+    assert row is not None and "error" not in row, f"{name}: no row in docs/own_rays_vs_bellhop.json"
+    pb, src, pt, _ = h.build(name)
+    beams = int(row["bellhop"]["reference_beams"])
+    if beams != int(row["bellhop"]["beams"][0]):              # beams[0] is the shipped count (Bellhop's own when 0)
+        pb = h._with_beams(pb, beams)
+    po, _, _, _ = h.build(name, "own", "cpp" if hasattr(__import__("gpusonar.sim.engine", fromlist=["core"]).core,
+                                                         "sim_own_rays_trace") else "numpy")
+    gb, _ = h._grid(pb, src)
+    go, _ = h._grid(po, src)
+    parts = [h.compare_arrivals(ao, ab, w) for (ao, _, _), (ab, w, _) in zip(go, gb)]
+    tb, to = h._target_levels(pb, src, pt)[0], h._target_levels(po, src, pt)[0]
+    target = None if tb is None else to - tb
+    p90 = max(p["tl_incoherent_db_p90_abs"] or 0.0 for p in parts)
+    share = min(p["gate_share"] if p["gate_share"] is not None else 1.0 for p in parts)
+    print(f"{name}: target {target}, grid p90 {p90:.2f} dB, arrival share {share:.3f} (Bellhop {beams} beams)")
+    assert target is None or abs(target) <= h.GATE["target_db"], (name, target, p90, share)
+    assert p90 <= h.GATE["grid_p90_db"], (name, target, p90, share)
+    assert share >= h.GATE["arrival_share"], (name, target, p90, share)

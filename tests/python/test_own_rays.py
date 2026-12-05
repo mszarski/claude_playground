@@ -141,8 +141,8 @@ def test_unsupported_features_are_refused():
     with pytest.raises(orr.OwnRaysError, match="ssp_interpolation"):
         orr.Medium(bh.OceanEnvironment(depth=50.0, ssp_depth=[0.0, 50.0], ssp_speed=[1500.0, 1490.0], ssp_interpolation="S",
                                        bottom_speed=1700.0, bottom_density=1.8, bottom_attenuation=0.5), 100.0)
-    with pytest.raises(orr.OwnRaysError, match="vacuum"):
-        orr.Medium(bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface="rigid"), 100.0)
+    with pytest.raises(ValueError, match="vacuum"):
+        bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface="rigid")
     env = bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, bathymetry=[[0.0, 40.0], [500.0, 50.0]],
                               geoacoustics_by_range=["medium_sand", "fine_silt"], sediment="medium_sand")
     with pytest.raises(orr.OwnRaysError, match="geoacoustics_by_range"):
@@ -269,3 +269,82 @@ def test_the_cpp_engine_equals_numpy(case):
             assert len(pa.delay[iz][ir]) == len(pb.delay[iz][ir])
             assert np.allclose(pa.delay[iz][ir], pb.delay[iz][ir], rtol=0.0, atol=1e-10)
             assert np.allclose(pa.amplitude[iz][ir], pb.amplitude[iz][ir], rtol=1e-7, atol=0.0)
+
+
+def _level_pairs(env, zs, rd, rr, keep):
+    """(drt dB, pair dB) of the same arrivals (same trace) where `keep(ns, nb)`."""
+    tr = orr.trace(env, 2000.0, zs, rr)
+    a = orr.arrivals(env, 2000.0, zs, rd, rr, traced=tr, tube="drt", construction="pair")
+    b = orr.arrivals(env, 2000.0, zs, rd, rr, traced=tr, tube="pair", construction="pair")
+    out = []
+    for iz in range(len(rd)):
+        for ir in range(len(rr)):
+            for k in range(len(a.delay[iz][ir])):
+                ns, nb = a.n_surface[iz][ir][k], a.n_bottom[iz][ir][k]
+                if keep(ns, nb):
+                    out.append((20 * math.log10(abs(a.amplitude[iz][ir][k])), 20 * math.log10(abs(b.amplitude[iz][ir][k])),
+                                a.delay[iz][ir][k], ns, nb, iz, ir))
+    return out
+
+
+@pytest.mark.parametrize("case", ["isovelocity", "linear_gradient", "two_layer"])
+def test_dynamic_ray_tracing_and_ray_spacing_agree_on_smooth_problems(case):
+    """The two amplitude tubes (dynamic ray tracing's q, interpolated; the neighbouring rays' spacing) must agree
+    wherever the medium and the boundaries are smooth (sonar-1b94, item a of the owner's parity brief): a fault in
+    the p jumps at layer edges or at reflections would part them. Every arrival not beside a caustic (level within 20
+    dB of the node's strongest). Measured (2026-12-05, 2 kHz, source 30 m, 10 x 20 nodes to 4 km): isovelocity and the
+    two-layer profile within 0.1 dB at the 99th percentile; the linear gradient 0.003 / 0.012 / 0.108 dB at the 50th /
+    90th / 99th, largest 1.22 dB (beside a shadow edge). A first bound of 0.1 dB at the 99th percentile was my guess
+    and failed on the gradient by 0.008 dB; it is 0.2 dB, said plainly."""
+    if case == "isovelocity":
+        env = _iso_env()
+    elif case == "linear_gradient":
+        env = bh.OceanEnvironment(depth=100.0, ssp_depth=[0.0, 100.0], ssp_speed=[1490.0, 1510.0], sediment="medium_sand")
+    else:
+        env = bh.OceanEnvironment(depth=100.0, ssp_depth=GRAD_Z, ssp_speed=GRAD_C, sediment="medium_sand")
+    rows = _level_pairs(env, 30.0, np.arange(5.0, 100.0, 10.0), np.arange(200.0, 4001.0, 200.0), lambda ns, nb: True)
+    d = np.array([abs(r[0] - r[1]) for r in rows])
+    assert len(d) > 500
+    assert np.percentile(d, 99) < 0.2 and np.percentile(d, 90) < 0.05, (case, np.percentile(d, [50, 90, 99]), d.max())
+
+
+def test_one_reflection_off_a_sloping_bed_against_its_image():
+    """Isovelocity water over a plane bed sloping 0.29 deg (100 m at the source, 50 m at 10 km; no vertex inside the
+    ranges): the path with one bottom bounce and no surface bounce is the source's image in the plane, exactly. Both
+    tubes against 1 / R and the plane's coefficient at the grazing angle against the plane; delay against R / c.
+    Bounds: 0.05 dB, 2e-7 s."""
+    from gpusonar.sim.propagation import rayleigh_reflection
+    env = bh.OceanEnvironment(depth=100.0, sound_speed=1500.0, bottom_speed=1700.0, bottom_density=1.8,
+                              bottom_attenuation=0.5, bathymetry=[[0.0, 100.0], [10000.0, 50.0]])
+    zs = 30.0
+    rd, rr = np.arange(5.0, 70.0, 10.0), np.arange(300.0, 4001.0, 300.0)
+    s = -50.0 / 10000.0                                  # the plane z = 100 + s' r with s' = -0.005
+    slope = 50.0 / 10000.0
+    n = np.array([slope, 1.0]) / math.hypot(slope, 1.0)  # unit normal (r, z) of z = 100 - slope r, pointing down
+    del s
+    rows = _level_pairs(env, zs, rd, rr, lambda ns, nb: ns == 0 and nb == 1)
+    worst = np.zeros(3)
+    for l_drt, l_pair, t, _, _, iz, ir in rows:
+        src = np.array([0.0, zs])
+        dist = np.dot(src - np.array([0.0, 100.0]), n)   # signed distance of the source to the plane (negative: above)
+        img = src - 2.0 * dist * n
+        dr = np.array([rr[ir], rd[iz]]) - img
+        R = float(np.hypot(*dr))
+        graz = math.asin(abs(np.dot(dr, n)) / R)
+        want = 20 * math.log10(abs(complex(rayleigh_reflection(np.array([graz]), 1500.0, 1700.0, 1.8, 0.5)[0])) / R)
+        worst = np.maximum(worst, [abs(l_drt - want), abs(l_pair - want), abs(t - R / 1500.0)])
+    assert len(rows) > 50
+    assert worst[0] < 0.05 and worst[1] < 0.05 and worst[2] < 2e-7, worst
+
+
+def test_the_bellhop_tier_refuses_a_surface_it_does_not_write():
+    """Before sonar-1b94 `OceanEnvironment(surface=...)` other than vacuum was written to Bellhop as vacuum without a
+    word (found by this package). It is refused now, for both programs of the tier; vacuum (any case) still runs, and
+    no shipped scenario sets the field."""
+    for value in ("rigid", "acousto-elastic"):
+        with pytest.raises(ValueError, match="surface"):
+            bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface=value)
+    assert bh.OceanEnvironment(depth=50.0, sound_speed=1500.0, sediment="medium_sand", surface="Vacuum").surface == "Vacuum"
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parents[2] / "configs"
+    assert not [p.name for p in root.rglob("*.yaml") if "surface: rigid" in p.read_text() or "surface: 'rigid'" in p.read_text()]

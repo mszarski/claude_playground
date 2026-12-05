@@ -72,12 +72,29 @@ def _wet_nodes(prov):
     return prov.depths[:, None] < (bed[None, :] - dz)
 
 
+# The gate (the owner, 2026-12-05: "why doesnt our tracer match bellhop always (to some tolerance)? It should. I think
+# that should be the gate"): against CONVERGED Bellhop, the one-way incoherent level at the target within 0.5 dB, the
+# grid's node-by-node incoherent level within 1.0 dB at the 90th percentile, and at least 95 % of Bellhop's arrivals
+# within 10 dB of their node's strongest matched by an own arrival of the same surface and bottom bounce counts within
+# a tenth of a period in delay and 1 dB in level. Bellhop is converged at a beam count when 4 times as many beams
+# move its target level by at most 0.2 dB and its grid by at most 0.1 dB at the median and 0.5 dB at the 90th
+# percentile (ours).
+GATE = {"target_db": 0.5, "grid_p90_db": 1.0, "arrival_share": 0.95, "arrival_floor_db": 10.0, "arrival_level_db": 1.0,
+        "delay_periods": 0.1}
+CONVERGED = {"target_db": 0.2, "grid_median_db": 0.1, "grid_p90_db": 0.5}
+LADDER = (1, 4, 10)
+
+
 def compare_arrivals(a_own, a_bh, wet, floor_db: float = 20.0):
-    """Per-arrival and transmission-loss differences of two Arrivals on one grid (module docstring)."""
+    """Per-arrival and grid differences of two Arrivals on one grid (module docstring), and the gate's arrival
+    share (`gate_share`: Bellhop's arrivals within GATE floor of their node's strongest matched in delay within
+    GATE periods and level within GATE dB)."""
     dt, dl, dp = [], [], []
     n_bh = n_matched = 0
+    n_gate = n_gate_ok = 0
     tl = {"coh": [], "inc": []}
     f = a_bh.frequency
+    t_tol = GATE["delay_periods"] / f
     for iz in range(len(a_bh.depths)):
         for ir in range(len(a_bh.ranges)):
             if not wet[iz, ir]:
@@ -93,14 +110,20 @@ def compare_arrivals(a_own, a_bh, wet, floor_db: float = 20.0):
                 tl["coh"].append(20 * np.log10(po / pb))
             if len(ab) == 0:
                 continue
-            strong = np.abs(ab) >= 10 ** (-floor_db / 20) * np.abs(ab).max()
-            for k in np.flatnonzero(strong):
-                n_bh += 1
+            top = np.abs(ab).max()
+            strong = np.abs(ab) >= 10 ** (-floor_db / 20) * top
+            gate = np.abs(ab) >= 10 ** (-GATE["arrival_floor_db"] / 20) * top
+            for k in np.flatnonzero(strong | gate):
                 m = (a_own.n_surface[iz][ir] == a_bh.n_surface[iz][ir][k]) & (a_own.n_bottom[iz][ir] == a_bh.n_bottom[iz][ir][k])
-                if not m.any():
+                j = np.flatnonzero(m)[np.argmin(np.abs(to[m] - tb[k]))] if m.any() else None
+                if gate[k]:
+                    n_gate += 1
+                    if j is not None and abs(to[j] - tb[k]) <= t_tol and abs(20 * np.log10(abs(ao[j]) / abs(ab[k]))) <= GATE["arrival_level_db"]:
+                        n_gate_ok += 1
+                if not strong[k]:
                     continue
-                j = np.flatnonzero(m)[np.argmin(np.abs(to[m] - tb[k]))]
-                if abs(to[j] - tb[k]) > 1e-3:
+                n_bh += 1
+                if j is None or abs(to[j] - tb[k]) > 1e-3:
                     continue
                 n_matched += 1
                 dt.append(abs(to[j] - tb[k]))
@@ -111,6 +134,7 @@ def compare_arrivals(a_own, a_bh, wet, floor_db: float = 20.0):
         return None if not v else float(np.percentile(np.abs(v), q))
     return {
         "arrivals_compared": n_bh, "matched_share": (n_matched / n_bh) if n_bh else None,
+        "gate_arrivals": n_gate, "gate_share": (n_gate_ok / n_gate) if n_gate else None,
         "delay_s_p50": pct(dt, 50), "delay_s_p95": pct(dt, 95),
         "level_db_p50": pct(dl, 50), "level_db_p95": pct(dl, 95),
         "phase_deg_p50": pct(dp, 50), "phase_deg_p95": pct(dp, 95),
@@ -122,6 +146,8 @@ def compare_arrivals(a_own, a_bh, wet, floor_db: float = 20.0):
 
 
 def _target_levels(prov, src, pt):
+    if pt is None:
+        return None, None
     es = prov.eigenrays(src, pt[None, :])
     a = np.where(es.valid, es.amplitude, 0.0)[0]
     f = prov.frequency
@@ -130,50 +156,99 @@ def _target_levels(prov, src, pt):
     return inc, coh
 
 
-def run_scenario(name, engine="numpy"):
-    from gpusonar.sim import bellhop as bh
+def _with_beams(prov, n):
+    """A copy of a Bellhop provider at n beams (its caches empty)."""
+    p = copy.copy(prov)
+    p.n_beams = int(n)
+    p._cache, p._sector_cache = {}, {}
+    p.arrivals_used, p.truncation, p.dropped_energy = None, None, 0.0
+    return p
+
+
+def _sections(prov, src):
+    if prov.ocean_3d is not None and prov.ocean_3d.is_active:
+        return [(prov.sector_provider_for(src[:2], b), float(np.degrees(b))) for b in (0.0, 0.5 * np.pi, np.pi, 1.5 * np.pi)]
+    return [(prov, None)]
+
+
+def _grid(prov, src):
+    t0 = time.perf_counter()
+    secs = [(sp.arrivals_for(src[2]), _wet_nodes(sp), bearing) for sp, bearing in _sections(prov, src)]
+    return secs, time.perf_counter() - t0
+
+
+def _worst(parts, key, fn=max):
+    vals = [p[key] for p in parts if p.get(key) is not None]
+    return fn(vals) if vals else None
+
+
+def run_scenario(name, engine="numpy", ladder=LADDER, constructions=("pair", "hat")):
+    """One scene: Bellhop at its shipped beam count and at `ladder` multiples of it (its own convergence), and the
+    own tracer with each arrival construction, against the most-beams Bellhop (the reference)."""
     pb, src, pt, cfg = build(name)
-    po, _, _, _ = build(name, "own", engine)
     rec = {"scenario": name, "frequency_hz": pb.frequency, "max_range_m": float(pb.ranges[-1]),
            "grid": [int(len(pb.depths)), int(len(pb.ranges))], "source_depth_m": float(src[2]),
-           "target": pt.tolist(), "engine": engine}
+           "target": None if pt is None else pt.tolist(), "engine": engine}
     e = pb.env
     rec["features"] = [k for k, v in (("range_dependent_ssp", e.ssp_range is not None), ("bathymetry", e.bathymetry is not None),
                                       ("altimetry", e.altimetry is not None), ("layered_bottom", e.layers is not None or e.brc),
                                       ("elastic_bottom", bool(e.bottom_shear_speed)), ("ocean_3d", pb.ocean_3d is not None),
                                       ("wind", pb.wind_speed > 0)) if v]
-    sections = [(pb, po, None)]
-    if pb.ocean_3d is not None and pb.ocean_3d.is_active:
-        sections = []
-        for b in (0.0, 0.5 * np.pi, np.pi, 1.5 * np.pi):
-            sections.append((pb.sector_provider_for(src[:2], b), po.sector_provider_for(src[:2], b), float(np.degrees(b))))
-    parts = []
-    t_bh = t_own = 0.0
-    for sb, so, bearing in sections:
-        t0 = time.perf_counter()
-        ab = sb.arrivals_for(src[2])
-        t_bh += time.perf_counter() - t0
-        t0 = time.perf_counter()
-        ao = so.arrivals_for(src[2])
-        t_own += time.perf_counter() - t0
-        part = compare_arrivals(ao, ab, _wet_nodes(sb))
-        part["bearing_deg"] = bearing
-        parts.append(part)
-    rec["sections"] = parts
-    rec.update({k: v for k, v in parts[0].items() if k != "bearing_deg"})
-    if len(parts) > 1:
-        for k in rec:
-            if k.endswith(("_p95", "_p90_abs", "_p50")) and all(p.get(k) is not None for p in parts):
-                rec[k] = max(p[k] for p in parts)
-    rec["seconds_bellhop"] = t_bh
-    rec["seconds_own"] = t_own
-    ib, cb = _target_levels(pb, src, pt)
-    io_, co = _target_levels(po, src, pt)
-    rec["target_incoherent_db_own_minus_bellhop"] = float(io_ - ib)
-    rec["target_coherent_db_own_minus_bellhop"] = float(co - cb)
-    rec["target_incoherent_db_bellhop"] = float(ib)
+    # Bellhop's ladder
+    shipped, t_bh = _grid(pb, src)
+    n0 = int(pb.n_beams) if pb.n_beams else (getattr(shipped[0][0], "n_beams_used", None) or 0)
+    rungs = [(1, pb, shipped, t_bh)]
+    for k in ladder[1:]:
+        pk = _with_beams(pb, k * n0)
+        g, t = _grid(pk, src)
+        rungs.append((k, pk, g, t))
+    bh = {"beams": [k * n0 for k, *_ in rungs], "seconds": [t for *_, t in rungs],
+          "target_incoherent_db": [_target_levels(p, src, pt)[0] for _, p, _, _ in rungs], "step": []}
+    ti = bh["target_incoherent_db"]
+    for n in range(len(rungs) - 1):
+        (k1, _, g1, _), (k2, _, g2, _) = rungs[n], rungs[n + 1]
+        parts = [compare_arrivals(a2, a1, w) for (a1, w, _), (a2, _, _) in zip(g1, g2)]
+        bh["step"].append({"from": k1 * n0, "to": k2 * n0,
+                           "grid_median_db": _worst(parts, "tl_incoherent_db_median", lambda v: max(v, key=abs)),
+                           "grid_p90_db": _worst(parts, "tl_incoherent_db_p90_abs"),
+                           "target_db": None if ti[0] is None else float(ti[n + 1] - ti[n])})
+
+    def ok(st):
+        return (st["target_db"] is None or abs(st["target_db"]) <= CONVERGED["target_db"]) and \
+            abs(st["grid_median_db"] or 0.0) <= CONVERGED["grid_median_db"] and (st["grid_p90_db"] or 0.0) <= CONVERGED["grid_p90_db"]
+    bh["shipped_converged"] = bool(bh["step"] and ok(bh["step"][0]))
+    bh["reference_converged"] = bool(len(bh["step"]) > 1 and ok(bh["step"][-1]))
+    # the gate test's reference: the fewest beams from which the next rung moves nothing beyond CONVERGED
+    first_ok = next((n for n, st in enumerate(bh["step"]) if ok(st)), len(rungs) - 1)
+    bh["reference_beams"] = int(bh["beams"][first_ok])
+    rec["bellhop"] = bh
+    ref_prov, ref_grid = rungs[-1][1], rungs[-1][2]
+    ref_target = bh["target_incoherent_db"][-1]
+    rec["own"] = {}
+    for c in constructions:
+        po, _, _, _ = build(name, "own", engine)
+        po.own_construction = c
+        g, t_own = _grid(po, src)
+        parts = []
+        for (ao, _, bearing), (ab, w, _) in zip(g, ref_grid):
+            part = compare_arrivals(ao, ab, w)
+            part["bearing_deg"] = bearing
+            parts.append(part)
+        o = {"seconds": t_own, "sections": parts}
+        for key in ("gate_share", "matched_share"):
+            o[key] = _worst(parts, key, min)
+        for key in ("tl_incoherent_db_p90_abs", "level_db_p95", "delay_s_p95", "phase_deg_p95", "level_db_p50", "delay_s_p50"):
+            o[key] = _worst(parts, key)
+        o["tl_incoherent_db_median"] = _worst(parts, "tl_incoherent_db_median", lambda v: max(v, key=abs))
+        io_, co = _target_levels(po, src, pt)
+        o["target_incoherent_db_own_minus_bellhop"] = None if io_ is None else float(io_ - ref_target)
+        o["target_incoherent_db_own_minus_shipped_bellhop"] = None if io_ is None else float(io_ - bh["target_incoherent_db"][0])
+        o["gate"] = {"target": o["target_incoherent_db_own_minus_bellhop"] is None or abs(o["target_incoherent_db_own_minus_bellhop"]) <= GATE["target_db"],
+                     "grid": (o["tl_incoherent_db_p90_abs"] or 0.0) <= GATE["grid_p90_db"],
+                     "arrivals": (o["gate_share"] if o["gate_share"] is not None else 1.0) >= GATE["arrival_share"]}
+        o["passes"] = all(o["gate"].values())
+        rec["own"][c] = o
     rec["bellhop_program"] = pb.program
-    del bh
     return rec
 
 
@@ -193,24 +268,43 @@ def main(argv=None):
             except Exception as exc:      # a refusal is a result: the scene cannot switch
                 rec = {"scenario": name, "error": f"{type(exc).__name__}: {exc}"}
         out.append(rec)
-        print(json.dumps({k: rec.get(k) for k in ("scenario", "error", "target_coherent_db_own_minus_bellhop",
-                                                  "target_incoherent_db_own_minus_bellhop", "tl_incoherent_db_median",
-                                                  "level_db_p95", "delay_s_p95", "phase_deg_p95", "matched_share",
-                                                  "seconds_bellhop", "seconds_own")}), flush=True)
+        print(json.dumps(_summary(rec)), flush=True)
         if args.out:                       # written after every scenario: a long run stopped part way keeps its rows
             _write(args.out, out)
     return out
 
 
+def _summary(rec):
+    if "error" in rec:
+        return {"scenario": rec["scenario"], "error": rec["error"]}
+    out = {"scenario": rec["scenario"], "bellhop_beams": rec["bellhop"]["beams"],
+           "bellhop_target": rec["bellhop"]["target_incoherent_db"], "shipped_converged": rec["bellhop"]["shipped_converged"],
+           "reference_converged": rec["bellhop"]["reference_converged"]}
+    for c, o in rec["own"].items():
+        out[c] = {k: o.get(k) for k in ("passes", "target_incoherent_db_own_minus_bellhop", "tl_incoherent_db_p90_abs",
+                                        "gate_share", "tl_incoherent_db_median")}
+    return out
+
+
+def _badness(rec, c="pair"):
+    if "error" in rec:
+        return 1e9
+    o = rec["own"].get(c) or next(iter(rec["own"].values()))
+    t = abs(o.get("target_incoherent_db_own_minus_bellhop") or 0.0) / GATE["target_db"]
+    g = (o.get("tl_incoherent_db_p90_abs") or 0.0) / GATE["grid_p90_db"]
+    a = (1.0 - (o.get("gate_share") if o.get("gate_share") is not None else 1.0)) / (1.0 - GATE["arrival_share"])
+    return max(t, g, a)
+
+
 def _key(r):
-    return -abs(r.get("target_coherent_db_own_minus_bellhop") or (1e9 if "error" in r else 0.0))
+    return -_badness(r)
 
 
 def _write(path, rows):
     rows = sorted(rows, key=_key)
-    doc = {"what": "own eigenray tracer (paths: own) against Bellhop on the eigenray scenarios; worst first by the "
-                   "coherent one-way level at the target (tools/own_rays_vs_bellhop.py; sonar-1b94; ours)",
-           "scenarios": rows}
+    doc = {"what": "own eigenray tracer (paths: own) against converged Bellhop on the eigenray scenarios, worst first by "
+                   "the largest gate ratio (tools/own_rays_vs_bellhop.py; sonar-1b94; ours)",
+           "gate": GATE, "converged": CONVERGED, "ladder": list(LADDER), "scenarios": rows}
     pathlib.Path(path).write_text(json.dumps(doc, indent=1) + "\n")
 
 
