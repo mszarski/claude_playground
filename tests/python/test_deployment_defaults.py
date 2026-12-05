@@ -247,21 +247,72 @@ def test_the_rehearsal_sync_reference_reaches_the_cpp_receivers():
         gs.core.PingDecimator(template, {}, ref)
 
 
+LONG_POPOTO = {"popoto_face_1row", "popoto_face_2row", "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"} | FACE_3X40
+# D-349 (the owner, 2026-12-04): the long-range deployments' detector plans its cell statistics on each ping's measured noise
+# (`noise_model: map`, D-339) at a false-alarm budget of 2e-4 a ping, with the hull scale of D-288 / D-293.
+LONG_RANGE_CFAR = {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map", "false_alarms_per_ping": 2.0e-4}
+
+
 def test_long_range_popoto_deployments_enable_hull_span_cfar_by_default():
-    """Q67 (D-262): long-range Popoto deployments (`popoto_face_1row`, `popoto_face_2row`, `popoto_vehicle`,
-    `popoto_vehicle_elevation`, `popoto_vehicle_elevation_ss5`) set `chain.cfar: {hull_span_m: 100.0, hull_highlights: 5}`,
-    while short-range static/test-AUV and rehearsal deployments omit it."""
+    """Q67 (D-262) and D-349: long-range Popoto deployments (`popoto_face_1row`, `popoto_face_2row`, `popoto_vehicle`,
+    `popoto_vehicle_elevation`, `popoto_vehicle_elevation_ss5`, the 3 x 40 faces) set `chain.cfar: {hull_span_m: 100.0,
+    hull_highlights: 5, noise_model: map, false_alarms_per_ping: 2.0e-4}`, and the C++ program is given the same (its
+    options as the tools write them); short-range static/test-AUV and rehearsal deployments, and every FLS, SAS and other
+    deployment file, omit `noise_model` and keep the chain's budget of 1e-3."""
     files = deployed()
-    long_popoto = {"popoto_face_1row", "popoto_face_2row", "popoto_vehicle", "popoto_vehicle_elevation", "popoto_vehicle_elevation_ss5"} | FACE_3X40
     for name, cfg in files.items():
-        if not name.startswith("popoto_"):
-            continue
-        if name in long_popoto:
-            assert cfg["chain"]["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5}, name
-            o = live.cpp_chain_options(cfg["chain"])
-            assert float(o["cfar_hull_span_m"]) == pytest.approx(100.0) and int(o["cfar_hull_highlights"]) == 5, name
-        else:
+        if name in LONG_POPOTO:
+            assert cfg["chain"]["cfar"] == LONG_RANGE_CFAR, name
+            for o in (live.cpp_chain_options(cfg["chain"]), live.program_options(cfg["chain"], None, cfg)):
+                assert float(o["cfar_hull_span_m"]) == pytest.approx(100.0) and int(o["cfar_hull_highlights"]) == 5, name
+                assert o["cfar_noise_model"] == "map" and float(o["cfar_false_alarms_per_ping"]) == pytest.approx(2.0e-4), name
+        elif name.startswith("popoto_"):
             assert "cfar" not in cfg["chain"], name
+        else:
+            cfar = cfg["chain"].get("cfar") or {}
+            assert cfar.get("noise_model", "replica") == "replica" and "false_alarms_per_ping" not in cfar, name
+            assert live.cpp_chain_options(cfg["chain"]).get("cfar_noise_model", "replica") == "replica", name
+
+
+def _noise_record(seed: int):
+    """One target-free ping of the one-row long-range array (1.6 km of window at baseband, white noise on every hydrophone,
+    as tools/detector_search_factor.py draws them): long enough for cells with a whole training window (100 m guard and
+    300 m training either side), which the measured looks need."""
+    import numpy as np
+    from gpusonar.sim import Scene, simulate_ping
+    sonar = SonarModel.load("popoto_long_range", {"receive": {"kind": "baseband", "sample_rate": 8000.0, "window": {"range": [900.0, 2500.0]}}})
+    scene = Scene()
+    scene.add_points([[0.0, 1300.0, 0.0]], target_strength_db=-300.0)
+    return simulate_ping(sonar, make_pose(position=(0.0, 0.0, 0.0)), scene, noise_rms=2e-4, rng=np.random.default_rng(seed),
+                         environment={"sound_speed": 1500.0}, adc=False, absorption_model="none")
+
+
+def test_the_long_range_deployment_plans_on_the_measured_noise_at_2e_4_on_both_engines_and_the_old_keys_restore_the_replica():
+    """D-349: the one-row vehicle deployment's chain (`popoto_vehicle.yaml`, less sync and coverage) plans each ping on its own
+    map's measured looks in both engines, the same plan, at 2e-4 a ping, the hull counting every sample as a draw; the same
+    file with `cfar: {noise_model: replica, false_alarms_per_ping: 1.0e-3}` laid over it is the detector before D-349 (no
+    measured looks, the hull's draws and every threshold as with the hull scale alone)."""
+    chain = {k: v for k, v in deployed()["popoto_vehicle"]["chain"].items() if k not in ("sync", "coverage")}
+    old = dict(chain, cfar=dict(chain["cfar"], noise_model="replica", false_alarms_per_ping=1.0e-3))
+    hull_only = dict(chain, cfar={"hull_span_m": 100.0, "hull_highlights": 5})
+    plans = {}
+    for label, cfg in (("new", chain), ("old", old), ("hull_only", hull_only)):
+        for engine in ("python", "cpp"):
+            with LiveChain(dict(cfg, engine=engine, backend="host")) as ch:
+                ch.process(_noise_record(7))
+                plans[(label, engine)] = ch.detector
+    for engine in ("python", "cpp"):
+        new, before, hull = plans[("new", engine)], plans[("old", engine)], plans[("hull_only", engine)]
+        assert new.get("noise_looks") is not None and new.get("hull_draws") is not None, engine     # measured on the ping's map
+        assert before.get("noise_looks") is None and before.get("hull_draws") is None, engine
+        assert before == hull, engine                                                        # the explicit old keys: the plan before D-349
+        # The budget five times tighter raises the single-sample test (which the noise model does not touch); the
+        # cell mean and the hull rise with both.
+        assert new["scales"][0]["threshold_db"] - before["scales"][0]["threshold_db"] > 0.2, engine
+        assert 0.15 < new["scales"][0]["pfa"] / before["scales"][0]["pfa"] < 0.2, engine      # 2e-4 / 1e-3, the tests grow with the threshold
+        assert all(a["threshold_db"] > b["threshold_db"] for a, b in zip(new["scales"], before["scales"])), engine
+        assert new["hull"]["threshold_db"] > before["hull"]["threshold_db"], engine
+    assert plans[("new", "python")] == plans[("new", "cpp")]                                  # the two engines: the same plan
 
 
 def test_dynamic_popoto_deployments_carry_placeholder_nav_lever_arms_flagged_unconfirmed():

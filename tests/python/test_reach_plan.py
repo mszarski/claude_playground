@@ -30,6 +30,7 @@ from gpusonar import depthplan
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PLAN_JSON = ROOT / "docs" / "design" / "popoto_depth_planner.json"
 BEFORE_JSON = ROOT / "tests" / "python" / "data" / "depth_plan_before_9c0x.json"
+BEFORE_D349_JSON = ROOT / "tests" / "python" / "data" / "depth_plan_before_d349.json"   # the committed plans just before D-349
 EXAMPLES = ROOT / "docs" / "handoff" / "EXAMPLES.md"
 sys.path.insert(0, str(ROOT / "tools"))
 
@@ -157,11 +158,16 @@ def test_plans_that_keep_their_depth_are_the_main_branchs_bit_for_bit():
     """Against docs/design/popoto_depth_planner.json on the main branch before this package (the fixture): every plan whose
     recommended own depth did not move has every field as it was, except the three whose meaning changed (`reach_m`,
     `reach_noise_only_m`, `reach_limited_by`); D-294's reach is there as `farthest_range_held_m`, bit for bit; and where the
-    class has no gap nearer than its farthest range held, the reach and what limits it are as they were."""
+    class has no gap nearer than its farthest range held, the reach and what limits it are as they were.
+
+    D-349 (said plainly): the planner file this compares is now the one committed just before D-349
+    (tests/python/data/depth_plan_before_d349.json), not the current one: D-349's budget of 2e-4 a ping moves every long-range
+    margin, which is no part of sonar-9c0x. The assertions are unchanged; what D-349 moved is held, as strictly, by the next test."""
     before = json.loads(BEFORE_JSON.read_text())["plans"]
     moved, kept = [], 0
-    for build, site, name, P, c in _entries():
-        old = before[f"{build}|{site}|{name}"]
+    for key, c in json.loads(BEFORE_D349_JSON.read_text())["plans"].items():
+        build, site, name = key.split("|")
+        old = before[key]
         r, o = c["recommended"], old["recommended"]
         assert c["margin_at_range_worst_db"] == old["margin_at_range_worst_db"], (build, site, name)
         assert c["farthest_range_held_by_own_depth_m"] == old["reach_by_own_depth_m"], (build, site, name)
@@ -179,9 +185,44 @@ def test_plans_that_keep_their_depth_are_the_main_branchs_bit_for_bit():
     assert len(moved) == 29, moved                     # the before -> after table of the report (main -> sonar-9c0x)
 
 
+# D-349: the long-range plans at the detector's budget of 2e-4 a ping with the measured noise model, against the committed plans
+# just before it (the fixture). Every long-range build's threshold rises (buildspec.detection), so every margin on the grid falls
+# by one amount a plan (to within the reverberation term's combination); the short-range builds keep their detector and are bit
+# for bit. Eight plans chosen by reach change their own depth; the list is the before -> after table of the D-349 report.
+D349_MOVED = {("popoto_face_1x32", "winter_200m_sand_profile", "xl_auv"), ("popoto_face_2x32", "winter_200m_sand_profile", "xl_auv"),
+              ("popoto_face_3x32", "winter_200m_sand_profile", "xl_auv"), ("popoto_face_3x32", "ladder_3", "xl_auv"),
+              ("popoto_face_1x32", "deep_no_bottom_return", "xl_auv"), ("popoto_face_2x32", "deep_no_bottom_return", "xl_auv"),
+              ("popoto_face_2x32", "ladder_3", "xl_auv"), ("popoto_face_2x32", "deep_no_bottom_return_sea_state_5", "xl_auv")}
+
+
+def test_d349_moves_every_long_range_plan_by_its_threshold_alone():
+    before = json.loads(BEFORE_D349_JSON.read_text())["plans"]
+    moved, n = set(), 0
+    for build, site, name, P, c in _entries():
+        old = before[f"{build}|{site}|{name}"]
+        new_m, old_m = np.asarray(c["margin_at_range_worst_db"], float), np.asarray(old["margin_at_range_worst_db"], float)
+        long_range = build.startswith("popoto_face")                            # receive windows to 12.7 km: buildspec.LONG_RANGE_CFAR
+        if not long_range:
+            assert c["margin_at_range_worst_db"] == old["margin_at_range_worst_db"], (build, site, name)
+            assert c["recommended"] == old["recommended"], (build, site, name)
+            continue
+        d = new_m - old_m
+        assert d.max() - d.min() < 0.002, (build, site, name)                   # one shift a plan
+        assert -0.32 < d.mean() < -0.27, (build, site, name, d.mean())         # the threshold's rise, 0.28 to 0.31 dB
+        r, o = c["recommended"], old["recommended"]
+        if r["own_depth_m"] != o["own_depth_m"]:
+            moved.add((build, site, name))
+            assert r["criterion"] == depthplan.CRITERION_REACH, (build, site, name)
+        elif r["criterion"] == depthplan.CRITERION_MARGIN:
+            k = P["own_depths_m"].index(r["own_depth_m"])
+            assert r["margin_db"] - o["margin_db"] == pytest.approx(d[k], abs=0.002), (build, site, name)
+        n += 1
+    assert moved == D349_MOVED and n == 90                 # 3 face builds x 10 sites x 3 classes
+
+
 def test_the_shelf_xl_auv_case_on_the_shipped_face():
     """Over the 100 m shelf the +5 dB class is held at 12 km at no own depth on the 3 x 32 face, so the plan is by reach; with
-    reach as continuous coverage the largest is 1.80 km (six own depths tie on the grid), and the tie goes to the best margin
+    reach as continuous coverage the largest is 1.80 km (five own depths tie on the grid since D-349, six before), and the tie goes to the best margin
     at 12 km: 33 m, the margin-planned depth itself, so nothing moves. The 8.34 km
     at 13 m that D-294 called reach is a single lobe: the farthest range held there, beside a reach of 0."""
     P = json.loads(PLAN_JSON.read_text())["builds"]["popoto_face_3x32"]["plans"]["shelf_100m_sand"]

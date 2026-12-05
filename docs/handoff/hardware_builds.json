@@ -706,35 +706,35 @@
    "row_gain_sea_noise_db": 15.1,
    "elevation": null,
    "detector": {
-    "needs_one_row_snr_db": 15.8,
+    "needs_one_row_snr_db": 16.1,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 17.4,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 17.7,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 12887,
-   "reach_small_m": 5393,
+   "reach_ship_m": 12733,
+   "reach_small_m": 5313,
    "noise_spectrum_db": 51.5,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 15.8 dB of one row's SNR (17.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 16.1 dB of one row's SNR (17.7 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "1700": {
      "row_snr_ship_db": 58.3,
-     "margin_ship_db": 42.5,
+     "margin_ship_db": 42.1,
      "pd_ship": 1.0,
-     "margin_small_db": 22.5,
+     "margin_small_db": 22.1,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 17.6,
-     "margin_ship_db": 1.8,
-     "pd_ship": 0.93,
-     "margin_small_db": -18.2,
+     "margin_ship_db": 1.5,
+     "pd_ship": 0.89,
+     "margin_small_db": -18.5,
      "pd_small": 0.0
     },
     "12700": {
      "row_snr_ship_db": 16.2,
-     "margin_ship_db": 0.4,
-     "pd_ship": 0.61,
-     "margin_small_db": -19.6,
+     "margin_ship_db": 0.1,
+     "pd_ship": 0.52,
+     "margin_small_db": -19.9,
      "pd_small": 0.0
     }
    },
@@ -904,35 +904,35 @@
     "deg_per_mm_out": 0.038
    },
    "detector": {
-    "needs_one_row_snr_db": 13.3,
+    "needs_one_row_snr_db": 13.6,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 14.9,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 15.1,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 14199,
-   "reach_small_m": 6081,
+   "reach_ship_m": 14045,
+   "reach_small_m": 5999,
    "noise_spectrum_db": 51.5,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 13.3 dB of one row's SNR with 2 rows added (14.9 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 13.6 dB of one row's SNR with 2 rows added (15.1 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "1700": {
      "row_snr_ship_db": 58.3,
-     "margin_ship_db": 45.0,
+     "margin_ship_db": 44.7,
      "pd_ship": 1.0,
-     "margin_small_db": 25.0,
+     "margin_small_db": 24.7,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 17.6,
-     "margin_ship_db": 4.4,
+     "margin_ship_db": 4.1,
      "pd_ship": 1.0,
-     "margin_small_db": -15.6,
+     "margin_small_db": -15.9,
      "pd_small": 0.0
     },
     "12700": {
      "row_snr_ship_db": 16.2,
-     "margin_ship_db": 2.9,
+     "margin_ship_db": 2.6,
      "pd_ship": 0.99,
-     "margin_small_db": -17.1,
+     "margin_small_db": -17.4,
      "pd_small": 0.0
     }
    },
@@ -1112,35 +1112,35 @@
     "deg_per_mm_out": 0.038
    },
    "detector": {
-    "needs_one_row_snr_db": 11.8,
+    "needs_one_row_snr_db": 12.1,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 13.4,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 13.7,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 14991,
-   "reach_small_m": 6509,
+   "reach_ship_m": 14838,
+   "reach_small_m": 6425,
    "noise_spectrum_db": 51.5,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 11.8 dB of one row's SNR with 3 rows added (13.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 12.1 dB of one row's SNR with 3 rows added (13.7 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "1700": {
      "row_snr_ship_db": 58.3,
-     "margin_ship_db": 46.4,
+     "margin_ship_db": 46.2,
      "pd_ship": 1.0,
-     "margin_small_db": 26.4,
+     "margin_small_db": 26.2,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 17.6,
-     "margin_ship_db": 5.8,
+     "margin_ship_db": 5.5,
      "pd_ship": 1.0,
-     "margin_small_db": -14.2,
+     "margin_small_db": -14.5,
      "pd_small": 0.0
     },
     "12700": {
      "row_snr_ship_db": 16.2,
-     "margin_ship_db": 4.4,
+     "margin_ship_db": 4.1,
      "pd_ship": 1.0,
-     "margin_small_db": -15.6,
+     "margin_small_db": -15.9,
      "pd_small": 0.0
     }
    },
@@ -1320,35 +1320,35 @@
     "deg_per_mm_out": 0.038
    },
    "detector": {
-    "needs_one_row_snr_db": 11.8,
+    "needs_one_row_snr_db": 12.1,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 13.4,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 13.6,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 20515,
-   "reach_small_m": 9714,
+   "reach_ship_m": 20329,
+   "reach_small_m": 9600,
    "noise_spectrum_db": 51.5,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 11.8 dB of one row's SNR with 3 rows added (13.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 12.1 dB of one row's SNR with 3 rows added (13.6 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "4000": {
      "row_snr_ship_db": 50.9,
-     "margin_ship_db": 39.1,
+     "margin_ship_db": 38.8,
      "pd_ship": 1.0,
-     "margin_small_db": 19.1,
+     "margin_small_db": 18.8,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 26.7,
-     "margin_ship_db": 14.8,
+     "margin_ship_db": 14.6,
      "pd_ship": 1.0,
-     "margin_small_db": -5.2,
+     "margin_small_db": -5.4,
      "pd_small": 0.0
     },
     "12700": {
      "row_snr_ship_db": 25.2,
-     "margin_ship_db": 13.4,
+     "margin_ship_db": 13.1,
      "pd_ship": 1.0,
-     "margin_small_db": -6.6,
+     "margin_small_db": -6.9,
      "pd_small": 0.0
     }
    },
@@ -1531,35 +1531,35 @@
     "deg_per_mm_out": 0.038
    },
    "detector": {
-    "needs_one_row_snr_db": 11.8,
+    "needs_one_row_snr_db": 12.1,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 13.4,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 13.6,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 14350,
-   "reach_small_m": 6162,
+   "reach_ship_m": 14200,
+   "reach_small_m": 6082,
    "noise_spectrum_db": 51.5,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 11.8 dB of one row's SNR with 3 rows added (13.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 12.1 dB of one row's SNR with 3 rows added (13.6 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "1700": {
      "row_snr_ship_db": 57.1,
-     "margin_ship_db": 45.3,
+     "margin_ship_db": 45.0,
      "pd_ship": 1.0,
-     "margin_small_db": 25.3,
+     "margin_small_db": 25.0,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 16.4,
-     "margin_ship_db": 4.6,
+     "margin_ship_db": 4.4,
      "pd_ship": 1.0,
-     "margin_small_db": -15.4,
+     "margin_small_db": -15.6,
      "pd_small": 0.0
     },
     "12700": {
      "row_snr_ship_db": 15.0,
-     "margin_ship_db": 3.2,
-     "pd_ship": 1.0,
-     "margin_small_db": -16.8,
+     "margin_ship_db": 2.9,
+     "pd_ship": 0.99,
+     "margin_small_db": -17.1,
      "pd_small": 0.0
     }
    },
@@ -1740,35 +1740,35 @@
     "deg_per_mm_out": 0.038
    },
    "detector": {
-    "needs_one_row_snr_db": 11.8,
+    "needs_one_row_snr_db": 12.1,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 13.4,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 13.6,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 17811,
-   "reach_small_m": 8097,
+   "reach_ship_m": 17639,
+   "reach_small_m": 7997,
    "noise_spectrum_db": 51.5,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 11.8 dB of one row's SNR with 3 rows added (13.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 12.1 dB of one row's SNR with 3 rows added (13.6 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "1700": {
      "row_snr_ship_db": 63.1,
-     "margin_ship_db": 51.3,
+     "margin_ship_db": 51.0,
      "pd_ship": 1.0,
-     "margin_small_db": 31.3,
+     "margin_small_db": 31.0,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 22.4,
-     "margin_ship_db": 10.6,
+     "margin_ship_db": 10.4,
      "pd_ship": 1.0,
-     "margin_small_db": -9.4,
+     "margin_small_db": -9.6,
      "pd_small": 0.0
     },
     "12700": {
      "row_snr_ship_db": 21.0,
-     "margin_ship_db": 9.2,
+     "margin_ship_db": 8.9,
      "pd_ship": 1.0,
-     "margin_small_db": -10.8,
+     "margin_small_db": -11.1,
      "pd_small": 0.0
     }
    },
@@ -1949,35 +1949,35 @@
     "deg_per_mm_out": 0.038
    },
    "detector": {
-    "needs_one_row_snr_db": 11.8,
+    "needs_one_row_snr_db": 12.0,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 13.4,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 13.6,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 19739,
-   "reach_small_m": 9241,
+   "reach_ship_m": 19555,
+   "reach_small_m": 9129,
    "noise_spectrum_db": 51.5,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 11.8 dB of one row's SNR with 3 rows added (13.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 12.0 dB of one row's SNR with 3 rows added (13.6 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "4000": {
      "row_snr_ship_db": 49.7,
-     "margin_ship_db": 37.9,
+     "margin_ship_db": 37.7,
      "pd_ship": 1.0,
-     "margin_small_db": 17.9,
+     "margin_small_db": 17.7,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 25.4,
-     "margin_ship_db": 13.7,
+     "margin_ship_db": 13.4,
      "pd_ship": 1.0,
-     "margin_small_db": -6.3,
+     "margin_small_db": -6.6,
      "pd_small": 0.0
     },
     "12700": {
      "row_snr_ship_db": 24.0,
-     "margin_ship_db": 12.2,
+     "margin_ship_db": 11.9,
      "pd_ship": 1.0,
-     "margin_small_db": -7.8,
+     "margin_small_db": -8.1,
      "pd_small": 0.0
     }
    },
@@ -2158,35 +2158,35 @@
     "deg_per_mm_out": 0.038
    },
    "detector": {
-    "needs_one_row_snr_db": 11.9,
+    "needs_one_row_snr_db": 12.1,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 13.4,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 13.7,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 12971,
-   "reach_small_m": 6572,
+   "reach_ship_m": 12866,
+   "reach_small_m": 6503,
    "noise_spectrum_db": 47.9,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 11.9 dB of one row's SNR with 3 rows added (13.4 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 12.1 dB of one row's SNR with 3 rows added (13.7 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "1700": {
      "row_snr_ship_db": 61.6,
-     "margin_ship_db": 49.7,
+     "margin_ship_db": 49.5,
      "pd_ship": 1.0,
-     "margin_small_db": 29.7,
+     "margin_small_db": 29.5,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 14.5,
-     "margin_ship_db": 2.6,
-     "pd_ship": 0.99,
-     "margin_small_db": -17.4,
+     "margin_ship_db": 2.3,
+     "pd_ship": 0.98,
+     "margin_small_db": -17.7,
      "pd_small": 0.0
     },
     "12700": {
      "row_snr_ship_db": 12.6,
-     "margin_ship_db": 0.7,
-     "pd_ship": 0.71,
-     "margin_small_db": -19.3,
+     "margin_ship_db": 0.4,
+     "pd_ship": 0.64,
+     "margin_small_db": -19.6,
      "pd_small": 0.0
     }
    },
@@ -2367,35 +2367,35 @@
     "deg_per_mm_out": 0.038
    },
    "detector": {
-    "needs_one_row_snr_db": 12.0,
+    "needs_one_row_snr_db": 12.3,
     "at_probability": 0.5,
-    "needs_for_0p9_db": 13.6,
-    "false_alarms_per_ping": 0.001
+    "needs_for_0p9_db": 13.9,
+    "false_alarms_per_ping": 0.0002
    },
-   "reach_ship_m": 20462,
-   "reach_small_m": 10838,
+   "reach_ship_m": 20310,
+   "reach_small_m": 10731,
    "noise_spectrum_db": 49.5,
-   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 12.0 dB of one row's SNR with 3 rows added (13.6 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
+   "assumptions": "spherical spreading, Ainslie-McColm absorption (12 C, 50 m), ambient noise at 5 m/s wind, an RMS source level, a steady point echo; detection: probability 0.5 on one ping by the chain's own detector as deployed, which needs 12.3 dB of one row's SNR with 3 rows added (13.9 dB for 0.9); target strengths +25 dB (ship) and +5 dB (small)",
    "at_range": {
     "1700": {
      "row_snr_ship_db": 72.7,
-     "margin_ship_db": 60.7,
+     "margin_ship_db": 60.4,
      "pd_ship": 1.0,
-     "margin_small_db": 40.7,
+     "margin_small_db": 40.4,
      "pd_small": 1.0
     },
     "12000": {
      "row_snr_ship_db": 29.1,
-     "margin_ship_db": 17.1,
+     "margin_ship_db": 16.9,
      "pd_ship": 1.0,
-     "margin_small_db": -2.9,
-     "pd_small": 0.03
+     "margin_small_db": -3.1,
+     "pd_small": 0.02
     },
     "12700": {
      "row_snr_ship_db": 27.5,
-     "margin_ship_db": 15.5,
+     "margin_ship_db": 15.2,
      "pd_ship": 1.0,
-     "margin_small_db": -4.5,
+     "margin_small_db": -4.8,
      "pd_small": 0.0
     }
    },

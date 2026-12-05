@@ -1,5 +1,8 @@
 # The measurements behind POP-3's headline claims (sonar-esy9, 2026-12-03)
 
+> **Note, 2026-12-05 (D-349):** "as deployed" here means the long-range chain before D-349. See the note at the end, and the
+> proof of D-349 after it: 9 and 6 false detections in 10 000 pings, POP-3 not shown.
+
 The audit of 2026-12-03 (D-314 to D-319) found that several headline claims rest on thin evidence; the corrections so far
 said so beside each claim. This package makes the missing measurements it could within its budget (about 12 L4-hours, two
 jobs at a time). Every number here is ours: the simulator and the live chain on an NVIDIA L4 (Hugging Face Jobs), at the
@@ -438,3 +441,43 @@ The sea-state-5 alternate `popoto_face_3x32_ss5`, sea state 5:
 
 In all 3.50 L4-hours and about 4.97 A10G-hours, within the package's budget of about 14. Trees `4403eb3` and `a3fd4af`
 differ only in keeping plans by measured looks (the same plans, made once).
+
+## Note, 2026-12-05: "as deployed" is the chain before D-349
+
+Every "as deployed", "the deployed chain" and arm `hull` in this document and in `docs/tasks/audit_measurements.json` (its
+`notes`) describes the long-range chain as it was before D-349: `cfar.noise_model: replica`, `false_alarms_per_ping: 1.0e-3`,
+the hull scale on. Since D-349 the long-range deployment files plan each ping on its own measured noise
+(`noise_model: map`) at `false_alarms_per_ping: 2.0e-4`: the chain the noise-model tables above call `fix_b2e4`. The
+measurements are unchanged; only what the label names has moved. The 10 000-ping proof of the new default is the next
+section.
+
+## The proof of D-349: 10 000 target-free pings a build (appended 2026-12-05)
+
+**It does not show POP-3.** With the long-range default since D-349 (`cfar.noise_model: map`, `false_alarms_per_ping: 2.0e-4`,
+the hull scale on), the deep site at 12 km gave 9 false detections in 10 000 target-free pings on `popoto_face_3x32` at sea state 3
+and 6 in 10 000 on `popoto_face_3x32_ss5` at sea state 5. Neither one-sided 95 % upper bound (1.6e-3 and 1.2e-3) is at or under
+POP-3's 1e-3 a ping, so POP-3 stays partly met. The measured rate is 3 to 4.5 times the detector's own budget of 2e-4, and both
+pooled 95 % intervals lie wholly above it: the budget is the detector's setting, not the rate it achieves here. The detector
+before D-349 on the same pings gave 82 and 71 (8.2e-3 and 7.1e-3 a ping): about nine and twelve times as many.
+
+One part alone (`alt_a`, 1 in 5000) has its upper bound under 1e-3; the other part of the same build has 5 in 5000. A part is
+not the proof: the proof is the pool of each build's two parts, planned before the jobs ran. Every number here is ours
+(simulated, the illustrative deep site, assumed target strengths).
+
+How it was run: `tools/detector_search_factor.py --at-default --scene popoto_12km_deep_sea_state_5 --builds <build> --set
+environment.sea_state=<3 or 5> --pings 5000 --batch 25 --seed <seed> --variant before=cfar.noise_model=replica;cfar.false_alarms_per_ping=1.0e-3`
+in `GPUSONAR_JOB=falsealarm` on an NVIDIA L4, one job a part, on tree `2150208` (simulator 0.53 s and two chains 0.12 s a ping on
+the baseline, 0.82 to 0.85 s and 0.19 s on the alternate); then `--pool` on each build's two parts. The parts, the pools and the jobs
+are under `docs/tasks/falsealarm_d349/` (`base_a.json`, `base_b.json`, `alt_a.json`, `alt_b.json`, `pooled_base.json`,
+`pooled_alt.json`, `jobs.json`). The table is written by `tools/audit_measurements.py` from those files.
+
+<!-- audit_measurements.py: begin proof_d349 -->
+| Build | Sea state | Part | Pings (seeds) | False detections at 9 dB | Rate a ping (95 % interval) | 95 % upper bound (one-sided) | POP-3, 1e-3 | Budget, 2e-4 | At 0 dB | Before D-349 at 9 dB (rate) | Job |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `popoto_face_3x32` | 3 | base_a | 5000 (70000 to 70199) | 5 | 1.0e-03 (3.2e-04 to 2.3e-03) | 2.1e-03 | not shown | over (interval wholly above) | 6 | 44 (8.8e-03) | `6b13748bdccc34da9450791d` |
+| `popoto_face_3x32` | 3 | base_b | 5000 (71000 to 71199) | 4 | 8.0e-04 (2.2e-04 to 2.0e-03) | 1.8e-03 | not shown | over (interval wholly above) | 10 | 38 (7.6e-03) | `6b13748bdccc34da9450791f` |
+| `popoto_face_3x32` | 3 | **pooled** | 10000 (70000 to 70199 and 71000 to 71199) | 9 | 9.0e-04 (4.1e-04 to 1.7e-03) | 1.6e-03 | not shown | over (interval wholly above) | 16 | 82 (8.2e-03) | both |
+| `popoto_face_3x32_ss5` | 5 | alt_a | 5000 (72000 to 72199) | 1 | 2.0e-04 (5.1e-06 to 1.1e-03) | 9.5e-04 | shown | not shown | 5 | 31 (6.2e-03) | `6b13748c5f905d9800585936` |
+| `popoto_face_3x32_ss5` | 5 | alt_b | 5000 (73000 to 73199) | 5 | 1.0e-03 (3.2e-04 to 2.3e-03) | 2.1e-03 | not shown | over (interval wholly above) | 9 | 40 (8.0e-03) | `6b13748cdccc34da94507927` |
+| `popoto_face_3x32_ss5` | 5 | **pooled** | 10000 (72000 to 72199 and 73000 to 73199) | 6 | 6.0e-04 (2.2e-04 to 1.3e-03) | 1.2e-03 | not shown | over (interval wholly above) | 14 | 71 (7.1e-03) | both |
+<!-- audit_measurements.py: end proof_d349 -->
