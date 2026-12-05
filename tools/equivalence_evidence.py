@@ -106,7 +106,10 @@ def table(names=None):
             continue                                   # needs the simulation: `full`
         for name in names or list_configs("scenarios"):
             try:
-                on, off = _expanded(name), _expanded(name, opt_out)
+                on = _expanded(name)
+                if on.get("fidelity") != "image_source":
+                    continue                               # the fix acts on the image_source tier only
+                off = _expanded(name, opt_out)
                 if on.get("propagation") == off.get("propagation") and on.get("time_spread") == off.get("time_spread"):
                     continue
                 a, b = levels(on), levels(off)
