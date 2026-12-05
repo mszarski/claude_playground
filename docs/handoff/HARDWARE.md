@@ -758,21 +758,22 @@ transmit beams a ping (`transmit.line`, `transmit.beams`, `transmit.schedule`; `
 chosen, and nothing of it is on any board (no FPGA or board change: the boards capture the receive line; the transmit
 line needs a multi-channel transmitter with per-element delays, which no part of this tree drives).
 
-| Cross | Transmit line (vertical) | Default beam (as the line-array sonar) | Opt-in beams | Note |
+| Cross | Transmit line (vertical) | Default beam (as the line-array sonar) | Opt-in beams (level re the default, `sonar-z7v9`) | Note |
 | --- | --- | --- | --- | --- |
-| `fls_120k_cross` | 24 at 5.288 mm = 126.9 mm | `wide`: 6 middle elements, 20° (the file's `fov.vertical_deg`) | `n1`–`n4`: whole line, 5.0°, steered −7.5, −2.5, +2.5, +7.5° | |
-| `fls_170k_cross` | 24 at 3.733 mm = 89.6 mm | `full`: whole line, 5° (the file's field, tilted 2° up) | `wide` (6 elements, 20°), `n1`–`n4` | default NOT widened: a point for the owner |
-| `fls_300k_cross` | 24 at 2.115 mm = 50.8 mm | `today`: 9 elements, 12.7° (the file's `aperture_height: 0.02`) | `n1`–`n3`: −5, 0, +5° | no `fov` block in the file |
-| `fls_330k_cross` | 24 at 1.923 mm = 46.2 mm | `full`: whole line, 5° (tilted 3.5° up) | `wide` (20°), `n1`–`n4` | default NOT widened |
-| `fls_400k_cross` | 24 at 1.586 mm = 38.1 mm | `wide`: 6 elements, 20° | `n1`–`n4` | |
-| `fls_750k_cross` | 24 at 0.8461 mm = 20.3 mm | `today`: 12 elements, 10.2° (`aperture_height: 0.01`) | `n1`, `n2`: −2.5, +2.5° | no `fov` block |
+| `fls_120k_cross` | 24 at 5.288 mm = 126.9 mm | `v20` (alias `wide`): 6 middle elements, 20° (the file's `fov.vertical_deg`) | `v5`: whole line, 5.00° (+12.04 dB); `n1`–`n4`: whole line, steered −7.5, −2.5, +2.5, +7.5° (+12.04 dB) | |
+| `fls_170k_cross` | 24 at 3.733 mm = 89.6 mm | `v5` (alias `full`): whole line, 5° (the file's field, tilted 2° up) | `v20` (alias `wide`; 6 elements, 20°, −12.04 dB), `n1`–`n4` (0 dB) | default NOT widened |
+| `fls_300k_cross` | 24 at 2.115 mm = 50.8 mm | `today`: 9 elements, 12.7° (the file's `aperture_height: 0.02`) | `v20` (6, 20.00°, −3.52 dB), `v5` (24, 5.00°, +8.52 dB), `n1`–`n3`: −5, 0, +5° (+8.52 dB) | no `fov` block in the file; uncalibrated (the level scales `amplitude`) |
+| `fls_330k_cross` | 24 at 1.923 mm = 46.2 mm | `v5` (alias `full`): whole line, 5° (tilted 3.5° up) | `v20` (alias `wide`; 20°, −12.04 dB), `n1`–`n4` (0 dB) | default NOT widened |
+| `fls_400k_cross` | 24 at 1.586 mm = 38.1 mm | `v20` (alias `wide`): 6 elements, 20° | `v5` (5.00°, +12.04 dB), `n1`–`n4` (+12.04 dB) | |
+| `fls_750k_cross` | 24 at 0.8461 mm = 20.3 mm | `today`: 12 elements, 10.2° (`aperture_height: 0.01`) | `v20` (6, 20.00°, −6.02 dB), `v5` (24, 5.00°, +6.02 dB), `n1`, `n2`: −2.5, +2.5° (+6.02 dB) | no `fov` block; uncalibrated |
 
 Line lengths: `0.886 lambda / L = 5°` at the band centre, `lambda = 1500 / f_c` (ours, Sec. 7.2); pitch below half a
 wavelength at the top of each band, so no grating lobe at any steer (the config refuses a steer whose grating lobe
-would enter real angles). **What this rests on and nobody has checked:** (1) every beam is given the sonar's
-configured source level (210 dB re 1 µPa at 1 m rms on the 120/170/330 kHz files): a quarter of the line at the whole
-line's per-element drive would give about 12 dB less (ours, 20 log10 4), so either the drive per element is raised for
-the wide beam or its link budget loses 12 dB (`docs/DESIGN.md` has not been redone); (2) the steering is by time delay
+would enter real angles). **What this rests on and nobody has checked:** (1) the configured source level (210 dB re
+1 µPa at 1 m rms on the 120/170/330 kHz files) is the default beam's; since `sonar-z7v9` every other beam is
+`20 log10(n / n_default)` dB from it at equal per-element drive (ours; `transmit.default_beam`, a beam's
+`level_re_default_db` overrides), so `v5` is 12.04 dB above `v20` on every cross; whether a real line can be driven
+that way (drive limit per element, efficiency, mutual impedance) is unknown (`docs/DESIGN.md` Sec. 5 notes it); (2) the steering is by time delay
 (the steer does not move across the band); (3) a real line's pattern (element patterns, mutual coupling, shading) is
 unknown: the simulator uses a continuous line's sinc on a cone about the axis.
 

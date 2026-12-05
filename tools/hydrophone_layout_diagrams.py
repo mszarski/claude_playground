@@ -2220,10 +2220,12 @@ def mills_cross_section(base_names: list[str]) -> str:
         for bid in plan["order"]:
             b = plan["beams"][bid]
             w = math.degrees(tb.beam_width_rad(b, line, lam, tx_width))
-            beams.append(f"`{bid}` {b['steer_deg']:+g}° / {w:.1f}° ({b['count']} el.)")
+            alias = f" (alias {', '.join('`' + a + '`' for a in b['aliases'])})" if b.get("aliases") else ""
+            beams.append(f"`{bid}`{alias} {b['steer_deg']:+g}° / {w:.2f}° ({b['count']} el., "
+                         f"{tb.level_db(plan, b):+.2f} dB)")
         sched = ", ".join("[" + ", ".join(e) + "]" for e in plan["schedule"])
         rows.append(f"| `{name}` | `{name.removesuffix('_cross')}` | {line['count']} x {_fmt_len(line['pitch'])} = "
-                    f"{_fmt_len(line['count'] * line['pitch'])} | {'; '.join(beams)} | `{sched}` |")
+                    f"{_fmt_len(line['count'] * line['pitch'])} | {'; '.join(beams)} | `{plan['default']}`: `{sched}` |")
     if not rows:
         return ""
     return ("### 4.1 Mills-Cross FLS: Vertical Transmit Lines (`sonar-v3at`)\n\n"
@@ -2233,8 +2235,12 @@ def mills_cross_section(base_names: list[str]) -> str:
             "sonar's vertical field (`beamwidth_el_deg: transmit`): records the same as the line-array sonar's. Narrow mode "
             "(opt-in) steers the whole line across pings; a steered line's pattern is a cone about its axis "
             "(`core/directivity.hpp` `line_directivity`). Line lengths: `0.886 lambda / L = 5 deg` at the band centre "
-            "(ours); every value `unconfirmed`. Beams: id, steer (positive up) / FWHM at the band centre, driven elements.\n\n"
-            "| Sonar | Receive line of | Transmit line | Beams | Default schedule |\n| --- | --- | --- | --- | --- |\n"
+            "(ours); every value `unconfirmed`. Every cross offers `v20` (the centre 6 elements, 20 deg) and `v5` (all 24, 5 deg), "
+            "unsteered (`sonar-z7v9`; D-344's `wide` and `full` are aliases of them); `n1`.. steer the whole line. The configured "
+            "source level is the default beam's (`transmit.default_beam`); another beam's is `20 log10(n / n_default)` dB from it "
+            "at equal per-element drive (ours; a beam's `level_re_default_db` overrides it). Beams: id, steer (positive up) / "
+            "FWHM at the band centre and 1500 m/s, driven elements, level relative to the default beam.\n\n"
+            "| Sonar | Receive line of | Transmit line | Beams | Default beam: schedule |\n| --- | --- | --- | --- | --- |\n"
             + "\n".join(rows) + "\n")
 
 
