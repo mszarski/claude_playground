@@ -818,6 +818,12 @@ class TimeSpreadProvider(EigenrayProvider):
     def reverberation_provider(self) -> EigenrayProvider:
         return self.inner
 
+    @property
+    def sound_speed(self):
+        """The wrapped provider's sound speed (sonar-kvjc: the default windy surface wraps every tier with a surface, and
+        callers that read a provider's `sound_speed` get the one they read before)."""
+        return getattr(self.inner, "sound_speed", None)
+
     def set_ping(self, time: float, platform_speed: float = 0.0) -> None:
         self.time, self.platform_speed = float(time), float(platform_speed)
 
