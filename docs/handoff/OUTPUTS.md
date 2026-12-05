@@ -523,7 +523,7 @@ signal against time, and the list of every model in force with key, value, sourc
 3-D page (`three.js`) with the hydrophones, volumetric 3-D beams, targets and rays, and a sound panel that plays the record, its
 parts and single arrivals at each hydrophone while dots move along the rays.
 
-**All 128 of 132 scenarios are committed across every visual format** (102 when this section was written, D-297; 128 since D-344, 132 since sonar-kvjc) (indexed in [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md) and [`docs/figures/scenes/index.html`](../figures/scenes/index.html)):
+**All 132 of 132 scenarios are committed across every visual format** (102 when this section was written, D-297; 128 since D-344, 132 since sonar-kvjc) (indexed in [`docs/SCENARIO_ATLAS.md`](../SCENARIO_ATLAS.md) and [`docs/figures/scenes/index.html`](../figures/scenes/index.html)):
 - `docs/scenarios/<name>.png`: **132 of 132** geometry, sound-speed profile and transmission-loss diagrams (`tools/scenario_diagrams.py`).
 - `docs/figures/scenes/<name>.png`: **132 of 132** 2-D eigenray, bounce, boundary-law and received-signal pages (`tools/scenario_view.py`).
 - `docs/figures/scenes/<name>_3d.png`: **132 of 132** static 3-D formed-beam-sector, target-bearing lobe and 3-D scene perspective figures (`tools/scenario_beams_3d.py`, `D-297`, `sonar-08sh`).
