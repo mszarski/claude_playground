@@ -210,7 +210,7 @@ Bellhop3D run on the CPU as processes.
 - [E8] `python/gpusonar/sim/propagation.py:1293`
 - [E9] `python/gpusonar/sim/refraction.py:632`
 - [E10] `python/gpusonar/environment.py:845`
-- [E11] `python/gpusonar/sim/bellhop.py:1154`
+- [E11] `python/gpusonar/sim/bellhop.py:1147`
 - [E12] `python/gpusonar/sim/bellhop3d.py:648`
 - [E13] `python/gpusonar/sim/propagation.py:205`
 - [E14] `python/gpusonar/sim/refraction.py` (no `wind`)
@@ -231,7 +231,7 @@ Bellhop3D run on the CPU as processes.
 - [E29] `python/gpusonar/sim/engine.py:7`
 - [E30] `python/gpusonar/viz/trace.py:734`
 - [E31] `python/gpusonar/sim/propagation.py:1277`
-- [E32] `python/gpusonar/sim/bellhop.py:1164`
+- [E32] `python/gpusonar/sim/bellhop.py:1157`
 - [E33] `tests/python/test_sparc_oracle.py:490`
 - [E34] `tests/python/test_sparc_oracle.py:522`
 - [E35] `python/gpusonar/sim/scene.py:583`

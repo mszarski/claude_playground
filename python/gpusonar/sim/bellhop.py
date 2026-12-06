@@ -877,13 +877,6 @@ class BellhopProvider(EigenrayProvider):
             replace_kw["ssp_range"] = [float(v) for v in ssp_range]
             replace_kw["ssp_speed_by_range"] = c_arr.tolist() if c_arr.ndim == 2 else ssp_speed_by_range
             replace_kw["ssp_speed"] = c_arr[0].copy() if (c_arr.ndim == 2 and len(c_arr) > 0) else None
-        elif self.env.ssp_range is not None and self.env.ssp_depth is not None and deepest > np.max(self.env.ssp_depth) + 1.0e-9:
-            z_old = np.asarray(self.env.ssp_depth, dtype=float)
-            c_old = np.asarray(self.env.ssp_speed_by_range, dtype=float)
-            replace_kw["ssp_depth"] = np.r_[z_old, deepest]
-            c_ext = np.column_stack([c_old, c_old[:, -1]])
-            replace_kw["ssp_speed_by_range"] = c_ext.tolist()
-            replace_kw["ssp_speed"] = c_ext[0].copy()
         other = copy.copy(self)
         other.env = dataclasses.replace(self.env, **replace_kw)
         dz = self.depths[1] - self.depths[0] if len(self.depths) > 1 else deepest / 50.0
