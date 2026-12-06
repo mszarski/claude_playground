@@ -515,3 +515,272 @@ def test_metal_float32_hfm_stepping_error_at_each_interval(fs):
         assert err <= step + rounding, f"fs {fs}, interval {block}: {err:.3e} > {step:.3e} + {rounding:.3e}"
         worst[block] = err
     assert worst[16] >= worst[4]
+
+
+_ALL_METAL_PAIRS = [
+    ("libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm"),
+    ("libs/sim/src/reverb_metal.metal", "libs/sim/src/reverb_metal.mm"),
+    ("libs/dsp/src/pulse_compression_metal.metal", "libs/dsp/src/pulse_compression_metal.mm"),
+    ("libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm"),
+    ("libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm"),
+    ("libs/live/src/live_metal.metal", "libs/live/src/live_metal.mm"),
+]
+
+_CANONICAL_STRUCT_TYPES = {
+    "int": "i32",
+    "std::int32_t": "i32",
+    "sonar_ds_int32": "i32",
+    "uint": "u32",
+    "std::uint32_t": "u32",
+    "long": "i64",
+    "std::int64_t": "i64",
+    "sonar_ds_int64": "i64",
+    "ulong": "u64",
+    "std::uint64_t": "u64",
+    "uchar": "u8",
+    "unsigned char": "u8",
+    "std::uint8_t": "u8",
+    "float": "f32",
+    "ds_float": "ds",
+    "ds_vec3": "ds3",
+    "ds_mat3": "ds3x3",
+    "DsBpGroup": "DsBpGroup",
+    "MetalSynthElement": "MetalSynthElement",
+}
+
+_MOCK_METAL_STDLIB = r"""
+#pragma once
+#include <cmath>
+#include <cstdint>
+
+#define device
+#define constant const
+#define threadgroup
+#define thread
+#define kernel
+
+using uchar = unsigned char;
+using ushort = unsigned short;
+using uint = unsigned int;
+using ulong = unsigned long;
+
+struct float2 { float x; float y; };
+struct float3 { float x; float y; float z; };
+struct float4 { float x; float y; float z; float w; };
+struct uint2 { uint x; uint y; };
+struct uint3 { uint x; uint y; uint z; };
+
+namespace metal {
+using ::uchar;
+using ::ushort;
+using ::uint;
+using ::ulong;
+using ::float2;
+using ::float3;
+using ::float4;
+using ::uint2;
+using ::uint3;
+
+enum memory_order { memory_order_relaxed = 0 };
+namespace mem_flags {
+  enum mem_flag { mem_none = 0, mem_device = 1, mem_threadgroup = 2 };
+}
+using mem_flags::mem_none;
+using mem_flags::mem_device;
+using mem_flags::mem_threadgroup;
+
+struct atomic_float { float _v; };
+struct atomic_uint { uint _v; };
+struct atomic_int { int _v; };
+
+inline float atomic_fetch_add_explicit(volatile atomic_float* p, float v, memory_order) { return p->_v + v; }
+inline float atomic_fetch_add_explicit(atomic_float* p, float v, memory_order) { return p->_v + v; }
+inline uint atomic_fetch_add_explicit(atomic_uint* p, uint v, memory_order) { return p->_v + v; }
+inline int atomic_fetch_add_explicit(atomic_int* p, int v, memory_order) { return p->_v + v; }
+inline int atomic_fetch_max_explicit(atomic_int* p, int v, memory_order) { return p->_v > v ? p->_v : v; }
+inline uint atomic_fetch_max_explicit(atomic_uint* p, uint v, memory_order) { return p->_v > v ? p->_v : v; }
+inline void atomic_store_explicit(atomic_float* p, float v, memory_order) { p->_v = v; }
+inline float atomic_load_explicit(const atomic_float* p, memory_order) { return p->_v; }
+inline void threadgroup_barrier(mem_flags::mem_flag) {}
+
+inline float fma(float a, float b, float c) { return std::fma(a, b, c); }
+inline float sqrt(float a) { return std::sqrt(a); }
+inline float rsqrt(float a) { return 1.0f / std::sqrt(a); }
+inline float floor(float a) { return std::floor(a); }
+inline float ceil(float a) { return std::ceil(a); }
+inline float trunc(float a) { return std::trunc(a); }
+inline float rint(float a) { return std::rint(a); }
+inline float round(float a) { return std::round(a); }
+inline float fabs(float a) { return std::fabs(a); }
+inline float abs(float a) { return std::fabs(a); }
+inline int abs(int a) { return a < 0 ? -a : a; }
+inline long abs(long a) { return a < 0 ? -a : a; }
+inline float sin(float a) { return std::sin(a); }
+inline float cos(float a) { return std::cos(a); }
+inline float asin(float a) { return std::asin(a); }
+inline float acos(float a) { return std::acos(a); }
+inline float atan2(float y, float x) { return std::atan2(y, x); }
+inline float exp(float a) { return std::exp(a); }
+inline float log(float a) { return std::log(a); }
+inline float log10(float a) { return std::log10(a); }
+inline float pow(float a, float b) { return std::pow(a, b); }
+inline float ldexp(float a, int e) { return std::ldexp(a, e); }
+inline bool isfinite(float a) { return std::isfinite(a); }
+inline bool isnan(float a) { return std::isnan(a); }
+
+template <typename T> inline T min(T a, T b) { return a < b ? a : b; }
+template <typename T> inline T max(T a, T b) { return a > b ? a : b; }
+template <typename T> inline T clamp(T x, T lo, T hi) { return min(max(x, lo), hi); }
+}  // namespace metal
+"""
+
+
+def _parse_all_structs(code: str) -> dict[str, list[tuple[str, str]]]:
+    out: dict[str, list[tuple[str, str]]] = {}
+    for m in re.finditer(r"\bstruct\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^{}]*)\};", _strip_comments(code), flags=re.DOTALL):
+        name = m.group(1)
+        fields: list[tuple[str, str]] = []
+        for decl in m.group(2).split(";"):
+            decl = " ".join(decl.split())
+            if not decl:
+                continue
+            dm = re.match(r"((?:unsigned\s+char)|[A-Za-z_:][A-Za-z0-9_:]*)\s+(.+)$", decl)
+            assert dm, f"cannot parse {decl!r} in {name}"
+            kind = _CANONICAL_STRUCT_TYPES.get(dm.group(1), dm.group(1))
+            for var in dm.group(2).split(","):
+                var = var.strip()
+                arr = re.match(r"([A-Za-z0-9_]+)\s*((?:\[\s*[A-Za-z0-9_]+\s*\])+)$", var)
+                if arr:
+                    dims = re.findall(r"\[\s*([A-Za-z0-9_]+)\s*\]", arr.group(2))
+                    norm_dims = [
+                        {"kAbsorptionTableSize": "16", "kMaxEnvelopeBands": "33", "SONAR_DS_MAX_PROFILE_KNOTS": "64"}.get(d, d)
+                        for d in dims
+                    ]
+                    fields.append((arr.group(1), kind + "".join(f"[{d}]" for d in norm_dims)))
+                else:
+                    fields.append((var, kind))
+        out[name] = fields
+    return out
+
+
+def test_metal_all_shared_structs_address_spaces_and_constant_offsets():
+    """sonar-8t4c: across all 6 `.metal`/`.mm` pairs and the MSL half of `ds_float.hpp`:
+    1) all 53 shared structs match field-for-field and canonical type-for-type,
+    2) every pointer (`*`) and reference (`&`) parameter in `ds_float.hpp` (MSL section) and all 6 `.metal` shaders
+       carries an explicit MSL address-space qualifier (`device`, `constant`, `thread`, `threadgroup`, or `SONAR_DS_ADDRESS_*`),
+    3) `SONAR_DS_ADDRESS_CONST` is reserved for `DsProfileHeader&` (bound as a `constant` buffer at offset 0), while
+       `DsBpGroup&` uses `SONAR_DS_ADDRESS_THREAD_CONST` (`thread const` on Metal) and `ds_mat3` is passed by value,
+    4) no Objective-C++ `setBuffer:offset:atIndex:` call binds a non-zero dynamic byte offset to a `constant` buffer."""
+    total_structs = 0
+    for metal_rel, mm_rel in _ALL_METAL_PAIRS:
+        ms = _parse_all_structs((REPO_ROOT / metal_rel).read_text(encoding="utf-8"))
+        mms = _parse_all_structs((REPO_ROOT / mm_rel).read_text(encoding="utf-8"))
+        shared = sorted(set(ms) & set(mms))
+        assert shared, f"no shared structs in {metal_rel}"
+        for s in shared:
+            assert ms[s] == mms[s], f"{s} layout mismatch between {metal_rel} and {mm_rel}"
+            total_structs += 1
+    assert total_structs >= 53
+
+    addr_re = re.compile(
+        r"\b(?:device|constant|thread|threadgroup|SONAR_DS_ADDRESS_CONST|SONAR_DS_ADDRESS_DEVICE|"
+        r"SONAR_DS_ADDRESS_DEVICE_IN|SONAR_DS_ADDRESS_THREAD|SONAR_DS_ADDRESS_THREAD_CONST)\b"
+    )
+    fn_re = re.compile(
+        r"(?:SONAR_DS_INLINE|inline|static\s+inline|kernel)\s+[A-Za-z0-9_:<>]+\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*\{"
+    )
+
+    ds_raw = (REPO_ROOT / "libs/core/include/sonar/core/ds_float.hpp").read_text(encoding="utf-8")
+    ds_msl = _strip_comments(ds_raw.split("// BEGIN_SONAR_DS_HOST_ONLY", 1)[0])
+    # SONAR_DS_ADDRESS_CONST must only appear on DsProfileHeader& (true constant buffer), never on DsBpGroup& or ds_mat3&.
+    for m in re.finditer(r"SONAR_DS_ADDRESS_CONST\s+([A-Za-z0-9_]+)\s*&", ds_msl):
+        assert m.group(1) == "DsProfileHeader", f"SONAR_DS_ADDRESS_CONST used on non-constant-buffer type {m.group(1)}"
+
+    checked_params = 0
+    sources = [("libs/core/include/sonar/core/ds_float.hpp", ds_msl)] + [
+        (m_rel, _strip_comments((REPO_ROOT / m_rel).read_text(encoding="utf-8"))) for m_rel, _ in _ALL_METAL_PAIRS
+    ]
+    for rel, code in sources:
+        code_no_attr = re.sub(r"\[\[[A-Za-z0-9_]+(?:\([^)]*\))?\]\]", "", code)
+        for fm in fn_re.finditer(code_no_attr):
+            fn_name = fm.group(1)
+            for param in [p.strip() for p in fm.group(2).split(",") if p.strip()]:
+                if "*" in param or "&" in param:
+                    checked_params += 1
+                    assert addr_re.search(param), f"unqualified pointer/ref param in {rel}::{fn_name}: {param!r}"
+    assert checked_params >= 290
+
+    kernel_re = re.compile(r"\bkernel\s+void\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)", flags=re.DOTALL)
+    buf_param_re = re.compile(r"\b(constant|device)\b[^,]*\[\[buffer\((\d+)\)\]\]")
+    checked_bindings = 0
+    for metal_rel, mm_rel in _ALL_METAL_PAIRS:
+        mcode = _strip_comments((REPO_ROOT / metal_rel).read_text(encoding="utf-8"))
+        mmcode = _strip_comments((REPO_ROOT / mm_rel).read_text(encoding="utf-8"))
+        const_by_kernel = {
+            km.group(1): {int(bm.group(2)) for bm in buf_param_re.finditer(km.group(2)) if bm.group(1) == "constant"}
+            for km in kernel_re.finditer(mcode)
+        }
+        for sm in re.finditer(r"setBuffer\s*:[^\]\n]+?\boffset\s*:\s*([^\s\]]+)\s+atIndex\s*:\s*(\d+)", mmcode):
+            off_expr, idx = sm.group(1), int(sm.group(2))
+            checked_bindings += 1
+            if off_expr != "0":
+                offenders = [k for k, idxs in const_by_kernel.items() if idx in idxs]
+                assert not offenders, f"{mm_rel} binds dynamic offset {off_expr!r} to constant buffer({idx}) in {offenders}"
+    assert checked_bindings >= 270
+
+
+def test_metal_shaders_host_cxx14_syntax_and_const_check():
+    """sonar-8t4c: compile the `__METAL_VERSION__` branch of `ds_float.hpp` and all 6 `.metal` shaders under a real
+    host C++14 compiler (`-fsyntax-only -std=c++14`) with a minimal `<metal_stdlib>` stub (still not Apple's `xcrun
+    metal`, which does not exist on Linux, so address-space keywords are checked separately above; this catches C++14
+    syntax, struct member types, arity, and `const`-qualification errors such as passing `device const DsTrajEntry*`
+    into a non-`const` parameter)."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    cxx = shutil.which("g++") or shutil.which("clang++")
+    if cxx is None:
+        pytest.skip("no host C++ compiler on PATH")
+
+    with tempfile.TemporaryDirectory() as td:
+        td_path = Path(td)
+        (td_path / "metal_stdlib").write_text(_MOCK_METAL_STDLIB, encoding="utf-8")
+        for metal_rel, _ in _ALL_METAL_PAIRS:
+            raw = (REPO_ROOT / metal_rel).read_text(encoding="utf-8")
+            cleaned = re.sub(r"\[\[[A-Za-z0-9_]+(?:\([^)]*\))?\]\]", "", raw)
+            tu = td_path / (Path(metal_rel).stem + ".cpp")
+            tu.write_text("#define __METAL_VERSION__ 300\n" + cleaned, encoding="utf-8")
+            res = subprocess.run(
+                [
+                    cxx,
+                    "-fsyntax-only",
+                    "-std=c++14",
+                    "-Wall",
+                    "-Wno-unused-parameter",
+                    "-Wno-unused-variable",
+                    f"-I{td_path}",
+                    f"-I{REPO_ROOT / 'libs/core/include'}",
+                    str(tu),
+                ],
+                capture_output=True,
+                text=True,
+            )
+            assert res.returncode == 0, f"{metal_rel} failed C++14 syntax/type/const check:\n{res.stderr}"
+
+        # Confirm the check catches const-discard bugs (e.g. non-const DsTrajEntry* in ds_trajectory_residual_core):
+        bad_inc = td_path / "bad_inc" / "sonar" / "core"
+        bad_inc.mkdir(parents=True)
+        ds_src = (REPO_ROOT / "libs/core/include/sonar/core/ds_float.hpp").read_text(encoding="utf-8")
+        (bad_inc / "ds_float.hpp").write_text(
+            ds_src.replace("SONAR_DS_ADDRESS_DEVICE_IN DsTrajEntry*", "SONAR_DS_ADDRESS_DEVICE DsTrajEntry*", 1),
+            encoding="utf-8",
+        )
+        bp_tu = td_path / "backproject_metal.cpp"
+        bad_res = subprocess.run(
+            [cxx, "-fsyntax-only", "-std=c++14", f"-I{td_path}", f"-I{td_path / 'bad_inc'}", str(bp_tu)],
+            capture_output=True,
+            text=True,
+        )
+        assert bad_res.returncode != 0
+

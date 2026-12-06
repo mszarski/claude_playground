@@ -76,6 +76,7 @@ struct SynthKernel {
     const double pi2 = 6.283185307179586476925;
     const SynthElement& e = rx[ic];
     const SynthPath& path = paths[ip];
+    if (path.amp_re == 0.0f && path.amp_im == 0.0f) return;
     const WaveformParams& w = params.waveform;
     const double c = params.sound_speed;
     const double T = w.duration;
@@ -131,6 +132,7 @@ struct SynthKernel {
     double knot[kKnots + 1];
     const bool swept = (w.type == 1 || w.type == 4) && w.f_stop != w.f_start;
     const int n_knots = swept ? kKnots : 1;
+    bool any_knot = false;
     for (int i = 0; i <= n_knots; ++i) {
       double freq = 0.0;
       if (w.type == 1 && swept) {
@@ -146,8 +148,21 @@ struct SynthKernel {
                 tx_directivity(params.tx, out_dir, ratio) *
                 directivity(e.axes, e.beamwidth_az, e.beamwidth_el, back_dir, ratio) *
                 std::pow(10.0, -absorption_db_per_m(params, freq) * path_len / 20.0);
+      if (knot[i] != 0.0) any_knot = true;
     }
+    if (!any_knot) return;
     const double knots_per_second = n_knots / T;
+
+    double u_flat_lo = 1.0, u_flat_hi = -1.0;
+    if (w.type != 2) {
+      if (w.window_alpha <= 0.0) {
+        u_flat_lo = 0.0;
+        u_flat_hi = T;
+      } else if (w.window_alpha < 1.0) {
+        u_flat_lo = (0.5 * w.window_alpha * T) * (1.0 + 1e-11);
+        u_flat_hi = ((1.0 - 0.5 * w.window_alpha) * T) * (1.0 - 1e-11);
+      }
+    }
 
     // Emission time as a function of arrival time, u(t) = (t - t0) (ua (t - t1) + ub (t - tm)).
     const double ua = 0.5 * T / d_m, ub = T / d_1;
@@ -179,7 +194,7 @@ struct SynthKernel {
       for (std::int64_t n = n0; n <= n_end; ++n) {
         const double t = start + static_cast<double>(n) * inv_fs;
         const double u = (t - t0) * (ua * (t - t1) + ub * (t - tm));
-        const double env = waveform_envelope(w, u);
+        const double env = (u >= u_flat_lo && u <= u_flat_hi) ? 1.0 : waveform_envelope(w, u);
         if (env != 0.0) {
           double x = u * knots_per_second;
           int ik = static_cast<int>(x);

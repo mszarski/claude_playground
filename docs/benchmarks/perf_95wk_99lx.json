@@ -1,0 +1,220 @@
+{
+  "package": "sonar-95wk + sonar-99lx + sonar-8t4c",
+  "code_commit": "9c2d79a3b2d9255a73672b9f9462c34691b8f254",
+  "source_status": "ours",
+  "baseline_jobs": {
+    "a10g_large_shard3": "6b13385c5f905d9800576046",
+    "a10g_large_test_doa_only": "6b1358d6dccc34da94500f5d",
+    "l4x1_test_doa_only": "6b1358d65f905d980057f27b",
+    "l4x1_shard1_post_d351": "6b147bcf5f905d98005cb5e5",
+    "l4x1_shard3_post_d351": "6b147bd0dccc34da9454faaa"
+  },
+  "verification_jobs": {
+    "l4x1": {
+      "job_id": "6b14ca55dccc34da945681bd",
+      "gpu": "NVIDIA L4 (23034 MiB, CUDA 12.6.85, driver 620.73.04)",
+      "ctest_passed": 253,
+      "ctest_failed": 0,
+      "ctest_skipped": 1,
+      "ctest_seconds": 50.26,
+      "pytest_passed": 414,
+      "pytest_failed": 0,
+      "pytest_skipped": 0,
+      "pytest_xfailed": 1,
+      "pytest_seconds": 2244.81,
+      "job_exit": 0
+    },
+    "a10g_large": {
+      "job_id": "6b14ca545f905d98005e2f6c",
+      "gpu": "NVIDIA A10G (23028 MiB, CUDA 12.6.85, driver 620.73.04)",
+      "ctest_passed": 253,
+      "ctest_failed": 0,
+      "ctest_skipped": 1,
+      "ctest_seconds": 59.98,
+      "pytest_passed": 414,
+      "pytest_failed": 0,
+      "pytest_skipped": 0,
+      "pytest_xfailed": 1,
+      "pytest_seconds": 1809.10,
+      "job_exit": 0
+    }
+  },
+  "local_cpu": {
+    "machine": "4-core shared x86-64 Linux VM (OMP_NUM_THREADS=1)",
+    "sbl_gate_32ch_321bearings_ms": 104.0,
+    "popoto_static_trial_2row_1ping_T0p04s_64ch_45143samp_s": 70.80,
+    "popoto_static_trial_2row_1ping_T0p04s_sha256": "7f4e08e859e80a0f2d7022aea12f1f7b837ce3f0a709d4f819b0f0e095c91094"
+  },
+  "sonar_99lx_doa_and_passive": {
+    "a10g_large": {
+      "sbl_gate_ms_before": 4900.0,
+      "sbl_gate_ms_before_range": [4580.0, 4900.0],
+      "sbl_gate_ms_after": 10.0,
+      "sbl_gate_speedup_x": 490.0,
+      "sbl_cuda_gate_with_setup_ms_after": 90.0,
+      "test_doa_whole_file_s_before": 631.14,
+      "test_doa_sum_ge_0p5s_after": 8.94,
+      "tests": [
+        {
+          "test": "tests/python/test_doa.py::test_sbl_gate_is_fast_enough_for_a_few_gates_per_ping",
+          "before_s": 29.49,
+          "after_s": "<0.50"
+        },
+        {
+          "test": "tests/python/test_doa.py::test_passive_source_below_the_element_noise_is_still_found",
+          "before_file_run_s": 150.19,
+          "before_shard3_s": 132.76,
+          "after_s": 2.35,
+          "speedup_vs_file_run_x": 63.91
+        },
+        {
+          "test": "tests/python/test_doa.py::test_passive_frames_of_noise_alone_are_empty",
+          "before_file_run_s": 150.00,
+          "before_shard3_s": 133.09,
+          "after_s": 2.21,
+          "speedup_vs_file_run_x": 67.87
+        },
+        {
+          "test": "tests/python/test_doa.py::test_passive_bearing_time_record_separates_two_noise_sources",
+          "before_file_run_s": 146.91,
+          "before_shard3_s": 130.75,
+          "after_s": 0.85,
+          "speedup_vs_file_run_x": 172.84
+        },
+        {
+          "test": "tests/python/test_doa.py::test_kernel_path_gives_the_eigen_paths_answer",
+          "before_file_run_s": 66.07,
+          "before_shard3_s": 63.62,
+          "after_s": 1.05,
+          "speedup_vs_file_run_x": 62.92
+        },
+        {
+          "test": "tests/python/test_doa.py::test_cuda_sbl_gives_the_host_kernels_answer",
+          "before_file_run_s": 44.13,
+          "before_shard3_s": 42.38,
+          "after_s": 2.48,
+          "speedup_vs_file_run_x": 17.79
+        },
+        {
+          "test": "tests/python/test_elevation.py::test_passive_elevation_of_sources_at_depth_numpy_and_cpp",
+          "before_shard3_s": 107.83,
+          "after_s": 2.30,
+          "speedup_x": 46.88
+        },
+        {
+          "test": "tests/python/test_elevation.py::test_static_array_hears_the_elevation_of_noise_sources",
+          "before_shard3_s": 101.71,
+          "after_s": 2.21,
+          "speedup_x": 46.02
+        },
+        {
+          "test": "tests/python/test_elevation.py::test_the_elevation_is_searched_about_the_centroid_whatever_range_is_reported[sbl]",
+          "before_shard3_s": 98.21,
+          "after_s": 3.37,
+          "speedup_x": 29.14
+        }
+      ]
+    },
+    "l4x1": {
+      "sbl_gate_ms_after": 11.0,
+      "sbl_cuda_gate_with_setup_ms_after": 76.0,
+      "test_doa_whole_file_s_before": 22.08,
+      "test_doa_sum_ge_0p5s_before": 20.93,
+      "test_doa_sum_ge_0p5s_after": 14.62,
+      "tests": [
+        {
+          "test": "tests/python/test_doa.py::test_passive_source_below_the_element_noise_is_still_found",
+          "before_file_run_s": 6.60,
+          "before_shard3_s": 5.49,
+          "after_s": 4.78
+        },
+        {
+          "test": "tests/python/test_doa.py::test_passive_frames_of_noise_alone_are_empty",
+          "before_file_run_s": 6.64,
+          "before_shard3_s": 6.25,
+          "after_s": 4.75
+        },
+        {
+          "test": "tests/python/test_doa.py::test_cuda_sbl_gives_the_host_kernels_answer",
+          "before_file_run_s": 2.71,
+          "after_s": 2.44
+        },
+        {
+          "test": "tests/python/test_doa.py::test_passive_bearing_time_record_separates_two_noise_sources",
+          "before_file_run_s": 2.27,
+          "after_s": 1.39
+        },
+        {
+          "test": "tests/python/test_doa.py::test_kernel_path_gives_the_eigen_paths_answer",
+          "before_file_run_s": 2.71,
+          "after_s": 1.26
+        }
+      ]
+    }
+  },
+  "sonar_95wk_timespread_and_host_synth": {
+    "record_bit_exact": true,
+    "ulp_difference_vs_scalar_host": 0,
+    "l4x1": [
+      {
+        "test": "tests/python/test_elevation.py::test_every_stage_runs_from_its_files_through_both_engines[popoto_static_trial_2row-popoto_static_2row-2-None]",
+        "before_d351_s": 1079.0,
+        "before_shard3_s": 1080.99,
+        "after_s": 413.45,
+        "speedup_vs_shard3_x": 2.61,
+        "a10g_large_after_s": 342.96
+      },
+      {
+        "test": "tests/python/test_elevation.py::test_two_rows_on_the_face_candidates_reach_the_track_and_the_water_depth_decides",
+        "before_shard3_s": 832.09,
+        "after_s": 448.55,
+        "speedup_vs_shard3_x": 1.86,
+        "a10g_large_after_s": 347.25
+      },
+      {
+        "test": "tests/python/test_elevation.py::test_every_stage_runs_from_its_files_through_both_engines[popoto_testauv_trial_1row-popoto_testauv_1row-1-None]",
+        "before_shard3_s": 63.70,
+        "after_s": 13.95,
+        "speedup_vs_shard3_x": 4.57,
+        "a10g_large_after_s": 11.82
+      },
+      {
+        "test": "tests/python/test_elevation.py::test_every_stage_runs_from_its_files_through_both_engines[popoto_static_trial_3row-popoto_static_3row-3-18.0]",
+        "before_shard3_s": 30.08,
+        "after_s": 13.44,
+        "speedup_vs_shard3_x": 2.24,
+        "a10g_large_after_s": 8.70
+      },
+      {
+        "test": "tests/python/test_decimate.py::test_chain_results_through_the_stage_equal_the_full_rate_path[popoto_static_trial_2row-popoto_static_2row-8]",
+        "before_shard1_s": 2174.90,
+        "after_s": 823.08,
+        "speedup_vs_shard1_x": 2.64,
+        "a10g_large_after_s": 681.23
+      },
+      {
+        "test": "tests/python/test_decimate.py::test_chain_results_through_the_stage_equal_the_full_rate_path[popoto_testauv_trial_1row-popoto_testauv_1row-4]",
+        "before_shard1_s": 127.83,
+        "after_s": 28.96,
+        "speedup_vs_shard1_x": 4.41,
+        "a10g_large_after_s": 23.79
+      },
+      {
+        "test": "tests/python/test_decimate.py::test_chain_results_through_the_stage_equal_the_full_rate_path[popoto_static_trial_3row-popoto_static_3row-12]",
+        "before_shard1_s": 57.03,
+        "after_s": 25.22,
+        "speedup_vs_shard1_x": 2.26,
+        "a10g_large_after_s": 15.46
+      }
+    ]
+  },
+  "sonar_8t4c_metal_audit_and_cuda_single_instantiation": {
+    "xcrun_metal_compiled": false,
+    "apple_hardware_run": false,
+    "linux_cxx14_msl_syntax_and_const_checked_files": 7,
+    "shared_structs_checked_field_for_field": 53,
+    "qualified_pointer_and_ref_params_checked": 290,
+    "mm_setbuffer_bindings_checked": 270,
+    "test_doppler_device_single_cuda_instantiation_passed": true
+  }
+}
