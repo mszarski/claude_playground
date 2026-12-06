@@ -792,7 +792,7 @@ class BellhopProvider(EigenrayProvider):
                  max_arrivals: int | None = None, n_beams: int = 0, angles=(-80.0, 80.0),
                  min_range: float = 1.0, wind_speed: float = 0.0, arrival_floor_db: float = 20.0, max_arrivals_cap: int = 64,
                  reflection_phase: str = "exp_plus_iwt", *, front=None, internal_waves=None,
-                 azimuth_step_deg: float = 10.0, ocean_3d=None):
+                 azimuth_step_deg: float = 10.0, ocean_3d=None, bathymetry=None, bathymetry_step: float = 50.0):
         # Arrivals kept per field point: `max_arrivals` (the strongest) when given. Left out (D-105): every arrival
         # within `arrival_floor_db` of the point's strongest, up to `max_arrivals_cap`; when the cap cuts off arrivals
         # above the floor a warning says how much energy was dropped, once, and `truncation` holds it (before D-105 the
@@ -822,6 +822,20 @@ class BellhopProvider(EigenrayProvider):
         self._cache: dict[float, Arrivals] = {}
         self._sector_cache: dict = {}
         self.sound_speed = env.speed_at(0.0)
+        self.azimuth_step_deg = float(azimuth_step_deg)
+        if not (self.azimuth_step_deg > 0.0 and np.isfinite(self.azimuth_step_deg)):
+            raise ValueError("eigenray: azimuth_step_deg must be > 0")
+        self.bathymetry_step = float(bathymetry_step)
+        if not (self.bathymetry_step > 0.0 and np.isfinite(self.bathymetry_step)):
+            raise ValueError("eigenray: bathymetry_step must be > 0")
+        if bathymetry is not None:
+            if env.bathymetry is not None:
+                raise ValueError("eigenray: give either propagation.bathymetry (3-D N x 2-D) or "
+                                 "propagation.environment.bathymetry (one 2-D profile), not both")
+            from .bathymetry import make_bathymetry
+            self.bathymetry_3d = make_bathymetry(bathymetry)
+        else:
+            self.bathymetry_3d = None
         if ocean_3d is not None or front is not None or internal_waves is not None:
             from .ocean_fronts import RangeAzimuthOcean
             self.ocean_3d = RangeAzimuthOcean.from_config(
@@ -856,10 +870,20 @@ class BellhopProvider(EigenrayProvider):
                 z_use = np.linspace(0.0, deepest, c_arr.shape[1])
             else:
                 z_use = None
+            if z_use is not None and c_arr.ndim == 2 and deepest > z_use[-1] + 1.0e-9:
+                z_use = np.r_[z_use, deepest]
+                c_arr = np.column_stack([c_arr, c_arr[:, -1]])
             replace_kw["ssp_depth"] = z_use
             replace_kw["ssp_range"] = [float(v) for v in ssp_range]
             replace_kw["ssp_speed_by_range"] = c_arr.tolist() if c_arr.ndim == 2 else ssp_speed_by_range
             replace_kw["ssp_speed"] = c_arr[0].copy() if (c_arr.ndim == 2 and len(c_arr) > 0) else None
+        elif self.env.ssp_range is not None and self.env.ssp_depth is not None and deepest > np.max(self.env.ssp_depth) + 1.0e-9:
+            z_old = np.asarray(self.env.ssp_depth, dtype=float)
+            c_old = np.asarray(self.env.ssp_speed_by_range, dtype=float)
+            replace_kw["ssp_depth"] = np.r_[z_old, deepest]
+            c_ext = np.column_stack([c_old, c_old[:, -1]])
+            replace_kw["ssp_speed_by_range"] = c_ext.tolist()
+            replace_kw["ssp_speed"] = c_ext[0].copy()
         other = copy.copy(self)
         other.env = dataclasses.replace(self.env, **replace_kw)
         dz = self.depths[1] - self.depths[0] if len(self.depths) > 1 else deepest / 50.0
@@ -867,6 +891,7 @@ class BellhopProvider(EigenrayProvider):
         other._cache = {}
         other._sector_cache = {}
         other.ocean_3d = None
+        other.bathymetry_3d = None
         other.sound_speed = other.env.speed_at(0.0)
         if profile is not None:
             other.relief_aware = True
@@ -881,15 +906,45 @@ class BellhopProvider(EigenrayProvider):
         max_range: float | None = None,
         quantize: bool = True,
     ) -> "BellhopProvider":
-        """Cached 2-D `BellhopProvider` along `bearing_rad` from `origin_xy` when `ocean_3d` is active."""
-        if self.ocean_3d is None or not self.ocean_3d.is_active:
+        """Cached 2-D `BellhopProvider` along `bearing_rad` from `origin_xy` when `ocean_3d` or 3-D `bathymetry` is active."""
+        has_o3d = self.ocean_3d is not None and self.ocean_3d.is_active
+        has_b3d = self.bathymetry_3d is not None
+        if not has_o3d and not has_b3d:
             return self.along_profile(profile) if profile is not None else self
-        if quantize:
-            bin_idx, az_use = self.ocean_3d.quantize_bearing(bearing_rad)
-            az_key = ("q", bin_idx)
+        if has_o3d:
+            if quantize:
+                bin_idx, az_use = self.ocean_3d.quantize_bearing(bearing_rad)
+                az_key = ("q", bin_idx)
+            else:
+                az_use = float(bearing_rad) % (2.0 * np.pi)
+                az_key = ("exact", round(az_use, 6))
         else:
-            az_use = float(bearing_rad) % (2.0 * np.pi)
-            az_key = ("exact", round(az_use, 6))
+            if quantize:
+                n_sec = max(1, int(round(360.0 / self.azimuth_step_deg)))
+                step = 2.0 * np.pi / n_sec
+                bin_idx = int(np.floor((float(bearing_rad) % (2.0 * np.pi)) / step + 0.5)) % n_sec
+                az_use = float(bin_idx) * step
+                az_key = ("q", bin_idx)
+            else:
+                az_use = float(bearing_rad) % (2.0 * np.pi)
+                az_key = ("exact", round(az_use, 6))
+        r_max = float(max_range if max_range is not None else self.ranges[-1])
+        if profile is None and has_b3d:
+            if self.bathymetry_3d.flat_depth is not None and abs(self.bathymetry_3d.flat_depth - self.env.depth) <= 1.0e-6:
+                if not has_o3d:
+                    if "flat_self" not in self._sector_cache:
+                        import copy
+                        flat_clone = copy.copy(self)
+                        flat_clone.bathymetry_3d = None
+                        flat_clone.ocean_3d = None
+                        self._sector_cache["flat_self"] = flat_clone
+                    return self._sector_cache["flat_self"]
+            else:
+                r_end = 1.05 * r_max + 100.0
+                pr_r = np.arange(0.0, r_end + 0.5 * self.bathymetry_step, self.bathymetry_step)
+                pr_z = self.bathymetry_3d.depth(float(origin_xy[0]) + pr_r * np.cos(az_use),
+                                                float(origin_xy[1]) + pr_r * np.sin(az_use))
+                profile = np.column_stack([pr_r, pr_z])
         if profile is None:
             bty_key = None
             max_d = self.env.depth
@@ -901,7 +956,11 @@ class BellhopProvider(EigenrayProvider):
             else:
                 pr = np.round(p_arr, 3)
                 bty_key = (pr.shape, pr.tobytes())
-        r_max = float(max_range if max_range is not None else self.ranges[-1])
+        if not has_o3d:
+            cache_key = ("bty3d", round(float(origin_xy[0]), 2), round(float(origin_xy[1]), 2), az_key, bty_key)
+            if cache_key not in self._sector_cache:
+                self._sector_cache[cache_key] = self.along_profile(profile)
+            return self._sector_cache[cache_key]
         cache_key = (
             round(float(origin_xy[0]), 2),
             round(float(origin_xy[1]), 2),
@@ -944,6 +1003,7 @@ class BellhopProvider(EigenrayProvider):
         other._cache = {}
         other._sector_cache = {}
         other.ocean_3d = None
+        other.bathymetry_3d = None
         other.sound_speed = other.env.speed_at(0.0)
         return other
 
@@ -963,13 +1023,19 @@ class BellhopProvider(EigenrayProvider):
         return self._cache[key]
 
     def eigenrays(self, source, points) -> EigenraySet:
-        if self.ocean_3d is not None and self.ocean_3d.is_active:
+        has_o3d = self.ocean_3d is not None and self.ocean_3d.is_active
+        has_b3d = self.bathymetry_3d is not None and not (
+            self.bathymetry_3d.flat_depth is not None
+            and abs(self.bathymetry_3d.flat_depth - self.env.depth) <= 1.0e-6
+        )
+        if has_o3d or has_b3d:
             _engine.ran("eigenrays", self._eigenray_label())
             source = np.asarray(source, dtype=float)
             points = np.atleast_2d(np.asarray(points, dtype=float))
             s = len(points)
             if s == 0:
-                c_src = float(self.ocean_3d.speed_at_xy(source[0], source[1], [max(float(source[2]), 0.0)])[0])
+                c_src = (float(self.ocean_3d.speed_at_xy(source[0], source[1], [max(float(source[2]), 0.0)])[0])
+                         if has_o3d else self.env.speed_at(source[2]))
                 k0 = self.max_arrivals or 1
                 return EigenraySet(
                     delay=np.zeros((0, k0)), amplitude=np.zeros((0, k0), dtype=complex),
@@ -979,7 +1045,8 @@ class BellhopProvider(EigenrayProvider):
                 )
             horiz = points[:, :2] - source[:2]
             psi = np.arctan2(horiz[:, 1], horiz[:, 0])
-            n_sec = max(1, int(round(360.0 / self.ocean_3d.azimuth_step_deg)))
+            az_step = self.ocean_3d.azimuth_step_deg if has_o3d else self.azimuth_step_deg
+            n_sec = max(1, int(round(360.0 / az_step)))
             step = 2.0 * np.pi / n_sec
             bins = np.floor((psi % (2.0 * np.pi)) / step + 0.5).astype(int) % n_sec
             sector_sets = []

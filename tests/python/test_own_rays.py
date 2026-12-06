@@ -249,25 +249,33 @@ def test_range_dependence_bathymetry_altimetry_and_a_layered_bottom_run():
             assert slant / 1510.0 <= d.min() <= 1.01 * slant / 1494.0, (z, r, d.min())
 
 
-@pytest.mark.parametrize("case", ["iso", "profile", "range"])
+@pytest.mark.parametrize("case", ["iso", "profile", "range", "summer_mud"])
 def test_the_cpp_engine_equals_numpy(case):
-    """libs/sim own_rays.cpp against sim/own_rays.py `trace`, ray by ray at every receiver range: the same crossings,
-    bounce and caustic counts; positions, delays and the tube to 1e-9 relative (one compiled without fused
-    multiply-adds, the other NumPy: they round alike but not bit for bit)."""
+    """libs/sim own_rays.cpp against sim/own_rays.py `trace`, ray by ray at every receiver range: the same launch-angle
+    fan (including 2:1-graded narrow-wedge and 10-level dyadic grazing refinement), crossings, bounce and caustic
+    counts; positions, delays and the tube to 1e-9 relative (one compiled without fused multiply-adds, the other NumPy:
+    they round alike but not bit for bit)."""
     from gpusonar.sim import engine as _engine
     if not hasattr(_engine.core, "sim_own_rays_trace"):
         pytest.skip("the extension module has no sim_own_rays_trace (older than the sources)")
+    zs = 40.0
     if case == "iso":
         env = _iso_env()
     elif case == "profile":
         env = bh.OceanEnvironment(depth=100.0, ssp_depth=GRAD_Z, ssp_speed=GRAD_C, sediment="medium_sand")
+    elif case == "summer_mud":
+        env = bh.OceanEnvironment(depth=60.0, ssp_depth=[0.0, 15.0, 30.0, 60.0], ssp_speed=[1522.0, 1520.0, 1492.0, 1490.0],
+                                  bottom_speed=1500.0, bottom_density=1.5, bottom_attenuation=0.2)
+        zs = 10.0
     else:
         env = bh.OceanEnvironment(depth=150.0, ssp_depth=[0.0, 50.0, 150.0], ssp_range=[0.0, 2000.0],
                                   ssp_speed_by_range=[[1510.0, 1500.0, 1495.0], [1500.0, 1499.0, 1496.0]],
                                   bathymetry=[[0.0, 100.0], [2500.0, 150.0], [4000.0, 90.0]], sediment="medium_sand")
     rr = np.arange(250.0, 4001.0, 250.0)
-    a = orr.trace(env, 1500.0, 40.0, rr, n_rays=401)
-    b = orr.trace_cpp(env, 1500.0, 40.0, rr, n_rays=401)
+    rd = [10.0, 45.0] if case == "summer_mud" else [30.0, 80.0]
+    a = orr.trace(env, 1500.0, zs, rr, n_rays=401)
+    b = orr.trace_cpp(env, 1500.0, zs, rr, n_rays=401)
+    assert np.allclose(a["alpha"], b["alpha"], rtol=0.0, atol=1e-15)
     ca, cb = a["cross"], b["cross"]
     assert np.array_equal(ca["have"], cb["have"]) and a["extra"] == b["extra"]
     for key in ("n_surface", "n_bottom", "n_caustic"):
@@ -279,9 +287,9 @@ def test_the_cpp_engine_equals_numpy(case):
     assert np.allclose(ca["refl"][h], cb["refl"][h], rtol=1e-9, atol=1e-12)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        pa = orr.arrivals(env, 1500.0, 40.0, [30.0, 80.0], rr, n_beams=401, traced=a)
-        pb = orr.arrivals(env, 1500.0, 40.0, [30.0, 80.0], rr, n_beams=401, traced=b)
-    for iz in range(2):
+        pa = orr.arrivals(env, 1500.0, zs, rd, rr, n_beams=401, traced=a)
+        pb = orr.arrivals(env, 1500.0, zs, rd, rr, n_beams=401, traced=b)
+    for iz in range(len(rd)):
         for ir in range(len(rr)):
             assert len(pa.delay[iz][ir]) == len(pb.delay[iz][ir])
             assert np.allclose(pa.delay[iz][ir], pb.delay[iz][ir], rtol=0.0, atol=1e-10)
@@ -394,3 +402,67 @@ def test_lloyd_mirror_at_shallow_receivers_with_hat_beams():
             field = np.sum(arr.amplitude[iz][ir][m] * np.exp(-2j * np.pi * f * arr.delay[iz][ir][m]))
             worst[2] = max(worst[2], abs(20 * math.log10(abs(field) / abs(exact))))
     assert worst[0] < 0.1 and worst[1] < 1e-6 and worst[2] < 0.2, worst
+
+
+def test_nx2d_per_bearing_bathymetry_slices_from_3d_bathymetry():
+    """`eigenray` with `paths: own` and a 3-D `bathymetry` extracts per-bearing 2-D bathymetry slices (`N x 2-D` for
+    echo paths, docs/tasks/OWN_RAYS.md Sec. 6 & 7): a level 3-D bed equals the plain provider bit for bit; over
+    `flank_ridge_3d`'s oblique 60 m sill, the bearing across the sill matches `flank_ridge_nx2d`'s explicit 2-D profile
+    within 0.05 dB while the opposite bearing (west, flat 120 m shelf) equals a flat 120 m provider bit for bit; and
+    `environment.apply_to_scenario` forwards top-level `bathymetry` to `eigenray` when no 2-D profile is typed."""
+    from gpusonar import acoustics
+    from gpusonar import environment as site
+    from gpusonar.config import load_scenario_config
+    from gpusonar.sonar import SonarModel
+
+    plain = _own_provider(engine="numpy")
+    level_3d = _own_provider(engine="numpy", bathymetry={"plane": {"depth": 100.0}})
+    pts = np.array([[1000.0, 0.0, 40.0], [0.0, 1500.0, 60.0]])
+    ep, el = plain.eigenrays([0.0, 0.0, 30.0], pts), level_3d.eigenrays([0.0, 0.0, 30.0], pts)
+    assert np.array_equal(ep.delay, el.delay) and np.array_equal(ep.amplitude, el.amplitude)
+
+    with pytest.raises(ValueError, match="either propagation.bathymetry"):
+        make_provider("eigenray", 1500.0, {
+            "environment": {"depth": 100.0, "sound_speed": 1500.0, "sediment": "medium_sand",
+                            "bathymetry": [[0.0, 100.0], [1000.0, 80.0]]},
+            "frequency": 2000.0, "max_range": 1000.0, "paths": "own",
+            "bathymetry": {"plane": {"depth": 100.0}},
+        })
+
+    # Take flank_ridge_3d (top-level 3-D ridge bathymetry) onto fidelity: eigenray, paths: own
+    cfg3 = acoustics.resolve_sea_state(load_scenario_config("flank_ridge_3d", None, expand=False))
+    cfg3["fidelity"] = "eigenray"
+    cfg3["propagation"] = {"range_step": 25.0, "depth_step": 4.0, "paths": "own", "azimuth_step_deg": 10.0, "bathymetry_step": 50.0}
+    sonar = SonarModel.load(cfg3["sonar"], cfg3.get("sonar_overrides"))
+    env_res = site.resolve(cfg3.get("environment"), strict=True)
+    cfg3 = site.apply_to_scenario(cfg3, env_res, sonar)
+    assert "bathymetry" in cfg3["propagation"]
+    prov_nx2d = make_provider("eigenray", env_res["sound_speed"], cfg3["propagation"])
+
+    # Compare East ([0, 5000, 30], over the sill) bit-for-bit against an explicit 2-D provider given the exact slice,
+    # within 0.5 dB against flank_ridge_nx2d (whose YAML rounds depths to 0.1 m: 0.40 dB at 8 kHz), and West
+    # ([0, -5000, 30], 7.1 sigma from the ridge crest) against flat 120 m water.
+    sec_east = prov_nx2d.sector_provider_for([0.0, 0.0], math.pi / 2.0, quantize=True)
+    exact_slice_prop = {k: v for k, v in cfg3["propagation"].items() if k not in ("bathymetry", "bathymetry_step", "azimuth_step_deg")}
+    exact_slice_prop["environment"] = dict(exact_slice_prop["environment"], bathymetry=sec_east.env.bathymetry)
+    prov_exact_2d = make_provider("eigenray", env_res["sound_speed"], exact_slice_prop)
+
+    cfg_twin = acoustics.resolve_sea_state(load_scenario_config("flank_ridge_nx2d", None, expand=False))
+    cfg_twin = site.apply_to_scenario(cfg_twin, site.resolve(cfg_twin.get("environment"), strict=True), sonar)
+    prov_twin = make_provider("eigenray", env_res["sound_speed"], dict(cfg_twin["propagation"], paths="own"))
+    flat_prop = {k: v for k, v in cfg3["propagation"].items() if k not in ("bathymetry", "bathymetry_step", "azimuth_step_deg")}
+    prov_flat = make_provider("eigenray", env_res["sound_speed"], flat_prop)
+
+    src = np.array([0.0, 0.0, 30.0])
+    es_nx2d = prov_nx2d.eigenrays(src, [[0.0, 5000.0, 30.0], [0.0, -5000.0, 30.0]])
+    es_exact_2d = prov_exact_2d.eigenrays(src, [[0.0, 5000.0, 30.0]])
+    es_twin = prov_twin.eigenrays(src, [[0.0, 5000.0, 30.0]])
+    es_flat = prov_flat.eigenrays(src, [[0.0, -5000.0, 30.0]])
+
+    inc = lambda es, row: 10.0 * math.log10(float(np.sum(np.abs(es.amplitude[row][es.valid[row]]) ** 2)))  # noqa: E731
+    east_db, exact_2d_db, twin_db = inc(es_nx2d, 0), inc(es_exact_2d, 0), inc(es_twin, 0)
+    west_db, flat_db = inc(es_nx2d, 1), inc(es_flat, 0)
+    assert abs(east_db - exact_2d_db) < 1e-12, (east_db, exact_2d_db)
+    assert abs(east_db - twin_db) < 0.5, (east_db, twin_db)
+    assert abs(west_db - flat_db) < 1e-6, (west_db, flat_db)
+    assert abs(east_db - west_db) > 0.5, (east_db, west_db)

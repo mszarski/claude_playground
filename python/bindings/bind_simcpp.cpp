@@ -668,50 +668,66 @@ void bind_simcpp(py::module_& m) {
     return sim::refraction::Profile(std::vector<double>(depth.data(), depth.data() + depth.size()),
                                     std::vector<double>(speed.data(), speed.data() + speed.size()), has_bottom);
   };
+  const auto make_own_medium = [](const py::dict& med) {
+    const auto vec = [&](const char* key) {
+      const auto a = med[key].cast<ArrD>();
+      return std::vector<double>(a.data(), a.data() + a.size());
+    };
+    const auto ivec = [&](const char* key) {
+      const auto a = med[key].cast<py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>>();
+      return std::vector<std::int64_t>(a.data(), a.data() + a.size());
+    };
+    sim::own_rays::Medium m;
+    m.zg = vec("zg");
+    m.cm = vec("cm");
+    m.gm = vec("gm");
+    m.n_sec = med["n_sec"].cast<int>();
+    m.n_z = static_cast<int>(m.zg.size());
+    m.rb = vec("rb");
+    m.sec_m = ivec("sec_m");
+    m.sec_m1 = ivec("sec_m1");
+    m.sec_r0 = vec("sec_r0");
+    m.sec_dr = vec("sec_dr");
+    {
+      const auto ins = ivec("sec_inside");
+      m.sec_inside.assign(ins.begin(), ins.end());
+    }
+    m.top_za = vec("top_za");
+    m.top_sl = vec("top_sl");
+    m.top_ra = vec("top_ra");
+    m.bed_za = vec("bed_za");
+    m.bed_sl = vec("bed_sl");
+    m.bed_ra = vec("bed_ra");
+    m.depth = med["depth"].cast<double>();
+    m.r_box = med["r_box"].cast<double>();
+    m.bt_g = vec("bt_g");
+    m.bt_mag = vec("bt_mag");
+    m.bt_phase = vec("bt_phase");
+    const std::size_t n_int = m.rb.size() - 1;
+    if (m.cm.size() != static_cast<std::size_t>(m.n_sec * m.n_z) || m.gm.size() != static_cast<std::size_t>(m.n_sec * (m.n_z - 1)) ||
+        m.sec_m.size() != n_int || m.sec_m1.size() != n_int || m.sec_r0.size() != n_int || m.sec_dr.size() != n_int ||
+        m.sec_inside.size() != n_int || m.top_za.size() != n_int || m.bed_za.size() != n_int || m.bt_g.size() < 2 ||
+        m.bt_mag.size() != m.bt_g.size() || m.bt_phase.size() != m.bt_g.size())
+      throw std::invalid_argument("sim_own_rays_trace: medium tables of inconsistent sizes");
+    return m;
+  };
+  m.def(
+      "sim_own_rays_launch_angles",
+      [make_own_medium](const py::dict& med, double zs, double angle_lo_rad, double angle_hi_rad, int n_base,
+                        double bottom_speed) {
+        const auto m = make_own_medium(med);
+        auto out = sim::own_rays::launch_angles(m, zs, angle_lo_rad, angle_hi_rad, n_base, bottom_speed);
+        const py::ssize_t n = static_cast<py::ssize_t>(out.size());
+        return to_array(std::move(out), {n});
+      },
+      py::arg("medium"), py::arg("zs"), py::arg("angle_lo_rad"), py::arg("angle_hi_rad"), py::arg("n_base"),
+      py::arg("bottom_speed"),
+      "own_rays.py `launch_angles` in C++ (sonar-1b94): 2:1-graded critical/grazing-refined launch-angle fan.");
   m.def(
       "sim_own_rays_trace",
-      [](const py::dict& med, const ArrD& alpha, double zs, const ArrD& ranges, double h_max, double min_coefficient,
-         double tol) -> py::dict {
-        const auto vec = [&](const char* key) {
-          const auto a = med[key].cast<ArrD>();
-          return std::vector<double>(a.data(), a.data() + a.size());
-        };
-        const auto ivec = [&](const char* key) {
-          const auto a = med[key].cast<py::array_t<std::int64_t, py::array::c_style | py::array::forcecast>>();
-          return std::vector<std::int64_t>(a.data(), a.data() + a.size());
-        };
-        sim::own_rays::Medium m;
-        m.zg = vec("zg");
-        m.cm = vec("cm");
-        m.gm = vec("gm");
-        m.n_sec = med["n_sec"].cast<int>();
-        m.n_z = static_cast<int>(m.zg.size());
-        m.rb = vec("rb");
-        m.sec_m = ivec("sec_m");
-        m.sec_m1 = ivec("sec_m1");
-        m.sec_r0 = vec("sec_r0");
-        m.sec_dr = vec("sec_dr");
-        {
-          const auto ins = ivec("sec_inside");
-          m.sec_inside.assign(ins.begin(), ins.end());
-        }
-        m.top_za = vec("top_za");
-        m.top_sl = vec("top_sl");
-        m.top_ra = vec("top_ra");
-        m.bed_za = vec("bed_za");
-        m.bed_sl = vec("bed_sl");
-        m.bed_ra = vec("bed_ra");
-        m.depth = med["depth"].cast<double>();
-        m.r_box = med["r_box"].cast<double>();
-        m.bt_g = vec("bt_g");
-        m.bt_mag = vec("bt_mag");
-        m.bt_phase = vec("bt_phase");
-        const std::size_t n_int = m.rb.size() - 1;
-        if (m.cm.size() != static_cast<std::size_t>(m.n_sec * m.n_z) || m.gm.size() != static_cast<std::size_t>(m.n_sec * (m.n_z - 1)) ||
-            m.sec_m.size() != n_int || m.sec_m1.size() != n_int || m.sec_r0.size() != n_int || m.sec_dr.size() != n_int ||
-            m.sec_inside.size() != n_int || m.top_za.size() != n_int || m.bed_za.size() != n_int || m.bt_g.size() < 2 ||
-            m.bt_mag.size() != m.bt_g.size() || m.bt_phase.size() != m.bt_g.size())
-          throw std::invalid_argument("sim_own_rays_trace: medium tables of inconsistent sizes");
+      [make_own_medium](const py::dict& med, const ArrD& alpha, double zs, const ArrD& ranges, double h_max,
+                        double min_coefficient, double tol) -> py::dict {
+        const auto m = make_own_medium(med);
         const std::vector<double> al(alpha.data(), alpha.data() + alpha.size()), rr(ranges.data(), ranges.data() + ranges.size());
         sim::own_rays::Crossings c;
         {

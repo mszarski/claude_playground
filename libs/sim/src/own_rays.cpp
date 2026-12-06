@@ -147,6 +147,124 @@ int sgn(double v) { return (v > 0.0) - (v < 0.0); }
 
 }  // namespace
 
+std::vector<double> launch_angles(const Medium& med, double zs, double angle_lo_rad, double angle_hi_rad, int n_base,
+                                  double bottom_speed) {
+  if (med.n_z < 2 || med.n_sec < 1 || med.rb.size() < 2) throw std::invalid_argument("own_rays: medium tables are empty");
+  const int nb = std::max(n_base, 2);
+  std::vector<double> u(static_cast<std::size_t>(nb));
+  const double d_uni = (angle_hi_rad - angle_lo_rad) / static_cast<double>(nb - 1);
+  for (int i = 0; i < nb - 1; ++i) u[static_cast<std::size_t>(i)] = angle_lo_rad + static_cast<double>(i) * d_uni;
+  u[static_cast<std::size_t>(nb - 1)] = angle_hi_rad;
+  if (!(angle_hi_rad > angle_lo_rad)) return u;
+
+  const std::int64_t n_int = static_cast<std::int64_t>(med.rb.size()) - 1;
+  const auto range_cell = [&](double r) {
+    const std::int64_t k = static_cast<std::int64_t>(std::upper_bound(med.rb.begin(), med.rb.end(), r) - med.rb.begin()) - 1;
+    return std::min(std::max<std::int64_t>(k, 0), n_int - 1);
+  };
+  const auto depth_cell = [&](double z) {
+    const std::int64_t j = static_cast<std::int64_t>(std::upper_bound(med.zg.begin(), med.zg.end(), z) - med.zg.begin()) - 1;
+    return std::min(std::max<std::int64_t>(j, 0), static_cast<std::int64_t>(med.n_z) - 2);
+  };
+  const std::int64_t k0 = range_cell(0.0);
+  const double c_s = eval(med, 0.0, zs, k0, depth_cell(zs)).c;
+  const double top_z0 = med.top_za[k0] + med.top_sl[k0] * (0.0 - med.top_ra[k0]);
+  const double bed_z0 = med.bed_za[k0] + med.bed_sl[k0] * (0.0 - med.bed_ra[k0]);
+  const double c_top = eval(med, 0.0, top_z0, k0, depth_cell(top_z0)).c;
+  const double c_bed = eval(med, 0.0, bed_z0, k0, depth_cell(bed_z0)).c;
+
+  std::vector<double> speeds = med.cm;
+  speeds.push_back(c_top);
+  speeds.push_back(c_bed);
+  speeds.push_back(bottom_speed);
+  std::vector<double> raw;
+  for (double ck : speeds) {
+    if (ck > c_s * (1.0 + 1e-12)) {
+      raw.push_back(std::acos(std::min(std::max(c_s / ck, -1.0), 1.0)));
+    }
+  }
+  std::sort(raw.begin(), raw.end());
+  std::vector<double> a_pos;
+  for (double ak : raw) {
+    if (a_pos.empty() || ak - a_pos.back() > 1e-9) a_pos.push_back(ak);
+  }
+  std::vector<double> crit = {0.0};
+  for (double ak : a_pos) {
+    if (ak - crit.back() > 1e-9) crit.push_back(ak);
+  }
+
+  std::vector<int> sub(static_cast<std::size_t>(nb - 1), 1);
+  const double five_deg = 5.0 * M_PI / 180.0;
+  for (std::size_t c = 0; c + 1 < crit.size(); ++c) {
+    const double a_lo = crit[c], a_hi = crit[c + 1], span = a_hi - a_lo;
+    if (span > 1e-9 && span <= five_deg) {
+      const int need = std::min(std::max(static_cast<int>(std::ceil(d_uni / (span / 96.0))), 1), 8);
+      if (need > 1) {
+        for (int m = 0; m < nb - 1; ++m) {
+          const double u0 = u[static_cast<std::size_t>(m)], u1 = u[static_cast<std::size_t>(m + 1)];
+          if ((u1 > a_lo && u0 < a_hi) || (u1 > -a_hi && u0 < -a_lo)) {
+            sub[static_cast<std::size_t>(m)] = std::max(sub[static_cast<std::size_t>(m)], need);
+          }
+        }
+      }
+    }
+  }
+  const double pad = std::max(8.0 * d_uni, 0.35 * M_PI / 180.0);
+  for (double ak : a_pos) {
+    for (int m = 0; m < nb - 1; ++m) {
+      const double u0 = u[static_cast<std::size_t>(m)], u1 = u[static_cast<std::size_t>(m + 1)];
+      if ((u1 > ak - pad && u0 < ak + pad) || (u1 > -ak - pad && u0 < -ak + pad)) {
+        sub[static_cast<std::size_t>(m)] = std::max(sub[static_cast<std::size_t>(m)], 8);
+      }
+    }
+  }
+  for (int pass = 0; pass < 3; ++pass) {
+    const std::vector<int> prev = sub;
+    for (int m = 0; m < nb - 1; ++m) {
+      if (m > 0) sub[static_cast<std::size_t>(m)] = std::max(sub[static_cast<std::size_t>(m)], (prev[static_cast<std::size_t>(m - 1)] + 1) / 2);
+      if (m + 1 < nb - 1) sub[static_cast<std::size_t>(m)] = std::max(sub[static_cast<std::size_t>(m)], (prev[static_cast<std::size_t>(m + 1)] + 1) / 2);
+    }
+  }
+
+  std::size_t total = 1;
+  for (int s : sub) total += static_cast<std::size_t>(s);
+  std::vector<double> out;
+  out.reserve(total);
+  out.push_back(u[0]);
+  for (int m = 0; m < nb - 1; ++m) {
+    const int s = sub[static_cast<std::size_t>(m)];
+    const double u0 = u[static_cast<std::size_t>(m)], u1 = u[static_cast<std::size_t>(m + 1)];
+    const double du = (u1 - u0) / static_cast<double>(s);
+    for (int r = 1; r < s; ++r) out.push_back(u0 + static_cast<double>(r) * du);
+    out.push_back(u1);
+  }
+  std::vector<double> signed_targets;
+  signed_targets.reserve(2 * a_pos.size());
+  for (auto it = a_pos.rbegin(); it != a_pos.rend(); ++it) signed_targets.push_back(-(*it));
+  for (double ak : a_pos) signed_targets.push_back(ak);
+  std::vector<double> pts = out;
+  for (double t : signed_targets) {
+    if (!(out.front() < t && t < out.back())) continue;
+    const std::size_t j = static_cast<std::size_t>(std::upper_bound(out.begin(), out.end(), t) - out.begin()) - 1;
+    const double a = out[j], b = out[j + 1];
+    if (t - a > 1e-12) {
+      double w = 0.5;
+      for (int m = 1; m <= 10; ++m, w *= 0.5) pts.push_back(t - (t - a) * w);
+    }
+    if (b - t > 1e-12) {
+      double w = 0.5;
+      for (int m = 1; m <= 10; ++m, w *= 0.5) pts.push_back(t + (b - t) * w);
+    }
+  }
+  std::sort(pts.begin(), pts.end());
+  std::vector<double> final_out;
+  final_out.reserve(pts.size());
+  for (double v : pts) {
+    if (final_out.empty() || v - final_out.back() > 1e-12) final_out.push_back(v);
+  }
+  return final_out;
+}
+
 Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, const std::vector<double>& ranges,
                 double h_max, double min_coefficient, double tol) {
   const int n = static_cast<int>(alpha.size());

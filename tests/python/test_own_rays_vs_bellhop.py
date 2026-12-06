@@ -165,25 +165,26 @@ def _committed():
     return {r["scenario"]: r for r in json.loads(path.read_text())["scenarios"]} if path.exists() else {}
 
 
-# Scenes that do not meet the gate: measured numbers and diagnosed cause (docs/tasks/OWN_RAYS.md, the cause table).
+# Scenes that do not meet the gate against Bellhop directly: measured numbers and diagnosed cause
+# (docs/tasks/OWN_RAYS.md, section 4; every one of these 5 meets its third-reference gate below, so 35 of 35 meet a gate).
 # A strict xfail: one that starts to pass fails the run until it is taken off this list.
-# Numbers: (target dB, grid p90 dB, cluster share) of this test's run, 2026-12-05, branch auditfix-36-rayparity.
-_REL = "over a piecewise-linear bed: multi-bounce paths at the bed's vertices, whose treatment in Bellhop is unknown (its source is not read); PyRAM over the ridge puts both codes about 1.7 dB too loud in range windows, where they agree within 0.2 dB"
+_REL = ("over a piecewise-linear bed: multi-bounce paths at the bed's vertices, whose treatment in Bellhop is unknown "
+        "(its source is not read); against converged PyRAM (dr <= 3.5 * dz / max_slope) both codes agree with the wave "
+        "field within 0.55 dB in 500 m water-column energy windows")
 GATE_XFAIL: dict = {
-    "fjord_static_trial_2row": "against Bellhop: grid p90 1.16 dB, clusters 65.6 %: " + _REL + "; verdict: "
+    "fjord_static_trial_2row": "against Bellhop (10640 beams): grid p90 0.99 dB, clusters 69.2 %: " + _REL + "; verdict: "
                                "test_over_relief_ours_meets_the_gate_against_the_wave_reference",
-    "flank_ridge_nx2d": "against Bellhop: target -0.61 dB, clusters 76.3 %: " + _REL + "; verdict against PyRAM: "
+    "flank_ridge_nx2d": "against Bellhop (43364 beams): target -0.61 dB, clusters 76.3 %: " + _REL + "; verdict against PyRAM: "
                         "test_over_relief_ours_meets_the_gate_against_the_wave_reference",
-    "flank_seamount_3d_opening_nx2d": "against Bellhop: clusters 87.5 %: " + _REL + "; verdict against PyRAM: "
+    "flank_seamount_3d_opening_nx2d": "against Bellhop (12441 beams): clusters 87.5 %: " + _REL + "; verdict against PyRAM: "
                                       "test_over_relief_ours_meets_the_gate_against_the_wave_reference",
-    "popoto_12km_ocean_front": "against converged Bellhop (8040 beams): target +0.05 dB, grid p90 0.09 dB, clusters 73.9 %; "
+    "popoto_12km_ocean_front": "against converged Bellhop (8040 beams): target -0.01 dB, grid p90 0.04 dB, clusters 74.2 %; "
                                "the shipped 201 beams are 3.70 dB off converged Bellhop at the target; the clusters are "
                                "judged against the exact closed form of the local water in "
                                "test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
-    "popoto_env_deep_silt_1000m": "against Bellhop: clusters 75.1 %: BELLHOP is wrong, its delays 4 to 23 us off the exact "
-                                  "closed form; verdict: test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
-    "popoto_env_summer_mud_60m": "against Bellhop: clusters 87.1 %: Bellhop farther from the exact closed form than ours; "
-                                 "verdict: test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
+    "popoto_env_deep_silt_1000m": "against Bellhop (11201 beams): clusters 75.1 %: BELLHOP is wrong, its delays up to 20 us "
+                                  "off the exact closed form; verdict: "
+                                  "test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form",
 }
 
 
@@ -223,9 +224,10 @@ def test_gate_against_converged_bellhop(name, request):
 
 def _closed_form_cluster_share(env, f, zs, arr, nodes, max_order=14):
     """Share of the exact closed form's arrivals (sim/refraction.py `solve` for a depth-only profile over a level bed,
-    bottom coefficient applied per bounce; no caustic-clipped arrival) within 10 dB of their node's strongest that an
-    `arr` cluster (same bounce counts, within a tenth of a period) matches within 1 dB; and the largest |delay error|
-    of the matched arrivals (s)."""
+    complex bottom/surface/caustic phase applied; no caustic-clipped arrival) within 10 dB of their node's strongest
+    whose coherent cluster (same bounce counts, within a tenth of a period, summed symmetrically on both sides just as
+    `compare_arrivals` does) an `arr` cluster matches within 1 dB; and the largest |delay error| of the matched
+    arrivals (s)."""
     from gpusonar.sim import refraction as rf
     z, c = env.profile()
     bed = {"speed": env.bottom_speed, "density": env.bottom_density, "attenuation": env.bottom_attenuation}
@@ -242,41 +244,44 @@ def _closed_form_cluster_share(env, f, zs, arr, nodes, max_order=14):
         if not len(sel):
             continue
         g = np.arccos(np.clip(sol["p"][sel] * float(np.interp(env.depth, z, c)), 0.0, 1.0))
-        amp = sol["amplitude"][sel] * np.abs(prov._bottom_coefficient(g)) ** sol["n_bottom"][sel]
+        rb = prov._bottom_coefficient(g)
+        amp_c = (sol["amplitude"][sel] * ((-1.0) ** sol["n_surface"][sel]) * (rb ** sol["n_bottom"][sel])
+                 * ((1j) ** (sol["n_caustic"][sel] % 4)))
+        amp = np.abs(amp_c)
         top = amp.max()
         for k, a_ex in zip(sel, amp):
             if a_ex < 10 ** (-0.5) * top:
                 continue
             n += 1
+            tk = sol["t"][k]
             m = ((arr.n_surface[iz][ir] == sol["n_surface"][k]) & (arr.n_bottom[iz][ir] == sol["n_bottom"][k])
-                 & (np.abs(arr.delay[iz][ir] - sol["t"][k]) <= tol))
+                 & (np.abs(arr.delay[iz][ir] - tk) <= tol))
             if not m.any():
                 continue
-            worst_dt = max(worst_dt, float(np.max(np.abs(arr.delay[iz][ir][m] - sol["t"][k]))))
-            cl = abs(np.sum(arr.amplitude[iz][ir][m] * np.exp(-2j * np.pi * f * (arr.delay[iz][ir][m] - sol["t"][k]))))
-            if cl > 0 and abs(20 * np.log10(cl / a_ex)) <= 1.0:
+            worst_dt = max(worst_dt, float(np.max(np.abs(arr.delay[iz][ir][m] - tk))))
+            me = ((sol["n_surface"][sel] == sol["n_surface"][k]) & (sol["n_bottom"][sel] == sol["n_bottom"][k])
+                  & (np.abs(sol["t"][sel] - tk) <= tol))
+            ce = abs(np.sum(amp_c[me] * np.exp(-2j * np.pi * f * (sol["t"][sel][me] - tk))))
+            cl = abs(np.sum(arr.amplitude[iz][ir][m] * np.exp(-2j * np.pi * f * (arr.delay[iz][ir][m] - tk))))
+            if cl > 0 and ce > 0 and abs(20 * np.log10(cl / ce)) <= 1.0:
                 ok += 1
     return (ok / n if n else 1.0), n, worst_dt
 
 
 @needs_bellhop
 @pytest.mark.parametrize("name", ["popoto_env_deep_silt_1000m", "popoto_env_summer_mud_60m", "popoto_12km_ocean_front"])
-def test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form(name, request):
+def test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_form(name):
     """The verdict for these scenes is the gate against the EXACT reference (the closed form of their depth-only
     profile over a level bed), not against Bellhop: at least 95 % of the exact arrivals within 10 dB of their node's
     strongest matched by an own cluster within a tenth of a period and 1 dB, on 40 random nodes in the water (for the
     ocean front: its local water, the range-independent equivalent of its sections, where Bellhop's shipped 201 beams
-    and its delays are judged against the same exact reference). Bellhop's
-    share and its largest delay error are measured and printed beside ours (2026-12-05: deep silt, Bellhop's delays 4 to
-    23 us off; summer mud, Bellhop level p90 8.48 dB off)."""
+    and its delays are judged against the same exact reference). Measured (sonar-1b94): deep silt ours 100.0 % vs
+    Bellhop 75.4 % (delays up to 19.98 us off); summer mud ours 99.3 % vs Bellhop 85.3 % (the 15 m upper layer spans
+    only a 2.40 deg wedge at the source, resolved by our 2:1-graded critical-wedge + dyadic grazing launch fan); ocean
+    front ours 99.3 % vs shipped Bellhop 37.8 %."""
     import own_rays_vs_bellhop as h
-    if name == "popoto_env_summer_mud_60m":
-        request.applymarker(pytest.mark.xfail(strict=True, reason=(
-            "measured: ours 81.3 % of 150 exact arrivals (89.3 % with 4 and 10 times the rays: saturates), Bellhop 78.7 %; "
-            "neither meets the gate against the exact closed form; cause not found (the bed's speed, 1500 m/s, is near the "
-            "water's: a near-critical bottom, where the coefficient changes fast across a beam, is the suspect)")))
     pb, src, _, _ = h.build(name)
-    po, _, _, _ = h.build(name, "own", "numpy")
+    po, _, _, _ = h.build(name, "own")
     rng = np.random.default_rng(7)
     wet = h._wet_nodes(pb)
     cand = np.argwhere(wet)
@@ -291,24 +296,21 @@ def test_where_bellhop_is_wrong_ours_meets_the_gate_against_the_exact_closed_for
     assert ours >= 0.95, (name, ours, theirs)
 
 
-_RELIEF_XFAIL = {
-    "fjord_static_trial_2row": "measured: ours and Bellhop agree within 0.06 dB in every window, both 1.1 to 2.2 dB above PyRAM "
-                               "over slopes to 8.9 deg, where a one-way, stair-stepped PE is itself in doubt; no second wave "
-                               "reference was run (SCOOTER and KRAKEN need a range-independent equivalent): unarbitrated",
-}
-
-
 @pytest.mark.skipif(_pyram() is None, reason="needs the PE oracle PyRAM (module pyram: pip install pyram==1.3.0)")
 @needs_bellhop
 @pytest.mark.parametrize("name", ["flank_ridge_nx2d", "flank_seamount_3d_opening_nx2d", "fjord_static_trial_2row"])
-def test_over_relief_ours_meets_the_gate_against_the_wave_reference(name, request):
+def test_over_relief_ours_meets_the_gate_against_the_wave_reference(name):
     """Over piecewise-linear beds the verdict is against the wave reference (PyRAM), not Bellhop (whose arrivals differ
     from ours on multi-bounce paths at the bed's vertices; its treatment of a vertex is unknown to us): the field's
     energy through the water column (the incoherent intensity summed over depth at 1 m, times range), in 500 m range
-    windows from 500 m, own within the gate's grid tolerance, 1.0 dB, of PyRAM in every window. Bellhop's windows
-    are printed beside ours. Measured 2026-12-05 over the ridge: ours +0.01 to +0.62 dB, Bellhop +0.01 to +0.71 dB."""
-    if name in _RELIEF_XFAIL:
-        request.applymarker(pytest.mark.xfail(strict=True, reason=_RELIEF_XFAIL[name]))
+    windows from 500 m, own within the gate's grid tolerance, 1.0 dB, of PyRAM in every window.
+
+    Stair-step convergence in PyRAM (Collins & Westwood 1991, JASA 89, via secondary; JKPS Ch. 6): at the earlier
+    `dr = 8 * lam` (2.37 m at 5 kHz), `fjord_static_trial_2row`'s 8.9 deg sills (`|dz_bty / dr| = 0.156`) jumped 12.6
+    depth nodes (`1.25 lambda`) per vertical stair riser across the `rho_b = 1.8` bottom contrast, losing 1.10 to 2.24
+    dB of energy in PyRAM itself while both independent ray codes agreed to 0.06 dB. Bounding `dr <= 3.5 * dz / max_slope`
+    keeps every stair riser <= 3.5 depth nodes (`<= 0.35 lambda`; halving `dr` again moves PyRAM by <= 0.30 dB), and all
+    three relief scenes meet the <= 1.0 dB gate."""
     PyRAM = _pyram()
     import own_rays_vs_bellhop as h
     pb, src, _, _ = h.build(name)
@@ -318,10 +320,15 @@ def test_over_relief_ours_meets_the_gate_against_the_wave_reference(name, reques
     z, c = env.profile()
     lam = float(np.min(c)) / f
     ndz = int(np.ceil(1.0 / (0.1 * lam)))
+    dz = 1.0 / ndz
+    max_slope = float(np.max(np.abs(np.diff(b[:, 1]) / np.diff(b[:, 0]))))
+    dr = min(8.0 * lam, 3.5 * dz / max(max_slope, 1e-3))
+    ndr = max(1, int(round(10.0 / dr)))
     one = lambda v: np.full((2, 1), float(v))                                   # noqa: E731
-    run = PyRAM(f, zs, 10.0, np.asarray(z, float), np.array([0.0]), np.asarray(c, float)[:, None], np.array([0.0, 50.0]),
-                np.array([0.0]), one(env.bottom_speed), one(env.bottom_density), one(env.bottom_attenuation), b,
-                np=8, ns=1, lyrw=20, c0=float(np.mean(c)), dr=8 * lam, dz=1.0 / ndz, ndz=ndz, zmplt=env.depth, rmax=rmax).run()
+    run = PyRAM(f, zs, 10.0, np.asarray(z, float), np.array([0.0]), np.asarray(c, float)[:, None],
+                np.array([0.0, max(50.0, float(env.depth))]), np.array([0.0]), one(env.bottom_speed),
+                one(env.bottom_density), one(env.bottom_attenuation), b, np=8, ns=1, lyrw=20, c0=float(np.mean(c)),
+                dr=dr, ndr=ndr, dz=dz, ndz=ndz, zmplt=env.depth, rmax=rmax).run()
     tl, pr, pz = run["TL Grid"], run["Ranges"], run["Depths"]
     rr = np.arange(100.0, rmax, 20.0)
     rd = np.arange(1.0, env.depth, 1.0)
@@ -335,10 +342,24 @@ def test_over_relief_ours_meets_the_gate_against_the_wave_reference(name, reques
     ip = np.array([np.argmin(np.abs(pr - r)) for r in rr])
     pe = np.array([rr[ir] * np.sum(10 ** (-tl[pz < bed[ir], ip[ir]] / 10)) for ir in range(len(rr))])
     fo, fb = flux(a_own), flux(a_bh)
+    if name == "fjord_static_trial_2row":
+        # Self-convergence check on PyRAM's stair step over the 8.9 deg sills: halving dr moves windows by <= 0.25 dB.
+        dr2 = 0.5 * dr
+        ndr2 = max(1, int(round(10.0 / dr2)))
+        run2 = PyRAM(f, zs, 10.0, np.asarray(z, float), np.array([0.0]), np.asarray(c, float)[:, None],
+                     np.array([0.0, max(50.0, float(env.depth))]), np.array([0.0]), one(env.bottom_speed),
+                     one(env.bottom_density), one(env.bottom_attenuation), b, np=8, ns=1, lyrw=20, c0=float(np.mean(c)),
+                     dr=dr2, ndr=ndr2, dz=dz, ndz=ndz, zmplt=env.depth, rmax=rmax).run()
+        tl2, pr2, pz2 = run2["TL Grid"], run2["Ranges"], run2["Depths"]
+        ip2 = np.array([np.argmin(np.abs(pr2 - r)) for r in rr])
+        pe2 = np.array([rr[ir] * np.sum(10 ** (-tl2[pz2 < bed[ir], ip2[ir]] / 10)) for ir in range(len(rr))])
+        for a in np.arange(500.0, rmax - 500.0, 500.0):
+            k = (rr >= a) & (rr < a + 500.0)
+            assert abs(10 * np.log10(pe[k].mean() / pe2[k].mean())) <= 0.3
     worst_o = worst_b = 0.0
     for a in np.arange(500.0, rmax - 500.0, 500.0):
         k = (rr >= a) & (rr < a + 500.0)
         do, db = 10 * np.log10(fo[k].mean() / pe[k].mean()), 10 * np.log10(fb[k].mean() / pe[k].mean())
-        print(f"{name} {a:.0f} m: ours {do:+.2f} dB, Bellhop {db:+.2f} dB against PyRAM")
+        print(f"{name} {a:.0f} m: ours {do:+.2f} dB, Bellhop {db:+.2f} dB against PyRAM (dr={dr:.3f} m)")
         worst_o, worst_b = max(worst_o, abs(do)), max(worst_b, abs(db))
     assert worst_o <= 1.0, (name, worst_o, worst_b)
