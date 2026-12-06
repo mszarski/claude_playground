@@ -282,7 +282,11 @@ def measure_fls_scenes(gallery, backend) -> dict:
         cfg = load_scenario_config("fls_330k_transit", overrides)
         if quick_mode:
             gallery.QUICK["fls_330k_transit"](cfg)
-        if variant == "dahl":
+        if variant == "flat":
+            cfg.pop("time_spread", None)
+        elif variant == "default_10m":
+            cfg["time_spread"] = dict(cfg.get("time_spread") or {}, coherence_length=10.0)
+        elif variant == "dahl":
             cfg["time_spread"] = dict(cfg.get("time_spread") or {}, coherence_length="dahl")
         t0 = time.perf_counter()
         fig, m = gallery.RUNNERS["fls_330k_transit"]("fls_330k_transit", cfg, backend, quick_mode)[:2]
@@ -324,7 +328,11 @@ def measure_fls_scenes(gallery, backend) -> dict:
             cfg = load_scenario_config("fls_170k_traffic", overrides)
             gallery.QUICK["fls_170k_traffic"](cfg)
             cfg["seed"] = int(cfg["seed"]) + k
-            if variant == "dahl":
+            if variant == "flat":
+                cfg.pop("time_spread", None)
+            elif variant == "default_10m":
+                cfg["time_spread"] = dict(cfg.get("time_spread") or {}, coherence_length=10.0)
+            elif variant == "dahl":
                 cfg["time_spread"] = dict(cfg.get("time_spread") or {}, coherence_length="dahl")
             fig, m = gallery.RUNNERS["fls_170k_traffic"]("fls_170k_traffic", cfg, backend, True)[:2]
             gallery.plt.close(fig)
@@ -477,7 +485,9 @@ def measure_cross_modality_regressions(gallery, backend, backend_name: str) -> d
         for variant in ("default", "dahl"):
             cfg = load_scenario_config(name)
             gallery.QUICK[name](cfg)
-            if variant == "dahl":
+            if variant == "default":
+                cfg["time_spread"] = dict(cfg.get("time_spread") or {}, coherence_length=10.0)
+            elif variant == "dahl":
                 cfg["time_spread"] = dict(cfg.get("time_spread") or {}, coherence_length="dahl")
             fig, m = gallery.RUNNERS[name](name, cfg, backend, True)[:2]
             gallery.plt.close(fig)

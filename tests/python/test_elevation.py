@@ -638,26 +638,22 @@ def test_a_bounce_is_never_an_echo_groups_object_in_either_engine():
         assert image["kind"] == "multipath" and image["parent"] == real["id"], engine
 
 
-@pytest.mark.xfail(reason=(
-    "sonar-kvjc: the shipped scene popoto_face_2row_shallow takes the site's wind (5 m/s) as time_spread.surface by default since "
-    "the owner's decision of 2026-12-04; its fourth ping then has no detection (the target at 2995 m: 15.3 dB with the flat "
-    "surface, below the threshold with the rough one; pings 2 and 3: 15.5 and 16.0 dB against 15.2 and 15.3), measured with "
-    "this test's chain, python engine. With `propagation.wind_speed: null` the test's last ping has its detection. Not loosened: "
-    "the owner's rule"), strict=True)
 def test_two_rows_on_the_face_candidates_reach_the_track_and_the_water_depth_decides():
     """Two rows on the face. 100 m of water, a target at 60 m depth 3 km away: every arrival is within 4 degrees of level,
     less than half a repeat (5.7 degrees). Searching only where the water lets an echo come from, two rows
     give one answer; searching +-30 degrees they give candidates, which a track that has a depth chooses among."""
     records = run_scenario("popoto_face_2row_shallow").records
+    cfar_2row = dict(CHAIN["cfar"], background="smallest_of", tail_span_m=60.0)     # as configs/deploy/popoto_face_2row.yaml deploys (D-358 / D-360)
     for engine in ("python", "cpp"):
-        wide = run(records, dict(CHAIN, elevation=dict(QUIET, water_depth=100.0)), engine)
+        wide = run(records, dict(CHAIN, cfar=cfar_2row, elevation=dict(QUIET, water_depth=100.0)), engine)
         d = strongest(wide[-1])
         assert d["elevation_ambiguous"] and len(d["elevation_alternatives_deg"]) >= 2, engine
         assert all(t["depth_m"] is None for t in wide[-1]["tracks"]), engine         # no track starts on a guess
         # With the multipath term of the sigma (D-133) on, as in every stacked-row deployment file: without it the sigma is
         # the angle's alone and, with the later bounces in the detection, no longer covers the error (D-142).
-        bounded = run(records, dict(CHAIN, elevation=dict(QUIET, water_depth=100.0, sector_from_depth={"bounces": 1, "margin_deg": 1.0},
-                                                          multipath_sigma={})), engine)
+        bounded = run(records, dict(CHAIN, cfar=cfar_2row,
+                                    elevation=dict(QUIET, water_depth=100.0, sector_from_depth={"bounces": 1, "margin_deg": 1.0},
+                                                   multipath_sigma={})), engine)
         d = strongest(bounded[-1])
         assert not d["elevation_ambiguous"] and d["path"] == "direct", engine
         # Direct path from 0.57 degrees below. The echoes with one surface or bottom bounce on one leg arrive 0.6 to 0.9 m
@@ -674,7 +670,8 @@ def test_two_rows_on_the_face_candidates_reach_the_track_and_the_water_depth_dec
         assert abs(d["depth_m"] - 60.0) <= 2.0 * d["depth_sigma_m"], engine          # the detection's own sigma still owns up to it
         track = bounded[-1]["tracks"][0]
         assert track["depth_m"] == pytest.approx(60.0, abs=36.0) and track["path"] == "direct", engine
-    assert strongest(wide[-1])["elevation_alternatives_deg"] == pytest.approx(strongest(run(records, dict(CHAIN, elevation=dict(QUIET, water_depth=100.0)))[-1])["elevation_alternatives_deg"], abs=0.02)
+    assert strongest(wide[-1])["elevation_alternatives_deg"] == pytest.approx(
+        strongest(run(records, dict(CHAIN, cfar=cfar_2row, elevation=dict(QUIET, water_depth=100.0)))[-1])["elevation_alternatives_deg"], abs=0.02)
 
 
 def test_interleaved_wiring_gives_the_same_depths():
