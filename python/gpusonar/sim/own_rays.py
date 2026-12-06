@@ -524,10 +524,24 @@ def _pack(frequency, source_depth, rd, rr, iz, jr, cols):
     return out
 
 
+def _beam_half_widths(g, da_minus, da_plus):
+    """(half_lo, half_hi): vertical reach of each ray's hat beam above (-z) and below (+z) its axis on a (possibly
+    non-uniform) launch-angle mesh `alpha`. On [alpha_i, alpha_{i+1}] both ray i's side facing i + 1 and ray i + 1's
+    side facing i use the same interval width alpha_{i+1} - alpha_i, mapped to depth with the sign of dz / d(alpha) =
+    q (-1)^(ns + nb) / (c xi), so consecutive beams' linear weights still sum to one across mesh gradations (ours)."""
+    scale = np.abs(g["q"]) / np.maximum(np.abs(g["c"] * g["xi"]), 1e-12)
+    flip = np.where((g["n_surface"] + g["n_bottom"]) % 2 == 0, 1.0, -1.0)
+    pos = (g["q"] * g["xi"] * flip) >= 0.0
+    idx = g["i"]
+    dm, dp = da_minus[idx], da_plus[idx]
+    return scale * np.where(pos, dm, dp), scale * np.where(pos, dp, dm)
+
+
 def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic_clip, images: bool = True):
     """Arrivals from geometric hat beams (ours, from the textbook form, JKPS ch. 3: via secondary): every ray is
     the axis of a beam whose field at a receiver a vertical distance d from it, on its range, is the ray amplitude
-    times (1 - |d| / W), W = |q| d(alpha) / |cos theta| the ray tube's vertical half-width (zero beyond W), with the
+    times (1 - |d| / W), W = |q| d(alpha) / |cos theta| the ray tube's vertical half-width on that side of the ray
+    (zero beyond W), with the
     ray's own delay carried to the receiver depth (paraxially), bounce coefficients and caustic phase. The beams of
     consecutive rays with one bounce history whose delays at a receiver lie within a tenth of a period are joined into
     one arrival (their complex sum, about their weighted mean delay): our reading of the joining of arrival pairs that
@@ -541,7 +555,9 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
     beams' weights there summed to less than one (the Lloyd mirror at a receiver 0.5 to 2 m deep is the test)."""
     cr = tr["cross"]
     alpha = tr["alpha"]
-    d_alpha = abs(float(alpha[1] - alpha[0]))
+    da = np.abs(np.diff(alpha))
+    da_minus = np.concatenate([da[:1], da])
+    da_plus = np.concatenate([da, da[-1:]])
     c_s = tr["c_source"]
     ri, rj = np.nonzero(cr["have"])
     g = {k: cr[k][ri, rj] for k in ("z", "tau", "xi", "zeta", "c", "q", "p", "refl", "n_surface", "n_bottom", "n_caustic")}
@@ -554,10 +570,10 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
         za_b, sl_b, ra_b = med.boundary("bed", kk)
         z_top = za_t + sl_t * (rr[rj] - ra_t)
         z_bed = za_b + sl_b * (rr[rj] - ra_b)
-        half0 = np.abs(g["q"]) * d_alpha / np.maximum(np.abs(g["c"] * g["xi"]), 1e-12)
+        half_lo0, half_hi0 = _beam_half_widths(g, da_minus, da_plus)
         extra = []
-        for zb, kind, toward in ((z_top, 1, g["zeta"] < 0.0), (z_bed, 2, g["zeta"] > 0.0)):
-            near = np.abs(g["z"] - zb) < half0
+        for zb, kind, toward, h_reach in ((z_top, 1, g["zeta"] < 0.0, half_lo0), (z_bed, 2, g["zeta"] > 0.0, half_hi0)):
+            near = np.abs(g["z"] - zb) < h_reach
             fwd = near & toward                                   # not yet reflected: lends to the next history
             back = near & ~toward & (lk == kind)                  # just reflected there: lends to the history before
             for sel, sign in ((fwd, +1), (back, -1)):
@@ -582,9 +598,9 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
             for k in g:
                 g[k] = np.concatenate([g[k], e[k]])
     z = g["z"]
-    half = np.abs(g["q"]) * d_alpha / np.maximum(np.abs(g["c"] * g["xi"]), 1e-12)
-    first = np.searchsorted(rd, z - half, side="right")
-    last = np.searchsorted(rd, z + half, side="left")
+    half_lo, half_hi = _beam_half_widths(g, da_minus, da_plus)
+    first = np.searchsorted(rd, z - half_lo, side="right")
+    last = np.searchsorted(rd, z + half_hi, side="left")
     cnt = np.maximum(last - first, 0)
     rep = np.repeat(np.arange(len(z)), cnt)
     offs = np.arange(int(cnt.sum())) - np.repeat(np.cumsum(cnt) - cnt, cnt)
@@ -593,7 +609,8 @@ def _hat_arrivals(tr, frequency, source_depth, rd, rr, reflection_phase, caustic
     i, jr = b["i"], b["jr"]
     zr = rd[iz]
     dz = zr - b["z"]
-    weight = 1.0 - np.abs(dz) / half[rep]
+    half_side = np.where(dz >= 0.0, half_hi[rep], half_lo[rep])
+    weight = 1.0 - np.abs(dz) / half_side
     rng = rr[jr]
     amp2 = b["c"] * np.cos(alpha[i]) / (c_s * rng * np.maximum(np.abs(b["q"]), 1e-300))
     cap = (caustic_clip / np.hypot(rng, zr - source_depth)) ** 2
@@ -665,7 +682,6 @@ def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, recei
         return _hat_arrivals(tr, float(frequency), float(source_depth), rd, rr, reflection_phase, caustic_clip)
     cr = tr["cross"]
     alpha = tr["alpha"]
-    d_alpha = float(alpha[1] - alpha[0])
     c_s = tr["c_source"]
     # pairs of neighbouring rays with one bounce history at a range
     ok = (cr["have"][:-1] & cr["have"][1:] & (cr["n_surface"][:-1] == cr["n_surface"][1:])
@@ -689,7 +705,8 @@ def arrivals(env: OceanEnvironment, frequency: float, source_depth: float, recei
     t1 = _paraxial_delay(cr, i1, jr, zr)
     delay = (1.0 - w) * t0 + w * t1
     q = (1.0 - w) * cr["q"][i0, jr] + w * cr["q"][i1, jr]
-    q_fd = np.abs(dz) * np.abs(cr["xi"][i0, jr] * cr["c"][i0, jr]) / abs(d_alpha)   # the pair's own tube width
+    da_pair = np.abs(alpha[i1] - alpha[i0])
+    q_fd = np.abs(dz) * np.abs(cr["xi"][i0, jr] * cr["c"][i0, jr]) / np.maximum(da_pair, 1e-300)  # the pair's own tube width
     launch = (1.0 - w) * alpha[i0] + w * alpha[i1]
     c_r = (1.0 - w) * cr["c"][i0, jr] + w * cr["c"][i1, jr]
     rng = rr[jr]
@@ -815,6 +832,99 @@ def trace_on(engine: str, env, frequency, source_depth, ranges, angles, n_rays, 
     return trace(env, frequency, source_depth, ranges, angles, n_rays, step=step, bed=bed)
 
 
+def launch_angles(med: Medium, zs: float, angles, n_base: int, bottom_speed: float) -> np.ndarray:
+    """Launch-angle fan (rad, + down) from `n_base` uniform points on `angles` (deg), subdivided (2:1 graded, up to 8x)
+    across narrow critical/turning wedges (<= 5 deg between consecutive critical magnitudes) and +-0.35 deg (or 8 base
+    steps) collars around profile-knot turning, surface/bed-grazing and bottom-critical angles (sonar-1b94; libs/sim
+    own_rays.cpp `launch_angles` is the identical arithmetic)."""
+    nb = max(int(n_base), 2)
+    lo, hi = np.radians(float(angles[0])), np.radians(float(angles[1]))
+    d_uni = (hi - lo) / float(nb - 1)
+    u = lo + np.arange(nb, dtype=float) * d_uni
+    u[-1] = hi
+    if not (hi > lo):
+        return u
+    k0 = med.range_cell(np.zeros(1))
+    c_s = float(med.eval(np.zeros(1), np.full(1, zs), k0, med.depth_cell(np.full(1, zs)))[0][0])
+    za_t, sl_t, ra_t = med.boundary("top", k0)
+    za_b, sl_b, ra_b = med.boundary("bed", k0)
+    top_z0 = float(za_t[0] + sl_t[0] * (0.0 - ra_t[0]))
+    bed_z0 = float(za_b[0] + sl_b[0] * (0.0 - ra_b[0]))
+    c_top = float(med.eval(np.zeros(1), np.full(1, top_z0), k0, med.depth_cell(np.full(1, top_z0)))[0][0])
+    c_bed = float(med.eval(np.zeros(1), np.full(1, bed_z0), k0, med.depth_cell(np.full(1, bed_z0)))[0][0])
+    speeds = np.concatenate([med.cm.ravel(), [c_top, c_bed, float(bottom_speed)]])
+    above = speeds[speeds > c_s * (1.0 + 1e-12)]
+    raw = np.sort(np.arccos(np.clip(c_s / above, -1.0, 1.0))) if len(above) else np.zeros(0)
+    a_pos = []
+    for ak in raw:
+        if not a_pos or float(ak) - a_pos[-1] > 1e-9:
+            a_pos.append(float(ak))
+    crit = [0.0]
+    for ak in a_pos:
+        if ak - crit[-1] > 1e-9:
+            crit.append(ak)
+    sub = np.ones(nb - 1, dtype=int)
+    u0, u1 = u[:-1], u[1:]
+    five_deg = 5.0 * np.pi / 180.0
+    for a_lo, a_hi in zip(crit[:-1], crit[1:]):
+        span = a_hi - a_lo
+        if 1e-9 < span <= five_deg:
+            need = min(max(int(np.ceil(d_uni / (span / 96.0))), 1), 8)
+            if need > 1:
+                hit = ((u1 > a_lo) & (u0 < a_hi)) | ((u1 > -a_hi) & (u0 < -a_lo))
+                sub = np.where(hit, np.maximum(sub, need), sub)
+    pad = max(8.0 * d_uni, 0.35 * np.pi / 180.0)
+    for ak in a_pos:
+        hit = ((u1 > ak - pad) & (u0 < ak + pad)) | ((u1 > -ak - pad) & (u0 < -ak + pad))
+        sub = np.where(hit, np.maximum(sub, 8), sub)
+    for _ in range(3):
+        prev = sub.copy()
+        if nb > 2:
+            sub[1:] = np.maximum(sub[1:], (prev[:-1] + 1) // 2)
+            sub[:-1] = np.maximum(sub[:-1], (prev[1:] + 1) // 2)
+    parts = [u[0:1]]
+    for m in range(nb - 1):
+        s = int(sub[m])
+        du = (u[m + 1] - u[m]) / float(s)
+        if s > 1:
+            parts.append(u[m] + np.arange(1, s, dtype=float) * du)
+        parts.append(u[m + 1:m + 2])
+    base = np.concatenate(parts)
+    pts = list(base)
+    for t in ([-ak for ak in reversed(a_pos)] + a_pos):
+        if not (base[0] < t < base[-1]):
+            continue
+        j = int(np.searchsorted(base, t, side="right")) - 1
+        a, b = float(base[j]), float(base[j + 1])
+        if t - a > 1e-12:
+            w = 0.5
+            for _ in range(10):
+                pts.append(t - (t - a) * w)
+                w *= 0.5
+        if b - t > 1e-12:
+            w = 0.5
+            for _ in range(10):
+                pts.append(t + (b - t) * w)
+                w *= 0.5
+    pts.sort()
+    final = []
+    for v in pts:
+        if not final or v - final[-1] > 1e-12:
+            final.append(v)
+    return np.asarray(final, dtype=float)
+
+
+def _medium_tables(med: Medium, bottom: BottomTable) -> dict:
+    tables = {"zg": med.zg, "cm": np.ascontiguousarray(med.cm), "gm": np.ascontiguousarray(med.gm), "n_sec": int(len(med.sr)),
+              "rb": med.rb, "sec_m": med.sec[0].astype(np.int64), "sec_m1": med.sec[1].astype(np.int64),
+              "sec_r0": med.sec[2].astype(float), "sec_dr": med.sec[3].astype(float),
+              "sec_inside": med.sec[4].astype(np.int64), "top_za": med.top[0], "top_sl": med.top[1], "top_ra": med.top[2],
+              "bed_za": med.bed[0], "bed_sl": med.bed[1], "bed_ra": med.bed[2], "depth": med.depth, "r_box": med.r_box,
+              "bt_g": bottom.g, "bt_mag": bottom.mag, "bt_phase": bottom.phase}
+    return {k: (np.ascontiguousarray(v, dtype=float) if isinstance(v, np.ndarray) and v.dtype != np.int64 else v)
+            for k, v in tables.items()}
+
+
 def _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed):
     """What both engines start from: the medium, the bottom table, the fan, the largest step."""
     ranges = np.asarray(ranges, dtype=float)
@@ -822,30 +932,31 @@ def _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, be
         r_box = 1.05 * float(ranges.max()) + 100.0
     med = Medium(env, r_box, bed)
     bottom = BottomTable(env, frequency)
-    n = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
-    alpha = np.radians(np.linspace(float(angles[0]), float(angles[1]), n))
+    n_base = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
     h_max = float(step) if step else float(np.clip(r_box / 300.0, 1.0, 50.0))
     zs = float(source_depth)
     k0 = med.range_cell(np.zeros(1))
-    top_z0, bed_z0 = med.boundary("top", k0)[0][0], med.boundary("bed", k0)[0][0]
+    za_t, sl_t, ra_t = med.boundary("top", k0)
+    za_b, sl_b, ra_b = med.boundary("bed", k0)
+    top_z0 = float(za_t[0] + sl_t[0] * (0.0 - ra_t[0]))
+    bed_z0 = float(za_b[0] + sl_b[0] * (0.0 - ra_b[0]))
     if not (top_z0 < zs < bed_z0):
         raise OwnRaysError(f"paths: own: the source depth {zs:g} m is not in the water at range 0 ({top_z0:g} to {bed_z0:g} m)")
-    return ranges, med, bottom, n, alpha, h_max, zs
+    alpha = launch_angles(med, zs, angles, n_base, float(env.bottom_speed))
+    return ranges, med, bottom, len(alpha), alpha, h_max, zs
 
 
 def trace_cpp(env, frequency, source_depth, ranges, angles=(-80.0, 80.0), n_rays=0, r_box=None, step=None,
               min_coefficient: float = 1e-6, bed: str = "linear"):
     """`trace` on the C++ engine (libs/sim own_rays.cpp): the same tables, the same algorithm ray by ray."""
     from . import engine as _engine
-    ranges, med, bottom, n, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed)
-    tables = {"zg": med.zg, "cm": np.ascontiguousarray(med.cm), "gm": np.ascontiguousarray(med.gm), "n_sec": int(len(med.sr)),
-              "rb": med.rb, "sec_m": med.sec[0].astype(np.int64), "sec_m1": med.sec[1].astype(np.int64),
-              "sec_r0": med.sec[2].astype(float), "sec_dr": med.sec[3].astype(float),
-              "sec_inside": med.sec[4].astype(np.int64), "top_za": med.top[0], "top_sl": med.top[1], "top_ra": med.top[2],
-              "bed_za": med.bed[0], "bed_sl": med.bed[1], "bed_ra": med.bed[2], "depth": med.depth, "r_box": med.r_box,
-              "bt_g": bottom.g, "bt_mag": bottom.mag, "bt_phase": bottom.phase}
-    tables = {k: (np.ascontiguousarray(v, dtype=float) if isinstance(v, np.ndarray) and v.dtype != np.int64 else v)
-              for k, v in tables.items()}
+    ranges, med, bottom, _, alpha, h_max, zs = _setup(env, frequency, source_depth, ranges, angles, n_rays, r_box, step, bed)
+    tables = _medium_tables(med, bottom)
+    if hasattr(_engine.core, "sim_own_rays_launch_angles"):
+        n_base = int(n_rays) if n_rays and n_rays > 1 else default_ray_count(env, frequency, float(ranges.max()), angles)
+        alpha = _engine.call("sim_own_rays_launch_angles", tables, zs, np.radians(float(angles[0])),
+                             np.radians(float(angles[1])), n_base, float(env.bottom_speed))
+    n = len(alpha)
     out = _engine.call("sim_own_rays_trace", tables, alpha, zs, ranges, h_max, float(min_coefficient), 1e-9)
     extra = int(out.pop("extra"))
     c0 = float(med.eval(np.zeros(1), np.full(1, zs), med.range_cell(np.zeros(1)), med.depth_cell(np.full(1, zs)))[0][0])

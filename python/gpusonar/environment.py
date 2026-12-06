@@ -970,7 +970,8 @@ def apply_to_scenario(cfg: dict, env: dict, sonar=None) -> dict:
             # coherent-only factor alone, as before sonar-kvjc.
             _spread_surface(cfg, wind, site)
             spread_surface = True
-        if tier == "eigenray3d":
+        if tier == "eigenray3d" or (tier == "eigenray" and cfg.get("bathymetry") is not None
+                                     and (prop.get("environment") or {}).get("bathymetry") is None):
             site.take(prop, "bathymetry", cfg.get("bathymetry"), "propagation.bathymetry", "bathymetry")
         cfg["propagation"] = prop
 

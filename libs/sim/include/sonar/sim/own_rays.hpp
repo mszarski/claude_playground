@@ -40,6 +40,11 @@ struct Crossings {
   std::int64_t extra = 0;
 };
 
+// Launch-angle fan on [angle_lo_rad, angle_hi_rad] from `n_base` uniform intervals, subdivided (2:1 graded, up to 8x)
+// across narrow critical/turning wedges and boundary-grazing / bottom-critical collars.
+std::vector<double> launch_angles(const Medium& med, double zs, double angle_lo_rad, double angle_hi_rad, int n_base,
+                                  double bottom_speed);
+
 // Trace rays launched at angles `alpha` (rad, + down) from depth zs; record each ray's first forward crossing of
 // every receiver range.
 Crossings trace(const Medium& med, const std::vector<double>& alpha, double zs, const std::vector<double>& ranges,

@@ -1,0 +1,3240 @@
+{
+  "what": "Before -> after study of the 10 unconverged shipped Bellhop eigenray scenarios: shipped n_beams vs minimum converged Bellhop n_beams vs paths: own, sorted worst-first by shipped convergence ratio (tools/bellhop_nbeams_study.py; sonar-k1gh; ours)",
+  "convergence_criterion": {
+    "target_db": 0.2,
+    "grid_median_db": 0.1,
+    "grid_p90_db": 0.5
+  },
+  "backend": "cuda",
+  "own_engine": "cpp",
+  "scenarios": [
+    {
+      "scenario": "popoto_12km_ocean_front",
+      "sonar": "popoto_long_range",
+      "frequency_hz": 5000.0,
+      "max_range_m": 13201.0,
+      "pings_configured": 4,
+      "shipped_n_beams_config": 201,
+      "shipped_beams": 201,
+      "converged_beams": 8040,
+      "converged_multiplier": 40.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 201,
+          "grid_seconds": 3.455064952999237,
+          "target_incoherent_db": -74.83980212361386,
+          "target_coherent_db": -88.21282889962825
+        },
+        {
+          "beams": 2010,
+          "grid_seconds": 3.8959469530000206,
+          "target_incoherent_db": -71.6691545083509,
+          "target_coherent_db": -73.40288041315047
+        },
+        {
+          "beams": 4020,
+          "grid_seconds": 5.253819221999947,
+          "target_incoherent_db": -71.34976239214534,
+          "target_coherent_db": -73.93863031324875
+        },
+        {
+          "beams": 8040,
+          "grid_seconds": 8.341553771999315,
+          "target_incoherent_db": -71.22588909676914,
+          "target_coherent_db": -73.61337065225283
+        },
+        {
+          "beams": 16080,
+          "grid_seconds": 14.650927990998753,
+          "target_incoherent_db": -71.13161240724259,
+          "target_coherent_db": -73.20980990975224
+        },
+        {
+          "beams": 20100,
+          "grid_seconds": 18.51998782299961,
+          "target_incoherent_db": -71.13615993919166,
+          "target_coherent_db": -73.11516087216424
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": 3.170647615262965,
+          "target_coherent_db": 14.80994848647778,
+          "grid_median_db": 1.5525961085631208,
+          "grid_p90_db": 2.1772574017838044,
+          "grid_coherent_median_db": 0.35349016406832967,
+          "grid_coherent_p90_db": 7.331242173351668,
+          "gate_cluster_share": 0.5139363448034653,
+          "from": 201,
+          "to": 2010
+        },
+        {
+          "target_incoherent_db": 0.31939211620556307,
+          "target_coherent_db": -0.5357499000982813,
+          "grid_median_db": 0.025201481376891655,
+          "grid_p90_db": 0.42802606349013517,
+          "grid_coherent_median_db": 0.00025369670333193043,
+          "grid_coherent_p90_db": 1.258319895859291,
+          "gate_cluster_share": 0.974627243660768,
+          "from": 2010,
+          "to": 4020
+        },
+        {
+          "target_incoherent_db": 0.12387329537619962,
+          "target_coherent_db": 0.3252596609959255,
+          "grid_median_db": 0.00328331553083935,
+          "grid_p90_db": 0.20075012944668377,
+          "grid_coherent_median_db": 0.00024545916719994417,
+          "grid_coherent_p90_db": 0.8576577702578254,
+          "gate_cluster_share": 0.9886521911240782,
+          "from": 4020,
+          "to": 8040
+        },
+        {
+          "target_incoherent_db": 0.0942766895265521,
+          "target_coherent_db": 0.4035607425005878,
+          "grid_median_db": 0.0014223552280748942,
+          "grid_p90_db": 0.08726881291812989,
+          "grid_coherent_median_db": -0.00012729303734767373,
+          "grid_coherent_p90_db": 0.5104693630527286,
+          "gate_cluster_share": 0.9942393793113506,
+          "from": 8040,
+          "to": 16080
+        },
+        {
+          "target_incoherent_db": -0.004547531949071981,
+          "target_coherent_db": 0.09464903758799892,
+          "grid_median_db": 0.00017134808577366244,
+          "grid_p90_db": 0.03284590421940571,
+          "grid_coherent_median_db": 0.0003643243569177214,
+          "grid_coherent_p90_db": 0.33563083139102273,
+          "gate_cluster_share": 0.9977485002106242,
+          "from": 16080,
+          "to": 20100
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 3.170647615262965,
+          "target_coherent_db": 14.80994848647778,
+          "grid_median_db": 1.5525961085631208,
+          "grid_p90_db": 2.1772574017838044,
+          "grid_coherent_median_db": 0.35349016406832967,
+          "grid_coherent_p90_db": 7.331242173351668,
+          "gate_cluster_share": 0.5139363448034653,
+          "from": 201,
+          "to": 2010,
+          "to_finest": 20100,
+          "target_to_finest_db": 3.7036421844222076,
+          "grid_p90_to_finest_db": 2.32291225945838,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.4432654115817627,
+          "target_coherent_db": -0.21049023910235576,
+          "grid_median_db": 0.03965509437569813,
+          "grid_p90_db": 0.5364093390197515,
+          "grid_coherent_median_db": 0.000437397218753775,
+          "grid_coherent_p90_db": 1.3540020914342685,
+          "gate_cluster_share": 0.9780461553072272,
+          "from": 2010,
+          "to": 8040,
+          "to_finest": 20100,
+          "target_to_finest_db": 0.5329945691592428,
+          "grid_p90_to_finest_db": 0.6066885554238682,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.21814998490275173,
+          "target_coherent_db": 0.7288204034965133,
+          "grid_median_db": 0.006643259549870643,
+          "grid_p90_db": 0.2363874068827131,
+          "grid_coherent_median_db": -4.624652770718409e-05,
+          "grid_coherent_p90_db": 0.839119046403984,
+          "gate_cluster_share": 0.989429237468295,
+          "from": 4020,
+          "to": 16080,
+          "to_finest": 20100,
+          "target_to_finest_db": 0.21360245295367974,
+          "grid_p90_to_finest_db": 0.24395918952934326,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.08972915757748012,
+          "target_coherent_db": 0.49820978008858674,
+          "grid_median_db": 0.0021515979562212817,
+          "grid_p90_db": 0.09451716134149143,
+          "grid_coherent_median_db": 0.000506548092583443,
+          "grid_coherent_p90_db": 0.5274146166799468,
+          "gate_cluster_share": 0.9954935903979932,
+          "from": 8040,
+          "to": 20100,
+          "to_finest": 20100,
+          "target_to_finest_db": 0.08972915757748012,
+          "grid_p90_to_finest_db": 0.09451716134149143,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 201,
+          "grid_seconds": 3.455064952999237,
+          "target_incoherent_db": -74.83980212361386,
+          "target_coherent_db": -88.21282889962825,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 6,
+            "primary_target_detections": 2,
+            "target_detections_by_label": {
+              "ship_across_front": 2,
+              "ship_cold_sector": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "ship_cold_sector",
+                "kind": "uncertain",
+                "range_error_m": 335.4923227575309,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 14.172302455,
+            "median_range_error_m": 181.76318998008264,
+            "median_abs_range_error_m": 181.76318998008264,
+            "median_first_range_error_m": 175.57792498008257,
+            "median_bearing_error_deg": -0.9963445216656197,
+            "median_abs_bearing_error_deg": 0.9963445216656197,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 20.572997064000447,
+            "sim_seconds_per_ping": 5.143249266000112,
+            "chain_seconds": 5.860940983000546,
+            "deploy": "popoto_vehicle"
+          }
+        },
+        "converged": {
+          "beams": 8040,
+          "grid_seconds": 8.341553771999315,
+          "target_incoherent_db": -71.22588909676914,
+          "target_coherent_db": -73.61337065225283,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 9,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "ship_across_front": 4,
+              "ship_cold_sector": 4
+            },
+            "other_detections": 1,
+            "confirmed_tracks_last_ping": 2,
+            "target_tracks_last_ping": 2,
+            "target_track_details": [
+              {
+                "target": "ship_across_front",
+                "kind": "uncertain",
+                "range_error_m": 323.3512992060132,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "ship_cold_sector",
+                "kind": "uncertain",
+                "range_error_m": 305.05670275753073,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 15.86348482,
+            "median_range_error_m": 278.4927749800818,
+            "median_abs_range_error_m": 278.4927749800818,
+            "median_first_range_error_m": 240.69194104113922,
+            "median_bearing_error_deg": -1.0589832666656207,
+            "median_abs_bearing_error_deg": 1.0589832666656207,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 45.771871858998566,
+            "sim_seconds_per_ping": 11.442967964749641,
+            "chain_seconds": 5.529195479999544,
+            "deploy": "popoto_vehicle"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 3.698287528999572,
+          "target_incoherent_db": -71.14360204588392,
+          "target_coherent_db": -72.55728191071766,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 10,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "ship_across_front": 4,
+              "ship_cold_sector": 4
+            },
+            "other_detections": 2,
+            "confirmed_tracks_last_ping": 2,
+            "target_tracks_last_ping": 2,
+            "target_track_details": [
+              {
+                "target": "ship_across_front",
+                "kind": "uncertain",
+                "range_error_m": 375.5816392060133,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "ship_cold_sector",
+                "kind": "uncertain",
+                "range_error_m": 304.7403127575308,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 15.82209593,
+            "median_range_error_m": 277.6587160411391,
+            "median_abs_range_error_m": 277.6587160411391,
+            "median_first_range_error_m": 235.4274286414593,
+            "median_bearing_error_deg": -0.8708992803611153,
+            "median_abs_bearing_error_deg": 0.8708992803611153,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 29.46811503599929,
+            "sim_seconds_per_ping": 7.3670287589998225,
+            "chain_seconds": 5.4924294850006845,
+            "deploy": "popoto_vehicle"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 3.6139130268447275,
+          "target_coherent_db": 14.599458247375424,
+          "grid_median_db": 1.6819209949204486,
+          "grid_p90_db": 2.2935133029129204,
+          "grid_coherent_median_db": 0.3516889795553428,
+          "grid_coherent_p90_db": 7.268677420536554,
+          "gate_cluster_share": 0.5140170572251069
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": 0.08228705088521338,
+          "target_coherent_db": 1.056088741535163,
+          "grid_median_db": -0.0033493585690599695,
+          "grid_p90_db": 0.10220484551975081,
+          "grid_coherent_median_db": -0.005295242609883644,
+          "grid_coherent_p90_db": 3.4189918760232665,
+          "gate_cluster_share": 0.7440061871616396
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 3.696200077729941,
+          "target_coherent_db": 15.655546988910586,
+          "grid_median_db": 1.7046643497037024,
+          "grid_p90_db": 2.325423766740096,
+          "grid_coherent_median_db": 0.32760367385315337,
+          "grid_coherent_p90_db": 7.282321885751414,
+          "gate_cluster_share": 0.4070750271837622
+        },
+        "chain_snr_converged_minus_shipped_db": 1.6911823649999995,
+        "chain_snr_own_minus_converged_db": -0.041388890000000345
+      }
+    },
+    {
+      "scenario": "ssp_front_testauv_trial_1row",
+      "sonar": "popoto_testauv_1row_clocks",
+      "frequency_hz": 5000.0,
+      "max_range_m": 560.0,
+      "pings_configured": 4,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 586,
+      "converged_beams": 1172,
+      "converged_multiplier": 2.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 586,
+          "grid_seconds": 0.1561829550009861,
+          "target_incoherent_db": -46.498538623876904,
+          "target_coherent_db": -51.804147749723825
+        },
+        {
+          "beams": 1172,
+          "grid_seconds": 0.13120820800031652,
+          "target_incoherent_db": -44.89049706077293,
+          "target_coherent_db": -52.74037196534435
+        },
+        {
+          "beams": 2344,
+          "grid_seconds": 0.16481563600063964,
+          "target_incoherent_db": -44.82038570337508,
+          "target_coherent_db": -53.87465496982949
+        },
+        {
+          "beams": 4688,
+          "grid_seconds": 0.2509214219990099,
+          "target_incoherent_db": -44.812093583574104,
+          "target_coherent_db": -53.74099639169646
+        },
+        {
+          "beams": 5860,
+          "grid_seconds": 0.2829743509992113,
+          "target_incoherent_db": -44.82152319942338,
+          "target_coherent_db": -53.76250281320147
+        },
+        {
+          "beams": 9376,
+          "grid_seconds": 0.40583185700052127,
+          "target_incoherent_db": -44.82161011373166,
+          "target_coherent_db": -53.797557251686754
+        },
+        {
+          "beams": 18752,
+          "grid_seconds": 0.733729912999479,
+          "target_incoherent_db": -44.8148986544674,
+          "target_coherent_db": -53.759339239278326
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": 1.6080415631039742,
+          "target_coherent_db": -0.9362242156205269,
+          "grid_median_db": 0.8389019541353405,
+          "grid_p90_db": 1.1131768660107402,
+          "grid_coherent_median_db": 0.025954442268644493,
+          "grid_coherent_p90_db": 1.1408068324496448,
+          "gate_cluster_share": 0.9397825480903261,
+          "from": 586,
+          "to": 1172
+        },
+        {
+          "target_incoherent_db": 0.0701113573978489,
+          "target_coherent_db": -1.134283004485141,
+          "grid_median_db": 0.07713842833699232,
+          "grid_p90_db": 0.19280423257597296,
+          "grid_coherent_median_db": 0.003199084285061166,
+          "grid_coherent_p90_db": 0.6410507191149915,
+          "gate_cluster_share": 0.9848193044069333,
+          "from": 1172,
+          "to": 2344
+        },
+        {
+          "target_incoherent_db": 0.008292119800977105,
+          "target_coherent_db": 0.13365857813302995,
+          "grid_median_db": 0.0014526712018085065,
+          "grid_p90_db": 0.04354261388474958,
+          "grid_coherent_median_db": 0.004781623432249609,
+          "grid_coherent_p90_db": 0.5096670359604131,
+          "gate_cluster_share": 0.9934718746599934,
+          "from": 2344,
+          "to": 4688
+        },
+        {
+          "target_incoherent_db": -0.00942961584927815,
+          "target_coherent_db": -0.021506421505009143,
+          "grid_median_db": 0.0004397994308634679,
+          "grid_p90_db": 0.022427451865608142,
+          "grid_coherent_median_db": -0.0006945576673069102,
+          "grid_coherent_p90_db": 0.17122193567725924,
+          "gate_cluster_share": 0.9985884907709012,
+          "from": 4688,
+          "to": 5860
+        },
+        {
+          "target_incoherent_db": -8.691430827667546e-05,
+          "target_coherent_db": -0.035054438485282446,
+          "grid_median_db": 0.000138761177469876,
+          "grid_p90_db": 0.015103465883663564,
+          "grid_coherent_median_db": -0.0013573659559939894,
+          "grid_coherent_p90_db": 0.13499889950168173,
+          "gate_cluster_share": 0.999566207569678,
+          "from": 5860,
+          "to": 9376
+        },
+        {
+          "target_incoherent_db": 0.006711459264259645,
+          "target_coherent_db": 0.03821801240842859,
+          "grid_median_db": 0.0003555988068014972,
+          "grid_p90_db": 0.010508377160685556,
+          "grid_coherent_median_db": 0.00042461120551232545,
+          "grid_coherent_p90_db": 0.061735365674219216,
+          "gate_cluster_share": 1.0,
+          "from": 9376,
+          "to": 18752
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 1.678152920501823,
+          "target_coherent_db": -2.070507220105668,
+          "grid_median_db": 0.9241478669112758,
+          "grid_p90_db": 1.2350788709385279,
+          "grid_coherent_median_db": 0.05351675353820737,
+          "grid_coherent_p90_db": 1.492829455725324,
+          "gate_cluster_share": 0.9466127683300809,
+          "from": 586,
+          "to": 2344,
+          "to_finest": 18752,
+          "target_to_finest_db": 1.683639969409505,
+          "grid_p90_to_finest_db": 1.2398952130634813,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.07840347719882601,
+          "target_coherent_db": -1.0006244263521111,
+          "grid_median_db": 0.0794950496535095,
+          "grid_p90_db": 0.19477425743229876,
+          "grid_coherent_median_db": -0.0036636731082025833,
+          "grid_coherent_p90_db": 0.5521469610873391,
+          "gate_cluster_share": 0.9883312563724935,
+          "from": 1172,
+          "to": 4688,
+          "to_finest": 18752,
+          "target_to_finest_db": 0.07559840630553083,
+          "grid_p90_to_finest_db": 0.19178915782574832,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": -0.001224410356577721,
+          "target_coherent_db": 0.07709771814273836,
+          "grid_median_db": 0.0008507854286238053,
+          "grid_p90_db": 0.04197058630562244,
+          "grid_coherent_median_db": 0.0006400627229887259,
+          "grid_coherent_p90_db": 0.4958799556934128,
+          "gate_cluster_share": 0.9943422913719944,
+          "from": 2344,
+          "to": 9376,
+          "to_finest": 18752,
+          "target_to_finest_db": 0.005487048907681924,
+          "grid_p90_to_finest_db": 0.04024064305211342,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": -0.0028050708932951807,
+          "target_coherent_db": -0.018342847581862998,
+          "grid_median_db": 0.0006244065273488987,
+          "grid_p90_db": 0.019019785318946297,
+          "grid_coherent_median_db": -0.0010299187672972914,
+          "grid_coherent_p90_db": 0.12047316948207258,
+          "gate_cluster_share": 0.9993485342019544,
+          "from": 4688,
+          "to": 18752,
+          "to_finest": 18752,
+          "target_to_finest_db": -0.0028050708932951807,
+          "grid_p90_to_finest_db": 0.019019785318946297,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": 0.0066245449559829694,
+          "target_coherent_db": 0.0031635739231461457,
+          "grid_median_db": 0.00027976649549385794,
+          "grid_p90_db": 0.016499250070551877,
+          "grid_coherent_median_db": -0.0007097391727887794,
+          "grid_coherent_p90_db": 0.14365012569244834,
+          "gate_cluster_share": 0.999566207569678,
+          "from": 5860,
+          "to": 18752,
+          "to_finest": 18752,
+          "target_to_finest_db": 0.0066245449559829694,
+          "grid_p90_to_finest_db": 0.016499250070551877,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 586,
+          "grid_seconds": 0.1561829550009861,
+          "target_incoherent_db": -46.498538623876904,
+          "target_coherent_db": -51.804147749723825,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 4,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 2.319071078644015,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 57.843213,
+            "median_range_error_m": 2.9836074973895563,
+            "median_abs_range_error_m": 2.9836074973895563,
+            "median_first_range_error_m": 5.9710081173102765,
+            "median_bearing_error_deg": -0.148903810326658,
+            "median_abs_bearing_error_deg": 0.148903810326658,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 1.462198608000108,
+            "sim_seconds_per_ping": 0.365549652000027,
+            "chain_seconds": 0.2935489779993077,
+            "deploy": "popoto_testauv_1row"
+          }
+        },
+        "converged": {
+          "beams": 1172,
+          "grid_seconds": 0.13120820800031652,
+          "target_incoherent_db": -44.89049706077293,
+          "target_coherent_db": -52.74037196534435,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 4,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 2.3520897786440287,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 60.627334975,
+            "median_range_error_m": 2.9947392973895433,
+            "median_abs_range_error_m": 2.9947392973895433,
+            "median_first_range_error_m": 5.89252573223456,
+            "median_bearing_error_deg": -0.22704115138813563,
+            "median_abs_bearing_error_deg": 0.22704115138813563,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 1.3937189260013838,
+            "sim_seconds_per_ping": 0.34842973150034595,
+            "chain_seconds": 0.2051046659998974,
+            "deploy": "popoto_testauv_1row"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.052245262000724324,
+          "target_incoherent_db": -44.884572529235996,
+          "target_coherent_db": -54.224970025696436,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 4,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 2.348099778644041,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 60.562657630000004,
+            "median_range_error_m": 2.992839497389525,
+            "median_abs_range_error_m": 2.992839497389525,
+            "median_first_range_error_m": 5.89252573223456,
+            "median_bearing_error_deg": -0.20837973638812457,
+            "median_abs_bearing_error_deg": 0.20837973638812457,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 1.2308682009988843,
+            "sim_seconds_per_ping": 0.30771705024972107,
+            "chain_seconds": 0.19548292000035872,
+            "deploy": "popoto_testauv_1row"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 1.6080415631039742,
+          "target_coherent_db": -0.9362242156205269,
+          "grid_median_db": 0.8389019541353405,
+          "grid_p90_db": 1.1131768660107402,
+          "grid_coherent_median_db": 0.025954442268644493,
+          "grid_coherent_p90_db": 1.1408068324496448,
+          "gate_cluster_share": 0.9397825480903261
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": 0.005924531536933841,
+          "target_coherent_db": -1.4845980603520843,
+          "grid_median_db": -0.026169565346394037,
+          "grid_p90_db": 0.12314986676007343,
+          "grid_coherent_median_db": -0.10998707361712257,
+          "grid_coherent_p90_db": 1.0096789421664483,
+          "gate_cluster_share": 0.9869717910955025
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 1.613966094640908,
+          "target_coherent_db": -2.4208222759726112,
+          "grid_median_db": 0.8264524725585974,
+          "grid_p90_db": 1.1202300124081237,
+          "grid_coherent_median_db": -0.07675869651890663,
+          "grid_coherent_p90_db": 1.5824931487729206,
+          "gate_cluster_share": 0.9517702815723446
+        },
+        "chain_snr_converged_minus_shipped_db": 2.784121974999998,
+        "chain_snr_own_minus_converged_db": -0.06467734499999267
+      }
+    },
+    {
+      "scenario": "fjord_testauv_trial_1row",
+      "sonar": "popoto_testauv_1row_clocks",
+      "frequency_hz": 5000.0,
+      "max_range_m": 560.0,
+      "pings_configured": 4,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 560,
+      "converged_beams": 11200,
+      "converged_multiplier": 20.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 560,
+          "grid_seconds": 0.36753733299883606,
+          "target_incoherent_db": -50.633009623715466,
+          "target_coherent_db": -62.1996295372083
+        },
+        {
+          "beams": 1120,
+          "grid_seconds": 0.28006680500038783,
+          "target_incoherent_db": -49.99186729414794,
+          "target_coherent_db": -62.48475282792266
+        },
+        {
+          "beams": 2240,
+          "grid_seconds": 0.3038348159989255,
+          "target_incoherent_db": -49.77800024063028,
+          "target_coherent_db": -59.21051365093404
+        },
+        {
+          "beams": 5600,
+          "grid_seconds": 0.41146593400117126,
+          "target_incoherent_db": -50.092873135857296,
+          "target_coherent_db": -56.604521101286295
+        },
+        {
+          "beams": 11200,
+          "grid_seconds": 0.6068305580010929,
+          "target_incoherent_db": -49.83312455933784,
+          "target_coherent_db": -59.534992804079565
+        },
+        {
+          "beams": 22400,
+          "grid_seconds": 0.9934461399989232,
+          "target_incoherent_db": -49.87812000695695,
+          "target_coherent_db": -61.28702754890612
+        },
+        {
+          "beams": 44800,
+          "grid_seconds": 1.7636730999984138,
+          "target_incoherent_db": -49.716633107234955,
+          "target_coherent_db": -61.902599645329715
+        },
+        {
+          "beams": 89600,
+          "grid_seconds": 3.318263740000475,
+          "target_incoherent_db": -49.74451188881154,
+          "target_coherent_db": -62.17207839731658
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": 0.6411423295675291,
+          "target_coherent_db": -0.2851232907143597,
+          "grid_median_db": 0.6846408414592657,
+          "grid_p90_db": 1.2278743847496318,
+          "grid_coherent_median_db": 0.10734425469338248,
+          "grid_coherent_p90_db": 2.3508842588407424,
+          "gate_cluster_share": 0.9066532112736971,
+          "from": 560,
+          "to": 1120
+        },
+        {
+          "target_incoherent_db": 0.2138670535176601,
+          "target_coherent_db": 3.2742391769886225,
+          "grid_median_db": 0.04971464379173529,
+          "grid_p90_db": 0.46456344778309544,
+          "grid_coherent_median_db": -0.003452446218850877,
+          "grid_coherent_p90_db": 1.6475221437764924,
+          "gate_cluster_share": 0.9592094509250316,
+          "from": 1120,
+          "to": 2240
+        },
+        {
+          "target_incoherent_db": -0.314872895227019,
+          "target_coherent_db": 2.6059925496477447,
+          "grid_median_db": 0.001975487796591458,
+          "grid_p90_db": 0.21628523324879492,
+          "grid_coherent_median_db": 0.004602190143686699,
+          "grid_coherent_p90_db": 1.0071296170412416,
+          "gate_cluster_share": 0.9745888279745147,
+          "from": 2240,
+          "to": 5600
+        },
+        {
+          "target_incoherent_db": 0.25974857651945626,
+          "target_coherent_db": -2.9304717027932696,
+          "grid_median_db": 0.0007123640871704638,
+          "grid_p90_db": 0.08559887324805936,
+          "grid_coherent_median_db": 0.000870721945757057,
+          "grid_coherent_p90_db": 0.5120528492357143,
+          "gate_cluster_share": 0.989557102651459,
+          "from": 5600,
+          "to": 11200
+        },
+        {
+          "target_incoherent_db": -0.04499544761910812,
+          "target_coherent_db": -1.7520347448265525,
+          "grid_median_db": 0.00034683069235301857,
+          "grid_p90_db": 0.04078097183731085,
+          "grid_coherent_median_db": 0.0006284982799728666,
+          "grid_coherent_p90_db": 0.26637511450558293,
+          "gate_cluster_share": 0.9956998813760379,
+          "from": 11200,
+          "to": 22400
+        },
+        {
+          "target_incoherent_db": 0.16148689972199293,
+          "target_coherent_db": -0.6155720964235982,
+          "grid_median_db": 0.0007062023113374329,
+          "grid_p90_db": 0.030766569689236554,
+          "grid_coherent_median_db": 0.0028350592205547533,
+          "grid_coherent_p90_db": 0.22162408455217775,
+          "gate_cluster_share": 0.9977033634612535,
+          "from": 22400,
+          "to": 44800
+        },
+        {
+          "target_incoherent_db": -0.027878781576582412,
+          "target_coherent_db": -0.2694787519868669,
+          "grid_median_db": 4.932380423110948e-05,
+          "grid_p90_db": 0.04003472775545862,
+          "grid_coherent_median_db": -0.0034455634511916747,
+          "grid_coherent_p90_db": 0.23693677815744635,
+          "gate_cluster_share": 0.9987413001628905,
+          "from": 44800,
+          "to": 89600
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 0.8550093830851893,
+          "target_coherent_db": 2.989115886274263,
+          "grid_median_db": 0.7830763383671754,
+          "grid_p90_db": 1.3935726088967784,
+          "grid_coherent_median_db": 0.08729570371970621,
+          "grid_coherent_p90_db": 2.5484519552494027,
+          "gate_cluster_share": 0.904274490016579,
+          "from": 560,
+          "to": 2240,
+          "to_finest": 89600,
+          "target_to_finest_db": 0.8884977349039289,
+          "grid_p90_to_finest_db": 1.4549673116516013,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": -0.10100584170935889,
+          "target_coherent_db": 5.880231726636367,
+          "grid_median_db": 0.06670020279197106,
+          "grid_p90_db": 0.5217032094298397,
+          "grid_coherent_median_db": -0.00515399097424111,
+          "grid_coherent_p90_db": 1.7011828021469666,
+          "gate_cluster_share": 0.9592094509250316,
+          "from": 1120,
+          "to": 5600,
+          "to_finest": 89600,
+          "target_to_finest_db": 0.24735540533639977,
+          "grid_p90_to_finest_db": 0.5502367393933503,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": -0.314872895227019,
+          "target_coherent_db": 2.6059925496477447,
+          "grid_median_db": 0.001975487796591458,
+          "grid_p90_db": 0.21628523324879492,
+          "grid_coherent_median_db": 0.004602190143686699,
+          "grid_coherent_p90_db": 1.0071296170412416,
+          "gate_cluster_share": 0.9745888279745147,
+          "from": 2240,
+          "to": 5600,
+          "to_finest": 89600,
+          "target_to_finest_db": 0.03348835181873966,
+          "grid_p90_to_finest_db": 0.24986676937801322,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.21475312890034814,
+          "target_coherent_db": -4.682506447619822,
+          "grid_median_db": 0.0010097257921274714,
+          "grid_p90_db": 0.09084957158024809,
+          "grid_coherent_median_db": 0.0016149524338795358,
+          "grid_coherent_p90_db": 0.5201457093601637,
+          "gate_cluster_share": 0.990816175381425,
+          "from": 5600,
+          "to": 22400,
+          "to_finest": 89600,
+          "target_to_finest_db": 0.34836124704575866,
+          "grid_p90_to_finest_db": 0.09560859314568633,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.11649145210288481,
+          "target_coherent_db": -2.3676068412501508,
+          "grid_median_db": 0.0010926488274055801,
+          "grid_p90_db": 0.048764350856221474,
+          "grid_coherent_median_db": 0.0027003755999390417,
+          "grid_coherent_p90_db": 0.3179026390189372,
+          "gate_cluster_share": 0.9957740213523132,
+          "from": 11200,
+          "to": 44800,
+          "to_finest": 89600,
+          "target_to_finest_db": 0.0886126705263024,
+          "grid_p90_to_finest_db": 0.05076762737337799,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": 0.13360811814541051,
+          "target_coherent_db": -0.8850508484104651,
+          "grid_median_db": 0.0010240642803387339,
+          "grid_p90_db": 0.039948602823591695,
+          "grid_coherent_median_db": -0.000618015827096096,
+          "grid_coherent_p90_db": 0.20593565450794452,
+          "gate_cluster_share": 0.9980737887094384,
+          "from": 22400,
+          "to": 89600,
+          "to_finest": 89600,
+          "target_to_finest_db": 0.13360811814541051,
+          "grid_p90_to_finest_db": 0.039948602823591695,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 560,
+          "grid_seconds": 0.36753733299883606,
+          "target_incoherent_db": -50.633009623715466,
+          "target_coherent_db": -62.1996295372083,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 19,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 15,
+            "confirmed_tracks_last_ping": 4,
+            "target_tracks_last_ping": 4,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 29.854364078643982,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": -0.7069192213559745,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 25.03031007864405,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 38.68872757864398,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 33.979241,
+            "median_range_error_m": -0.7241625139442078,
+            "median_abs_range_error_m": 0.7241625139442078,
+            "median_first_range_error_m": 11.971008117310276,
+            "median_bearing_error_deg": -1.2986496910768324,
+            "median_abs_bearing_error_deg": 1.2986496910768324,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 12.461587772000712,
+            "sim_seconds_per_ping": 3.115396943000178,
+            "chain_seconds": 0.5951163780009665,
+            "deploy": "popoto_testauv_1row"
+          }
+        },
+        "converged": {
+          "beams": 11200,
+          "grid_seconds": 0.6068305580010929,
+          "target_incoherent_db": -49.83312455933784,
+          "target_coherent_db": -59.534992804079565,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 19,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 15,
+            "confirmed_tracks_last_ping": 2,
+            "target_tracks_last_ping": 2,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 30.07647457864408,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": -0.7130739213559423,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 33.46113811,
+            "median_range_error_m": -0.7276445639442102,
+            "median_abs_range_error_m": 0.7276445639442102,
+            "median_first_range_error_m": 2.40960773605579,
+            "median_bearing_error_deg": -1.3290018610768328,
+            "median_abs_bearing_error_deg": 1.3290018610768328,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 13.017912373999934,
+            "sim_seconds_per_ping": 3.2544780934999835,
+            "chain_seconds": 0.4082429649988626,
+            "deploy": "popoto_testauv_1row"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.08039659099995333,
+          "target_incoherent_db": -49.77148464094883,
+          "target_coherent_db": -61.37852313151044,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 20,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 16,
+            "confirmed_tracks_last_ping": 2,
+            "target_tracks_last_ping": 2,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 16.20418827864404,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": -0.7090218213559751,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 33.607359915,
+            "median_range_error_m": -0.7247990139442209,
+            "median_abs_range_error_m": 0.7247990139442209,
+            "median_first_range_error_m": -0.7789918826897235,
+            "median_bearing_error_deg": -1.3485165210768315,
+            "median_abs_bearing_error_deg": 1.3485165210768315,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 11.96946916700108,
+            "sim_seconds_per_ping": 2.99236729175027,
+            "chain_seconds": 0.41042457500043383,
+            "deploy": "popoto_testauv_1row"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 0.7998850643776265,
+          "target_coherent_db": 2.664636733128738,
+          "grid_median_db": 0.807320389282449,
+          "grid_p90_db": 1.4389011666546039,
+          "grid_coherent_median_db": 0.11630050436689615,
+          "grid_coherent_p90_db": 2.6858533938532254,
+          "gate_cluster_share": 0.9096806746918474
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": 0.061639918389012394,
+          "target_coherent_db": -1.8435303274308765,
+          "grid_median_db": -0.007909844401852127,
+          "grid_p90_db": 0.2207547495248106,
+          "grid_coherent_median_db": -0.022120766185358902,
+          "grid_coherent_p90_db": 1.1901479583749097,
+          "gate_cluster_share": 0.9747924080664294
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 0.8615249827666389,
+          "target_coherent_db": 0.8211064056978614,
+          "grid_median_db": 0.7932282508819084,
+          "grid_p90_db": 1.4658340886514596,
+          "grid_coherent_median_db": 0.10647427303802251,
+          "grid_coherent_p90_db": 2.510587983545733,
+          "gate_cluster_share": 0.9054278094139696
+        },
+        "chain_snr_converged_minus_shipped_db": -0.5181028900000015,
+        "chain_snr_own_minus_converged_db": 0.14622180500000326
+      }
+    },
+    {
+      "scenario": "fjord_static_trial_3row",
+      "sonar": "popoto_static_3row_clocks",
+      "frequency_hz": 5000.0,
+      "max_range_m": 180.0,
+      "pings_configured": 4,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 300,
+      "converged_beams": 600,
+      "converged_multiplier": 2.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 300,
+          "grid_seconds": 0.16273473399996874,
+          "target_incoherent_db": -40.03405575119739,
+          "target_coherent_db": -41.140438624853324
+        },
+        {
+          "beams": 600,
+          "grid_seconds": 0.11942613599967444,
+          "target_incoherent_db": -39.767851223968556,
+          "target_coherent_db": -41.23623458474175
+        },
+        {
+          "beams": 1200,
+          "grid_seconds": 0.12407843400069396,
+          "target_incoherent_db": -39.746603213308234,
+          "target_coherent_db": -41.3032300459238
+        },
+        {
+          "beams": 2400,
+          "grid_seconds": 0.13889764600025956,
+          "target_incoherent_db": -39.74687515935618,
+          "target_coherent_db": -41.28221514684837
+        },
+        {
+          "beams": 3000,
+          "grid_seconds": 0.15120443099840486,
+          "target_incoherent_db": -39.75058347750615,
+          "target_coherent_db": -41.2773724944143
+        },
+        {
+          "beams": 4800,
+          "grid_seconds": 0.18685538099998666,
+          "target_incoherent_db": -39.757895140370074,
+          "target_coherent_db": -41.29465922860266
+        },
+        {
+          "beams": 9600,
+          "grid_seconds": 0.28254038500017487,
+          "target_incoherent_db": -39.76105805951202,
+          "target_coherent_db": -41.29562877197966
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": 0.2662045272288367,
+          "target_coherent_db": -0.09579595988842726,
+          "grid_median_db": 0.820362026965346,
+          "grid_p90_db": 1.6857181269530637,
+          "grid_coherent_median_db": 0.005378898186292806,
+          "grid_coherent_p90_db": 0.8586002218114075,
+          "gate_cluster_share": 0.9621707618879265,
+          "from": 300,
+          "to": 600
+        },
+        {
+          "target_incoherent_db": 0.021248010660322336,
+          "target_coherent_db": -0.0669954611820458,
+          "grid_median_db": 0.0013438692281178169,
+          "grid_p90_db": 0.23665285447272863,
+          "grid_coherent_median_db": -0.000573971670830345,
+          "grid_coherent_p90_db": 0.30890836629462376,
+          "gate_cluster_share": 0.9886363636363636,
+          "from": 600,
+          "to": 1200
+        },
+        {
+          "target_incoherent_db": -0.0002719460479454483,
+          "target_coherent_db": 0.021014899075424864,
+          "grid_median_db": 9.009721186550325e-05,
+          "grid_p90_db": 0.06593342532284527,
+          "grid_coherent_median_db": 0.0004426198612906255,
+          "grid_coherent_p90_db": 0.12851209917230996,
+          "gate_cluster_share": 0.996523082866525,
+          "from": 1200,
+          "to": 2400
+        },
+        {
+          "target_incoherent_db": -0.0037083181499681928,
+          "target_coherent_db": 0.004842652434071226,
+          "grid_median_db": -1.1004074649121482e-05,
+          "grid_p90_db": 0.02762695914872738,
+          "grid_coherent_median_db": 0.0001106794684426205,
+          "grid_coherent_p90_db": 0.0613713761684633,
+          "gate_cluster_share": 0.9980683793702917,
+          "from": 2400,
+          "to": 3000
+        },
+        {
+          "target_incoherent_db": -0.0073116628639269265,
+          "target_coherent_db": -0.017286734188360242,
+          "grid_median_db": 2.98981160207077e-05,
+          "grid_p90_db": 0.023977313808833924,
+          "grid_coherent_median_db": 0.0002470292298471401,
+          "grid_coherent_p90_db": 0.056384662685215525,
+          "gate_cluster_share": 0.9978748068006182,
+          "from": 3000,
+          "to": 4800
+        },
+        {
+          "target_incoherent_db": -0.003162919141942666,
+          "target_coherent_db": -0.0009695433769962847,
+          "grid_median_db": -9.293265503355232e-06,
+          "grid_p90_db": 0.017451846048793927,
+          "grid_coherent_median_db": 0.000258686767516128,
+          "grid_coherent_p90_db": 0.06035269170638199,
+          "gate_cluster_share": 0.9992270531400966,
+          "from": 4800,
+          "to": 9600
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 0.28745253788915903,
+          "target_coherent_db": -0.16279142107047306,
+          "grid_median_db": 0.848098562297472,
+          "grid_p90_db": 1.7314666542858115,
+          "grid_coherent_median_db": 0.00883652099487887,
+          "grid_coherent_p90_db": 0.9232449610699773,
+          "gate_cluster_share": 0.9674739261092452,
+          "from": 300,
+          "to": 1200,
+          "to_finest": 9600,
+          "target_to_finest_db": 0.2729976916853758,
+          "grid_p90_to_finest_db": 1.72251963490049,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.020976064612376888,
+          "target_coherent_db": -0.04598056210662094,
+          "grid_median_db": 0.0015997661228554488,
+          "grid_p90_db": 0.2602794412383739,
+          "grid_coherent_median_db": 0.0011656201090965912,
+          "grid_coherent_p90_db": 0.3307312237697359,
+          "gate_cluster_share": 0.986517719568567,
+          "from": 600,
+          "to": 2400,
+          "to_finest": 9600,
+          "target_to_finest_db": 0.0067931644565391025,
+          "grid_p90_to_finest_db": 0.25677242039557663,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": -0.011291927061840568,
+          "target_coherent_db": 0.008570817321135848,
+          "grid_median_db": 0.00018746824699067524,
+          "grid_p90_db": 0.06741049223706198,
+          "grid_coherent_median_db": 0.0004754162055683861,
+          "grid_coherent_p90_db": 0.14544800592676538,
+          "gate_cluster_share": 0.9947846242997875,
+          "from": 1200,
+          "to": 4800,
+          "to_finest": 9600,
+          "target_to_finest_db": -0.014454846203783234,
+          "grid_p90_to_finest_db": 0.06862817948396494,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": -0.014182900155837785,
+          "target_coherent_db": -0.0134136251312853,
+          "grid_median_db": 1.102022496024598e-05,
+          "grid_p90_db": 0.033232653543772646,
+          "grid_coherent_median_db": -9.269061679617389e-05,
+          "grid_coherent_p90_db": 0.08278971396360234,
+          "gate_cluster_share": 0.9971025690554375,
+          "from": 2400,
+          "to": 9600,
+          "to_finest": 9600,
+          "target_to_finest_db": -0.014182900155837785,
+          "grid_p90_to_finest_db": 0.033232653543772646,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": -0.010474582005869593,
+          "target_coherent_db": -0.018256277565356527,
+          "grid_median_db": 2.560828799847554e-05,
+          "grid_p90_db": 0.027190733575019395,
+          "grid_coherent_median_db": 0.00011721665915957722,
+          "grid_coherent_p90_db": 0.07448739341677184,
+          "gate_cluster_share": 0.9971020092735703,
+          "from": 3000,
+          "to": 9600,
+          "to_finest": 9600,
+          "target_to_finest_db": -0.010474582005869593,
+          "grid_p90_to_finest_db": 0.027190733575019395,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 300,
+          "grid_seconds": 0.16273473399996874,
+          "target_incoherent_db": -40.03405575119739,
+          "target_coherent_db": -41.140438624853324,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 20,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 16,
+            "confirmed_tracks_last_ping": 4,
+            "target_tracks_last_ping": 4,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": -0.6681127094094279,
+                "bearing_error_deg": 0.0,
+                "depth_m": 21.56506266
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 39.64430319059059,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 7.8052079905905885,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 37.40994149059057,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 29.056899960000003,
+            "median_range_error_m": -0.21703035940942073,
+            "median_abs_range_error_m": 0.21703035940942073,
+            "median_first_range_error_m": -0.241879409409421,
+            "median_bearing_error_deg": -0.387425124237879,
+            "median_abs_bearing_error_deg": 0.387425124237879,
+            "median_depth_error_m": 3.565154184999999,
+            "median_abs_depth_error_m": 3.565154184999999,
+            "sim_seconds": 23.23162630800107,
+            "sim_seconds_per_ping": 5.807906577000267,
+            "chain_seconds": 1.3433012669993332,
+            "deploy": "popoto_static_3row"
+          }
+        },
+        "converged": {
+          "beams": 600,
+          "grid_seconds": 0.11942613599967444,
+          "target_incoherent_db": -39.767851223968556,
+          "target_coherent_db": -41.23623458474175,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 20,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 16,
+            "confirmed_tracks_last_ping": 5,
+            "target_tracks_last_ping": 5,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 23.108213490590572,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": -0.6699160094094339,
+                "bearing_error_deg": 0.0,
+                "depth_m": 21.60333539
+              },
+              {
+                "target": "target",
+                "kind": "multipath",
+                "range_error_m": 39.05414789059057,
+                "bearing_error_deg": 0.0,
+                "depth_m": 27.66971421
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 30.30122569059057,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 37.40986209059059,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 28.97864185,
+            "median_range_error_m": -0.2158721094094176,
+            "median_abs_range_error_m": 0.2158721094094176,
+            "median_first_range_error_m": -0.241879409409421,
+            "median_bearing_error_deg": -0.39042401423787965,
+            "median_abs_bearing_error_deg": 0.39042401423787965,
+            "median_depth_error_m": 3.6033400600000007,
+            "median_abs_depth_error_m": 3.6033400600000007,
+            "sim_seconds": 22.78935014400122,
+            "sim_seconds_per_ping": 5.697337536000305,
+            "chain_seconds": 1.0796472370002448,
+            "deploy": "popoto_static_3row"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.05759027200110722,
+          "target_incoherent_db": -39.73916473859508,
+          "target_coherent_db": -41.63920382163227,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 20,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 16,
+            "confirmed_tracks_last_ping": 5,
+            "target_tracks_last_ping": 5,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 23.11797479059058,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": -0.6704324094094147,
+                "bearing_error_deg": 0.0,
+                "depth_m": 21.61670652
+              },
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 27.26173439059059,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 29.640231690590582,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 37.40959789059059,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 29.009118905,
+            "median_range_error_m": -0.21534805940942192,
+            "median_abs_range_error_m": 0.21534805940942192,
+            "median_first_range_error_m": -0.241879409409421,
+            "median_bearing_error_deg": -0.3833197192378748,
+            "median_abs_bearing_error_deg": 0.3833197192378748,
+            "median_depth_error_m": 3.61673927,
+            "median_abs_depth_error_m": 3.61673927,
+            "sim_seconds": 22.562265942999147,
+            "sim_seconds_per_ping": 5.640566485749787,
+            "chain_seconds": 1.0694659070013586,
+            "deploy": "popoto_static_3row"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 0.2662045272288367,
+          "target_coherent_db": -0.09579595988842726,
+          "grid_median_db": 0.820362026965346,
+          "grid_p90_db": 1.6857181269530637,
+          "grid_coherent_median_db": 0.005378898186292806,
+          "grid_coherent_p90_db": 0.8586002218114075,
+          "gate_cluster_share": 0.9621707618879265
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": 0.028686485373476955,
+          "target_coherent_db": -0.4029692368905202,
+          "grid_median_db": -0.00449473748153866,
+          "grid_p90_db": 0.22954698652185904,
+          "grid_coherent_median_db": -0.008687826354318702,
+          "grid_coherent_p90_db": 0.5168545350967733,
+          "gate_cluster_share": 0.986517719568567
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 0.29489101260231365,
+          "target_coherent_db": -0.4987651967789475,
+          "grid_median_db": 0.8375325075714642,
+          "grid_p90_db": 1.7271790997806757,
+          "grid_coherent_median_db": 0.0025559316094614787,
+          "grid_coherent_p90_db": 0.9146239781943439,
+          "gate_cluster_share": 0.9692416475163514
+        },
+        "chain_snr_converged_minus_shipped_db": -0.07825811000000371,
+        "chain_snr_own_minus_converged_db": 0.030477055000002196
+      }
+    },
+    {
+      "scenario": "fjord_static_trial_2row",
+      "sonar": "popoto_static_2row_clocks",
+      "frequency_hz": 5000.0,
+      "max_range_m": 2660.0,
+      "pings_configured": 4,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 2660,
+      "converged_beams": 42560,
+      "converged_multiplier": 16.0,
+      "is_converged": false,
+      "note": "target incoherent level still moves across the ladder up to 42560 beams (piecewise-linear bathymetry vertex / caustic edge sensitivity at a point receiver; grid median and p90 already converged)",
+      "ladder": [
+        {
+          "beams": 2660,
+          "grid_seconds": 0.7068994749988633,
+          "target_incoherent_db": -58.2886223638846,
+          "target_coherent_db": -54.82952053200652
+        },
+        {
+          "beams": 5320,
+          "grid_seconds": 0.8625155549998453,
+          "target_incoherent_db": -58.32723043025919,
+          "target_coherent_db": -54.94160822420156
+        },
+        {
+          "beams": 10640,
+          "grid_seconds": 1.1649662090003403,
+          "target_incoherent_db": -58.146256019811815,
+          "target_coherent_db": -54.514232161011726
+        },
+        {
+          "beams": 21280,
+          "grid_seconds": 1.9278763890015398,
+          "target_incoherent_db": -58.3343438990715,
+          "target_coherent_db": -54.93809417189652
+        },
+        {
+          "beams": 26600,
+          "grid_seconds": 2.3057214099990233,
+          "target_incoherent_db": -58.341056102626005,
+          "target_coherent_db": -54.9760222891434
+        },
+        {
+          "beams": 42560,
+          "grid_seconds": 3.404160303000026,
+          "target_incoherent_db": -58.34406712433349,
+          "target_coherent_db": -54.97222398753827
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": -0.03860806637459291,
+          "target_coherent_db": -0.11208769219503978,
+          "grid_median_db": 0.3251308441211904,
+          "grid_p90_db": 1.0445601684897436,
+          "grid_coherent_median_db": 0.35037775552780925,
+          "grid_coherent_p90_db": 5.418242003309321,
+          "gate_cluster_share": 0.7308806410568776,
+          "from": 2660,
+          "to": 5320
+        },
+        {
+          "target_incoherent_db": 0.1809744104473765,
+          "target_coherent_db": 0.4273760631898327,
+          "grid_median_db": 0.15096112524172295,
+          "grid_p90_db": 0.737324310627106,
+          "grid_coherent_median_db": 0.1919162753998176,
+          "grid_coherent_p90_db": 3.6594177347015338,
+          "gate_cluster_share": 0.8408853957815382,
+          "from": 5320,
+          "to": 10640
+        },
+        {
+          "target_incoherent_db": -0.18808787925968318,
+          "target_coherent_db": -0.4238620108847968,
+          "grid_median_db": 0.079635656516622,
+          "grid_p90_db": 0.4133849749843388,
+          "grid_coherent_median_db": 0.1250111323046958,
+          "grid_coherent_p90_db": 2.6420512442604815,
+          "gate_cluster_share": 0.9151900773195877,
+          "from": 10640,
+          "to": 21280
+        },
+        {
+          "target_incoherent_db": -0.006712203554506857,
+          "target_coherent_db": -0.037928117246877946,
+          "grid_median_db": 0.0031234407142235734,
+          "grid_p90_db": 0.20241567614945508,
+          "grid_coherent_median_db": -0.025543693994203864,
+          "grid_coherent_p90_db": 1.667107854908372,
+          "gate_cluster_share": 0.9559478413908963,
+          "from": 21280,
+          "to": 26600
+        },
+        {
+          "target_incoherent_db": -0.00301102170748635,
+          "target_coherent_db": 0.00379830160512995,
+          "grid_median_db": 0.007869997416486531,
+          "grid_p90_db": 0.19066054274063518,
+          "grid_coherent_median_db": 0.02768502313811088,
+          "grid_coherent_p90_db": 1.4747595439247894,
+          "gate_cluster_share": 0.9673352741646858,
+          "from": 26600,
+          "to": 42560
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 0.1423663440727836,
+          "target_coherent_db": 0.3152883709947929,
+          "grid_median_db": 0.4698280788057372,
+          "grid_p90_db": 1.4363166301684513,
+          "grid_coherent_median_db": 0.4866369097727704,
+          "grid_coherent_p90_db": 5.30404003220589,
+          "gate_cluster_share": 0.7496683721811636,
+          "from": 2660,
+          "to": 10640,
+          "to_finest": 42560,
+          "target_to_finest_db": -0.055444760448892794,
+          "grid_p90_to_finest_db": 1.667913375639961,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": -0.007113468812306678,
+          "target_coherent_db": 0.003514052305035875,
+          "grid_median_db": 0.21534062518909425,
+          "grid_p90_db": 0.8813997946735304,
+          "grid_coherent_median_db": 0.3390373686235829,
+          "grid_coherent_p90_db": 3.606224669547352,
+          "gate_cluster_share": 0.8571390381479402,
+          "from": 5320,
+          "to": 21280,
+          "to_finest": 42560,
+          "target_to_finest_db": -0.016836694074299885,
+          "grid_p90_to_finest_db": 0.9405956572287605,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": -0.19781110452167638,
+          "target_coherent_db": -0.4579918265265448,
+          "grid_median_db": 0.1014240944460762,
+          "grid_p90_db": 0.4505779769503622,
+          "grid_coherent_median_db": 0.12968664525945173,
+          "grid_coherent_p90_db": 2.6936175499706696,
+          "gate_cluster_share": 0.9210695876288659,
+          "from": 10640,
+          "to": 42560,
+          "to_finest": 42560,
+          "target_to_finest_db": -0.19781110452167638,
+          "grid_p90_to_finest_db": 0.4505779769503622,
+          "converged": false
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 2660,
+          "grid_seconds": 0.7068994749988633,
+          "target_incoherent_db": -58.2886223638846,
+          "target_coherent_db": -54.82952053200652,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 9,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 5,
+            "confirmed_tracks_last_ping": 2,
+            "target_tracks_last_ping": 2,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 7.929312155359639,
+                "bearing_error_deg": 0.0,
+                "depth_m": 28.3679521
+              },
+              {
+                "target": "target",
+                "kind": "uncertain",
+                "range_error_m": 60.50802915535951,
+                "bearing_error_deg": 0.0,
+                "depth_m": 14.7308636
+              }
+            ],
+            "median_target_snr_db": 51.233036285,
+            "median_range_error_m": 8.1968216553596,
+            "median_abs_range_error_m": 8.1968216553596,
+            "median_first_range_error_m": 46.96370915535954,
+            "median_bearing_error_deg": -0.18007302356474497,
+            "median_abs_bearing_error_deg": 0.18007302356474497,
+            "median_depth_error_m": -31.6175508,
+            "median_abs_depth_error_m": 31.6175508,
+            "sim_seconds": 24.254840371000682,
+            "sim_seconds_per_ping": 6.063710092750171,
+            "chain_seconds": 1.5408645139996224,
+            "deploy": "popoto_static_2row"
+          }
+        },
+        "converged": {
+          "beams": 42560,
+          "grid_seconds": 3.404160303000026,
+          "target_incoherent_db": -58.34406712433349,
+          "target_coherent_db": -54.97222398753827,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 6,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 2,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 7.929049155359735,
+                "bearing_error_deg": 0.0,
+                "depth_m": 28.36870154
+              }
+            ],
+            "median_target_snr_db": 50.977536895,
+            "median_range_error_m": 8.196574655359427,
+            "median_abs_range_error_m": 8.196574655359427,
+            "median_first_range_error_m": 46.96370915535954,
+            "median_bearing_error_deg": -0.19187035356473814,
+            "median_abs_bearing_error_deg": 0.19187035356473814,
+            "median_depth_error_m": -31.617267795,
+            "median_abs_depth_error_m": 31.617267795,
+            "sim_seconds": 29.259675280998636,
+            "sim_seconds_per_ping": 7.314918820249659,
+            "chain_seconds": 1.5193154469998262,
+            "deploy": "popoto_static_2row"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.16729051699985575,
+          "target_incoherent_db": -58.25300939675419,
+          "target_coherent_db": -54.71894736619994,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 5,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 1,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 7.932376155359634,
+                "bearing_error_deg": 0.0,
+                "depth_m": 28.33873339
+              }
+            ],
+            "median_target_snr_db": 50.839807355,
+            "median_range_error_m": 8.199175655359568,
+            "median_abs_range_error_m": 8.199175655359568,
+            "median_first_range_error_m": 46.96370915535954,
+            "median_bearing_error_deg": -0.20037236606474096,
+            "median_abs_bearing_error_deg": 0.20037236606474096,
+            "median_depth_error_m": -31.63931617,
+            "median_abs_depth_error_m": 31.63931617,
+            "sim_seconds": 22.609960601999774,
+            "sim_seconds_per_ping": 5.652490150499943,
+            "chain_seconds": 1.5366708239998843,
+            "deploy": "popoto_static_2row"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": -0.055444760448892794,
+          "target_coherent_db": -0.1427034555317519,
+          "grid_median_db": 0.5651689644781963,
+          "grid_p90_db": 1.667913375639961,
+          "grid_coherent_median_db": 0.5655613356482425,
+          "grid_coherent_p90_db": 5.7626795824588894,
+          "gate_cluster_share": 0.7552722055280326
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": 0.09105772757930453,
+          "target_coherent_db": 0.25327662133832973,
+          "grid_median_db": -0.4355432403565802,
+          "grid_p90_db": 1.047869538076538,
+          "grid_coherent_median_db": -0.4631289486227109,
+          "grid_coherent_p90_db": 6.258515314995558,
+          "gate_cluster_share": 0.6918917479090085
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 0.03561296713041173,
+          "target_coherent_db": 0.11057316580657783,
+          "grid_median_db": 0.182710319777331,
+          "grid_p90_db": 1.1039388134530197,
+          "grid_coherent_median_db": 0.15771151219925975,
+          "grid_coherent_p90_db": 5.680113830581753,
+          "gate_cluster_share": 0.6627412761579902
+        },
+        "chain_snr_converged_minus_shipped_db": -0.2554993899999971,
+        "chain_snr_own_minus_converged_db": -0.13772954000000226
+      }
+    },
+    {
+      "scenario": "ssp_thermocline_static_trial_3row",
+      "sonar": "popoto_static_3row_clocks",
+      "frequency_hz": 5000.0,
+      "max_range_m": 2660.0,
+      "pings_configured": 4,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 2660,
+      "converged_beams": 5320,
+      "converged_multiplier": 2.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 2660,
+          "grid_seconds": 0.592043343000114,
+          "target_incoherent_db": -58.72073566341722,
+          "target_coherent_db": -71.69234669186332
+        },
+        {
+          "beams": 5320,
+          "grid_seconds": 0.7114781030013546,
+          "target_incoherent_db": -58.10398165058798,
+          "target_coherent_db": -61.49899414487986
+        },
+        {
+          "beams": 10640,
+          "grid_seconds": 0.9525758210002095,
+          "target_incoherent_db": -58.11967151073382,
+          "target_coherent_db": -65.29485552523552
+        },
+        {
+          "beams": 21280,
+          "grid_seconds": 1.5208670459996938,
+          "target_incoherent_db": -58.102799419484505,
+          "target_coherent_db": -60.72934111124175
+        },
+        {
+          "beams": 26600,
+          "grid_seconds": 1.7815068240015535,
+          "target_incoherent_db": -58.08398441516115,
+          "target_coherent_db": -60.66360589146713
+        },
+        {
+          "beams": 42560,
+          "grid_seconds": 2.61287960700065,
+          "target_incoherent_db": -58.10638666579127,
+          "target_coherent_db": -60.70692929771299
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": 0.6167540128292401,
+          "target_coherent_db": 10.193352546983462,
+          "grid_median_db": 0.11976346405398972,
+          "grid_p90_db": 0.47017817684560165,
+          "grid_coherent_median_db": 0.08256141107019208,
+          "grid_coherent_p90_db": 1.8583436923354124,
+          "gate_cluster_share": 0.9454175744371823,
+          "from": 2660,
+          "to": 5320
+        },
+        {
+          "target_incoherent_db": -0.01568986014584084,
+          "target_coherent_db": -3.7958613803556602,
+          "grid_median_db": 0.03558202232746871,
+          "grid_p90_db": 0.20660153307642232,
+          "grid_coherent_median_db": -0.006785968726994861,
+          "grid_coherent_p90_db": 1.129673763277398,
+          "gate_cluster_share": 0.9775741499879431,
+          "from": 5320,
+          "to": 10640
+        },
+        {
+          "target_incoherent_db": 0.016872091249318544,
+          "target_coherent_db": 4.565514413993768,
+          "grid_median_db": 0.013543990801258999,
+          "grid_p90_db": 0.08382633127058349,
+          "grid_coherent_median_db": 0.014288528823717853,
+          "grid_coherent_p90_db": 0.6355914015625143,
+          "gate_cluster_share": 0.9932781799379524,
+          "from": 10640,
+          "to": 21280
+        },
+        {
+          "target_incoherent_db": 0.018815004323357698,
+          "target_coherent_db": 0.06573521977462349,
+          "grid_median_db": 0.0019048525364577704,
+          "grid_p90_db": 0.027078312442515285,
+          "grid_coherent_median_db": 0.00011123379933815266,
+          "grid_coherent_p90_db": 0.3182675516824912,
+          "gate_cluster_share": 0.9980825279950912,
+          "from": 21280,
+          "to": 26600
+        },
+        {
+          "target_incoherent_db": -0.022402250630122467,
+          "target_coherent_db": -0.04332340624586095,
+          "grid_median_db": 0.0031290125343620993,
+          "grid_p90_db": 0.026661665910096742,
+          "grid_coherent_median_db": 0.0031810885176999817,
+          "grid_coherent_p90_db": 0.34530916082577995,
+          "gate_cluster_share": 0.9989778709050953,
+          "from": 26600,
+          "to": 42560
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 0.6010641526833993,
+          "target_coherent_db": 6.397491166627802,
+          "grid_median_db": 0.16275657870199917,
+          "grid_p90_db": 0.6043328252690913,
+          "grid_coherent_median_db": 0.07205797942052355,
+          "grid_coherent_p90_db": 2.061145001434528,
+          "gate_cluster_share": 0.9533769063180828,
+          "from": 2660,
+          "to": 10640,
+          "to_finest": 42560,
+          "target_to_finest_db": 0.6143489976259531,
+          "grid_p90_to_finest_db": 0.6708368605387633,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.0011822311034777044,
+          "target_coherent_db": 0.7696530336381073,
+          "grid_median_db": 0.053532685556431286,
+          "grid_p90_db": 0.25667567694730453,
+          "grid_coherent_median_db": 0.007168629867595452,
+          "grid_coherent_p90_db": 1.2198541213536398,
+          "gate_cluster_share": 0.9804946011842564,
+          "from": 5320,
+          "to": 21280,
+          "to_finest": 42560,
+          "target_to_finest_db": -0.002405015203287064,
+          "grid_p90_to_finest_db": 0.269279592258643,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": 0.013284844942553775,
+          "target_coherent_db": 4.58792622752253,
+          "grid_median_db": 0.01855452444886937,
+          "grid_p90_db": 0.09568636710013106,
+          "grid_coherent_median_db": 0.016282873258129993,
+          "grid_coherent_p90_db": 0.642781582580371,
+          "gate_cluster_share": 0.9945708376421923,
+          "from": 10640,
+          "to": 42560,
+          "to_finest": 42560,
+          "target_to_finest_db": 0.013284844942553775,
+          "grid_p90_to_finest_db": 0.09568636710013106,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 2660,
+          "grid_seconds": 0.592043343000114,
+          "target_incoherent_db": -58.72073566341722,
+          "target_coherent_db": -71.69234669186332,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 7,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 3,
+            "confirmed_tracks_last_ping": 2,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 5.564766397035328,
+                "bearing_error_deg": 0.0,
+                "depth_m": 83.38876532
+              }
+            ],
+            "median_target_snr_db": 41.65986916,
+            "median_range_error_m": 10.406760397035214,
+            "median_abs_range_error_m": 10.406760397035214,
+            "median_first_range_error_m": 24.837166397035162,
+            "median_bearing_error_deg": -0.08157835987975659,
+            "median_abs_bearing_error_deg": 0.08157835987975659,
+            "median_depth_error_m": 23.974844509999997,
+            "median_abs_depth_error_m": 23.974844509999997,
+            "sim_seconds": 6.783992882001257,
+            "sim_seconds_per_ping": 1.6959982205003143,
+            "chain_seconds": 0.6367865829997754,
+            "deploy": "popoto_static_3row"
+          }
+        },
+        "converged": {
+          "beams": 5320,
+          "grid_seconds": 0.7114781030013546,
+          "target_incoherent_db": -58.10398165058798,
+          "target_coherent_db": -61.49899414487986,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 4,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 7.674272397035111,
+                "bearing_error_deg": 0.0,
+                "depth_m": 55.61799506
+              }
+            ],
+            "median_target_snr_db": 41.716047495,
+            "median_range_error_m": 14.230564897035265,
+            "median_abs_range_error_m": 14.230564897035265,
+            "median_first_range_error_m": 14.212166397035162,
+            "median_bearing_error_deg": -0.08296138537974684,
+            "median_abs_bearing_error_deg": 0.08296138537974684,
+            "median_depth_error_m": -4.452005835000001,
+            "median_abs_depth_error_m": 4.452005835000001,
+            "sim_seconds": 6.962632584001767,
+            "sim_seconds_per_ping": 1.7406581460004418,
+            "chain_seconds": 0.48728994199882436,
+            "deploy": "popoto_static_3row"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.13985935999880894,
+          "target_incoherent_db": -58.10429759472058,
+          "target_coherent_db": -60.94521063287253,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 4,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 8.58449639703531,
+                "bearing_error_deg": 0.0,
+                "depth_m": 69.78235172
+              }
+            ],
+            "median_target_snr_db": 45.918213115,
+            "median_range_error_m": 14.23137989703514,
+            "median_abs_range_error_m": 14.23137989703514,
+            "median_first_range_error_m": 14.212166397035162,
+            "median_bearing_error_deg": -0.06834019987975637,
+            "median_abs_bearing_error_deg": 0.06834019987975637,
+            "median_depth_error_m": 9.748638110000002,
+            "median_abs_depth_error_m": 9.748638110000002,
+            "sim_seconds": 5.941128366001067,
+            "sim_seconds_per_ping": 1.4852820915002667,
+            "chain_seconds": 0.49285121799948683,
+            "deploy": "popoto_static_3row"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 0.6167540128292401,
+          "target_coherent_db": 10.193352546983462,
+          "grid_median_db": 0.11976346405398972,
+          "grid_p90_db": 0.47017817684560165,
+          "grid_coherent_median_db": 0.08256141107019208,
+          "grid_coherent_p90_db": 1.8583436923354124,
+          "gate_cluster_share": 0.9454175744371823
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": -0.00031594413259483645,
+          "target_coherent_db": 0.5537835120073282,
+          "grid_median_db": 0.04535595613813462,
+          "grid_p90_db": 0.2693062233641844,
+          "grid_coherent_median_db": 0.005575032023841674,
+          "grid_coherent_p90_db": 1.2566126170027614,
+          "gate_cluster_share": 0.9789941858907376
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 0.6164380686966453,
+          "target_coherent_db": 10.74713605899079,
+          "grid_median_db": 0.16411172127938212,
+          "grid_p90_db": 0.6690094175998346,
+          "grid_coherent_median_db": 0.08019072435284964,
+          "grid_coherent_p90_db": 2.1129296276129836,
+          "gate_cluster_share": 0.9528540305010893
+        },
+        "chain_snr_converged_minus_shipped_db": 0.05617833499999847,
+        "chain_snr_own_minus_converged_db": 4.202165620000002
+      }
+    },
+    {
+      "scenario": "popoto_env_summer_mud_60m",
+      "sonar": "popoto_long_range",
+      "frequency_hz": 5000.0,
+      "max_range_m": 5201.0,
+      "pings_configured": 6,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 5201,
+      "converged_beams": 20804,
+      "converged_multiplier": 4.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 5201,
+          "grid_seconds": 0.5170806619989889,
+          "target_incoherent_db": -88.96973538720331,
+          "target_coherent_db": -89.03349749064587
+        },
+        {
+          "beams": 10402,
+          "grid_seconds": 0.6313759180011402,
+          "target_incoherent_db": -88.9970306181729,
+          "target_coherent_db": -89.59732898369067
+        },
+        {
+          "beams": 20804,
+          "grid_seconds": 0.9104762860006304,
+          "target_incoherent_db": -88.87940405738573,
+          "target_coherent_db": -89.6046679680701
+        },
+        {
+          "beams": 41608,
+          "grid_seconds": 1.5271046409998235,
+          "target_incoherent_db": -88.93430212127306,
+          "target_coherent_db": -89.60695498854787
+        },
+        {
+          "beams": 52010,
+          "grid_seconds": 1.7935634420009592,
+          "target_incoherent_db": -88.87970833618034,
+          "target_coherent_db": -89.5429473726895
+        },
+        {
+          "beams": 83216,
+          "grid_seconds": 2.7163106099997094,
+          "target_incoherent_db": -88.88839073675354,
+          "target_coherent_db": -89.54933127355538
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": -0.027295230969585305,
+          "target_coherent_db": -0.5638314930448018,
+          "grid_median_db": 0.06919742173700728,
+          "grid_p90_db": 1.0643158917245952,
+          "grid_coherent_median_db": 0.0022104804054521097,
+          "grid_coherent_p90_db": 2.5134930636564965,
+          "gate_cluster_share": 0.8897798742138365,
+          "from": 5201,
+          "to": 10402
+        },
+        {
+          "target_incoherent_db": 0.11762656078717271,
+          "target_coherent_db": -0.007338984379430258,
+          "grid_median_db": 0.027969627068248397,
+          "grid_p90_db": 0.6259105781449817,
+          "grid_coherent_median_db": 0.00018513522232197947,
+          "grid_coherent_p90_db": 1.0702026245000316,
+          "gate_cluster_share": 0.9685355917667239,
+          "from": 10402,
+          "to": 20804
+        },
+        {
+          "target_incoherent_db": -0.05489806388733598,
+          "target_coherent_db": -0.0022870204777660774,
+          "grid_median_db": 0.006688434811615945,
+          "grid_p90_db": 0.2589296287064802,
+          "grid_coherent_median_db": -5.5078630912025935e-05,
+          "grid_coherent_p90_db": 0.5802021125998169,
+          "gate_cluster_share": 0.9906718429850102,
+          "from": 20804,
+          "to": 41608
+        },
+        {
+          "target_incoherent_db": 0.05459378509272028,
+          "target_coherent_db": 0.06400761585837245,
+          "grid_median_db": 0.0003642607990491681,
+          "grid_p90_db": 0.11166203269651996,
+          "grid_coherent_median_db": 0.00027164818892594416,
+          "grid_coherent_p90_db": 0.26984146527132535,
+          "gate_cluster_share": 0.996144578313253,
+          "from": 41608,
+          "to": 52010
+        },
+        {
+          "target_incoherent_db": -0.008682400573192695,
+          "target_coherent_db": -0.006383900865884584,
+          "grid_median_db": 0.001744388785340273,
+          "grid_p90_db": 0.10776711851269553,
+          "grid_coherent_median_db": -3.387669210695183e-05,
+          "grid_coherent_p90_db": 0.4698265015042218,
+          "gate_cluster_share": 0.9964732285989099,
+          "from": 52010,
+          "to": 83216
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 0.0903313298175874,
+          "target_coherent_db": -0.5711704774242321,
+          "grid_median_db": 0.14134079145270528,
+          "grid_p90_db": 1.378465705274031,
+          "grid_coherent_median_db": 0.0005166589696379456,
+          "grid_coherent_p90_db": 2.578298092279878,
+          "gate_cluster_share": 0.8992662473794549,
+          "from": 5201,
+          "to": 20804,
+          "to_finest": 83216,
+          "target_to_finest_db": 0.08134465044977901,
+          "grid_p90_to_finest_db": 1.6550537501313103,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.06272849689983673,
+          "target_coherent_db": -0.009626004857196335,
+          "grid_median_db": 0.04309794705549917,
+          "grid_p90_db": 0.8088044280171788,
+          "grid_coherent_median_db": 0.00011294377092826458,
+          "grid_coherent_p90_db": 1.0623000448641262,
+          "gate_cluster_share": 0.9699828473413379,
+          "from": 10402,
+          "to": 41608,
+          "to_finest": 83216,
+          "target_to_finest_db": 0.10863988141936431,
+          "grid_p90_to_finest_db": 0.8788922342149831,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": -0.008986679367808392,
+          "target_coherent_db": 0.055336694514721785,
+          "grid_median_db": 0.01452347866981354,
+          "grid_p90_db": 0.3002405927975391,
+          "grid_coherent_median_db": 0.0,
+          "grid_coherent_p90_db": 0.7419236915301454,
+          "gate_cluster_share": 0.988784643588914,
+          "from": 20804,
+          "to": 83216,
+          "to_finest": 83216,
+          "target_to_finest_db": -0.008986679367808392,
+          "grid_p90_to_finest_db": 0.3002405927975391,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 5201,
+          "grid_seconds": 0.5170806619989889,
+          "target_incoherent_db": -88.96973538720331,
+          "target_coherent_db": -89.03349749064587,
+          "end_to_end": {
+            "pings": 6,
+            "total_detections": 0,
+            "primary_target_detections": 0,
+            "target_detections_by_label": {
+              "ship": 0
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 0,
+            "target_tracks_last_ping": 0,
+            "target_track_details": [],
+            "median_target_snr_db": null,
+            "median_range_error_m": null,
+            "median_abs_range_error_m": null,
+            "median_first_range_error_m": null,
+            "median_bearing_error_deg": null,
+            "median_abs_bearing_error_deg": null,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 4.049308251000184,
+            "sim_seconds_per_ping": 0.6748847085000307,
+            "chain_seconds": 3.447393935999571,
+            "deploy": "popoto_vehicle"
+          }
+        },
+        "converged": {
+          "beams": 20804,
+          "grid_seconds": 0.9104762860006304,
+          "target_incoherent_db": -88.87940405738573,
+          "target_coherent_db": -89.6046679680701,
+          "end_to_end": {
+            "pings": 6,
+            "total_detections": 0,
+            "primary_target_detections": 0,
+            "target_detections_by_label": {
+              "ship": 0
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 0,
+            "target_tracks_last_ping": 0,
+            "target_track_details": [],
+            "median_target_snr_db": null,
+            "median_range_error_m": null,
+            "median_abs_range_error_m": null,
+            "median_first_range_error_m": null,
+            "median_bearing_error_deg": null,
+            "median_abs_bearing_error_deg": null,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 5.141071601001386,
+            "sim_seconds_per_ping": 0.8568452668335643,
+            "chain_seconds": 3.4401477390001673,
+            "deploy": "popoto_vehicle"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.1934761669999716,
+          "target_incoherent_db": -88.84858534778456,
+          "target_coherent_db": -88.19172289308355,
+          "end_to_end": {
+            "pings": 6,
+            "total_detections": 0,
+            "primary_target_detections": 0,
+            "target_detections_by_label": {
+              "ship": 0
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 0,
+            "target_tracks_last_ping": 0,
+            "target_track_details": [],
+            "median_target_snr_db": null,
+            "median_range_error_m": null,
+            "median_abs_range_error_m": null,
+            "median_first_range_error_m": null,
+            "median_bearing_error_deg": null,
+            "median_abs_bearing_error_deg": null,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 3.3828461619996233,
+            "sim_seconds_per_ping": 0.5638076936666039,
+            "chain_seconds": 3.458806917999027,
+            "deploy": "popoto_vehicle"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 0.0903313298175874,
+          "target_coherent_db": -0.5711704774242321,
+          "grid_median_db": 0.14134079145270528,
+          "grid_p90_db": 1.378465705274031,
+          "grid_coherent_median_db": 0.0005166589696379456,
+          "grid_coherent_p90_db": 2.578298092279878,
+          "gate_cluster_share": 0.8992662473794549
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": 0.03081870960116362,
+          "target_coherent_db": 1.4129450749865526,
+          "grid_median_db": 0.008232674888609735,
+          "grid_p90_db": 0.3130187313366275,
+          "grid_coherent_median_db": -0.02302595986918008,
+          "grid_coherent_p90_db": 1.0242609619807381,
+          "gate_cluster_share": 0.9593982529925591
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 0.12115003941875102,
+          "target_coherent_db": 0.8417745975623205,
+          "grid_median_db": 0.16825537463298096,
+          "grid_p90_db": 1.6078962600729463,
+          "grid_coherent_median_db": -0.013057088788320272,
+          "grid_coherent_p90_db": 2.6885821328872734,
+          "gate_cluster_share": 0.8684486373165619
+        },
+        "chain_snr_converged_minus_shipped_db": null,
+        "chain_snr_own_minus_converged_db": null
+      }
+    },
+    {
+      "scenario": "popoto_env_winter_sand_200m",
+      "sonar": "popoto_long_range",
+      "frequency_hz": 5000.0,
+      "max_range_m": 9201.0,
+      "pings_configured": 6,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 9201,
+      "converged_beams": 18402,
+      "converged_multiplier": 2.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 9201,
+          "grid_seconds": 2.1453176459999668,
+          "target_incoherent_db": -64.188971807513,
+          "target_coherent_db": -56.96582048563532
+        },
+        {
+          "beams": 18402,
+          "grid_seconds": 2.5718144060010673,
+          "target_incoherent_db": -63.86088964434887,
+          "target_coherent_db": -56.88669094579146
+        },
+        {
+          "beams": 36804,
+          "grid_seconds": 3.481557053999495,
+          "target_incoherent_db": -63.86091180922054,
+          "target_coherent_db": -56.85306614796238
+        },
+        {
+          "beams": 92010,
+          "grid_seconds": 6.159566733998872,
+          "target_incoherent_db": -63.85964746778987,
+          "target_coherent_db": -56.93381239803662
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": 0.328082163164126,
+          "target_coherent_db": 0.07912953984386206,
+          "grid_median_db": 0.0002677838675972384,
+          "grid_p90_db": 0.03771589310044139,
+          "grid_coherent_median_db": -2.6799465825165603e-05,
+          "grid_coherent_p90_db": 0.20165874084687796,
+          "gate_cluster_share": 0.9983090129150867,
+          "from": 9201,
+          "to": 18402
+        },
+        {
+          "target_incoherent_db": -2.2164871666063846e-05,
+          "target_coherent_db": 0.033624797829077124,
+          "grid_median_db": 1.4245430014001871e-05,
+          "grid_p90_db": 0.016074642588452266,
+          "grid_coherent_median_db": 5.893461036487167e-07,
+          "grid_coherent_p90_db": 0.14950572643111656,
+          "gate_cluster_share": 0.9996145710496974,
+          "from": 18402,
+          "to": 36804
+        },
+        {
+          "target_incoherent_db": 0.0012643414306694467,
+          "target_coherent_db": -0.08074625007424174,
+          "grid_median_db": 5.289998904986984e-06,
+          "grid_p90_db": 0.007312419380093125,
+          "grid_coherent_median_db": -6.389948827973834e-06,
+          "grid_coherent_p90_db": 0.13290548860495105,
+          "gate_cluster_share": 0.9998763849464335,
+          "from": 36804,
+          "to": 92010
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 0.3280599982924599,
+          "target_coherent_db": 0.11275433767293919,
+          "grid_median_db": 0.00048320907560414026,
+          "grid_p90_db": 0.04161352783944906,
+          "grid_coherent_median_db": 2.089135243392792e-05,
+          "grid_coherent_p90_db": 0.2159906057978854,
+          "gate_cluster_share": 0.998479493901849,
+          "from": 9201,
+          "to": 36804,
+          "to_finest": 92010,
+          "target_to_finest_db": 0.32932433972312936,
+          "grid_p90_to_finest_db": 0.04216678900796777,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.0012421765590033829,
+          "target_coherent_db": -0.04712145224516462,
+          "grid_median_db": 0.00010672790132019527,
+          "grid_p90_db": 0.01772143653344182,
+          "grid_coherent_median_db": -2.284790641589509e-05,
+          "grid_coherent_p90_db": 0.15558936851633165,
+          "gate_cluster_share": 0.999701751407504,
+          "from": 18402,
+          "to": 92010,
+          "to_finest": 92010,
+          "target_to_finest_db": 0.0012421765590033829,
+          "grid_p90_to_finest_db": 0.01772143653344182,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": 0.0012643414306694467,
+          "target_coherent_db": -0.08074625007424174,
+          "grid_median_db": 5.289998904986984e-06,
+          "grid_p90_db": 0.007312419380093125,
+          "grid_coherent_median_db": -6.389948827973834e-06,
+          "grid_coherent_p90_db": 0.13290548860495105,
+          "gate_cluster_share": 0.9998763849464335,
+          "from": 36804,
+          "to": 92010,
+          "to_finest": 92010,
+          "target_to_finest_db": 0.0012643414306694467,
+          "grid_p90_to_finest_db": 0.007312419380093125,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 9201,
+          "grid_seconds": 2.1453176459999668,
+          "target_incoherent_db": -64.188971807513,
+          "target_coherent_db": -56.96582048563532,
+          "end_to_end": {
+            "pings": 6,
+            "total_detections": 6,
+            "primary_target_detections": 6,
+            "target_detections_by_label": {
+              "ship": 6
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "ship",
+                "kind": "mover",
+                "range_error_m": -3.293516601488591,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 34.885042850000005,
+            "median_range_error_m": -8.50838352850542,
+            "median_abs_range_error_m": 8.50838352850542,
+            "median_first_range_error_m": -7.728388528505548,
+            "median_bearing_error_deg": -0.2874567356980293,
+            "median_abs_bearing_error_deg": 0.2874567356980293,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 21.98479220399895,
+            "sim_seconds_per_ping": 3.664132033999825,
+            "chain_seconds": 5.070836798999153,
+            "deploy": "popoto_vehicle"
+          }
+        },
+        "converged": {
+          "beams": 18402,
+          "grid_seconds": 2.5718144060010673,
+          "target_incoherent_db": -63.86088964434887,
+          "target_coherent_db": -56.88669094579146,
+          "end_to_end": {
+            "pings": 6,
+            "total_detections": 6,
+            "primary_target_detections": 6,
+            "target_detections_by_label": {
+              "ship": 6
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "ship",
+                "kind": "mover",
+                "range_error_m": -3.1770386014886753,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 34.506641544999994,
+            "median_range_error_m": -8.508842028505569,
+            "median_abs_range_error_m": 8.508842028505569,
+            "median_first_range_error_m": -7.728388528505548,
+            "median_bearing_error_deg": -0.29134461757927,
+            "median_abs_bearing_error_deg": 0.29134461757927,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 24.377474645998518,
+            "sim_seconds_per_ping": 4.062912440999753,
+            "chain_seconds": 5.111539343999539,
+            "deploy": "popoto_vehicle"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.7331630319986289,
+          "target_incoherent_db": -63.8880304199531,
+          "target_coherent_db": -56.95784987259833,
+          "end_to_end": {
+            "pings": 6,
+            "total_detections": 6,
+            "primary_target_detections": 6,
+            "target_detections_by_label": {
+              "ship": 6
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "ship",
+                "kind": "mover",
+                "range_error_m": -3.182187601489204,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 34.57316537,
+            "median_range_error_m": -8.508215528505843,
+            "median_abs_range_error_m": 8.508215528505843,
+            "median_first_range_error_m": -7.728388528505548,
+            "median_bearing_error_deg": -0.2884126050792588,
+            "median_abs_bearing_error_deg": 0.2884126050792588,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 20.148417185000653,
+            "sim_seconds_per_ping": 3.358069530833442,
+            "chain_seconds": 5.094827236000128,
+            "deploy": "popoto_vehicle"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 0.328082163164126,
+          "target_coherent_db": 0.07912953984386206,
+          "grid_median_db": 0.0002677838675972384,
+          "grid_p90_db": 0.03771589310044139,
+          "grid_coherent_median_db": -2.6799465825165603e-05,
+          "grid_coherent_p90_db": 0.20165874084687796,
+          "gate_cluster_share": 0.9983090129150867
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": -0.027140775604223677,
+          "target_coherent_db": -0.07115892680687352,
+          "grid_median_db": -0.004965591201394377,
+          "grid_p90_db": 0.02360415197369347,
+          "grid_coherent_median_db": -0.007642638167800191,
+          "grid_coherent_p90_db": 0.6220140290811981,
+          "gate_cluster_share": 0.9993025571375477
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 0.3009413875599023,
+          "target_coherent_db": 0.007970613036988539,
+          "grid_median_db": -0.004031626240194741,
+          "grid_p90_db": 0.04414822119023801,
+          "grid_coherent_median_db": -0.0076791739459900095,
+          "grid_coherent_p90_db": 0.6689655874553176,
+          "gate_cluster_share": 0.9981016711744297
+        },
+        "chain_snr_converged_minus_shipped_db": -0.37840130500001123,
+        "chain_snr_own_minus_converged_db": 0.06652382500000442
+      }
+    },
+    {
+      "scenario": "flank_ridge_nx2d",
+      "sonar": "flank_32",
+      "frequency_hz": 8000.0,
+      "max_range_m": 6776.0,
+      "pings_configured": 1,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 10841,
+      "converged_beams": 21682,
+      "converged_multiplier": 2.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 10841,
+          "grid_seconds": 1.5086971410000842,
+          "target_incoherent_db": -60.46885793820096,
+          "target_coherent_db": -63.305282871827096
+        },
+        {
+          "beams": 21682,
+          "grid_seconds": 1.939757918999021,
+          "target_incoherent_db": -60.3149540192923,
+          "target_coherent_db": -63.14002689384366
+        },
+        {
+          "beams": 43364,
+          "grid_seconds": 2.8596857330012426,
+          "target_incoherent_db": -60.14126020733909,
+          "target_coherent_db": -62.17309619725171
+        },
+        {
+          "beams": 108410,
+          "grid_seconds": 5.624310437000531,
+          "target_incoherent_db": -60.24752066965139,
+          "target_coherent_db": -63.76966953998962
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": 0.15390391890866084,
+          "target_coherent_db": 0.16525597798343483,
+          "grid_median_db": 0.009809568051462884,
+          "grid_p90_db": 0.4069826271674816,
+          "grid_coherent_median_db": 0.01110992264829249,
+          "grid_coherent_p90_db": 2.4559547371676693,
+          "gate_cluster_share": 0.8791397030833651,
+          "from": 10841,
+          "to": 21682
+        },
+        {
+          "target_incoherent_db": 0.1736938119532141,
+          "target_coherent_db": 0.9669306965919517,
+          "grid_median_db": 0.005946539917423636,
+          "grid_p90_db": 0.27516995151160506,
+          "grid_coherent_median_db": 0.004852576030886292,
+          "grid_coherent_p90_db": 1.7625623981818435,
+          "gate_cluster_share": 0.9351925074077956,
+          "from": 21682,
+          "to": 43364
+        },
+        {
+          "target_incoherent_db": -0.10626046231229935,
+          "target_coherent_db": -1.596573342737912,
+          "grid_median_db": 0.00366524696888635,
+          "grid_p90_db": 0.20797042442421682,
+          "grid_coherent_median_db": 0.009574702349420884,
+          "grid_coherent_p90_db": 1.191903618900494,
+          "gate_cluster_share": 0.9650879463945785,
+          "from": 43364,
+          "to": 108410
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 0.32759773086187494,
+          "target_coherent_db": 1.1321866745753866,
+          "grid_median_db": 0.026251260234673553,
+          "grid_p90_db": 0.439646373357028,
+          "grid_coherent_median_db": 0.013354350176664427,
+          "grid_coherent_p90_db": 2.3805741187657037,
+          "gate_cluster_share": 0.8821088694328131,
+          "from": 10841,
+          "to": 43364,
+          "to_finest": 108410,
+          "target_to_finest_db": 0.22133726854957558,
+          "grid_p90_to_finest_db": 0.47666131640198284,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.06743334964091474,
+          "target_coherent_db": -0.6296426461459603,
+          "grid_median_db": 0.015055730978162419,
+          "grid_p90_db": 0.30307218221257143,
+          "grid_coherent_median_db": 0.01542992067753329,
+          "grid_coherent_p90_db": 1.779972783578211,
+          "gate_cluster_share": 0.9358403917794906,
+          "from": 21682,
+          "to": 108410,
+          "to_finest": 108410,
+          "target_to_finest_db": 0.06743334964091474,
+          "grid_p90_to_finest_db": 0.30307218221257143,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": -0.10626046231229935,
+          "target_coherent_db": -1.596573342737912,
+          "grid_median_db": 0.00366524696888635,
+          "grid_p90_db": 0.20797042442421682,
+          "grid_coherent_median_db": 0.009574702349420884,
+          "grid_coherent_p90_db": 1.191903618900494,
+          "gate_cluster_share": 0.9650879463945785,
+          "from": 43364,
+          "to": 108410,
+          "to_finest": 108410,
+          "target_to_finest_db": -0.10626046231229935,
+          "grid_p90_to_finest_db": 0.20797042442421682,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 10841,
+          "grid_seconds": 1.5086971410000842,
+          "target_incoherent_db": -60.46885793820096,
+          "target_coherent_db": -63.305282871827096,
+          "end_to_end": {
+            "pings": 1,
+            "total_detections": 1,
+            "primary_target_detections": 1,
+            "target_detections_by_label": {
+              "target": 1
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 0,
+            "target_tracks_last_ping": 0,
+            "target_track_details": [],
+            "median_target_snr_db": 42.74359843,
+            "median_range_error_m": 0.1545880000003308,
+            "median_abs_range_error_m": 0.1545880000003308,
+            "median_first_range_error_m": 25.066667000000052,
+            "median_bearing_error_deg": 0.0019446865869952035,
+            "median_abs_bearing_error_deg": 0.0019446865869952035,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 4.551479866000591,
+            "sim_seconds_per_ping": 4.551479866000591,
+            "chain_seconds": 0.0452716909985611,
+            "deploy": "LiveChain.DEFAULTS"
+          }
+        },
+        "converged": {
+          "beams": 21682,
+          "grid_seconds": 1.939757918999021,
+          "target_incoherent_db": -60.3149540192923,
+          "target_coherent_db": -63.14002689384366,
+          "end_to_end": {
+            "pings": 1,
+            "total_detections": 1,
+            "primary_target_detections": 1,
+            "target_detections_by_label": {
+              "target": 1
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 0,
+            "target_tracks_last_ping": 0,
+            "target_track_details": [],
+            "median_target_snr_db": 39.75648667,
+            "median_range_error_m": 0.1536180000002787,
+            "median_abs_range_error_m": 0.1536180000002787,
+            "median_first_range_error_m": 28.800000000000182,
+            "median_bearing_error_deg": 0.0011696570340120616,
+            "median_abs_bearing_error_deg": 0.0011696570340120616,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 5.136015808999218,
+            "sim_seconds_per_ping": 5.136015808999218,
+            "chain_seconds": 0.04134464300113905,
+            "deploy": "LiveChain.DEFAULTS"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.43362831700142124,
+          "target_incoherent_db": -60.856779011143225,
+          "target_coherent_db": -65.78785955210797,
+          "end_to_end": {
+            "pings": 1,
+            "total_detections": 1,
+            "primary_target_detections": 1,
+            "target_detections_by_label": {
+              "target": 1
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 0,
+            "target_tracks_last_ping": 0,
+            "target_track_details": [],
+            "median_target_snr_db": 41.09844103,
+            "median_range_error_m": 0.15231599999970058,
+            "median_abs_range_error_m": 0.15231599999970058,
+            "median_first_range_error_m": 25.066667000000052,
+            "median_bearing_error_deg": 0.006386573806992146,
+            "median_abs_bearing_error_deg": 0.006386573806992146,
+            "median_depth_error_m": null,
+            "median_abs_depth_error_m": null,
+            "sim_seconds": 2.434255407000819,
+            "sim_seconds_per_ping": 2.434255407000819,
+            "chain_seconds": 0.04188718700061145,
+            "deploy": "LiveChain.DEFAULTS"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 0.15390391890866084,
+          "target_coherent_db": 0.16525597798343483,
+          "grid_median_db": 0.009809568051462884,
+          "grid_p90_db": 0.4069826271674816,
+          "grid_coherent_median_db": 0.01110992264829249,
+          "grid_coherent_p90_db": 2.4559547371676693,
+          "gate_cluster_share": 0.8791397030833651
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": -0.5418249918509233,
+          "target_coherent_db": -2.6478326582643135,
+          "grid_median_db": -0.07481407454642915,
+          "grid_p90_db": 0.808041135722004,
+          "grid_coherent_median_db": -0.02438443191146118,
+          "grid_coherent_p90_db": 3.635232452361643,
+          "gate_cluster_share": 0.7652848309307622
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": -0.3879210729422624,
+          "target_coherent_db": -2.4825766802808786,
+          "grid_median_db": -0.009269245245817367,
+          "grid_p90_db": 0.7490141011044241,
+          "grid_coherent_median_db": -0.01619046171369261,
+          "grid_coherent_p90_db": 3.5527091929117596,
+          "gate_cluster_share": 0.7596307575180815
+        },
+        "chain_snr_converged_minus_shipped_db": -2.9871117599999977,
+        "chain_snr_own_minus_converged_db": 1.3419543599999955
+      }
+    },
+    {
+      "scenario": "ssp_front_static_trial_2row",
+      "sonar": "popoto_static_2row_clocks",
+      "frequency_hz": 5000.0,
+      "max_range_m": 2660.0,
+      "pings_configured": 4,
+      "shipped_n_beams_config": 0,
+      "shipped_beams": 2660,
+      "converged_beams": 5320,
+      "converged_multiplier": 2.0,
+      "is_converged": true,
+      "note": null,
+      "ladder": [
+        {
+          "beams": 2660,
+          "grid_seconds": 0.5812763950016233,
+          "target_incoherent_db": -59.157353429335075,
+          "target_coherent_db": -59.01144843697497
+        },
+        {
+          "beams": 5320,
+          "grid_seconds": 0.6972152710004593,
+          "target_incoherent_db": -59.06485318566541,
+          "target_coherent_db": -59.21857782720341
+        },
+        {
+          "beams": 10640,
+          "grid_seconds": 0.9430768450001779,
+          "target_incoherent_db": -59.04624976079837,
+          "target_coherent_db": -58.49163809264891
+        },
+        {
+          "beams": 21280,
+          "grid_seconds": 1.464668566999535,
+          "target_incoherent_db": -59.04653925143974,
+          "target_coherent_db": -59.16156143668524
+        },
+        {
+          "beams": 26600,
+          "grid_seconds": 1.7198262689998955,
+          "target_incoherent_db": -59.04798400295797,
+          "target_coherent_db": -59.146542332096914
+        },
+        {
+          "beams": 42560,
+          "grid_seconds": 2.544242210000448,
+          "target_incoherent_db": -59.045437283661535,
+          "target_coherent_db": -59.14291588991304
+        }
+      ],
+      "ladder_steps": [
+        {
+          "target_incoherent_db": 0.09250024366966159,
+          "target_coherent_db": -0.20712939022843813,
+          "grid_median_db": 0.1306537911252353,
+          "grid_p90_db": 0.27502557342588024,
+          "grid_coherent_median_db": 0.0454950316767003,
+          "grid_coherent_p90_db": 1.564337595847586,
+          "gate_cluster_share": 0.9860639628372342,
+          "from": 2660,
+          "to": 5320
+        },
+        {
+          "target_incoherent_db": 0.01860342486704525,
+          "target_coherent_db": 0.7269397345544988,
+          "grid_median_db": 0.021736511011839293,
+          "grid_p90_db": 0.09241775896280353,
+          "grid_coherent_median_db": -0.04350841226773178,
+          "grid_coherent_p90_db": 1.109454600632873,
+          "gate_cluster_share": 0.9951469568688418,
+          "from": 5320,
+          "to": 10640
+        },
+        {
+          "target_incoherent_db": -0.0002894906413715148,
+          "target_coherent_db": -0.6699233440363273,
+          "grid_median_db": 0.0022777107829399868,
+          "grid_p90_db": 0.03531051157860336,
+          "grid_coherent_median_db": 0.008763953857319925,
+          "grid_coherent_p90_db": 0.641606857619909,
+          "gate_cluster_share": 0.9973805251325206,
+          "from": 10640,
+          "to": 21280
+        },
+        {
+          "target_incoherent_db": -0.0014447515182283155,
+          "target_coherent_db": 0.015019104588326115,
+          "grid_median_db": 0.0004231853711663262,
+          "grid_p90_db": 0.018576704050616774,
+          "grid_coherent_median_db": 0.0006525884528377135,
+          "grid_coherent_p90_db": 0.24564927453174054,
+          "gate_cluster_share": 0.9990936244721392,
+          "from": 21280,
+          "to": 26600
+        },
+        {
+          "target_incoherent_db": 0.002546719296432798,
+          "target_coherent_db": 0.0036264421838723138,
+          "grid_median_db": 0.0017482729198407584,
+          "grid_p90_db": 0.017887047322280317,
+          "grid_coherent_median_db": 0.0006223391861201178,
+          "grid_coherent_p90_db": 0.1907024376525327,
+          "gate_cluster_share": 0.9991960586258787,
+          "from": 26600,
+          "to": 42560
+        }
+      ],
+      "convergence_checks": [
+        {
+          "target_incoherent_db": 0.11110366853670683,
+          "target_coherent_db": 0.5198103443260607,
+          "grid_median_db": 0.1553994538105331,
+          "grid_p90_db": 0.29592080310938745,
+          "grid_coherent_median_db": 0.0017850961050437332,
+          "grid_coherent_p90_db": 1.5364927709095588,
+          "gate_cluster_share": 0.9889896373056994,
+          "from": 2660,
+          "to": 10640,
+          "to_finest": 42560,
+          "target_to_finest_db": 0.1119161456735398,
+          "grid_p90_to_finest_db": 0.30161198830777464,
+          "converged": false
+        },
+        {
+          "target_incoherent_db": 0.018313934225673734,
+          "target_coherent_db": 0.057016390518171534,
+          "grid_median_db": 0.02402977412135232,
+          "grid_p90_db": 0.08826711931804597,
+          "grid_coherent_median_db": -0.025489799586491488,
+          "grid_coherent_p90_db": 0.9770583590365144,
+          "gate_cluster_share": 0.995756213365827,
+          "from": 5320,
+          "to": 21280,
+          "to_finest": 42560,
+          "target_to_finest_db": 0.019415902003878216,
+          "grid_p90_to_finest_db": 0.09274436845552668,
+          "converged": true
+        },
+        {
+          "target_incoherent_db": 0.0008124771368329675,
+          "target_coherent_db": -0.6512777972641288,
+          "grid_median_db": 0.0042573782420656245,
+          "grid_p90_db": 0.0341412353490759,
+          "grid_coherent_median_db": 0.008511260203548771,
+          "grid_coherent_p90_db": 0.7270840143280972,
+          "gate_cluster_share": 0.9977105377142503,
+          "from": 10640,
+          "to": 42560,
+          "to_finest": 42560,
+          "target_to_finest_db": 0.0008124771368329675,
+          "grid_p90_to_finest_db": 0.0341412353490759,
+          "converged": true
+        }
+      ],
+      "variants": {
+        "shipped": {
+          "beams": 2660,
+          "grid_seconds": 0.5812763950016233,
+          "target_incoherent_db": -59.157353429335075,
+          "target_coherent_db": -59.01144843697497,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 4,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 20.173533155359564,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 42.764261905,
+            "median_range_error_m": 19.57061165535947,
+            "median_abs_range_error_m": 19.57061165535947,
+            "median_first_range_error_m": 44.96370915535954,
+            "median_bearing_error_deg": -0.11507588406473701,
+            "median_abs_bearing_error_deg": 0.11507588406473701,
+            "median_depth_error_m": -40.041212560000005,
+            "median_abs_depth_error_m": 40.041212560000005,
+            "sim_seconds": 5.427307093999843,
+            "sim_seconds_per_ping": 1.3568267734999608,
+            "chain_seconds": 0.32339567199960584,
+            "deploy": "popoto_static_2row"
+          }
+        },
+        "converged": {
+          "beams": 5320,
+          "grid_seconds": 0.6972152710004593,
+          "target_incoherent_db": -59.06485318566541,
+          "target_coherent_db": -59.21857782720341,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 4,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 21.399998155359754,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 43.403593494999996,
+            "median_range_error_m": 21.50694165535947,
+            "median_abs_range_error_m": 21.50694165535947,
+            "median_first_range_error_m": 44.71370915535954,
+            "median_bearing_error_deg": -0.11996062006473096,
+            "median_abs_bearing_error_deg": 0.11996062006473096,
+            "median_depth_error_m": -40.06014161,
+            "median_abs_depth_error_m": 40.06014161,
+            "sim_seconds": 5.738702802000262,
+            "sim_seconds_per_ping": 1.4346757005000654,
+            "chain_seconds": 0.5515568489990983,
+            "deploy": "popoto_static_2row"
+          }
+        },
+        "own": {
+          "program": "own_cpp",
+          "grid_seconds": 0.13697833200058085,
+          "target_incoherent_db": -59.080689738727855,
+          "target_coherent_db": -59.04987229959382,
+          "end_to_end": {
+            "pings": 4,
+            "total_detections": 4,
+            "primary_target_detections": 4,
+            "target_detections_by_label": {
+              "target": 4
+            },
+            "other_detections": 0,
+            "confirmed_tracks_last_ping": 1,
+            "target_tracks_last_ping": 1,
+            "target_track_details": [
+              {
+                "target": "target",
+                "kind": "static",
+                "range_error_m": 19.563111155359366,
+                "bearing_error_deg": 0.0,
+                "depth_m": null
+              }
+            ],
+            "median_target_snr_db": 43.206002315,
+            "median_range_error_m": 19.565125655359452,
+            "median_abs_range_error_m": 19.565125655359452,
+            "median_first_range_error_m": 44.71370915535954,
+            "median_bearing_error_deg": -0.11915638206474455,
+            "median_abs_bearing_error_deg": 0.11915638206474455,
+            "median_depth_error_m": -39.991836750000004,
+            "median_abs_depth_error_m": 39.991836750000004,
+            "sim_seconds": 4.674071987001298,
+            "sim_seconds_per_ping": 1.1685179967503245,
+            "chain_seconds": 0.3257153759986977,
+            "deploy": "popoto_static_2row"
+          }
+        }
+      },
+      "diffs": {
+        "converged_minus_shipped": {
+          "target_incoherent_db": 0.09250024366966159,
+          "target_coherent_db": -0.20712939022843813,
+          "grid_median_db": 0.1306537911252353,
+          "grid_p90_db": 0.27502557342588024,
+          "grid_coherent_median_db": 0.0454950316767003,
+          "grid_coherent_p90_db": 1.564337595847586,
+          "gate_cluster_share": 0.9860639628372342
+        },
+        "own_minus_converged": {
+          "target_incoherent_db": -0.01583655306244225,
+          "target_coherent_db": 0.168705527609589,
+          "grid_median_db": -0.03337154974498068,
+          "grid_p90_db": 0.10905310671181198,
+          "grid_coherent_median_db": -0.0896191284934057,
+          "grid_coherent_p90_db": 1.3226415249297685,
+          "gate_cluster_share": 0.991911594781403
+        },
+        "own_minus_shipped": {
+          "target_incoherent_db": 0.07666369060721934,
+          "target_coherent_db": -0.038423862618849114,
+          "grid_median_db": 0.10210070699253317,
+          "grid_p90_db": 0.25697627227682346,
+          "grid_coherent_median_db": -0.054959595747292464,
+          "grid_coherent_p90_db": 1.7165980015169102,
+          "gate_cluster_share": 0.9862202965874576
+        },
+        "chain_snr_converged_minus_shipped_db": 0.6393315899999976,
+        "chain_snr_own_minus_converged_db": -0.1975911799999963
+      }
+    }
+  ]
+}
