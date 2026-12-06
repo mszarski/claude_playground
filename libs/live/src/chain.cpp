@@ -382,6 +382,22 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.cfar_noise_map && !opt_.cell_multiscale) {
     throw std::invalid_argument("LiveChain: cfar_noise_model is a setting of cell_statistic multiscale");
   }
+  if (is_given(opt_.detector.cell_false_alarms_per_ping)) {
+    if (!(std::isfinite(opt_.detector.cell_false_alarms_per_ping) && opt_.detector.cell_false_alarms_per_ping > 0.0)) {
+      throw std::invalid_argument("LiveChain: cfar_cell_false_alarms_per_ping: finite, above 0");
+    }
+    if (!opt_.cell_multiscale) {
+      throw std::invalid_argument("LiveChain: cfar_cell_false_alarms_per_ping is a setting of cell_statistic multiscale");
+    }
+  }
+  if (is_given(opt_.detector.hull_false_alarms_per_ping)) {
+    if (!(std::isfinite(opt_.detector.hull_false_alarms_per_ping) && opt_.detector.hull_false_alarms_per_ping > 0.0)) {
+      throw std::invalid_argument("LiveChain: cfar_hull_false_alarms_per_ping: finite, above 0");
+    }
+    if (!opt_.cell_multiscale) {
+      throw std::invalid_argument("LiveChain: cfar_hull_false_alarms_per_ping is a setting of cell_statistic multiscale");
+    }
+  }
   if (opt_.detector.hull_span_m > 0.0 && !opt_.cell_multiscale) {
     throw std::invalid_argument("LiveChain: cfar_hull_span_m is a setting of cell_statistic multiscale");
   }
@@ -1064,6 +1080,8 @@ Report LiveChain::process(PingRecord& record) {
       }
       plan_noise_looks_ = noise_looks;
       detector.false_alarms_per_ping /= doppler_.budget_divisor;   // combine cfar: the union bound over the hypotheses; 1 otherwise
+      if (is_given(detector.cell_false_alarms_per_ping)) detector.cell_false_alarms_per_ping /= doppler_.budget_divisor;
+      if (is_given(detector.hull_false_alarms_per_ping)) detector.hull_false_alarms_per_ping /= doppler_.budget_divisor;
       detector.range_estimate = chain_range_estimate(opt_);
       detector.range_edge = (!opt_.range_edge.has_value() && pw.type == WaveformType::Cw) ? RangeEdge::Off : chain_range_edge(opt_);
       detector.threshold_offset_db = doppler_.threshold_db;        // the Doppler bank's shift (doppler.hpp); 0 without it

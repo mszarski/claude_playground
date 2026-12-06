@@ -1,0 +1,57 @@
+{
+ "what": "sonar-5scv GPU runs on NVIDIA L4 (l4x1): 10 000-ping deep-site false-alarm proof per build on D-349's exact seeds (base_a, base_b, alt_a, alt_b; GPUSONAR_JOB=falsealarm, 7 paired variants alongside deployed D-349, pooled with --pool), 5-seed (61..65) 12 km acceptance across 8 arms (deep12; GPUSONAR_JOB=doppler), and CUDA unit/parity test suite (cuda_tests); ours, simulated",
+ "parts": {
+  "base_a": {
+   "job": "6b14b6675f905d98005dcd51",
+   "flavor": "l4x1",
+   "build": "popoto_face_3x32",
+   "sea_state": 3,
+   "pings": 5000,
+   "seeds": [70000, 70199]
+  },
+  "base_b": {
+   "job": "6b14b668dccc34da94561be3",
+   "flavor": "l4x1",
+   "build": "popoto_face_3x32",
+   "sea_state": 3,
+   "pings": 5000,
+   "seeds": [71000, 71199]
+  },
+  "alt_a": {
+   "job": "6b14b669dccc34da94561be9",
+   "flavor": "l4x1",
+   "build": "popoto_face_3x32_ss5",
+   "sea_state": 5,
+   "pings": 5000,
+   "seeds": [72000, 72199]
+  },
+  "alt_b": {
+   "job": "6b14b66a5f905d98005dcd5f",
+   "flavor": "l4x1",
+   "build": "popoto_face_3x32_ss5",
+   "sea_state": 5,
+   "pings": 5000,
+   "seeds": [73000, 73199]
+  }
+ },
+ "deep12": {
+  "job": "6b14b66b5f905d98005dcd66",
+  "flavor": "l4x1",
+  "builds": ["popoto_face_3x32", "popoto_face_3x32_ss5"],
+  "seeds": [61, 62, 63, 64, 65],
+  "arms": ["d349", "nohull", "b1e4", "b5e5", "cal_s333e6", "cal_s150e6", "cal_s667e7", "cal_s350e7"]
+ },
+ "cuda_tests": {
+  "job": "6b14b63cdccc34da94561b50",
+  "flavor": "l4x1",
+  "ctest": "Statistic|Detector",
+  "pytest": [
+   "tests/python/test_falsealarm_5scv.py",
+   "tests/python/test_noise_model.py",
+   "tests/python/test_live_cpp.py",
+   "tests/python/test_deployment_defaults.py"
+  ],
+  "passed": 191,
+  "exit_code": 0
+ }
+}

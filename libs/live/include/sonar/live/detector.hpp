@@ -142,6 +142,14 @@ struct DetectorOptions {
   /// sample of a sub-block exceeds a high level in more independent ways than its mean has looks (Sec. 49). Set with
   /// `cfar.noise_model: map`.
   bool hull_sample_draws = false;
+  /// Opt-in (sonar-5scv; NaN, default: off, the cell scales share `false_alarms_per_ping` as before). Above 0, the
+  /// integration lengths of `integrate_cells` (the 2 m cell mean by default) split this budget among themselves instead
+  /// of drawing from `false_alarms_per_ping`, decoupling cell-mean tail calibration from the single-sample threshold.
+  double cell_false_alarms_per_ping = kDerive;
+  /// Opt-in (sonar-5scv; NaN, default: off, the hull scale shares `false_alarms_per_ping` as before). Above 0, the
+  /// sparse hull-highlight scale (`hull_span_m > 0`) takes this false-alarm budget per ping instead of drawing from
+  /// `false_alarms_per_ping`, decoupling hull order-statistic calibration from the single-sample planning threshold.
+  double hull_false_alarms_per_ping = kDerive;
 };
 
 /// Opt-in (sonar-cl0q): the equivalent looks of one row's cell mean on a map of cell means [n_bearing][n_cells] (power),
@@ -214,6 +222,8 @@ struct DetectorPlan {
   DetectorHull hull;                     ///< opt-in sparse hull-highlight scale (blocks == 0 when off)
   double noise_looks = kDerive;          ///< DetectorOptions::noise_looks as planned with (NaN: the replica's)
   double dilation = 1.0;                 ///< how far the replica's correlation was stretched along range (1: not)
+  double cell_false_alarms_per_ping = kDerive;  ///< DetectorOptions::cell_false_alarms_per_ping (NaN: shared)
+  double hull_false_alarms_per_ping = kDerive;  ///< DetectorOptions::hull_false_alarms_per_ping (NaN: shared)
   std::int64_t rows = 1;                 ///< maps added in power (stacked rows)
   std::int64_t samples_per_cell = 1;
   double cell_m = 0.0, step_m = 0.0, resolution_m = 0.0;
