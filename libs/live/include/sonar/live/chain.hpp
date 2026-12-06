@@ -14,8 +14,10 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <complex>
 #include <cstdint>
+#include <list>
 #include <map>
 #include <memory>
 #include <optional>
@@ -111,17 +113,20 @@ struct StreamOptions {
 
 /// The map imaged through a depth-only sound-speed profile (D-353, sonar-87rm; imaging_profile.hpp): the backprojection
 /// kernel takes each leg's travel time through the profile (recon::BpProfileTable) instead of range over the record's one
-/// speed. `mode` "auto" (the default): on where the configuration gives this option's own profile (`ssp_depth`/
-/// `ssp_speed`; the elevation's `ssp` alone does not switch it on: the shipped face files carry one and their results
-/// stay as they were), with the backprojection beamformer and the Doppler sweep bank off; else off, the chain bit for
-/// bit as before. "on": as auto, the elevation's `ssp` taken when this option gives none, and a configuration it cannot
-/// act in is refused. "off": the record's one speed even with a profile (the chain before D-353). `anchor_local` (default
-/// on) and `anchor_decay_m` (default 0: a uniform shift): the profile anchored to the record's speed at the array
+/// speed. `mode` "auto" (the code default): on where the configuration gives this option's own profile (`ssp_depth`/
+/// `ssp_speed`; the elevation's `ssp` alone does not switch it on), with the backprojection beamformer and the Doppler
+/// sweep bank off; else off, the chain bit for bit as before. "scene" (the shipped deployment files' mode): uses
+/// `ssp_depth`/`ssp_speed` if given, else `elevation.ssp` when `elevation` is on, else per-ping
+/// `record.environment.profile_depth`/`profile_speed` (>= 2 samples, cached across pings), and cleanly runs one-speed
+/// backprojection when no profile is present or when `beamformer != "backprojection"` / `doppler.mode == SweepBank`.
+/// "on": as auto, the elevation's `ssp` taken when this option gives none, and a configuration it cannot act in is
+/// refused. "off": the record's one speed even with a profile (the chain before D-353). `anchor_local` (default on) and
+/// `anchor_decay_m` (default 0: a uniform shift): the profile anchored to the record's speed at the array
 /// (imaging_profile.hpp). With the elevation stage on, the map's range and bearing are reported: the elevation does not
 /// replace them (its bearing correction would turn an already horizontal bearing a second time). live.py the same.
 struct ImagingProfileOptions {
   std::string mode = "auto";
-  std::vector<double> ssp_depth, ssp_speed;   ///< m (below the surface, elevation.surface_z), m/s; empty: elevation's
+  std::vector<double> ssp_depth, ssp_speed;   ///< m (below the surface, elevation.surface_z), m/s; empty: elevation's / record's
   double water_depth = kNaN;                  ///< m: the bed for the tables (paths that touch it are not taken); NaN: none
   bool anchor_local = true;                   ///< the profile anchored to the record's speed at the array
   double anchor_decay_m = 0.0;                ///< m: the anchor's vertical Gaussian scale; 0: a uniform shift
@@ -397,9 +402,15 @@ class LiveChain {
   /// CUDA Runtime Stream Capture / `cudaGraphExec_t` replay (`confirmed`; the steady-state replay is
   /// our design, `ours`; a related idea in NVIDIA/cuRF v0.1.0, README level only: docs/OPEN_SOURCE.md 3.15).
   std::uint64_t cuda_graph_launches() const { return cuda_graph_launches_; }
-  /// D-353: whether the map is imaged through a profile, and how many profile tables the chain has built (0: off).
+  /// D-353 / D-362: whether the map is imaged through a profile (static or last ping's record cast), and how many profile
+  /// tables the chain has built (0: off).
   bool imaging_profile() const { return imaging_ != nullptr; }
-  std::int64_t imaging_table_builds() const { return imaging_ ? imaging_->builds() : 0; }
+  std::int64_t imaging_table_builds() const {
+    if (imaging_static_) return imaging_ ? imaging_->builds() : 0;
+    std::int64_t total = evicted_imaging_builds_;
+    for (const auto& kv : dynamic_imaging_cache_) total += kv.second->builds();
+    return total;
+  }
   /// Zero-copy borrowed DLPack v1.0 (`confirmed`) view of the latest ping's fine power map
   /// [n_bearings, n_fine_samples] (kDLCUDA on GPU device memory when CUDA resident maps hold it,
   /// kDLCPU on host otherwise; our design, `ours`; a related idea in NVIDIA/cuRF v0.1.0, README level
@@ -422,6 +433,19 @@ class LiveChain {
   bool classifier_tap_on() const { return tap_classifier_; }
 
  private:
+  struct DynamicImagingKey {
+    std::vector<double> depth;
+    std::vector<double> speed;
+    double water_depth = kNaN;
+    bool same(const std::vector<double>& d, const std::vector<double>& s, double wd) const {
+      const bool wd_eq = (std::isnan(water_depth) && std::isnan(wd)) || water_depth == wd;
+      return wd_eq && depth == d && speed == s;
+    }
+  };
+  static constexpr std::size_t kDynamicImagingCacheSize = 8;
+  std::shared_ptr<ImagingProfile> resolve_dynamic_imaging(const std::vector<double>& depth,
+                                                          const std::vector<double>& speed, double water_depth);
+
   ChainOptions opt_;
   ChainDefaults defaults_;
   bool resolved_ = false;
@@ -461,6 +485,9 @@ class LiveChain {
   std::vector<ClassEvidence> evidence_;
   std::uint64_t cuda_graph_launches_ = 0;
   std::shared_ptr<ImagingProfile> imaging_;   ///< D-353: the map's profile and its tables; null: the record's one speed
+  bool imaging_static_ = false;               ///< true when `imaging_` was resolved at construction
+  std::list<std::pair<DynamicImagingKey, std::shared_ptr<ImagingProfile>>> dynamic_imaging_cache_;
+  std::int64_t evicted_imaging_builds_ = 0;
   std::shared_ptr<PlainCudaGraphCache> plain_cuda_cache_;
   std::shared_ptr<SweepBankDeviceMaps> last_device_maps_;
   std::shared_ptr<std::vector<float>> last_fine_host_;

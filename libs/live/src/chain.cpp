@@ -469,22 +469,52 @@ LiveChain::LiveChain(const ChainOptions& options)
     throw std::runtime_error("LiveChain: backend metal, but no Metal device is usable here (built without Metal or no device); "
                              "use backend auto to run on the host when there is none");
   }
-  // D-353: the map through the configuration's sound-speed profile (auto: where one is given).
+  // D-353 / D-362: the map through the configuration's sound-speed profile (auto: where one is given; scene: static ssp
+  // or elevation.ssp when present, else per-ping record.environment.profile_depth / profile_speed).
   const auto profile = chain_imaging_profile(opt_);
   if (!profile.first.empty()) {
-    imaging_ = std::make_shared<ImagingProfile>(profile.first, profile.second, opt_.imaging_profile.water_depth,
+    double wd = opt_.imaging_profile.water_depth;
+    if (std::isnan(wd) && opt_.imaging_profile.mode == "scene" && opt_.imaging_profile.ssp_depth.empty() &&
+        opt_.elevation.enabled && std::isfinite(opt_.elevation.water_depth) && opt_.elevation.water_depth > 0.0) {
+      wd = opt_.elevation.water_depth;
+    }
+    imaging_ = std::make_shared<ImagingProfile>(profile.first, profile.second, wd,
                                                 opt_.elevation.enabled ? opt_.elevation.surface_z : 0.0,
                                                 opt_.imaging_profile.anchor_local, opt_.imaging_profile.anchor_decay_m);
+    imaging_static_ = true;
   }
+}
+
+std::shared_ptr<ImagingProfile> LiveChain::resolve_dynamic_imaging(const std::vector<double>& depth,
+                                                                   const std::vector<double>& speed,
+                                                                   double water_depth) {
+  for (auto it = dynamic_imaging_cache_.begin(); it != dynamic_imaging_cache_.end(); ++it) {
+    if (it->first.same(depth, speed, water_depth)) {
+      dynamic_imaging_cache_.splice(dynamic_imaging_cache_.begin(), dynamic_imaging_cache_, it);
+      return dynamic_imaging_cache_.front().second;
+    }
+  }
+  auto prof = std::make_shared<ImagingProfile>(depth, speed, water_depth,
+                                               opt_.elevation.enabled ? opt_.elevation.surface_z : 0.0,
+                                               opt_.imaging_profile.anchor_local, opt_.imaging_profile.anchor_decay_m);
+  dynamic_imaging_cache_.push_front({DynamicImagingKey{depth, speed, water_depth}, prof});
+  if (dynamic_imaging_cache_.size() > kDynamicImagingCacheSize) {
+    evicted_imaging_builds_ += dynamic_imaging_cache_.back().second->builds();
+    dynamic_imaging_cache_.pop_back();
+  }
+  return prof;
 }
 
 std::pair<std::vector<double>, std::vector<double>> chain_imaging_profile(const ChainOptions& c) {
   const ImagingProfileOptions& p = c.imaging_profile;
-  if (p.mode != "auto" && p.mode != "on" && p.mode != "off") {
-    throw std::invalid_argument("LiveChain: imaging_profile '" + p.mode + "': one of auto, on, off");
+  if (p.mode != "auto" && p.mode != "on" && p.mode != "off" && p.mode != "scene") {
+    throw std::invalid_argument("LiveChain: imaging_profile '" + p.mode + "': one of auto, on, off, scene");
   }
   if (p.ssp_depth.size() != p.ssp_speed.size()) {
     throw std::invalid_argument("LiveChain: imaging_profile ssp: depth and speed must be as long as each other");
+  }
+  if (!p.ssp_depth.empty() && p.ssp_depth.size() < 2) {
+    throw std::invalid_argument("LiveChain: imaging_profile ssp: needs two or more (depth, speed) pairs at increasing depths");
   }
   if (!std::isnan(p.water_depth) && !(std::isfinite(p.water_depth) && p.water_depth > 0.0)) {
     throw std::invalid_argument("LiveChain: imaging_profile water_depth_m: metres above 0 (leave it out for no bed)");
@@ -496,7 +526,8 @@ std::pair<std::vector<double>, std::vector<double>> chain_imaging_profile(const 
   std::vector<double> depth = p.ssp_depth, speed = p.ssp_speed;
   // auto takes only this option's own profile: elevation.ssp alone (the shipped face files) does not switch it on.
   if (depth.empty() && p.mode == "auto") return {};
-  if (depth.empty() && c.elevation.enabled) {
+  if (depth.empty() && c.elevation.enabled && c.elevation.ssp_depth.size() >= 2 &&
+      c.elevation.ssp_depth.size() == c.elevation.ssp_speed.size()) {
     depth = c.elevation.ssp_depth;
     speed = c.elevation.ssp_speed;
   }
@@ -756,6 +787,23 @@ Report LiveChain::process(PingRecord& record) {
     drop_channels(record, opt_.dead_channels);
   }
   if (opt_.sound_speed > 0.0) record.environment.sound_speed = opt_.sound_speed;
+  if (!imaging_static_) {
+    imaging_.reset();
+    if (opt_.imaging_profile.mode == "scene" && opt_.beamformer == "backprojection" &&
+        opt_.doppler.mode == DopplerMode::Off) {
+      const auto& pd = record.environment.profile_depth;
+      const auto& ps = record.environment.profile_speed;
+      if (pd.size() >= 2 && pd.size() == ps.size()) {
+        double wd = opt_.imaging_profile.water_depth;
+        if (std::isnan(wd)) {
+          const double r_wd = record.environment.water_depth;
+          const double max_d = *std::max_element(pd.begin(), pd.end());
+          if (std::isfinite(r_wd) && r_wd > 0.0 && r_wd >= max_d) wd = r_wd;
+        }
+        imaging_ = resolve_dynamic_imaging(pd, ps, wd);
+      }
+    }
+  }
   // D3: a ping whose pulse is the tone alone does not size the chain (its band is 1 / T): the sizes come from the first
   // sweep ping, and a tone-only ping before it is reported but not tracked (live.py the same).
   const bool is_sweep = record.transmit.waveform.type == WaveformType::Lfm || record.transmit.waveform.type == WaveformType::Hfm;

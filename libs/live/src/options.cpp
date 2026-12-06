@@ -445,8 +445,8 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
   // auto (as gpusonar.live): CUDA when the build has it and a device is present, else the host. Without the key: the host.
   else if (is("backend")) c.backend = p.sbl.backend = parse_backend(value);
   else if (is("cuda_graph")) c.cuda_graph = on();
-  // D-353: the map through a depth-only sound-speed profile (chain.hpp ImagingProfileOptions).
-  else if (is("imaging_profile")) c.imaging_profile.mode = option_choice(key, value, {"auto", "on", "off"});
+  // D-353 / D-362: the map through a depth-only sound-speed profile (chain.hpp ImagingProfileOptions).
+  else if (is("imaging_profile")) c.imaging_profile.mode = option_choice(key, value, {"auto", "on", "off", "scene"});
   else if (is("imaging_profile_ssp_depth")) c.imaging_profile.ssp_depth = option_numbers(key, value);
   else if (is("imaging_profile_ssp_speed")) c.imaging_profile.ssp_speed = option_numbers(key, value);
   else if (is("imaging_profile_water_depth_m")) c.imaging_profile.water_depth = v();

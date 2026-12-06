@@ -32,6 +32,8 @@ chain:
     max_step_fraction: 0.65      # Q64 (sonar-ya9s): demote stationary clutter hops to uncertain
     detections: {min_mover_cells: 4}   # Q65 (sonar-w3fq): reject <= 3-cell clutter false movers
     multipath: null              # no 800 m excess-range echo grouping inside the 150 m FLS window
+  imaging_profile:
+    mode: scene
 
 output:
   report: /data/sonar/fls_330k_3d_%Y%m%d_%H%M%S.jsonl

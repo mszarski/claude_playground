@@ -40,6 +40,8 @@ chain:
     detections: {min_mover_cells: 4}   # Q65 (sonar-w3fq): reject <= 3-cell clutter / wake false movers
     multipath: null              # no echo grouping: its 800 m excess range is longer than the whole 450 m window, so every
                                  # farther track on a bearing would be a bounce of a nearer one; the gallery groups none
+  imaging_profile:
+    mode: scene
 
 output:
   report: /data/sonar/fls_170k_%Y%m%d_%H%M%S.jsonl

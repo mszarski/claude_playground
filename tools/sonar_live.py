@@ -126,9 +126,40 @@ def ping_line(r: dict) -> str:
             f"{r['processing_seconds'] * 1e3:.0f} ms")
 
 
+def apply_scenario_profile(cfg: dict, sc: dict) -> None:
+    """When chain.imaging_profile.mode is 'scene' without an explicit imaging_profile.ssp (and backprojection
+    without sweep_bank), populate chain.imaging_profile.ssp (and water_depth_m when known) from the resolved
+    scenario environment's profile so both Python and C++ chains image through the scene's cast."""
+    from gpusonar import doppler
+    from gpusonar.live import DEFAULTS, _merge
+    chain_cfg = dict(cfg.get("chain") or {})
+    merged = _merge(DEFAULTS, chain_cfg)
+    ip = merged.get("imaging_profile")
+    if not isinstance(ip, dict) or ip.get("mode") != "scene" or ip.get("ssp"):
+        return
+    if merged.get("beamformer") != "backprojection" or doppler.on(merged.get("doppler")):
+        return
+    env = sc.get("environment") or {}
+    prof = env.get("profile")
+    if not isinstance(prof, dict):
+        return
+    depth, speed = prof.get("depth"), prof.get("speed")
+    if depth is None or speed is None or len(depth) != len(speed) or len(depth) < 2:
+        return
+    new_ip = dict(chain_cfg.get("imaging_profile") or {})
+    new_ip["ssp"] = {"depth": [float(v) for v in depth], "speed": [float(v) for v in speed]}
+    if new_ip.get("water_depth_m") is None:
+        wd = env.get("water_depth")
+        if wd is not None and float(wd) > 0.0 and float(wd) >= max(new_ip["ssp"]["depth"]):
+            new_ip["water_depth_m"] = float(wd)
+    chain_cfg["imaging_profile"] = new_ip
+    cfg["chain"] = chain_cfg
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("config")
+    ap.add_argument("config", nargs="?", help="deployment configuration file (or pass --config)")
+    ap.add_argument("--config", dest="config_opt", help="deployment configuration file")
     ap.add_argument("--replay", help="a container file to process instead of the configured source")
     ap.add_argument("--scenario", help="a simulated scenario to process instead")
     ap.add_argument("--emulate", help="a scenario to simulate and send to the configured UDP source as board blocks")
@@ -143,9 +174,19 @@ def main(argv=None):
                     help="write the configured sonar's template record and print the equivalent build/bin/sonar_live command")
     ap.add_argument("--program", default="build/bin/sonar_live", help="path of the C++ program in the printed command")
     args = ap.parse_args(argv)
-    cfg = load_yaml(args.config)
+    if args.config and args.config_opt and args.config != args.config_opt:
+        ap.error("cannot specify two different deployment files via positional config and --config")
+    config_path = args.config_opt or args.config
+    if not config_path:
+        ap.error("the following arguments are required: config")
+    cfg = load_yaml(config_path)
     if args.engine:
         cfg["chain"] = dict(cfg.get("chain") or {}, engine=args.engine)
+    sc = None
+    if args.scenario:
+        from gpusonar.config import load_scenario_config
+        sc = load_scenario_config(args.scenario)
+        apply_scenario_profile(cfg, sc)
     if args.export_template:
         print(export_template(cfg, args.export_template, args.program))
         return 0
@@ -158,7 +199,7 @@ def main(argv=None):
     sender = None
     if args.scenario:
         from gpusonar.sim import run_scenario
-        source = run_scenario(args.scenario).records
+        source = run_scenario(sc).records
     elif args.replay:
         source = make_source({"type": "container", "path": args.replay})
     else:

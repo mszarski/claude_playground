@@ -37,6 +37,8 @@
 //   elevation_fold elevation_classify elevation_classify_sigma (0 | 1 each, or a number)
 //   elevation_water_depth elevation_surface_z elevation_roll_sigma_deg elevation_depth_process_noise
 //   elevation_ssp_depth elevation_ssp_speed (comma-separated lists) elevation_row_tolerance_m
+//   imaging_profile (auto | on | off | scene) imaging_profile_ssp_depth imaging_profile_ssp_speed
+//   imaging_profile_water_depth_m imaging_profile_anchor_local (0 | 1) imaging_profile_anchor_decay_m
 //   dead_channels (comma-separated channel rows)
 //   blanking of the projector's own sound: blanking (0 | 1) blanking_recovery_s blanking_taper_s
 //   blanking_mode (zero | ignore); sync_min_quality (a reference burst below it is not used, the board flagged)
@@ -172,6 +174,10 @@ int main(int argc, char** argv) {
       } else if (a == "--pings") max_pings = std::atoll(next().c_str());
       else if (a == "--options") {
         live::load_options(chain_options, passive_options, next());
+      } else if (a == "--imaging-profile") {
+        live::set_option(chain_options, passive_options, "imaging_profile", next());
+      } else if (a.rfind("--imaging-profile=", 0) == 0) {
+        live::set_option(chain_options, passive_options, "imaging_profile", a.substr(std::strlen("--imaging-profile=")));
       } else if (a == "--help" || a == "-h") {
         std::cout << "see the comment at the top of apps/sonar_live.cpp and docs/DEPLOYMENT.md\n";
         return 0;
