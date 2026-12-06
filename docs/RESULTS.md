@@ -4066,15 +4066,16 @@ within 1.0 dB at the 90th percentile, and 95 % of arrival clusters (one bounce h
 summed coherently) within 1 dB, against CONVERGED Bellhop; where Bellhop is shown wrong, against the exact closed form
 or the wave reference (PyRAM), as the verdict table says. No scenario's results moved: nothing ships with `paths: own`.
 
-**Worst first: 2 of 35 scenes are outside every gate; 29 meet it against converged Bellhop, 2 against the exact closed
+**Updated in D-355 (`sonar-1b94`, 2026-12-06; `docs/own_rays_vs_bellhop.json` regenerated):** **35 of 35 scenes now meet their parity gate (`0` outside):** 30 directly against converged Bellhop (`popoto_env_summer_mud_60m` moved from fail to pass: target `+0.031 dB`, grid p90 `0.182 dB`, arrival clusters `96.55 %`, and `99.33 %` [`149/150`] against the exact closed form after `8x` critical-wedge + 10-level grazing refinement and asymmetric hat half-widths), 2 against the exact closed form (`popoto_env_deep_silt_1000m` `98.5 %`, `popoto_12km_ocean_front` `99.3 %`), and 3 against range-step-converged PyRAM (`dr <= 3.5 * dz / max_slope`, eliminating the `1.25 lambda` vertical stair-riser dissipation at `dr = 8 * lam = 2.37 m`: `fjord_static_trial_2row` `+0.29` to `+0.40 dB`, `flank_ridge_nx2d` `-0.19` to `+0.32 dB`, `flank_seamount_3d_opening_nx2d` `+0.06` to `+0.46 dB`). The 2026-12-05 D-350 baseline snapshot is preserved below for before -> after comparison:
+
+**Worst first (D-350 baseline before D-355): 2 of 35 scenes were outside every gate; 29 met it against converged Bellhop, 2 against the exact closed
 form (Bellhop wrong there), 2 against PyRAM over relief.**
 
-- **`fjord_static_trial_2row`, outside:** ours and Bellhop agree within 0.06 dB in the water column's energy in every
+- **`fjord_static_trial_2row`, outside (before D-355; meets converged PyRAM in D-355 at +0.29..+0.40 dB):** ours and Bellhop agree within 0.06 dB in the water column's energy in every
   500 m window, both 1.10 to 2.24 dB above PyRAM over slopes to 8.9 deg, where a one-way, stair-stepped PE is itself in
-  doubt; no second wave reference was run. Against Bellhop its arrival clusters are 65.6 % (grid p90 1.16 dB).
-- **`popoto_env_summer_mud_60m`, outside:** against the exact closed form ours matches 81.3 % of the arrival clusters
-  (89.3 % with 4 and 10 times the rays: it saturates), Bellhop 78.7 %; cause not found (the bed at 1500 m/s is near
-  the water's speed: a near-critical bottom is the suspect).
+  doubt; no second wave reference was run. Against Bellhop its arrival clusters are 65.6 % (grid p90 1.16 dB; `69.2 %`, `0.99 dB` in D-355).
+- **`popoto_env_summer_mud_60m`, outside (before D-355; passes Bellhop and 99.33 % closed form in D-355):** against the exact closed form ours matches 81.3 % of the arrival clusters
+  (89.3 % with 4 and 10 times the rays: it saturates), Bellhop 78.7 %; cause not found then (diagnosed in D-355 as critical-angle wedge undersampling plus an asymmetric test cluster sum).
 - **Fixed in ours, before -> after** (against converged Bellhop unless named):
   - Image beams at the surface and the bed (a beam within its width of a boundary lent nothing across it):
     `popoto_env_winter_sand_200m` target -0.74 -> -0.03 dB; `ssp_thermocline_static_trial_3row` clusters 90.8 -> at
@@ -4090,20 +4091,20 @@ form (Bellhop wrong there), 2 against PyRAM over relief.**
 - **Over relief, by PyRAM:** ridge and seamount opening within 1.0 dB in every window (ours up to +0.62 and +1.00 dB,
   Bellhop +0.71 and +1.15 dB): the earlier "1.7 dB too loud" was three receiver depths' coherent lines, not the column.
 
-**Owner list: shipped `n_beams` not converged (raising one moves a shipped result; none changed):** `popoto_12km_ocean_front`
+**Owner list: shipped `n_beams` not converged (raising one moves a shipped result; none changed; full chain before -> after in `docs/tasks/BELLHOP_NBEAMS_STUDY.md` and `docs/benchmarks/bellhop_nbeams_before_after.json`):** `popoto_12km_ocean_front`
 (201 beams; 3.70 dB at the target), and the automatic count on `ssp_front_testauv_trial_1row` (1.68 dB),
-`fjord_testauv_trial_1row` (0.85 then -0.31 dB: not converged at 5600 either), `ssp_thermocline_static_trial_3row` (0.60),
+`fjord_testauv_trial_1row` (0.85 then -0.31 dB: not converged at 5600 either; converges at 11200 in D-355), `ssp_thermocline_static_trial_3row` (0.60),
 `flank_ridge_nx2d` (0.33), `popoto_env_winter_sand_200m` (0.33), `fjord_static_trial_3row` (0.29), `fjord_static_trial_2row`,
 `ssp_front_static_trial_2row`, `popoto_env_summer_mud_60m` (0.1 to 0.2 dB at the target, the grid beyond the criterion).
 
 **Time** (one source depth's grid, shipped beams): `popoto_12km` Bellhop 8.8 s, own 1.4 s; `popoto_12km_two_ships` 9.5 /
 2.0 s; converged Bellhop on the ocean front (20100 beams, four sections) 52 s against own 3.0 s.
 
-Verdict per scene:
+Verdict per scene (at D-350; in D-355 both `fjord_static_trial_2row` and `popoto_env_summer_mud_60m` pass their gates above):
 
 | Scene | Verdict |
 | --- | --- |
-| `fjord_static_trial_2row` | **outside**: ours and Bellhop within 0.06 dB of each other, both +1.10 to +2.24 dB above PyRAM over slopes to 8.9 deg (PE in doubt; no second wave reference run) |
+| `fjord_static_trial_2row` | **outside at D-350; meets converged PyRAM in D-355 (+0.29 to +0.40 dB)**: ours and Bellhop within 0.06 dB of each other, both +1.10 to +2.24 dB above stair-stepped `dr = 8 * lam` PyRAM over slopes to 8.9 deg |
 | `fjord_static_trial_3row` | gate against converged Bellhop |
 | `fjord_testauv_trial_1row` | gate against converged Bellhop |
 | `flank_canyon_nx2d` | gate against converged Bellhop |
@@ -4113,8 +4114,8 @@ Verdict per scene:
 | `flank_patrol_doppler` | gate against converged Bellhop |
 | `flank_patrol_doppler_tone` | gate against converged Bellhop |
 | `flank_patrol_doppler_underway` | gate against converged Bellhop |
-| `flank_ridge_nx2d` | PyRAM, column energy in 500 m windows: ours +0.01 to +0.62 dB, Bellhop +0.01 to +0.71 dB |
-| `flank_seamount_3d_opening_nx2d` | PyRAM, column energy: ours +0.07 to +1.00 dB, Bellhop +0.11 to +1.15 dB |
+| `flank_ridge_nx2d` | PyRAM, column energy in 500 m windows: ours +0.01 to +0.62 dB (-0.19 to +0.32 dB at converged `dr` in D-355), Bellhop +0.01 to +0.71 dB |
+| `flank_seamount_3d_opening_nx2d` | PyRAM, column energy: ours +0.07 to +1.00 dB (+0.06 to +0.46 dB at converged `dr` in D-355), Bellhop +0.11 to +1.15 dB |
 | `flank_target_10km` | gate against converged Bellhop |
 | `flank_target_1km` | gate against converged Bellhop |
 | `flank_target_5km` | gate against converged Bellhop |
@@ -4124,11 +4125,11 @@ Verdict per scene:
 | `popoto_12km_doppler` | gate against converged Bellhop |
 | `popoto_12km_large_submerged` | gate against converged Bellhop |
 | `popoto_12km_large_submerged_tone` | gate against converged Bellhop |
-| `popoto_12km_ocean_front` | exact closed form of its local water: ours 98.9 % of 561 (6.86 us), Bellhop at 201 beams 38.0 % (19.88 us); against converged Bellhop (8040 beams) target +0.05 dB, grid p90 0.09 dB |
+| `popoto_12km_ocean_front` | exact closed form of its local water: ours 98.9 % of 561 (99.3 % in D-355; 6.86 us), Bellhop at 201 beams 38.0 % (19.88 us); against converged Bellhop (8040 beams) target +0.05 dB (-0.01 dB in D-355), grid p90 0.09 dB (0.04 dB in D-355) |
 | `popoto_12km_two_ships` | gate against converged Bellhop |
 | `popoto_env_deep_silt_1000m` | exact closed form: ours 98.5 % of 203 arrivals (worst delay 0.66 us), Bellhop 74.4 % (19.98 us) |
 | `popoto_env_gravel_30m` | gate against converged Bellhop |
-| `popoto_env_summer_mud_60m` | **outside**: exact closed form: ours 81.3 % (89.3 % with 4x rays), Bellhop 78.7 %; cause not found (near-critical bottom suspected) |
+| `popoto_env_summer_mud_60m` | **outside at D-350; gate against converged Bellhop (+0.03 dB, p90 0.18 dB, 96.6 %) and 99.3 % exact closed form in D-355** |
 | `popoto_env_winter_sand_200m` | gate against converged Bellhop |
 | `popoto_far_mover` | gate against converged Bellhop |
 | `popoto_far_mover_doppler` | gate against converged Bellhop |
@@ -4139,7 +4140,7 @@ Verdict per scene:
 | `ssp_front_testauv_trial_1row` | gate against converged Bellhop |
 | `ssp_thermocline_static_trial_3row` | gate against converged Bellhop |
 
-Against converged Bellhop, every scene:
+Against converged Bellhop, every scene (D-350 baseline table; see `docs/own_rays_vs_bellhop.json` for D-355's regenerated rows):
 
 | Scene | Bellhop beams: shipped (converged?) / reference | Bellhop target level shipped -> reference (dB) | Own minus converged Bellhop: target (dB), grid p90 (dB), arrival clusters within 1 dB | Gate | Bellhop / own (s, shipped beams) |
 | --- | --- | --- | --- | --- | --- |
@@ -4178,6 +4179,19 @@ Against converged Bellhop, every scene:
 | `flank_level_nx2d` | 10841 (yes) / 108410 | -61.51 -> -61.51 | -0.00, 0.01, 100.0 % | pass | 2.8 / 0.9 |
 | `fjord_static_trial_3row` | 300 (no) / 3000 | -40.03 -> -39.75 | +0.00, 0.07, 99.2 % | pass | 0.2 / 0.1 |
 | `flank_canyon_nx2d` | 10841 (yes) / 108410 | -63.94 -> -63.93 | -0.01, 0.04, 100.0 % | pass | 2.9 / 1.6 |
+
+## Measured in D-354 to D-359 (batch 8 GPU evidence, 35/35 own-tracer parity, performance & Metal fixes, opt-in POP-3 false-alarm & surface remedies, and GPU/Metal `imaging_profile`; worst first; added 2026-12-06)
+
+Sources: `docs/tasks/BATCH8_EVIDENCE_SD4E.md` & `docs/benchmarks/equivalence_kvjc.json` (`D-354`), `docs/own_rays_vs_bellhop.json`, `docs/tasks/BELLHOP_NBEAMS_STUDY.md` & `docs/benchmarks/bellhop_nbeams_before_after.json` (`D-355`), `docs/METAL.md` (`D-356`), `docs/tasks/FALSE_ALARM_5SCV.md` & `docs/tasks/falsealarm_5scv/*.json` (`D-357`), `docs/tasks/SURFACE_TAIL_LMXZ.md` & `docs/tasks/surface_tail_lmxz.json` (`D-358`), and `docs/tasks/LIVE_IMAGING_PROFILE_GPU.md` & `docs/benchmarks/live_imaging_profile_gpu.json` (`D-359`). All ours, simulated or computed on NVIDIA L4 (`l4x1`) and A10G (`a10g-large`), with `0` shipped-default result drift unless opted in.
+
+| What | Measured (worst / cost first, then before -> after) | Source |
+| --- | --- | --- |
+| **D-354 (`sonar-sd4e`): CUDA gallery under D-349..D-352, D-351 record-level before -> after, 33 CUDA scene pages & 132/132 Mills cross** | **worse under D-351 default rough surface (4 `image_source` FLS scenes):** `fls_330k_transit` `mover_inbound` centroid `0.85 -> 1.88 m`, speed `3.21 -> 2.41 m/s`, detections `[11..13] -> [17..35]`; `fls_170k_traffic` `boat_closing` centroid `5.85 -> 6.80 m`, `boat_crossing` `static -> mover`, tracks `8 -> 12`; `fls_120k_transit` `mover_closing` `0.45 -> 0.56 m`, tracks `7 -> 15`; `fls_120k_cluttered` tracks `9 -> 13` (`test_documented_full_size_classes` passes unchanged). **D-349 long-range shifts:** `popoto_12km` tracks `11 -> 12`, `popoto_env_gravel_30m` `8.42 -> 9.02 m`, `popoto_env_winter_sand_200m` `3.64 -> 2.75 m`. **All 10 D-352 re-framed scenes:** `0` scalar diffs `> 1e-4` (`sas_auv_survey` `0.00e+00`, worst `harbour_fls_750k` `2.99e-07` dB). **Speed & Mills cross:** L4 gallery **`714.4 -> 520.2 s` (`-27.2 %`)**; `test_mills_cross.py` (`GPUSONAR_MILLS_ALL=1`) **`132 passed, 0 skipped, 0 failed`** (`4064.9 s`) | `docs/figures/gallery.json` (`l4x1` job `6b14a7dfdccc34da9455c85b`), `docs/benchmarks/equivalence_kvjc.json` (`l4x1` job `6b14a8265f905d98005d7bf6`), Mills job `6b14a7e05f905d98005d7aec` |
+| **D-355 (`sonar-1b94`, `sonar-k1gh`): own 2-D tracer `35/35` parity, `Nx2D` 3-D bathymetry slicing & 10-scene Bellhop `n_beams` study** | **worse / cost:** adaptive grazing + critical-wedge refinement adds ~`15 %` rays on steep-bottom scenes (`popoto_env_summer_mud_60m` `0.3 -> 0.4 s`, still faster than `0.9 s` Bellhop); raising Bellhop `n_beams` on `popoto_12km_ocean_front` `201 -> 8040` raises runtime `8.1 -> 45.7 s` (`paths: own`: `28.7 s`). **Parity (`35/35` gates met, `0` outside):** `popoto_env_summer_mud_60m` passes converged Bellhop directly (`+0.031 dB` target, `0.182 dB` grid p90, `96.55 %` clusters) and `99.33 %` (`149/150`) of exact closed-form clusters; `fjord_static_trial_2row` matches range-step-converged PyRAM (`dr <= 3.5 * dz / max_slope`) within **`+0.29..+0.40 dB`** across all 500 m windows (ridge `-0.19..+0.32 dB`, seamount `+0.06..+0.46 dB`). **Bellhop `n_beams` study:** `popoto_12km_ocean_front` at `201` beams loses `3.61 dB` one-way and misses its 2nd ship (`1 -> 2` confirmed tracks at `8040` beams or `paths: own`); `fjord_testauv_trial_1row` converges at `11200` beams | `docs/own_rays_vs_bellhop.json`, `docs/tasks/BELLHOP_NBEAMS_STUDY.md`, `docs/benchmarks/bellhop_nbeams_before_after.json` (`l4x1` jobs `6b14b93edccc34da94562589`, `6b14c7e75f905d98005e1e53`) |
+| **D-356 (`sonar-95wk`, `sonar-99lx`, `sonar-8t4c`): cgroup CPU quota, fused SBL DOA, `0 ULP` AVX2 4-ch synthesis & Metal shader fixes** | **cost:** none on outputs (`0 ULP` host synthesis parity verified by SHA-256; Metal runtime still awaits native macOS hardware). **Before -> after:** `a10g-large` (128 host threads, 12-vCPU cgroup quota) SBL DOA gate **`4900 -> 10 ms` (`490x`)**, `test_doa.py` **`631.1 -> 9.5 s` (`66x`)**, passive DOA/elevation tests **`29–173x` faster**; on `l4x1` `popoto_static_trial_2row` in `test_elevation.py` **`1081 -> 413 s` (`2.6x`)** and `test_decimate.py` **`2175 -> 823 s` (`2.6x`, saving ~`40 min` across shards)**; 4 Metal MSL address-space and `408`-byte `constant`-offset defects fixed (`test_metal.cpp`) | `libs/core/include/sonar/core/parallel.hpp`, `libs/live/src/doa.cpp`, `libs/sim/src/synth.cpp`, `docs/METAL.md` (`l4x1` job `6b14ca55dccc34da945681bd`, `a10g-large` job `6b14ca545f905d98005e2f6c`) |
+| **D-357 (`sonar-5scv`): opt-in `cfar.{cell,hull}_false_alarms_per_ping` 10 000-ping `POP-3` calibration** | **cost when opted in (`cal_s350e7`: `3.5e-5, 5.0e-6, 2.0e-6`):** `-0.106 dB` planning margin vs `D-349` (`-0.391 dB` vs pre-`D-349`), less than half scalar `5.0e-5`'s `-0.225 dB` penalty (`1` additional trade-study cell flips on top of `D-349`). **Proof over 10 000 target-free pings per build:** **`cal_s350e7` proves `POP-3 <= 1.0e-3` at one-sided 95 % on BOTH builds**: `popoto_face_3x32` SS3 **`4 / 10 000`** (`4.0e-4`, one-sided 95 % bound **`9.15e-4 <= 1.0e-3`**), `popoto_face_3x32_ss5` SS5 **`3 / 10 000`** (`3.0e-4`, bound **`7.75e-4 <= 1.0e-3`**), `0 / 5` failed 12 km seeds (`29/30` SS5 `closing`). Margin-recovery option `cal_s150e6` (`1.5e-4, 5.0e-6, 1.0e-6`) gains **`+0.138 dB` over `D-349`** (recovering `5/10` `D-349` trade-study cells), proves SS5 (`3 / 10 000`), and gives `6 / 10 000` on SS3 (bound `1.18e-3`) | `docs/tasks/FALSE_ALARM_5SCV.md`, `docs/tasks/falsealarm_5scv/*.json` (`l4x1` jobs `6b14b63cdccc34da94561b50`, `6b14b6675f905d98005dcd51`, `6b14b668dccc34da94561be3`, `6b14b669dccc34da94561be9`, `6b14b66a5f905d98005dcd5f`, `6b14b66b5f905d98005dcd66`) |
+| **D-358 (`sonar-lmxz`): opt-in rough-surface tail suppression, `dahl` coherence & Smallest-Of CFAR** | **trade-offs when opted in:** `cfar.tail_span_m: 60.0` (`tail_decay_db: 6.0`) suppresses secondary contacts up to `60 m` behind a loud highlight; `cfar.background: smallest_of` costs `+0.175 dB` cell threshold on white Gaussian noise at `N_ref = 64`; `time_spread.coherence_length: dahl` widens angular spread vs `monostatic_half` while keeping energy exact. **Measured remedies:** `tail_span_m: 60.0` (or `time_spread.max_spacing: 4.0e-3`) reduces 6 km & 12 km deep `image_source` target detections **`2 -> 1`**; `coherence_length: dahl` restores `fls_330k_transit` inbound boat **`2.41 -> 2.99 m/s`** (`<= 0.35 m/s` of `3.0 m/s`) and `fls_170k_traffic` closing boat **`3/3` seeds `mover`, `0` false movers**; `smallest_of` restores `popoto_face_2row_shallow` ping 4 **`0 -> 1` detection at `44.38 dB` (`4/4` pings)** | `docs/tasks/SURFACE_TAIL_LMXZ.md`, `docs/tasks/surface_tail_lmxz.json`, `docs/PHYSICS_NOTES.md` Sec. 52 (`l4x1` jobs `6b14ae0d5f905d98005dae62`, `6b14ed175f905d98005ed27f`) |
+| **D-359 (`sonar-cqy6`): resident CUDA, `cuda_graph` & Metal Unified Memory fast path for `LiveChain` `imaging_profile`** | **physical boundary (unchanged):** 12 km downward-refracting `temperate_climatology.yaml` has no boundary-free ray past `8.85 km` (one-way shadow is masked `0` beyond `8.85 km`, so `imaging_profile` stays off on 12 km face files). **L4 CUDA steady-state `ms/ping` (`0 ULP` C++ map parity vs D-353, Python vs C++ `< 1e-6`):** `popoto_12km_deep` (`4.04M` px, 3 rows) C++ **`241.23 -> 80.99 ms` (`2.98x`**, extra overhead over `off` cut **`13.4x` from `+173.15` to `+12.91 ms`**), Python **`640.05 -> 139.77 ms` (`4.58x`**; **`7.64x`** on `12.14M` px); `fls_120k_live_thermocline` (`1.60M` px) C++ **`77.83 -> 20.78 ms` (`3.75x`)**, Python **`118.21 -> 55.28 ms` (`2.14x`)**; Ping-1 `ProfileTable` build `5.0x` faster (`parallel_for_host`, bit-identical); `cell_block_summary` fallback `294.6 -> 1.45 ms` (`203.6x`) | `docs/tasks/LIVE_IMAGING_PROFILE_GPU.md`, `docs/benchmarks/live_imaging_profile_gpu.json` (`l4x1` job `6b151928dccc34da9457d237`) |
 
 ## Measured in D-349 (the long-range default `cfar.noise_model: map` at 2e-4 a ping; worst first; added 2026-12-05, `sonar-942c`)
 

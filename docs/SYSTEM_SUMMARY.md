@@ -210,7 +210,7 @@ Bellhop3D run on the CPU as processes.
 - [E8] `python/gpusonar/sim/propagation.py:1293`
 - [E9] `python/gpusonar/sim/refraction.py:632`
 - [E10] `python/gpusonar/environment.py:845`
-- [E11] `python/gpusonar/sim/bellhop.py:1087`
+- [E11] `python/gpusonar/sim/bellhop.py:1154`
 - [E12] `python/gpusonar/sim/bellhop3d.py:648`
 - [E13] `python/gpusonar/sim/propagation.py:205`
 - [E14] `python/gpusonar/sim/refraction.py` (no `wind`)
@@ -218,7 +218,7 @@ Bellhop3D run on the CPU as processes.
 - [E16] `python/gpusonar/depthplan.py:180`
 - [E17] `python/gpusonar/sim/bellhop.py:406`
 - [E18] `python/gpusonar/sim/bellhop3d.py:475`
-- [E19] `python/gpusonar/sim/timespread.py:1271`
+- [E19] `python/gpusonar/sim/timespread.py:1367`
 - [E20] `python/gpusonar/sim/simulator.py:305`
 - [E21] `python/gpusonar/sim/simulator.py:320`
 - [E22] `python/gpusonar/sim/simulator.py:315`
@@ -231,7 +231,7 @@ Bellhop3D run on the CPU as processes.
 - [E29] `python/gpusonar/sim/engine.py:7`
 - [E30] `python/gpusonar/viz/trace.py:734`
 - [E31] `python/gpusonar/sim/propagation.py:1277`
-- [E32] `python/gpusonar/sim/bellhop.py:1097`
+- [E32] `python/gpusonar/sim/bellhop.py:1164`
 - [E33] `tests/python/test_sparc_oracle.py:490`
 - [E34] `tests/python/test_sparc_oracle.py:522`
 - [E35] `python/gpusonar/sim/scene.py:583`
@@ -240,10 +240,10 @@ Bellhop3D run on the CPU as processes.
 - [E38] `python/gpusonar/sim/bellhop.py:775`
 - [E39] `python/gpusonar/sim/reverb.py:40`
 - [E41] `python/gpusonar/sim/scene.py:661`
-- [E42] `python/gpusonar/environment.py:1102`
+- [E42] `python/gpusonar/environment.py:1103`
 - [E43] `python/gpusonar/environment.py:722`
-- [E44] `python/gpusonar/sim/timespread.py:1285`
-- [E45] `python/gpusonar/sim/bellhop.py:827`
+- [E44] `python/gpusonar/sim/timespread.py:1381`
+- [E45] `python/gpusonar/sim/bellhop.py:841`
 - [E46] `python/gpusonar/sim/propagation.py:1324`
 - [E47] `python/gpusonar/recon/fls.py:73`
 - [E48] `python/gpusonar/sim/refraction.py:843`
@@ -251,13 +251,13 @@ Bellhop3D run on the CPU as processes.
 - [E50] `python/gpusonar/sim/engine.py:32`
 - [E51] `python/gpusonar/metocean_feeds.py:95`
 - [E53] `python/gpusonar/sim/propagation.py` (no `rms_wave_height|rms_height`)
-- [E54] `python/gpusonar/environment.py:1034`
+- [E54] `python/gpusonar/environment.py:1035`
 - [E55] `python/gpusonar/sim/timespread.py:326`
 - [E56] `python/gpusonar/environment.py:798`
 - [E57] `python/gpusonar/environment.py:663`
 - [E58] `python/gpusonar/environment.py:849`
-- [E59] `python/gpusonar/environment.py:1048`
-- [E60] `python/gpusonar/environment.py:1061`
+- [E59] `python/gpusonar/environment.py:1049`
+- [E60] `python/gpusonar/environment.py:1062`
 - [E61] `python/gpusonar/environment.py:950`
 - [E62] `python/gpusonar/environment.py:821`
 - [E63] `python/gpusonar/environment.py:814`
@@ -265,8 +265,8 @@ Bellhop3D run on the CPU as processes.
 - [E65] `python/gpusonar/sim/propagation.py:291`
 - [E66] `python/gpusonar/environment.py:748`
 - [E67] `python/gpusonar/environment.py:842`
-- [E68] `python/gpusonar/sim/perpath.py:148`
-- [E69] `python/gpusonar/sim/perpath.py:132`
+- [E68] `python/gpusonar/sim/perpath.py:154`
+- [E69] `python/gpusonar/sim/perpath.py:138`
 - [E70] `python/gpusonar/environment.py:763`
 <!-- /system_summary:evidence -->
 
