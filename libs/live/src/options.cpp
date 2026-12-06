@@ -195,6 +195,9 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
     c.detector.hull_highlights = i();
     if (c.detector.hull_highlights < 1) throw std::invalid_argument("cfar_hull_highlights: 1 or more");
   }
+  else if (is("cfar_background")) c.detector.background = parse_cfar_background(value);
+  else if (is("cfar_tail_span_m")) c.detector.tail_span_m = option_nonnegative(key, value);
+  else if (is("cfar_tail_decay_db")) c.detector.tail_decay_db = option_nonnegative(key, value);
   else if (is("cfar_range_estimate")) c.range_estimate = parse_range_estimate(value);
   else if (is("cfar_range_edge_correction")) c.range_edge = parse_range_edge(value);   // off | pulse; unset: chain_range_edge
   else if (is("doppler_mode")) c.doppler.mode = parse_doppler_mode(value);   // off | sweep_bank (doppler.hpp; D4)
@@ -646,6 +649,10 @@ std::string options_json(const ChainOptions& c) {
     j.num("cfar_hull_span_m", d.hull_span_m).integer("cfar_hull_highlights", d.hull_highlights);
   }
   if (c.cfar_noise_map) j.text("cfar_noise_model", "map");          // said only when not the default
+  if (d.background != CfarBackground::Mean) j.text("cfar_background", cfar_background_name(d.background));
+  if (d.tail_span_m > 0.0 || d.tail_decay_db != DetectorOptions{}.tail_decay_db) {
+    j.num("cfar_tail_span_m", d.tail_span_m).num("cfar_tail_decay_db", d.tail_decay_db);
+  }
   const DopplerOptions& dop = c.doppler;
   j.text("doppler_mode", doppler_mode_name(dop.mode)).num("doppler_max_range_rate_m_s", dop.max_range_rate).num("doppler_step_m_s", dop.step)
       .integer("doppler_hypotheses", dop.hypotheses).num("doppler_unknown_ownship_m_s", dop.unknown_ownship)

@@ -88,6 +88,7 @@ struct DetectorCellKernel {
   float* background;            ///< [n]
   float* peak;                  ///< [n]
   unsigned char* flag;          ///< [n]
+  const double* so_inv_bias = nullptr;  ///< optional [n_cells]: 1 / mu_so where SmallestOf applies, 0 at ends; null for Mean
 
   /// std::clamp's result.
   SONAR_HD static std::int64_t clamp(std::int64_t v, std::int64_t lo, std::int64_t hi) { return v < lo ? lo : (hi < v ? hi : v); }
@@ -97,14 +98,21 @@ struct DetectorCellKernel {
     const double* c = csum + b * (n_cells + 1);
     const std::int64_t lo0 = clamp(j - guard - train, 0, n_cells), lo1 = clamp(j - guard, 0, n_cells);
     const std::int64_t hi0 = clamp(j + guard + 1, 0, n_cells), hi1 = clamp(j + guard + 1 + train, 0, n_cells);
-    std::int64_t count = (lo1 - lo0) + (hi1 - hi0);
-    if (count < 1) count = 1;
-    double mean = (c[lo1] - c[lo0] + c[hi1] - c[hi0]) / static_cast<double>(count);
-    const double off = offset[j];
-    if (off != 0.0) {
-      double e = (off > 0.0 ? slope[2 * b] : slope[2 * b + 1]) * off;
-      e = e < -2.3 ? -2.3 : (2.3 < e ? 2.3 : e);
-      mean *= std::exp(e);
+    double mean = 0.0;
+    if (so_inv_bias != nullptr && so_inv_bias[j] > 0.0) {
+      const double m_lo = (c[lo1] - c[lo0]) / static_cast<double>(lo1 - lo0);
+      const double m_hi = (c[hi1] - c[hi0]) / static_cast<double>(hi1 - hi0);
+      mean = (m_lo < m_hi ? m_lo : m_hi) * so_inv_bias[j];
+    } else {
+      std::int64_t count = (lo1 - lo0) + (hi1 - hi0);
+      if (count < 1) count = 1;
+      mean = (c[lo1] - c[lo0] + c[hi1] - c[hi0]) / static_cast<double>(count);
+      const double off = offset[j];
+      if (off != 0.0) {
+        double e = (off > 0.0 ? slope[2 * b] : slope[2 * b + 1]) * off;
+        e = e < -2.3 ? -2.3 : (2.3 < e ? 2.3 : e);
+        mean *= std::exp(e);
+      }
     }
     level[i] = mean;
     background[i] = static_cast<float>(mean);
@@ -172,6 +180,7 @@ struct DetectorHullKernel {
   unsigned char* flag;          ///< [n]: updated to 2 where 0 and hull test passes
   float* hull_stat;             ///< [n]
   float* hull_equiv;            ///< [n]
+  const double* so_inv_bias = nullptr;  ///< optional [n_cells]: 1 / mu_so where SmallestOf applies, 0 at ends; null for Mean
 
   SONAR_HD void operator()(std::int64_t i) const {
     const std::int64_t b = i / n_cells, j = i % n_cells;
@@ -192,14 +201,20 @@ struct DetectorHullKernel {
       const std::int64_t lo1 = DetectorCellKernel::clamp(j - hull_guard, 0, n_cells);
       const std::int64_t hi0 = DetectorCellKernel::clamp(j + hull_guard + 1, 0, n_cells);
       const std::int64_t hi1 = DetectorCellKernel::clamp(j + hull_guard + 1 + train, 0, n_cells);
-      std::int64_t count = (lo1 - lo0) + (hi1 - hi0);
-      if (count < 1) count = 1;
-      mean = (c[lo1] - c[lo0] + c[hi1] - c[hi0]) / static_cast<double>(count);
-      const double off = hull_offset[j];
-      if (off != 0.0) {
-        double ex = (off > 0.0 ? slope[2 * b] : slope[2 * b + 1]) * off;
-        ex = ex < -2.3 ? -2.3 : (2.3 < ex ? 2.3 : ex);
-        mean *= std::exp(ex);
+      if (so_inv_bias != nullptr && so_inv_bias[j] > 0.0) {
+        const double m_lo = (c[lo1] - c[lo0]) / static_cast<double>(lo1 - lo0);
+        const double m_hi = (c[hi1] - c[hi0]) / static_cast<double>(hi1 - hi0);
+        mean = (m_lo < m_hi ? m_lo : m_hi) * so_inv_bias[j];
+      } else {
+        std::int64_t count = (lo1 - lo0) + (hi1 - hi0);
+        if (count < 1) count = 1;
+        mean = (c[lo1] - c[lo0] + c[hi1] - c[hi0]) / static_cast<double>(count);
+        const double off = hull_offset[j];
+        if (off != 0.0) {
+          double ex = (off > 0.0 ? slope[2 * b] : slope[2 * b + 1]) * off;
+          ex = ex < -2.3 ? -2.3 : (2.3 < ex ? 2.3 : ex);
+          mean *= std::exp(ex);
+        }
       }
     }
     const double floor = mean < 1e-300 ? 1e-300 : mean;

@@ -87,7 +87,14 @@ DEFAULTS = {
              # its own map (detect.map_cell_looks) and plans the cell mean and the hull with them, the hull counting every
              # sample of its window as a draw (libs/live detector.hpp DetectorOptions::noise_looks, hull_sample_draws;
              # docs/PHYSICS_NOTES.md Sec. 49). For noise that is not white across the band after beamforming.
-             "noise_model": "replica"},
+             "noise_model": "replica",
+             # Opt-in background estimator and causal multipath-tail merge (sonar-lmxz; defaults "mean" and 0.0: bit-identical).
+             # background "smallest_of": unbiased split-window smallest-of estimator (Trunk 1978, via secondary Richards 2014
+             # Sec. 7.4; Gamma debiasing ours) where both half-windows hold at least max(1, train // 2) cells, preventing a
+             # strong arrival's own multipath tail in the far window from masking it. tail_span_m > 0: absorbs a weaker later
+             # group within tail_span_m behind an earlier stronger group's first_range on the same beam (at least tail_decay_db
+             # weaker, no unabsorbed arrival between them).
+             "background": "mean", "tail_span_m": 0.0, "tail_decay_db": 6.0},
     "min_snr_db": 9.0,
     # Sweep range-Doppler coupling (sonar-fyj, sonar-o6tv): an echo closing at v reads factor x v nearer with an up-chirp
     # (farther with a down-chirp; detect.sweep_range_doppler_factor: f0 T / B for LFM, f_stop T / B for HFM). None (not
@@ -297,7 +304,14 @@ def detector_plan(record, cfg: dict | None = None, rows: int | None = None, nois
         o["noise_looks"] = float(noise_looks)
     plan = core.live_detector_plan(record, g["n_cells"], g["k"], g["step"], [float(v) for v in bearings], rows, g["guard"], g["train"],
                                    cfg["window"] == "hann" and cfg["beamformer"] != "mvdr", o)
-    plan["train_cells"] = 2 * g["train"]
+    min_half = max(1, g["train"] // 2)
+    j_mid = g["n_cells"] // 2
+    c_lo = max(0, min(j_mid - g["guard"], g["train"]))
+    c_hi = max(0, min(g["n_cells"] - (j_mid + g["guard"] + 1), g["train"]))
+    if cfg["cfar"].get("background", "mean") == "smallest_of" and c_lo >= min_half and c_hi >= min_half:
+        plan["train_cells"] = min(c_lo, c_hi)
+    else:
+        plan["train_cells"] = 2 * g["train"]
     return plan
 
 
@@ -561,6 +575,22 @@ def check_choices(cfg: dict) -> None:
         raise ValueError("chain.cfar.noise_model: is a setting of cell_statistic multiscale (libs/live LiveChain refuses it too)")
     if float(hull_span) > 0.0 and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
         raise ValueError(f"chain.cfar.hull_span_m: is a setting of cell_statistic multiscale, not "
+                         f"{cfg.get('cell_statistic')!r} (libs/live LiveChain refuses it too)")
+    bg_mode = cfar_cfg.get("background", "mean")
+    if bg_mode not in detect.CFAR_BACKGROUNDS:
+        raise ValueError(f"chain.cfar.background: {bg_mode!r} ({' or '.join(detect.CFAR_BACKGROUNDS)})")
+    if bg_mode != "mean" and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
+        raise ValueError("chain.cfar.background: is a setting of cell_statistic multiscale (libs/live LiveChain refuses it too)")
+    if bg_mode != "mean" and doppler.on(cfg.get("doppler")) and (cfg.get("doppler") or {}).get("combine") == "cfar":
+        raise ValueError("chain.cfar.background: smallest_of is not made for doppler combine cfar (libs/live LiveChain refuses it too)")
+    tail_span = cfar_cfg.get("tail_span_m", 0.0)
+    if isinstance(tail_span, bool) or not (isinstance(tail_span, (int, float, np.number)) and np.isfinite(float(tail_span)) and float(tail_span) >= 0.0):
+        raise ValueError(f"chain.cfar.tail_span_m: {tail_span!r} (a finite length, 0 (off) or more)")
+    tail_decay = cfar_cfg.get("tail_decay_db", 6.0)
+    if isinstance(tail_decay, bool) or not (isinstance(tail_decay, (int, float, np.number)) and np.isfinite(float(tail_decay)) and float(tail_decay) >= 0.0):
+        raise ValueError(f"chain.cfar.tail_decay_db: {tail_decay!r} (a finite number of dB, 0 or more)")
+    if float(tail_span) > 0.0 and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
+        raise ValueError(f"chain.cfar.tail_span_m: is a setting of cell_statistic multiscale, not "
                          f"{cfg.get('cell_statistic')!r} (libs/live LiveChain refuses it too)")
     check_classify_fit(_merge(DEFAULTS["classify"], cfg.get("classify")))
 
@@ -931,6 +961,13 @@ def detector_options(cfg: dict, record=None) -> dict:
         o["hull_highlights"] = hull_hi
     if f.get("noise_model", "replica") != "replica":
         o["noise_model"] = str(f["noise_model"])        # opt-in (sonar-cl0q): said only when on
+    if f.get("background", "mean") != "mean":
+        o["background"] = str(f["background"])          # opt-in (sonar-lmxz): said only when on
+    tail_span = float(f.get("tail_span_m", 0.0))
+    tail_decay = float(f.get("tail_decay_db", 6.0))
+    if tail_span > 0.0 or tail_decay != 6.0:
+        o["tail_span_m"] = tail_span
+        o["tail_decay_db"] = tail_decay
     estimate = chain_range_estimate(cfg)
     if estimate not in RANGE_ESTIMATES:
         raise ValueError(f"chain.cfar.range_estimate: {estimate!r} ({' or '.join(RANGE_ESTIMATES)})")
@@ -2345,6 +2382,7 @@ class LiveChain:
                                if cfg["cfar"].get("noise_model", "replica") == "map" else None)
                 key = (power.shape[1], k, train, n_rows, shift, None if bank is None else float(bank["pedestal_m"]), divisor, pulse,
                        float(cfg["cfar"]["hull_span_m"]), int(cfg["cfar"]["hull_highlights"]),
+                       str(cfg["cfar"]["background"]), float(cfg["cfar"]["tail_span_m"]), float(cfg["cfar"]["tail_decay_db"]),
                        None if noise_looks is None or not np.isfinite(noise_looks) else float(noise_looks))
                 if self._plan_key != key and noise_looks is not None and key in self._looks_plans:
                     # cfar.noise_model map: a plan made before for these looks (the others unchanged) is taken again.

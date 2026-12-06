@@ -5895,3 +5895,61 @@ arrivals p90 1.66 -> 0.00 dB; summer mud 2.53 -> 0.60 dB; the Lloyd mirror at re
 amplitude to a history's edge, a beam does not (the closed-form test counts those edge arrivals apart). Over relief the
 water column's energy (incoherent intensity summed over depth, times range) is the comparison with PyRAM: over the
 ridge ours is within 0.62 dB in 500 m windows, Bellhop 0.71 dB.
+
+---
+
+## 52. Rough-surface tail discretisation, Dahl (2004) spatial coherence, and unbiased Smallest-Of CFAR (`sonar-lmxz`)
+
+Three independent mechanisms behind the rough-surface findings recorded when `image_source` gained wind-on-surface by
+default (`D-351`; full diagnostics and before/after tables in `docs/tasks/SURFACE_TAIL_LMXZ.md`), each kept opt-in so
+shipped defaults remain unchanged until the owner chooses.
+
+**52.1 Discrete-tap comb concentration on long surface tails (`time_spread.max_spacing`, `cfar.tail_span_m`; ours).**
+For a submerged target at `z_t = 150 m` seen from `z_own = 225 m` at `6 km` (`12 km`) under `5 m/s` wind (`facet` mean
+excess delay `T = 17.6 ms` at `6 km`, `35.2 ms` at `12 km`), the `3 T` tail spans `52.9 ms` (`39.7 m` in range) and
+`105.6 ms` (`79.2 m`). With the default `taps = 6`, each tap integrates `8.8` to `17.6 ms` of diffuse scattered energy
+into one coherent point arrival of `0.50 ms` compressed-pulse width (`18x` to `35x` peak concentration, `+12.5` to
+`+15.5 dB`), separated from the next tap by `6.6` to `13.2 m` (`> merge_m` once intermediate taps fluctuate below the
+single-sample threshold), producing a second detection at `6047.7 m` (`13.2 dB`) and `12029.4 m` (`13.6 dB`). Raising
+`taps` to `>= 12` (`time_spread.max_spacing: 2.0e-3` s, adaptive `min(max_taps, ceil(span / max_spacing))`) restores an
+overlapping diffuse envelope with one detection per ping. On already-recorded `taps = 6` streams, `cfar.tail_span_m > 0`
+in `multiscale_group` / `detect.multiscale` causally absorbs any weaker later component within `tail_span_m` behind an
+earlier stronger component's `first_range` on the same beam (within `merge_u` in `sin(bearing)`, at least
+`cfar.tail_decay_db` weaker, and with no unabsorbed arrival between them on that beam), preserving two-target resolution
+for comparable targets `40 m` apart.
+
+**52.2 Anisotropic spatial coherence of rough-surface forward scatter (`time_spread.coherence_length: "dahl"`;
+`confirmed`, Dahl 2004 eqs. (7)-(9)).** `TimeSpreadProvider`'s default `coherence_length = 10.0 m` (`D-76`, chosen for
+`4-12 kHz` before `170-330 kHz` FLS existed) quantises target coordinates into world-fixed `10 m` cubes. By Dahl (2004),
+J. Acoust. Soc. Am. 115(2), p. 592, eqs. (7)-(9) (`confirmed`), the horizontal (`d*_H = d*_HL`) and vertical (`d*_V`)
+spatial coherence lengths at carrier wavenumber `k = 2 pi f / c`, grazing angle `theta_g`, source depth `SD`, receiver
+(or scatterer) depth `RD`, and rms large-scale slope `S_L = sqrt(mss)` are
+
+    k d*_H = k d*_HL = (1 + RD / SD) / (S_L sin theta_g),
+    k d*_V           = (1 + RD / SD) / (S_L cos theta_g),
+
+coherence volume `(2 d*_HL)(2 d*_H)(2 d*_V)` (`confirmed`). Using voxel dimensions `(2 d*_H, 2 d*_V)` (`SD` guarded below
+by `lambda / 2`) gives `(0.155 m, 0.022 m)` at `170 kHz` and `(0.080 m, 0.011 m)` at `330 kHz` (`8 deg` grazing,
+`SD = 5 m, RD = 0.2 m, 5 m/s` wind): `460x` to `890x` smaller vertically than `10 m`. At `330 kHz` (`fls_330k_transit`),
+the `10 m` boundary at `y = 60 m` pinned the crossing `12 m` boat's centroid to `2.27 m/s` across the 4-ping quick
+window; at `170 kHz` (`fls_170k_traffic`), forcing all 12 stern-propeller scatterers (`+-0.15 m` in `z`) into one voxel
+turned incoherent spatial averaging into a single-draw Swerling-1 fade.
+
+**52.3 Unbiased Gamma-looks Smallest-Of CFAR against multipath self-masking (`cfar.background: "smallest_of"`;
+Trunk 1978 `via secondary` Richards 2014 Sec. 7.4, multi-look Gamma debiasing `ours`).** On `popoto_face_2row_shallow`
+(`100 m` water, `3 km` range, `14` bounce orders), late surface/bottom arrivals fill the entire far training window
+`[3015 m, 3115 m]` (`guard_m = 20 m`, `train_m = 100 m`) with `+27 dB` self-clutter while the near window
+`[2875 m, 2975 m]` holds clean ambient noise (`1x`), inflating the two-sided cell-averaging mean by `+24 dB` and
+compressing a `+44 dB` echo to `15.24–15.32 dB` on pings 2–3 (flat; ping 1 `< 15.0 dB`, ping 4 `15.30 dB`) and to
+`15.53–15.96 dB` on pings 2–3 (rough; ping 1 `13.98 dB` and ping 4 `14.71 dB`, both `< 15.0 dB` `min_snr_db`,
+recovering to `44.84` and `44.38 dB` under `smallest_of`). For two independent unit-mean Gamma(`a`, rate `a`)
+half-window averages `Y_1, Y_2` of `a = n_min * train_looks_per_cell` exponential looks (`n_min = min(n_lo, n_hi)` where
+both halves hold at least `max(1, train / 2)` cells), integration by parts gives the exact expectation (`ours`)
+
+    mu_SO(a) = E[min(Y_1, Y_2)] = 1 - Gamma(a + 1/2) / (sqrt(pi) Gamma(a + 1)).
+
+Dividing `min(Y_1, Y_2)` by `mu_SO(a)` produces an exactly unbiased unit-mean noise estimate on clean noise, paired with
+`worth = n_min` in `training_correction(pfa, worth * train_looks_per_cell)` (verified numerically: false-alarm ratio
+`<= 1.00` of target `pfa` for all `a > 0` on the single-sample test and within `1 %` for `train >= 50` on cell means),
+executed identically in Python and C++ (`DetectorCellKernel` / `DetectorHullKernel` on Host, CUDA, and Metal).
+

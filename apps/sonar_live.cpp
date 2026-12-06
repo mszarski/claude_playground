@@ -11,7 +11,8 @@
 // line (# starts a comment):
 //   bearing_first_deg bearing_last_deg bearing_step_deg range_cell_m cfar_pfa cfar_guard_m
 //   cfar_train_m cfar_range_estimate (first | centroid) cfar_range_edge_correction (pulse | off)
-//   cfar_hull_span_m (0: off) cfar_hull_highlights
+//   cfar_hull_span_m (0: off) cfar_hull_highlights cfar_background (mean | smallest_of)
+//   cfar_tail_span_m (0: off) cfar_tail_decay_db
 //   min_snr_db beamformer (backprojection | farfield | mvdr) doa (map | sbl)
 //   gate_fft sbl_grid_step_deg sbl_max_sources
 //   sbl_min_snr_db sbl_dynamic_range_db look (starboard | port) window (hann | rect)

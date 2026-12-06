@@ -36,7 +36,9 @@ void multiscale_cells_metal(const float* fine, std::int64_t fine_stride, std::in
                             const std::vector<std::int64_t>& cells, std::int64_t k,
                             std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi,
                             std::int64_t hull_guard, const std::vector<double>& hull_offset,
-                            const std::vector<double>& hull_thr, const double* given_level,
+                            const std::vector<double>& hull_thr,
+                            const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
+                            const double* given_level,
                             double* level, float* background, float* peak, unsigned char* flag,
                             float* hull_stat, float* hull_equiv, int device = 0);
 
@@ -47,7 +49,9 @@ bool multiscale_cells_metal_resident(const SweepBankDeviceMaps& dm, std::int64_t
                                      const std::vector<std::int64_t>& cells, std::int64_t k,
                                      std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi,
                                      std::int64_t hull_guard, const std::vector<double>& hull_offset,
-                                     const std::vector<double>& hull_thr, bool use_given_level,
+                                     const std::vector<double>& hull_thr,
+                                     const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
+                                     bool use_given_level,
                                      double* level, float* background, float* peak, unsigned char* flag,
                                      float* hull_stat, float* hull_equiv, int device = 0);
 

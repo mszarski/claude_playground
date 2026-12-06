@@ -385,6 +385,22 @@ LiveChain::LiveChain(const ChainOptions& options)
   if (opt_.detector.hull_span_m > 0.0 && !opt_.cell_multiscale) {
     throw std::invalid_argument("LiveChain: cfar_hull_span_m is a setting of cell_statistic multiscale");
   }
+  if (!(std::isfinite(opt_.detector.tail_span_m) && opt_.detector.tail_span_m >= 0.0)) {
+    throw std::invalid_argument("LiveChain: cfar_tail_span_m: a finite length, 0 (off) or more");
+  }
+  if (!(std::isfinite(opt_.detector.tail_decay_db) && opt_.detector.tail_decay_db >= 0.0)) {
+    throw std::invalid_argument("LiveChain: cfar_tail_decay_db: a finite number of dB, 0 or more");
+  }
+  if (opt_.detector.background != CfarBackground::Mean && !opt_.cell_multiscale) {
+    throw std::invalid_argument("LiveChain: cfar_background is a setting of cell_statistic multiscale");
+  }
+  if (opt_.detector.background != CfarBackground::Mean && opt_.doppler.mode != DopplerMode::Off &&
+      opt_.doppler.combine == DopplerCombine::Cfar) {
+    throw std::invalid_argument("LiveChain: cfar_background smallest_of is not made for doppler combine cfar");
+  }
+  if (opt_.detector.tail_span_m > 0.0 && !opt_.cell_multiscale) {
+    throw std::invalid_argument("LiveChain: cfar_tail_span_m is a setting of cell_statistic multiscale");
+  }
   if (opt_.detector.hull_span_m > 0.0) {
     opt_.tracker.hull_span_m = opt_.detector.hull_span_m;
     tracker_ = Tracker(opt_.tracker);

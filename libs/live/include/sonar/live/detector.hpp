@@ -91,6 +91,23 @@ constexpr double kEdgeNoise = 2.0;
 /// it the envelope is taken as zero (a 2 kHz sweep's sidelobes there are below -60 dB).
 constexpr double kEdgeEnvelopeMaxM = 128.0;
 
+/// How the multiscale detector estimates each cell's background from the `train` cells either side beyond `guard`
+/// (DetectorOptions::background, opt-in, sonar-lmxz).
+///   Mean        the cell-averaging mean over both sides, moved along the end-median slope where one-sided (the default;
+///               bit-for-bit).
+///   SmallestOf  Trunk (1978) smallest-of split-window estimator (`via secondary`, Richards 2014 Sec. 7.4), unbiased for
+///               unit-mean Gamma half-window averages by `smallest_of_mean_factor(min(n_lo, n_hi) * train_looks_per_cell)`
+///               (`ours`) where both half-windows hold at least max(1, train / 2) cells, and `Mean` closer to the ends;
+///               `train_cells` is `min(n_lo, n_hi)` there. Prevents a strong leading arrival's own multipath tail in the
+///               far training window from inflating its background.
+enum class CfarBackground { Mean, SmallestOf };
+/// "mean" or "smallest_of"; throws std::invalid_argument for anything else.
+CfarBackground parse_cfar_background(const std::string& name);
+const char* cfar_background_name(CfarBackground b);
+/// Exact E[min(Y_1, Y_2)] = 1 - Gamma(a + 1/2) / (sqrt(pi) Gamma(a + 1)) for independent Gamma(a, rate = a) means of `a`
+/// exponential looks (`a > 0`; 1 when `!(a > 0)`).
+double smallest_of_mean_factor(double looks);
+
 struct DetectorOptions {
   /// Expected false detections per ping in Gaussian noise, all integration lengths and the whole map together.
   double false_alarms_per_ping = 1e-3;
@@ -142,6 +159,13 @@ struct DetectorOptions {
   /// sample of a sub-block exceeds a high level in more independent ways than its mean has looks (Sec. 49). Set with
   /// `cfar.noise_model: map`.
   bool hull_sample_draws = false;
+  /// Opt-in background estimator (sonar-lmxz; Mean, default: bit-for-bit).
+  CfarBackground background = CfarBackground::Mean;
+  /// Opt-in causal multipath-tail merge (sonar-lmxz; 0, default: off, bit-for-bit). Above 0, a weaker group within
+  /// `tail_span_m` m behind a stronger earlier group's `first_range` on the same beam (within `merge_u` in sin(bearing))
+  /// whose peak ratio is at least `tail_decay_db` dB below the stronger group's is absorbed into the stronger group.
+  double tail_span_m = 0.0;
+  double tail_decay_db = 6.0;
 };
 
 /// Opt-in (sonar-cl0q): the equivalent looks of one row's cell mean on a map of cell means [n_bearing][n_cells] (power),
@@ -241,6 +265,10 @@ struct DetectorPlan {
   std::vector<double> edge_envelope;
   double edge_step_m = 0.0;
   double edge_scallop = 1.0;
+  /// Opt-in background estimator and causal multipath-tail merge (sonar-lmxz; defaults Mean and 0).
+  CfarBackground background = CfarBackground::Mean;
+  double tail_span_m = 0.0;
+  double tail_decay_db = 6.0;
   std::string json() const;
   /// The threshold of scale `s` over the background estimated from `count` training cells.
   double threshold(std::size_t s, double count) const;
@@ -281,9 +309,11 @@ DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, co
 
 /// The detector's background of every cell of `cell_mean` [n_bearing][n_cells]: the mean of the `train` cells either
 /// side beyond `guard`, moved along the background's slope where that window is not balanced (see the top of this
-/// file). `train_cells` [n_cells] receives the number of independent training cells the estimate is worth.
+/// file), or (CfarBackground::SmallestOf) the unbiased smallest-of split-window estimate where both sides hold at least
+/// max(1, train / 2) cells. `train_cells` [n_cells] receives the number of independent training cells the estimate is worth.
 void detector_background(const float* cell_mean, std::int64_t n_bearing, std::int64_t n_cells, std::int64_t guard, std::int64_t train,
-                         std::vector<double>& background, std::vector<double>& train_cells);
+                         std::vector<double>& background, std::vector<double>& train_cells,
+                         CfarBackground mode = CfarBackground::Mean, double train_looks_per_cell = 1.0);
 /// The window detector_background uses on `n_cells` cells: each cell's offset of its training cells' centroid (cells; 0
 /// where balanced) and whether the background follows a slope. What the kernels of detector_kernel.hpp are given when
 /// the background is computed batched (the sweep bank's combine cfar on the device, doppler_batched.hpp).

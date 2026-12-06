@@ -75,7 +75,7 @@ struct MetalDetCellParams {
   std::int64_t guard;
   std::int64_t train;
   std::int32_t has_level_out;
-  std::int32_t pad0;
+  std::int32_t has_so_bias;
 };
 
 struct MetalDetHullParams {
@@ -87,7 +87,7 @@ struct MetalDetHullParams {
   std::int64_t hull_guard;
   std::int64_t train;
   std::int32_t use_given_level;
-  std::int32_t pad0;
+  std::int32_t has_so_bias;
 };
 
 struct MetalLiveBpGroup {
@@ -472,17 +472,22 @@ void run_detector_handles(
     const std::vector<std::int64_t>& cells, std::int64_t k,
     std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi, std::int64_t hull_guard,
     const std::vector<double>& hull_offset, const std::vector<double>& hull_thr,
+    const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
     double* level_out, float* background_out, float* peak_out, unsigned char* flag_out,
     float* hull_stat_out, float* hull_equiv_out) {
   const auto n = static_cast<std::size_t>(n_b * n_cells);
   const bool need_bg = !use_given;
   const bool need_csum = need_bg || cells.size() > 1U;
   const bool with_hull = m_blocks > 0;
+  const bool has_so = need_bg && !so_inv_bias.empty();
+  const bool has_hso = with_hull && need_bg && !hull_so_inv_bias.empty();
 
   const std::vector<ds_float> off_ds = need_bg ? to_ds_vector(offset) : std::vector<ds_float>{};
   const std::vector<ds_float> thr_ds = to_ds_vector(threshold);
   const std::vector<ds_float> h_off_ds = (with_hull && need_bg) ? to_ds_vector(hull_offset) : std::vector<ds_float>{};
   const std::vector<ds_float> h_thr_ds = with_hull ? to_ds_vector(hull_thr) : std::vector<ds_float>{};
+  const std::vector<ds_float> so_ds = has_so ? to_ds_vector(so_inv_bias) : std::vector<ds_float>{};
+  const std::vector<ds_float> h_so_ds = has_hso ? to_ds_vector(hull_so_inv_bias) : std::vector<ds_float>{};
 
   SharedMetalBuffer b_off = off_ds.empty() ? SharedMetalBuffer::alloc(device, 16U, true)
                                            : SharedMetalBuffer::wrap_or_upload(device, off_ds.data(), off_ds.size() * sizeof(ds_float));
@@ -492,6 +497,10 @@ void run_detector_handles(
                                               : SharedMetalBuffer::wrap_or_upload(device, h_off_ds.data(), h_off_ds.size() * sizeof(ds_float));
   SharedMetalBuffer b_hthr = h_thr_ds.empty() ? SharedMetalBuffer::alloc(device, 16U, true)
                                               : SharedMetalBuffer::wrap_or_upload(device, h_thr_ds.data(), h_thr_ds.size() * sizeof(ds_float));
+  SharedMetalBuffer b_so = so_ds.empty() ? SharedMetalBuffer::alloc(device, 16U, true)
+                                         : SharedMetalBuffer::wrap_or_upload(device, so_ds.data(), so_ds.size() * sizeof(ds_float));
+  SharedMetalBuffer b_hso = h_so_ds.empty() ? SharedMetalBuffer::alloc(device, 16U, true)
+                                            : SharedMetalBuffer::wrap_or_upload(device, h_so_ds.data(), h_so_ds.size() * sizeof(ds_float));
 
   const std::size_t n_scratch = (need_bg && sloped) ? static_cast<std::size_t>(n_b * 4 * train) : 0U;
   const std::size_t n_median = need_bg ? static_cast<std::size_t>(4 * n_b) : 0U;
@@ -519,8 +528,8 @@ void run_detector_handles(
   MetalDetRowParams rp{n_b, n_cells, train, (!use_given && sloped) ? 1 : 0, 0};
   MetalDetCellParams cp{n_b, n_cells, fine_stride, fine_offset,
                         static_cast<std::int64_t>(cells.size()), k, guard, train,
-                        level_out != nullptr ? 1 : 0, 0};
-  MetalDetHullParams hp{n_b, n_cells, m_blocks, bc, k_hi, hull_guard, train, use_given ? 1 : 0, 0};
+                        level_out != nullptr ? 1 : 0, has_so ? 1 : 0};
+  MetalDetHullParams hp{n_b, n_cells, m_blocks, bc, k_hi, hull_guard, train, use_given ? 1 : 0, has_hso ? 1 : 0};
 
   SharedMetalBuffer b_mp = SharedMetalBuffer::wrap_or_upload(device, &mp, sizeof(mp));
   SharedMetalBuffer b_rp = SharedMetalBuffer::wrap_or_upload(device, &rp, sizeof(rp));
@@ -573,6 +582,7 @@ void run_detector_handles(
       [enc setBuffer:b_bg.handle() offset:0 atIndex:8];
       [enc setBuffer:b_peak.handle() offset:0 atIndex:9];
       [enc setBuffer:b_flag.handle() offset:0 atIndex:10];
+      [enc setBuffer:b_so.handle() offset:0 atIndex:11];
       metal_encode_1d(enc, pso_cell, n_b * n_cells);
     }
     if (pso_hull != nil) {
@@ -589,6 +599,7 @@ void run_detector_handles(
       [enc setBuffer:b_flag.handle() offset:0 atIndex:9];
       [enc setBuffer:b_hstat.handle() offset:0 atIndex:10];
       [enc setBuffer:b_hequiv.handle() offset:0 atIndex:11];
+      [enc setBuffer:b_hso.handle() offset:0 atIndex:12];
       metal_encode_1d(enc, pso_hull, n_b * n_cells);
     }
   });
@@ -653,7 +664,9 @@ void multiscale_cells_metal(const float* fine, std::int64_t fine_stride, std::in
                             const std::vector<std::int64_t>& cells, std::int64_t k,
                             std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi,
                             std::int64_t hull_guard, const std::vector<double>& hull_offset,
-                            const std::vector<double>& hull_thr, const double* given_level,
+                            const std::vector<double>& hull_thr,
+                            const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
+                            const double* given_level,
                             double* level, float* background, float* peak, unsigned char* flag,
                             float* hull_stat, float* hull_equiv, int device) {
   if (n_b <= 0 || n_cells <= 0) return;
@@ -674,7 +687,8 @@ void multiscale_cells_metal(const float* fine, std::int64_t fine_stride, std::in
   run_detector_handles(device, b_fine.handle(), b_mean.handle(), b_given.handle(), given_level != nullptr,
                        fine_stride, fine_offset, n_b, n_cells, guard, train, sloped,
                        offset, threshold, cells, k, m_blocks, bc, k_hi, hull_guard,
-                       hull_offset, hull_thr, level, background, peak, flag, hull_stat, hull_equiv);
+                       hull_offset, hull_thr, so_inv_bias, hull_so_inv_bias,
+                       level, background, peak, flag, hull_stat, hull_equiv);
 }
 
 bool multiscale_cells_metal_resident(const SweepBankDeviceMaps& dm, std::int64_t fine_stride,
@@ -684,7 +698,9 @@ bool multiscale_cells_metal_resident(const SweepBankDeviceMaps& dm, std::int64_t
                                      const std::vector<std::int64_t>& cells, std::int64_t k,
                                      std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi,
                                      std::int64_t hull_guard, const std::vector<double>& hull_offset,
-                                     const std::vector<double>& hull_thr, bool use_given_level,
+                                     const std::vector<double>& hull_thr,
+                                     const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
+                                     bool use_given_level,
                                      double* level, float* background, float* peak, unsigned char* flag,
                                      float* hull_stat, float* hull_equiv, int device) {
 #if !SONAR_HAVE_CUDA
@@ -704,13 +720,15 @@ bool multiscale_cells_metal_resident(const SweepBankDeviceMaps& dm, std::int64_t
                        use_given_level ? dm.given_level_ds.handle() : dm.fine.handle(), use_given_level,
                        fine_stride, fine_offset, n_b, n_cells, guard, train, sloped,
                        offset, threshold, cells, k, m_blocks, bc, k_hi, hull_guard,
-                       hull_offset, hull_thr, level, background, peak, flag, hull_stat, hull_equiv);
+                       hull_offset, hull_thr, so_inv_bias, hull_so_inv_bias,
+                       level, background, peak, flag, hull_stat, hull_equiv);
   return true;
 #else
   (void)dm; (void)fine_stride; (void)fine_offset; (void)n_b; (void)n_cells;
   (void)guard; (void)train; (void)sloped; (void)offset; (void)threshold;
   (void)cells; (void)k; (void)m_blocks; (void)bc; (void)k_hi; (void)hull_guard;
-  (void)hull_offset; (void)hull_thr; (void)use_given_level; (void)level;
+  (void)hull_offset; (void)hull_thr; (void)so_inv_bias; (void)hull_so_inv_bias;
+  (void)use_given_level; (void)level;
   (void)background; (void)peak; (void)flag; (void)hull_stat; (void)hull_equiv; (void)device;
   return false;
 #endif

@@ -2394,3 +2394,67 @@ def test_program_images_through_the_profile_like_the_binding(fls_thermocline, tm
         want = chain.run(copies(fls_thermocline))
     assert [[(d["range_m"], d["bearing_deg"]) for d in r["detections"]] for r in got] == \
         [[(d["range_m"], d["bearing_deg"]) for d in r["detections"]] for r in want]
+
+
+# --- sonar-lmxz: opt-in cfar.background (smallest_of) and causal multipath-tail merge (tail_span_m) ---------------------
+
+
+@needs_exe
+def test_cfar_background_and_tail_merge_match_across_engines_and_program(pings, tmp_path):
+    """Explicit default cfar.background=mean and tail_span_m=0 are bit-for-bit identical to CHAIN on both engines;
+    opt-in smallest_of + tail_span_m match between Python, C++ and build/bin/sonar_live."""
+    from gpusonar import live
+    for engine in ("python", "cpp"):
+        with LiveChain(dict(CHAIN, engine=engine)) as c0:
+            h0 = _line_hash(c0.run(copies(pings)))
+        with LiveChain(dict(CHAIN, engine=engine, cfar=dict(CHAIN.get("cfar") or {}, background="mean", tail_span_m=0.0))) as c1:
+            h1 = _line_hash(c1.run(copies(pings)))
+        assert h0 == h1
+
+    cfg = dict(CHAIN, cell_statistic="multiscale", backend="host",
+               cfar=dict(CHAIN.get("cfar") or {}, background="smallest_of", tail_span_m=60.0, tail_decay_db=7.5))
+    with LiveChain(dict(cfg, engine="python")) as py_chain:
+        want = py_chain.run(copies(pings))
+        py_plan = py_chain.detector
+    with LiveChain(dict(cfg, engine="cpp")) as cpp_chain:
+        got = cpp_chain.run(copies(pings))
+        cpp_plan = cpp_chain.detector
+    assert py_plan["background"] == cpp_plan["background"] == "smallest_of"
+    assert py_plan["tail_span_m"] == cpp_plan["tail_span_m"] == 60.0
+    assert py_plan["tail_decay_db"] == cpp_plan["tail_decay_db"] == 7.5
+    _same_bank_reports_without_rates(want, got)
+
+    path = tmp_path / "pings_lmxz.h5"
+    w = core.RecordWriter(str(path))
+    for r in copies(pings):
+        w.write(r)
+    w.close()
+    flat = live.program_options(cfg)
+    assert flat["cfar_background"] == "smallest_of"
+    assert flat["cfar_tail_span_m"] == "60" and flat["cfar_tail_decay_db"] == "7.5"
+    out = subprocess.run([str(EXE), "--replay", str(path), "--report", str(tmp_path / "rep_lmxz.jsonl")] +
+                         [f"{k}={v}" for k, v in flat.items()], capture_output=True, text=True, timeout=600)
+    assert out.returncode == 0, out.stderr
+    cli = [json.loads(line) for line in (tmp_path / "rep_lmxz.jsonl").read_text().splitlines()]
+    _same_bank_reports_without_rates(got, cli)
+
+
+@pytest.mark.parametrize("bad", [
+    {"cfar": {"background": "median"}},
+    {"cell_statistic": "mean", "cfar": {"background": "smallest_of"}},
+    {"doppler": {"mode": "sweep_bank", "combine": "cfar"}, "cfar": {"background": "smallest_of"}},
+    {"cfar": {"tail_span_m": -5.0}},
+    {"cfar": {"tail_decay_db": -1.0}},
+    {"cell_statistic": "mean", "cfar": {"tail_span_m": 40.0}},
+])
+def test_cfar_background_and_tail_merge_refuse_invalid_combinations_in_both_engines(bad):
+    from gpusonar.live import cpp_chain_options
+    cfg = dict(CHAIN, backend="host", **bad)
+    if "cfar" in bad:
+        cfg["cfar"] = dict(CHAIN.get("cfar") or {}, **bad["cfar"])
+    for make in (lambda: LiveChain(dict(cfg, engine="python")),
+                 lambda: LiveChain(dict(cfg, engine="cpp")),
+                 lambda: cpp_chain_options(cfg)):
+        with pytest.raises(ValueError):
+            make()
+
