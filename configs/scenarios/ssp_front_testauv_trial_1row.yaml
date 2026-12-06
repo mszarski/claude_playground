@@ -27,6 +27,8 @@ environment:
   absorption: ainslie_mccolm
   illustrative: true
 propagation:
+  paths: own
+  n_beams: 1172
   min_range: 440.0
   max_range: 560.0
   range_step: 5.0

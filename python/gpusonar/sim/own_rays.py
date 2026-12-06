@@ -776,9 +776,9 @@ class OwnRaysProvider(BellhopProvider):
     docstring). Everything after the arrivals is BellhopProvider's own code: the grid lookup and its first-order
     delay correction, the arrival floor and cap (D-105) or `max_arrivals`, the wind-speed loss per surface bounce,
     the per-bearing sections (`ocean_3d`, D-308; N x 2-D), reverberation over relief (`along_profile`).
-    `n_beams` is a lower bound on the rays in the fan (else `default_ray_count`); `own_rays` sets it exactly for this
-    program alone; `own_step` the largest step (m); `own_caustic_clip` the cap on a caustic's amplitude (times
-    spherical spreading at the slant range). `engine`: "numpy" or "cpp" (sim/engine.py)."""
+    `own_rays` sets the base ray count in the fan (else `default_ray_count`; `n_beams` is Bellhop's beam count when
+    `paths: bellhop` is used and is ignored here); `own_step` the largest step (m); `own_caustic_clip` the cap on a
+    caustic's amplitude (times spherical spreading at the slant range). `engine`: "numpy" or "cpp" (sim/engine.py)."""
 
     def __init__(self, env, frequency, max_range, *, engine=None, own_rays=None, own_step=None,
                  own_caustic_clip=10.0, own_construction="hat", own_bed="linear", **kw):
@@ -810,10 +810,10 @@ class OwnRaysProvider(BellhopProvider):
         if key not in self._cache:
             Medium(self.env, 1.0)
             name = self._engine_name()
-            # `own_rays` is the fan; else at least the default fan (`n_beams` is a Bellhop beam count, often set low to
-            # spare Bellhop's time: a coarse fan only coarsens this tracer's interpolation)
-            n = int(self.own_rays) if self.own_rays else max(int(self.n_beams or 0), default_ray_count(
-                self.env, self.frequency, float(self.ranges[-1]), self.angles))
+            # `own_rays` is the fan; else the validated `default_ray_count` (`n_beams` is strictly Bellhop's beam count
+            # when `paths: bellhop` is used)
+            n = int(self.own_rays) if self.own_rays else default_ray_count(
+                self.env, self.frequency, float(self.ranges[-1]), self.angles)
             traced = trace_on(name, self.env, self.frequency, key, self.ranges, self.angles, n, step=self.own_step,
                               bed=self.own_bed)
             self._cache[key] = arrivals(self.env, self.frequency, key, self.depths, self.ranges, n, self.angles,

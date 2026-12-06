@@ -248,7 +248,7 @@ def _run_end_to_end(name: str, mode: str, n_beams: int | None, engine: str, back
     if mode == "own":
         prop["paths"] = "own"
     else:
-        prop.pop("paths", None)
+        prop["paths"] = "bellhop"
         if n_beams is not None:
             prop["n_beams"] = int(n_beams)
     cfg["propagation"] = prop

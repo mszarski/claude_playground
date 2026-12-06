@@ -203,7 +203,7 @@ def test_gate_against_converged_bellhop(name, request):
     assert row is not None and "error" not in row, f"{name}: no row in docs/own_rays_vs_bellhop.json"
     pb, src, pt, _ = h.build(name)
     beams = int(row["bellhop"]["reference_beams"])
-    if beams != int(row["bellhop"]["beams"][0]):              # beams[0] is the shipped count (Bellhop's own when 0)
+    if beams != int(pb.n_beams or 0):
         pb = h._with_beams(pb, beams)
     po, _, _, _ = h.build(name, "own", "cpp" if hasattr(__import__("gpusonar.sim.engine", fromlist=["core"]).core,
                                                          "sim_own_rays_trace") else "numpy")

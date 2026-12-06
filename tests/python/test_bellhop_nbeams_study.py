@@ -2,12 +2,13 @@
 `docs/benchmarks/bellhop_nbeams_before_after.json`).
 
 Verifies:
-1. The committed JSON covers all 10 unconverged shipped `eigenray` scenarios sorted worst-first, with complete ladder,
-   before (`shipped`) -> after (`converged`) -> `own` arrival-grid and end-to-end `LiveChain` (`engine="cpp"`) metrics,
-   and that none of the 10 shipped scenario `.yaml` files had its `n_beams` or `paths` silently modified without owner
-   approval.
+1. The committed JSON covers all 10 previously unconverged shipped `eigenray` scenarios sorted worst-first, with complete
+   ladder, before (`shipped`) -> after (`converged`) -> `own` arrival-grid and end-to-end `LiveChain` (`engine="cpp"`)
+   metrics, and that under D-361 all 35 shipped `eigenray` scenarios set `propagation.paths: own` and all 10 previously
+   unconverged scenarios carry their converged `n_beams` (`docs/benchmarks/bellhop_nbeams_before_after.json`).
 2. Live execution of `bellhop_nbeams_study.run_one_scene(..., quick=True)` on a fast trial scene (`fjord_static_trial_3row`,
-   150 m range) reproduces the schema and consistent target/chain numbers against `bellhop.exe` and `paths: own`.
+   150 m range, starting at converged `n_beams: 600`) reproduces the schema and consistent target/chain numbers against
+   `bellhop.exe` and `paths: own`.
 """
 
 from __future__ import annotations
@@ -28,18 +29,42 @@ import bellhop_nbeams_study as study  # noqa: E402
 
 needs_bellhop = pytest.mark.skipif(bh.find_bellhop() is None, reason="Bellhop not available (GPUSONAR_BELLHOP)")
 
+CONVERGED_NBEAMS = {
+    "popoto_12km_ocean_front": 8040,
+    "ssp_front_testauv_trial_1row": 1172,
+    "fjord_testauv_trial_1row": 11200,
+    "fjord_static_trial_3row": 600,
+    "fjord_static_trial_2row": 42560,
+    "ssp_thermocline_static_trial_3row": 5320,
+    "popoto_env_summer_mud_60m": 20804,
+    "popoto_env_winter_sand_200m": 18402,
+    "flank_ridge_nx2d": 21682,
+    "ssp_front_static_trial_2row": 5320,
+}
 
-def test_shipped_scenarios_keep_unmodified_defaults():
-    """No default moved without owner approval (sonar-k1gh): `popoto_12km_ocean_front` still ships `n_beams: 201`, the
-    other 9 scenes leave `n_beams` unset (automatic), and none sets `propagation.paths: own`."""
-    for name in study.UNCONVERGED_SCENES:
+
+def test_shipped_eigenray_scenarios_use_own_paths_and_converged_nbeams():
+    """Owner decision D-361: all 35 shipped `eigenray` scenarios set `propagation.paths == "own"`, and all 10 previously
+    unconverged scenes carry their converged `n_beams` from `docs/benchmarks/bellhop_nbeams_before_after.json` for
+    `paths: bellhop`."""
+    from eigenray_tl_check import eigenray_scenarios
+
+    names = eigenray_scenarios()
+    assert len(names) == 35
+    for name in names:
         raw = load_yaml(ROOT / "configs" / "scenarios" / f"{name}.yaml")
         prop = raw.get("propagation") or {}
-        assert "paths" not in prop, (name, prop)
-        if name == "popoto_12km_ocean_front":
-            assert prop.get("n_beams") == 201
-        else:
-            assert "n_beams" not in prop, (name, prop)
+        assert prop.get("paths") == "own", (name, prop)
+    assert set(CONVERGED_NBEAMS) == set(study.UNCONVERGED_SCENES)
+    committed = {
+        r["scenario"]: int(r["converged_beams"])
+        for r in json.loads((ROOT / "docs" / "benchmarks" / "bellhop_nbeams_before_after.json").read_text())["scenarios"]
+    }
+    assert CONVERGED_NBEAMS == committed
+    for name, want_beams in CONVERGED_NBEAMS.items():
+        raw = load_yaml(ROOT / "configs" / "scenarios" / f"{name}.yaml")
+        prop = raw.get("propagation") or {}
+        assert prop.get("n_beams") == want_beams, (name, prop)
 
 
 @pytest.mark.skipif(
@@ -131,7 +156,7 @@ def test_study_tool_runs_quick_end_to_end_on_short_range_scene(tmp_path):
     assert len(rows) == 1 and out_json.exists()
     rec = rows[0]
     assert rec["scenario"] == "fjord_static_trial_3row"
-    assert rec["shipped_beams"] == 300 and rec["converged_beams"] == 1200
+    assert rec["shipped_beams"] == 600 and rec["converged_beams"] == 600 and rec["is_converged"] is True
     for variant in ("shipped", "converged", "own"):
         e2e = rec["variants"][variant]["end_to_end"]
         assert e2e["pings"] == 1

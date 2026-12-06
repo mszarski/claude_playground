@@ -21,10 +21,11 @@ environment:
   absorption: ainslie_mccolm
   water_depth_known: false
 propagation:
+  paths: own
   max_range: 13200.0
   range_step: 100.0
   depth_step: 10.0
-  n_beams: 201
+  n_beams: 8040
   angles: [-30.0, 30.0]
   wind_speed: 0.0
   azimuth_step_deg: 15.0

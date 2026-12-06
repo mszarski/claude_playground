@@ -2,8 +2,9 @@
 
 The owner, 2026-12-04: "An own curved-ray tracer that matches Bellhop, so the long-range simulation does not depend on
 a GPL program"; then "Keep bellhop support though, for credibility"; "also we need even sea surface support for
-weather"; "yes do Nx2D then decide on full 3d". Opt-in throughout: no scenario's `fidelity` or `propagation` changed,
-no default result moved, the record schema is unchanged (1.1.0), no dependency was added. The per-scene table is
+weather"; "yes do Nx2D then decide on full 3d". Built opt-in in `sonar-1b94` (`D-355`), and switched on across all 35
+shipped `eigenray` scenario `.yaml` files (`propagation.paths: own`, plus converged `n_beams` on the 10 previously
+unconverged scenes for `paths: bellhop`) in `D-361`; the record schema is unchanged (1.1.0), no dependency was added. The per-scene table is
 `docs/own_rays_vs_bellhop.json` (regenerated on the C++ engine, `tools/own_rays_vs_bellhop.py --engine cpp`); the
 before -> after convergence study for the 10 unconverged shipped Bellhop scenes (`sonar-k1gh`) is
 `docs/tasks/BELLHOP_NBEAMS_STUDY.md` and `docs/benchmarks/bellhop_nbeams_before_after.json`. Core ray equations and
@@ -137,14 +138,15 @@ beams). Every one of the 35 scenes now has a converged Bellhop reference (`refer
 | Gate vs converged `PyRAM` wave reference over relief (`test_over_relief_...`) | **3 / 35** | `flank_ridge_nx2d` `<= 0.32 dB`, `flank_seamount_3d_opening_nx2d` `<= 0.46 dB`, `fjord_static_trial_2row` `<= 0.40 dB` across all 500 m windows |
 | Outside every gate | **0 / 35** | None |
 
-## 5. Recommendation (the owner decides)
+## 5. Applied owner decision (D-361)
 
-No default moved in this package: `propagation.paths: bellhop` remains the default and none of the 10 unconverged
-shipped scenario `.yaml` files was edited. All **35 of 35** shipped `eigenray` scenarios now pass their parity gate on
-both Python and C++ engines, and `docs/tasks/BELLHOP_NBEAMS_STUDY.md` (`sonar-k1gh`) gives the complete before -> after
-table comparing shipped Bellhop, converged Bellhop, and `paths: own` across arrival grids and end-to-end `LiveChain`
-detections, tracks, SNR, errors, and runtime so the owner can choose whether to raise `n_beams`, switch selected or all
-`eigenray` scenes to `paths: own`, or keep `paths: own` opt-in.
+In `sonar-1b94` (`D-355`), all **35 of 35** shipped `eigenray` scenarios met their parity gate on both Python and C++
+engines while keeping `paths: own` opt-in so `docs/tasks/BELLHOP_NBEAMS_STUDY.md` (`sonar-k1gh`) could present the
+complete before -> after table. Following owner approval (`D-361`), all **35** shipped `eigenray` scenario `.yaml`
+files now set `propagation.paths: own` and all **10** previously unconverged scenarios also carry their converged
+`n_beams` (`docs/benchmarks/bellhop_nbeams_before_after.json`) for `paths: bellhop` (while `OwnRaysProvider` ignores
+`n_beams` unless `own_rays` is explicitly given, and `make_eigenray_provider` keeps `paths="bellhop"` as its API
+default for unit and oracle tests).
 
 ## 6. N x 2-D and full 3-D: where N x 2-D is not enough, and by how much
 

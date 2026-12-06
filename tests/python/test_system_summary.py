@@ -63,7 +63,9 @@ def test_one_row_per_scenario_file_and_the_tier_counts_add_up(rows):
     files = sorted(p.stem for p in (ROOT / "configs" / "scenarios").glob("*.yaml"))
     assert [r["name"] for r in rows] == files
     assert all(r["tier"] in S.TIERS for r in rows)
-    assert sum(1 for r in rows if r["tier"] in ("eigenray", "eigenray3d")) == sum(
+    assert sum(1 for r in rows if r["tier"] == "eigenray") == sum(
+        1 for r in rows if r["paths_by"] == "ours (paths: own)") == 35
+    assert sum(1 for r in rows if r["tier"] == "eigenray3d") == sum(
         1 for r in rows if r["paths_by"].startswith("Bellhop"))
 
 
@@ -80,8 +82,10 @@ def test_no_shipped_scene_drops_its_profile_silently(rows):
 
 def test_the_owner_answer_counts_the_scenes_on_bellhop_paths(rows):
     doc = S.DOC.read_text(encoding="utf-8")
-    n2, n3 = (sum(1 for r in rows if r["tier"] == t) for t in ("eigenray", "eigenray3d"))
-    assert f"{n2 + n3} of the {len(rows)} scenarios use" in doc and f"({n2} + {n3}," in doc
+    n2 = sum(1 for r in rows if r["tier"] == "eigenray" and r["paths_by"] == "ours (paths: own)")
+    n3 = sum(1 for r in rows if r["tier"] == "eigenray3d" and r["paths_by"].startswith("Bellhop3D"))
+    assert n2 == 35 and n3 == sum(1 for r in rows if r["tier"] == "eigenray3d")
+    assert f"{n3} of the {len(rows)} scenarios use" in doc and f"({n2} + {n3}," in doc
 
 
 def test_the_new_documents_are_linked_from_the_read_first_lists():
