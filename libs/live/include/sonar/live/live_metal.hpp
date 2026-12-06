@@ -17,12 +17,16 @@
 #include <memory>
 #include <vector>
 
+#include "sonar/core/dlpack_abi.hpp"
 #include "sonar/core/record.hpp"
 #include "sonar/live/beamform_batched.hpp"
 #include "sonar/live/doppler_batched.hpp"
+#include "sonar/recon/backproject.hpp"
 
 namespace sonar::live {
 
+class ImagingProfile;
+struct MapGeometry;
 struct SblMetalState;
 
 #if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
@@ -79,7 +83,18 @@ MvdrBatchedStatus mvdr_metal(const MvdrBatchedInput& in, float* out,
 std::vector<float> range_bearing_power_metal(const PingRecord& record,
                                              const std::vector<double>& ranges,
                                              const std::vector<double>& bearings,
-                                             bool hann, int device = 0);
+                                             bool hann, int device = 0,
+                                             ImagingProfile* imaging = nullptr);
+
+std::shared_ptr<SweepBankDeviceMaps> backprojection_power_metal_resident(
+    const std::vector<recon::BpInputs>& row_inputs, const std::vector<MapGeometry>& geometries,
+    const std::vector<double>& fine_ranges, std::int64_t n_cells, std::int64_t cell_samples,
+    std::int64_t skip_cells, bool cell_peak, bool keep_device_maps, int device, std::vector<float>& host_cells,
+    const std::vector<const recon::BpProfileTable*>* row_profiles = nullptr,
+    const std::vector<std::uint64_t>* row_table_ids = nullptr);
+
+const float* fine_ptr_metal(const SweepBankDeviceMaps& dm);
+DeviceTensorView device_maps_fine_dlpack_metal(const std::shared_ptr<SweepBankDeviceMaps>& dm);
 
 // --- Sparse Bayesian Learning DOA (doa.cpp) ------------------------------------------
 

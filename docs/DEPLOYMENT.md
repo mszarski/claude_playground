@@ -622,7 +622,7 @@ candidates are 12° apart, kilometres in depth, and the multipath depth is known
 **Cost.** 20 to 45 ms per examined detection at 6 to 12 km, 80 ms at 3 km, 0.2 s at 1 km with the search to 500 m (one
 core); 0.50 against 0.54 s per ping on the 12 km test window with one detection.
 
-### The map through the profile (`chain.imaging_profile`, `sonar-87rm`)
+### The map through the profile (`chain.imaging_profile`, `sonar-87rm`, `sonar-cqy6`)
 
 **Off in every shipped file.** `auto` acts only on `imaging_profile.ssp`; the face files carry `elevation.ssp` alone, so
 their chains are the one-speed chain to the bit (tested in both engines). Switching it on for them is the owner's
@@ -642,8 +642,7 @@ broadside, in bearing (its curved arrival angle is not read as a cone angle). Ag
 twin (`tests/python/data/scenes`): the 120 kHz forward-looking line array at 24 m in a strong thermocline, a sphere at
 150 m, range -0.39 -> -0.11 to -0.15 m and bearing -0.09 -> -0.01 degrees; the three-row face at 60 m in a -0.5 /s
 gradient without its elevation stage, a point at 800 m and 30 degrees, range -3.94 -> -0.02 m and bearing -0.62 ->
-+0.16 degrees. A table set costs 0.2 to 0.3 s for 1.5 to 6 km at one depth and 4 s for the FLS window (one core); it is
-built once while the vehicle keeps its depth, speed and measured sound speed. Limits and keys: `CONFIGURATION.md`.
++0.16 degrees. On CUDA (`sonar-cqy6`, NVIDIA L4, job `6b151928dccc34da9457d237`, `ours`), both engines keep the profile-corrected fine power and cell maps device-resident (including `cuda_graph: true` replay and `kDLCUDA` `fine_power_dlpack()`, matching `D-353` to `0 ULP` on C++ maps): steady-state per-ping time on `popoto_12km_deep` (`3` rows, `4,043,016` pixels) is `81.0 ms` in C++ (`241.2 ms` in `D-353`, `68.1 ms` with profile off) and `139.8 ms` in Python (`640.1 ms` in `D-353`), and on `fls_120k_live_thermocline` is `20.8 ms` in C++ (`77.8 ms` in `D-353`, `15.6 ms` off) and `33.5 ms` in Python (`122.5 ms` in `D-353`). Metal has a matching Unified Memory resident path (`live_metal.{metal,mm}`, host-checked on Linux, never compiled or run on Apple hardware). A table set builds in parallel across `(izs, iz)` rows (`0.95 s` on 8 cores vs `4.76 s` on 1 core for the tilted FLS window, bit-identical) and is reused while the vehicle keeps its depth, speed and measured sound speed. Details and JSON: `docs/tasks/LIVE_IMAGING_PROFILE_GPU.md`, `docs/benchmarks/live_imaging_profile_gpu.json`; limits and keys: `CONFIGURATION.md`.
 
 ### Rays through the profile the vehicle holds (`multipath_depth.rays`, `elevation.ray_method: arcs`)
 

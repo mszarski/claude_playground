@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -25,13 +26,6 @@
 namespace sonar::live {
 
 #if SONAR_HAVE_CUDA
-std::shared_ptr<PlainCudaGraphCache> plain_cuda_graph_cache_create();
-std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_graph(
-    PlainCudaGraphCache& cache, const std::vector<recon::BpInputs>& row_inputs,
-    const std::vector<MapGeometry>& geometries, const std::vector<double>& fine_ranges,
-    std::int64_t n_cells, std::int64_t cell_samples, std::int64_t skip_cells, bool cell_peak,
-    bool keep_device_maps, int device, std::vector<float>& host_cells,
-    std::uint64_t& graph_launches_out);
 DeviceTensorView device_maps_fine_dlpack(const std::shared_ptr<SweepBankDeviceMaps>& dm);
 #endif
 
@@ -193,7 +187,13 @@ std::vector<float> range_bearing_power(const PingRecord& record, const std::vect
                                        const std::vector<double>& bearings, bool hann, Backend backend, int device,
                                        ImagingProfile* imaging) {
   if (imaging == nullptr) return range_bearing_power(record, ranges, bearings, hann, backend, device);
-  // Through the profile: the recon kernel's profile path on every backend (Metal too, D-337), not the chain's own Metal map.
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    return range_bearing_power_metal(record, ranges, bearings, hann, device, imaging);
+#else
+    throw std::runtime_error("range_bearing_power: built without the Metal backend");
+#endif
+  }
   const std::vector<std::complex<float>> image = range_bearing_image(record, ranges, bearings, hann, backend, device, imaging);
   std::vector<float> power(image.size());
   for (std::size_t i = 0; i < power.size(); ++i) power[i] = std::norm(image[i]);
@@ -247,8 +247,14 @@ std::vector<std::complex<float>> range_bearing_image(const PingRecord& record, c
   o.device = device;
   std::shared_ptr<const ImagingTable> table;   // held for the call (D-353)
   if (imaging != nullptr) {
-    table = imaging->table(record, points);
-    imaging->add_fallbacks(ImagingProfile::fallback_count(*table, record, points));
+    const char* nr_env = std::getenv("GPUSONAR_LIVE_NONRESIDENT_PROFILE");
+    if (nr_env != nullptr && std::string(nr_env) == "d353") {
+      table = imaging->table(record, points);
+      imaging->add_fallbacks(ImagingProfile::fallback_count(*table, record, points));
+    } else {
+      table = imaging->table_for_grid(record, g, ranges);
+      imaging->add_fallbacks(ImagingProfile::fallback_count_for_grid(*table, record, g, ranges));
+    }
     o.profile = true;
     o.profile_table = table->view;
   }
@@ -665,6 +671,10 @@ DeviceTensorView LiveChain::fine_power_dlpack() const {
   if (last_device_maps_ != nullptr) {
     return device_maps_fine_dlpack(last_device_maps_);
   }
+#elif defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+  if (last_device_maps_ != nullptr) {
+    return device_maps_fine_dlpack_metal(last_device_maps_);
+  }
 #endif
   if (!last_fine_host_ || last_fine_host_->empty() || last_fine_n_b_ <= 0 || last_fine_n_cols_ <= 0) {
     throw std::runtime_error("LiveChain::fine_power_dlpack: no fine power map available");
@@ -857,9 +867,12 @@ Report LiveChain::process(PingRecord& record) {
   std::vector<double> given_level;           // combine cfar: the background the detector tests against (doppler.hpp)
   std::shared_ptr<SweepBankDeviceMaps> device_maps;
   if (!banked) {
-    // The device-resident map has no profile path: with the imaging profile (D-353) the map is made by map_of below, on
-    // the device all the same (the recon kernel's profile path), and CUDA graphs are not used for it.
-    if (opt_.backend == Backend::Cuda && opt_.beamformer == "backprojection" && !imaging_) {
+    // Device-resident backprojection power & cell reduction on CUDA (including steady-state CUDA Graph capture/replay)
+    // and Apple Silicon Metal Unified Memory, both with and without the sound-speed imaging profile (sonar-cqy6).
+    const char* nr_env = imaging_ ? std::getenv("GPUSONAR_LIVE_NONRESIDENT_PROFILE") : nullptr;
+    const bool force_nonresident_profile = nr_env != nullptr && nr_env[0] != '\0' && nr_env[0] != '0';
+    if ((opt_.backend == Backend::Cuda || opt_.backend == Backend::Metal) && opt_.beamformer == "backprojection" &&
+        !force_nonresident_profile) {
       backprojection_grid(opt_.range_cell_m, record, grid_start, fine_ranges_, last_ranges, n_cells, cell_samples_);
       std::int64_t skip = 0;
       if (bl.enabled) {
@@ -886,18 +899,50 @@ Report LiveChain::process(PingRecord& record) {
           row_inputs.push_back(recon::make_inputs(pings, &weights));
         }
       }
+      std::vector<std::shared_ptr<const ImagingTable>> row_tables;
+      std::vector<const recon::BpProfileTable*> row_profiles;
+      std::vector<std::uint64_t> row_table_ids;
+      if (imaging_) {
+        row_tables.reserve(geometries.size());
+        row_profiles.reserve(geometries.size());
+        row_table_ids.reserve(geometries.size());
+        for (std::size_t k = 0; k < geometries.size(); ++k) {
+          const PingRecord& row_rec = !stacked ? record : subs[k];
+          std::shared_ptr<const ImagingTable> tbl = imaging_->table_for_grid(row_rec, geometries[k], fine_ranges_);
+          imaging_->add_fallbacks(ImagingProfile::fallback_count_for_grid(*tbl, row_rec, geometries[k], fine_ranges_));
+          row_profiles.push_back(&tbl->view);
+          row_table_ids.push_back(tbl->id);
+          row_tables.push_back(std::move(tbl));
+        }
+      }
       fine_.clear();
-#if SONAR_HAVE_CUDA
-      if (opt_.cuda_graph) {
-        if (!plain_cuda_cache_) plain_cuda_cache_ = plain_cuda_graph_cache_create();
-        device_maps = backprojection_power_cuda_graph(*plain_cuda_cache_, row_inputs, geometries, fine_ranges_, n_cells,
-                                                      cell_samples_, skip, opt_.cell_peak, true, opt_.device,
-                                                      last_power, cuda_graph_launches_);
-      } else
+      if (opt_.backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+        device_maps = backprojection_power_metal_resident(
+            row_inputs, geometries, fine_ranges_, n_cells, cell_samples_, skip, opt_.cell_peak, true, opt_.device,
+            last_power, imaging_ ? &row_profiles : nullptr, imaging_ ? &row_table_ids : nullptr);
+#else
+        throw std::runtime_error("LiveChain: built without the Metal backend");
 #endif
-      {
-        device_maps = backprojection_power_cuda_resident(row_inputs, geometries, fine_ranges_, n_cells, cell_samples_, skip,
-                                                         opt_.cell_peak, true, opt_.device, last_power);
+      } else {
+#if SONAR_HAVE_CUDA
+        if (!plain_cuda_cache_) plain_cuda_cache_ = plain_cuda_graph_cache_create();
+        if (opt_.cuda_graph) {
+          device_maps = backprojection_power_cuda_graph(
+              *plain_cuda_cache_, row_inputs, geometries, fine_ranges_, n_cells, cell_samples_, skip, opt_.cell_peak,
+              true, opt_.device, last_power, cuda_graph_launches_, imaging_ ? &row_profiles : nullptr,
+              imaging_ ? &row_table_ids : nullptr);
+        } else {
+          device_maps = backprojection_power_cuda_resident(
+              row_inputs, geometries, fine_ranges_, n_cells, cell_samples_, skip, opt_.cell_peak, true, opt_.device,
+              last_power, imaging_ ? &row_profiles : nullptr, imaging_ ? &row_table_ids : nullptr,
+              plain_cuda_cache_.get());
+        }
+#else
+        device_maps = backprojection_power_cuda_resident(
+            row_inputs, geometries, fine_ranges_, n_cells, cell_samples_, skip, opt_.cell_peak, true, opt_.device,
+            last_power, imaging_ ? &row_profiles : nullptr, imaging_ ? &row_table_ids : nullptr, nullptr);
+#endif
       }
     } else {
       map_of(record);
@@ -908,7 +953,7 @@ Report LiveChain::process(PingRecord& record) {
     SweepBankStage bank = sweep_bank_stage(base, doppler_, bearings, opt_.hann, opt_.range_cell_m,
                                            bl.enabled ? 0.5 * c * blank_edge : kDerive, opt_.cfar_guard_m, opt_.cfar_train_m, opt_.cfar_pfa,
                                            opt_.backend, opt_.device, opt_.doppler.batch, rows,
-                                           (multiscale && is_gpu) || opt_.backend == Backend::Cuda);
+                                           is_gpu);
     fine_ = std::move(bank.maps.fine);
     which_ = std::move(bank.maps.which);
     last_power = std::move(bank.maps.cells);
@@ -1123,10 +1168,18 @@ Report LiveChain::process(PingRecord& record) {
     multiscale_cells(opt_.backend, fine_.empty() ? nullptr : fine_.data(), fine_stride, fine_offset, last_power.data(),
                      n_b, n_cells, co.guard, co.train, plan_, statistic, opt_.device,
                      normalised ? given_level.data() : nullptr, device_maps.get());
-    if (fine_.empty() && device_maps != nullptr) {
-      download_flagged_fine_rows(*device_maps, statistic.flag.data(), fine_);
+    const float* group_fine_ptr = fine_.empty() ? nullptr : fine_.data();
+    if (group_fine_ptr == nullptr && device_maps != nullptr) {
+      if (opt_.backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+        group_fine_ptr = fine_ptr_metal(*device_maps);
+#endif
+      } else {
+        download_flagged_fine_rows(*device_maps, statistic.flag.data(), fine_);
+        group_fine_ptr = fine_.empty() ? nullptr : fine_.data();
+      }
     }
-    found = multiscale_group(fine_.empty() ? nullptr : fine_.data(), fine_stride, fine_offset, n_b, n_cells, fine_ranges_,
+    found = multiscale_group(group_fine_ptr, fine_stride, fine_offset, n_b, n_cells, fine_ranges_,
                              last_ranges, bearings, plan_, statistic, background_);
     detector_tapped_ = true;   // the opt-in detector tap reads background_ (nothing else changes)
     if (bank_on) {
@@ -1153,7 +1206,7 @@ Report LiveChain::process(PingRecord& record) {
     detect::cfar(opt_.backend, last_power.data(), n_b, n_cells, co, det.data(), ratio.data(), opt_.device);
     found = cluster(det.data(), last_power.data(), ratio.data(), n_b, n_cells, last_ranges, bearings);
   }
-  if (opt_.backend == Backend::Cuda && device_maps != nullptr) {
+  if ((opt_.backend == Backend::Cuda || opt_.backend == Backend::Metal) && device_maps != nullptr) {
     last_device_maps_ = std::move(device_maps);
   } else if (!fine_.empty()) {
     last_fine_host_ = std::make_shared<std::vector<float>>(std::move(fine_));

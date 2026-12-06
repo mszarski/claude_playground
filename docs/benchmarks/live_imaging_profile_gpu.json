@@ -1,0 +1,992 @@
+{
+  "package": "sonar-cqy6",
+  "hf_job_id": "6b151928dccc34da9457d237",
+  "hardware_tier": "l4x1",
+  "base_commit": "24c347ec",
+  "ctest_summary": "253/253 passed (50.61s)",
+  "pytest_summary": "605 passed, 0 failed (633.50s)",
+  "environment": {
+    "cuda_available": true,
+    "gpu_name": "NVIDIA L4",
+    "driver_version": "620.73.04",
+    "cpu_cores": 8
+  },
+  "table_build_parallelism": {
+    "fls_tilted": {
+      "table_floats_per_array": 324648,
+      "omp_1_ms": 4758.92,
+      "omp_8_ms": 947.78,
+      "speedup_x": 5.02,
+      "bit_identical_sha256": "373274e37ca8adfea90d00e1c378408897f56cf746a83271b9486b27be003dfe"
+    },
+    "popoto_12km_3row": {
+      "table_floats_per_array": 2286090,
+      "omp_1_ms": 28948.58,
+      "omp_8_ms": 5837.56,
+      "speedup_x": 4.96,
+      "bit_identical_sha256": "0042dc52ac3b963ca226bb2a5df46e6d5d1dfdd0459fa594a5eecb03cce35ebd"
+    }
+  },
+  "grid_bounds_and_fallback_microbench": {
+    "popoto_12km_deep_3rows_4M_total": {
+      "pixels_total_3rows": 4043016,
+      "d353_points_table_and_fallback_3rows_ms": 294.594,
+      "fast_grid_table_and_fallback_3rows_ms": 1.4471,
+      "speedup_x": 203.6,
+      "fallback_pixels_verified_equal": 4043016
+    },
+    "wide_4M_per_row_12M_total": {
+      "pixels_per_row": 4043016,
+      "d353_points_table_and_fallback_1row_ms": 392.476,
+      "d353_points_table_and_fallback_3rows_ms": 1177.429,
+      "fast_grid_table_and_fallback_1row_ms": 2.5154,
+      "fast_grid_table_and_fallback_3rows_ms": 7.5461,
+      "speedup_x": 156.0,
+      "fallback_pixels_verified_equal": 1432745
+    }
+  },
+  "live_chain_gpu_latency_ms": {
+    "popoto_12km_deep": {
+      "cpp": {
+        "profile_off": {
+          "first_ping_ms": 269.459,
+          "mean_ms": 86.386,
+          "median_ms": 68.082,
+          "min_ms": 67.431,
+          "max_ms": 246.746,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 3922.992,
+          "mean_ms": 259.051,
+          "median_ms": 241.229,
+          "min_ms": 238.372,
+          "max_ms": 414.041,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "resident_cuda": {
+          "first_ping_ms": 3688.811,
+          "mean_ms": 99.758,
+          "median_ms": 81.582,
+          "min_ms": 80.591,
+          "max_ms": 259.5,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 3683.203,
+          "mean_ms": 99.315,
+          "median_ms": 80.992,
+          "min_ms": 80.245,
+          "max_ms": 260.006,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 10,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "speedup_resident_vs_d353_x": 2.96,
+        "speedup_graph_vs_d353_x": 2.98
+      },
+      "python": {
+        "profile_off": {
+          "first_ping_ms": 1068.955,
+          "mean_ms": 433.361,
+          "median_ms": 418.373,
+          "min_ms": 404.165,
+          "max_ms": 589.787,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            1,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 4185.333,
+          "mean_ms": 654.618,
+          "median_ms": 640.054,
+          "min_ms": 600.316,
+          "max_ms": 843.723,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "resident_cuda": {
+          "first_ping_ms": 3729.148,
+          "mean_ms": 155.794,
+          "median_ms": 140.61,
+          "min_ms": 131.17,
+          "max_ms": 319.559,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 3708.993,
+          "mean_ms": 155.762,
+          "median_ms": 139.77,
+          "min_ms": 131.176,
+          "max_ms": 318.799,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 10,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "speedup_resident_vs_d353_x": 4.55,
+        "speedup_graph_vs_d353_x": 4.58
+      },
+      "parity_verified": {
+        "cpp_0_ulp_vs_d353": true,
+        "cpp_graph_0_ulp_vs_resident": true,
+        "python_graph_0_ulp_vs_resident": true,
+        "python_cell_power_0_ulp_vs_cpp": true,
+        "python_vs_cpp_max_rel_diff": 0.0,
+        "fallback_pixels": 4043016,
+        "detections_ping0": 5
+      }
+    },
+    "popoto_12km_deep_map_and_detector_only": {
+      "cpp": {
+        "profile_off": {
+          "first_ping_ms": 230.881,
+          "mean_ms": 69.86,
+          "median_ms": 51.793,
+          "min_ms": 51.172,
+          "max_ms": 232.796,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 3810.36,
+          "mean_ms": 239.678,
+          "median_ms": 223.715,
+          "min_ms": 219.482,
+          "max_ms": 397.258,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "resident_cuda": {
+          "first_ping_ms": 3615.703,
+          "mean_ms": 82.306,
+          "median_ms": 64.485,
+          "min_ms": 63.885,
+          "max_ms": 243.525,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 3692.901,
+          "mean_ms": 81.959,
+          "median_ms": 64.403,
+          "min_ms": 63.551,
+          "max_ms": 240.925,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 10,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "speedup_resident_vs_d353_x": 3.47,
+        "speedup_graph_vs_d353_x": 3.47
+      },
+      "python": {
+        "profile_off": {
+          "first_ping_ms": 560.482,
+          "mean_ms": 400.054,
+          "median_ms": 382.104,
+          "min_ms": 372.857,
+          "max_ms": 560.603,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            1,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 4239.282,
+          "mean_ms": 611.548,
+          "median_ms": 597.649,
+          "min_ms": 568.919,
+          "max_ms": 777.971,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "resident_cuda": {
+          "first_ping_ms": 3672.387,
+          "mean_ms": 105.308,
+          "median_ms": 84.204,
+          "min_ms": 82.368,
+          "max_ms": 274.359,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 3668.21,
+          "mean_ms": 103.874,
+          "median_ms": 83.764,
+          "min_ms": 82.308,
+          "max_ms": 273.039,
+          "n_steady_pings": 10,
+          "cuda_graph_launches": 10,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            699
+          ],
+          "imaging_fallback_pixels": 4043016
+        },
+        "speedup_resident_vs_d353_x": 7.1,
+        "speedup_graph_vs_d353_x": 7.13
+      },
+      "parity_verified": {
+        "cpp_0_ulp_vs_d353": true,
+        "cpp_graph_0_ulp_vs_resident": true,
+        "python_graph_0_ulp_vs_resident": true,
+        "python_cell_power_0_ulp_vs_cpp": true,
+        "python_vs_cpp_max_rel_diff": 0.0,
+        "fallback_pixels": 4043016,
+        "detections_ping0": 0
+      }
+    },
+    "popoto_12km_wide_12M_map_and_detector_only": {
+      "cpp": {
+        "profile_off": {
+          "first_ping_ms": 409.216,
+          "mean_ms": 287.391,
+          "median_ms": 276.976,
+          "min_ms": 257.485,
+          "max_ms": 368.29,
+          "n_steady_pings": 6,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            2099
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 4537.939,
+          "mean_ms": 936.872,
+          "median_ms": 924.204,
+          "min_ms": 891.377,
+          "max_ms": 1057.602,
+          "n_steady_pings": 6,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            241,
+            2099
+          ],
+          "imaging_fallback_pixels": 11478081
+        },
+        "resident_cuda": {
+          "first_ping_ms": 4047.885,
+          "mean_ms": 356.663,
+          "median_ms": 345.603,
+          "min_ms": 318.804,
+          "max_ms": 447.908,
+          "n_steady_pings": 6,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            2099
+          ],
+          "imaging_fallback_pixels": 11478081
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 3818.1,
+          "mean_ms": 337.65,
+          "median_ms": 330.282,
+          "min_ms": 294.337,
+          "max_ms": 444.481,
+          "n_steady_pings": 6,
+          "cuda_graph_launches": 6,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            2099
+          ],
+          "imaging_fallback_pixels": 11478081
+        },
+        "speedup_resident_vs_d353_x": 2.67,
+        "speedup_graph_vs_d353_x": 2.8
+      },
+      "python": {
+        "profile_off": {
+          "first_ping_ms": 3922.465,
+          "mean_ms": 3412.533,
+          "median_ms": 3456.691,
+          "min_ms": 2984.298,
+          "max_ms": 3854.265,
+          "n_steady_pings": 6,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            1,
+            0
+          ],
+          "map_shape": [
+            241,
+            2099
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 8285.148,
+          "mean_ms": 4346.04,
+          "median_ms": 4379.069,
+          "min_ms": 3939.921,
+          "max_ms": 4731.736,
+          "n_steady_pings": 6,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            241,
+            2099
+          ],
+          "imaging_fallback_pixels": 11478081
+        },
+        "resident_cuda": {
+          "first_ping_ms": 4101.792,
+          "mean_ms": 574.928,
+          "median_ms": 573.38,
+          "min_ms": 505.873,
+          "max_ms": 663.355,
+          "n_steady_pings": 6,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            2099
+          ],
+          "imaging_fallback_pixels": 11478081
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 4146.289,
+          "mean_ms": 573.947,
+          "median_ms": 572.821,
+          "min_ms": 500.328,
+          "max_ms": 669.595,
+          "n_steady_pings": 6,
+          "cuda_graph_launches": 6,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            2099
+          ],
+          "imaging_fallback_pixels": 11478081
+        },
+        "speedup_resident_vs_d353_x": 7.64,
+        "speedup_graph_vs_d353_x": 7.64
+      },
+      "parity_verified": {
+        "cpp_0_ulp_vs_d353": true,
+        "cpp_graph_0_ulp_vs_resident": true,
+        "python_graph_0_ulp_vs_resident": true,
+        "python_cell_power_0_ulp_vs_cpp": true,
+        "python_vs_cpp_max_rel_diff": 0.0,
+        "fallback_pixels": 11478081,
+        "detections_ping0": 0
+      }
+    },
+    "fls_120k_live_thermocline": {
+      "cpp": {
+        "profile_off": {
+          "first_ping_ms": 46.018,
+          "mean_ms": 15.616,
+          "median_ms": 15.594,
+          "min_ms": 15.442,
+          "max_ms": 16.014,
+          "n_steady_pings": 15,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 97.518,
+          "mean_ms": 77.971,
+          "median_ms": 77.831,
+          "min_ms": 76.801,
+          "max_ms": 80.583,
+          "n_steady_pings": 15,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 187222
+        },
+        "resident_cuda": {
+          "first_ping_ms": 38.954,
+          "mean_ms": 20.789,
+          "median_ms": 20.779,
+          "min_ms": 20.603,
+          "max_ms": 21.062,
+          "n_steady_pings": 15,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 187222
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 43.495,
+          "mean_ms": 21.174,
+          "median_ms": 20.788,
+          "min_ms": 20.671,
+          "max_ms": 26.545,
+          "n_steady_pings": 15,
+          "cuda_graph_launches": 15,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 187222
+        },
+        "speedup_resident_vs_d353_x": 3.75,
+        "speedup_graph_vs_d353_x": 3.74
+      },
+      "python": {
+        "profile_off": {
+          "first_ping_ms": 41.592,
+          "mean_ms": 52.047,
+          "median_ms": 51.931,
+          "min_ms": 44.941,
+          "max_ms": 59.269,
+          "n_steady_pings": 15,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            1,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 132.722,
+          "mean_ms": 122.745,
+          "median_ms": 122.458,
+          "min_ms": 119.368,
+          "max_ms": 127.999,
+          "n_steady_pings": 15,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 187222
+        },
+        "resident_cuda": {
+          "first_ping_ms": 56.628,
+          "mean_ms": 33.502,
+          "median_ms": 33.741,
+          "min_ms": 28.939,
+          "max_ms": 43.866,
+          "n_steady_pings": 15,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 187222
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 42.023,
+          "mean_ms": 33.351,
+          "median_ms": 33.485,
+          "min_ms": 29.235,
+          "max_ms": 39.014,
+          "n_steady_pings": 15,
+          "cuda_graph_launches": 15,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 187222
+        },
+        "speedup_resident_vs_d353_x": 3.63,
+        "speedup_graph_vs_d353_x": 3.66
+      },
+      "parity_verified": {
+        "cpp_0_ulp_vs_d353": true,
+        "cpp_graph_0_ulp_vs_resident": true,
+        "python_graph_0_ulp_vs_resident": true,
+        "python_cell_power_0_ulp_vs_cpp": false,
+        "python_vs_cpp_max_rel_diff": 2.721154518505747e-12,
+        "fallback_pixels": 187222,
+        "detections_ping0": 7
+      }
+    },
+    "fls_120k_rolled_heaving": {
+      "cpp": {
+        "profile_off": {
+          "first_ping_ms": 15.871,
+          "mean_ms": 15.572,
+          "median_ms": 15.565,
+          "min_ms": 15.272,
+          "max_ms": 15.986,
+          "n_steady_pings": 12,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 947.709,
+          "mean_ms": 81.951,
+          "median_ms": 81.964,
+          "min_ms": 81.232,
+          "max_ms": 82.607,
+          "n_steady_pings": 12,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 105515
+        },
+        "resident_cuda": {
+          "first_ping_ms": 914.065,
+          "mean_ms": 25.236,
+          "median_ms": 26.663,
+          "min_ms": 22.684,
+          "max_ms": 27.048,
+          "n_steady_pings": 12,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 105515
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 957.462,
+          "mean_ms": 22.718,
+          "median_ms": 21.132,
+          "min_ms": 20.923,
+          "max_ms": 27.002,
+          "n_steady_pings": 12,
+          "cuda_graph_launches": 12,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 105515
+        },
+        "speedup_resident_vs_d353_x": 3.07,
+        "speedup_graph_vs_d353_x": 3.88
+      },
+      "python": {
+        "profile_off": {
+          "first_ping_ms": 41.463,
+          "mean_ms": 50.03,
+          "median_ms": 50.095,
+          "min_ms": 45.318,
+          "max_ms": 52.542,
+          "n_steady_pings": 12,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            1,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 972.353,
+          "mean_ms": 130.079,
+          "median_ms": 130.273,
+          "min_ms": 122.731,
+          "max_ms": 134.096,
+          "n_steady_pings": 12,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 105515
+        },
+        "resident_cuda": {
+          "first_ping_ms": 892.788,
+          "mean_ms": 36.063,
+          "median_ms": 34.711,
+          "min_ms": 29.267,
+          "max_ms": 46.56,
+          "n_steady_pings": 12,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 105515
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 873.861,
+          "mean_ms": 36.097,
+          "median_ms": 35.065,
+          "min_ms": 29.333,
+          "max_ms": 45.541,
+          "n_steady_pings": 12,
+          "cuda_graph_launches": 12,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            301,
+            208
+          ],
+          "imaging_fallback_pixels": 105515
+        },
+        "speedup_resident_vs_d353_x": 3.75,
+        "speedup_graph_vs_d353_x": 3.72
+      },
+      "parity_verified": {
+        "cpp_0_ulp_vs_d353": true,
+        "cpp_graph_0_ulp_vs_resident": true,
+        "python_graph_0_ulp_vs_resident": true,
+        "python_cell_power_0_ulp_vs_cpp": false,
+        "python_vs_cpp_max_rel_diff": 8.933491605191242e-17,
+        "fallback_pixels": 105515,
+        "detections_ping0": 8
+      }
+    },
+    "popoto_live_thermocline_rolled": {
+      "cpp": {
+        "profile_off": {
+          "first_ping_ms": 137.328,
+          "mean_ms": 34.241,
+          "median_ms": 34.508,
+          "min_ms": 29.941,
+          "max_ms": 37.384,
+          "n_steady_pings": 8,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            299
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 4340.071,
+          "mean_ms": 136.232,
+          "median_ms": 135.844,
+          "min_ms": 131.697,
+          "max_ms": 140.592,
+          "n_steady_pings": 8,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            241,
+            299
+          ],
+          "imaging_fallback_pixels": 0
+        },
+        "resident_cuda": {
+          "first_ping_ms": 4294.888,
+          "mean_ms": 39.801,
+          "median_ms": 40.036,
+          "min_ms": 35.593,
+          "max_ms": 42.91,
+          "n_steady_pings": 8,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            299
+          ],
+          "imaging_fallback_pixels": 0
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 4257.932,
+          "mean_ms": 39.337,
+          "median_ms": 40.063,
+          "min_ms": 35.544,
+          "max_ms": 40.277,
+          "n_steady_pings": 8,
+          "cuda_graph_launches": 8,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            299
+          ],
+          "imaging_fallback_pixels": 0
+        },
+        "speedup_resident_vs_d353_x": 3.39,
+        "speedup_graph_vs_d353_x": 3.39
+      },
+      "python": {
+        "profile_off": {
+          "first_ping_ms": 245.855,
+          "mean_ms": 146.722,
+          "median_ms": 145.231,
+          "min_ms": 144.886,
+          "max_ms": 155.802,
+          "n_steady_pings": 8,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            1,
+            0
+          ],
+          "map_shape": [
+            241,
+            299
+          ],
+          "imaging_fallback_pixels": -1
+        },
+        "d353_nonresident": {
+          "first_ping_ms": 4572.783,
+          "mean_ms": 269.148,
+          "median_ms": 269.681,
+          "min_ms": 260.818,
+          "max_ms": 274.916,
+          "n_steady_pings": 8,
+          "cuda_graph_launches": 0,
+          "dlpack_device": null,
+          "map_shape": [
+            241,
+            299
+          ],
+          "imaging_fallback_pixels": 0
+        },
+        "resident_cuda": {
+          "first_ping_ms": 4590.748,
+          "mean_ms": 55.572,
+          "median_ms": 56.19,
+          "min_ms": 51.16,
+          "max_ms": 56.41,
+          "n_steady_pings": 8,
+          "cuda_graph_launches": 0,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            299
+          ],
+          "imaging_fallback_pixels": 0
+        },
+        "resident_cuda_graph": {
+          "first_ping_ms": 4226.885,
+          "mean_ms": 55.194,
+          "median_ms": 55.773,
+          "min_ms": 50.752,
+          "max_ms": 56.586,
+          "n_steady_pings": 8,
+          "cuda_graph_launches": 8,
+          "dlpack_device": [
+            2,
+            0
+          ],
+          "map_shape": [
+            241,
+            299
+          ],
+          "imaging_fallback_pixels": 0
+        },
+        "speedup_resident_vs_d353_x": 4.8,
+        "speedup_graph_vs_d353_x": 4.84
+      },
+      "parity_verified": {
+        "cpp_0_ulp_vs_d353": true,
+        "cpp_graph_0_ulp_vs_resident": true,
+        "python_graph_0_ulp_vs_resident": true,
+        "python_cell_power_0_ulp_vs_cpp": true,
+        "python_vs_cpp_max_rel_diff": 0.0,
+        "fallback_pixels": 0,
+        "detections_ping0": 1
+      }
+    }
+  }
+}

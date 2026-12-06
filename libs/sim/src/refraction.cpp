@@ -581,22 +581,62 @@ std::vector<double> ray_points(const Profile& prof, double zs, const std::vector
   return out;
 }
 
-ArrivalTable first_arrival_table(const Profile& prof, double zs, double c_ref, double r0, double dr, std::int64_t nr,
-                                 double z0, double dz, std::int64_t nz, int max_turns, const std::vector<double>& grid,
-                                 double tol) {
+ArrivalTable first_arrival_tables(const Profile& prof, const std::vector<double>& sensor_depths, double c_ref, double r0,
+                                  double dr, std::int64_t nr, double z0, double dz, std::int64_t nz, int max_turns,
+                                  const std::vector<double>& grid, double tol) {
   if (nr < 1 || nz < 1 || !(dr > 0.0) || !(dz > 0.0) || !(c_ref > 0.0) || max_turns < 0) {
     throw std::invalid_argument("refraction::first_arrival_table: needs nr, nz >= 1, dr, dz, c_ref > 0, max_turns >= 0");
   }
   ArrivalTable out;
-  const auto n_nodes = static_cast<std::size_t>(nr * nz);
+  const std::size_t n_zs = sensor_depths.size();
+  if (n_zs == 0) return out;
+  const auto per_zs = static_cast<std::size_t>(nr * nz);
+  const std::size_t n_nodes = n_zs * per_zs;
   out.excess.assign(n_nodes, kNaN);
   out.dsin.assign(n_nodes, kNaN);
   std::vector<double> best(n_nodes, kInf);
-  const Fan fan = make_fan(prof, zs, grid);
   const std::size_t n_fan = grid.size();
-  const double c_s = prof.c(zs);
-  // Rows of depth are independent (each writes its own nodes): one per host thread.
-  parallel_for_host(nz, [&](std::int64_t iz) {
+  std::vector<Fan> fans(n_zs);
+  std::vector<double> cs_vec(n_zs);
+  for (std::size_t is = 0; is < n_zs; ++is) {
+    cs_vec[is] = prof.c(sensor_depths[is]);
+    Fan& f = fans[is];
+    f.n_knots = prof.depth.size();
+    f.ray.resize(n_fan);
+    f.ch.resize(n_fan);
+    f.xs_top.resize(n_fan);
+    f.xs_bot.resize(n_fan);
+    f.whole.resize(n_fan);
+    f.nodes.resize(n_fan * f.n_knots);
+  }
+  if (n_fan > 0) {
+    parallel_for_host(static_cast<std::int64_t>(n_zs * n_fan), [&](std::int64_t idx) {
+      const auto is = static_cast<std::size_t>(idx) / n_fan;
+      const auto j = static_cast<std::size_t>(idx) % n_fan;
+      const double zs = sensor_depths[is];
+      Fan& f = fans[is];
+      const Ray ray = make_ray(grid[j], cs_vec[is]);
+      const Channel ch = channel(prof, ray, zs, grid[j]);
+      f.ray[j] = ray;
+      f.ch[j] = ch;
+      f.xs_top[j] = leg_terms(prof, ray, ch.top, zs, nullptr, ch.top_turn, false).x;
+      f.xs_bot[j] = leg_terms(prof, ray, zs, ch.bot, nullptr, false, ch.bot_turn).x;
+      f.whole[j] = f.xs_top[j] + f.xs_bot[j];
+      for (std::size_t k = 0; k < f.n_knots; ++k) {
+        const double dk = prof.depth[k];
+        f.nodes[j * f.n_knots + k] =
+            leg_terms(prof, ray, ch.top, clip(dk, ch.top, ch.bot), nullptr, ch.top_turn, ch.bot_turn && (dk >= ch.bot)).x;
+      }
+    });
+  }
+  // All (izs, iz) rows are independent (each writes its own nr-node slice): schedule them together across host threads.
+  parallel_for_host(static_cast<std::int64_t>(n_zs) * nz, [&](std::int64_t row_idx) {
+    const auto is = static_cast<std::size_t>(row_idx / nz);
+    const std::int64_t iz = row_idx % nz;
+    const double zs = sensor_depths[is];
+    const double c_s = cs_vec[is];
+    const Fan& fan = fans[is];
+    const std::size_t base_node = is * per_zs + static_cast<std::size_t>(iz * nr);
     std::vector<double> gz(n_fan);
     std::vector<std::uint8_t> inside(n_fan);
     const double z_row = clip(z0 + static_cast<double>(iz) * dz, 0.0, prof.bottom);
@@ -656,7 +696,7 @@ ArrivalTable first_arrival_table(const Profile& prof, double zs, double c_ref, d
               const bool degenerate = (ct.n_top > 0 && ch.top_turn && (zs - ch.top < 1e-6)) ||
                                       (ct.n_bot > 0 && ch.bot_turn && (ch.bot - zs < 1e-6));
               if (degenerate) continue;
-              const auto node = static_cast<std::size_t>(iz * nr + k);
+              const auto node = base_node + static_cast<std::size_t>(k);
               if (f.t < best[node]) {
                 best[node] = f.t;
                 const double rk = r0 + static_cast<double>(k) * dr;
@@ -674,6 +714,12 @@ ArrivalTable first_arrival_table(const Profile& prof, double zs, double c_ref, d
     }
   });
   return out;
+}
+
+ArrivalTable first_arrival_table(const Profile& prof, double zs, double c_ref, double r0, double dr, std::int64_t nr,
+                                 double z0, double dz, std::int64_t nz, int max_turns, const std::vector<double>& grid,
+                                 double tol) {
+  return first_arrival_tables(prof, {zs}, c_ref, r0, dr, nr, z0, dz, nz, max_turns, grid, tol);
 }
 
 }  // namespace sonar::sim::refraction
