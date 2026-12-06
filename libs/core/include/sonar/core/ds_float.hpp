@@ -19,6 +19,8 @@
 #define SONAR_DS_ADDRESS_CONST constant
 #define SONAR_DS_ADDRESS_DEVICE device
 #define SONAR_DS_ADDRESS_DEVICE_IN device const
+#define SONAR_DS_ADDRESS_THREAD thread
+#define SONAR_DS_ADDRESS_THREAD_CONST thread const
 #define SONAR_DS_NAN NAN
 using sonar_ds_int64 = long;
 using sonar_ds_int32 = int;
@@ -32,8 +34,10 @@ using sonar_ds_int32 = int;
 #endif
 #define SONAR_DS_INLINE inline
 #define SONAR_DS_ADDRESS_CONST const
-#define SONAR_DS_ADDRESS_DEVICE const
+#define SONAR_DS_ADDRESS_DEVICE
 #define SONAR_DS_ADDRESS_DEVICE_IN const
+#define SONAR_DS_ADDRESS_THREAD
+#define SONAR_DS_ADDRESS_THREAD_CONST const
 #define SONAR_DS_NAN NAN
 using sonar_ds_int64 = std::int64_t;
 using sonar_ds_int32 = std::int32_t;
@@ -312,7 +316,8 @@ SONAR_DS_INLINE ds_float ds_log1p(ds_float x) {
   return ds_add(y0, ds_sub(u, half_u2));
 }
 
-SONAR_DS_INLINE void ds_sincos(ds_float angle, ds_float& s_out, ds_float& c_out) {
+SONAR_DS_INLINE void ds_sincos(ds_float angle, SONAR_DS_ADDRESS_THREAD ds_float& s_out,
+                               SONAR_DS_ADDRESS_THREAD ds_float& c_out) {
   const ds_float kHalfPi = {1.570796371e+00f, -4.371138829e-08f};
   const ds_float kInvHalfPi = {6.366197467e-01f, 2.568255297e-08f};
   const float kf = ds_rint_f(ds_to_float(ds_mul(angle, kInvHalfPi)));
@@ -395,7 +400,7 @@ SONAR_DS_INLINE ds_float ds_norm(ds_vec3 a) {
   return ds_sqrt(ds_dot(a, a));
 }
 
-SONAR_DS_INLINE ds_vec3 ds_mat3_mul_vec(SONAR_DS_ADDRESS_CONST ds_mat3& m, ds_vec3 v) {
+SONAR_DS_INLINE ds_vec3 ds_mat3_mul_vec(ds_mat3 m, ds_vec3 v) {
   return {
       ds_add(ds_add(ds_mul(m.m[0][0], v.x), ds_mul(m.m[0][1], v.y)), ds_mul(m.m[0][2], v.z)),
       ds_add(ds_add(ds_mul(m.m[1][0], v.x), ds_mul(m.m[1][1], v.y)), ds_mul(m.m[1][2], v.z)),
@@ -403,7 +408,7 @@ SONAR_DS_INLINE ds_vec3 ds_mat3_mul_vec(SONAR_DS_ADDRESS_CONST ds_mat3& m, ds_ve
   };
 }
 
-SONAR_DS_INLINE ds_vec3 ds_mat3_transpose_mul_vec(SONAR_DS_ADDRESS_CONST ds_mat3& m, ds_vec3 v) {
+SONAR_DS_INLINE ds_vec3 ds_mat3_transpose_mul_vec(ds_mat3 m, ds_vec3 v) {
   return {
       ds_add(ds_add(ds_mul(m.m[0][0], v.x), ds_mul(m.m[1][0], v.y)), ds_mul(m.m[2][0], v.z)),
       ds_add(ds_add(ds_mul(m.m[0][1], v.x), ds_mul(m.m[1][1], v.y)), ds_mul(m.m[2][1], v.z)),
@@ -441,7 +446,7 @@ SONAR_DS_INLINE bool ds_in_unit_interval(ds_float r) {
 }
 
 /// Split `a` into exact integer floor `n0` and remainder `frac_out = float(a - n0)`.
-SONAR_DS_INLINE sonar_ds_int64 ds_floor_int64(ds_float a, float& frac_out) {
+SONAR_DS_INLINE sonar_ds_int64 ds_floor_int64(ds_float a, SONAR_DS_ADDRESS_THREAD float& frac_out) {
   sonar_ds_int64 n0 = 0;
   ds_float rem = quick_two_sum(a.hi, a.lo);
   for (int step = 0; step < 4; ++step) {
@@ -503,7 +508,7 @@ SONAR_DS_INLINE ds_float ds_arrival_time_core(
     ds_vec3 tx_pos0, ds_vec3 tx_vel, ds_vec3 rx_pos0, ds_vec3 rx_vel,
     ds_vec3 path_q, ds_vec3 path_q_vel, ds_vec3 path_p, ds_vec3 path_p_vel,
     ds_vec3 accel, ds_float c, ds_float u, int passes_out, int passes_back,
-    ds_float& r_out, ds_float& r_back) {
+    SONAR_DS_ADDRESS_THREAD ds_float& r_out, SONAR_DS_ADDRESS_THREAD ds_float& r_back) {
   const ds_float u2 = ds_mul(u, u);
   const ds_float half_u2 = {0.5f * u2.hi, 0.5f * u2.lo};
   const ds_vec3 tx_pos = ds_vec3_add(ds_vec3_add(tx_pos0, ds_vec3_scale(tx_vel, u)),
@@ -575,8 +580,8 @@ struct DsRefDelay {
 
 /// Interpolate platform trajectory residual table (mode: 0 Analytic, 1 SoftwareTable, 2 Texture 8-bit).
 SONAR_DS_INLINE ds_vec3 ds_trajectory_residual_core(
-    SONAR_DS_ADDRESS_CONST DsBpGroup& g,
-    SONAR_DS_ADDRESS_DEVICE DsTrajEntry* traj_table,
+    SONAR_DS_ADDRESS_THREAD_CONST DsBpGroup& g,
+    SONAR_DS_ADDRESS_DEVICE_IN DsTrajEntry* traj_table,
     sonar_ds_int32 lookup_mode,
     ds_float t) {
   if (lookup_mode == 0 || traj_table == nullptr || g.traj_count < 2) {
@@ -611,7 +616,7 @@ SONAR_DS_INLINE ds_vec3 ds_trajectory_residual_core(
 }
 
 SONAR_DS_INLINE ds_vec3 ds_reference_position_core(
-    SONAR_DS_ADDRESS_CONST DsBpGroup& g, ds_float t, ds_mat3& rot, ds_vec3 residual) {
+    SONAR_DS_ADDRESS_THREAD_CONST DsBpGroup& g, ds_float t, SONAR_DS_ADDRESS_THREAD ds_mat3& rot, ds_vec3 residual) {
   if (g.static_attitude != 0) {
     rot = g.rot0;
   } else {
@@ -626,10 +631,10 @@ SONAR_DS_INLINE ds_vec3 ds_reference_position_core(
 
 /// Three-iteration group reference delay in 48-bit ds_float (counterpart of recon::reference_delay).
 SONAR_DS_INLINE DsRefDelay ds_reference_delay_core(
-    SONAR_DS_ADDRESS_CONST DsBpGroup& g,
+    SONAR_DS_ADDRESS_THREAD_CONST DsBpGroup& g,
     ds_vec3 x,
     bool stop_and_hop,
-    SONAR_DS_ADDRESS_DEVICE DsTrajEntry* traj_table,
+    SONAR_DS_ADDRESS_DEVICE_IN DsTrajEntry* traj_table,
     sonar_ds_int32 lookup_mode) {
   DsRefDelay r;
   const ds_vec3 from_tx = ds_vec3_sub(x, g.tx_pos);
@@ -777,7 +782,7 @@ SONAR_DS_INLINE ds_float ds_profile_speed(SONAR_DS_ADDRESS_CONST DsProfileHeader
 SONAR_DS_INLINE ds_float ds_profile_time_core(SONAR_DS_ADDRESS_CONST DsProfileHeader& p,
                                               SONAR_DS_ADDRESS_DEVICE_IN float* excess,
                                               SONAR_DS_ADDRESS_DEVICE_IN float* dsin_tab, ds_vec3 sensor, ds_vec3 x,
-                                              ds_float& dsin_out) {
+                                              SONAR_DS_ADDRESS_THREAD ds_float& dsin_out) {
   const ds_float hx = ds_sub(x.x, sensor.x);
   const ds_float hy = ds_sub(x.y, sensor.y);
   const ds_float range = ds_sqrt(ds_add(ds_mul(hx, hx), ds_mul(hy, hy)));
@@ -867,13 +872,13 @@ SONAR_DS_INLINE ds_vec3 ds_apparent_vector(ds_vec3 w, ds_float dsin, ds_float le
 /// phase) in ds_float. Fills the DsRefDelay fields c_rx and td (the transmit direction, curved launch).
 /// tau is NaN (and nothing else is meaningful) where a leg has no path.
 SONAR_DS_INLINE DsRefDelay ds_reference_delay_profile_core(
-    SONAR_DS_ADDRESS_CONST DsBpGroup& g,
+    SONAR_DS_ADDRESS_THREAD_CONST DsBpGroup& g,
     SONAR_DS_ADDRESS_CONST DsProfileHeader& p,
     SONAR_DS_ADDRESS_DEVICE_IN float* excess,
     SONAR_DS_ADDRESS_DEVICE_IN float* dsin_tab,
     ds_vec3 x,
     bool stop_and_hop,
-    SONAR_DS_ADDRESS_DEVICE DsTrajEntry* traj_table,
+    SONAR_DS_ADDRESS_DEVICE_IN DsTrajEntry* traj_table,
     sonar_ds_int32 lookup_mode) {
   DsRefDelay r;
   r.tau = ds_nan();
@@ -950,8 +955,9 @@ SONAR_DS_INLINE DsRefDelay ds_reference_delay_profile_core(
 /// The Metal kernel's per-element differential delay (D-06: float32 on the group's reference; recon::element_delay):
 /// returns dtau (s), and the body-frame vector from the element to the point and its length. `c_rx` is the speed for
 /// the differentials: the ping's, or with a profile the profile's at the array (DsRefDelay::c_rx).
-SONAR_DS_INLINE float ds_element_delay_f(DsRefDelay ref, float dx, float dy, float dz, float c_rx, float& tpx,
-                                         float& tpy, float& tpz, float& r_elem) {
+SONAR_DS_INLINE float ds_element_delay_f(DsRefDelay ref, float dx, float dy, float dz, float c_rx,
+                                         SONAR_DS_ADDRESS_THREAD float& tpx, SONAR_DS_ADDRESS_THREAD float& tpy,
+                                         SONAR_DS_ADDRESS_THREAD float& tpz, SONAR_DS_ADDRESS_THREAD float& r_elem) {
   tpx = ref.wx - dx;
   tpy = ref.wy - dy;
   tpz = ref.wz - dz;
@@ -968,8 +974,9 @@ SONAR_DS_INLINE float ds_element_delay_f(DsRefDelay ref, float dx, float dy, flo
 
 /// D-06's split of one element's delay: integer sample n, fraction, carrier phase (cycles, not yet reduced).
 /// False when the position is not finite.
-SONAR_DS_INLINE bool ds_element_split(DsRefDelay ref, float dtau, float fs, float fc, sonar_ds_int64& n,
-                                      float& frac, float& cyc) {
+SONAR_DS_INLINE bool ds_element_split(DsRefDelay ref, float dtau, float fs, float fc,
+                                      SONAR_DS_ADDRESS_THREAD sonar_ds_int64& n,
+                                      SONAR_DS_ADDRESS_THREAD float& frac, SONAR_DS_ADDRESS_THREAD float& cyc) {
   const float pos = ref.frac0 + dtau * fs;
   if (!ds_isfinite_f(pos)) return false;
   const float pos_floor = ds_floor_f(pos);

@@ -1971,11 +1971,17 @@ std::vector<PassiveFrame> passive_bearings(const PingRecord& record, const Passi
     const std::vector<double> u = element_offsets(record);
     const std::vector<DoaFrame> frames = passive_frames(record, o.n_fft, o.hop, o.n_average, f_low, f_high);
     std::vector<PassiveFrame> out(frames.size());
-    for (std::size_t i = 0; i < frames.size(); ++i) {    // each solve is already parallel over frequency
+    const auto solve_frame = [&](std::int64_t idx) {
+      const auto i = static_cast<std::size_t>(idx);
       const DoaResult r = o.use_sbl ? sbl(frames[i], u, record.environment.sound_speed, bearings, o.sbl)
                                     : conventional(frames[i], u, record.environment.sound_speed, bearings, o.sbl);
       out[i] = {frames[i].time, r.peaks, r.spectrum, r.noise, {}, {}};
       out[i].sbl_fallback = r.fallback;
+    };
+    if (o.sbl.backend == Backend::Host) {
+      parallel_for_host(static_cast<std::int64_t>(frames.size()), solve_frame);
+    } else {
+      for (std::size_t i = 0; i < frames.size(); ++i) solve_frame(static_cast<std::int64_t>(i));
     }
     return out;
   }
@@ -2013,7 +2019,8 @@ std::vector<PassiveFrame> passive_bearings(const PingRecord& record, const Passi
   const ElevationFrame ef = elevation_frame(record, rows, starboard);
   const std::int64_t span = o.n_fft + (o.n_average - 1) * o.hop;
   std::vector<PassiveFrame> out(frames.size());
-  for (std::size_t i = 0; i < frames.size(); ++i) {
+  const auto solve_stacked_frame = [&](std::int64_t idx) {
+    const auto i = static_cast<std::size_t>(idx);
     const DoaResult r = o.use_sbl ? sbl(frames[i], u, record.environment.sound_speed, bearings, o.sbl)
                                   : conventional(frames[i], u, record.environment.sound_speed, bearings, o.sbl);
     out[i] = {frames[i].time, r.peaks, r.spectrum, r.noise, {}, {}};
@@ -2021,7 +2028,7 @@ std::vector<PassiveFrame> passive_bearings(const PingRecord& record, const Passi
     if (!o.elevation.enabled) {
       // Without the option: cone bearings from the rows as snapshots, and the frame says so.
       out[i].rows_as_snapshots = n_lines;
-      continue;
+      return;
     }
     for (const DoaPeak& peak : r.peaks) {
       const PassiveElevation pe = passive_elevation(record, rows, peak.bearing, f_low, f_high, o.n_fft, o.hop,
@@ -2031,6 +2038,11 @@ std::vector<PassiveFrame> passive_bearings(const PingRecord& record, const Passi
       out[i].elevations.push_back(std::asin(std::clamp(-dir.z, -1.0, 1.0)));   // level-referenced: the record's roll and pitch applied
       out[i].elevation_quality.push_back(pe.quality);
     }
+  };
+  if (o.sbl.backend == Backend::Host) {
+    parallel_for_host(static_cast<std::int64_t>(frames.size()), solve_stacked_frame);
+  } else {
+    for (std::size_t i = 0; i < frames.size(); ++i) solve_stacked_frame(static_cast<std::int64_t>(i));
   }
   return out;
 }

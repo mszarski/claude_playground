@@ -929,7 +929,9 @@ void bind_live(py::module_& m) {
         // Where the spectrum was computed. Only SBL has a device path: the conventional
         // beamformer is a few small matrix products per gate and runs on the host whatever
         // backend is asked for.
-        d["backend"] = method == "sbl" && backend == Backend::Cuda ? "cuda" : "host";
+        d["backend"] = (method == "sbl" && !r.fallback && backend == Backend::Cuda)
+                           ? "cuda"
+                           : ((method == "sbl" && !r.fallback && backend == Backend::Metal) ? "metal" : "host");
         return d;
       },
       py::arg("record"), py::arg("two_way_time"), py::arg("n_fft"), py::arg("bearings"), py::arg("method") = "sbl",

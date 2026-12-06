@@ -993,3 +993,184 @@ def _i1(x: float) -> float:
     """Modified Bessel function I1 by its power series (x / 2)^(2m + 1) / (m! (m + 1)!)."""
     import math
     return sum((x / 2.0) ** (2 * m + 1) / (math.factorial(m) * math.factorial(m + 1)) for m in range(40))
+
+
+def test_popoto_static_trial_2row_and_perpath_bit_exact_regression():
+    """sonar-95wk: simulated Host records stay bit-for-bit identical (0 ULP, SHA-256 pinned to the pre-optimization
+    record of 16-bounce 26,569-path `popoto_static_trial_2row`), and vectorized `perpath._end_on_points` +
+    `per_path_two_way` match the reference per-point / per-(jo, jb) loops bit-for-bit."""
+    import hashlib
+    from gpusonar.config import load_scenario_config
+    from gpusonar.sim import perpath, run_scenario
+    from gpusonar.sim.propagation import pair_eigenrays
+    from gpusonar.sim.simulator import build_scene
+
+    sc = load_scenario_config("popoto_static_trial_2row")
+    sc["pings"]["count"] = 1
+    sc["sonar_overrides"]["transmit"]["waveform"]["duration"] = 0.04
+    arr = np.ascontiguousarray(run_scenario(sc, engine="cpp").records[0].samples.array)
+    got_sha = hashlib.sha256(arr.view(np.uint8)).hexdigest()
+    assert arr.shape == (64, 45143)
+    assert got_sha == "7f4e08e859e80a0f2d7022aea12f1f7b837ce3f0a709d4f819b0f0e095c91094"
+
+    # Multi-bounce ImageSource + TimeSpread + SphereOccluder + CylinderGlint vs pre-sonar-95wk reference loops:
+    inner = ImageSourceProvider(1500.0, surface_z=0.0, bottom_z=60.0, bottom_coefficient=0.6, max_order=3)
+    prov = TimeSpreadProvider(
+        inner,
+        frequency=5000.0,
+        surface=boundary_parameters({"wind_speed": 6.0}, surface=True),
+        surface_z=0.0,
+        bottom_z=60.0,
+        taps=4,
+        seed=11,
+    )
+    prov.set_ping(2.5, platform_speed=1.5)
+    tx_pos = np.array([0.0, 0.0, 20.0])
+    rx_pos = np.array([0.0, 1.2, 20.5])
+    scene = build_scene(
+        [
+            {"type": "sphere", "centre": [5.0, 160.0, 20.0], "radius": 8.0, "density": 0.4},
+            {"type": "target", "model": "cylinder", "position": [10.0, 320.0, 25.0], "radius": 1.5, "length": 10.0, "rpy": [0.1, -0.05, 0.4]},
+        ],
+        np.random.default_rng(11),
+    )
+    pts, amps, vels = scene.evaluate(2.5, tx_pos, rx_pos, frequency=5000.0, sound_speed=1500.0)
+    out = prov.eigenrays(tx_pos, pts)
+    poly = perpath.unfolded_legs(out, tx_pos, 0.0, 60.0)
+
+    # Pre-sonar-95wk per-(i, j) _end_on_points reference:
+    end_ref = poly.copy()
+    end_ref[:, :, -1, :] = pts[:, None, :]
+    seg = np.linalg.norm(np.diff(end_ref, axis=2), axis=3)
+    for i in range(end_ref.shape[0]):
+        for j in range(end_ref.shape[1]):
+            keep = seg[i, j] >= 1e-9
+            if not np.all(keep[:-1]):
+                valid_pts = np.concatenate([[end_ref[i, j, 0]], end_ref[i, j, 1:][keep]])
+                pad = end_ref.shape[2] - len(valid_pts)
+                end_ref[i, j] = np.concatenate([np.repeat(valid_pts[:1], pad, axis=0), valid_pts])
+    end_got = perpath._end_on_points(poly, pts)
+    assert np.array_equal(end_got, end_ref)
+
+    # Pre-sonar-95wk per-(jo, jb) per_path_two_way reference:
+    norms = scene.normals_at(2.5) if len(scene.normals) == len(scene) else None
+    got_q, got_p, got_a, _, _ = perpath.per_path_two_way(
+        prov, scene, 2.5, tx_pos, rx_pos, pts, amps, vels, scene.lambert, norms,
+        frequency=5000.0, sound_speed=1500.0, aspect=True, shadows=True, engine="cpp",
+    )
+    back = prov.eigenrays(rx_pos, pts)
+    amp3 = perpath.pair_amplitudes(scene, 2.5, tx_pos, rx_pos, pts, amps, out, back, frequency=5000.0, sound_speed=1500.0)
+    vis_o = perpath.leg_visible(scene, out, tx_pos, pts, (0.0, 60.0))
+    vis_b = perpath.leg_visible(scene, back, rx_pos, pts, (0.0, 60.0))
+    amp3 = np.where(vis_o[:, :, None] & vis_b[:, None, :], amp3, 0.0)
+    ref_pieces = [
+        pair_eigenrays(perpath._only(out, jo), perpath._only(back, jb), tx_pos, rx_pos, amp3[:, jo, jb], vels, scene.lambert, norms, engine="cpp")
+        for jo in range(out.delay.shape[1])
+        for jb in range(back.delay.shape[1])
+    ]
+    ref_q = np.concatenate([x[0] for x in ref_pieces])
+    ref_p = np.concatenate([x[1] for x in ref_pieces])
+    ref_a = np.concatenate([x[2] for x in ref_pieces])
+    assert len(got_a) > 20 and np.any(np.abs(got_a) > 0.0)
+    assert np.array_equal(got_q, ref_q) and np.array_equal(got_p, ref_p) and np.array_equal(got_a, ref_a)
+
+
+def test_avx2_4channel_synthesis_equals_scalar_channel_by_channel_bit_for_bit():
+    """sonar-95wk: `synth_4channels_avx2` (`n_channels >= 4` on x86-64 Host) must produce the exact IEEE-754 float32
+    bits (`np.array_equal`) of scalar `SynthKernel::pair` (`n_channels == 1`, synthesized one channel at a time)
+    across CW, LFM, Gaussian, and HFM (reseed 4, 8, 16), passband and complex baseband, steered line TX directivity,
+    board clock offsets/drifts, zero-amplitude paths, and frequency-dependent absorption."""
+    import gpusonar as gs
+    from gpusonar import _gpusonar as core
+
+    rng = np.random.default_rng(95)
+    q = np.array([[12.0 * (k - 3), 180.0 + 9.0 * k, 22.0 + 2.0 * k] for k in range(7)], dtype=np.float64)
+    p = q + np.array([0.5, 0.5, 0.0], dtype=np.float64)
+    vq = np.array([[-0.8 + 0.2 * k, 0.4, 0.0] for k in range(7)], dtype=np.float64)
+    vp = vq.copy()
+    amp = (rng.normal(0.0, 0.5, size=7) + 1j * rng.normal(0.0, 0.5, size=7)).astype(np.complex128)
+    amp[3] = 0.0 + 0.0j
+    abs_tab = (3500.0, 6500.0, [1.0e-4 + 2.0e-5 * j for j in range(16)])
+    base_sonar = SonarModel.load("popoto_static_2row_clocks")
+    pose = make_pose(position=(0.0, 0.0, 18.0), velocity=(1.6, -0.2, 0.03), rpy=(0.02, -0.01, 0.1))
+    picked = [0, 1, 8, 9, 16, 24, 32, 40, 48]  # 9 channels across distinct boards (two AVX2 groups + 1 scalar tail)
+
+    cases = [
+        (gs.WaveformType.Cw, 5000.0, 5000.0, None, False, None),
+        (gs.WaveformType.Lfm, 4000.0, 6000.0, None, False, abs_tab),
+        (gs.WaveformType.Lfm, 4000.0, 6000.0, None, True, abs_tab),
+        (gs.WaveformType.Gaussian, 4200.0, 5800.0, None, False, None),
+        (gs.WaveformType.Hfm, 4000.0, 6000.0, 4, False, abs_tab),
+        (gs.WaveformType.Hfm, 4000.0, 6000.0, 8, True, abs_tab),
+        (gs.WaveformType.Hfm, 4000.0, 6000.0, 16, False, None),
+    ]
+    for wf_type, f0, f1, reseed, baseband, ab in cases:
+        def make_rec(ch_indices: list[int]) -> gs.PingRecord:
+            r = base_sonar.make_record(pose, environment={"sound_speed": 1495.0})
+            orig_boards = list(r.metadata.boards)
+            orig_cb = list(r.metadata.channel_board)
+            geo = r.geometry
+            tx = geo.tx
+            tx.boresight = (0.0, 0.98, 0.198997)
+            tx.beamwidth_az = 0.9
+            tx.beamwidth_el = 0.5
+            geo.tx = tx
+            all_rx = list(geo.rx)
+            rx_list = []
+            for i in ch_indices:
+                el = all_rx[i]
+                el.boresight = (0.0, 1.0, 0.0)
+                el.beamwidth_az = 0.85
+                el.beamwidth_el = 0.65
+                rx_list.append(el)
+            geo.rx = rx_list
+            r.geometry = geo
+            tx_blk = r.transmit
+            wf = tx_blk.waveform
+            wf.type = wf_type
+            wf.f_start = f0
+            wf.f_stop = f1
+            wf.duration = 0.015
+            wf.amplitude = 1.3
+            wf.window_alpha = 0.15
+            tx_blk.waveform = wf
+            r.transmit = tx_blk
+            s = r.samples
+            s.sample_rate = 4000.0 if baseband else 16000.0
+            s.center_frequency = 5000.0 if baseband else 0.0
+            s.start_time = 0.22
+            if baseband:
+                s.array = np.zeros((len(ch_indices), 640), dtype=np.complex64)
+                s.kind = core.SampleKind.ComplexBaseband
+            else:
+                s.array = np.zeros((len(ch_indices), 640), dtype=np.float32)
+                s.kind = core.SampleKind.RealPassband
+            r.samples = s
+            r.set_default_channel_tables()
+            meta = r.metadata
+            meta.boards = orig_boards
+            meta.channel_board = [orig_cb[i] for i in ch_indices]
+            r.metadata = meta
+            return r
+
+        rec9 = make_rec(picked)
+        kw = dict(
+            q_velocity=vq,
+            p_velocity=vp,
+            absorption=ab,
+            spreading=True,
+            backend=core.Backend.Host,
+            platform_acceleration=(0.04, -0.02, 0.01),
+            hfm_reseed_interval=reseed,
+            tx_line=(0.0, 0.0, 1.0),
+        )
+        core.synthesize_into(rec9, q, p, amp, **kw)
+        single_rows = []
+        for ch in picked:
+            rec1 = make_rec([ch])
+            core.synthesize_into(rec1, q, p, amp, **kw)
+            single_rows.append(rec1.samples.array[0])
+        single = np.stack(single_rows, axis=0)
+        assert np.abs(rec9.samples.array).max() > 0.0, (wf_type, baseband)
+        assert np.array_equal(rec9.samples.array, single), f"AVX2 vs scalar mismatch on {(wf_type, reseed, baseband, ab is not None)}"
+

@@ -545,6 +545,92 @@ TEST(MetalShaders, TextCheckBalancedDelimitersNoDoubleAndEntryPointParity) {
   }
 }
 
+TEST(MetalShaders, AddressSpacesAndConstantBufferOffsets) {
+  const fs::path root(SONAR_TEST_SOURCE_DIR);
+  const std::vector<std::pair<const char*, const char*>> pairs = {
+      {"libs/sim/src/synth_metal.metal", "libs/sim/src/synth_metal.mm"},
+      {"libs/sim/src/reverb_metal.metal", "libs/sim/src/reverb_metal.mm"},
+      {"libs/dsp/src/pulse_compression_metal.metal", "libs/dsp/src/pulse_compression_metal.mm"},
+      {"libs/recon/src/backproject_metal.metal", "libs/recon/src/backproject_metal.mm"},
+      {"libs/detect/src/cfar_metal.metal", "libs/detect/src/cfar_metal.mm"},
+      {"libs/live/src/live_metal.metal", "libs/live/src/live_metal.mm"},
+  };
+
+  const std::string ds_raw = read_text_file(root / "libs/core/include/sonar/core/ds_float.hpp");
+  const auto host_marker = ds_raw.find("// BEGIN_SONAR_DS_HOST_ONLY");
+  ASSERT_NE(host_marker, std::string::npos);
+  const std::string ds_msl = strip_comments(ds_raw.substr(0, host_marker));
+
+  // SONAR_DS_ADDRESS_CONST must only qualify DsProfileHeader& (bound as constant buffer 10 at offset 0).
+  const std::regex const_macro_re(R"RE(SONAR_DS_ADDRESS_CONST\s+([A-Za-z0-9_]+)\s*&)RE");
+  for (std::sregex_iterator it(ds_msl.begin(), ds_msl.end(), const_macro_re), end; it != end; ++it) {
+    EXPECT_EQ((*it)[1].str(), "DsProfileHeader")
+        << "SONAR_DS_ADDRESS_CONST used on non-constant-buffer type " << (*it)[1].str();
+  }
+
+  const std::regex attr_re(R"RE(\[\[[A-Za-z0-9_]+(?:\([^)]*\))?\]\])RE");
+  const std::regex fn_re(
+      R"RE((?:SONAR_DS_INLINE|inline|static\s+inline|kernel)\s+[A-Za-z0-9_:<>]+\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)\s*\{)RE");
+  const std::regex addr_re(
+      R"RE(\b(?:device|constant|thread|threadgroup|SONAR_DS_ADDRESS_CONST|SONAR_DS_ADDRESS_DEVICE|SONAR_DS_ADDRESS_DEVICE_IN|SONAR_DS_ADDRESS_THREAD|SONAR_DS_ADDRESS_THREAD_CONST)\b)RE");
+
+  std::vector<std::pair<std::string, std::string>> sources;
+  sources.emplace_back("libs/core/include/sonar/core/ds_float.hpp", ds_msl);
+  for (const auto& pr : pairs) {
+    sources.emplace_back(pr.first, strip_comments(read_text_file(root / pr.first)));
+  }
+
+  int checked_params = 0;
+  for (const auto& [rel, code] : sources) {
+    const std::string clean = std::regex_replace(code, attr_re, "");
+    for (std::sregex_iterator it(clean.begin(), clean.end(), fn_re), end; it != end; ++it) {
+      const std::string fn_name = (*it)[1].str();
+      const std::string plist = (*it)[2].str();
+      std::stringstream ss(plist);
+      std::string param;
+      while (std::getline(ss, param, ',')) {
+        if (param.find('*') != std::string::npos || param.find('&') != std::string::npos) {
+          ++checked_params;
+          EXPECT_TRUE(std::regex_search(param, addr_re))
+              << "Unqualified pointer/reference parameter in " << rel << "::" << fn_name << ": " << param;
+        }
+      }
+    }
+  }
+  EXPECT_GE(checked_params, 290);
+
+  // Every constant [[buffer(i)]] in a .metal kernel must only be bound with offset:0 in its .mm dispatcher.
+  const std::regex kernel_re(R"RE(\bkernel\s+void\s+([A-Za-z0-9_]+)\s*\(([^)]*)\))RE");
+  const std::regex buf_param_re(R"RE(\b(constant|device)\b[^,]*\[\[buffer\((\d+)\)\]\])RE");
+  const std::regex set_buf_re(R"RE(setBuffer\s*:[^\]\n]+?\boffset\s*:\s*([^\s\]]+)\s+atIndex\s*:\s*(\d+))RE");
+
+  int checked_bindings = 0;
+  for (const auto& [metal_rel, mm_rel] : pairs) {
+    const std::string mcode = strip_comments(read_text_file(root / metal_rel));
+    const std::string mmcode = strip_comments(read_text_file(root / mm_rel));
+    std::set<int> const_indices;
+    for (std::sregex_iterator kit(mcode.begin(), mcode.end(), kernel_re), kend; kit != kend; ++kit) {
+      const std::string kparams = (*kit)[2].str();
+      for (std::sregex_iterator bit(kparams.begin(), kparams.end(), buf_param_re), bend; bit != bend; ++bit) {
+        if ((*bit)[1].str() == "constant") {
+          const_indices.insert(std::stoi((*bit)[2].str()));
+        }
+      }
+    }
+    for (std::sregex_iterator sit(mmcode.begin(), mmcode.end(), set_buf_re), send; sit != send; ++sit) {
+      const std::string off_expr = (*sit)[1].str();
+      const int idx = std::stoi((*sit)[2].str());
+      ++checked_bindings;
+      if (off_expr != "0") {
+        EXPECT_EQ(const_indices.count(idx), 0U)
+            << mm_rel << " binds non-zero dynamic offset '" << off_expr << "' to constant buffer(" << idx << ") in "
+            << metal_rel;
+      }
+    }
+  }
+  EXPECT_GE(checked_bindings, 270);
+}
+
 TEST(MetalRuntime, QueriesAndDispatchContracts) {
 #if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
   EXPECT_TRUE(metal_compiled());
@@ -687,12 +773,21 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
   std::vector<unsigned char> det(32, 0);
   EXPECT_THROW(detect::cfar(Backend::Metal, pwr.data(), 1, 32, {}, det.data()), std::runtime_error);
 
-  // Multiscale detector throws clean SONAR_HAVE_METAL=OFF error.
+  // Multiscale detector and SBL DOA throw clean SONAR_HAVE_METAL=OFF error.
   live::DetectorPlan plan;
   plan.scales.push_back(live::DetectorScale{0, 1.0, 1.0, 1.0, 1.0, 1e-4, 10.0, {1.0}});
   live::DetectorCells cells_out;
   EXPECT_THROW(live::multiscale_cells(Backend::Metal, pwr.data(), 32, 0, pwr.data(), 1, 32, 2, 8, plan, cells_out),
                std::runtime_error);
+
+  live::DoaFrame doa_f;
+  doa_f.n_channels = 4;
+  doa_f.n_snapshots = 1;
+  doa_f.frequencies = {5000.0};
+  doa_f.snapshots = {{1.0, 0.0}, {0.5, 0.5}, {-0.5, 0.5}, {0.0, -1.0}};
+  live::DoaOptions doa_opt;
+  doa_opt.backend = Backend::Metal;
+  EXPECT_THROW(live::sbl(doa_f, {-0.15, -0.05, 0.05, 0.15}, 1500.0, {-0.2, 0.0, 0.2}, doa_opt), std::runtime_error);
 #endif
 }
 

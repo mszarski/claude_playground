@@ -609,7 +609,7 @@ kernel void bank_fill_kernel(constant MetalBankFillParams& p [[buffer(0)]],
 }
 
 kernel void bank_bp_row_kernel(constant MetalBankBpRowParams& p [[buffer(0)]],
-                               constant MetalLiveBpGroup& g [[buffer(1)]],
+                               device const MetalLiveBpGroup* groups [[buffer(1)]],
                                device const MetalLiveBpRecord* records [[buffer(2)]],
                                device const float* samples [[buffer(3)]],
                                device const ds_float* start_times [[buffer(4)]],
@@ -630,6 +630,7 @@ kernel void bank_bp_row_kernel(constant MetalBankBpRowParams& p [[buffer(0)]],
   const long t_end = min(f + p.per_beam - p.h0, p.hc);
   if (t_lo >= t_end) return;
 
+  const MetalLiveBpGroup g = groups[0];
   const ds_vec3 x = ds_vec3_add(p.origin, ds_vec3_scale(dirs[b], ranges[q]));
   const float c_sound = ds_to_float(g.ds.sound_speed);
   const float kFovMargin = 1.0e-3f;

@@ -120,12 +120,18 @@ def _end_on_points(poly: np.ndarray, points: np.ndarray) -> np.ndarray:
     out = poly.copy()
     out[:, :, -1, :] = points[:, None, :]
     seg = np.linalg.norm(np.diff(out, axis=2), axis=3)               # [S, K, n + 1]
-    for idx in np.argwhere((seg[..., :-1] < 1e-9).any(axis=2)):
-        i, j = idx
-        keep = [0] + [m + 1 for m in range(seg.shape[2]) if seg[i, j, m] >= 1e-9]
-        row = out[i, j, keep]
-        pad = out.shape[2] - len(row)
-        out[i, j] = np.concatenate([np.repeat(row[:1], pad, axis=0), row], axis=0)
+    need = (seg[..., :-1] < 1e-9).any(axis=2)
+    if not need.any():
+        return out
+    sub = out[need]
+    valid = seg[need] >= 1e-9
+    m_len = valid.shape[1]
+    base_idx = np.broadcast_to(np.arange(1, m_len + 1), valid.shape)
+    ordered = np.take_along_axis(base_idx, np.argsort(valid, axis=1, kind="stable"), axis=1)
+    n_pad = (~valid).sum(axis=1, keepdims=True)
+    tail_idx = np.where(np.arange(m_len)[None, :] < n_pad, 0, ordered)
+    full_idx = np.concatenate([np.zeros((valid.shape[0], 1), dtype=tail_idx.dtype), tail_idx], axis=1)
+    out[need] = np.take_along_axis(sub, full_idx[:, :, None], axis=1)
     return out
 
 
@@ -218,10 +224,23 @@ def per_path_two_way(provider, scene, t, tx, rx, points, amplitudes, velocities,
     pieces = []
     if np.all(uniform):
         return pair_eigenrays(out, back, tx, rx, amp3[:, 0, 0], velocities, lambert, normals, engine=engine)
+    valid_o = out.valid & (out.amplitude != 0.0)
+    valid_b = back.valid & (back.amplitude != 0.0)
+    b_cols = [_only(back, jb) if valid_b[:, jb].any() else None for jb in range(kb)]
     for jo in range(ko):
+        if not valid_o[:, jo].any():
+            continue
+        o = _only(out, jo)
         for jb in range(kb):
-            o, b = _only(out, jo), _only(back, jb)
-            pieces.append(pair_eigenrays(o, b, tx, rx, amp3[:, jo, jb], velocities, lambert, normals, engine=engine))
+            b = b_cols[jb]
+            if b is None:
+                continue
+            a_pair = amp3[:, jo, jb]
+            if not (valid_o[:, jo] & valid_b[:, jb] & (a_pair != 0.0)).any():
+                continue
+            pieces.append(pair_eigenrays(o, b, tx, rx, a_pair, velocities, lambert, normals, engine=engine))
+    if not pieces:
+        return pair_eigenrays(_only(out, 0), _only(back, 0), tx, rx, np.zeros(s, dtype=complex), velocities, lambert, normals, engine=engine)
     q = np.concatenate([p[0] for p in pieces])
     p_ = np.concatenate([p[1] for p in pieces])
     a = np.concatenate([p[2] for p in pieces])

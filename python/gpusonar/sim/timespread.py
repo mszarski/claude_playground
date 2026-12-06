@@ -886,6 +886,16 @@ class TimeSpreadProvider(EigenrayProvider):
         go_surface = self.decay_time == "kirchhoff_go"
         slots = []                             # the rough bounces of each ray, in path order
         wander = {"delay": np.zeros((s, k)), "rate": np.zeros((s, k)), "gain": np.ones((s, k))}    # of the coherent arrival (coherent_phase)
+        grazing_by_surface = {}
+        for surface, par, c_b in ((True, self.surface, self.c_surface), (False, self.bottom, self.c_bottom)):
+            if par is None:
+                continue
+            cos_g = np.clip(cos_launch * ((c_b or c) / c), 0.0, 1.0)
+            g_b = np.arccos(cos_g)
+            exact = getattr(base, "surface_grazing" if surface else "bottom_grazing", None)
+            if exact is not None:
+                g_b = np.where(np.isfinite(exact), exact, g_b)
+            grazing_by_surface[surface] = g_b
         for i in range(frac.shape[-1]):
             for surface, par, c_b in ((True, self.surface, self.c_surface), (False, self.bottom, self.c_bottom)):
                 if par is None:
@@ -893,15 +903,7 @@ class TimeSpreadProvider(EigenrayProvider):
                 here = np.isfinite(frac[..., i]) & (is_surface[..., i] == surface) & bounces
                 if not here.any():
                     continue
-                # Grazing angle at the boundary from the launch angle by Snell's law.
-                cos_g = np.clip(cos_launch * ((c_b or c) / c), 0.0, 1.0)
-                grazing = np.arccos(cos_g)
-                # A provider that knows each ray's grazing angle at the boundary (the refracted tier: the curved ray's
-                # own, arccos(p c) there) gives it; Snell's law from the launch angle above assumes the source speed is
-                # the set's `sound_speed`. Absent (every other provider), nothing changes.
-                exact = getattr(base, "surface_grazing" if surface else "bottom_grazing", None)
-                if exact is not None:
-                    grazing = np.where(np.isfinite(exact), exact, grazing)
+                grazing = grazing_by_surface[surface]
                 height = par["rms_height"]
                 if surface and self.coherent_phase is not None:
                     # The long waves heave the coherent reflection (module docstring, 8); the rest of the height scatters.

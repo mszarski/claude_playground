@@ -256,15 +256,22 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
   if (n_f == 0 || m_grid < 3) throw std::invalid_argument("sbl: empty frame or bearing grid");
   std::vector<Mat> a(n_f);
   std::vector<double> power(n_f), sigma2(n_f);
-  Eigen::VectorXd gamma = Eigen::VectorXd::Zero(m_grid);
-  for (std::size_t f = 0; f < n_f; ++f) {
+  std::vector<Eigen::VectorXd> init_beam(n_f);
+  parallel_for_host(static_cast<std::int64_t>(n_f), [&](std::int64_t fi) {
+    const auto f = static_cast<std::size_t>(fi);
     a[f] = steering(u, bearings, frame.frequencies[pick[f]], c);
     const auto y = snapshots_of(frame, pick[f]);
     power[f] = y.cwiseAbs2().sum() / (l * static_cast<double>(n));
     sigma2[f] = 0.1 * power[f];
-    // Start from the conventional beam power.
-    gamma += (a[f].adjoint() * y).cwiseAbs2().rowwise().sum() / (l * static_cast<double>(n * n) * static_cast<double>(n_f));
+    init_beam[f] =
+        (a[f].adjoint() * y).cwiseAbs2().rowwise().sum() / (l * static_cast<double>(n * n) * static_cast<double>(n_f));
+  });
+  Eigen::VectorXd gamma = Eigen::VectorXd::Zero(m_grid);
+  for (std::size_t f = 0; f < n_f; ++f) {
+    // Start from the conventional beam power (summed in deterministic frequency order).
+    gamma += init_beam[f];
   }
+  init_beam.clear();
   DoaResult out;
   std::vector<double> g(static_cast<std::size_t>(m_grid));
   // Bearings still in play. Most gammas fall towards zero within a few iterations; once one is far
@@ -337,13 +344,17 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
       k_z.resize(2 * n_f * per_y);
     }
   }
+  std::vector<std::int32_t> act32;
+  std::vector<Eigen::Index> kept;
+  std::vector<double> prev_peak_bearings;
+  std::vector<double> sin_peaks;
   for (out.iterations = 1; out.iterations <= o.max_iterations; ++out.iterations) {
     const auto n_act = static_cast<Eigen::Index>(active.size());
     Eigen::VectorXd g_act(n_act);
     for (Eigen::Index k = 0; k < n_act; ++k) g_act[k] = gamma[active[static_cast<std::size_t>(k)]];
     Eigen::VectorXd top = Eigen::VectorXd::Zero(n_act), bottom = Eigen::VectorXd::Zero(n_act);
     if (use_kernels) {
-      std::vector<std::int32_t> act32(active.begin(), active.end());
+      act32.assign(active.begin(), active.end());
       k_num.assign(n_f * static_cast<std::size_t>(n_act), 0.0);
       k_den.assign(n_f * static_cast<std::size_t>(n_act), 0.0);
       const auto nf = static_cast<std::int64_t>(n_f);
@@ -356,10 +367,19 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
         sbl_metal_step(metal_device.get(), gamma.data(), act32.data(), n_act, sigma2.data(), k_num.data(), k_den.data());
 #endif
       } else {
-        parallel_for_host(nf * n * n, SblCovKernel{a_flat, gamma.data(), act32.data(), sigma2.data(), k_cov.data(), n, m_grid, n_act});
-        parallel_for_host(nf, SblFactorKernel{k_cov.data(), y_flat, k_z.data(), n, frame.n_snapshots});
-        parallel_for_host(nf * n_act, SblUpdateKernel{a_flat, k_cov.data(), k_z.data(), act32.data(), k_num.data(), k_den.data(), n,
-                                                       m_grid, n_act, frame.n_snapshots});
+        // Fuse covariance assembly, Cholesky + snapshot solve, and active-bearing solves per frequency
+        // so each frequency's N x N covariance stays in L1 cache with one OpenMP barrier instead of three.
+        const SblCovKernel cov_k{a_flat, gamma.data(), act32.data(), sigma2.data(), k_cov.data(), n, m_grid, n_act};
+        const SblFactorKernel fac_k{k_cov.data(), y_flat, k_z.data(), n, frame.n_snapshots};
+        const SblUpdateKernel upd_k{a_flat, k_cov.data(), k_z.data(), act32.data(), k_num.data(), k_den.data(), n,
+                                    m_grid, n_act, frame.n_snapshots};
+        parallel_for_host(nf, [&](std::int64_t f) {
+          for (std::int64_t i = 0; i < n; ++i) {
+            for (std::int64_t j = 0; j <= i; ++j) cov_k(f * n * n + i * n + j);
+          }
+          fac_k(f);
+          for (std::int64_t k = 0; k < n_act; ++k) upd_k(f * n_act + k);
+        });
       }
       for (std::size_t f = 0; f < n_f; ++f) {
         top += Eigen::Map<const Eigen::VectorXd>(k_num.data() + f * static_cast<std::size_t>(n_act), n_act);
@@ -387,7 +407,7 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
     const Eigen::VectorXd next = g_act.cwiseProduct((top.cwiseQuotient(bottom.cwiseMax(1e-300))).cwiseSqrt());
     const double change = (next - g_act).cwiseAbs().sum() / std::max(g_act.cwiseAbs().sum(), 1e-300);
     const double floor = out.iterations >= 4 && out.iterations != coarse_iterations + 1 ? prune * next.maxCoeff() : -1.0;
-    std::vector<Eigen::Index> kept;
+    kept.clear();
     for (Eigen::Index k = 0; k < n_act; ++k) {
       const Eigen::Index m = active[static_cast<std::size_t>(k)];
       if (next[k] > floor) {
@@ -397,7 +417,7 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
         gamma[m] = 0.0;
       }
     }
-    if (kept.size() >= 3) active = std::move(kept);
+    if (kept.size() >= 3) active = kept;
     if (out.iterations == coarse_iterations) {
       // Switch on the fine grid within two coarse steps of every bearing still alive, sharing each
       // coarse bearing's power among the fine ones it stood for.
@@ -420,16 +440,29 @@ DoaResult sbl(const DoaFrame& frame, const std::vector<double>& u, double c, con
     for (Eigen::Index i = 0; i < m_grid; ++i) g[static_cast<std::size_t>(i)] = gamma[i];
     const auto peaks = find_peaks(g, bearings, std::min<std::int32_t>(o.max_sources, static_cast<std::int32_t>(n) - 1));
     if (!peaks.empty()) {
-      for (std::size_t f = 0; f < n_f; ++f) {
-        Mat am(n, static_cast<Eigen::Index>(peaks.size()));
+      bool same_peaks = peaks.size() == prev_peak_bearings.size();
+      for (std::size_t k = 0; same_peaks && k < peaks.size(); ++k) {
+        if (peaks[k].bearing != prev_peak_bearings[k]) same_peaks = false;
+      }
+      if (!same_peaks) {
+        prev_peak_bearings.resize(peaks.size());
+        sin_peaks.resize(peaks.size());
         for (std::size_t k = 0; k < peaks.size(); ++k) {
-          const double kk = 2.0 * kPi * frame.frequencies[pick[f]] * std::sin(peaks[k].bearing) / c;
-          for (Eigen::Index i = 0; i < n; ++i) am(i, static_cast<Eigen::Index>(k)) = std::polar(1.0, kk * u[static_cast<std::size_t>(i)]);
+          prev_peak_bearings[k] = peaks[k].bearing;
+          sin_peaks[k] = std::sin(peaks[k].bearing);
         }
-        const auto y = snapshots_of(frame, pick[f]);
-        const Mat proj = am * am.completeOrthogonalDecomposition().solve(y);
-        const double left = (y - proj).cwiseAbs2().sum() / (l * static_cast<double>(n - static_cast<Eigen::Index>(peaks.size())));
-        sigma2[f] = std::max(left, 1e-6 * power[f]);
+        parallel_for_host(static_cast<std::int64_t>(n_f), [&](std::int64_t fi) {
+          const auto f = static_cast<std::size_t>(fi);
+          Mat am(n, static_cast<Eigen::Index>(peaks.size()));
+          for (std::size_t k = 0; k < peaks.size(); ++k) {
+            const double kk = 2.0 * kPi * frame.frequencies[pick[f]] * sin_peaks[k] / c;
+            for (Eigen::Index i = 0; i < n; ++i) am(i, static_cast<Eigen::Index>(k)) = std::polar(1.0, kk * u[static_cast<std::size_t>(i)]);
+          }
+          const auto y = snapshots_of(frame, pick[f]);
+          const Mat proj = am * am.completeOrthogonalDecomposition().solve(y);
+          const double left = (y - proj).cwiseAbs2().sum() / (l * static_cast<double>(n - static_cast<Eigen::Index>(peaks.size())));
+          sigma2[f] = std::max(left, 1e-6 * power[f]);
+        });
       }
     }
     if (change < o.tolerance && out.iterations > coarse_iterations + 2) break;
