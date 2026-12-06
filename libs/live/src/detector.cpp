@@ -75,6 +75,9 @@ void check_plan(const DetectorPlan& plan) {
   if (plan.hull.blocks < 0 || (plan.hull.blocks > 0 && (plan.hull.block_cells < 1 || plan.hull.highlights < 1 || plan.hull.highlights > plan.hull.blocks))) {
     throw std::invalid_argument("detector plan: invalid hull scale parameters");
   }
+  if (!std::isfinite(plan.tail_span_m) || plan.tail_span_m < 0.0 || !std::isfinite(plan.tail_decay_db) || plan.tail_decay_db < 0.0) {
+    throw std::invalid_argument("detector plan: invalid tail merge parameters");
+  }
 }
 
 double DetectorPlan::sample_factor() const {
@@ -97,6 +100,23 @@ RangeEdge parse_range_edge(const std::string& name) {
 }
 
 const char* range_edge_name(RangeEdge r) { return r == RangeEdge::Pulse ? "pulse" : "off"; }
+
+CfarBackground parse_cfar_background(const std::string& name) {
+  if (name == "mean") return CfarBackground::Mean;
+  if (name == "smallest_of") return CfarBackground::SmallestOf;
+  throw std::invalid_argument("cfar background '" + name + "': one of mean, smallest_of");
+}
+
+const char* cfar_background_name(CfarBackground b) { return b == CfarBackground::SmallestOf ? "smallest_of" : "mean"; }
+
+double smallest_of_mean_factor(double looks) {
+  if (!(looks > 0.0) || !std::isfinite(looks)) return 1.0;
+  if (looks >= 1.0e4) {
+    const double inv = 1.0 / looks;
+    return 1.0 - (1.0 - 0.125 * inv + (1.0 / 128.0) * inv * inv) / std::sqrt(kPi * looks);
+  }
+  return 1.0 - std::exp(std::lgamma(looks + 0.5) - std::lgamma(looks + 1.0)) / std::sqrt(kPi);
+}
 
 std::vector<double> pulse_power(const Waveform& w, double sound_speed, double step, std::int64_t n, bool near) {
   // The matched filter's output for an echo of the replica is the replica's autocorrelation; its power, peak 1. The
@@ -156,6 +176,8 @@ std::string DetectorPlan::json() const {
   if (is_given(hull_false_alarms_per_ping)) s << ", \"hull_false_alarms_per_ping\": " << hull_false_alarms_per_ping;
   if (range_estimate != RangeEstimate::Centroid) s << ", \"range_estimate\": \"" << range_estimate_name(range_estimate) << "\"";
   if (range_edge != RangeEdge::Off) s << ", \"range_edge_correction\": \"" << range_edge_name(range_edge) << "\"";
+  if (background != CfarBackground::Mean) s << ", \"background\": \"" << cfar_background_name(background) << "\"";
+  if (tail_span_m > 0.0) s << ", \"tail_span_m\": " << tail_span_m << ", \"tail_decay_db\": " << tail_decay_db;
   s << "}";
   return s.str();
 }
@@ -226,12 +248,21 @@ DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, co
   if (options.hull_highlights < 1) {
     throw std::invalid_argument("cfar.hull_highlights must be >= 1");
   }
+  if (!std::isfinite(options.tail_span_m) || options.tail_span_m < 0.0) {
+    throw std::invalid_argument("cfar.tail_span_m must be finite and >= 0");
+  }
+  if (!std::isfinite(options.tail_decay_db) || options.tail_decay_db < 0.0) {
+    throw std::invalid_argument("cfar.tail_decay_db must be finite and >= 0");
+  }
   const Waveform& w = record.transmit.waveform;
   const double c = facts.sound_speed;
   DetectorPlan p;
   p.range_estimate = options.range_estimate;
   p.cell_false_alarms_per_ping = options.cell_false_alarms_per_ping;
   p.hull_false_alarms_per_ping = options.hull_false_alarms_per_ping;
+  p.background = options.background;
+  p.tail_span_m = options.tail_span_m;
+  p.tail_decay_db = options.tail_decay_db;
   p.rows = rows;
   p.samples_per_cell = samples_per_cell;
   p.step_m = step;
@@ -597,10 +628,12 @@ double pulse_edge_range(const std::vector<std::pair<std::int64_t, double>>& line
 struct BackgroundWindow {
   std::vector<std::int64_t> lo0, lo1, hi0, hi1;
   std::vector<double> offset;
+  std::vector<double> so_inv_bias;
   bool sloped = false;
 };
 
-BackgroundWindow background_window(std::int64_t n_cells, std::int64_t guard, std::int64_t train, std::vector<double>& train_cells) {
+BackgroundWindow background_window(std::int64_t n_cells, std::int64_t guard, std::int64_t train, std::vector<double>& train_cells,
+                                   CfarBackground mode = CfarBackground::Mean, double train_looks_per_cell = 1.0) {
   BackgroundWindow bw;
   train_cells.assign(static_cast<std::size_t>(n_cells), 1.0);
   bw.lo0.assign(static_cast<std::size_t>(n_cells), 0);
@@ -608,18 +641,27 @@ BackgroundWindow background_window(std::int64_t n_cells, std::int64_t guard, std
   bw.hi0 = bw.lo0;
   bw.hi1 = bw.lo0;
   bw.offset.assign(static_cast<std::size_t>(n_cells), 0.0);     // of the training cells' centroid from the cell, cells
+  if (mode == CfarBackground::SmallestOf) bw.so_inv_bias.assign(static_cast<std::size_t>(n_cells), 0.0);
   std::vector<std::int64_t>&lo0 = bw.lo0, &lo1 = bw.lo1, &hi0 = bw.hi0, &hi1 = bw.hi1;
   std::vector<double>& offset = bw.offset;
   const bool sloped = n_cells >= 2 * train && train >= 8;
   bw.sloped = sloped;
   const auto t = static_cast<double>(train);
+  const std::int64_t min_half = std::max<std::int64_t>(1, train / 2);
   for (std::int64_t j = 0; j < n_cells; ++j) {
     const auto q = static_cast<std::size_t>(j);
     lo0[q] = std::clamp<std::int64_t>(j - guard - train, 0, n_cells);
     lo1[q] = std::clamp<std::int64_t>(j - guard, 0, n_cells);
     hi0[q] = std::clamp<std::int64_t>(j + guard + 1, 0, n_cells);
     hi1[q] = std::clamp<std::int64_t>(j + guard + 1 + train, 0, n_cells);
-    const auto n_lo = static_cast<double>(lo1[q] - lo0[q]), n_hi = static_cast<double>(hi1[q] - hi0[q]);
+    const std::int64_t c_lo = lo1[q] - lo0[q], c_hi = hi1[q] - hi0[q];
+    if (mode == CfarBackground::SmallestOf && c_lo >= min_half && c_hi >= min_half) {
+      const auto n_min = static_cast<double>(std::min(c_lo, c_hi));
+      train_cells[q] = n_min;
+      bw.so_inv_bias[q] = 1.0 / smallest_of_mean_factor(n_min * train_looks_per_cell);
+      continue;
+    }
+    const auto n_lo = static_cast<double>(c_lo), n_hi = static_cast<double>(c_hi);
     const double count = std::max(n_lo + n_hi, 1.0);
     const auto g = static_cast<double>(guard);
     if (sloped) offset[q] = (n_hi * (g + 0.5 * (n_hi + 1.0)) - n_lo * (g + 0.5 * (n_lo + 1.0))) / count;
@@ -634,11 +676,13 @@ BackgroundWindow background_window(std::int64_t n_cells, std::int64_t guard, std
 }  // namespace
 
 void detector_background(const float* cell_mean, std::int64_t n_b, std::int64_t n_cells, std::int64_t guard, std::int64_t train,
-                         std::vector<double>& background, std::vector<double>& train_cells) {
+                         std::vector<double>& background, std::vector<double>& train_cells,
+                         CfarBackground mode, double train_looks_per_cell) {
   background.assign(static_cast<std::size_t>(n_b * n_cells), 0.0);
-  const BackgroundWindow bw = background_window(n_cells, guard, train, train_cells);
+  const BackgroundWindow bw = background_window(n_cells, guard, train, train_cells, mode, train_looks_per_cell);
   const std::vector<std::int64_t>&lo0 = bw.lo0, &lo1 = bw.lo1, &hi0 = bw.hi0, &hi1 = bw.hi1;
   const std::vector<double>& offset = bw.offset;
+  const std::vector<double>& so_inv_bias = bw.so_inv_bias;
   const bool sloped = bw.sloped;
   const auto t = static_cast<double>(train);
   std::vector<double> csum(static_cast<std::size_t>(n_cells + 1)), block;
@@ -658,6 +702,12 @@ void detector_background(const float* cell_mean, std::int64_t n_b, std::int64_t 
     }
     for (std::int64_t j = 0; j < n_cells; ++j) {
       const auto q = static_cast<std::size_t>(j);
+      if (!so_inv_bias.empty() && so_inv_bias[q] > 0.0) {
+        const double m_lo = (csum[static_cast<std::size_t>(lo1[q])] - csum[static_cast<std::size_t>(lo0[q])]) / static_cast<double>(lo1[q] - lo0[q]);
+        const double m_hi = (csum[static_cast<std::size_t>(hi1[q])] - csum[static_cast<std::size_t>(hi0[q])]) / static_cast<double>(hi1[q] - hi0[q]);
+        background[static_cast<std::size_t>(b * n_cells + j)] = std::min(m_lo, m_hi) * so_inv_bias[q];
+        continue;
+      }
       const std::int64_t count = std::max<std::int64_t>((lo1[q] - lo0[q]) + (hi1[q] - hi0[q]), 1);
       double mean = (csum[static_cast<std::size_t>(lo1[q])] - csum[static_cast<std::size_t>(lo0[q])] + csum[static_cast<std::size_t>(hi1[q])] -
                      csum[static_cast<std::size_t>(hi0[q])]) / static_cast<double>(count);
@@ -682,6 +732,7 @@ void multiscale_cells_cuda(const float* fine, std::int64_t fine_stride, std::int
                            const std::vector<double>& threshold, const std::vector<std::int64_t>& cells, std::int64_t k,
                            std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi, std::int64_t hull_guard,
                            const std::vector<double>& hull_offset, const std::vector<double>& hull_thr,
+                           const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
                            double* level, float* background, float* peak, unsigned char* flag,
                            float* hull_stat, float* hull_equiv, int device);
 bool multiscale_cells_cuda_resident(const SweepBankDeviceMaps& dm, std::int64_t fine_stride, std::int64_t fine_offset, std::int64_t n_b,
@@ -689,6 +740,7 @@ bool multiscale_cells_cuda_resident(const SweepBankDeviceMaps& dm, std::int64_t 
                                     const std::vector<double>& threshold, const std::vector<std::int64_t>& cells, std::int64_t k,
                                     std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi, std::int64_t hull_guard,
                                     const std::vector<double>& hull_offset, const std::vector<double>& hull_thr,
+                                    const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
                                     bool use_given_level, double* level, float* background, float* peak, unsigned char* flag,
                                     float* hull_stat, float* hull_equiv, int device);
 #endif
@@ -700,7 +752,7 @@ namespace {
 BackgroundWindow cell_thresholds(const DetectorPlan& plan, std::int64_t n_cells, std::int64_t guard, std::int64_t train,
                                  std::vector<double>& threshold, std::vector<std::int64_t>& cells) {
   std::vector<double> worth;
-  BackgroundWindow bw = background_window(n_cells, guard, train, worth);
+  BackgroundWindow bw = background_window(n_cells, guard, train, worth, plan.background, plan.train_looks_per_cell);
   threshold.assign(plan.scales.size() * static_cast<std::size_t>(n_cells), 0.0);
   cells.clear();
   for (std::size_t s = 0; s < plan.scales.size(); ++s) {
@@ -722,7 +774,7 @@ std::int64_t effective_hull_guard(std::int64_t n_cells, std::int64_t guard, cons
 BackgroundWindow hull_thresholds(const DetectorPlan& plan, std::int64_t n_cells, std::int64_t hull_guard, std::int64_t train,
                                  std::vector<double>& hull_thr) {
   std::vector<double> worth;
-  BackgroundWindow bw = background_window(n_cells, hull_guard, train, worth);
+  BackgroundWindow bw = background_window(n_cells, hull_guard, train, worth, plan.background, plan.train_looks_per_cell);
   hull_thr.assign(static_cast<std::size_t>(n_cells), 0.0);
   for (std::int64_t j = 0; j < n_cells; ++j) {
     hull_thr[static_cast<std::size_t>(j)] = plan.hull_threshold(worth[static_cast<std::size_t>(j)]);
@@ -772,9 +824,10 @@ void multiscale_cells_kernels_on_host(const float* fine, std::int64_t fine_strid
   std::vector<double> csum(static_cast<std::size_t>(n_b * (n_cells + 1))), slope(static_cast<std::size_t>(2 * n_b));
   if (bw.sloped) parallel_for_host(4 * n_b, DetectorMedianKernel{cell_mean, scratch.data(), median.data(), n_cells, train});
   parallel_for_host(n_b, DetectorRowKernel{cell_mean, median.data(), csum.data(), slope.data(), n_cells, train, bw.sloped});
+  const double* so_ptr = bw.so_inv_bias.empty() ? nullptr : bw.so_inv_bias.data();
   parallel_for_host(n_b * n_cells, DetectorCellKernel{fine, fine_stride, fine_offset, csum.data(), slope.data(), bw.offset.data(), threshold.data(),
                                                       cells.data(), static_cast<std::int64_t>(cells.size()), n_cells, plan.samples_per_cell, guard,
-                                                      train, out.level.data(), out.background.data(), out.peak.data(), out.flag.data()});
+                                                      train, out.level.data(), out.background.data(), out.peak.data(), out.flag.data(), so_ptr});
   if (plan.hull.blocks > 0) {
     const std::int64_t m_blocks = plan.hull.blocks, bc = plan.hull.block_cells, k_hi = plan.hull.highlights;
     const std::int64_t h_guard = effective_hull_guard(n_cells, guard, plan);
@@ -783,9 +836,10 @@ void multiscale_cells_kernels_on_host(const float* fine, std::int64_t fine_strid
     std::vector<double> h_scratch((k_hi > 64 && k_hi < m_blocks) ? n * static_cast<std::size_t>(k_hi) : 0U);
     out.hull_stat.assign(n, 0.0F);
     out.hull_equiv.assign(n, 0.0F);
+    const double* h_so_ptr = hbw.so_inv_bias.empty() ? nullptr : hbw.so_inv_bias.data();
     parallel_for_host(n_b * n_cells, DetectorHullKernel{csum.data(), slope.data(), nullptr, out.peak.data(), hbw.offset.data(), threshold.data(), hull_thr.data(),
                                                         h_scratch.data(), n_cells, m_blocks, bc, k_hi, h_guard, train, out.flag.data(),
-                                                        out.hull_stat.data(), out.hull_equiv.data()});
+                                                        out.hull_stat.data(), out.hull_equiv.data(), h_so_ptr});
   } else {
     out.hull_stat.clear();
     out.hull_equiv.clear();
@@ -808,12 +862,13 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
     out.background.assign(n, 0.0F);
     out.peak.assign(n, 0.0F);
     out.flag.assign(n, 0);
-    std::vector<double> hull_offset, hull_thr;
+    std::vector<double> hull_offset, hull_thr, hull_so_inv_bias;
     const std::int64_t m_blocks = plan.hull.blocks, bc = plan.hull.block_cells, k_hi = plan.hull.highlights;
     const std::int64_t h_guard = effective_hull_guard(n_cells, guard, plan);
     if (m_blocks > 0) {
       BackgroundWindow hbw = hull_thresholds(plan, n_cells, h_guard, train, hull_thr);
       hull_offset = std::move(hbw.offset);
+      hull_so_inv_bias = std::move(hbw.so_inv_bias);
       out.hull_stat.assign(n, 0.0F);
       out.hull_equiv.assign(n, 0.0F);
     } else {
@@ -825,6 +880,7 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
     if (device_maps != nullptr &&
         multiscale_cells_cuda_resident(*device_maps, fine_stride, fine_offset, n_b, n_cells, guard, train, bw.sloped, bw.offset,
                                        threshold, cells, plan.samples_per_cell, m_blocks, bc, k_hi, h_guard, hull_offset, hull_thr,
+                                       bw.so_inv_bias, hull_so_inv_bias,
                                        given_level != nullptr, out.with_level ? out.level.data() : nullptr, out.background.data(),
                                        out.peak.data(), out.flag.data(), hull_stat_ptr, hull_equiv_ptr, device)) {
       ++doppler_profile_accumulator().detector_resident_calls;
@@ -833,6 +889,7 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
     if (given_level == nullptr) {
       multiscale_cells_cuda(fine, fine_stride, fine_offset, cell_mean, n_b, n_cells, guard, train, bw.sloped, bw.offset, threshold, cells,
                             plan.samples_per_cell, m_blocks, bc, k_hi, h_guard, hull_offset, hull_thr,
+                            bw.so_inv_bias, hull_so_inv_bias,
                             out.with_level ? out.level.data() : nullptr, out.background.data(), out.peak.data(),
                             out.flag.data(), hull_stat_ptr, hull_equiv_ptr, device);
       return;
@@ -851,12 +908,13 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
     out.background.assign(n, 0.0F);
     out.peak.assign(n, 0.0F);
     out.flag.assign(n, 0);
-    std::vector<double> hull_offset, hull_thr;
+    std::vector<double> hull_offset, hull_thr, hull_so_inv_bias;
     const std::int64_t m_blocks = plan.hull.blocks, bc = plan.hull.block_cells, k_hi = plan.hull.highlights;
     const std::int64_t h_guard = effective_hull_guard(n_cells, guard, plan);
     if (m_blocks > 0) {
       BackgroundWindow hbw = hull_thresholds(plan, n_cells, h_guard, train, hull_thr);
       hull_offset = std::move(hbw.offset);
+      hull_so_inv_bias = std::move(hbw.so_inv_bias);
       out.hull_stat.assign(n, 0.0F);
       out.hull_equiv.assign(n, 0.0F);
     } else {
@@ -868,13 +926,15 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
     if (device_maps != nullptr &&
         multiscale_cells_metal_resident(*device_maps, fine_stride, fine_offset, n_b, n_cells, guard, train, bw.sloped, bw.offset,
                                         threshold, cells, plan.samples_per_cell, m_blocks, bc, k_hi, h_guard, hull_offset, hull_thr,
+                                        bw.so_inv_bias, hull_so_inv_bias,
                                         given_level != nullptr, out.with_level ? out.level.data() : nullptr, out.background.data(),
                                         out.peak.data(), out.flag.data(), hull_stat_ptr, hull_equiv_ptr, device)) {
       ++doppler_profile_accumulator().detector_resident_calls;
       return;
     }
     multiscale_cells_metal(fine, fine_stride, fine_offset, cell_mean, n_b, n_cells, guard, train, bw.sloped, bw.offset, threshold, cells,
-                           plan.samples_per_cell, m_blocks, bc, k_hi, h_guard, hull_offset, hull_thr, given_level,
+                           plan.samples_per_cell, m_blocks, bc, k_hi, h_guard, hull_offset, hull_thr,
+                           bw.so_inv_bias, hull_so_inv_bias, given_level,
                            out.with_level ? out.level.data() : nullptr, out.background.data(), out.peak.data(),
                            out.flag.data(), hull_stat_ptr, hull_equiv_ptr, device);
     return;
@@ -887,7 +947,7 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
   const auto n = static_cast<std::size_t>(n_b * n_cells);
   std::vector<double>& level = out.level;
   std::vector<double> worth;
-  detector_background(cell_mean, n_b, n_cells, guard, train, level, worth);
+  detector_background(cell_mean, n_b, n_cells, guard, train, level, worth, plan.background, plan.train_looks_per_cell);
   if (given_level != nullptr) std::copy_n(given_level, static_cast<std::size_t>(n_b * n_cells), level.begin());   // the Doppler bank's (cfar)
   std::vector<float>& background = out.background;
   background.assign(n, 0.0F);
@@ -903,7 +963,7 @@ void multiscale_cells(Backend backend, const float* fine, std::int64_t fine_stri
   std::vector<double> hull_level, hull_worth, hull_thr;
   if (with_hull) {
     const std::int64_t h_guard = effective_hull_guard(n_cells, guard, plan);
-    detector_background(cell_mean, n_b, n_cells, h_guard, train, hull_level, hull_worth);
+    detector_background(cell_mean, n_b, n_cells, h_guard, train, hull_level, hull_worth, plan.background, plan.train_looks_per_cell);
     if (given_level != nullptr) std::copy_n(given_level, n, hull_level.begin());
     hull_thr.resize(static_cast<std::size_t>(n_cells));
     for (std::int64_t j = 0; j < n_cells; ++j) hull_thr[static_cast<std::size_t>(j)] = plan.hull_threshold(hull_worth[static_cast<std::size_t>(j)]);
@@ -1174,23 +1234,106 @@ std::vector<Detection> multiscale_group(const float* fine, std::int64_t fine_str
     b_lo[static_cast<std::size_t>(b)] = lo;
     b_hi[static_cast<std::size_t>(b)] = hi;
   }
-  std::vector<double> row_energy(static_cast<std::size_t>(n_b), 0.0);
-  std::vector<std::int64_t> rows_touched;
-  std::vector<std::pair<std::int64_t, double>> profile;                // (sample along range, power over background) of a group
-  std::vector<Detection> out;
+  std::vector<std::vector<std::int64_t>> groups;
   std::vector<unsigned char> seen(n, 0);
   std::vector<std::int64_t> stack;
   for (std::int64_t start : flagged) {
     if (!flag[static_cast<std::size_t>(start)] || seen[static_cast<std::size_t>(start)]) continue;
-    double w_sum = 0.0, r_sum = 0.0, best = 0.0, nearest = 1e300, farthest = -1e300;
-    rows_touched.clear();
-    profile.clear();
-    std::int64_t cells = 0;
+    std::vector<std::int64_t> comp;
     stack.assign(1, start);
     seen[static_cast<std::size_t>(start)] = 1;
     while (!stack.empty()) {
       const std::int64_t i = stack.back();
       stack.pop_back();
+      comp.push_back(i);
+      const std::int64_t row = i / n_cells, col = i % n_cells;
+      for (std::int64_t r2 = b_lo[static_cast<std::size_t>(row)]; r2 <= b_hi[static_cast<std::size_t>(row)]; ++r2) {
+        for (std::int64_t c2 = std::max<std::int64_t>(col - reach, 0); c2 <= std::min(col + reach, n_cells - 1); ++c2) {
+          const std::int64_t j = r2 * n_cells + c2;
+          if (flag[static_cast<std::size_t>(j)] && !seen[static_cast<std::size_t>(j)]) {
+            seen[static_cast<std::size_t>(j)] = 1;
+            stack.push_back(j);
+          }
+        }
+      }
+    }
+    groups.push_back(std::move(comp));
+  }
+
+  // Opt-in causal multipath-tail merge (sonar-lmxz; plan.tail_span_m > 0): a weaker later component within tail_span_m
+  // behind an earlier stronger component's first_range on the same beam (within merge_u in sin(bearing)), at least
+  // tail_decay_db weaker, and with no unabsorbed component between them on that beam, is absorbed into the stronger
+  // component. When tail_span_m == 0 (the default), `groups` and each component's DFS order are untouched (bit-for-bit).
+  if (plan.tail_span_m > 0.0 && groups.size() > 1) {
+    const std::size_t G = groups.size();
+    std::vector<double> first_r(G, 1e300), best_ratio(G, -1.0), peak_sin(G, 0.0);
+    for (std::size_t g = 0; g < G; ++g) {
+      std::int64_t best_cell = -1;
+      for (std::int64_t i : groups[g]) {
+        const std::int64_t row = i / n_cells, col = i % n_cells;
+        first_r[g] = std::min(first_r[g], cell_ranges[static_cast<std::size_t>(col)]);
+        double r = static_cast<double>(peak[static_cast<std::size_t>(i)]) /
+                   std::max(static_cast<double>(background[static_cast<std::size_t>(i)]), 1e-300);
+        if (with_hull) r = std::max(r, static_cast<double>(cell_hull_equiv[static_cast<std::size_t>(i)]));
+        if (r > best_ratio[g] || (r == best_ratio[g] && (best_cell < 0 || i < best_cell))) {
+          best_ratio[g] = r;
+          best_cell = i;
+          peak_sin[g] = sin_b[static_cast<std::size_t>(row)];
+        }
+      }
+    }
+    double tail_u = plan.merge_u;
+    for (std::size_t b = 1; b < sin_b.size(); ++b) tail_u = std::max(tail_u, std::abs(sin_b[b] - sin_b[b - 1]));
+    const double decay = std::pow(10.0, -plan.tail_decay_db / 10.0);
+    std::vector<std::size_t> by_snr(G), by_range(G), absorbed_into(G);
+    for (std::size_t g = 0; g < G; ++g) by_snr[g] = by_range[g] = absorbed_into[g] = g;
+    std::stable_sort(by_snr.begin(), by_snr.end(), [&](std::size_t x, std::size_t y) { return best_ratio[x] > best_ratio[y]; });
+    std::stable_sort(by_range.begin(), by_range.end(), [&](std::size_t x, std::size_t y) { return first_r[x] < first_r[y]; });
+    for (std::size_t a : by_snr) {
+      if (absorbed_into[a] != a) continue;
+      for (std::size_t b : by_range) {
+        if (b == a || absorbed_into[b] != b) continue;
+        const double dr = first_r[b] - first_r[a];
+        if (!(dr > 0.0 && dr <= plan.tail_span_m)) continue;
+        if (std::abs(peak_sin[b] - peak_sin[a]) > tail_u + 1e-12) continue;
+        if (best_ratio[b] > best_ratio[a] * decay) continue;
+        bool intervening = false;
+        for (std::size_t c = 0; c < G; ++c) {
+          if (c == a || c == b || absorbed_into[c] != c) continue;
+          if (first_r[a] < first_r[c] && first_r[c] < first_r[b] &&
+              std::abs(peak_sin[c] - peak_sin[a]) <= tail_u + 1e-12) {
+            intervening = true;
+            break;
+          }
+        }
+        if (!intervening) absorbed_into[b] = a;
+      }
+    }
+    std::vector<std::vector<std::int64_t>> merged;
+    merged.reserve(G);
+    for (std::size_t g = 0; g < G; ++g) {
+      if (absorbed_into[g] != g) continue;
+      std::vector<std::int64_t> comp = std::move(groups[g]);
+      for (std::size_t b = 0; b < G; ++b) {
+        if (b != g && absorbed_into[b] == g) comp.insert(comp.end(), groups[b].begin(), groups[b].end());
+      }
+      std::sort(comp.begin(), comp.end());
+      merged.push_back(std::move(comp));
+    }
+    groups = std::move(merged);
+  }
+
+  std::vector<double> row_energy(static_cast<std::size_t>(n_b), 0.0);
+  std::vector<std::int64_t> rows_touched;
+  std::vector<std::pair<std::int64_t, double>> profile;                // (sample along range, power over background) of a group
+  std::vector<Detection> out;
+  out.reserve(groups.size());
+  for (const auto& comp : groups) {
+    double w_sum = 0.0, r_sum = 0.0, best = 0.0, nearest = 1e300, farthest = -1e300;
+    rows_touched.clear();
+    profile.clear();
+    const auto cells = static_cast<std::int64_t>(comp.size());
+    for (std::int64_t i : comp) {
       const std::int64_t row = i / n_cells, col = i % n_cells;
       const float* fine_row = fine + row * fine_stride + fine_offset + col * k;
       if (row_energy[static_cast<std::size_t>(row)] == 0.0) rows_touched.push_back(row);
@@ -1206,16 +1349,6 @@ std::vector<Detection> multiscale_group(const float* fine, std::int64_t fine_str
       const double ratio = static_cast<double>(peak[static_cast<std::size_t>(i)]) / std::max(static_cast<double>(background[static_cast<std::size_t>(i)]), 1e-300);
       best = std::max(best, ratio);
       if (with_hull) best = std::max(best, static_cast<double>(cell_hull_equiv[static_cast<std::size_t>(i)]));
-      ++cells;
-      for (std::int64_t r2 = b_lo[static_cast<std::size_t>(row)]; r2 <= b_hi[static_cast<std::size_t>(row)]; ++r2) {
-        for (std::int64_t c2 = std::max<std::int64_t>(col - reach, 0); c2 <= std::min(col + reach, n_cells - 1); ++c2) {
-          const std::int64_t j = r2 * n_cells + c2;
-          if (flag[static_cast<std::size_t>(j)] && !seen[static_cast<std::size_t>(j)]) {
-            seen[static_cast<std::size_t>(j)] = 1;
-            stack.push_back(j);
-          }
-        }
-      }
     }
     // Range: the energy-weighted mean of the group's samples. Bearing: the mean over its bearings weighted by what each
     // holds, over all its range cells, above half the strongest one's energy. The group ends at the beam's half-power

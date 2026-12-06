@@ -1,0 +1,3034 @@
+{
+  "issue": "sonar-lmxz",
+  "branch": "pkg/sonar-lmxz-surface",
+  "git_head": "94a31c7",
+  "backend": "cuda",
+  "cuda_device": "NVIDIA L4",
+  "total_seconds": 3281.9611,
+  "strict_xfails_check": {
+    "fls_330k_transit": {
+      "default_passes": false,
+      "opt_in_dahl_passes": true
+    },
+    "fls_170k_traffic_3seeds": {
+      "default_passes": false,
+      "opt_in_dahl_passes": true
+    },
+    "popoto_face_2row_shallow": {
+      "default_passes": false,
+      "opt_in_smallest_of_passes": true
+    }
+  },
+  "thresholds_and_false_alarms": {
+    "threshold_shifts": [
+      {
+        "rows": 1,
+        "window_span_m": 400.0,
+        "guard_m": 100.0,
+        "train_m": 300.0,
+        "mean_threshold_db": 12.795,
+        "smallest_of_threshold_db": 12.795,
+        "smallest_of_shift_db": 0.0,
+        "tail_merge_shift_db": 0.0
+      },
+      {
+        "rows": 1,
+        "window_span_m": 1400.0,
+        "guard_m": 100.0,
+        "train_m": 300.0,
+        "mean_threshold_db": 13.0904,
+        "smallest_of_threshold_db": 13.1169,
+        "smallest_of_shift_db": 0.0265,
+        "tail_merge_shift_db": 0.0
+      },
+      {
+        "rows": 1,
+        "window_span_m": 600.0,
+        "guard_m": 20.0,
+        "train_m": 100.0,
+        "mean_threshold_db": 12.9445,
+        "smallest_of_threshold_db": 13.021,
+        "smallest_of_shift_db": 0.0765,
+        "tail_merge_shift_db": 0.0
+      },
+      {
+        "rows": 2,
+        "window_span_m": 400.0,
+        "guard_m": 100.0,
+        "train_m": 300.0,
+        "mean_threshold_db": 10.49,
+        "smallest_of_threshold_db": 10.49,
+        "smallest_of_shift_db": 0.0,
+        "tail_merge_shift_db": 0.0
+      },
+      {
+        "rows": 2,
+        "window_span_m": 1400.0,
+        "guard_m": 100.0,
+        "train_m": 300.0,
+        "mean_threshold_db": 10.7501,
+        "smallest_of_threshold_db": 10.7635,
+        "smallest_of_shift_db": 0.0134,
+        "tail_merge_shift_db": 0.0
+      },
+      {
+        "rows": 2,
+        "window_span_m": 600.0,
+        "guard_m": 20.0,
+        "train_m": 100.0,
+        "mean_threshold_db": 10.6025,
+        "smallest_of_threshold_db": 10.6411,
+        "smallest_of_shift_db": 0.0386,
+        "tail_merge_shift_db": 0.0
+      },
+      {
+        "rows": 3,
+        "window_span_m": 400.0,
+        "guard_m": 100.0,
+        "train_m": 300.0,
+        "mean_threshold_db": 9.223,
+        "smallest_of_threshold_db": 9.223,
+        "smallest_of_shift_db": 0.0,
+        "tail_merge_shift_db": 0.0
+      },
+      {
+        "rows": 3,
+        "window_span_m": 1400.0,
+        "guard_m": 100.0,
+        "train_m": 300.0,
+        "mean_threshold_db": 9.4627,
+        "smallest_of_threshold_db": 9.4716,
+        "smallest_of_shift_db": 0.0089,
+        "tail_merge_shift_db": 0.0
+      },
+      {
+        "rows": 3,
+        "window_span_m": 600.0,
+        "guard_m": 20.0,
+        "train_m": 100.0,
+        "mean_threshold_db": 9.32,
+        "smallest_of_threshold_db": 9.3457,
+        "smallest_of_shift_db": 0.0257,
+        "tail_merge_shift_db": 0.0
+      }
+    ],
+    "white_noise_monte_carlo": {
+      "pings": 1500,
+      "target_budget_per_ping": 0.05,
+      "mean_rate_per_ping": 0.0113,
+      "smallest_of_rate_per_ping": 0.0093,
+      "tail_merge_60m_rate_per_ping": 0.0113
+    },
+    "two_sided_interferer_tradeoff": {
+      "bg_at_target_mean": 40.9797,
+      "bg_at_target_smallest_of": 41.9628,
+      "note": "When strong clutter occupies BOTH left and right training half-windows, Smallest-Of cannot escape masking and its 1/mu_SO debiasing factor slightly raises the clamped estimate above the smaller contaminated half."
+    }
+  },
+  "deep_target_surface_tail": {
+    "6km": {
+      "range_m": 6000.0,
+      "ts_db": 15.0,
+      "single_target": {
+        "flat_surface": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.969,
+                "snr_db": 23.3296,
+                "bearing_deg": 3.0483,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.95,
+                "snr_db": 23.8541,
+                "bearing_deg": 2.9339,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9744,
+                "snr_db": 23.8404,
+                "bearing_deg": 2.8864,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9828,
+                "snr_db": 24.0082,
+                "bearing_deg": 2.8151,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0,
+          "sim_seconds": 0.5718
+        },
+        "default_taps6": {
+          "counts_per_ping": [
+            1,
+            2,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9697,
+                "snr_db": 22.7664,
+                "bearing_deg": 3.0551,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9502,
+                "snr_db": 23.3568,
+                "bearing_deg": 2.9452,
+                "arrivals": 3
+              },
+              {
+                "range_m": 6047.6635,
+                "snr_db": 13.234,
+                "bearing_deg": 3.2499,
+                "arrivals": 0
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9752,
+                "snr_db": 23.3478,
+                "bearing_deg": 2.916,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 23.4895,
+                "bearing_deg": 2.7828,
+                "arrivals": 6
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0,
+          "sim_seconds": 2.1369
+        },
+        "remedy_tail_span_60m_on_default_records": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9697,
+                "snr_db": 22.7664,
+                "bearing_deg": 3.0551,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9502,
+                "snr_db": 23.3568,
+                "bearing_deg": 2.961,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9752,
+                "snr_db": 23.3478,
+                "bearing_deg": 2.916,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 23.4895,
+                "bearing_deg": 2.7828,
+                "arrivals": 6
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "remedy_max_spacing_4ms": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9692,
+                "snr_db": 22.8021,
+                "bearing_deg": 3.066,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9508,
+                "snr_db": 23.3255,
+                "bearing_deg": 2.9441,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9749,
+                "snr_db": 23.2594,
+                "bearing_deg": 2.8932,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 23.4886,
+                "bearing_deg": 2.8177,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0,
+          "sim_seconds": 6.2542
+        },
+        "remedy_max_spacing_2ms": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9687,
+                "snr_db": 22.7488,
+                "bearing_deg": 3.0404,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9512,
+                "snr_db": 23.3624,
+                "bearing_deg": 2.9241,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9753,
+                "snr_db": 23.2648,
+                "bearing_deg": 2.913,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9839,
+                "snr_db": 23.5193,
+                "bearing_deg": 2.8148,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0,
+          "sim_seconds": 19.3541
+        }
+      },
+      "two_equal_targets_40m_apart": {
+        "default_taps6": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            1
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9697,
+                "snr_db": 22.7652,
+                "bearing_deg": 3.0551,
+                "arrivals": 3
+              },
+              {
+                "range_m": 6047.9668,
+                "snr_db": 23.5525,
+                "bearing_deg": 3.0981,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9502,
+                "snr_db": 23.3556,
+                "bearing_deg": 2.9452,
+                "arrivals": 3
+              },
+              {
+                "range_m": 6047.971,
+                "snr_db": 24.785,
+                "bearing_deg": 2.9852,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9752,
+                "snr_db": 23.3477,
+                "bearing_deg": 2.916,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6047.9324,
+                "snr_db": 24.4207,
+                "bearing_deg": 2.8179,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 24.0626,
+                "bearing_deg": 2.8959,
+                "arrivals": 8
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "default_taps6_plus_tail_span_60m": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            1
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9697,
+                "snr_db": 22.7652,
+                "bearing_deg": 3.0551,
+                "arrivals": 3
+              },
+              {
+                "range_m": 6047.9668,
+                "snr_db": 23.5525,
+                "bearing_deg": 3.0981,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9502,
+                "snr_db": 23.3556,
+                "bearing_deg": 2.9452,
+                "arrivals": 3
+              },
+              {
+                "range_m": 6047.971,
+                "snr_db": 24.785,
+                "bearing_deg": 2.9852,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9752,
+                "snr_db": 23.3477,
+                "bearing_deg": 2.916,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6047.9324,
+                "snr_db": 24.4207,
+                "bearing_deg": 2.8179,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 24.0626,
+                "bearing_deg": 2.8959,
+                "arrivals": 8
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "max_spacing_4ms": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9692,
+                "snr_db": 22.7999,
+                "bearing_deg": 3.066,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6047.9417,
+                "snr_db": 23.3761,
+                "bearing_deg": 3.0809,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9508,
+                "snr_db": 23.3256,
+                "bearing_deg": 2.9441,
+                "arrivals": 3
+              },
+              {
+                "range_m": 6047.9386,
+                "snr_db": 23.6924,
+                "bearing_deg": 2.8309,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9749,
+                "snr_db": 23.258,
+                "bearing_deg": 2.8932,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6047.9219,
+                "snr_db": 23.6494,
+                "bearing_deg": 2.7901,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 23.4864,
+                "bearing_deg": 2.8177,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6047.9121,
+                "snr_db": 23.1306,
+                "bearing_deg": 3.081,
+                "arrivals": 3
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "max_spacing_4ms_plus_tail_span_60m": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9692,
+                "snr_db": 22.7999,
+                "bearing_deg": 3.066,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6047.9417,
+                "snr_db": 23.3761,
+                "bearing_deg": 3.0809,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9508,
+                "snr_db": 23.3256,
+                "bearing_deg": 2.9441,
+                "arrivals": 3
+              },
+              {
+                "range_m": 6047.9386,
+                "snr_db": 23.6924,
+                "bearing_deg": 2.8309,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9749,
+                "snr_db": 23.258,
+                "bearing_deg": 2.8932,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6047.9219,
+                "snr_db": 23.6494,
+                "bearing_deg": 2.7901,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 23.4864,
+                "bearing_deg": 2.8177,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6047.9121,
+                "snr_db": 23.1306,
+                "bearing_deg": 3.081,
+                "arrivals": 3
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        }
+      },
+      "two_targets_40m_apart_second_minus_10db_tradeoff": {
+        "max_spacing_4ms_default_chain": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            1
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9692,
+                "snr_db": 22.8015,
+                "bearing_deg": 3.066,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6053.4761,
+                "snr_db": 13.1546,
+                "bearing_deg": 4,
+                "arrivals": 0
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9508,
+                "snr_db": 23.3256,
+                "bearing_deg": 2.9441,
+                "arrivals": 3
+              },
+              {
+                "range_m": 6053.4955,
+                "snr_db": 13.4675,
+                "bearing_deg": 3.1676,
+                "arrivals": 0
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9749,
+                "snr_db": 23.259,
+                "bearing_deg": 2.8932,
+                "arrivals": 4
+              },
+              {
+                "range_m": 6053.5262,
+                "snr_db": 13.7501,
+                "bearing_deg": 2.6845,
+                "arrivals": 0
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 23.4879,
+                "bearing_deg": 2.8177,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "max_spacing_4ms_with_tail_span_60m": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 6007.9692,
+                "snr_db": 22.8015,
+                "bearing_deg": 3.1103,
+                "arrivals": 5
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9508,
+                "snr_db": 23.3256,
+                "bearing_deg": 2.9617,
+                "arrivals": 4
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9749,
+                "snr_db": 23.259,
+                "bearing_deg": 2.8908,
+                "arrivals": 5
+              }
+            ],
+            [
+              {
+                "range_m": 6007.9834,
+                "snr_db": 23.4879,
+                "bearing_deg": 2.8177,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        }
+      }
+    },
+    "12km": {
+      "range_m": 12000.0,
+      "ts_db": 36.0,
+      "single_target": {
+        "flat_surface": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9967,
+                "snr_db": 31.6859,
+                "bearing_deg": 1.4083,
+                "arrivals": 7
+              }
+            ],
+            [
+              {
+                "range_m": 12003.994,
+                "snr_db": 31.7522,
+                "bearing_deg": 1.3897,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9941,
+                "snr_db": 31.7022,
+                "bearing_deg": 1.3868,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12004.0201,
+                "snr_db": 31.5711,
+                "bearing_deg": 1.4874,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0,
+          "sim_seconds": 0.613
+        },
+        "default_taps6": {
+          "counts_per_ping": [
+            2,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9965,
+                "snr_db": 31.5495,
+                "bearing_deg": 1.4076,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12029.3507,
+                "snr_db": 13.5508,
+                "bearing_deg": 1.069,
+                "arrivals": 2
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9939,
+                "snr_db": 31.6221,
+                "bearing_deg": 1.3839,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.994,
+                "snr_db": 31.5744,
+                "bearing_deg": 1.3896,
+                "arrivals": 7
+              }
+            ],
+            [
+              {
+                "range_m": 12004.02,
+                "snr_db": 31.4401,
+                "bearing_deg": 1.4877,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0,
+          "sim_seconds": 2.031
+        },
+        "remedy_tail_span_60m_on_default_records": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9965,
+                "snr_db": 31.5495,
+                "bearing_deg": 1.4067,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9939,
+                "snr_db": 31.6221,
+                "bearing_deg": 1.3839,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.994,
+                "snr_db": 31.5744,
+                "bearing_deg": 1.3896,
+                "arrivals": 7
+              }
+            ],
+            [
+              {
+                "range_m": 12004.02,
+                "snr_db": 31.4401,
+                "bearing_deg": 1.4877,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "remedy_max_spacing_4ms": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9967,
+                "snr_db": 31.5564,
+                "bearing_deg": 1.4065,
+                "arrivals": 7
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9937,
+                "snr_db": 31.6233,
+                "bearing_deg": 1.3883,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9937,
+                "snr_db": 31.5717,
+                "bearing_deg": 1.3856,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12004.0196,
+                "snr_db": 31.4316,
+                "bearing_deg": 1.4879,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0,
+          "sim_seconds": 9.4756
+        },
+        "remedy_max_spacing_2ms": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9963,
+                "snr_db": 31.5368,
+                "bearing_deg": 1.3527,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9944,
+                "snr_db": 31.6465,
+                "bearing_deg": 1.3904,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9941,
+                "snr_db": 31.5891,
+                "bearing_deg": 1.3881,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12004.0204,
+                "snr_db": 31.4586,
+                "bearing_deg": 1.4874,
+                "arrivals": 4
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0,
+          "sim_seconds": 56.6014
+        }
+      },
+      "two_equal_targets_40m_apart": {
+        "default_taps6": {
+          "counts_per_ping": [
+            3,
+            2,
+            2,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9965,
+                "snr_db": 31.5478,
+                "bearing_deg": 1.4076,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12029.3492,
+                "snr_db": 31.4934,
+                "bearing_deg": 1.4319,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12069.5299,
+                "snr_db": 14.5859,
+                "bearing_deg": 1.9065,
+                "arrivals": 0
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9939,
+                "snr_db": 31.6255,
+                "bearing_deg": 1.3839,
+                "arrivals": 8
+              },
+              {
+                "range_m": 12043.9787,
+                "snr_db": 31.7999,
+                "bearing_deg": 1.4529,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12003.994,
+                "snr_db": 31.5758,
+                "bearing_deg": 1.3896,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12043.9935,
+                "snr_db": 31.3929,
+                "bearing_deg": 1.4047,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12004.02,
+                "snr_db": 31.426,
+                "bearing_deg": 1.4877,
+                "arrivals": 4
+              },
+              {
+                "range_m": 12043.9943,
+                "snr_db": 31.492,
+                "bearing_deg": 1.4921,
+                "arrivals": 7
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "default_taps6_plus_tail_span_60m": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9965,
+                "snr_db": 31.5478,
+                "bearing_deg": 1.4076,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12029.3492,
+                "snr_db": 31.4934,
+                "bearing_deg": 1.4374,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9939,
+                "snr_db": 31.6255,
+                "bearing_deg": 1.3839,
+                "arrivals": 8
+              },
+              {
+                "range_m": 12043.9787,
+                "snr_db": 31.7999,
+                "bearing_deg": 1.4529,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12003.994,
+                "snr_db": 31.5758,
+                "bearing_deg": 1.3896,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12043.9935,
+                "snr_db": 31.3929,
+                "bearing_deg": 1.4047,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12004.02,
+                "snr_db": 31.426,
+                "bearing_deg": 1.4877,
+                "arrivals": 4
+              },
+              {
+                "range_m": 12043.9943,
+                "snr_db": 31.492,
+                "bearing_deg": 1.4921,
+                "arrivals": 7
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "max_spacing_4ms": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9967,
+                "snr_db": 31.5233,
+                "bearing_deg": 1.408,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12044.0011,
+                "snr_db": 31.5136,
+                "bearing_deg": 1.4347,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9938,
+                "snr_db": 31.603,
+                "bearing_deg": 1.3883,
+                "arrivals": 8
+              },
+              {
+                "range_m": 12043.9986,
+                "snr_db": 31.8734,
+                "bearing_deg": 1.4474,
+                "arrivals": 7
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9937,
+                "snr_db": 31.55,
+                "bearing_deg": 1.3856,
+                "arrivals": 6
+              },
+              {
+                "range_m": 12043.9865,
+                "snr_db": 31.4005,
+                "bearing_deg": 1.4043,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12004.0197,
+                "snr_db": 31.4224,
+                "bearing_deg": 1.4879,
+                "arrivals": 4
+              },
+              {
+                "range_m": 12043.9984,
+                "snr_db": 31.4387,
+                "bearing_deg": 1.4896,
+                "arrivals": 5
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "max_spacing_4ms_plus_tail_span_60m": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9967,
+                "snr_db": 31.5233,
+                "bearing_deg": 1.408,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12044.0011,
+                "snr_db": 31.5136,
+                "bearing_deg": 1.4347,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9938,
+                "snr_db": 31.603,
+                "bearing_deg": 1.3883,
+                "arrivals": 8
+              },
+              {
+                "range_m": 12043.9986,
+                "snr_db": 31.8734,
+                "bearing_deg": 1.4474,
+                "arrivals": 7
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9937,
+                "snr_db": 31.55,
+                "bearing_deg": 1.3856,
+                "arrivals": 6
+              },
+              {
+                "range_m": 12043.9865,
+                "snr_db": 31.4005,
+                "bearing_deg": 1.4043,
+                "arrivals": 6
+              }
+            ],
+            [
+              {
+                "range_m": 12004.0197,
+                "snr_db": 31.4224,
+                "bearing_deg": 1.4879,
+                "arrivals": 4
+              },
+              {
+                "range_m": 12043.9984,
+                "snr_db": 31.4387,
+                "bearing_deg": 1.4896,
+                "arrivals": 5
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        }
+      },
+      "two_targets_40m_apart_second_minus_10db_tradeoff": {
+        "max_spacing_4ms_default_chain": {
+          "counts_per_ping": [
+            2,
+            2,
+            2,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9967,
+                "snr_db": 31.5517,
+                "bearing_deg": 1.4065,
+                "arrivals": 7
+              },
+              {
+                "range_m": 12044.0721,
+                "snr_db": 21.2067,
+                "bearing_deg": 1.4459,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9937,
+                "snr_db": 31.621,
+                "bearing_deg": 1.3883,
+                "arrivals": 8
+              },
+              {
+                "range_m": 12044.0651,
+                "snr_db": 22.4999,
+                "bearing_deg": 1.4821,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9937,
+                "snr_db": 31.5675,
+                "bearing_deg": 1.3856,
+                "arrivals": 6
+              },
+              {
+                "range_m": 12044.0355,
+                "snr_db": 21.3591,
+                "bearing_deg": 1.2941,
+                "arrivals": 3
+              }
+            ],
+            [
+              {
+                "range_m": 12004.0196,
+                "snr_db": 31.4341,
+                "bearing_deg": 1.4879,
+                "arrivals": 4
+              },
+              {
+                "range_m": 12044.0564,
+                "snr_db": 21.2773,
+                "bearing_deg": 1.5619,
+                "arrivals": 3
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        },
+        "max_spacing_4ms_with_tail_span_60m": {
+          "counts_per_ping": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "confirmed_tracks": 1,
+          "detections_cpp": [
+            [
+              {
+                "range_m": 12003.9967,
+                "snr_db": 31.5517,
+                "bearing_deg": 1.4094,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9937,
+                "snr_db": 31.621,
+                "bearing_deg": 1.3991,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12003.9937,
+                "snr_db": 31.5675,
+                "bearing_deg": 1.3768,
+                "arrivals": 8
+              }
+            ],
+            [
+              {
+                "range_m": 12004.0196,
+                "snr_db": 31.4341,
+                "bearing_deg": 1.4939,
+                "arrivals": 7
+              }
+            ]
+          ],
+          "engines_equal": true,
+          "max_engine_range_diff_m": 0.0,
+          "max_engine_snr_diff_db": 0.0
+        }
+      }
+    }
+  },
+  "fls_scenes": {
+    "fls_330k_transit": {
+      "dahl_voxel_m_at_8deg": {
+        "horizontal_m": 0.0799,
+        "vertical_m": 0.0112
+      },
+      "quick_4ping": {
+        "flat": {
+          "backend": "host",
+          "seconds": 238.4563,
+          "passes_acceptance": true,
+          "detections_per_ping": [
+            4,
+            3,
+            3,
+            3
+          ],
+          "confirmed_tracks": 3,
+          "targets": {
+            "boat_under_way": {
+              "tracked": true,
+              "position_error_m": 0.0,
+              "centroid_error_m": 0.7181,
+              "true_velocity_xy": [
+                0.0,
+                -4.0
+              ],
+              "track_velocity_xy": [
+                -0.0808,
+                -3.4735
+              ],
+              "track_speed_m_s": 3.4744
+            },
+            "boat_at_anchor": {
+              "tracked": true,
+              "position_error_m": 0.0,
+              "centroid_error_m": 1.4221,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.0936,
+                0.2858
+              ],
+              "track_speed_m_s": 0.3007
+            },
+            "mooring_buoy": {
+              "tracked": true,
+              "position_error_m": 0.495,
+              "centroid_error_m": 0.495,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                -0.1037,
+                -0.0169
+              ],
+              "track_speed_m_s": 0.105
+            },
+            "pinnacle": {
+              "tracked": false,
+              "position_error_m": 23.8439,
+              "centroid_error_m": 30.8308,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.0936,
+                0.2858
+              ]
+            }
+          },
+          "classification": {
+            "boat_under_way": {
+              "kind": "mover",
+              "speed_m_s": 3.6812,
+              "speed_sigma_m_s": 0.0438,
+              "truly_moving": true
+            },
+            "boat_at_anchor": {
+              "kind": "static",
+              "speed_m_s": 0.3621,
+              "speed_sigma_m_s": 0.3921,
+              "truly_moving": false
+            },
+            "mooring_buoy": {
+              "kind": "static",
+              "speed_m_s": 0.1101,
+              "speed_sigma_m_s": 0.1147,
+              "truly_moving": false
+            }
+          }
+        },
+        "default_10m": {
+          "seconds": 6.5429,
+          "passes_acceptance": false,
+          "detections_per_ping": [
+            4,
+            2,
+            3,
+            3
+          ],
+          "confirmed_tracks": 3,
+          "targets": {
+            "boat_under_way": {
+              "tracked": true,
+              "position_error_m": 0.0,
+              "centroid_error_m": 0.8416,
+              "true_velocity_xy": [
+                0.0,
+                -4.0
+              ],
+              "track_velocity_xy": [
+                -0.0543,
+                -2.2644
+              ],
+              "track_speed_m_s": 2.2651
+            },
+            "boat_at_anchor": {
+              "tracked": true,
+              "position_error_m": 0.0,
+              "centroid_error_m": 1.4528,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.2783,
+                -0.0891
+              ],
+              "track_speed_m_s": 0.2922
+            },
+            "mooring_buoy": {
+              "tracked": true,
+              "position_error_m": 0.5733,
+              "centroid_error_m": 0.5733,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                -0.0634,
+                0.0736
+              ],
+              "track_speed_m_s": 0.0972
+            },
+            "pinnacle": {
+              "tracked": false,
+              "position_error_m": 24.1256,
+              "centroid_error_m": 31.099,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.2783,
+                -0.0891
+              ]
+            }
+          },
+          "classification": {
+            "boat_under_way": {
+              "kind": "uncertain",
+              "speed_m_s": 2.402,
+              "speed_sigma_m_s": 0.2735,
+              "truly_moving": true
+            },
+            "boat_at_anchor": {
+              "kind": "static",
+              "speed_m_s": 0.307,
+              "speed_sigma_m_s": 0.3158,
+              "truly_moving": false
+            },
+            "mooring_buoy": {
+              "kind": "static",
+              "speed_m_s": 0.102,
+              "speed_sigma_m_s": 0.1541,
+              "truly_moving": false
+            }
+          }
+        },
+        "dahl": {
+          "seconds": 6.5241,
+          "passes_acceptance": true,
+          "detections_per_ping": [
+            2,
+            3,
+            3,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "targets": {
+            "boat_under_way": {
+              "tracked": true,
+              "position_error_m": 0.0,
+              "centroid_error_m": 1.0299,
+              "true_velocity_xy": [
+                0.0,
+                -4.0
+              ],
+              "track_velocity_xy": [
+                0.0109,
+                -2.9923
+              ],
+              "track_speed_m_s": 2.9923
+            },
+            "boat_at_anchor": {
+              "tracked": false,
+              "position_error_m": 111.976,
+              "centroid_error_m": 113.6506,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                -0.1317,
+                0.1203
+              ]
+            },
+            "mooring_buoy": {
+              "tracked": true,
+              "position_error_m": 0.4706,
+              "centroid_error_m": 0.4706,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                -0.1317,
+                0.1203
+              ],
+              "track_speed_m_s": 0.1783
+            },
+            "pinnacle": {
+              "tracked": false,
+              "position_error_m": 74.6385,
+              "centroid_error_m": 81.6409,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                -0.1317,
+                0.1203
+              ]
+            }
+          },
+          "classification": {
+            "boat_under_way": {
+              "kind": "uncertain",
+              "speed_m_s": 3.1656,
+              "speed_sigma_m_s": 0.4809,
+              "truly_moving": true
+            },
+            "mooring_buoy": {
+              "kind": "static",
+              "speed_m_s": 0.1866,
+              "speed_sigma_m_s": 0.081,
+              "truly_moving": false
+            }
+          }
+        }
+      },
+      "full_8ping": {
+        "default_10m": {
+          "seconds": 25.4117,
+          "passes_acceptance": true,
+          "detections_per_ping": [
+            2,
+            2,
+            2,
+            2,
+            4,
+            3,
+            2,
+            2,
+            3,
+            2
+          ],
+          "confirmed_tracks": 3,
+          "targets": {
+            "boat_under_way": {
+              "tracked": true,
+              "position_error_m": 0.0,
+              "centroid_error_m": 0.7782,
+              "true_velocity_xy": [
+                0.0,
+                -4.0
+              ],
+              "track_velocity_xy": [
+                0.0029,
+                -3.9861
+              ],
+              "track_speed_m_s": 3.9861
+            },
+            "boat_at_anchor": {
+              "tracked": true,
+              "position_error_m": 0.0,
+              "centroid_error_m": 1.1081,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.8735,
+                0.3014
+              ],
+              "track_speed_m_s": 0.924
+            },
+            "mooring_buoy": {
+              "tracked": true,
+              "position_error_m": 0.7601,
+              "centroid_error_m": 0.7601,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.0139,
+                -0.1143
+              ],
+              "track_speed_m_s": 0.1151
+            },
+            "pinnacle": {
+              "tracked": false,
+              "position_error_m": 24.3971,
+              "centroid_error_m": 31.3799,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.8735,
+                0.3014
+              ]
+            }
+          },
+          "classification": {
+            "boat_under_way": {
+              "kind": "mover",
+              "speed_m_s": 4.0043,
+              "speed_sigma_m_s": 0.0966,
+              "truly_moving": true
+            },
+            "boat_at_anchor": {
+              "kind": "uncertain",
+              "speed_m_s": 0.9544,
+              "speed_sigma_m_s": 0.1374,
+              "truly_moving": false
+            },
+            "mooring_buoy": {
+              "kind": "static",
+              "speed_m_s": 0.1019,
+              "speed_sigma_m_s": 0.0372,
+              "truly_moving": false
+            }
+          }
+        },
+        "dahl": {
+          "seconds": 25.2082,
+          "passes_acceptance": true,
+          "detections_per_ping": [
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2,
+            2
+          ],
+          "confirmed_tracks": 2,
+          "targets": {
+            "boat_under_way": {
+              "tracked": true,
+              "position_error_m": 0.0,
+              "centroid_error_m": 0.5697,
+              "true_velocity_xy": [
+                0.0,
+                -4.0
+              ],
+              "track_velocity_xy": [
+                0.0375,
+                -3.9241
+              ],
+              "track_speed_m_s": 3.9242
+            },
+            "boat_at_anchor": {
+              "tracked": false,
+              "position_error_m": 107.1336,
+              "centroid_error_m": 108.8237,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.0375,
+                -3.9241
+              ]
+            },
+            "mooring_buoy": {
+              "tracked": true,
+              "position_error_m": 0.7818,
+              "centroid_error_m": 0.7818,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.0367,
+                -0.1073
+              ],
+              "track_speed_m_s": 0.1134
+            },
+            "pinnacle": {
+              "tracked": false,
+              "position_error_m": 72.6903,
+              "centroid_error_m": 78.7309,
+              "true_velocity_xy": [
+                0.0,
+                0.0
+              ],
+              "track_velocity_xy": [
+                0.0375,
+                -3.9241
+              ]
+            }
+          },
+          "classification": {
+            "boat_under_way": {
+              "kind": "mover",
+              "speed_m_s": 3.9487,
+              "speed_sigma_m_s": 0.0789,
+              "truly_moving": true
+            },
+            "mooring_buoy": {
+              "kind": "static",
+              "speed_m_s": 0.1062,
+              "speed_sigma_m_s": 0.0248,
+              "truly_moving": false
+            }
+          }
+        }
+      }
+    },
+    "fls_170k_traffic": {
+      "dahl_voxel_m_at_8deg": {
+        "horizontal_m": 0.1552,
+        "vertical_m": 0.0218
+      },
+      "quick_5seeds": {
+        "flat": {
+          "backend": "host",
+          "seconds": 563.739,
+          "passes_3seed_acceptance": true,
+          "first3_closing_mover_count": 3,
+          "first3_false_movers_total": 1,
+          "all5_closing_mover_count": 5,
+          "all5_false_movers_total": 1,
+          "seeds": [
+            {
+              "seed_offset": 0,
+              "seed": 63,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.9189,
+              "boat_closing_vx_m_s": -5.9075,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "mover",
+              "boat_crossing_vy_m_s": 4.1045,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.1347,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 1,
+              "seed": 64,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 6.0898,
+              "boat_closing_vx_m_s": -6.0628,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "uncertain",
+              "boat_crossing_vy_m_s": 3.5573,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "mover",
+              "boat_at_anchor_speed_m_s": 1.7896,
+              "movers_not_on_a_moving_object": 1
+            },
+            {
+              "seed_offset": 2,
+              "seed": 65,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.8319,
+              "boat_closing_vx_m_s": -5.8198,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "mover",
+              "boat_crossing_vy_m_s": 3.6121,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.3964,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 3,
+              "seed": 66,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.9065,
+              "boat_closing_vx_m_s": -5.8905,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "mover",
+              "boat_crossing_vy_m_s": 4.1933,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.2684,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 4,
+              "seed": 67,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.8755,
+              "boat_closing_vx_m_s": -5.8619,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "mover",
+              "boat_crossing_vy_m_s": 4.758,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.2488,
+              "movers_not_on_a_moving_object": 0
+            }
+          ]
+        },
+        "default_10m": {
+          "seconds": 61.7689,
+          "passes_3seed_acceptance": false,
+          "first3_closing_mover_count": 1,
+          "first3_false_movers_total": 0,
+          "all5_closing_mover_count": 2,
+          "all5_false_movers_total": 0,
+          "seeds": [
+            {
+              "seed_offset": 0,
+              "seed": 63,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.8101,
+              "boat_closing_vx_m_s": -5.79,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "uncertain",
+              "boat_crossing_vy_m_s": 4.7007,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.0193,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 1,
+              "seed": 64,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "uncertain",
+              "boat_closing_speed_m_s": 12.154,
+              "boat_closing_vx_m_s": -12.1539,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "uncertain",
+              "boat_crossing_vy_m_s": 3.6753,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.1717,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 2,
+              "seed": 65,
+              "boat_closing_tracked": false,
+              "boat_closing_kind": null,
+              "boat_closing_speed_m_s": null,
+              "boat_closing_vx_m_s": 1.5908,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "mover",
+              "boat_crossing_vy_m_s": 8.6031,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "uncertain",
+              "boat_at_anchor_speed_m_s": 1.7832,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 3,
+              "seed": 66,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "uncertain",
+              "boat_closing_speed_m_s": 1.6577,
+              "boat_closing_vx_m_s": -1.6237,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "uncertain",
+              "boat_crossing_vy_m_s": 4.3372,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.1651,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 4,
+              "seed": 67,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.8879,
+              "boat_closing_vx_m_s": -5.8753,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "mover",
+              "boat_crossing_vy_m_s": 4.1354,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.158,
+              "movers_not_on_a_moving_object": 0
+            }
+          ]
+        },
+        "dahl": {
+          "seconds": 61.3417,
+          "passes_3seed_acceptance": true,
+          "first3_closing_mover_count": 3,
+          "first3_false_movers_total": 0,
+          "all5_closing_mover_count": 5,
+          "all5_false_movers_total": 0,
+          "seeds": [
+            {
+              "seed_offset": 0,
+              "seed": 63,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.791,
+              "boat_closing_vx_m_s": -5.7762,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "mover",
+              "boat_crossing_vy_m_s": 4.2251,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "uncertain",
+              "boat_at_anchor_speed_m_s": 2.0369,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 1,
+              "seed": 64,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.8862,
+              "boat_closing_vx_m_s": -5.8708,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "uncertain",
+              "boat_crossing_vy_m_s": 3.9701,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.0653,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 2,
+              "seed": 65,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.9634,
+              "boat_closing_vx_m_s": -5.931,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "uncertain",
+              "boat_crossing_vy_m_s": 4.0802,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "uncertain",
+              "boat_at_anchor_speed_m_s": 1.7496,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 3,
+              "seed": 66,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.8728,
+              "boat_closing_vx_m_s": -5.8557,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "uncertain",
+              "boat_crossing_vy_m_s": 3.9433,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.3094,
+              "movers_not_on_a_moving_object": 0
+            },
+            {
+              "seed_offset": 4,
+              "seed": 67,
+              "boat_closing_tracked": true,
+              "boat_closing_kind": "mover",
+              "boat_closing_speed_m_s": 5.8843,
+              "boat_closing_vx_m_s": -5.8547,
+              "boat_crossing_tracked": true,
+              "boat_crossing_kind": "mover",
+              "boat_crossing_vy_m_s": 3.8127,
+              "boat_at_anchor_tracked": true,
+              "boat_at_anchor_kind": "static",
+              "boat_at_anchor_speed_m_s": 0.1979,
+              "movers_not_on_a_moving_object": 0
+            }
+          ]
+        }
+      }
+    }
+  },
+  "popoto_face_2row_shallow": {
+    "sim_seconds_flat": 830.1493,
+    "sim_seconds_rough": 831.341,
+    "flat_mean_cfar": {
+      "wide": {
+        "pings": [
+          {
+            "count": 0,
+            "strongest_snr_db": null
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2996.8688,
+            "strongest_snr_db": 15.2385,
+            "elevation_deg": -0.1516,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 37.9251,
+            "depth_sigma_m": 26.7374,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2995.8837,
+            "strongest_snr_db": 15.3162,
+            "elevation_deg": -0.121,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 36.3216,
+            "depth_sigma_m": 26.7111,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2994.8683,
+            "strongest_snr_db": 15.2959,
+            "elevation_deg": -0.165,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 38.6215,
+            "depth_sigma_m": 26.9754,
+            "path": "direct"
+          }
+        ],
+        "tracks_last_ping": [
+          {
+            "id": 1,
+            "kind": "uncertain",
+            "parent": null,
+            "x": 397.2872,
+            "y": 2971.3928,
+            "vx": -0.3742,
+            "vy": 0.0394,
+            "speed_m_s": 0.3763,
+            "range_m": 2994.9359,
+            "mean_snr_db": 15.2835,
+            "seen": 1,
+            "depth_m": null
+          }
+        ],
+        "max_engine_snr_diff_db": 0.0
+      },
+      "bounded": {
+        "pings": [
+          {
+            "count": 0,
+            "strongest_snr_db": null
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2996.0349,
+            "strongest_snr_db": 15.2385,
+            "elevation_deg": -0.1516,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 37.9251,
+            "depth_sigma_m": 31.8331,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2995.0698,
+            "strongest_snr_db": 15.3162,
+            "elevation_deg": -0.121,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 36.3216,
+            "depth_sigma_m": 32.1636,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2994.0937,
+            "strongest_snr_db": 15.2959,
+            "elevation_deg": -0.165,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 38.6215,
+            "depth_sigma_m": 31.834,
+            "path": "direct"
+          }
+        ],
+        "tracks_last_ping": [
+          {
+            "id": 1,
+            "kind": "uncertain",
+            "parent": null,
+            "x": 397.1831,
+            "y": 2970.5648,
+            "vx": -0.3729,
+            "vy": 0.045,
+            "speed_m_s": 0.3756,
+            "range_m": 2994.1013,
+            "mean_snr_db": 15.2835,
+            "seen": 1,
+            "depth_m": 37.617,
+            "depth_sigma_m": 28.065,
+            "path": "direct",
+            "depth_unresolved_sigma_m": 23.3966,
+            "depth_multipath_limited": true,
+            "depth_unresolved_echoes": 8,
+            "depth_unresolved_span_m": [
+              0,
+              100
+            ]
+          }
+        ],
+        "max_engine_snr_diff_db": 0.0
+      },
+      "passes_acceptance": true
+    },
+    "rough_default_mean_cfar": {
+      "wide": {
+        "pings": [
+          {
+            "count": 0,
+            "strongest_snr_db": null
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2996.8668,
+            "strongest_snr_db": 15.5279,
+            "elevation_deg": -0.1541,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 38.0551,
+            "depth_sigma_m": 24.8686,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2995.9282,
+            "strongest_snr_db": 15.9553,
+            "elevation_deg": -0.1286,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 36.7174,
+            "depth_sigma_m": 26.3517,
+            "path": "direct"
+          },
+          {
+            "count": 0,
+            "strongest_snr_db": null
+          }
+        ],
+        "tracks_last_ping": [
+          {
+            "id": 1,
+            "kind": "uncertain",
+            "parent": null,
+            "x": 411.1031,
+            "y": 2969.7199,
+            "vx": 0,
+            "vy": 0,
+            "speed_m_s": 0,
+            "range_m": 2995.0373,
+            "mean_snr_db": 15.7416,
+            "seen": 0.6667,
+            "depth_m": null
+          }
+        ],
+        "max_engine_snr_diff_db": 0.0
+      },
+      "bounded": {
+        "pings": [
+          {
+            "count": 0,
+            "strongest_snr_db": null
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2996.0338,
+            "strongest_snr_db": 15.5279,
+            "elevation_deg": -0.1541,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 38.0551,
+            "depth_sigma_m": 30.803,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2995.1278,
+            "strongest_snr_db": 15.9553,
+            "elevation_deg": -0.1286,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 36.7174,
+            "depth_sigma_m": 31.8747,
+            "path": "direct"
+          },
+          {
+            "count": 0,
+            "strongest_snr_db": null
+          }
+        ],
+        "tracks_last_ping": [
+          {
+            "id": 1,
+            "kind": "uncertain",
+            "parent": null,
+            "x": 411.0019,
+            "y": 2968.9388,
+            "vx": 0,
+            "vy": 0,
+            "speed_m_s": 0,
+            "range_m": 2994.2497,
+            "mean_snr_db": 15.7416,
+            "seen": 0.6667,
+            "depth_m": 37.4243,
+            "depth_sigma_m": 28.5446,
+            "path": "direct",
+            "depth_unresolved_sigma_m": 22.0586,
+            "depth_multipath_limited": true,
+            "depth_unresolved_echoes": 4,
+            "depth_unresolved_span_m": [
+              0,
+              100
+            ]
+          }
+        ],
+        "max_engine_snr_diff_db": 0.0
+      },
+      "passes_acceptance": false
+    },
+    "rough_smallest_of_cfar": {
+      "wide": {
+        "pings": [
+          {
+            "count": 1,
+            "strongest_range_m": 2997.0201,
+            "strongest_snr_db": 44.8395,
+            "elevation_deg": -0.1348,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 37.0473,
+            "depth_sigma_m": 1.0239,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2996.0215,
+            "strongest_snr_db": 43.8742,
+            "elevation_deg": -0.1542,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 38.0601,
+            "depth_sigma_m": 1.0531,
+            "path": "direct"
+          },
+          {
+            "count": 2,
+            "strongest_range_m": 2994.9084,
+            "strongest_snr_db": 44.6016,
+            "elevation_deg": -0.1273,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 36.6521,
+            "depth_sigma_m": 0.9502,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2994.1464,
+            "strongest_snr_db": 44.3834,
+            "elevation_deg": -0.1545,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 38.0695,
+            "depth_sigma_m": 1.0149,
+            "path": "direct"
+          }
+        ],
+        "tracks_last_ping": [
+          {
+            "id": 1,
+            "kind": "static",
+            "parent": null,
+            "x": 396.792,
+            "y": 2970.592,
+            "vx": -0.151,
+            "vy": 0.0172,
+            "speed_m_s": 0.152,
+            "range_m": 2994.0794,
+            "mean_snr_db": 44.4247,
+            "seen": 1,
+            "depth_m": null
+          }
+        ],
+        "max_engine_snr_diff_db": 0.0
+      },
+      "bounded": {
+        "pings": [
+          {
+            "count": 1,
+            "strongest_range_m": 2997.0193,
+            "strongest_snr_db": 44.8395,
+            "elevation_deg": -0.1348,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 37.0473,
+            "depth_sigma_m": 28.1622,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2996.0373,
+            "strongest_snr_db": 43.8742,
+            "elevation_deg": -0.1542,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 38.0601,
+            "depth_sigma_m": 27.8251,
+            "path": "direct"
+          },
+          {
+            "count": 2,
+            "strongest_range_m": 2995.0709,
+            "strongest_snr_db": 44.6016,
+            "elevation_deg": -0.1273,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 36.6521,
+            "depth_sigma_m": 28.2752,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2994.0873,
+            "strongest_snr_db": 44.3834,
+            "elevation_deg": -0.1545,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 38.0695,
+            "depth_sigma_m": 27.8214,
+            "path": "direct"
+          }
+        ],
+        "tracks_last_ping": [
+          {
+            "id": 1,
+            "kind": "static",
+            "parent": null,
+            "x": 396.7961,
+            "y": 2970.6122,
+            "vx": -0.1511,
+            "vy": 0.0166,
+            "speed_m_s": 0.152,
+            "range_m": 2994.1,
+            "mean_snr_db": 44.4247,
+            "seen": 1,
+            "depth_m": 37.6855,
+            "depth_sigma_m": 27.946,
+            "path": "direct",
+            "depth_unresolved_sigma_m": 27.9341,
+            "depth_multipath_limited": true,
+            "depth_unresolved_echoes": 8,
+            "depth_unresolved_span_m": [
+              2.439,
+              100
+            ]
+          }
+        ],
+        "max_engine_snr_diff_db": 0.0
+      },
+      "passes_acceptance": true
+    },
+    "rough_smallest_of_plus_tail_span_60m": {
+      "wide": {
+        "pings": [
+          {
+            "count": 1,
+            "strongest_range_m": 2997.0198,
+            "strongest_snr_db": 44.8395,
+            "elevation_deg": -0.1347,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 37.0419,
+            "depth_sigma_m": 1.0724,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2996.0215,
+            "strongest_snr_db": 43.8742,
+            "elevation_deg": -0.1542,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 38.0601,
+            "depth_sigma_m": 1.0531,
+            "path": "direct"
+          },
+          {
+            "count": 2,
+            "strongest_range_m": 2994.9078,
+            "strongest_snr_db": 44.6016,
+            "elevation_deg": -0.1273,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 36.6505,
+            "depth_sigma_m": 1.003,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2994.1459,
+            "strongest_snr_db": 44.3834,
+            "elevation_deg": -0.1545,
+            "elevation_ambiguous": true,
+            "n_alternatives": 4,
+            "depth_m": 38.0709,
+            "depth_sigma_m": 1.2649,
+            "path": "direct"
+          }
+        ],
+        "tracks_last_ping": [
+          {
+            "id": 1,
+            "kind": "static",
+            "parent": null,
+            "x": 396.6477,
+            "y": 2970.6102,
+            "vx": -0.1566,
+            "vy": 0.0178,
+            "speed_m_s": 0.1576,
+            "range_m": 2994.0794,
+            "mean_snr_db": 44.4247,
+            "seen": 1,
+            "depth_m": null
+          }
+        ],
+        "max_engine_snr_diff_db": 0.0
+      },
+      "bounded": {
+        "pings": [
+          {
+            "count": 1,
+            "strongest_range_m": 2997.0188,
+            "strongest_snr_db": 44.8395,
+            "elevation_deg": -0.1347,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 37.0419,
+            "depth_sigma_m": 28.1622,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2996.0373,
+            "strongest_snr_db": 43.8742,
+            "elevation_deg": -0.1542,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 38.0601,
+            "depth_sigma_m": 27.8251,
+            "path": "direct"
+          },
+          {
+            "count": 2,
+            "strongest_range_m": 2995.0702,
+            "strongest_snr_db": 44.6016,
+            "elevation_deg": -0.1273,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 36.6505,
+            "depth_sigma_m": 28.2731,
+            "path": "direct"
+          },
+          {
+            "count": 1,
+            "strongest_range_m": 2994.0867,
+            "strongest_snr_db": 44.3834,
+            "elevation_deg": -0.1545,
+            "elevation_ambiguous": false,
+            "n_alternatives": 0,
+            "depth_m": 38.0709,
+            "depth_sigma_m": 27.811,
+            "path": "direct"
+          }
+        ],
+        "tracks_last_ping": [
+          {
+            "id": 1,
+            "kind": "static",
+            "parent": null,
+            "x": 396.6517,
+            "y": 2970.6303,
+            "vx": -0.1566,
+            "vy": 0.0172,
+            "speed_m_s": 0.1576,
+            "range_m": 2994.0999,
+            "mean_snr_db": 44.4247,
+            "seen": 1,
+            "depth_m": 37.5903,
+            "depth_sigma_m": 27.9807,
+            "path": "direct",
+            "depth_unresolved_sigma_m": 27.9651,
+            "depth_multipath_limited": true,
+            "depth_unresolved_echoes": 8,
+            "depth_unresolved_span_m": [
+              2.3256,
+              100
+            ]
+          }
+        ],
+        "max_engine_snr_diff_db": 0.0
+      },
+      "passes_acceptance": true
+    },
+    "sim_seconds_flat_host": 186.2163
+  },
+  "cross_modality": {
+    "fls_120k_transit": {
+      "default": {
+        "detections_per_ping": [
+          13,
+          10,
+          11,
+          14
+        ],
+        "confirmed_tracks": 9,
+        "targets": {
+          "boat_under_way": {
+            "tracked": true,
+            "track_speed_m_s": 4.176,
+            "position_error_m": 0.0
+          },
+          "boat_at_anchor": {
+            "tracked": true,
+            "track_speed_m_s": 0.2952,
+            "position_error_m": 0.0
+          },
+          "mooring_buoy": {
+            "tracked": true,
+            "track_speed_m_s": 0.0164,
+            "position_error_m": 0.7497
+          },
+          "pinnacle": {
+            "tracked": true,
+            "track_speed_m_s": 0.4898,
+            "position_error_m": 0.0
+          }
+        }
+      },
+      "dahl": {
+        "detections_per_ping": [
+          10,
+          11,
+          10,
+          15
+        ],
+        "confirmed_tracks": 10,
+        "targets": {
+          "boat_under_way": {
+            "tracked": true,
+            "track_speed_m_s": 2.4372,
+            "position_error_m": 0.0
+          },
+          "boat_at_anchor": {
+            "tracked": true,
+            "track_speed_m_s": 0.1543,
+            "position_error_m": 0.0
+          },
+          "mooring_buoy": {
+            "tracked": true,
+            "track_speed_m_s": 0.1456,
+            "position_error_m": 0.7058
+          },
+          "pinnacle": {
+            "tracked": true,
+            "track_speed_m_s": 0.53,
+            "position_error_m": 0.0
+          }
+        }
+      }
+    },
+    "fls_170k_transit": {
+      "default": {
+        "detections_per_ping": [
+          4,
+          3,
+          4,
+          4
+        ],
+        "confirmed_tracks": 4,
+        "targets": {
+          "boat_under_way": {
+            "tracked": true,
+            "track_speed_m_s": 4.1774,
+            "position_error_m": 0.0
+          },
+          "boat_at_anchor": {
+            "tracked": true,
+            "track_speed_m_s": 1.6065,
+            "position_error_m": 0.0
+          },
+          "mooring_buoy": {
+            "tracked": true,
+            "track_speed_m_s": 0.0669,
+            "position_error_m": 0.2865
+          },
+          "pinnacle": {
+            "tracked": false,
+            "track_speed_m_s": null,
+            "position_error_m": 83.3028
+          }
+        }
+      },
+      "dahl": {
+        "detections_per_ping": [
+          3,
+          3,
+          3,
+          3
+        ],
+        "confirmed_tracks": 3,
+        "targets": {
+          "boat_under_way": {
+            "tracked": true,
+            "track_speed_m_s": 3.7635,
+            "position_error_m": 0.0
+          },
+          "boat_at_anchor": {
+            "tracked": true,
+            "track_speed_m_s": 0.2913,
+            "position_error_m": 0.0
+          },
+          "mooring_buoy": {
+            "tracked": true,
+            "track_speed_m_s": 0.0399,
+            "position_error_m": 0.3803
+          },
+          "pinnacle": {
+            "tracked": false,
+            "track_speed_m_s": null,
+            "position_error_m": 83.3442
+          }
+        }
+      }
+    },
+    "fls_120k_cluttered_seabed": {
+      "default": {
+        "detections_per_ping": [
+          65,
+          62,
+          57,
+          60
+        ],
+        "confirmed_tracks": 51,
+        "targets": {
+          "boat_under_way": {
+            "tracked": true,
+            "track_speed_m_s": 4.2135,
+            "position_error_m": 0.0
+          },
+          "boat_at_anchor": {
+            "tracked": true,
+            "track_speed_m_s": 0.0474,
+            "position_error_m": 0.0
+          }
+        }
+      },
+      "dahl": {
+        "detections_per_ping": [
+          65,
+          62,
+          57,
+          60
+        ],
+        "confirmed_tracks": 51,
+        "targets": {
+          "boat_under_way": {
+            "tracked": true,
+            "track_speed_m_s": 4.2135,
+            "position_error_m": 0.0
+          },
+          "boat_at_anchor": {
+            "tracked": true,
+            "track_speed_m_s": 0.0474,
+            "position_error_m": 0.0
+          }
+        }
+      }
+    },
+    "sas_minsas_survey": {
+      "leg_1": {
+        "covered_fraction": 0.7276,
+        "far_strip_over_near_strip_db": -32.8123,
+        "object_over_median_db": {
+          "seabed": 40.1937,
+          "wreck_hull": 39.9812,
+          "wreck_deckhouse": 30.3424,
+          "wreck_mast": 1.8814,
+          "cable": 50.7822,
+          "rocks": 40.5219,
+          "calibration_cube": 48.3105
+        }
+      },
+      "leg_2": {
+        "covered_fraction": 0.7259,
+        "far_strip_over_near_strip_db": -43.0336,
+        "object_over_median_db": {
+          "seabed": 38.1847,
+          "wreck_hull": 41.0841,
+          "wreck_deckhouse": 29.9341,
+          "wreck_mast": 4.033,
+          "cable": 39.744,
+          "rocks": 42.2735,
+          "calibration_cube": 38.1763
+        }
+      }
+    },
+    "popoto_elevation_free": {
+      "default_track_depths_m": [
+        9.9283,
+        60.046,
+        159.8119
+      ],
+      "smallest_of_tail_merge_track_depths_m": [
+        9.9283,
+        60.046,
+        159.8118
+      ]
+    },
+    "flank_patrol": {
+      "detections_per_ping": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "targets": {
+        "submarine": {
+          "tracked": true,
+          "position_error_m": 3.5048,
+          "centroid_error_m": 3.8361,
+          "true_velocity": [
+            3.0,
+            0.0
+          ],
+          "track_velocity": [
+            2.8118,
+            0.0536
+          ]
+        },
+        "small_vehicle": {
+          "tracked": false,
+          "position_error_m": 1329.0129,
+          "centroid_error_m": 1329.0129,
+          "true_velocity": [
+            0.82,
+            1.82
+          ],
+          "track_velocity": [
+            -0.0177,
+            0.0081
+          ]
+        },
+        "wreck": {
+          "tracked": true,
+          "position_error_m": 1.2404,
+          "centroid_error_m": 1.2404,
+          "true_velocity": [
+            0.0,
+            0.0
+          ],
+          "track_velocity": [
+            -0.0177,
+            0.0081
+          ]
+        }
+      },
+      "peak_over_median_db_by_hydrophone_count": null
+    },
+    "popoto_far_mover": {
+      "detections_per_ping": [
+        2,
+        2,
+        1,
+        1
+      ],
+      "targets": {
+        "ship": {
+          "tracked": true,
+          "position_error_m": 6.6932,
+          "centroid_error_m": 6.9077,
+          "true_velocity_xy": [
+            -6.0,
+            0.0
+          ],
+          "track_velocity_xy": [
+            -6.543,
+            -0.5602
+          ]
+        }
+      },
+      "peak_over_median_db_by_hydrophone_count": {
+        "8": 20.3169,
+        "16": 23.3882,
+        "32": 26.2815
+      }
+    },
+    "popoto_12km_3row": {
+      "deployed_default": {
+        "detections_per_ping": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          1
+        ],
+        "strongest_snr_per_ping_db": [
+          25.3091,
+          24.7557,
+          26.1151,
+          26.2104,
+          26.3012,
+          24.3503
+        ],
+        "confirmed_tracks_last_ping": 2,
+        "mover_tracks_last_ping": 1
+      },
+      "smallest_of": {
+        "detections_per_ping": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          1
+        ],
+        "strongest_snr_per_ping_db": [
+          27.3083,
+          27.5067,
+          28.0527,
+          28.6074,
+          28.5424,
+          25.9645
+        ],
+        "confirmed_tracks_last_ping": 2,
+        "mover_tracks_last_ping": 1
+      },
+      "tail_span_60m": {
+        "detections_per_ping": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          1
+        ],
+        "strongest_snr_per_ping_db": [
+          25.3091,
+          24.7557,
+          26.1151,
+          26.2104,
+          26.3012,
+          24.3503
+        ],
+        "confirmed_tracks_last_ping": 2,
+        "mover_tracks_last_ping": 1
+      },
+      "smallest_of_plus_tail_span_60m": {
+        "detections_per_ping": [
+          2,
+          2,
+          2,
+          2,
+          2,
+          1
+        ],
+        "strongest_snr_per_ping_db": [
+          27.3083,
+          27.5067,
+          28.0527,
+          28.6074,
+          28.5424,
+          25.9645
+        ],
+        "confirmed_tracks_last_ping": 2,
+        "mover_tracks_last_ping": 1
+      }
+    }
+  },
+  "hf_job_ids": {
+    "diagnostic": "6b14ae0d5f905d98005dae62",
+    "verification_and_measurement": "6b14ed175f905d98005ed27f"
+  }
+}

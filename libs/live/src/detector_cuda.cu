@@ -20,6 +20,7 @@ void multiscale_cells_cuda(const float* fine, std::int64_t fine_stride, std::int
                            const std::vector<double>& threshold, const std::vector<std::int64_t>& cells, std::int64_t k,
                            std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi, std::int64_t hull_guard,
                            const std::vector<double>& hull_offset, const std::vector<double>& hull_thr,
+                           const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
                            double* level, float* background, float* peak, unsigned char* flag,
                            float* hull_stat, float* hull_equiv, int device) {
   cuda_check(cudaSetDevice(device), "select device");
@@ -35,6 +36,7 @@ void multiscale_cells_cuda(const float* fine, std::int64_t fine_stride, std::int
   SlabAllocator slab(Backend::Cuda);
   for (const std::size_t bytes : {n_fine * sizeof(float), n * sizeof(float), offset.size() * sizeof(double), threshold.size() * sizeof(double),
                                   cells.size() * sizeof(std::int64_t), hull_offset.size() * sizeof(double), hull_thr.size() * sizeof(double),
+                                  so_inv_bias.size() * sizeof(double), (with_hull ? hull_so_inv_bias.size() : std::size_t{0}) * sizeof(double),
                                   n_scratch * sizeof(double), n_median * sizeof(double),
                                   n_csum * sizeof(double), n_slope * sizeof(double), n * sizeof(double), n * sizeof(float),
                                   n * sizeof(float), n * sizeof(unsigned char), n_hull_scratch * sizeof(double),
@@ -55,6 +57,8 @@ void multiscale_cells_cuda(const float* fine, std::int64_t fine_stride, std::int
   const std::int64_t* d_cells = upload(cells.data(), cells.size());
   const double* d_hull_offset = upload(hull_offset.data(), hull_offset.size());
   const double* d_hull_thr = upload(hull_thr.data(), hull_thr.size());
+  const double* d_so_bias = so_inv_bias.empty() ? nullptr : upload(so_inv_bias.data(), so_inv_bias.size());
+  const double* d_hull_so_bias = (with_hull && !hull_so_inv_bias.empty()) ? upload(hull_so_inv_bias.data(), hull_so_inv_bias.size()) : nullptr;
   double* d_scratch = slab.allocate_array<double>(n_scratch);
   double* d_median = slab.allocate_array<double>(n_median);
   cuda_check(cudaMemset(d_median, 0, n_median * sizeof(double)), "memset");
@@ -71,10 +75,11 @@ void multiscale_cells_cuda(const float* fine, std::int64_t fine_stride, std::int
   parallel_for_cuda(n_b, DetectorRowKernel{d_mean, d_median, d_csum, d_slope, n_cells, train, sloped});
   parallel_for_cuda(n_b * n_cells, DetectorCellKernel{d_fine, fine_stride, fine_offset, d_csum, d_slope, d_offset, d_threshold, d_cells,
                                                       static_cast<std::int64_t>(cells.size()), n_cells, k, guard, train, d_level,
-                                                      d_background, d_peak, d_flag});
+                                                      d_background, d_peak, d_flag, d_so_bias});
   if (with_hull) {
     parallel_for_cuda(n_b * n_cells, DetectorHullKernel{d_csum, d_slope, nullptr, d_peak, d_hull_offset, d_threshold, d_hull_thr, d_hull_scratch,
-                                                        n_cells, m_blocks, bc, k_hi, hull_guard, train, d_flag, d_hull_stat, d_hull_equiv});
+                                                        n_cells, m_blocks, bc, k_hi, hull_guard, train, d_flag, d_hull_stat, d_hull_equiv,
+                                                        d_hull_so_bias});
   }
   const auto download = [&](auto* host, const auto* dev, std::size_t count) {
     if (host != nullptr && count > 0) cuda_check(cudaMemcpy(host, dev, count * sizeof(*dev), cudaMemcpyDeviceToHost), "download");
@@ -92,6 +97,7 @@ bool multiscale_cells_cuda_resident(const SweepBankDeviceMaps& dm, std::int64_t 
                                     const std::vector<double>& threshold, const std::vector<std::int64_t>& cells, std::int64_t k,
                                     std::int64_t m_blocks, std::int64_t bc, std::int64_t k_hi, std::int64_t hull_guard,
                                     const std::vector<double>& hull_offset, const std::vector<double>& hull_thr,
+                                    const std::vector<double>& so_inv_bias, const std::vector<double>& hull_so_inv_bias,
                                     bool use_given_level, double* level, float* background, float* peak, unsigned char* flag,
                                     float* hull_stat, float* hull_equiv, int device) {
   const auto n = static_cast<std::size_t>(n_b * n_cells);
@@ -117,6 +123,8 @@ bool multiscale_cells_cuda_resident(const SweepBankDeviceMaps& dm, std::int64_t 
                                   cells.size() * sizeof(std::int64_t),
                                   ((with_hull && need_bg) ? hull_offset.size() : std::size_t{0}) * sizeof(double),
                                   (with_hull ? hull_thr.size() : std::size_t{0}) * sizeof(double),
+                                  (need_bg ? so_inv_bias.size() : std::size_t{0}) * sizeof(double),
+                                  ((with_hull && need_bg) ? hull_so_inv_bias.size() : std::size_t{0}) * sizeof(double),
                                   n_scratch * sizeof(double), n_median * sizeof(double),
                                   n_csum * sizeof(double), n_slope * sizeof(double), n * sizeof(double), n * sizeof(float),
                                   n * sizeof(float), n * sizeof(unsigned char), n_hull_scratch * sizeof(double),
@@ -137,6 +145,9 @@ bool multiscale_cells_cuda_resident(const SweepBankDeviceMaps& dm, std::int64_t 
   const std::int64_t* d_cells = upload(cells.data(), cells.size());
   const double* d_hull_offset = (with_hull && need_bg) ? upload(hull_offset.data(), hull_offset.size()) : nullptr;
   const double* d_hull_thr = with_hull ? upload(hull_thr.data(), hull_thr.size()) : nullptr;
+  const double* d_so_bias = (need_bg && !so_inv_bias.empty()) ? upload(so_inv_bias.data(), so_inv_bias.size()) : nullptr;
+  const double* d_hull_so_bias =
+      (with_hull && need_bg && !hull_so_inv_bias.empty()) ? upload(hull_so_inv_bias.data(), hull_so_inv_bias.size()) : nullptr;
   double* d_scratch = slab.allocate_array<double>(n_scratch);
   double* d_median = slab.allocate_array<double>(n_median);
   if (n_median > 0) cuda_check(cudaMemset(d_median, 0, n_median * sizeof(double)), "memset");
@@ -164,11 +175,11 @@ bool multiscale_cells_cuda_resident(const SweepBankDeviceMaps& dm, std::int64_t 
     parallel_for_cuda(n_b, DetectorRowKernel{d_mean, d_median, d_csum, d_slope, n_cells, train, sloped});
     parallel_for_cuda(n_b * n_cells, DetectorCellKernel{d_fine, fine_stride, fine_offset, d_csum, d_slope, d_offset, d_threshold,
                                                         d_cells, static_cast<std::int64_t>(cells.size()), n_cells, k, guard, train,
-                                                        d_level, d_background, d_peak, d_flag});
+                                                        d_level, d_background, d_peak, d_flag, d_so_bias});
     if (with_hull) {
       parallel_for_cuda(n_b * n_cells, DetectorHullKernel{d_csum, d_slope, nullptr, d_peak, d_hull_offset, d_threshold, d_hull_thr,
                                                           d_hull_scratch, n_cells, m_blocks, bc, k_hi, hull_guard, train, d_flag,
-                                                          d_hull_stat, d_hull_equiv});
+                                                          d_hull_stat, d_hull_equiv, d_hull_so_bias});
     }
   }
   const auto download = [&](auto* host, const auto* dev, std::size_t count) {

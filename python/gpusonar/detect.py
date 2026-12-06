@@ -214,17 +214,39 @@ def cluster(detections: np.ndarray, power: np.ndarray, ranges, bearings, guard: 
 # envelopes) comes from there (`core.live_detector_plan`), so both engines test against the same numbers. This is
 # the NumPy application of it; tests/python/test_detector.py holds it to the C++ one.
 
-def background(cell_mean: np.ndarray, guard: int, train: int) -> tuple[np.ndarray, np.ndarray]:
+CFAR_BACKGROUNDS = ("mean", "smallest_of")
+
+
+def smallest_of_mean_factor(looks: float) -> float:
+    """Exact E[min(Y_1, Y_2)] = 1 - Gamma(a + 1/2) / (sqrt(pi) Gamma(a + 1)) for independent Gamma(a, rate = a) means of
+    `a = looks` exponential looks (`ours`, Trunk 1978 smallest-of split-window estimator `via secondary`, Richards 2014
+    Sec. 7.4; libs/live detector.hpp smallest_of_mean_factor the same)."""
+    import math
+    a = float(looks)
+    if not (a > 0.0 and math.isfinite(a)):
+        return 1.0
+    if a >= 1.0e4:
+        inv = 1.0 / a
+        return 1.0 - (1.0 - 0.125 * inv + (1.0 / 128.0) * inv * inv) / math.sqrt(math.pi * a)
+    return 1.0 - math.exp(math.lgamma(a + 0.5) - math.lgamma(a + 1.0)) / math.sqrt(math.pi)
+
+
+def background(cell_mean: np.ndarray, guard: int, train: int, *, mode: str = "mean",
+               train_looks_per_cell: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     """The multiscale detector's background of every cell of `cell_mean` [n_bearing, n_cells], and per range cell the
-    number of independent training cells it is worth. The mean of the `train` cells either side beyond `guard`; where
-    that window is not balanced (the ends of the map) the mean is moved along the background's slope, taken between the
-    medians of the first (last) two training lengths of the same bearing (libs/live detector.hpp says why)."""
+    number of independent training cells it is worth. `mode` "mean" (default): the mean of the `train` cells either side
+    beyond `guard`, moved along the end-median slope where unbalanced; "smallest_of" (opt-in, sonar-lmxz): the unbiased
+    smallest-of split-window estimate where both sides hold at least max(1, train // 2) cells, and "mean" closer to the
+    ends (libs/live detector.hpp detector_background the same)."""
+    if mode not in CFAR_BACKGROUNDS:
+        raise ValueError(f"cfar background {mode!r}: one of {', '.join(CFAR_BACKGROUNDS)}")
     power = np.asarray(cell_mean, dtype=float)
     n = power.shape[-1]
     mean, _ = _window_mean(power, guard, train)
     j = np.arange(n)
-    n_lo = np.clip(j - guard, 0, n) - np.clip(j - guard - train, 0, n)
-    n_hi = np.clip(j + guard + 1 + train, 0, n) - np.clip(j + guard + 1, 0, n)
+    lo0, lo1 = np.clip(j - guard - train, 0, n), np.clip(j - guard, 0, n)
+    hi0, hi1 = np.clip(j + guard + 1, 0, n), np.clip(j + guard + 1 + train, 0, n)
+    n_lo, n_hi = lo1 - lo0, hi1 - hi0
     count = np.maximum(n_lo + n_hi, 1).astype(float)
     sloped = n >= 2 * train and train >= 8
     offset = (n_hi * (guard + 0.5 * (n_hi + 1.0)) - n_lo * (guard + 0.5 * (n_lo + 1.0))) / count if sloped else np.zeros(n)
@@ -237,6 +259,18 @@ def background(cell_mean: np.ndarray, guard: int, train: int) -> tuple[np.ndarra
             far = np.where((med[2] > 0) & (med[3] > 0), np.log(med[2] / med[3]) / train, 0.0)
         slope = np.where(offset[None, :] > 0.0, near[..., None], far[..., None])
         mean = mean * np.exp(np.clip(slope * offset[None, :], -2.3, 2.3))
+    if mode == "smallest_of":
+        min_half = max(1, int(train) // 2)
+        so = (n_lo >= min_half) & (n_hi >= min_half)
+        if np.any(so):
+            csum = np.concatenate([np.zeros(power.shape[:-1] + (1,)), np.cumsum(power, axis=-1)], axis=-1)
+            m_lo = (csum[..., lo1[so]] - csum[..., lo0[so]]) / n_lo[so]
+            m_hi = (csum[..., hi1[so]] - csum[..., hi0[so]]) / n_hi[so]
+            n_min = np.minimum(n_lo[so], n_hi[so]).astype(float)
+            inv_bias = np.array([1.0 / smallest_of_mean_factor(float(c) * float(train_looks_per_cell)) for c in n_min])
+            mean = mean.copy()
+            mean[..., so] = np.minimum(m_lo, m_hi) * inv_bias
+            worth[so] = n_min
     return mean, worth
 
 
@@ -296,6 +330,12 @@ def check_plan(plan: dict) -> None:
         blocks, bc, hi = int(hull["blocks"]), int(hull["block_cells"]), int(hull["highlights"])
         if blocks < 0 or (blocks > 0 and (bc < 1 or hi < 1 or hi > blocks)):
             raise ValueError("detector plan: invalid hull scale parameters")
+    bg_mode = plan.get("background", "mean")
+    if bg_mode not in CFAR_BACKGROUNDS:
+        raise ValueError(f"cfar background {bg_mode!r}: one of {', '.join(CFAR_BACKGROUNDS)}")
+    ts, td = float(plan.get("tail_span_m", 0.0)), float(plan.get("tail_decay_db", 6.0))
+    if not (np.isfinite(ts) and ts >= 0.0 and np.isfinite(td) and td >= 0.0):
+        raise ValueError("detector plan: invalid tail merge parameters")
 
 
 EDGE_NOISE = 2.0      # libs/live detector.hpp kEdgeNoise (3 dB)
@@ -367,21 +407,22 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
     background to test against instead of the estimate from `cell_mean` (the thresholds still count the training cells);
     the live chain's Doppler bank with combine cfar (libs/live multiscale_detect's `given_level`). None: as before."""
     from . import _gpusonar as core
+    check_plan(plan)
     k = int(plan["samples_per_cell"])
     n_b, n_c = cell_mean.shape
     fine_ranges, cell_ranges, bearings = np.asarray(fine_ranges, dtype=float), np.asarray(cell_ranges, dtype=float), np.asarray(bearings, dtype=float)
     cells = np.asarray(fine)[:, :n_c * k].reshape(n_b, n_c, k)
-    mean, count = background(cell_mean, guard, train)
+    looks = float(plan["train_looks_per_cell"])
+    bg_mode = str(plan.get("background", "mean"))
+    mean, count = background(cell_mean, guard, train, mode=bg_mode, train_looks_per_cell=looks)
     if level is not None:
         mean = np.asarray(level, dtype=float).reshape(n_b, n_c)
     floor = np.maximum(mean, 1e-300)
     peak = cells.max(axis=2).astype(float)
     scales = plan["scales"]
-    check_plan(plan)
     hull = plan.get("hull")
     with_hull = hull is not None and int(hull["blocks"]) > 0
     sample_factor = float(scales[0]["factor"])          # the single-sample test's: the arrivals and the leading edge (sonar-d99)
-    looks = float(plan["train_looks_per_cell"])
     correction = {float(c): [core.training_correction(s["pfa"], float(c) * looks) for s in scales] for c in np.unique(count)}
     thr = np.array([[s["factor"] * correction[float(c)][i] for c in count] for i, s in enumerate(scales)])      # [scale, cell]
     flag = peak > thr[0][None, :] * floor
@@ -400,7 +441,7 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
         w_cells = m_blocks * bc
         cap = max((w_cells + 1) // 2, n_c // 2 - 2)
         h_guard = max(int(guard), min(int(hull["guard_cells"]), cap))
-        h_mean, h_count = background(cell_mean, h_guard, train)
+        h_mean, h_count = background(cell_mean, h_guard, train, mode=bg_mode, train_looks_per_cell=looks)
         if level is not None:
             h_mean = np.asarray(level, dtype=float).reshape(n_b, n_c)
         h_floor = np.maximum(h_mean, 1e-300)
@@ -552,8 +593,52 @@ def multiscale(fine: np.ndarray, cell_mean: np.ndarray, fine_ranges, cell_ranges
         first = {}
         for i, g in enumerate(member):
             first.setdefault(int(g), i)
-        for g in sorted(first, key=first.get):
-            ib, ir = fb[member == g], fj[member == g]
+        comp_cells = [np.flatnonzero(member == g) for g in sorted(first, key=first.get)]
+        tail_span = float(plan.get("tail_span_m", 0.0))
+        if tail_span > 0.0 and len(comp_cells) > 1:
+            sin_b_all = np.sin(bearings)
+            tail_u = max(float(plan["merge_u"]), float(np.abs(np.diff(sin_b_all)).max())) if len(sin_b_all) > 1 else float(plan["merge_u"])
+            decay = 10.0 ** (-float(plan.get("tail_decay_db", 6.0)) / 10.0)
+            G = len(comp_cells)
+            first_r = [float(cell_ranges[fj[idx]].min()) for idx in comp_cells]
+            best_ratio = []
+            peak_sin = []
+            for idx in comp_cells:
+                r_vals = ratio[fb[idx], fj[idx]]
+                k_best = int(np.argmax(r_vals))
+                best_ratio.append(float(r_vals[k_best]))
+                peak_sin.append(float(sin_b_all[fb[idx[k_best]]]))
+            by_snr = sorted(range(G), key=lambda g_: -best_ratio[g_])
+            by_range = sorted(range(G), key=lambda g_: first_r[g_])
+            absorbed_into = list(range(G))
+            for a in by_snr:
+                if absorbed_into[a] != a:
+                    continue
+                for b in by_range:
+                    if b == a or absorbed_into[b] != b:
+                        continue
+                    dr = first_r[b] - first_r[a]
+                    if not (0.0 < dr <= tail_span):
+                        continue
+                    if abs(peak_sin[b] - peak_sin[a]) > tail_u + 1e-12:
+                        continue
+                    if best_ratio[b] > best_ratio[a] * decay:
+                        continue
+                    if any(c != a and c != b and absorbed_into[c] == c
+                           and first_r[a] < first_r[c] < first_r[b]
+                           and abs(peak_sin[c] - peak_sin[a]) <= tail_u + 1e-12
+                           for c in range(G)):
+                        continue
+                    absorbed_into[b] = a
+            merged = []
+            for g_ in range(G):
+                if absorbed_into[g_] != g_:
+                    continue
+                parts = [comp_cells[g_]] + [comp_cells[b_] for b_ in range(G) if b_ != g_ and absorbed_into[b_] == g_]
+                merged.append(np.sort(np.concatenate(parts)) if len(parts) > 1 else parts[0])
+            comp_cells = merged
+        for idx_c in comp_cells:
+            ib, ir = fb[idx_c], fj[idx_c]
             w = cells[ib, ir, :].astype(float)                                   # [cell, sample]
             r = fine_ranges[(ir[:, None] * k + np.arange(k)[None, :])]
             near, far = float(cell_ranges[ir].min()), float(cell_ranges[ir].max())

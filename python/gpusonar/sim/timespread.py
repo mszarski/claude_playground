@@ -745,6 +745,34 @@ class CoherentPhase:
                 "height2": np.where(keep, 0.5 * amp**2, 0.0).sum(axis=-1)}
 
 
+COHERENCE_LENGTH_MODES = ("dahl",)
+
+
+def dahl_coherence_lengths(frequency: float, sound_speed: float, grazing, mean_square_slope: float,
+                           source_depth, point_depth):
+    """Horizontal and vertical spatial coherence lengths (2 d*_H, 2 d*_V), m, of forward-scattered
+    boundary arrivals at `point_depth` from `source_depth` (Dahl 2004, J. Acoust. Soc. Am. 115(2),
+    589-599, Sec. II, p. 592, eqs. 7-9, `confirmed`):
+        k d*_H = k d*_HL = (1 + RD / SD) / (S_L sin theta_g),
+        k d*_V           = (1 + RD / SD) / (S_L cos theta_g),
+    coherence volume (2 d*_HL)(2 d*_H)(2 d*_V). `SD` is guarded below by half a wavelength so a source on
+    the boundary stays finite; `sin theta_g` and `cos theta_g` are guarded below by 1e-3."""
+    f, c = float(frequency), float(sound_speed)
+    if not (f > 0.0 and c > 0.0 and mean_square_slope > 0.0):
+        z = np.zeros_like(np.asarray(grazing, dtype=float)) + 10.0
+        return z, z.copy()
+    kw = 2.0 * np.pi * f / c
+    sl = float(np.sqrt(mean_square_slope))
+    half_wave = 0.5 * c / f
+    sd = np.maximum(np.abs(np.asarray(source_depth, dtype=float)), half_wave)
+    rd = np.abs(np.asarray(point_depth, dtype=float))
+    factor = 2.0 * (1.0 + rd / sd) / (kw * sl)
+    g = np.asarray(grazing, dtype=float)
+    sin_g = np.maximum(np.abs(np.sin(g)), 1e-3)
+    cos_g = np.maximum(np.abs(np.cos(g)), 1e-3)
+    return factor / sin_g, factor / cos_g
+
+
 class TimeSpreadProvider(EigenrayProvider):
     """An eigenray provider with time-spread bounce paths (see the module docstring).
 
@@ -753,7 +781,10 @@ class TimeSpreadProvider(EigenrayProvider):
     surface_z, bottom_z: boundary depths, m, for the position of each bounce along its path.
     frequency: Hz, for the coherent split and the Doppler width.
     taps: incoherent arrivals added per bounce ray. spacing: s between them (None: so that
-    they span three decay times, but never closer than `min_spacing`).
+    they span three decay times, but never closer than `min_spacing`; opt-in `max_spacing` scales
+    the call's tap count up to `max_taps` so long tails are not discretised sparser than `max_spacing`).
+    coherence_length: m (default 10.0), or opt-in "dahl" for Dahl (2004) eqs. (7)-(9) wavenumber-scaled
+    anisotropic coherence volume (2 d*_HL, 2 d*_H, 2 d*_V).
     angle_spread: each tap leaves and arrives in its own direction (module docstring, 1).
     decay_time: "facet" (default; 2), "rule_of_thumb" (TR 0702's) or "kirchhoff_go" (surface bounces take
     the exact geometric-optics tail and directions, 9; the bottom keeps the facet tail).
@@ -764,7 +795,8 @@ class TimeSpreadProvider(EigenrayProvider):
 
     def __init__(self, inner: EigenrayProvider, *, frequency: float, surface: dict | None = None,
                  bottom: dict | None = None, surface_z: float = 0.0, bottom_z: float | None = None,
-                 taps: int = 6, min_spacing: float = 0.0, coherence_length: float = 10.0, seed: int = 0,
+                 taps: int = 6, min_spacing: float = 0.0, max_spacing: float | None = None, max_taps: int = 64,
+                 coherence_length: float | str = 10.0, seed: int = 0,
                  surface_sound_speed: float | None = None, bottom_sound_speed: float | None = None,
                  incoherent: bool = True, angle_spread: bool = False, decay_time: str = "facet",
                  doppler: bool = False, doppler_spectrum: str = "gaussian", doppler_lines: int = 8,
@@ -802,16 +834,34 @@ class TimeSpreadProvider(EigenrayProvider):
         self.frequency = float(frequency)
         self.surface, self.bottom = surface, bottom
         self.surface_z, self.bottom_z = float(surface_z), (None if bottom_z is None else float(bottom_z))
+        if isinstance(taps, (bool, np.bool_)) or int(taps) < 1:
+            raise ValueError("time_spread: taps must be at least 1")
         self.taps = int(taps)
         self.min_spacing = float(min_spacing)
-        self.coherence_length = float(coherence_length)
+        if max_spacing is None:
+            self.max_spacing = None
+        else:
+            if isinstance(max_spacing, (bool, np.bool_)) or not (isinstance(max_spacing, (int, float, np.number))
+                                                                 and np.isfinite(float(max_spacing)) and float(max_spacing) > 0.0):
+                raise ValueError(f"time_spread: max_spacing must be seconds above 0 (None: off); got {max_spacing!r}")
+            self.max_spacing = float(max_spacing)
+        if isinstance(max_taps, (bool, np.bool_)) or not (isinstance(max_taps, (int, np.integer)) and int(max_taps) >= self.taps):
+            raise ValueError(f"time_spread: max_taps must be an integer >= taps ({self.taps}); got {max_taps!r}")
+        self.max_taps = int(max_taps)
+        if isinstance(coherence_length, str):
+            if coherence_length not in COHERENCE_LENGTH_MODES:
+                raise ValueError(f"time_spread: coherence_length is a positive length in metres or 'dahl'; got {coherence_length!r}")
+            self.coherence_length = coherence_length
+        elif isinstance(coherence_length, (bool, np.bool_)) or not (isinstance(coherence_length, (int, float, np.number))
+                                                                    and np.isfinite(float(coherence_length)) and float(coherence_length) > 0.0):
+            raise ValueError(f"time_spread: coherence_length is a positive length in metres or 'dahl'; got {coherence_length!r}")
+        else:
+            self.coherence_length = float(coherence_length)
         self.seed = int(seed)
         self.c_surface, self.c_bottom = surface_sound_speed, bottom_sound_speed
         self.incoherent = bool(incoherent)   # False: coherent loss only (the scattered part is dropped)
         self.time = 0.0                # s: when the current ping is
         self.platform_speed = 0.0      # m/s: horizontal speed of the sonar
-        if self.taps < 1:
-            raise ValueError("time_spread: taps must be at least 1")
 
     # Reverberation is already incoherent and uses mean intensities: it takes the total paths.
     @property
@@ -896,6 +946,10 @@ class TimeSpreadProvider(EigenrayProvider):
             if exact is not None:
                 g_b = np.where(np.isfinite(exact), exact, g_b)
             grazing_by_surface[surface] = g_b
+        use_dahl = self.coherence_length == "dahl"
+        if use_dahl:
+            inv_pt_h2, inv_pt_v2 = np.zeros((s, k)), np.zeros((s, k))
+            inv_src_h2, inv_src_v2 = np.zeros((s, k)), np.zeros((s, k))
         for i in range(frac.shape[-1]):
             for surface, par, c_b in ((True, self.surface, self.c_surface), (False, self.bottom, self.c_bottom)):
                 if par is None:
@@ -904,6 +958,18 @@ class TimeSpreadProvider(EigenrayProvider):
                 if not here.any():
                     continue
                 grazing = grazing_by_surface[surface]
+                if use_dahl and par["mean_square_slope"] > 0.0:
+                    bz = self.surface_z if surface else (
+                        self.bottom_z if self.bottom_z is not None else max(float(source[2]), float(points[:, 2].max())) + 10.0
+                    )
+                    lh_pt, lv_pt = dahl_coherence_lengths(self.frequency, c_b or c, grazing, par["mean_square_slope"],
+                                                          source[2] - bz, points[:, 2][:, None] - bz)
+                    lh_src, lv_src = dahl_coherence_lengths(self.frequency, c_b or c, grazing, par["mean_square_slope"],
+                                                            points[:, 2][:, None] - bz, source[2] - bz)
+                    inv_pt_h2 += np.where(here, 1.0 / np.maximum(lh_pt, 1e-6) ** 2, 0.0)
+                    inv_pt_v2 += np.where(here, 1.0 / np.maximum(lv_pt, 1e-6) ** 2, 0.0)
+                    inv_src_h2 += np.where(here, 1.0 / np.maximum(lh_src, 1e-6) ** 2, 0.0)
+                    inv_src_v2 += np.where(here, 1.0 / np.maximum(lv_src, 1e-6) ** 2, 0.0)
                 height = par["rms_height"]
                 if surface and self.coherent_phase is not None:
                     # The long waves heave the coherent reflection (module docstring, 8); the rest of the height scatters.
@@ -950,6 +1016,14 @@ class TimeSpreadProvider(EigenrayProvider):
                 own2 += np.where(here, par["rms_vertical_speed"] ** 2 * np.sin(grazing) ** 2, 0.0)
                 slots.append({"here": here, "mean": mean_i, "coherent": np.where(here, r**2, 1.0), "frac": f,
                               "along": np.where(here, along, 0.0), "across": np.where(here, across, 0.0), "go": go})
+        dahl_scales = None
+        if use_dahl:
+            inv_pt_h = np.where(inv_pt_h2 > 0.0, np.sqrt(inv_pt_h2), 0.1)
+            inv_pt_v = np.where(inv_pt_v2 > 0.0, np.sqrt(inv_pt_v2), 0.1)
+            inv_src_h = np.where(inv_src_h2 > 0.0, np.sqrt(inv_src_h2), 0.1)
+            inv_src_v = np.where(inv_src_v2 > 0.0, np.sqrt(inv_src_v2), 0.1)
+            dahl_scales = (np.stack([inv_pt_h, inv_pt_h, inv_pt_v], axis=-1),
+                           np.stack([inv_src_h, inv_src_h, inv_src_v], axis=-1))
         total = np.where(bounces, base.amplitude * np.sqrt(absorbed), base.amplitude)   # what the boundary does not absorb
         incoherent = np.where(bounces & self.incoherent, np.abs(total) ** 2 * (1.0 - coherent2), 0.0)
         n_rough = np.zeros((s, k), dtype=int)
@@ -961,9 +1035,8 @@ class TimeSpreadProvider(EigenrayProvider):
             scattered = sum((1.0 - slot["coherent"]) * slot["mean"] for slot in slots)
             mean_excess = np.where(many, scattered / np.maximum(1.0 - coherent2, 1e-300), mean_excess)
         # Taps: equally spaced from one spacing after the specular delay, exponential mean intensity.
-        j = np.arange(1, self.taps + 1)
         if self.tail_quantile is None:
-            spacing = np.maximum(3.0 * mean_excess / self.taps, self.min_spacing)         # [S, K]
+            raw_span = 3.0 * mean_excess
         else:
             # The span that holds that share of the energy (module docstring, 7): all bounces scattering.
             m_all = sum(slot["mean"] for slot in slots)
@@ -977,12 +1050,18 @@ class TimeSpreadProvider(EigenrayProvider):
                                      + _go_full(slot, slot["go"]["tail"]["variance"], (s, k)), v_all)
             if self.multi_bounce == "sum":
                 v_all = np.where(n_rough >= 2, m_all**2, v_all)
-            span = tail_span(m_all, v_all, self.tail_quantile)
+            raw_span = tail_span(m_all, v_all, self.tail_quantile)
             for slot in slots:
                 if slot["go"] is not None and len(slot["go"]["index"]):
                     one_go = _go_full(slot, (n_rough.ravel()[slot["go"]["index"]] == 1).astype(float), (s, k)) > 0.0
-                    span = np.where(one_go, _go_full(slot, _go_quantile(slot["go"]["tail"], self.tail_quantile), (s, k)), span)
-            spacing = np.maximum(span / self.taps, self.min_spacing)
+                    raw_span = np.where(one_go, _go_full(slot, _go_quantile(slot["go"]["tail"], self.tail_quantile), (s, k)), raw_span)
+        n_taps = self.taps
+        if self.max_spacing is not None:
+            max_span = float(np.where(bounces & (incoherent > 0.0), raw_span, 0.0).max())
+            if max_span > 0.0:
+                n_taps = min(max(self.taps, int(np.ceil(max_span / self.max_spacing))), self.max_taps)
+        j = np.arange(1, n_taps + 1)
+        spacing = np.maximum(raw_span / n_taps, self.min_spacing)                         # [S, K]
         tau = spacing[..., None] * j                                                       # [S, K, J]
         decay = np.maximum(mean_excess, 1e-12)[..., None]
         weight = np.exp(-tau / decay)
@@ -992,9 +1071,12 @@ class TimeSpreadProvider(EigenrayProvider):
             a_sum, b_sum = sum(slot["along"] for slot in slots), sum(slot["across"] for slot in slots)
             weight = np.where(single[..., None], facet_delay_density(tau, a_sum[..., None], b_sum[..., None]), weight)
         if many.any():
-            weight = np.where(many[..., None], self._convolved(slots, spacing, facet), weight)
+            weight = np.where(many[..., None], self._convolved(slots, spacing, facet, n_taps=n_taps), weight)
         weight = np.where(mean_excess[..., None] > 0.0, weight, 1.0)                       # no slope given: no delay spread
-        weight = weight / weight.sum(axis=-1, keepdims=True)
+        w_sum = weight.sum(axis=-1, keepdims=True)
+        first_tap = np.zeros(n_taps, dtype=float)
+        first_tap[0] = 1.0
+        weight = np.where(w_sum > 0.0, weight / np.maximum(w_sum, 1e-300), first_tap)
         # A handful of taps cannot follow the exponential exactly: scale their delays so that the
         # mean excess delay of the intensity is the model's (unless the spacing floor forbids it).
         mean_tau = (weight * tau).sum(axis=-1, keepdims=True)
@@ -1010,7 +1092,7 @@ class TimeSpreadProvider(EigenrayProvider):
                     pick = np.isin(slot["go"]["index"], rows)
                     sub = {key: value[pick] for key, value in slot["go"]["tail"].items() if key != "levels"}
                     sub["levels"] = GO_LEVELS
-                    edges = spacing.ravel()[rows][:, None] * np.arange(0, self.taps + 1)
+                    edges = spacing.ravel()[rows][:, None] * np.arange(0, n_taps + 1)
                     w_go, t_go = kirchhoff_go_intervals(edges, sub)
                     weight = weight.reshape(s * k, -1).copy()
                     tau = tau.reshape(s * k, -1).copy()
@@ -1023,21 +1105,21 @@ class TimeSpreadProvider(EigenrayProvider):
             if one.any():
                 a_one = sum(slot["along"] for slot in slots) if facet else 0.5 * mean_excess
                 b_one = sum(slot["across"] for slot in slots) if facet else 0.5 * mean_excess
-                edges = np.where(one, spacing, 1.0)[..., None] * np.arange(0, self.taps + 1)
+                edges = np.where(one, spacing, 1.0)[..., None] * np.arange(0, n_taps + 1)
                 w_exact, t_exact = facet_intervals(edges, np.where(one, a_one, 1.0), np.where(one, b_one, 1.0))
                 weight = np.where(one[..., None], w_exact, weight)
                 tau = np.where(one[..., None], t_exact, tau)
         gaussian = self.doppler_spectrum == "gaussian"
         # The rms width of the scattered part's spectrum, as a speed (module docstring, 3).
         speed_sin = np.sqrt(speed2 / np.maximum(1.0 - coherent2, 1e-12)) if gaussian else np.sqrt(speed2)
-        g, nu, phase, tap_key = self._process(source, points, base, speed_sin)             # g: [S, K, J] complex, unit variance
+        g, nu, phase, tap_key = self._process(source, points, base, speed_sin, n_taps=n_taps, dahl_scales=dahl_scales)   # g: [S, K, J]
         tap_amp = np.sqrt(incoherent[..., None] * weight) * g
         texture = None
         if self.tap_shape is not None:
             width = 2.0 * self.frequency * speed_sin / c
-            texture = np.sqrt(self._texture(source, points, base, np.arccos(cos_launch), width))     # [S, K]
+            texture = np.sqrt(self._texture(source, points, base, np.arccos(cos_launch), width, dahl_scales=dahl_scales))     # [S, K]
             tap_amp = tap_amp * texture[..., None]
-        rep = lambda a: np.repeat(a[:, :, None], self.taps, axis=2)                        # noqa: E731
+        rep = lambda a: np.repeat(a[:, :, None], n_taps, axis=2)                          # noqa: E731
         tap_delay = base.delay[..., None] + tau
         tap_launch, tap_arrival = rep(base.launch), rep(base.arrival)
         tap_valid = rep(bounces) & (incoherent[..., None] > 0.0)
@@ -1081,10 +1163,10 @@ class TimeSpreadProvider(EigenrayProvider):
             n_surface=widen(base.n_surface, tap_ns), n_bottom=widen(base.n_bottom, tap_nb),
             valid=widen(base.valid, tap_valid), sound_speed=c, range_rate=range_rate)
 
-    def _convolved(self, slots, spacing, facet: bool) -> np.ndarray:
+    def _convolved(self, slots, spacing, facet: bool, *, n_taps: int | None = None) -> np.ndarray:
         """Mean tap intensities [S, K, J] (not normalised) of the convolution of the bounces'
         responses c_i delta + (1 - c_i) h_i on the tap grid, without its coherent term."""
-        jn = self.taps
+        jn = self.taps if n_taps is None else int(n_taps)
         tau = spacing[..., None] * np.arange(1, jn + 1)
         # Index m of a sequence: m spacings of delay. One bounce's tail is sampled at the taps
         # (as for a single bounce) and stored one index down, so that the tail of a path that
@@ -1128,6 +1210,7 @@ class TimeSpreadProvider(EigenrayProvider):
     def _directions(self, base: EigenraySet, slots, tau, tap_key, tap_valid):
         """Launch and arrival directions [S, K, J, 3] of the taps (module docstring, 1)."""
         s, k = base.delay.shape
+        jn = tau.shape[2]
         convolve = self.multi_bounce == "convolve"
         zero = np.zeros((s, k))
         first = {"set": np.zeros((s, k), dtype=bool), "frac": zero + 0.5, "part": zero, "kappa": zero, "go": None}
@@ -1166,7 +1249,7 @@ class TimeSpreadProvider(EigenrayProvider):
             t = np.where(tap_valid, tau * end["part"][..., None], 0.0)
             angle = np.sqrt(2.0 * t * (1.0 - near) / (near * delay))
             psi = iso_delay_angle(end["kappa"][..., None] * t, u, v)
-            turned = _turn(np.repeat(direction[:, :, None], self.taps, axis=2), angle, psi, sign)
+            turned = _turn(np.repeat(direction[:, :, None], jn, axis=2), angle, psi, sign)
             if end["go"] is not None and end["go"]["on"].any():
                 turned = self._go_directions(end, direction, t, delay, u, v, sign, tap_valid, turned)
             out.append(turned)
@@ -1181,6 +1264,7 @@ class TimeSpreadProvider(EigenrayProvider):
         if not rows.any():
             return turned
         shape = t.shape
+        jn = shape[2]
         f = np.broadcast_to(end["frac"][..., None], shape)[rows]
         g = np.broadcast_to(end["go"]["grazing"][..., None], shape)[rows]
         mss = np.broadcast_to(end["go"]["mss"][..., None], shape)[rows]
@@ -1196,7 +1280,7 @@ class TimeSpreadProvider(EigenrayProvider):
             vx, vy, vz = (1.0 - f) * cg - x, -y, (1.0 - f) * sg
         d_elevation = np.arctan2(vz, np.hypot(vx, vy)) - g
         d_azimuth = np.arctan2(vy, vx)
-        d = np.repeat(direction[:, :, None], self.taps, axis=2)[rows]
+        d = np.repeat(direction[:, :, None], jn, axis=2)[rows]
         heading = np.arctan2(d[:, 1], d[:, 0]) + d_azimuth
         elevation = np.clip(np.arcsin(np.clip(np.abs(d[:, 2]), 0.0, 1.0)) + d_elevation, 0.0, 0.5 * np.pi)
         up = np.where(d[:, 2] >= 0.0, 1.0, -1.0)
@@ -1204,7 +1288,30 @@ class TimeSpreadProvider(EigenrayProvider):
         out[rows] = np.stack([np.cos(elevation) * np.cos(heading), np.cos(elevation) * np.sin(heading), up * np.sin(elevation)], axis=-1)
         return out
 
-    def _texture(self, source, points, base: EigenraySet, grazing: np.ndarray, width: np.ndarray) -> np.ndarray:
+    def _ray_keys(self, source, points, base: EigenraySet, seed_xor: int, dahl_scales=None) -> np.ndarray:
+        """64-bit hash keys [S, K] per (seed, scatterer coherence cell, source coherence cell, ray)."""
+        ray = (base.n_surface.astype(np.uint64) * np.uint64(64) + base.n_bottom.astype(np.uint64)) * np.uint64(2) \
+            + (base.launch[..., 2] < 0.0).astype(np.uint64)
+        if dahl_scales is None:
+            scale = max(float(self.coherence_length), 1e-6)
+            cell = np.floor(points / scale).astype(np.int64)
+            src = np.floor(source / scale).astype(np.int64)
+            with np.errstate(over="ignore"):
+                key = np.uint64(self.seed) * _M3 ^ np.uint64(seed_xor)
+                for axis in range(3):
+                    key = _mix(key ^ cell[:, axis].astype(np.uint64) * _M1 ^ np.uint64(src[axis]) * _M2)
+                return _mix(key[:, None] ^ ray * _M2)
+        inv_pt, inv_src = dahl_scales
+        cell = np.floor(points[:, None, :] * inv_pt).astype(np.int64)
+        src = np.floor(source[None, None, :] * inv_src).astype(np.int64)
+        with np.errstate(over="ignore"):
+            key = np.full(base.delay.shape, np.uint64(self.seed) * _M3 ^ np.uint64(seed_xor), dtype=np.uint64)
+            for axis in range(3):
+                key = _mix(key ^ cell[..., axis].astype(np.uint64) * _M1 ^ src[..., axis].astype(np.uint64) * _M2)
+            return _mix(key ^ ray * _M2)
+
+    def _texture(self, source, points, base: EigenraySet, grazing: np.ndarray, width: np.ndarray, *,
+                 dahl_scales=None) -> np.ndarray:
         """Gamma-distributed intensity factor [S, K] of mean 1 and shape `tap_shape` per ray at the
         current ping time (module docstring, 5): a Gaussian process z(t) = sum_m (a_m cos + b_m sin)
         (2 pi f_m t) / sqrt(M), a, b standard normal and f_m normal of rms `texture_rate` x width,
@@ -1212,15 +1319,8 @@ class TimeSpreadProvider(EigenrayProvider):
         gamma quantiles. Exactly gamma over the ensemble of rays at any time."""
         from scipy.special import gammaincinv, ndtr
         n_terms = 4
-        cell = np.floor(points / max(self.coherence_length, 1e-6)).astype(np.int64)
-        src = np.floor(source / max(self.coherence_length, 1e-6)).astype(np.int64)
+        key = self._ray_keys(source, points, base, 0x7E57A11CE, dahl_scales)
         with np.errstate(over="ignore"):
-            key = np.uint64(self.seed) * _M3 ^ np.uint64(0x7E57A11CE)
-            for axis in range(3):
-                key = _mix(key ^ cell[:, axis].astype(np.uint64) * _M1 ^ np.uint64(src[axis]) * _M2)
-            ray = (base.n_surface.astype(np.uint64) * np.uint64(64) + base.n_bottom.astype(np.uint64)) * np.uint64(2) \
-                + (base.launch[..., 2] < 0.0).astype(np.uint64)
-            key = _mix(key[:, None] ^ ray * _M2)                                           # [S, K]
             key = _mix(key[..., None] ^ (np.arange(n_terms, dtype=np.uint64) + np.uint64(1)) * _M1)   # [S, K, M]
         normal = lambda s1, s2: np.sqrt(-2.0 * np.log(_uniform(key, s1))) * np.cos(2.0 * np.pi * _uniform(key, s2))  # noqa: E731
         a, b, f = normal(11, 12), normal(13, 14), normal(15, 16) * self.texture_rate * width[..., None]
@@ -1230,26 +1330,19 @@ class TimeSpreadProvider(EigenrayProvider):
         u = np.clip(ndtr(z), 1e-12, 1.0 - 1e-12)
         return gammaincinv(shape, u) / shape
 
-    def _process(self, source, points, base: EigenraySet, speed_sin: np.ndarray):
+    def _process(self, source, points, base: EigenraySet, speed_sin: np.ndarray, *,
+                 n_taps: int | None = None, dahl_scales=None):
         """Unit-variance complex amplitudes [S, K, J] at the current ping time, and their parts:
         each is a sum of sinusoids in time of frequencies nu [S, K, J, M] (Hz) and phases
         `phase` (rad, at the ping time); also the taps' hash keys. Lorentzian: Cauchy-distributed
         frequencies of scale B, so the autocorrelation is exp(-2 pi B |t|), the statistics of
         white noise through an AR(1) filter. Gaussian: frequencies of rms B, autocorrelation
         exp(-(2 pi B t)^2 / 2). B = 2 f speed_sin / c."""
-        s, k = base.delay.shape
+        jn = self.taps if n_taps is None else int(n_taps)
         n_sin = self.doppler_lines
-        cell = np.floor(points / max(self.coherence_length, 1e-6)).astype(np.int64)
-        src = np.floor(source / max(self.coherence_length, 1e-6)).astype(np.int64)
+        key = self._ray_keys(source, points, base, 0, dahl_scales)
         with np.errstate(over="ignore"):
-            key = np.uint64(self.seed) * _M3
-            for axis in range(3):
-                key = _mix(key ^ cell[:, axis].astype(np.uint64) * _M1 ^ np.uint64(src[axis]) * _M2)
-            # A ray is known by its bounce counts and the sign of its launch: stable from ping to ping.
-            ray = (base.n_surface.astype(np.uint64) * np.uint64(64) + base.n_bottom.astype(np.uint64)) * np.uint64(2) \
-                + (base.launch[..., 2] < 0.0).astype(np.uint64)
-            key = _mix(key[:, None] ^ ray * _M2)                                           # [S, K]
-            tap_key = _mix(key[..., None] ^ (np.arange(self.taps, dtype=np.uint64) + np.uint64(1)) * _M3)     # [S, K, J]
+            tap_key = _mix(key[..., None] ^ (np.arange(jn, dtype=np.uint64) + np.uint64(1)) * _M3)        # [S, K, J]
             key = _mix(tap_key[..., None] ^ (np.arange(n_sin, dtype=np.uint64) + np.uint64(1)) * _M1)     # [S, K, J, M]
         width = 2.0 * self.frequency * speed_sin / float(base.sound_speed)                 # Hz, [S, K]
         if self.doppler_spectrum == "gaussian":
@@ -1264,11 +1357,12 @@ class TimeSpreadProvider(EigenrayProvider):
 def wrap(provider: EigenrayProvider, cfg: dict, *, frequency: float) -> EigenrayProvider:
     """Wrap a provider according to a scenario's `time_spread` section:
     {surface: {wind_speed | rms_height, mean_square_slope, rms_vertical_speed}, bottom: {...},
-     taps, min_spacing, coherence_length, seed, incoherent,
+     taps, min_spacing, max_spacing, max_taps, coherence_length, seed, incoherent,
      angle_spread, decay_time, doppler, doppler_spectrum, doppler_lines, multi_bounce, tap_shape, texture_rate,
      tail_quantile, coherent_phase: {...}};
     the surface section also takes `rms_height` beside `wind_speed`, `height_scale`, and `slope_law`
-    (`large_scale`, the default, or `cox_munk_total`: `SLOPE_LAWS`). `decay_time`: `DECAY_TIMES`."""
+    (`large_scale`, the default, or `cox_munk_total`: `SLOPE_LAWS`). `decay_time`: `DECAY_TIMES`;
+    `coherence_length`: metres (default 10.0) or `"dahl"` (Dahl 2004 eqs. 7-9)."""
     if getattr(provider, "general", False):
         raise ValueError("time_spread: not with an image_source provider that has bottom_slope or a {point, normal} wall: the "
                          "spreading places each bounce on a flat surface and bottom")
@@ -1301,8 +1395,9 @@ def wrap(provider: EigenrayProvider, cfg: dict, *, frequency: float) -> Eigenray
         provider.wind_speed = 0.0
     return TimeSpreadProvider(provider, frequency=float(cfg.get("frequency", frequency)), surface=surface, bottom=bottom,
                               surface_z=0.0 if surface_z is None else surface_z, bottom_z=bottom_z,
-                              taps=int(cfg.get("taps", 6)), min_spacing=float(cfg.get("min_spacing", 0.0)),
-                              coherence_length=float(cfg.get("coherence_length", 10.0)), seed=int(cfg.get("seed", 0)),
+                              taps=cfg.get("taps", 6), min_spacing=float(cfg.get("min_spacing", 0.0)),
+                              max_spacing=cfg.get("max_spacing"), max_taps=cfg.get("max_taps", 64),
+                              coherence_length=cfg.get("coherence_length", 10.0), seed=int(cfg.get("seed", 0)),
                               surface_sound_speed=c_surface, bottom_sound_speed=c_bottom,
                               incoherent=bool(cfg.get("incoherent", True)),
                               angle_spread=bool(cfg.get("angle_spread", False)),

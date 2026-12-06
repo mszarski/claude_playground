@@ -562,6 +562,14 @@ std::vector<StatisticCase> statistic_cases() {
   }
   out.push_back({"cells starting part-way along the rows", Map(13), 25});
   out.back().map.add(40, 500 * 8 + 1, 60.0F);
+  DetectorOptions so_opts;
+  so_opts.background = CfarBackground::SmallestOf;
+  so_opts.hull_span_m = 40.0;
+  so_opts.tail_span_m = 50.0;
+  so_opts.tail_decay_db = 6.0;
+  out.push_back({"smallest_of background with hull scale and causal tail merge", Map(29, 2, so_opts)});
+  out.back().map.add(55, 320 * 8 + 3, 250.0F);
+  out.back().map.add(55, 338 * 8 + 2, 35.0F);
   return out;
 }
 
@@ -643,7 +651,7 @@ TEST(DetectorKernels, OnHostThreadsTheyGiveTheReferenceExactly) {
     compare_detections(a, multiscale_detect(m.fine.data(), in.stride, in.offset, in.mean.data(), m.n_b, in.n_cells, m.fine_ranges, cell_ranges,
                                             m.bearings, m.guard, m.train, m.plan, background), c.name);
   }
-  EXPECT_GE(with_detections, 7U);                                       // all but the noise-only map detect something
+  EXPECT_GE(with_detections, 8U);                                       // all but the noise-only map detect something
 }
 
 TEST(DetectorDevice, GivesTheHostsFlagsAndDetections) {
@@ -661,6 +669,80 @@ TEST(DetectorDevice, GivesTheHostsFlagsAndDetections) {
     compare_detections(group(c, in, ref), group(c, in, device), c.name);
   }
   std::printf("[ DEVICE   ] the background's largest relative difference from the host's over every case: %.3g\n", worst);
+}
+
+TEST(Detector, SmallestOfBackgroundIsUnbiasedAndImmuneToFarWindowClutter) {
+  // Exact closed form at integer a = 1: E[min(Exp(1), Exp(1))] = 1/2.
+  EXPECT_NEAR(smallest_of_mean_factor(1.0), 0.5, 1e-15);
+  EXPECT_NEAR(smallest_of_mean_factor(2.0), 0.625, 1e-15);
+  // Monte Carlo check: unit-mean Gamma(a) cells give an unbiased smallest-of estimate near 1.0, and worth == train.
+  std::mt19937 gen(42);
+  const double looks = 6.0;
+  std::gamma_distribution<double> cell(looks, 1.0 / looks);
+  const std::int64_t n_b = 40, n_cells = 400, guard = 20, train = 50;
+  std::vector<float> m(static_cast<std::size_t>(n_b * n_cells));
+  for (float& v : m) v = static_cast<float>(cell(gen));
+  std::vector<double> bg_so, worth_so;
+  detector_background(m.data(), n_b, n_cells, guard, train, bg_so, worth_so, CfarBackground::SmallestOf, looks);
+  EXPECT_EQ(worth_so[200], static_cast<double>(train));
+  double sum = 0.0;
+  for (std::int64_t b = 0; b < n_b; ++b) sum += bg_so[static_cast<std::size_t>(b * n_cells + 200)];
+  EXPECT_NEAR(sum / static_cast<double>(n_b), 1.0, 0.03);
+
+  // Far-window self-clutter masks the target at cell 300 (1600.75 m) under Mean CFAR, whereas SmallestOf CFAR sees the
+  // clean near window and recovers the target's unmasked SNR (> 20 dB).
+  Map mean_map(31, 2);
+  DetectorOptions so_opt;
+  so_opt.background = CfarBackground::SmallestOf;
+  Map so_map(31, 2, so_opt);
+  for (Map* mp : {&mean_map, &so_map}) {
+    mp->add(80, 300 * 8 + 3, 250.0F);
+    for (std::int64_t c = 351; c <= 450; ++c) {
+      for (std::int64_t q = 0; q < 8; ++q) mp->add(80, c * 8 + q, 80.0F);   // +19 dB multipath tail filling the far window
+    }
+  }
+  const auto has_target = [](const std::vector<Detection>& dets, double* snr_out = nullptr) {
+    for (const Detection& d : dets) {
+      if (std::abs(d.range - 1600.75) < 5.0) {
+        if (snr_out != nullptr) *snr_out = d.snr_db;
+        return true;
+      }
+    }
+    return false;
+  };
+  double snr_so = 0.0;
+  EXPECT_FALSE(has_target(mean_map.detect()));
+  ASSERT_TRUE(has_target(so_map.detect(), &snr_so));
+  EXPECT_GT(snr_so, 20.0);
+}
+
+TEST(Detector, CausalTailMergeAbsorbsWeakerTailWithoutMergingIndependentTarget) {
+  DetectorOptions base;
+  base.range_estimate = RangeEstimate::First;
+  DetectorOptions merged = base;
+  merged.tail_span_m = 60.0;
+  merged.tail_decay_db = 6.0;
+
+  // 1. Primary + weaker tail 40 m behind (20 cells > merge_cells + 1 = 8): 2 detections by default, 1 with tail_span_m.
+  Map plain_tail(37, 1, base), merged_tail(37, 1, merged);
+  for (Map* mp : {&plain_tail, &merged_tail}) {
+    mp->add(80, 300 * 8 + 2, 500.0F);
+    mp->add(80, 320 * 8 + 4, 40.0F);     // 40 m behind, ~11 dB weaker (> 6 dB decay)
+  }
+  const auto d_plain = plain_tail.detect();
+  const auto d_merged = merged_tail.detect();
+  ASSERT_EQ(d_plain.size(), 2U);
+  ASSERT_EQ(d_merged.size(), 1U);
+  EXPECT_EQ(d_merged[0].range, d_plain[0].range);           // leading-edge range untouched
+  EXPECT_GE(d_merged[0].arrivals.size(), 2U);               // tail peak preserved inside arrivals
+
+  // 2. Two independent targets of comparable SNR 40 m apart: kept separate even with tail_span_m = 60 m.
+  Map two_targets(41, 1, merged);
+  two_targets.add(80, 300 * 8 + 2, 500.0F);
+  two_targets.add(80, 320 * 8 + 4, 300.0F);                 // ~2.2 dB weaker (< 6 dB decay): independent target!
+  const auto d_two = two_targets.detect();
+  ASSERT_EQ(d_two.size(), 2U);
+  EXPECT_NEAR(d_two[1].range - d_two[0].range, 40.5, 1.0);
 }
 
 }  // namespace

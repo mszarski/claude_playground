@@ -56,7 +56,7 @@ struct MetalDetCellParams {
   long guard;
   long train;
   int has_level_out;
-  int pad0;
+  int has_so_bias;
 };
 
 struct MetalDetHullParams {
@@ -68,7 +68,7 @@ struct MetalDetHullParams {
   long hull_guard;
   long train;
   int use_given_level;
-  int pad0;
+  int has_so_bias;
 };
 
 kernel void detector_median_kernel(constant MetalDetMedianParams& p [[buffer(0)]],
@@ -145,6 +145,7 @@ kernel void detector_cell_kernel(constant MetalDetCellParams& p [[buffer(0)]],
                                  device float* background [[buffer(8)]],
                                  device float* peak [[buffer(9)]],
                                  device uchar* flag [[buffer(10)]],
+                                 device const ds_float* so_inv_bias [[buffer(11)]],
                                  uint gid [[thread_position_in_grid]]) {
   const long i = long(gid);
   const long total = p.n_b * p.n_cells;
@@ -157,18 +158,25 @@ kernel void detector_cell_kernel(constant MetalDetCellParams& p [[buffer(0)]],
   const long lo1 = clamp(j - p.guard, 0L, p.n_cells);
   const long hi0 = clamp(j + p.guard + 1L, 0L, p.n_cells);
   const long hi1 = clamp(j + p.guard + 1L + p.train, 0L, p.n_cells);
-  const long count = max((lo1 - lo0) + (hi1 - hi0), 1L);
-  const ds_float sum = ds_add(ds_sub(c[lo1], c[lo0]), ds_sub(c[hi1], c[hi0]));
-  ds_float mean = ds_div(sum, live_long_to_ds(count));
+  ds_float mean = {0.0f, 0.0f};
+  if (p.has_so_bias != 0 && ds_to_float(so_inv_bias[j]) > 0.0f) {
+    const ds_float m_lo = ds_div(ds_sub(c[lo1], c[lo0]), live_long_to_ds(lo1 - lo0));
+    const ds_float m_hi = ds_div(ds_sub(c[hi1], c[hi0]), live_long_to_ds(hi1 - hi0));
+    mean = ds_mul(ds_cmp(m_lo, m_hi) < 0 ? m_lo : m_hi, so_inv_bias[j]);
+  } else {
+    const long count = max((lo1 - lo0) + (hi1 - hi0), 1L);
+    const ds_float sum = ds_add(ds_sub(c[lo1], c[lo0]), ds_sub(c[hi1], c[hi0]));
+    mean = ds_div(sum, live_long_to_ds(count));
 
-  const ds_float off = offset[j];
-  if (off.hi != 0.0f || off.lo != 0.0f) {
-    const ds_float sl = (off.hi > 0.0f || (off.hi == 0.0f && off.lo > 0.0f)) ? slope[2L * b] : slope[2L * b + 1L];
-    ds_float ex = ds_mul(sl, off);
-    const float ex_f = ds_to_float(ex);
-    if (ex_f < -2.3f) ex = {-2.3f, 9.53674316e-08f};
-    if (ex_f > 2.3f) ex = {2.3f, -9.53674316e-08f};
-    mean = ds_mul(mean, ds_exp(ex));
+    const ds_float off = offset[j];
+    if (off.hi != 0.0f || off.lo != 0.0f) {
+      const ds_float sl = (off.hi > 0.0f || (off.hi == 0.0f && off.lo > 0.0f)) ? slope[2L * b] : slope[2L * b + 1L];
+      ds_float ex = ds_mul(sl, off);
+      const float ex_f = ds_to_float(ex);
+      if (ex_f < -2.3f) ex = {-2.3f, 9.53674316e-08f};
+      if (ex_f > 2.3f) ex = {2.3f, -9.53674316e-08f};
+      mean = ds_mul(mean, ds_exp(ex));
+    }
   }
   if (p.has_level_out != 0) level[i] = mean;
   background[i] = ds_to_float(mean);
@@ -244,6 +252,7 @@ kernel void detector_hull_kernel(constant MetalDetHullParams& p [[buffer(0)]],
                                  device uchar* flag [[buffer(9)]],
                                  device float* hull_stat [[buffer(10)]],
                                  device float* hull_equiv [[buffer(11)]],
+                                 device const ds_float* so_inv_bias [[buffer(12)]],
                                  uint gid [[thread_position_in_grid]]) {
   const long i = long(gid);
   const long total = p.n_b * p.n_cells;
@@ -269,16 +278,22 @@ kernel void detector_hull_kernel(constant MetalDetHullParams& p [[buffer(0)]],
     const long lo1 = clamp(j - p.hull_guard, 0L, p.n_cells);
     const long hi0 = clamp(j + p.hull_guard + 1L, 0L, p.n_cells);
     const long hi1 = clamp(j + p.hull_guard + 1L + p.train, 0L, p.n_cells);
-    const long count = max((lo1 - lo0) + (hi1 - hi0), 1L);
-    mean = ds_div(ds_add(ds_sub(c[lo1], c[lo0]), ds_sub(c[hi1], c[hi0])), live_long_to_ds(count));
-    const ds_float off = hull_offset[j];
-    if (off.hi != 0.0f || off.lo != 0.0f) {
-      const ds_float sl = (off.hi > 0.0f || (off.hi == 0.0f && off.lo > 0.0f)) ? slope[2L * b] : slope[2L * b + 1L];
-      ds_float ex = ds_mul(sl, off);
-      const float ex_f = ds_to_float(ex);
-      if (ex_f < -2.3f) ex = {-2.3f, 9.53674316e-08f};
-      if (ex_f > 2.3f) ex = {2.3f, -9.53674316e-08f};
-      mean = ds_mul(mean, ds_exp(ex));
+    if (p.has_so_bias != 0 && ds_to_float(so_inv_bias[j]) > 0.0f) {
+      const ds_float m_lo = ds_div(ds_sub(c[lo1], c[lo0]), live_long_to_ds(lo1 - lo0));
+      const ds_float m_hi = ds_div(ds_sub(c[hi1], c[hi0]), live_long_to_ds(hi1 - hi0));
+      mean = ds_mul(ds_cmp(m_lo, m_hi) < 0 ? m_lo : m_hi, so_inv_bias[j]);
+    } else {
+      const long count = max((lo1 - lo0) + (hi1 - hi0), 1L);
+      mean = ds_div(ds_add(ds_sub(c[lo1], c[lo0]), ds_sub(c[hi1], c[hi0])), live_long_to_ds(count));
+      const ds_float off = hull_offset[j];
+      if (off.hi != 0.0f || off.lo != 0.0f) {
+        const ds_float sl = (off.hi > 0.0f || (off.hi == 0.0f && off.lo > 0.0f)) ? slope[2L * b] : slope[2L * b + 1L];
+        ds_float ex = ds_mul(sl, off);
+        const float ex_f = ds_to_float(ex);
+        if (ex_f < -2.3f) ex = {-2.3f, 9.53674316e-08f};
+        if (ex_f > 2.3f) ex = {2.3f, -9.53674316e-08f};
+        mean = ds_mul(mean, ds_exp(ex));
+      }
     }
   }
 

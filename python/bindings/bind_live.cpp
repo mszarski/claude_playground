@@ -1338,6 +1338,9 @@ void bind_live(py::module_& m) {
         if (live::is_given(o.noise_looks) && !o.hull_sample_draws) throw py::value_error("live_detector_plan: noise_looks is a setting of noise_model map");
         if (kw.contains("range_estimate") && !kw["range_estimate"].is_none()) o.range_estimate = live::parse_range_estimate(kw["range_estimate"].cast<std::string>());
         if (kw.contains("range_edge_correction") && !kw["range_edge_correction"].is_none()) o.range_edge = live::parse_range_edge(kw["range_edge_correction"].cast<std::string>());
+        if (kw.contains("background") && !kw["background"].is_none()) o.background = live::parse_cfar_background(kw["background"].cast<std::string>());
+        number(kw, "tail_span_m", o.tail_span_m);
+        number(kw, "tail_decay_db", o.tail_decay_db);
         if (kw.contains("integrate_cells") && !kw["integrate_cells"].is_none()) o.integrate_cells = kw["integrate_cells"].cast<std::vector<std::int64_t>>();
         double tolerance = live::kDerive;
         number(kw, "row_tolerance_m", tolerance);
@@ -1408,6 +1411,9 @@ void bind_live(py::module_& m) {
         out["source_ratio"] = p.source_ratio;
         out["range_estimate"] = live::range_estimate_name(p.range_estimate);
         out["range_edge_correction"] = live::range_edge_name(p.range_edge);
+        out["background"] = live::cfar_background_name(p.background);
+        out["tail_span_m"] = p.tail_span_m;
+        out["tail_decay_db"] = p.tail_decay_db;
         out["edge_envelope"] = py::array_t<double>(static_cast<py::ssize_t>(p.edge_envelope.size()), p.edge_envelope.data());
         out["edge_step_m"] = p.edge_step_m;
         out["edge_scallop"] = p.edge_scallop;
@@ -1420,15 +1426,17 @@ void bind_live(py::module_& m) {
       "integration lengths, their looks, tests, false-alarm probabilities and thresholds, and the sidelobe envelopes. The C++ chain uses the same function.");
   m.def(
       "live_detector_background",
-      [](const py::array_t<float, py::array::c_style | py::array::forcecast>& cell_mean, std::int64_t guard, std::int64_t train) {
+      [](const py::array_t<float, py::array::c_style | py::array::forcecast>& cell_mean, std::int64_t guard, std::int64_t train,
+         const std::string& mode, double train_looks_per_cell) {
         if (cell_mean.ndim() != 2) throw std::invalid_argument("cell_mean must be [n_bearing, n_cells]");
         std::vector<double> level, worth;
-        live::detector_background(cell_mean.data(), cell_mean.shape(0), cell_mean.shape(1), guard, train, level, worth);
+        live::detector_background(cell_mean.data(), cell_mean.shape(0), cell_mean.shape(1), guard, train, level, worth,
+                                  live::parse_cfar_background(mode), train_looks_per_cell);
         py::array_t<double> out({cell_mean.shape(0), cell_mean.shape(1)});
         std::memcpy(out.mutable_data(), level.data(), level.size() * sizeof(double));
         return py::make_tuple(out, py::array_t<double>(static_cast<py::ssize_t>(worth.size()), worth.data()));
       },
-      py::arg("cell_mean"), py::arg("guard"), py::arg("train"),
+      py::arg("cell_mean"), py::arg("guard"), py::arg("train"), py::arg("mode") = "mean", py::arg("train_looks_per_cell") = 1.0,
       "The multiscale detector's background of each cell (libs/live detector.hpp) and, per range cell, the number of independent "
       "training cells it is worth: the C++ reference the NumPy one (detect.background) is tested against.");
   m.def(
@@ -1487,6 +1495,9 @@ void bind_live(py::module_& m) {
         p.source_ratio = plan["source_ratio"].cast<double>();
         if (plan.contains("range_estimate")) p.range_estimate = live::parse_range_estimate(plan["range_estimate"].cast<std::string>());
         if (plan.contains("range_edge_correction")) p.range_edge = live::parse_range_edge(plan["range_edge_correction"].cast<std::string>());
+        if (plan.contains("background")) p.background = live::parse_cfar_background(plan["background"].cast<std::string>());
+        if (plan.contains("tail_span_m")) p.tail_span_m = plan["tail_span_m"].cast<double>();
+        if (plan.contains("tail_decay_db")) p.tail_decay_db = plan["tail_decay_db"].cast<double>();
         if (plan.contains("edge_envelope")) p.edge_envelope = plan["edge_envelope"].cast<std::vector<double>>();
         if (plan.contains("edge_step_m")) p.edge_step_m = plan["edge_step_m"].cast<double>();
         if (plan.contains("edge_scallop")) p.edge_scallop = plan["edge_scallop"].cast<double>();
@@ -1828,6 +1839,9 @@ void bind_live(py::module_& m) {
           if (v != "replica" && v != "map") throw py::value_error("cfar_noise_model: replica or map");
           o.cfar_noise_map = v == "map";
         }
+        if (kw.contains("cfar_background") && !kw["cfar_background"].is_none()) o.detector.background = live::parse_cfar_background(kw["cfar_background"].cast<std::string>());
+        get("cfar_tail_span_m", o.detector.tail_span_m);
+        get("cfar_tail_decay_db", o.detector.tail_decay_db);
         if (kw.contains("cfar_range_estimate") && !kw["cfar_range_estimate"].is_none()) o.range_estimate = live::parse_range_estimate(kw["cfar_range_estimate"].cast<std::string>());
         if (kw.contains("cfar_range_edge_correction") && !kw["cfar_range_edge_correction"].is_none()) o.range_edge = live::parse_range_edge(kw["cfar_range_edge_correction"].cast<std::string>());
         if (kw.contains("range_doppler") && !kw["range_doppler"].is_none()) o.range_doppler = live::parse_range_doppler(kw["range_doppler"].cast<std::string>());   // sonar-fyj, sonar-o6tv
