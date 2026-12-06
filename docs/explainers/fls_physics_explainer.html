@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forward-Looking Sonar (120–750 kHz Mills Cross & 16x64 3-D Planar) Physics & Pipeline Explainer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-5 m-0">
+  <div class="max-w-7xl mx-auto space-y-4">
+
+    <!-- Header -->
+    <header class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span class="px-2 py-0.5 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)]">FLS 120–750 kHz · λ = 2–12.5 mm</span>
+          <span class="px-2 py-0.5 rounded font-mono border border-[var(--card-border)] text-[var(--muted-foreground)]">Mills Cross &amp; 16×64 3-D Planar</span>
+          <span class="px-2 py-0.5 rounded font-mono border border-[var(--card-border)] text-[var(--muted-foreground)]">Current through D-362</span>
+        </div>
+        <h1 class="text-base sm:text-lg font-bold tracking-tight">
+          Forward-Looking Sonar (<code class="font-mono">120–750 kHz</code> Mills Cross &amp; <code class="font-mono">16x64</code> 3-D Planar) Physics &amp; Pipeline Explainer
+        </h1>
+        <p class="text-xs text-[var(--muted-foreground)]">
+          Millimetre-wave chemical relaxation, Fresnel near-field focusing, 3-D slant-range disambiguation (<code class="font-mono">≤ 0.062 m</code>), <code class="font-mono">MeshBVH</code> <code class="font-mono">PO+SBR</code>, Dahl (2004) <code class="font-mono">8.0×1.1 cm</code> rough-surface coherence, and <code class="font-mono">20.8 ms/ping</code> resident GPU thermocline correction.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 shrink-0 text-xs">
+        <button id="globalPlayBtn" class="px-3 py-1.5 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90">
+          ⏸ Pause Animation
+        </button>
+        <button id="resetCamBtn" class="px-3 py-1.5 rounded font-medium border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] hover:opacity-90">
+          ↺ Reset 3-D Orbit
+        </button>
+      </div>
+    </header>
+
+    <!-- 4-Tab Bar -->
+    <nav class="flex items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1 border-b border-[var(--border)] text-xs">
+      <button data-tab="tab1" class="tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">
+        1 · mm Wavelengths, FG Absorption &amp; Near-Field
+      </button>
+      <button data-tab="tab2" class="tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        2 · 3-D Mills Cross vs 16×64 Volumetric FLS
+      </button>
+      <button data-tab="tab3" class="tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        3 · MeshBVH PO+SBR, Shadows &amp; Dahl Coherence
+      </button>
+      <button data-tab="tab4" class="tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]">
+        4 · Refracted Thermocline &amp; LiveChain (20.8 ms)
+      </button>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: MILLIMETRE WAVELENGTHS, FRANCOIS-GARRISON & NEAR-FIELD         -->
+    <!-- ===================================================================== -->
+    <section id="tab1" class="tab-panel space-y-3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-medium text-[var(--muted-foreground)] mr-1">Shipped FLS Bands:</span>
+          <button data-khz="120" class="freq-pill px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]">120 kHz (12.5 mm)</button>
+          <button data-khz="170" class="freq-pill px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]">170 kHz (8.8 mm)</button>
+          <button data-khz="330" class="freq-pill px-2.5 py-1 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)]">330 kHz (4.5 mm)</button>
+          <button data-khz="400" class="freq-pill px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]">400 kHz (3.75 mm)</button>
+          <button data-khz="750" class="freq-pill px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]">750 kHz (2.0 mm)</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-[var(--card-border)]">
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Frequency f</span>
+              <span id="f1FreqVal" class="font-mono font-semibold">330 kHz</span>
+            </div>
+            <input id="f1Freq" type="range" min="100" max="800" step="5" value="330" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">Target Range R</span>
+              <span id="f1RangeVal" class="font-mono font-semibold">277 m</span>
+            </div>
+            <input id="f1Range" type="range" min="5" max="300" step="1" value="277" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <div class="flex justify-between">
+              <span class="text-[var(--muted-foreground)]">RX Stave Length D</span>
+              <span id="f1ApVal" class="font-mono font-semibold">0.32 m</span>
+            </div>
+            <input id="f1Ap" type="range" min="0.14" max="0.60" step="0.02" value="0.32" class="w-full accent-[var(--primary)]" />
+          </div>
+          <div class="space-y-1">
+            <label class="block font-medium text-[var(--muted-foreground)]">Beamformer Wavefront Model</label>
+            <select id="f1Focus" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+              <option value="bp">Spherical Backprojection (Exact Near-Field)</option>
+              <option value="ff">Plane-Wave Farfield (Blurs R &lt; D²/4λ)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div id="f1Banner" class="rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 font-mono text-xs tabular-nums"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Francois–Garrison Relaxation (<code class="font-mono">B(OH)₃ + MgSO₄ + H₂O</code>) &amp; Wave Decay</span>
+            <span class="font-mono text-[var(--muted-foreground)]">10 °C, 35 PSU</span>
+          </div>
+          <canvas id="f1CanvasFG" class="w-full block rounded" style="height: 330px;"></canvas>
+        </div>
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Fresnel Zone <code class="font-mono">R_F = D²/(4λ)</code> Curvature &amp; Spherical vs Farfield Focus</span>
+            <span class="font-mono text-[var(--muted-foreground)]">ΔR_sag = D²/(8R)</span>
+          </div>
+          <canvas id="f1CanvasFresnel" class="w-full block rounded" style="height: 330px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: 3-D MILLS CROSS VS 16x64 VOLUMETRIC FLS                        -->
+    <!-- ===================================================================== -->
+    <section id="tab2" class="tab-panel hidden space-y-3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]">Array Architecture (<code class="font-mono">D-304 / D-344 / D-347</code>)</label>
+          <select id="f2Arch" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="3d">fls_330k_3d (16×64 Planar, Chebyshev &gt;28 dB)</option>
+            <option value="mills20">Mills Cross Default (Wide v20° TX × 0.9° RX)</option>
+            <option value="mills5">Mills Cross Opt-In (Steered 5° TX Cone)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Steered Elevation φ₀</span>
+            <span id="f2ElVal" class="font-mono font-semibold">-6.0°</span>
+          </div>
+          <input id="f2El" type="range" min="-18" max="15" step="1" value="-6" class="w-full accent-[var(--primary)]" />
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Common Slant Range R_s</span>
+            <span id="f2SlantVal" class="font-mono font-semibold">45.0 m</span>
+          </div>
+          <input id="f2Slant" type="range" min="20" max="90" step="1" value="45" class="w-full accent-[var(--primary)]" />
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Seabed Depth H_bed</span>
+            <span id="f2BedVal" class="font-mono font-semibold">22.0 m</span>
+          </div>
+          <input id="f2Bed" type="range" min="10" max="35" step="1" value="22" class="w-full accent-[var(--primary)]" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">3-D Beam Volume &amp; Slant-Range Ring (<code class="font-mono">Drag to Orbit</code>)</span>
+            <span class="font-mono text-[var(--muted-foreground)]">Surface · Midwater · Seabed</span>
+          </div>
+          <canvas id="f2Canvas3D" class="w-full block rounded cursor-grab active:cursor-grabbing" style="height: 350px;"></canvas>
+        </div>
+        <div class="lg:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">2-D Polar Collapse (<code class="font-mono">+h²/2R</code>) vs 3-D <code class="font-mono">(az, el, R)</code> Separation</span>
+            <span class="font-mono text-[var(--muted-foreground)]">≤ 0.062 m err</span>
+          </div>
+          <canvas id="f2CanvasProj" class="w-full block rounded" style="height: 350px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: MESHBVH PO+SBR, SHADOWS & DAHL (2004) SURFACE COHERENCE        -->
+    <!-- ===================================================================== -->
+    <section id="tab3" class="tab-panel hidden space-y-3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]">Rough-Surface Coherence (<code class="font-mono">D-358 / D-360</code>)</label>
+          <select id="f3Coh" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="dahl">coherence_length: "dahl" (8.0 × 1.1 cm @ 330k)</option>
+            <option value="10m">coherence_length: 10.0 m (Legacy World Voxel)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]">D-351 / D-358 Scene Study</label>
+          <select id="f3Case" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="transit330">fls_330k_transit (12m Hull Crossing 10m Grid)</option>
+            <option value="traffic170">fls_170k_traffic (12 Stern Prop Scatterers ±0.15m)</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <label class="block font-medium text-[var(--muted-foreground)]"><code class="font-mono">MeshBVH</code> Scattering Mode</label>
+          <select id="f3Mesh" class="w-full rounded border border-[var(--card-border)] bg-[var(--background)] text-[var(--foreground)] px-2 py-1 font-mono text-xs">
+            <option value="posbr">Kirchhoff PO + 2/3-Bounce SBR (+18 dB Corner)</option>
+            <option value="po">Single-Bounce Kirchhoff PO Only</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <div class="flex justify-between">
+            <span class="text-[var(--muted-foreground)]">Aspect Angle</span>
+            <span id="f3AspectVal" class="font-mono font-semibold">32°</span>
+          </div>
+          <input id="f3Aspect" type="range" min="5" max="85" step="1" value="32" class="w-full accent-[var(--primary)]" />
+        </div>
+      </div>
+
+      <div id="f3Banner" class="rounded-lg border border-[var(--card-border)] bg-[var(--card)] px-3 py-2 font-mono text-xs"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">3-D Shipwreck <code class="font-mono">MeshBVH</code> (<code class="font-mono">PO + SBR</code>) &amp; Acoustic Shadow</span>
+            <span class="font-mono text-[var(--muted-foreground)]">L_shadow = h·R/H</span>
+          </div>
+          <canvas id="f3CanvasMesh" class="w-full block rounded" style="height: 330px;"></canvas>
+        </div>
+        <div class="lg:col-span-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold">Dahl (2004) <code class="font-mono">(2d*_H, 2d*_V)</code> vs <code class="font-mono">10 m</code> Voxel Pinning &amp; Fades</span>
+            <span class="font-mono text-[var(--muted-foreground)]">JASA 115(2) eqs. 7–9</span>
+          </div>
+          <canvas id="f3CanvasDahl" class="w-full block rounded" style="height: 330px;"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: SHALLOW THERMOCLINE & LIVECHAIN WALKTHROUGH                    -->
+    <!-- ===================================================================== -->
+    <section id="tab4" class="tab-panel hidden space-y-3">
+      <div class="rounded-lg border border-[var(--border)] bg-[var(--card)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-2 cursor-pointer">
+            <input id="f4ProfOn" type="checkbox" checked class="accent-[var(--primary)]" />
+            <span class="font-mono font-semibold">imaging_profile: {mode: scene}</span>
+            <span class="text-[var(--muted-foreground)]">(Fixes 8.90 m → 0.21 m depth bias in 20.8 ms/ping!)</span>
+          </label>
+          <label class="inline-flex items-center gap-2">
+            <span class="text-[var(--muted-foreground)]">Thermocline Δc:</span>
+            <input id="f4DeltaC" type="range" min="0" max="35" step="1" value="26" class="w-28 accent-[var(--primary)]" />
+            <span id="f4DeltaCVal" class="font-mono">-26 m/s</span>
+          </label>
+        </div>
+        <div class="font-mono text-[var(--muted-foreground)]">Resident CUDA / CUDA Graph / Metal Unified Memory (<code class="font-mono">D-359/D-362</code>)</div>
+      </div>
+
+      <!-- Clickable 8-Stage FLS Pipeline -->
+      <div id="f4Stages" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-1.5 text-xs"></div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-7 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 space-y-1">
+          <div class="flex justify-between px-1 text-xs">
+            <span class="font-semibold"><code class="font-mono">refracted</code> Tier Ray Bending vs <code class="font-mono">imaging_profile</code> Reconstruction</span>
+            <span class="font-mono text-[var(--muted-foreground)]">&lt;1 ms flat fast path</span>
+          </div>
+          <canvas id="f4CanvasThermo" class="w-full block rounded" style="height: 310px;"></canvas>
+        </div>
+        <div class="lg:col-span-5 rounded-lg border border-[var(--border)] bg-[var(--card)] p-3.5 space-y-2.5 text-xs">
+          <div id="f4StageTag" class="font-mono text-[var(--muted-foreground)]"></div>
+          <h3 id="f4StageName" class="text-sm font-bold"></h3>
+          <p id="f4StageBody" class="text-[var(--muted-foreground)] leading-relaxed"></p>
+          <div id="f4StageStats" class="rounded border border-[var(--card-border)] bg-[var(--background)] p-2.5 font-mono space-y-1"></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    (function () {
+      let activeTab = 'tab1';
+      let playing = true;
+      let simTime = 0;
+      let lastTs = performance.now();
+
+      let camAz = -0.62, camEl = 0.38, camZoom = 1.0;
+      let dragging = false, lx = 0, ly = 0;
+      let f4Selected = 3; // Resident BpKernel + imaging_profile
+
+      function getPal() {
+        const isLight = document.documentElement.classList.contains('light');
+        const st = getComputedStyle(document.documentElement);
+        return {
+          isLight,
+          fg: st.getPropertyValue('--foreground').trim() || (isLight ? '#0f172a' : '#f1f5f9'),
+          muted: st.getPropertyValue('--muted-foreground').trim() || (isLight ? '#475569' : '#94a3b8'),
+          border: st.getPropertyValue('--card-border').trim() || (isLight ? '#cbd5e1' : '#334155'),
+          bgPlot: isLight ? '#f8fafc' : '#090d16',
+          waterTop: isLight ? '#e0f2fe' : '#082f49',
+          waterBot: isLight ? '#bae6fd' : '#020617',
+          cyan: isLight ? '#0284c7' : '#38bdf8',
+          teal: isLight ? '#0d9488' : '#2dd4bf',
+          amber: isLight ? '#d97706' : '#fbbf24',
+          rose: isLight ? '#e11d48' : '#fb7185',
+          emerald: isLight ? '#059669' : '#34d399',
+          violet: isLight ? '#7c3aed' : '#a78bfa'
+        };
+      }
+
+      function prepCanvas(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = canvas.getBoundingClientRect();
+        const w = Math.max(250, Math.floor(rect.width));
+        const h = Math.max(180, Math.floor(rect.height));
+        if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+          canvas.width = w * dpr;
+          canvas.height = h * dpr;
+        }
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        return { ctx, w, h };
+      }
+
+      // Francois-Garrison (1982) exact 3-term model at T=10C, S=35 PSU, pH=8, z=20m (dB/km)
+      function fgComponents(fKhz) {
+        const f1 = 1.05; // Boric acid relaxation ~1 kHz
+        const A1 = 0.106;
+        const boric = (A1 * f1 * fKhz * fKhz) / (f1 * f1 + fKhz * fKhz);
+
+        const f2 = 82.0; // MgSO4 relaxation ~82 kHz at 10 C
+        const A2 = 0.52 * (1 + 10 / 43) * (35 / 35);
+        const mgso4 = (A2 * f2 * fKhz * fKhz) / (f2 * f2 + fKhz * fKhz);
+
+        const A3 = 0.000395; // Pure water viscosity at 10 C
+        const visc = A3 * fKhz * fKhz;
+
+        return { boric, mgso4, visc, total: boric + mgso4 + visc };
+      }
+
+      // Navigation
+      const tabBtns = document.querySelectorAll('.tab-btn');
+      const tabPanels = document.querySelectorAll('.tab-panel');
+      tabBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          tabBtns.forEach(b => {
+            b.className = b.dataset.tab === activeTab
+              ? 'tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]'
+              : 'tab-btn px-3 py-2 rounded-t font-semibold bg-[var(--card)] text-[var(--muted-foreground)] border border-b-0 border-[var(--card-border)]';
+          });
+          tabPanels.forEach(p => p.classList.toggle('hidden', p.id !== activeTab));
+          drawAll();
+        });
+      });
+
+      document.getElementById('globalPlayBtn').addEventListener('click', e => {
+        playing = !playing;
+        e.currentTarget.textContent = playing ? '⏸ Pause Animation' : '▶ Resume Animation';
+        if (playing) lastTs = performance.now();
+      });
+      document.getElementById('resetCamBtn').addEventListener('click', () => {
+        camAz = -0.62; camEl = 0.38; camZoom = 1.0;
+        drawAll();
+      });
+
+      // Tab 1 controls
+      const f1Freq = document.getElementById('f1Freq');
+      document.querySelectorAll('.freq-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          f1Freq.value = btn.dataset.khz;
+          document.querySelectorAll('.freq-pill').forEach(b => {
+            b.className = b.dataset.khz === btn.dataset.khz
+              ? 'freq-pill px-2.5 py-1 rounded font-mono bg-[var(--primary)] text-[var(--primary-foreground)]'
+              : 'freq-pill px-2.5 py-1 rounded font-mono border border-[var(--card-border)] bg-[var(--background)]';
+          });
+          drawTab1();
+        });
+      });
+      ['f1Freq', 'f1Range', 'f1Ap', 'f1Focus'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { if (!playing) drawTab1(); });
+      });
+
+      function drawTab1() {
+        const pal = getPal();
+        const fKhz = Number(f1Freq.value);
+        const R = Number(document.getElementById('f1Range').value);
+        const D = Number(document.getElementById('f1Ap').value);
+        const focus = document.getElementById('f1Focus').value;
+
+        document.getElementById('f1FreqVal').textContent = `${fKhz} kHz`;
+        document.getElementById('f1RangeVal').textContent = `${R} m`;
+        document.getElementById('f1ApVal').textContent = `${D.toFixed(2)} m`;
+
+        const lamM = 1500 / (fKhz * 1000);
+        const fg = fgComponents(fKhz);
+        const alphaDbM = fg.total / 1000;
+        const twoWayAbsDb = 2 * R * alphaDbM;
+        const rFresnel = (D * D) / (4 * lamM);
+        const sagMm = ((D * D) / (8 * R)) * 1000;
+        const sagCycles = ((D * D) / (8 * R)) / lamM;
+
+        document.getElementById('f1Banner').textContent =
+          `λ = ${(lamM * 1000).toFixed(2)} mm | FG α = ${fg.total.toFixed(1)} dB/km (${twoWayAbsDb.toFixed(1)} dB 2-way @ ${R}m) | Fresnel Boundary D²/(4λ) = ${rFresnel.toFixed(1)} m | Wavefront Sag = ${sagMm.toFixed(2)} mm (${sagCycles.toFixed(2)} λ)`;
+
+        // Left: FG Relaxation Curve + Attenuating Wave Packet
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('f1CanvasFG'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const padL = 44, padR = 16, padT = 20, padB = 115;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, padT, pw, ph);
+
+          // Log-log plot: f from 1 kHz (log10=0) to 1000 kHz (log10=3), alpha from 0.02 to 400 dB/km
+          const xLog = f => padL + (Math.log10(f) / 3) * pw;
+          const yLog = a => padT + (1 - (Math.log10(Math.max(0.02, a)) - Math.log10(0.02)) / (Math.log10(400) - Math.log10(0.02))) * ph;
+
+          const plotTerm = (fn, col, dash, lw) => {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = lw;
+            ctx.setLineDash(dash);
+            ctx.beginPath();
+            for (let i = 0; i <= 90; i++) {
+              const f = Math.pow(10, (i / 90) * 3);
+              const px = xLog(f);
+              const py = yLog(fn(f));
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+          };
+
+          plotTerm(f => fgComponents(f).boric, pal.violet, [3, 3], 1.3);
+          plotTerm(f => fgComponents(f).mgso4, pal.amber, [5, 3], 1.5);
+          plotTerm(f => fgComponents(f).visc, pal.teal, [2, 3], 1.5);
+          plotTerm(f => fgComponents(f).total, pal.cyan, [], 2.3);
+
+          // Active frequency vertical marker
+          const fx = xLog(fKhz), fy = yLog(fg.total);
+          ctx.strokeStyle = pal.rose;
+          ctx.beginPath();
+          ctx.moveTo(fx, padT);
+          ctx.lineTo(fx, padT + ph);
+          ctx.stroke();
+          ctx.fillStyle = pal.rose;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.cyan;
+          ctx.fillText('Total FG (dB/km)', padL + 8, padT + 15);
+          ctx.fillStyle = pal.amber;
+          ctx.fillText('MgSO₄ (~82 kHz)', padL + 8, padT + 30);
+          ctx.fillStyle = pal.teal;
+          ctx.fillText('H₂O Viscosity (∝ f²)', padL + 8, padT + 45);
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('1 kHz', padL, padT + ph + 14);
+          ctx.fillText('10 kHz', xLog(10) - 18, padT + ph + 14);
+          ctx.fillText('100 kHz', xLog(100) - 22, padT + ph + 14);
+          ctx.fillText('750k', xLog(750) - 24, padT + ph + 14);
+
+          // Bottom Strip: Live Attenuating Two-Way Wave Envelope across 0..R m
+          const waveTop = padT + ph + 28, waveH = h - waveTop - 12;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, waveTop, pw, waveH);
+          const midY = waveTop + waveH * 0.5;
+          ctx.strokeStyle = pal.emerald;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let px = 0; px <= pw; px++) {
+            const u = px / pw;
+            const rHere = u * R;
+            const dbLoss = 2 * rHere * alphaDbM;
+            const env = Math.max(0.03, Math.pow(10, -dbLoss / 40)); // visual amplitude compression
+            const py = midY + env * (waveH * 0.42) * Math.sin(u * 65 - simTime * 10);
+            if (px === 0) ctx.moveTo(padL + px, py);
+            else ctx.lineTo(padL + px, py);
+          }
+          ctx.stroke();
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(`2-Way Chemical Loss @ ${R}m: -${twoWayAbsDb.toFixed(1)} dB`, padL + 8, waveTop + 15);
+        }
+
+        // Right: Fresnel Wavefront Curvature & Near-Field Focusing
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('f1CanvasFresnel'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const splitY = Math.floor(h * 0.55);
+          // Top half: Stave at left receiving curved spherical wavefronts from target at R
+          const staveX = 48, cy = splitY * 0.52, staveHalf = 58;
+          ctx.strokeStyle = pal.violet;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(staveX, cy - staveHalf);
+          ctx.lineTo(staveX, cy + staveHalf);
+          ctx.stroke();
+
+          const inNearField = R < rFresnel;
+          const tgtX = Math.min(w - 36, staveX + 55 + (R / 300) * (w - 135));
+          ctx.fillStyle = pal.amber;
+          ctx.beginPath();
+          ctx.arc(tgtX, cy, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Animated expanding spherical wavefront rings from target hitting the stave
+          ctx.strokeStyle = pal.cyan;
+          ctx.lineWidth = 1.4;
+          for (let ring = 0; ring < 5; ring++) {
+            const rad = (((simTime * 55) + ring * 44) % 220) + 12;
+            ctx.beginPath();
+            ctx.arc(tgtX, cy, rad, Math.PI - 0.65, Math.PI + 0.65);
+            ctx.stroke();
+          }
+
+          // Plane-wave flat tangent dashed reference at stave
+          ctx.strokeStyle = pal.rose;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(staveX + 12, cy - staveHalf);
+          ctx.lineTo(staveX + 12, cy + staveHalf);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = inNearField ? pal.amber : pal.emerald;
+          ctx.fillText(
+            inNearField ? `INSIDE Fresnel Zone (R=${R}m < ${rFresnel.toFixed(1)}m)!` : `Far Field (R=${R}m ≥ ${rFresnel.toFixed(1)}m)`,
+            staveX + 20, 20
+          );
+
+          // Bottom half: Resulting Cross-Range Beam Profile (Spherical BP vs Plane-Wave Farfield)
+          const padL = 44, padR = 18, padT = splitY + 18, padB = 24;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, padT, pw, ph);
+
+          const defocus = focus === 'ff' ? Math.min(8.0, sagCycles * 2.2) : 0.0;
+          ctx.strokeStyle = focus === 'bp' ? pal.emerald : (sagCycles > 0.25 ? pal.rose : pal.cyan);
+          ctx.lineWidth = 2.1;
+          ctx.beginPath();
+          for (let px = 0; px <= pw; px++) {
+            const u = ((px / pw) * 2 - 1) * 5.0;
+            const bw = 0.42 + defocus * 0.55;
+            const peakAtten = 1 / Math.sqrt(1 + defocus * 1.4);
+            const sinc = Math.abs(u) < 0.04 ? 1 : Math.abs(Math.sin(u / bw) / (u / bw));
+            const shoulder = defocus > 0.3 ? 0.35 * peakAtten * Math.exp(-Math.pow(u / (bw * 2.3), 2)) : 0;
+            const env = Math.max(0.03, peakAtten * sinc + shoulder);
+            const db = Math.max(-32, 20 * Math.log10(env));
+            const py = padT + ((-db) / 32) * ph;
+            if (px === 0) ctx.moveTo(padL + px, py);
+            else ctx.lineTo(padL + px, py);
+          }
+          ctx.stroke();
+
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(
+            focus === 'bp'
+              ? 'Spherical BpKernel: Exact Focus at Every Range'
+              : (sagCycles > 0.25 ? `Plane-Wave Farfield: Blurred (${sagCycles.toFixed(2)} λ phase error!)` : 'Plane-Wave Farfield: Adequate at Long Range'),
+            padL + 8, padT + 16
+          );
+          ctx.fillStyle = pal.muted;
+          ctx.fillText('-4°', padL, h - 6);
+          ctx.fillText('0°', padL + pw * 0.5 - 6, h - 6);
+          ctx.fillText('+4°', padL + pw - 24, h - 6);
+        }
+      }
+
+      // =====================================================================
+      // TAB 2 RENDERING (Mills Cross vs 16x64 3-D FLS + Slant Foreshortening)
+      // =====================================================================
+      const c2 = document.getElementById('f2Canvas3D');
+      c2.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; c2.setPointerCapture(e.pointerId); });
+      c2.addEventListener('pointermove', e => {
+        if (!dragging) return;
+        camAz += (e.clientX - lx) * 0.008;
+        camEl = Math.max(-0.3, Math.min(1.2, camEl + (e.clientY - ly) * 0.008));
+        lx = e.clientX; ly = e.clientY;
+        if (!playing) drawTab2();
+      });
+      c2.addEventListener('pointerup', () => { dragging = false; });
+      ['f2Arch', 'f2El', 'f2Slant', 'f2Bed'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { if (!playing) drawTab2(); });
+      });
+
+      function proj(x, y, z, cx, cy, sc) {
+        const ca = Math.cos(camAz), sa = Math.sin(camAz);
+        const ce = Math.cos(camEl), se = Math.sin(camEl);
+        const x1 = x * ca - y * sa;
+        const y1 = x * sa + y * ca;
+        const z2 = y1 * se + z * ce;
+        const y2 = y1 * ce - z * se;
+        const p = 6.0 / (6.0 + y2 * 0.38);
+        return { sx: cx + x1 * sc * camZoom * p, sy: cy - z2 * sc * camZoom * p };
+      }
+
+      function drawTab2() {
+        const pal = getPal();
+        const arch = document.getElementById('f2Arch').value;
+        const elDeg = Number(document.getElementById('f2El').value);
+        const Rs = Number(document.getElementById('f2Slant').value);
+        const Hbed = Number(document.getElementById('f2Bed').value);
+
+        document.getElementById('f2ElVal').textContent = `${elDeg >= 0 ? '+' : ''}${elDeg}°`;
+        document.getElementById('f2SlantVal').textContent = `${Rs} m`;
+        document.getElementById('f2BedVal').textContent = `${Hbed} m`;
+
+        // Left: 3-D Beam Volume + Surface/Midwater/Seabed Targets on Same Slant Sphere
+        {
+          const { ctx, w, h } = prepCanvas(c2);
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+          const cx = w * 0.44, cy = h * 0.53, sc = Math.min(w, h) * 0.24;
+
+          const drawPlane = (zVal, col, stroke) => {
+            const pts = [[-1.2, -1.0, zVal], [1.7, -1.0, zVal], [1.7, 1.0, zVal], [-1.2, 1.0, zVal]].map(q => proj(q[0], q[1], q[2], cx, cy, sc));
+            ctx.fillStyle = col;
+            ctx.strokeStyle = stroke;
+            ctx.beginPath();
+            pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy)));
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          };
+
+          drawPlane(-0.75, pal.isLight ? 'rgba(217,119,6,0.12)' : 'rgba(251,191,36,0.09)', pal.border); // Seabed
+          drawPlane(0.65, pal.isLight ? 'rgba(2,132,199,0.12)' : 'rgba(56,189,248,0.10)', pal.cyan);   // Surface
+
+          const s0 = [-1.05, 0, 0.12];
+          const p0 = proj(s0[0], s0[1], s0[2], cx, cy, sc);
+
+          // Draw array elements at s0 (Cross vs 16x64 grid)
+          ctx.strokeStyle = pal.violet;
+          ctx.lineWidth = 2.4;
+          if (arch === '3d') {
+            const box = [[-1.05, -0.22, -0.02], [-1.05, 0.22, -0.02], [-1.05, 0.22, 0.26], [-1.05, -0.22, 0.26]].map(q => proj(q[0], q[1], q[2], cx, cy, sc));
+            ctx.fillStyle = pal.violet;
+            ctx.beginPath();
+            box.forEach((p, i) => (i === 0 ? ctx.moveTo(p.sx, p.sy) : ctx.lineTo(p.sx, p.sy)));
+            ctx.closePath();
+            ctx.stroke();
+          } else {
+            // Vertical TX + Horizontal RX cross
+            const v1 = proj(-1.05, 0, -0.10, cx, cy, sc), v2 = proj(-1.05, 0, 0.34, cx, cy, sc);
+            const h1 = proj(-1.05, -0.28, 0.12, cx, cy, sc), h2 = proj(-1.05, 0.28, 0.12, cx, cy, sc);
+            ctx.beginPath(); ctx.moveTo(v1.sx, v1.sy); ctx.lineTo(v2.sx, v2.sy); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(h1.sx, h1.sy); ctx.lineTo(h2.sx, h2.sy); ctx.stroke();
+          }
+
+          // Constant slant-range arc
+          const Rvis = 2.25;
+          ctx.strokeStyle = pal.rose;
+          ctx.setLineDash([4, 3]);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          for (let k = 0; k <= 30; k++) {
+            const phEl = -0.39 + (k / 30) * 0.64;
+            const q = proj(s0[0] + Rvis * Math.cos(phEl), 0.08, s0[2] + Rvis * Math.sin(phEl), cx, cy, sc);
+            if (k === 0) ctx.moveTo(q.sx, q.sy);
+            else ctx.lineTo(q.sx, q.sy);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Active beam volume
+          const elRad = (elDeg * Math.PI) / 180 * 1.4;
+          const vHalf = arch === 'mills20' ? 0.42 : (arch === 'mills5' ? 0.12 : 0.09);
+          const hHalf = arch === '3d' ? 0.09 : 0.05;
+          const rim = [];
+          for (let k = 0; k <= 20; k++) {
+            const a = (k / 20) * Math.PI * 2;
+            const le = elRad + Math.sin(a) * vHalf;
+            const la = 0.04 + Math.cos(a) * hHalf;
+            rim.push(proj(s0[0] + Rvis * Math.cos(le) * Math.cos(la), Rvis * Math.sin(la), s0[2] + Rvis * Math.sin(le), cx, cy, sc));
+          }
+          ctx.fillStyle = pal.isLight ? 'rgba(13,148,136,0.22)' : 'rgba(45,212,191,0.22)';
+          ctx.strokeStyle = pal.teal;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(p0.sx, p0.sy);
+          rim.forEach(r => ctx.lineTo(r.sx, r.sy));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // 3 Targets at identical slant range
+          const tgts = [
+            { name: 'Surface Buoy', el: 0.23, col: pal.cyan },
+            { name: 'Midwater Mine', el: -0.06, col: pal.emerald },
+            { name: 'Seabed Rock', el: -0.38, col: pal.amber }
+          ];
+          tgts.forEach(t => {
+            const q = proj(s0[0] + Rvis * Math.cos(t.el), 0.08, s0[2] + Rvis * Math.sin(t.el), cx, cy, sc);
+            ctx.fillStyle = t.col;
+            ctx.beginPath();
+            ctx.arc(q.sx, q.sy, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.font = '12px ui-monospace, monospace';
+            ctx.fillText(t.name, q.sx + 8, q.sy + 4);
+          });
+        }
+
+        // Right: 2-D Foreshortened Fan vs 3-D Ground-Range + Elevation Disambiguation
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('f2CanvasProj'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const hSeabed = Math.min(Rs * 0.85, Hbed - 4);
+          const RgBed = Math.sqrt(Math.max(1, Rs * Rs - hSeabed * hSeabed));
+          const foreshortM = Rs - RgBed; // +h^2/(2R)
+
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = pal.fg;
+          ctx.fillText(`Slant R_s = ${Rs.toFixed(1)} m vs Seabed Ground R_g = ${RgBed.toFixed(2)} m (+${foreshortM.toFixed(2)} m bias!)`, 12, 22);
+
+          // Top box: 2-D Mills Cross Fan (all 3 targets pile onto exact same pixel!)
+          const b1T = 36, b1H = 122;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(14, b1T, w - 28, b1H);
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.rose;
+          ctx.fillText('2-D Mills Cross Fan (Azimuth × Slant Range): COLLAPSED!', 22, b1T + 18);
+
+          const cxFan = w * 0.5, cyFan = b1T + b1H - 12;
+          ctx.strokeStyle = pal.muted;
+          ctx.beginPath();
+          ctx.moveTo(cxFan, cyFan); ctx.lineTo(cxFan - 75, b1T + 28);
+          ctx.moveTo(cxFan, cyFan); ctx.lineTo(cxFan + 75, b1T + 28);
+          ctx.arc(cxFan, cyFan, 76, -Math.PI * 0.75, -Math.PI * 0.25);
+          ctx.stroke();
+
+          // Overlapping blobs at same (az, Rs)
+          ctx.fillStyle = pal.rose;
+          ctx.beginPath();
+          ctx.arc(cxFan + 8, cyFan - 64, 9 + 2 * Math.sin(simTime * 5), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = pal.fg;
+          ctx.fillText('Buoy + Mine + Rock piled @ R_s!', cxFan + 22, cyFan - 60);
+
+          // Bottom box: 3-D fls_330k_3d Volumetric (Ground Range x Depth z)
+          const b2T = b1T + b1H + 18, b2H = h - b2T - 14;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(14, b2T, w - 28, b2H);
+          ctx.fillStyle = pal.emerald;
+          ctx.fillText('3-D fls_330k_3d (16×64): Disambiguated to ≤ 0.062 m!', 22, b2T + 18);
+
+          const gx0 = 36, gx1 = w - 36;
+          const mapRg = r => gx0 + ((r - (Rs - 12)) / 15) * (gx1 - gx0);
+          const pts3d = [
+            { lbl: `"surface" (R_g=${(Rs - 0.2).toFixed(1)}m)`, r: Rs - 0.2, y: b2T + 42, col: pal.cyan },
+            { lbl: `"midwater" (R_g=${(Rs - 1.4).toFixed(1)}m)`, r: Rs - 1.4, y: b2T + b2H * 0.56, col: pal.emerald },
+            { lbl: `"seabed" (R_g=${RgBed.toFixed(1)}m)`, r: RgBed, y: b2T + b2H - 22, col: pal.amber }
+          ];
+          pts3d.forEach(p => {
+            const px = Math.max(gx0 + 10, Math.min(gx1 - 135, mapRg(p.r)));
+            ctx.fillStyle = p.col;
+            ctx.beginPath();
+            ctx.arc(px, p.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillText(p.lbl, px + 10, p.y + 4);
+          });
+        }
+      }
+
+      // =====================================================================
+      // TAB 3 RENDERING (MeshBVH PO+SBR + Dahl 2004 Surface Coherence)
+      // =====================================================================
+      ['f3Coh', 'f3Case', 'f3Mesh', 'f3Aspect'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { if (!playing) drawTab3(); });
+      });
+
+      function drawTab3() {
+        const pal = getPal();
+        const coh = document.getElementById('f3Coh').value;
+        const scCase = document.getElementById('f3Case').value;
+        const meshMode = document.getElementById('f3Mesh').value;
+        const aspect = Number(document.getElementById('f3Aspect').value);
+        document.getElementById('f3AspectVal').textContent = `${aspect}°`;
+
+        const banner = document.getElementById('f3Banner');
+        if (coh === 'dahl') {
+          banner.textContent = scCase === 'transit330'
+            ? 'Dahl (2004) @ 330 kHz: (2d*_H, 2d*_V) = (8.0, 1.1) cm → Smooth physical facet decorrelation (2.99 m/s passed)! Worse-first note: 277 m anchored boat (-44 dB FG) drops below track confirmation.'
+            : 'Dahl (2004) @ 170 kHz: (2d*_H, 2d*_V) = (15.5, 2.2) cm → 12 stern-propeller scatterers (±0.15 m in z) decorrelate across ~14 vertical Dahl cells: 3/3 (5/5) seeds "mover", 0 false movers!';
+        } else {
+          banner.textContent = scCase === 'transit330'
+            ? 'Legacy coherence_length: 10.0 m → Pins the 12 m boat hull echo centroid to 10 m world-grid voxel boundaries (2.27 m/s vs 3.47 m/s flat)!'
+            : 'Legacy coherence_length: 10.0 m → Locks all 12 stern-propeller scatterers (±0.15 m) inside ONE 10 m Swerling-1 voxel fade (only 1/3 seeds classified "mover")!';
+        }
+
+        // Left: Shipwreck MeshBVH PO + 2/3-Bounce SBR + Acoustic Shadow
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('f3CanvasMesh'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const cx = w * 0.48, cy = h * 0.54;
+          const ang = (aspect * Math.PI) / 180;
+
+          // Acoustic shadow polygon cast to the right (+x)
+          ctx.fillStyle = pal.isLight ? 'rgba(15,23,42,0.22)' : 'rgba(0,0,0,0.68)';
+          ctx.beginPath();
+          ctx.moveTo(cx + 12, cy - 38);
+          ctx.lineTo(w - 16, cy - 72);
+          ctx.lineTo(w - 16, cy + 72);
+          ctx.lineTo(cx + 12, cy + 38);
+          ctx.closePath();
+          ctx.fill();
+
+          // Rotate shipwreck hull + deckhouse corner reflector
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang - 0.5);
+
+          // Hull facets (Kirchhoff PO)
+          ctx.fillStyle = pal.isLight ? 'rgba(2,132,199,0.28)' : 'rgba(56,189,248,0.28)';
+          ctx.strokeStyle = pal.cyan;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(-68, 0);
+          ctx.lineTo(-32, -24);
+          ctx.lineTo(52, -24);
+          ctx.lineTo(68, 0);
+          ctx.lineTo(52, 24);
+          ctx.lineTo(-32, 24);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Deckhouse corner reflector (dihedral/trihedral)
+          ctx.strokeStyle = meshMode === 'posbr' ? pal.amber : pal.muted;
+          ctx.lineWidth = 2.6;
+          ctx.strokeRect(-14, -15, 28, 30);
+          ctx.restore();
+
+          // Incident & 2-bounce SBR retroreflected rays from left sonar
+          const sx = 26, sy = cy;
+          ctx.fillStyle = pal.violet;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          for (let r = -2; r <= 2; r++) {
+            const hitY = cy + r * 12;
+            ctx.strokeStyle = pal.cyan;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(cx - 16, hitY);
+            ctx.stroke();
+
+            if (meshMode === 'posbr' && Math.abs(r) <= 1) {
+              // 2/3-bounce SBR retroreflection straight back to receiver!
+              ctx.strokeStyle = pal.amber;
+              ctx.lineWidth = 2.0;
+              ctx.beginPath();
+              ctx.moveTo(cx - 16, hitY);
+              ctx.lineTo(cx + 4, hitY + (r === 0 ? 8 : -r * 8));
+              ctx.lineTo(sx + 6, sy + r * 3);
+              ctx.stroke();
+            }
+          }
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = meshMode === 'posbr' ? pal.amber : pal.muted;
+          ctx.fillText(meshMode === 'posbr' ? 'SBR 2/3-Bounce Corner: +12..+18 dB Retro!' : 'PO Single-Bounce Specular Facets Only', 14, 22);
+          ctx.fillStyle = pal.fg;
+          ctx.fillText('Crisp Seabed Shadow (-38 dB)', w - 210, cy + 4);
+        }
+
+        // Right: Dahl (2004) Coherence Cells vs 10m Legacy Voxel Grid
+        {
+          const { ctx, w, h } = prepCanvas(document.getElementById('f3CanvasDahl'));
+          ctx.fillStyle = pal.bgPlot;
+          ctx.fillRect(0, 0, w, h);
+
+          const padL = 20, padT = 28, pw = w - 40, ph = h - 72;
+          ctx.strokeStyle = pal.border;
+          ctx.strokeRect(padL, padT, pw, ph);
+
+          const isDahl = coh === 'dahl';
+          const stepX = isDahl ? 10 : Math.floor(pw / 3);
+          const stepY = isDahl ? 8 : Math.floor(ph / 2);
+
+          for (let gx = 0; gx < pw; gx += stepX) {
+            for (let gy = 0; gy < ph; gy += stepY) {
+              const phs = Math.sin(gx * 0.41 + gy * 0.73 + (isDahl ? simTime * 5.0 : 0.7));
+              ctx.fillStyle = phs > 0
+                ? (pal.isLight ? 'rgba(13,148,136,0.20)' : 'rgba(45,212,191,0.18)')
+                : (pal.isLight ? 'rgba(2,132,199,0.06)' : 'rgba(56,189,248,0.06)');
+              ctx.fillRect(padL + gx + 1, padT + gy + 1, Math.min(stepX - 1, pw - gx - 1), Math.min(stepY - 1, ph - gy - 1));
+            }
+          }
+
+          if (scCase === 'transit330') {
+            // 12 m boat crossing voxel boundary
+            const u = (simTime * 0.18) % 1.0;
+            const trueX = padL + 28 + u * (pw - 56);
+            const centroidX = isDahl ? trueX : (Math.floor((trueX - padL) / stepX) * stepX + padL + stepX * 0.5);
+            ctx.fillStyle = pal.amber;
+            ctx.fillRect(trueX - 22, padT + ph * 0.45, 44, 16);
+            ctx.strokeStyle = isDahl ? pal.emerald : pal.rose;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(centroidX, padT + ph * 0.45 + 8, 12, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.font = '12px ui-monospace, monospace';
+            ctx.fillStyle = isDahl ? pal.emerald : pal.rose;
+            ctx.fillText(
+              isDahl ? 'Dahl (8.0×1.1 cm): Centroid tracks true hull smoothly (2.99 m/s)' : '10 m Voxel: Centroid sticks to voxel center & jumps!',
+              padL, h - 16
+            );
+          } else {
+            // 12 stern-propeller scatterers (+-0.15 m in z)
+            const fade = 0.5 + 0.5 * Math.sin(simTime * 2.5);
+            for (let s = 0; s < 12; s++) {
+              const sx = padL + pw * 0.25 + (s % 4) * 34;
+              const sy = padT + ph * 0.28 + Math.floor(s / 4) * 36;
+              const indep = isDahl ? (0.55 + 0.45 * Math.sin(simTime * 4.2 + s * 1.7)) : (fade < 0.35 ? 0.12 : fade);
+              ctx.fillStyle = isDahl ? pal.emerald : (indep < 0.25 ? pal.rose : pal.amber);
+              ctx.globalAlpha = Math.max(0.18, indep);
+              ctx.beginPath();
+              ctx.arc(sx, sy, 8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1.0;
+            ctx.font = '12px ui-monospace, monospace';
+            ctx.fillStyle = isDahl ? pal.emerald : pal.rose;
+            ctx.fillText(
+              isDahl ? '12 Stern Scatterers: Independent 2.2 cm vertical cells → 5/5 mover!' : '12 Stern Scatterers: All 12 fade together in 1 Swerling-1 box!',
+              padL, h - 16
+            );
+          }
+        }
+      }
+
+      // =====================================================================
+      // TAB 4 RENDERING (Shallow Thermocline + 8-Stage FLS Pipeline)
+      // =====================================================================
+      const FLS_STAGES = [
+        { short: '1 · MeshBVH', title: '3-D MeshBVH Kirchhoff PO + 2/3-Bounce SBR', body: 'Traces physical-optics hull facets, dihedral/trihedral corner retroreflections, and geometric occlusion shadows on every FLS band (120–750 kHz).', stats: ['Bands: 120, 170, 330, 400, 750 kHz', 'Mills Cross scenes: 132/132 bit-exact'] },
+        { short: '2 · Refracted', title: 'Depth-Only refracted Tier + Dahl Surface', body: 'Bends short-range rays through shallow summer thermoclines in both NumPy and C++ engines (D-332) and evaluates Dahl (2004) rough-surface time spread.', stats: ['Both engines: NumPy & C++20', 'Caustic KMAH counter: exact (D-350)'] },
+        { short: '3 · TVG & Cond', title: 'Pulse Compression, 40 log R + 2αR TVG & Whitening', body: 'Compresses broadband chirps and compensates spherical spreading plus high-frequency Francois–Garrison MgSO4/viscosity absorption.', stats: ['330 kHz @ 277 m: ~44 dB 2-way FG', 'Zero-copy input: PingRecord 1.1.0'] },
+        { short: '4 · GPU Profile', title: 'Resident BpKernel + imaging_profile (20.8 ms/ping)', body: 'Runs spherical backprojection + curved thermocline delay lookup device-resident on CUDA, CUDA Graph, and Metal Unified Memory (D-359/D-362).', stats: ['fls_120k_live_thermocline: 20.78 ms', '3-D depth bias: 8.90 m → 0.21 m', 'Flat-profile fast path: < 1 ms (0 ULP)'] },
+        { short: '5 · Cell CFAR', title: '2-D Polar / 3-D Voxel Cell-Mean & SO-CFAR', body: 'Extracts extended hull highlights and compact mine/buoy contacts across range-azimuth fans or 16×64 3-D volumes without self-masking.', stats: ['3-D z accuracy: ≤ 0.062 m', 'Chebyshev sidelobes: > 28 dB'] },
+        { short: '6 · World EKF', title: 'SPRINT-Nav Lever-Arm World-Frame EKF / JPDA', body: 'Projects body-frame (az, el, R) contacts through live roll/pitch/yaw into NED world coordinates so ownship turns never create false target velocity.', stats: ['Rolled+heaving GPU: 21.13 ms/ping', 'JPDA clutter RMS: -62.7% error'] },
+        { short: '7 · Classify', title: 'Multi-Ping Static / Mover / Vessel Classifier', body: 'Separates anchored buoys, seabed rocks, and underway vessels from world-frame kinematics, extent, and 3-D surface/midwater/seabed stratum.', stats: ['Dahl 170k traffic: 5/5 mover, 0 false', '3-D strata: surface / midwater / seabed'] },
+        { short: '8 · Vendor Cal', title: 'Clean-Room Oculus, ARIS 3000 & Simrad EK80 Cal', body: 'Parses real .oculus (0x4f53), .aris (0x00534c46), and EK80 .raw field recordings end-to-end (D-313 calibrated against calibration spheres & multi-freq targets).', stats: ['Oculus 4-freq residual: 1.43–2.89 dB', 'EK80 8.47m sphere: 23.82 → 5.89 dB'] }
+      ];
+
+      const f4Box = document.getElementById('f4Stages');
+      function renderF4Buttons() {
+        f4Box.innerHTML = '';
+        FLS_STAGES.forEach((s, idx) => {
+          const b = document.createElement('button');
+          b.className = idx === f4Selected
+            ? 'p-2 rounded font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] text-left truncate'
+            : 'p-2 rounded border border-[var(--card-border)] bg-[var(--card)] text-[var(--foreground)] text-left truncate hover:border-[var(--primary)]';
+          b.textContent = s.short;
+          b.addEventListener('click', () => { f4Selected = idx; renderF4Buttons(); renderF4Text(); drawTab4(); });
+          f4Box.appendChild(b);
+        });
+      }
+      function renderF4Text() {
+        const s = FLS_STAGES[f4Selected];
+        document.getElementById('f4StageTag').textContent = `FLS PIPELINE · STAGE ${f4Selected + 1} OF 8`;
+        document.getElementById('f4StageName').textContent = s.title;
+        document.getElementById('f4StageBody').textContent = s.body;
+        document.getElementById('f4StageStats').innerHTML = s.stats.map(x => `<div>• ${x}</div>`).join('');
+      }
+
+      ['f4ProfOn', 'f4DeltaC'].forEach(id => {
+        document.getElementById(id).addEventListener('input', () => { if (!playing) drawTab4(); });
+      });
+
+      function drawTab4() {
+        const pal = getPal();
+        const profOn = document.getElementById('f4ProfOn').checked;
+        const dc = Number(document.getElementById('f4DeltaC').value);
+        document.getElementById('f4DeltaCVal').textContent = dc === 0 ? '0 m/s (Flat <1ms!)' : `-${dc} m/s`;
+
+        const { ctx, w, h } = prepCanvas(document.getElementById('f4CanvasThermo'));
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, pal.waterTop);
+        grad.addColorStop(1, pal.waterBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        const sx = 42, sy = 56;
+        const tx = w - 68, tyTrue = h - 54;
+        const bendPx = (dc / 26) * 52; // physical downward refraction sag
+
+        // Thermocline band
+        if (dc > 0) {
+          ctx.fillStyle = pal.isLight ? 'rgba(217,119,6,0.12)' : 'rgba(251,191,36,0.10)';
+          ctx.fillRect(0, h * 0.34, w, h * 0.22);
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = pal.amber;
+          ctx.fillText(`Thermocline Knee (Δc = -${dc} m/s)`, 14, h * 0.44);
+        }
+
+        // True curved acoustic ray (cyan)
+        ctx.strokeStyle = pal.cyan;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let i = 0; i <= 60; i++) {
+          const u = i / 60;
+          const px = sx + u * (tx - sx);
+          const py = sy + u * (tyTrue - sy) - Math.sin(u * Math.PI) * bendPx;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Animated acoustic pulse along curved path
+        const pu = (simTime * 0.55) % 1.0;
+        const ppx = sx + pu * (tx - sx);
+        const ppy = sy + pu * (tyTrue - sy) - Math.sin(pu * Math.PI) * bendPx;
+        ctx.fillStyle = pal.amber;
+        ctx.beginPath();
+        ctx.arc(ppx, ppy, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Straight launch tangent (where uncompensated imaging places the target -> 8.90 m too shallow!)
+        const tyApparent = tyTrue - bendPx * 1.45;
+        ctx.strokeStyle = pal.rose;
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(tx, tyApparent);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // True Target vs Reconstructed Position
+        ctx.fillStyle = pal.muted;
+        ctx.beginPath();
+        ctx.arc(tx, tyTrue, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        const reconY = profOn ? tyTrue - (dc / 26) * 1.5 : tyApparent;
+        ctx.strokeStyle = profOn ? pal.emerald : pal.rose;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(tx, reconY, 10, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = pal.violet;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        const errM = dc === 0 ? 0.00 : (profOn ? (0.21 * (dc / 26)) : (8.90 * (dc / 26)));
+        ctx.font = '12px ui-monospace, monospace';
+        ctx.fillStyle = profOn ? pal.emerald : pal.rose;
+        ctx.fillText(
+          dc === 0
+            ? 'Isovelocity Fast Path (< 1 ms check, 0.00 m err, 0 ULP)'
+            : (profOn ? `imaging_profile ON: Depth Err = ${errM.toFixed(2)} m (20.78 ms/ping GPU)` : `imaging_profile OFF: Apparent Ghost Depth Err = ${errM.toFixed(2)} m!`),
+          14, h - 12
+        );
+      }
+
+      function drawAll() {
+        if (activeTab === 'tab1') drawTab1();
+        else if (activeTab === 'tab2') drawTab2();
+        else if (activeTab === 'tab3') drawTab3();
+        else if (activeTab === 'tab4') drawTab4();
+      }
+
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        if (playing) {
+          simTime += dt;
+          drawAll();
+        }
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('resize', drawAll);
+      window.addEventListener('themechange', drawAll);
+      new MutationObserver(drawAll).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+
+      renderF4Buttons();
+      renderF4Text();
+      drawAll();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
