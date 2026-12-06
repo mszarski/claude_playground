@@ -784,3 +784,23 @@ def test_metal_shaders_host_cxx14_syntax_and_const_check():
         )
         assert bad_res.returncode != 0
 
+
+def test_metal_live_resident_bp_profile_text_and_struct_parity():
+    """sonar-cqy6: `live_metal.metal` and `live_metal.mm` define resident `live_bp_row_power_kernel` and
+    `live_bp_cell_reduce_kernel` with `DsProfileHeader` (`buffer(10)`), `prof_excess` (`buffer(11)`), `prof_dsin`
+    (`buffer(12)`), `ds_reference_delay_profile_core`, `p.angle_margin`, and matching parameter struct layouts."""
+    metal = _strip_comments((REPO_ROOT / "libs/live/src/live_metal.metal").read_text(encoding="utf-8"))
+    mm = _strip_comments((REPO_ROOT / "libs/live/src/live_metal.mm").read_text(encoding="utf-8"))
+    for kname in ("live_bp_row_power_kernel", "live_bp_cell_reduce_kernel"):
+        assert f"kernel void {kname}(" in metal
+        assert f'live_pso(device, "{kname}")' in mm
+    for i, what in ((10, "DsProfileHeader"), (11, "prof_excess"), (12, "prof_dsin")):
+        assert re.search(what + r"[^,]*\[\[buffer\(" + str(i) + r"\)\]\]", metal), i
+        assert f"atIndex:{i}]" in mm, i
+    assert "ds_reference_delay_profile_core(" in metal
+    assert "ds_element_delay_f(" in metal and "ds_element_split(" in metal
+    assert "p.angle_margin" in metal
+    for struct in ("MetalLiveBpRowParams", "MetalLiveBpCellParams"):
+        assert _struct_fields(metal, struct) == _struct_fields(mm, struct), struct
+
+

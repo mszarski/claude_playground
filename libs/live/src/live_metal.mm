@@ -17,6 +17,8 @@
 #include "sonar/core/ds_float.hpp"
 #include "sonar/core/metal_runtime.hpp"
 #include "sonar/live/chain.hpp"
+#include "sonar/live/imaging_profile.hpp"
+#include "sonar/recon/metal_profile.hpp"
 #include "sonar/recon/metal_recon.hpp"
 #include "sonar/recon/sinc_table.hpp"
 
@@ -352,6 +354,36 @@ struct MetalSblParams {
   std::int64_t pad0;
 };
 
+struct MetalLiveBpRowParams {
+  ds_vec3 origin;
+  std::int64_t n_points;
+  std::int64_t n_groups;
+  std::int64_t fine_stride;
+  std::int32_t stop_and_hop;
+  std::int32_t directivity_weight;
+  std::int32_t spreading;
+  std::int32_t profile;
+  std::int32_t accumulate_fine;
+  std::int32_t write_row_pwr;
+  std::int32_t write_fine;
+  float fov_factor;
+  float angle_margin;
+  float pad0;
+};
+
+struct MetalLiveBpCellParams {
+  std::int64_t total_cells;
+  std::int64_t fine_stride;
+  std::int64_t n_cells;
+  std::int64_t k;
+  std::int64_t skip_cells;
+  std::int64_t kept_cells;
+  std::int32_t cell_peak;
+  std::int32_t accumulate;
+  std::int32_t has_kept_out;
+  std::int32_t pad0;
+};
+
 MetalLiveBpGroup pack_live_group(const recon::BpGroup& g) {
   MetalLiveBpGroup m{};
   m.ds.tx_pos = ds_vec3_from_double(g.tx_pos);
@@ -418,7 +450,7 @@ id<MTLComputePipelineState> live_pso(int device, const char* name) {
   return metal_get_pipeline(device, "live_metal", metal_shaders::kLiveMetalSource, name);
 }
 
-// --- LRU device filter-bank cache for sweep_bank_metal -------------------------------
+// --- LRU device filter-bank & sound-speed profile caches -----------------------------
 
 struct MetalFilterBankEntry {
   int device = 0;
@@ -428,9 +460,21 @@ struct MetalFilterBankEntry {
   std::uint64_t used = 0;
 };
 
+struct MetalProfileTableEntry {
+  int device = 0;
+  std::uint64_t table_id = 0;
+  std::size_t float_count = 0;
+  SharedMetalBuffer header;
+  SharedMetalBuffer excess;
+  SharedMetalBuffer dsin;
+  std::uint64_t used = 0;
+};
+
 constexpr std::size_t kMaxMetalFilterBanks = 4;
+constexpr std::size_t kMaxMetalProfileTables = 16;
 std::mutex g_metal_filter_mutex;
 std::vector<std::shared_ptr<MetalFilterBankEntry>> g_metal_filters;
+std::vector<std::shared_ptr<MetalProfileTableEntry>> g_metal_profiles;
 std::uint64_t g_metal_filter_clock = 0;
 
 std::shared_ptr<MetalFilterBankEntry> cached_metal_filters(
@@ -460,6 +504,48 @@ std::shared_ptr<MetalFilterBankEntry> cached_metal_filters(
   g_metal_filters.push_back(entry);
   watch.lap(prof.transfer);
   ++prof.device_filter_misses;
+  return entry;
+}
+
+std::shared_ptr<MetalProfileTableEntry> cached_metal_profile(
+    int device, std::uint64_t table_id, const recon::BpProfileTable& pt) {
+  const auto count =
+      static_cast<std::size_t>(pt.n_zs) * static_cast<std::size_t>(pt.nz) * static_cast<std::size_t>(pt.nr);
+  if (table_id != 0) {
+    const std::lock_guard<std::mutex> lock(g_metal_filter_mutex);
+    for (const auto& e : g_metal_profiles) {
+      if (e->device == device && e->table_id == table_id && e->float_count == count) {
+        e->used = ++g_metal_filter_clock;
+        return e;
+      }
+    }
+    if (g_metal_profiles.size() >= kMaxMetalProfileTables) {
+      std::size_t oldest = 0;
+      for (std::size_t i = 1; i < g_metal_profiles.size(); ++i) {
+        if (g_metal_profiles[i]->used < g_metal_profiles[oldest]->used) oldest = i;
+      }
+      g_metal_profiles.erase(g_metal_profiles.begin() + static_cast<std::ptrdiff_t>(oldest));
+    }
+    const DsProfileHeader hdr = recon::pack_profile_header(pt);
+    auto entry = std::make_shared<MetalProfileTableEntry>();
+    entry->device = device;
+    entry->table_id = table_id;
+    entry->float_count = count;
+    entry->header = SharedMetalBuffer::wrap_or_upload(device, &hdr, sizeof(hdr));
+    entry->excess = SharedMetalBuffer::wrap_or_upload(device, pt.excess, count * sizeof(float));
+    entry->dsin = SharedMetalBuffer::wrap_or_upload(device, pt.dsin, count * sizeof(float));
+    entry->used = ++g_metal_filter_clock;
+    g_metal_profiles.push_back(entry);
+    return entry;
+  }
+  const DsProfileHeader hdr = recon::pack_profile_header(pt);
+  auto entry = std::make_shared<MetalProfileTableEntry>();
+  entry->device = device;
+  entry->table_id = 0;
+  entry->float_count = count;
+  entry->header = SharedMetalBuffer::wrap_or_upload(device, &hdr, sizeof(hdr));
+  entry->excess = SharedMetalBuffer::wrap_or_upload(device, pt.excess, count * sizeof(float));
+  entry->dsin = SharedMetalBuffer::wrap_or_upload(device, pt.dsin, count * sizeof(float));
   return entry;
 }
 
@@ -723,6 +809,7 @@ bool multiscale_cells_metal_resident(const SweepBankDeviceMaps& dm, std::int64_t
 void clear_doppler_metal_filter_cache() {
   const std::lock_guard<std::mutex> lock(g_metal_filter_mutex);
   g_metal_filters.clear();
+  g_metal_profiles.clear();
 }
 
 std::int64_t doppler_metal_working_set_bytes(int device) {
@@ -1387,7 +1474,8 @@ MvdrBatchedStatus mvdr_metal(const MvdrBatchedInput& in, float* out,
 std::vector<float> range_bearing_power_metal(const PingRecord& record,
                                              const std::vector<double>& ranges,
                                              const std::vector<double>& bearings,
-                                             bool hann, int device) {
+                                             bool hann, int device,
+                                             ImagingProfile* imaging) {
   const MapGeometry g = map_geometry(record, bearings, hann);
   const std::vector<std::vector<float>> weights(1, g.weights);
   std::vector<Vec3d> points;
@@ -1404,6 +1492,13 @@ std::vector<float> range_bearing_power_metal(const PingRecord& record,
   recon::BpOptions o;
   o.interp = recon::Interp::Linear;
   o.device = device;
+  std::shared_ptr<const ImagingTable> table;
+  if (imaging != nullptr) {
+    table = imaging->table_for_grid(record, g, ranges);
+    imaging->add_fallbacks(ImagingProfile::fallback_count_for_grid(*table, record, g, ranges));
+    o.profile = true;
+    o.profile_table = table->view;
+  }
   const std::vector<float> sinc_table = recon::make_sinc_table();
 
   SharedMetalBuffer b_img = SharedMetalBuffer::alloc(device, n_pts * 2U * sizeof(float), true);
@@ -1421,6 +1516,190 @@ std::vector<float> range_bearing_power_metal(const PingRecord& record,
   });
   b_pwr.download(power.data(), n_pts * sizeof(float));
   return power;
+}
+
+std::shared_ptr<SweepBankDeviceMaps> backprojection_power_metal_resident(
+    const std::vector<recon::BpInputs>& row_inputs, const std::vector<MapGeometry>& geometries,
+    const std::vector<double>& fine_ranges, std::int64_t n_cells, std::int64_t cell_samples,
+    std::int64_t skip_cells, bool cell_peak, bool keep_device_maps, int device, std::vector<float>& host_cells,
+    const std::vector<const recon::BpProfileTable*>* row_profiles,
+    const std::vector<std::uint64_t>* row_table_ids) {
+#if !SONAR_HAVE_CUDA
+  if (row_inputs.empty() || geometries.size() != row_inputs.size() || n_cells <= 0 || cell_samples <= 0) {
+    host_cells.clear();
+    return nullptr;
+  }
+  const auto n_b = static_cast<std::int64_t>(geometries[0].dirs.size());
+  if (n_b == 0) {
+    host_cells.clear();
+    return nullptr;
+  }
+  (void)metal_get_device(device);
+
+  const std::size_t n_rows = row_inputs.size();
+  const std::int64_t fine_stride = n_cells * cell_samples;
+  const std::int64_t kept_cells = std::max<std::int64_t>(n_cells - skip_cells, 0);
+  const auto n_points = static_cast<std::size_t>(n_b * fine_stride);
+  const auto n_total_cells = static_cast<std::size_t>(n_b * n_cells);
+  const bool with_fine = keep_device_maps && kept_cells > 0;
+  const bool need_row_pwr = n_rows > 1U || !with_fine;
+  const bool need_sep_kept = with_fine && skip_cells > 0;
+
+  const std::vector<ds_float> ranges_ds = to_ds_vector(fine_ranges.data(), static_cast<std::size_t>(fine_stride));
+  SharedMetalBuffer b_ranges = SharedMetalBuffer::wrap_or_upload(device, ranges_ds.data(), ranges_ds.size() * sizeof(ds_float));
+  SharedMetalBuffer b_fine = with_fine ? SharedMetalBuffer::alloc(device, n_points * sizeof(float), false)
+                                       : SharedMetalBuffer::alloc(device, 16U, true);
+  SharedMetalBuffer b_row_pwr = need_row_pwr ? SharedMetalBuffer::alloc(device, n_points * sizeof(float), false)
+                                             : SharedMetalBuffer::alloc(device, 16U, true);
+  SharedMetalBuffer b_full_cells = SharedMetalBuffer::alloc(device, n_total_cells * sizeof(float), false);
+  SharedMetalBuffer b_kept_cells =
+      need_sep_kept ? SharedMetalBuffer::alloc(device, static_cast<std::size_t>(n_b * kept_cells) * sizeof(float), false)
+                    : SharedMetalBuffer::alloc(device, 16U, true);
+  DsProfileHeader empty_hdr{};
+  SharedMetalBuffer b_empty_hdr = SharedMetalBuffer::wrap_or_upload(device, &empty_hdr, sizeof(empty_hdr));
+  SharedMetalBuffer b_dummy = SharedMetalBuffer::alloc(device, 16U, true);
+
+  std::vector<SharedMetalBuffer> row_b_rp(n_rows), row_b_cp(n_rows), row_b_groups(n_rows), row_b_records(n_rows),
+      row_b_samples(n_rows), row_b_dirs(n_rows);
+  std::vector<std::shared_ptr<MetalProfileTableEntry>> row_prof_entries(n_rows);
+
+  for (std::size_t r_idx = 0; r_idx < n_rows; ++r_idx) {
+    const recon::BpInputs& inputs = row_inputs[r_idx];
+    const MapGeometry& g = geometries[r_idx];
+
+    std::vector<MetalLiveBpGroup> groups_m(inputs.groups.size());
+    for (std::size_t ig = 0; ig < inputs.groups.size(); ++ig) groups_m[ig] = pack_live_group(inputs.groups[ig]);
+    row_b_groups[r_idx] = groups_m.empty()
+                              ? SharedMetalBuffer::alloc(device, 16U, true)
+                              : SharedMetalBuffer::wrap_or_upload(device, groups_m.data(), groups_m.size() * sizeof(MetalLiveBpGroup));
+
+    std::vector<MetalLiveBpRecord> records_m(inputs.records.size());
+    for (std::size_t ir = 0; ir < inputs.records.size(); ++ir) records_m[ir] = pack_live_record(inputs.records[ir]);
+    row_b_records[r_idx] = records_m.empty()
+                               ? SharedMetalBuffer::alloc(device, 16U, true)
+                               : SharedMetalBuffer::wrap_or_upload(device, records_m.data(), records_m.size() * sizeof(MetalLiveBpRecord));
+
+    row_b_samples[r_idx] = inputs.samples.empty()
+                               ? SharedMetalBuffer::alloc(device, 16U, true)
+                               : SharedMetalBuffer::wrap_or_upload(device, reinterpret_cast<const float*>(inputs.samples.data()),
+                                                                   2U * inputs.samples.size() * sizeof(float));
+
+    std::vector<ds_vec3> dirs_ds(static_cast<std::size_t>(n_b));
+    for (std::size_t ib = 0; ib < static_cast<std::size_t>(n_b); ++ib) dirs_ds[ib] = ds_vec3_from_double(g.dirs[ib]);
+    row_b_dirs[r_idx] = SharedMetalBuffer::wrap_or_upload(device, dirs_ds.data(), dirs_ds.size() * sizeof(ds_vec3));
+
+    const recon::BpProfileTable* prof =
+        (row_profiles != nullptr && r_idx < row_profiles->size()) ? (*row_profiles)[r_idx] : nullptr;
+    const bool has_prof = prof != nullptr && prof->n_zs > 0 && prof->nz > 0 && prof->nr > 0;
+    if (has_prof) {
+      const std::uint64_t tid =
+          (row_table_ids != nullptr && r_idx < row_table_ids->size()) ? (*row_table_ids)[r_idx] : 0;
+      row_prof_entries[r_idx] = cached_metal_profile(device, tid, *prof);
+    }
+
+    MetalLiveBpRowParams rp{};
+    rp.origin = ds_vec3_from_double(g.origin);
+    rp.n_points = static_cast<std::int64_t>(n_points);
+    rp.n_groups = static_cast<std::int64_t>(inputs.groups.size());
+    rp.fine_stride = fine_stride;
+    rp.stop_and_hop = 0;
+    rp.directivity_weight = 1;
+    rp.spreading = 0;
+    rp.profile = has_prof ? 1 : 0;
+    rp.accumulate_fine = (with_fine && r_idx > 0U) ? 1 : 0;
+    rp.write_row_pwr = need_row_pwr ? 1 : 0;
+    rp.write_fine = with_fine ? 1 : 0;
+    rp.fov_factor = 2.0f;
+    rp.angle_margin = has_prof ? prof->angle_margin : 0.0f;
+    row_b_rp[r_idx] = SharedMetalBuffer::wrap_or_upload(device, &rp, sizeof(rp));
+
+    MetalLiveBpCellParams cp{};
+    cp.total_cells = static_cast<std::int64_t>(n_total_cells);
+    cp.fine_stride = fine_stride;
+    cp.n_cells = n_cells;
+    cp.k = cell_samples;
+    cp.skip_cells = skip_cells;
+    cp.kept_cells = kept_cells;
+    cp.cell_peak = cell_peak ? 1 : 0;
+    cp.accumulate = r_idx > 0U ? 1 : 0;
+    cp.has_kept_out = need_sep_kept ? 1 : 0;
+    row_b_cp[r_idx] = SharedMetalBuffer::wrap_or_upload(device, &cp, sizeof(cp));
+  }
+
+  id<MTLComputePipelineState> pso_row = live_pso(device, "live_bp_row_power_kernel");
+  id<MTLComputePipelineState> pso_cell = live_pso(device, "live_bp_cell_reduce_kernel");
+
+  metal_run_command_buffer(device, [&](id<MTLComputeCommandEncoder> enc) {
+    for (std::size_t r_idx = 0; r_idx < n_rows; ++r_idx) {
+      const auto& pe = row_prof_entries[r_idx];
+      [enc setBuffer:row_b_rp[r_idx].handle() offset:0 atIndex:0];
+      [enc setBuffer:row_b_groups[r_idx].handle() offset:0 atIndex:1];
+      [enc setBuffer:row_b_records[r_idx].handle() offset:0 atIndex:2];
+      [enc setBuffer:row_b_samples[r_idx].handle() offset:0 atIndex:3];
+      [enc setBuffer:row_b_dirs[r_idx].handle() offset:0 atIndex:4];
+      [enc setBuffer:b_ranges.handle() offset:0 atIndex:5];
+      [enc setBuffer:b_row_pwr.handle() offset:0 atIndex:6];
+      [enc setBuffer:b_fine.handle() offset:0 atIndex:7];
+      [enc setBuffer:(pe != nullptr ? pe->header.handle() : b_empty_hdr.handle()) offset:0 atIndex:10];
+      [enc setBuffer:(pe != nullptr ? pe->excess.handle() : b_dummy.handle()) offset:0 atIndex:11];
+      [enc setBuffer:(pe != nullptr ? pe->dsin.handle() : b_dummy.handle()) offset:0 atIndex:12];
+      metal_encode_1d(enc, pso_row, static_cast<std::int64_t>(n_points));
+
+      [enc setBuffer:row_b_cp[r_idx].handle() offset:0 atIndex:0];
+      [enc setBuffer:(need_row_pwr ? b_row_pwr.handle() : b_fine.handle()) offset:0 atIndex:1];
+      [enc setBuffer:b_full_cells.handle() offset:0 atIndex:2];
+      [enc setBuffer:b_kept_cells.handle() offset:0 atIndex:3];
+      metal_encode_1d(enc, pso_cell, static_cast<std::int64_t>(n_total_cells));
+    }
+  });
+
+  host_cells.resize(n_total_cells);
+  b_full_cells.download(host_cells.data(), n_total_cells * sizeof(float));
+
+  std::shared_ptr<SweepBankDeviceMaps> res;
+  if (with_fine) {
+    res = std::make_shared<SweepBankDeviceMaps>();
+    res->device = device;
+    res->n_b = n_b;
+    res->n_cells = kept_cells;
+    res->fine_stride = fine_stride;
+    res->fine_offset = skip_cells * cell_samples;
+    res->fine = std::move(b_fine);
+    res->cell_mean = need_sep_kept ? std::move(b_kept_cells) : std::move(b_full_cells);
+    res->has_given_level = false;
+  }
+  return res;
+#else
+  (void)row_inputs; (void)geometries; (void)fine_ranges; (void)n_cells; (void)cell_samples;
+  (void)skip_cells; (void)cell_peak; (void)keep_device_maps; (void)device; (void)row_profiles; (void)row_table_ids;
+  host_cells.clear();
+  return nullptr;
+#endif
+}
+
+const float* fine_ptr_metal(const SweepBankDeviceMaps& dm) {
+#if !SONAR_HAVE_CUDA
+  return dm.fine.handle() != nil ? dm.fine.as<float>() : nullptr;
+#else
+  (void)dm;
+  return nullptr;
+#endif
+}
+
+DeviceTensorView device_maps_fine_dlpack_metal(const std::shared_ptr<SweepBankDeviceMaps>& dm) {
+#if !SONAR_HAVE_CUDA
+  if (!dm || dm->fine.handle() == nil || dm->n_b <= 0 || dm->n_cells <= 0 || dm->fine_stride <= dm->fine_offset) {
+    throw std::runtime_error("LiveChain::fine_power_dlpack: no Metal Unified Memory fine power map available");
+  }
+  const std::int64_t n_cols = dm->fine_stride - dm->fine_offset;
+  return DeviceTensorView(static_cast<void*>(dm->fine.as<float>() + dm->fine_offset),
+                          DLDevice{kDLCPU, 0},
+                          DLDataType{static_cast<std::uint8_t>(kDLFloat), 32, 1},
+                          {dm->n_b, n_cols}, {dm->fine_stride, 1}, dm);
+#else
+  (void)dm;
+  throw std::runtime_error("LiveChain::fine_power_dlpack: built with CUDA SweepBankDeviceMaps");
+#endif
 }
 
 // ============================================================================

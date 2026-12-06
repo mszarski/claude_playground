@@ -18,12 +18,19 @@
 #include "sonar/live/doppler_batched.hpp"
 #include "sonar/live/environment.hpp"
 #include "sonar/live/imaging_profile.hpp"
+#include "sonar/live/live_metal.hpp"
 #include "sonar/live/elevation.hpp"
 #include "sonar/live/option_value.hpp"
 #include "sonar/live/options.hpp"
 #include "sonar/live/sbl_kernel.hpp"
 #include "sonar/live/sync.hpp"
 #include "sonar/live/udp_source.hpp"
+
+#if SONAR_HAVE_CUDA
+namespace sonar::live {
+DeviceTensorView device_maps_fine_dlpack(const std::shared_ptr<SweepBankDeviceMaps>& dm);
+}  // namespace sonar::live
+#endif
 
 namespace py = pybind11;
 using namespace sonar;  // NOLINT(google-build-using-namespace)
@@ -1419,65 +1426,88 @@ void bind_live(py::module_& m) {
       py::arg("cell_mean"), py::arg("guard"), py::arg("train"),
       "The multiscale detector's background of each cell (libs/live detector.hpp) and, per range cell, the number of independent "
       "training cells it is worth: the C++ reference the NumPy one (detect.background) is tested against.");
+  const auto dict_to_detector_plan = [](const py::dict& plan) {
+    live::DetectorPlan p;
+    for (const py::handle h : plan["scales"].cast<py::list>()) {
+      const py::dict d = h.cast<py::dict>();
+      live::DetectorScale c;
+      c.cells = d["cells"].cast<std::int64_t>();
+      c.length_m = d["length_m"].cast<double>();
+      c.looks = d["looks"].cast<double>();
+      c.tests = d["tests"].cast<double>();
+      c.search = d["search"].cast<double>();
+      c.pfa = d["pfa"].cast<double>();
+      c.factor = d["factor"].cast<double>();
+      c.weights = d["weights"].cast<std::vector<double>>();
+      p.scales.push_back(c);
+    }
+    if (plan.contains("hull") && !plan["hull"].is_none()) {
+      const py::dict hd = plan["hull"].cast<py::dict>();
+      p.hull.span_m = hd["span_m"].cast<double>();
+      p.hull.blocks = hd["blocks"].cast<std::int64_t>();
+      p.hull.block_cells = hd["block_cells"].cast<std::int64_t>();
+      p.hull.highlights = hd["highlights"].cast<std::int64_t>();
+      p.hull.guard_cells = hd["guard_cells"].cast<std::int64_t>();
+      p.hull.looks = hd["looks"].cast<double>();
+      p.hull.tests = hd["tests"].cast<double>();
+      p.hull.search = hd["search"].cast<double>();
+      p.hull.pfa = hd["pfa"].cast<double>();
+      p.hull.cfar_pfa = hd["cfar_pfa"].cast<double>();
+      p.hull.factor = hd["factor"].cast<double>();
+    }
+    p.rows = plan["rows"].cast<std::int64_t>();
+    p.samples_per_cell = plan["samples_per_cell"].cast<std::int64_t>();
+    p.cell_m = plan["cell_m"].cast<double>();
+    p.step_m = plan["step_m"].cast<double>();
+    p.resolution_m = plan["resolution_m"].cast<double>();
+    p.beams = plan["beams"].cast<double>();
+    p.train_looks_per_cell = plan["train_looks_per_cell"].cast<double>();
+    p.margin = plan["margin"].cast<double>();
+    p.aperture_m = plan["aperture_m"].cast<double>();
+    p.merge_cells = plan["merge_cells"].cast<std::int64_t>();
+    p.merge_u = plan["merge_u"].cast<double>();
+    p.range_envelope = plan["range_envelope"].cast<std::vector<double>>();
+    p.bearing_envelope = plan["bearing_envelope"].cast<std::vector<double>>();
+    p.u_step = plan["u_step"].cast<double>();
+    p.source_ratio = plan["source_ratio"].cast<double>();
+    if (plan.contains("range_estimate")) p.range_estimate = live::parse_range_estimate(plan["range_estimate"].cast<std::string>());
+    if (plan.contains("range_edge_correction")) p.range_edge = live::parse_range_edge(plan["range_edge_correction"].cast<std::string>());
+    if (plan.contains("edge_envelope")) p.edge_envelope = plan["edge_envelope"].cast<std::vector<double>>();
+    if (plan.contains("edge_step_m")) p.edge_step_m = plan["edge_step_m"].cast<double>();
+    if (plan.contains("edge_scallop")) p.edge_scallop = plan["edge_scallop"].cast<double>();
+    return p;
+  };
+  const auto detections_to_pylist = [](const std::vector<live::Detection>& found) {
+    py::list dets;
+    for (const live::Detection& d : found) {
+      py::dict e;
+      e["range_m"] = d.range;
+      e["bearing"] = d.bearing;
+      e["snr_db"] = d.snr_db;
+      e["cells"] = d.cells;
+      e["first_range_m"] = d.first_range;
+      e["extent_m"] = d.extent;
+      e["centroid_range_m"] = d.centroid_range;   // the energy-weighted mean range, whichever range_m reports (D-158)
+      py::list arr;
+      for (const live::Arrival& a : d.arrivals) arr.append(py::make_tuple(a.range, a.snr_db));
+      e["arrivals"] = arr;
+      dets.append(e);
+    }
+    return dets;
+  };
   m.def(
       "live_multiscale_detect",
-      [](const py::array_t<float, py::array::c_style | py::array::forcecast>& fine, const py::array_t<float, py::array::c_style | py::array::forcecast>& cell_mean,
-         const std::vector<double>& fine_ranges, const std::vector<double>& cell_ranges, const std::vector<double>& bearings, std::int64_t guard,
-         std::int64_t train, const py::dict& plan, Backend backend, std::int64_t fine_offset, int device) {
-        // The plan as live_detector_plan gives it, back into the C++ struct.
+      [dict_to_detector_plan, detections_to_pylist](
+          const py::array_t<float, py::array::c_style | py::array::forcecast>& fine,
+          const py::array_t<float, py::array::c_style | py::array::forcecast>& cell_mean,
+          const std::vector<double>& fine_ranges, const std::vector<double>& cell_ranges, const std::vector<double>& bearings,
+          std::int64_t guard, std::int64_t train, const py::dict& plan, Backend backend, std::int64_t fine_offset, int device) {
         if (fine.ndim() != 2 || cell_mean.ndim() != 2 || fine.shape(0) != cell_mean.shape(0)) {
           throw std::invalid_argument("fine [n_bearing, samples] and cell_mean [n_bearing, n_cells]");
         }
         if (guard < 0) throw std::invalid_argument("live_multiscale_detect: guard must be >= 0 cells");
         if (train < 1) throw std::invalid_argument("live_multiscale_detect: train must be >= 1 cell");
-        live::DetectorPlan p;
-        for (const py::handle h : plan["scales"].cast<py::list>()) {
-          const py::dict d = h.cast<py::dict>();
-          live::DetectorScale c;
-          c.cells = d["cells"].cast<std::int64_t>();
-          c.length_m = d["length_m"].cast<double>();
-          c.looks = d["looks"].cast<double>();
-          c.tests = d["tests"].cast<double>();
-          c.search = d["search"].cast<double>();
-          c.pfa = d["pfa"].cast<double>();
-          c.factor = d["factor"].cast<double>();
-          c.weights = d["weights"].cast<std::vector<double>>();
-          p.scales.push_back(c);
-        }
-        if (plan.contains("hull") && !plan["hull"].is_none()) {
-          const py::dict hd = plan["hull"].cast<py::dict>();
-          p.hull.span_m = hd["span_m"].cast<double>();
-          p.hull.blocks = hd["blocks"].cast<std::int64_t>();
-          p.hull.block_cells = hd["block_cells"].cast<std::int64_t>();
-          p.hull.highlights = hd["highlights"].cast<std::int64_t>();
-          p.hull.guard_cells = hd["guard_cells"].cast<std::int64_t>();
-          p.hull.looks = hd["looks"].cast<double>();
-          p.hull.tests = hd["tests"].cast<double>();
-          p.hull.search = hd["search"].cast<double>();
-          p.hull.pfa = hd["pfa"].cast<double>();
-          p.hull.cfar_pfa = hd["cfar_pfa"].cast<double>();
-          p.hull.factor = hd["factor"].cast<double>();
-        }
-        p.rows = plan["rows"].cast<std::int64_t>();
-        p.samples_per_cell = plan["samples_per_cell"].cast<std::int64_t>();
-        p.cell_m = plan["cell_m"].cast<double>();
-        p.step_m = plan["step_m"].cast<double>();
-        p.resolution_m = plan["resolution_m"].cast<double>();
-        p.beams = plan["beams"].cast<double>();
-        p.train_looks_per_cell = plan["train_looks_per_cell"].cast<double>();
-        p.margin = plan["margin"].cast<double>();
-        p.aperture_m = plan["aperture_m"].cast<double>();
-        p.merge_cells = plan["merge_cells"].cast<std::int64_t>();
-        p.merge_u = plan["merge_u"].cast<double>();
-        p.range_envelope = plan["range_envelope"].cast<std::vector<double>>();
-        p.bearing_envelope = plan["bearing_envelope"].cast<std::vector<double>>();
-        p.u_step = plan["u_step"].cast<double>();
-        p.source_ratio = plan["source_ratio"].cast<double>();
-        if (plan.contains("range_estimate")) p.range_estimate = live::parse_range_estimate(plan["range_estimate"].cast<std::string>());
-        if (plan.contains("range_edge_correction")) p.range_edge = live::parse_range_edge(plan["range_edge_correction"].cast<std::string>());
-        if (plan.contains("edge_envelope")) p.edge_envelope = plan["edge_envelope"].cast<std::vector<double>>();
-        if (plan.contains("edge_step_m")) p.edge_step_m = plan["edge_step_m"].cast<double>();
-        if (plan.contains("edge_scallop")) p.edge_scallop = plan["edge_scallop"].cast<double>();
+        const live::DetectorPlan p = dict_to_detector_plan(plan);
         const std::int64_t n_b = cell_mean.shape(0), n_cells = cell_mean.shape(1), stride = fine.shape(1);
         if (fine_offset < 0 || fine_offset + n_cells * p.samples_per_cell > stride) throw std::invalid_argument("fine holds fewer samples than the cells need");
         live::DetectorCells cells;
@@ -1500,22 +1530,7 @@ void bind_live(py::module_& m) {
         std::vector<float> background;
         const std::vector<live::Detection> found =
             live::multiscale_group(fine.data(), stride, fine_offset, n_b, n_cells, fine_ranges, cell_ranges, bearings, p, cells, background);
-        py::list dets;
-        for (const live::Detection& d : found) {
-          py::dict e;
-          e["range_m"] = d.range;
-          e["bearing"] = d.bearing;
-          e["snr_db"] = d.snr_db;
-          e["cells"] = d.cells;
-          e["first_range_m"] = d.first_range;
-          e["extent_m"] = d.extent;
-          e["centroid_range_m"] = d.centroid_range;   // the energy-weighted mean range, whichever range_m reports (D-158)
-          py::list arr;
-          for (const live::Arrival& a : d.arrivals) arr.append(py::make_tuple(a.range, a.snr_db));
-          e["arrivals"] = arr;
-          dets.append(e);
-        }
-        out["detections"] = dets;
+        out["detections"] = detections_to_pylist(found);
         return out;
       },
       py::arg("fine"), py::arg("cell_mean"), py::arg("fine_ranges"), py::arg("cell_ranges"), py::arg("bearings"), py::arg("guard"), py::arg("train"),
@@ -1591,6 +1606,27 @@ void bind_live(py::module_& m) {
           },
           py::arg("record"), py::arg("points"))
       .def(
+          "table_for_grid",
+          [table_dict](live::ImagingProfile& p, const PingRecord& record,
+                       const py::array_t<double, py::array::c_style | py::array::forcecast>& origin,
+                       const py::array_t<double, py::array::c_style | py::array::forcecast>& dirs,
+                       const std::vector<double>& fine_ranges) {
+            if (origin.ndim() != 1 || origin.shape(0) != 3) throw py::value_error("LiveImagingProfile.table_for_grid: origin [3]");
+            if (dirs.ndim() != 2 || dirs.shape(1) != 3) throw py::value_error("LiveImagingProfile.table_for_grid: dirs [n_b, 3]");
+            const double* o = origin.data();
+            const Vec3d org(o[0], o[1], o[2]);
+            std::vector<Vec3d> ds(static_cast<std::size_t>(dirs.shape(0)));
+            const double* q = dirs.data();
+            for (std::size_t i = 0; i < ds.size(); ++i) ds[i] = Vec3d(q[3 * i], q[3 * i + 1], q[3 * i + 2]);
+            std::shared_ptr<const live::ImagingTable> t;
+            {
+              py::gil_scoped_release release;
+              t = p.table_for_grid(record, org, ds, fine_ranges);
+            }
+            return table_dict(*t);
+          },
+          py::arg("record"), py::arg("origin"), py::arg("dirs"), py::arg("fine_ranges"))
+      .def(
           "fallbacks",
           [](live::ImagingProfile& p, const PingRecord& record, const py::array_t<double, py::array::c_style | py::array::forcecast>& points) {
             if (points.ndim() != 2 || points.shape(1) != 3) throw py::value_error("LiveImagingProfile.fallbacks: points [n, 3]");
@@ -1602,7 +1638,201 @@ void bind_live(py::module_& m) {
           },
           py::arg("record"), py::arg("points"),
           "Map points of `points` held at the straight line on either leg (no boundary-free path through the profile).")
+      .def(
+          "fallbacks_for_grid",
+          [](live::ImagingProfile& p, const PingRecord& record,
+             const py::array_t<double, py::array::c_style | py::array::forcecast>& origin,
+             const py::array_t<double, py::array::c_style | py::array::forcecast>& dirs,
+             const std::vector<double>& fine_ranges) {
+            if (origin.ndim() != 1 || origin.shape(0) != 3) throw py::value_error("LiveImagingProfile.fallbacks_for_grid: origin [3]");
+            if (dirs.ndim() != 2 || dirs.shape(1) != 3) throw py::value_error("LiveImagingProfile.fallbacks_for_grid: dirs [n_b, 3]");
+            const double* o = origin.data();
+            const Vec3d org(o[0], o[1], o[2]);
+            std::vector<Vec3d> ds(static_cast<std::size_t>(dirs.shape(0)));
+            const double* q = dirs.data();
+            for (std::size_t i = 0; i < ds.size(); ++i) ds[i] = Vec3d(q[3 * i], q[3 * i + 1], q[3 * i + 2]);
+            py::gil_scoped_release release;
+            return live::ImagingProfile::fallback_count_for_grid(*p.table_for_grid(record, org, ds, fine_ranges), record, org, ds,
+                                                                 fine_ranges);
+          },
+          py::arg("record"), py::arg("origin"), py::arg("dirs"), py::arg("fine_ranges"),
+          "O(n_b) / block-culled counterpart of `fallbacks` over `origin + dirs[b] * fine_ranges[s]`.")
       .def_property_readonly("builds", &live::ImagingProfile::builds, "Tables built so far.");
+
+  struct PyLiveGpuMapRunner {
+    Backend backend = Backend::Cuda;
+    int device = 0;
+    std::shared_ptr<live::PlainCudaGraphCache> cuda_cache;
+    std::shared_ptr<live::SweepBankDeviceMaps> last_dm;
+    std::int64_t last_n_b = 0;
+    std::int64_t last_kept_cells = 0;
+    std::int64_t last_fine_stride = 0;
+    std::int64_t last_fine_offset = 0;
+    std::uint64_t graph_launches = 0;
+
+    PyLiveGpuMapRunner(Backend b, int dev) : backend(b), device(dev) {}
+  };
+
+  py::class_<PyLiveGpuMapRunner>(
+      m, "LiveGpuMapRunner",
+      "Device-resident backprojection power map + multiscale detector runner for Python LiveChain on CUDA / Metal (sonar-cqy6).")
+      .def(py::init<Backend, int>(), py::arg("backend") = Backend::Cuda, py::arg("device") = 0)
+      .def(
+          "run",
+          [](PyLiveGpuMapRunner& self, const std::vector<const PingRecord*>& row_records, const std::vector<double>& bearings,
+             const std::vector<double>& fine_ranges, std::int64_t n_cells, std::int64_t cell_samples, std::int64_t skip_cells,
+             bool hann, bool cell_peak, bool cuda_graph, std::shared_ptr<live::ImagingProfile> imaging) {
+            if (row_records.empty()) throw py::value_error("LiveGpuMapRunner.run: row_records must not be empty");
+            const auto n_b = static_cast<std::int64_t>(bearings.size());
+            const std::int64_t kept_cells = std::max<std::int64_t>(n_cells - skip_cells, 0);
+            std::vector<float> full_cells;
+            std::int64_t fallbacks = 0;
+            {
+              py::gil_scoped_release release;
+              std::vector<live::MapGeometry> geometries;
+              std::vector<recon::BpInputs> row_inputs;
+              geometries.reserve(row_records.size());
+              row_inputs.reserve(row_records.size());
+              for (const PingRecord* rec : row_records) {
+                geometries.push_back(live::map_geometry(*rec, bearings, hann));
+                const std::vector<std::vector<float>> weights(1, geometries.back().weights);
+                const std::vector<const PingRecord*> pings{rec};
+                row_inputs.push_back(recon::make_inputs(pings, &weights));
+              }
+              std::vector<std::shared_ptr<const live::ImagingTable>> row_tables;
+              std::vector<const recon::BpProfileTable*> row_profiles;
+              std::vector<std::uint64_t> row_table_ids;
+              if (imaging != nullptr) {
+                row_tables.reserve(geometries.size());
+                row_profiles.reserve(geometries.size());
+                row_table_ids.reserve(geometries.size());
+                for (std::size_t k = 0; k < geometries.size(); ++k) {
+                  std::shared_ptr<const live::ImagingTable> tbl =
+                      imaging->table_for_grid(*row_records[k], geometries[k], fine_ranges);
+                  fallbacks += live::ImagingProfile::fallback_count_for_grid(*tbl, *row_records[k], geometries[k], fine_ranges);
+                  row_profiles.push_back(&tbl->view);
+                  row_table_ids.push_back(tbl->id);
+                  row_tables.push_back(std::move(tbl));
+                }
+              }
+              if (self.backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+                self.last_dm = live::backprojection_power_metal_resident(
+                    row_inputs, geometries, fine_ranges, n_cells, cell_samples, skip_cells, cell_peak, true, self.device,
+                    full_cells, imaging ? &row_profiles : nullptr, imaging ? &row_table_ids : nullptr);
+#else
+                throw std::runtime_error("LiveGpuMapRunner: built without the Metal backend");
+#endif
+              } else {
+#if SONAR_HAVE_CUDA
+                if (!self.cuda_cache) self.cuda_cache = live::plain_cuda_graph_cache_create();
+                if (cuda_graph) {
+                  self.last_dm = live::backprojection_power_cuda_graph(
+                      *self.cuda_cache, row_inputs, geometries, fine_ranges, n_cells, cell_samples, skip_cells, cell_peak,
+                      true, self.device, full_cells, self.graph_launches, imaging ? &row_profiles : nullptr,
+                      imaging ? &row_table_ids : nullptr);
+                } else {
+                  self.last_dm = live::backprojection_power_cuda_resident(
+                      row_inputs, geometries, fine_ranges, n_cells, cell_samples, skip_cells, cell_peak, true, self.device,
+                      full_cells, imaging ? &row_profiles : nullptr, imaging ? &row_table_ids : nullptr,
+                      self.cuda_cache.get());
+                }
+#else
+                throw std::runtime_error("LiveGpuMapRunner: built without the CUDA backend");
+#endif
+              }
+              self.last_n_b = n_b;
+              self.last_kept_cells = kept_cells;
+              self.last_fine_stride = n_cells * cell_samples;
+              self.last_fine_offset = skip_cells * cell_samples;
+            }
+            py::array_t<float> power_out({static_cast<py::ssize_t>(n_b), static_cast<py::ssize_t>(kept_cells)});
+            float* dst = power_out.mutable_data();
+            for (std::int64_t b = 0; b < n_b; ++b) {
+              std::copy_n(full_cells.data() + b * n_cells + skip_cells, kept_cells, dst + b * kept_cells);
+            }
+            return py::make_tuple(power_out, fallbacks);
+          },
+          py::arg("row_records"), py::arg("bearings"), py::arg("fine_ranges"), py::arg("n_cells"), py::arg("cell_samples"),
+          py::arg("skip_cells"), py::arg("hann"), py::arg("cell_peak"), py::arg("cuda_graph"), py::arg("imaging") = nullptr)
+      .def(
+          "multiscale_detect",
+          [dict_to_detector_plan, detections_to_pylist](
+              PyLiveGpuMapRunner& self, const py::array_t<float, py::array::c_style | py::array::forcecast>& cell_mean,
+              const std::vector<double>& fine_ranges_full, const std::vector<double>& cell_ranges_kept,
+              const std::vector<double>& bearings, std::int64_t guard, std::int64_t train, const py::dict& plan_dict) {
+            if (self.last_dm == nullptr) throw std::runtime_error("LiveGpuMapRunner.multiscale_detect: no resident map available");
+            const live::DetectorPlan p = dict_to_detector_plan(plan_dict);
+            const std::int64_t n_b = cell_mean.shape(0), n_cells = cell_mean.shape(1);
+            const float* cm_ptr = cell_mean.data();
+            std::vector<live::Detection> found;
+            std::vector<float> bg_vec;
+            {
+              py::gil_scoped_release release;
+              live::DetectorCells statistic;
+              statistic.with_level = false;
+              live::multiscale_cells(self.backend, nullptr, self.last_fine_stride, self.last_fine_offset, cm_ptr, n_b, n_cells,
+                                     guard, train, p, statistic, self.device, nullptr, self.last_dm.get());
+              std::vector<float> flagged_fine;
+              const float* group_fine_ptr = nullptr;
+              if (self.backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+                group_fine_ptr = live::fine_ptr_metal(*self.last_dm);
+#endif
+              } else {
+                live::download_flagged_fine_rows(*self.last_dm, statistic.flag.data(), flagged_fine);
+                group_fine_ptr = flagged_fine.empty() ? nullptr : flagged_fine.data();
+              }
+              found = live::multiscale_group(group_fine_ptr, self.last_fine_stride, self.last_fine_offset, n_b, n_cells,
+                                             fine_ranges_full, cell_ranges_kept, bearings, p, statistic, bg_vec);
+            }
+            py::array_t<float> bg_out({static_cast<py::ssize_t>(n_b), static_cast<py::ssize_t>(n_cells)});
+            if (!bg_vec.empty()) std::memcpy(bg_out.mutable_data(), bg_vec.data(), bg_vec.size() * sizeof(float));
+            return py::make_tuple(detections_to_pylist(found), bg_out);
+          },
+          py::arg("cell_mean"), py::arg("fine_ranges_full"), py::arg("cell_ranges_kept"), py::arg("bearings"),
+          py::arg("guard"), py::arg("train"), py::arg("plan"))
+      .def("download_fine",
+           [](PyLiveGpuMapRunner& self) {
+             if (self.last_dm == nullptr) throw std::runtime_error("LiveGpuMapRunner.download_fine: no resident map available");
+             const std::int64_t n_cols = self.last_fine_stride - self.last_fine_offset;
+             py::array_t<float> out({static_cast<py::ssize_t>(self.last_n_b), static_cast<py::ssize_t>(n_cols)});
+             float* dst = out.mutable_data();
+             if (self.backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+               const float* src = live::fine_ptr_metal(*self.last_dm);
+               for (std::int64_t b = 0; b < self.last_n_b; ++b) {
+                 std::memcpy(dst + b * n_cols, src + b * self.last_fine_stride + self.last_fine_offset,
+                             static_cast<std::size_t>(n_cols) * sizeof(float));
+               }
+#else
+               throw std::runtime_error("LiveGpuMapRunner.download_fine: built without Metal");
+#endif
+             } else {
+               std::vector<float> tmp;
+               {
+                 py::gil_scoped_release release;
+                 live::download_device_maps_fine(*self.last_dm, tmp);
+               }
+               std::memcpy(dst, tmp.data(), tmp.size() * sizeof(float));
+             }
+             return out;
+           })
+      .def("fine_power_dlpack",
+           [](const PyLiveGpuMapRunner& self) {
+#if SONAR_HAVE_CUDA
+             if (self.backend == Backend::Cuda && self.last_dm != nullptr) {
+               return live::device_maps_fine_dlpack(self.last_dm);
+             }
+#elif defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+             if (self.backend == Backend::Metal && self.last_dm != nullptr) {
+               return live::device_maps_fine_dlpack_metal(self.last_dm);
+             }
+#endif
+             throw std::runtime_error("LiveChain.fine_power_dlpack: no device fine power map available");
+           })
+      .def("reset_current", [](PyLiveGpuMapRunner& self) { self.last_dm.reset(); })
+      .def_property_readonly("cuda_graph_launches", [](const PyLiveGpuMapRunner& self) { return self.graph_launches; });
   m.def(
       "live_beam_samples",
       [](const PingRecord& record, const std::vector<double>& ranges, double bearing, bool hann, Backend backend) {

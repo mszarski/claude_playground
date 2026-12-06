@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import socket
 import time
 import warnings
@@ -30,6 +31,8 @@ import numpy as np
 from . import _gpusonar as core
 from . import classify, detect, doppler, flank
 from .taps import TapWriter
+
+_DEFAULT_MULTISCALE = detect.multiscale
 
 DEFAULTS = {
     "bearings_deg": [-40.0, 40.0, 0.5],        # first, last, step: from broadside
@@ -1764,6 +1767,8 @@ class LiveChain:
         self._bp_graph_sessions = []
         self._py_cuda_graph_launches = 0
         self._last_fine = None
+        self._gpu_map_runner = None
+        self._gpu_map_state = None
         if self.cfg["engine"] == "cpp" or self.cfg["doa"] == "sbl":
             # One C++ object does synchronisation, conditioning, beamforming, detection, bearings,
             # tracking and classification; this class keeps the navigation, recording, taps and report.
@@ -1791,6 +1796,8 @@ class LiveChain:
         ping's fine power map `[n_bearings, n_fine_samples]`."""
         if self._cpp is not None:
             return self._cpp.fine_power_dlpack()
+        if self._gpu_map_state is not None and self._last_fine is None and self._gpu_map_runner is not None:
+            return self._gpu_map_runner.fine_power_dlpack()
         if self._last_fine is None:
             raise RuntimeError("LiveChain.fine_power_dlpack: no fine power map available")
         return core.DeviceTensorView(self._last_fine)
@@ -1800,6 +1807,9 @@ class LiveChain:
     def process(self, record) -> dict:
         t_wall = time.perf_counter()
         self._last_fine = None
+        self._gpu_map_state = None
+        if self._gpu_map_runner is not None:
+            self._gpu_map_runner.reset_current()
         index = self.pings
         self.pings += 1
         tap = None
@@ -1983,7 +1993,13 @@ class LiveChain:
             else:
                 subs = elevation.row_records(record, rows)
         grid_start = record.samples.start_time
-        # With the imaging profile (D-353) the map is not made by a CUDA graph (libs/live chain.cpp the same).
+        use_gpu_resident_profile = (
+            self._imaging is not None
+            and self.backend in (core.Backend.Cuda, core.Backend.Metal)
+            and cfg["beamformer"] == "backprojection"
+            and (bank is None or not doppler.several(bank))
+            and os.environ.get("GPUSONAR_LIVE_NONRESIDENT_PROFILE", "") in ("", "0")
+        )
         use_graph_bp = (bool(cfg["cuda_graph"]) and self.backend == core.Backend.Cuda and (bank is None or not doppler.several(bank))
                         and self._imaging is None)
         def map_of(prepared, row_subs=None, use_graph=False):
@@ -1999,7 +2015,37 @@ class LiveChain:
             return total, ranges_, k_
 
         which = normalised = None
-        if bank is None or not doppler.several(bank):
+        if use_gpu_resident_profile:
+            c_ = record.environment.sound_speed
+            w_ = record.transmit.waveform
+            band_ = abs(w_.f_stop - w_.f_start) or 1.0 / w_.duration
+            s_ = record.samples
+            r0_ = 0.5 * c_ * grid_start
+            r1_ = 0.5 * c_ * (grid_start + (s_.n_samples - 1) / s_.sample_rate - w_.duration)
+            k = max(int(np.ceil(cfg["range_cell_m"] / (0.75 * c_ / (2.0 * band_)))), 1)
+            step_ = cfg["range_cell_m"] / k
+            n_cells_ = int((r1_ - r0_) / step_) // k
+            if n_cells_ < 3:
+                raise ValueError("LiveChain: the receive window is shorter than three range cells")
+            fine_ranges = r0_ + step_ * np.arange(n_cells_ * k)
+            ranges_full = fine_ranges.reshape(n_cells_, k).mean(axis=1)
+            skip_ = 0
+            if self._blank_range is not None:
+                skip_ = min(int(np.count_nonzero(ranges_full < self._blank_range)), max(n_cells_ - 3, 0))
+            if self._gpu_map_runner is None:
+                self._gpu_map_runner = core.LiveGpuMapRunner(self.backend, 0)
+            row_recs = [record] if subs is None else list(subs)
+            power_gpu, fb_ = self._gpu_map_runner.run(
+                row_recs, [float(b) for b in self.bearings], fine_ranges.tolist(), int(n_cells_), int(k), int(skip_),
+                cfg["window"] == "hann", cfg["cell_statistic"] == "peak",
+                bool(cfg["cuda_graph"]) and self.backend == core.Backend.Cuda, self._imaging,
+            )
+            self._imaging_fallbacks += int(fb_)
+            if bool(cfg["cuda_graph"]) and self.backend == core.Backend.Cuda:
+                self._py_cuda_graph_launches = int(self._gpu_map_runner.cuda_graph_launches)
+            self._gpu_map_state = (power_gpu, ranges_full[skip_:], fine_ranges, skip_)
+            fine = power_gpu
+        elif bank is None or not doppler.several(bank):
             fine, fine_ranges, k = map_of(record, subs, use_graph=use_graph_bp)
         elif doppler.batched(cfg["doppler"], self.backend):
             # D8: every hypothesis, the zero one too, from the baseband record by the batched formulation (on the device with
@@ -2266,10 +2312,16 @@ class LiveChain:
                 across /= np.linalg.norm(across)
                 if (all_pos[-1] - all_pos[0]) @ across < 0:
                     across = -across
+                dirs = np.cos(self.bearings)[:, None] * forward[None, :] + np.sin(self.bearings)[:, None] * across[None, :]
                 pts = _fls.polar_points(origin, forward, across, fine_r, self.bearings)
                 weights = [_fls.aperture_weights(record, cfg["window"], all_pos).tolist()]
-                table = self._imaging.table(record, pts.reshape(-1, 3))
-                self._imaging_fallbacks += int(self._imaging.fallbacks(record, pts.reshape(-1, 3)))
+                if os.environ.get("GPUSONAR_LIVE_NONRESIDENT_PROFILE") == "d353":
+                    table = self._imaging.table(record, pts.reshape(-1, 3))
+                    self._imaging_fallbacks += int(self._imaging.fallbacks(record, pts.reshape(-1, 3)))
+                else:
+                    fine_r_list = fine_r.tolist()
+                    table = self._imaging.table_for_grid(record, origin, dirs, fine_r_list)
+                    self._imaging_fallbacks += int(self._imaging.fallbacks_for_grid(record, origin, dirs, fine_r_list))
                 flat = core.backproject([record], pts.reshape(-1, 3), interp="linear", weights=weights, backend=self.backend,
                                         refraction=table)
                 return (np.abs(flat.reshape(pts.shape[:2])) ** 2).T, fine_r, k
@@ -2296,29 +2348,37 @@ class LiveChain:
             # reverberation at c T / 2); its detections are the tone path's alone.
             hits, power, ranges, background_map, grating_vetoed = [], None, None, None, 0
         else:
-            n = fine.shape[1] // k * k
             peak = cfg["cell_statistic"] == "peak"
-            cells = fine[:, :n].reshape(len(self.bearings), -1, k)
-            power = cells.max(axis=2) if peak else cells.mean(axis=2)
-            level = None
-            if getattr(self, "_normalised", None) is not None:       # the Doppler bank, combine cfar (D3): its cells and background
-                power, level = self._normalised[0][:, :n // k], self._normalised[1][:, :n // k]
             looks = float(np.sum(1.0 / np.arange(1, k + 1))) if peak else 1.0     # mean of the largest of k noise samples over their mean
-            ranges = fine_ranges[:n].reshape(-1, k).mean(axis=1)
             multi = cfg["cell_statistic"] == "multiscale"
-            fine, fine_ranges = fine[:, :n], np.asarray(fine_ranges)[:n]
-            bank, which = self._bank, (self._which[:, :n] if self._which is not None else None)
-            shift = float(bank["threshold_db"]) if bank is not None else 0.0      # the Doppler bank's threshold shift (0 without it)
-            if self._blank_range is not None:
-                # The map starts where whole echoes do: the detector neither reports nearer nor trains on the blanked cells.
-                skip = min(int(np.count_nonzero(ranges < self._blank_range)), max(len(ranges) - 3, 0))
-                power, ranges = power[:, skip:], ranges[skip:]
-                if level is not None:
-                    level = level[:, skip:]
-                fine, fine_ranges = fine[:, skip * k:], fine_ranges[skip * k:]
-                if which is not None:
-                    which = which[:, skip * k:]
-            self._last_fine = np.ascontiguousarray(fine, dtype=np.float32)
+            if self._gpu_map_state is not None:
+                power, ranges, fine_ranges_full, skip_ = self._gpu_map_state
+                level = None
+                bank, which = self._bank, None
+                shift = float(bank["threshold_db"]) if bank is not None else 0.0
+                fine = None
+                fine_ranges = fine_ranges_full[skip_ * k:]
+            else:
+                n = fine.shape[1] // k * k
+                cells = fine[:, :n].reshape(len(self.bearings), -1, k)
+                power = cells.max(axis=2) if peak else cells.mean(axis=2)
+                level = None
+                if getattr(self, "_normalised", None) is not None:       # the Doppler bank, combine cfar (D3): its cells and background
+                    power, level = self._normalised[0][:, :n // k], self._normalised[1][:, :n // k]
+                ranges = fine_ranges[:n].reshape(-1, k).mean(axis=1)
+                fine, fine_ranges = fine[:, :n], np.asarray(fine_ranges)[:n]
+                bank, which = self._bank, (self._which[:, :n] if self._which is not None else None)
+                shift = float(bank["threshold_db"]) if bank is not None else 0.0      # the Doppler bank's threshold shift (0 without it)
+                if self._blank_range is not None:
+                    # The map starts where whole echoes do: the detector neither reports nearer nor trains on the blanked cells.
+                    skip = min(int(np.count_nonzero(ranges < self._blank_range)), max(len(ranges) - 3, 0))
+                    power, ranges = power[:, skip:], ranges[skip:]
+                    if level is not None:
+                        level = level[:, skip:]
+                    fine, fine_ranges = fine[:, skip * k:], fine_ranges[skip * k:]
+                    if which is not None:
+                        which = which[:, skip * k:]
+                self._last_fine = np.ascontiguousarray(fine, dtype=np.float32)
             cell = ranges[1] - ranges[0]
             # The window in cells of this map, by the library's one conversion (libs/detect cfar_window: rounded up, the
             # guard at least one range resolution): the C++ chain calls the same function.
@@ -2370,10 +2430,27 @@ class LiveChain:
                         if len(self._looks_plans) >= 512 or any(k_[:-1] != key[:-1] for k_ in self._looks_plans):
                             self._looks_plans.clear()       # another map, budget or pulse: the plans made for the old are dropped
                         self._looks_plans[key] = self._plan
-                if level is None:
-                    hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan)
+                if self._gpu_map_state is not None and level is None and detect.multiscale is _DEFAULT_MULTISCALE:
+                    raw_dets, background_map = self._gpu_map_runner.multiscale_detect(
+                        power, fine_ranges_full.tolist(), ranges.tolist(), [float(v) for v in self.bearings],
+                        int(guard), int(train), self._plan,
+                    )
+                    hits = [
+                        detect.Detection(
+                            d["range_m"], d["bearing"], d["snr_db"], d["cells"],
+                            first_range=d["first_range_m"], extent=d["extent_m"],
+                            arrivals=list(d["arrivals"]), centroid_range=d["centroid_range_m"],
+                        )
+                        for d in raw_dets
+                    ]
                 else:
-                    hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan, level=level)
+                    if self._gpu_map_state is not None and fine is None:
+                        fine = self._gpu_map_runner.download_fine()
+                        self._last_fine = fine
+                    if level is None:
+                        hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan)
+                    else:
+                        hits, background_map = detect.multiscale(fine, power, fine_ranges, ranges, self.bearings, guard, train, self._plan, level=level)
                 if "detector" in self._chain_taps:        # the opt-in detector tap: reads only
                     self._detector_tap = {"background": np.asarray(background_map, dtype=np.float32), "ranges": [float(v) for v in ranges],
                                           "plan": self.detector}

@@ -2,16 +2,20 @@
 
 ## Current Status
 
-- **What has and has not been checked (read first):** nothing here has been compiled by Apple's Metal toolchain (`xcrun metal`) or run on an Apple GPU. The tests run on Linux with `SONAR_HAVE_METAL=OFF`: they compile `ds_float.hpp` as ordinary C++ and run its arithmetic on the x86 CPU against `double` (a host emulation of what the shaders would compute, assuming the Metal compiler honours `MTLMathModeSafe` and contracts nothing), compile the `__METAL_VERSION__` branch of `ds_float.hpp` and all six `.metal` shaders under a host C++14 compiler (`-fsyntax-only -std=c++14` with a minimal `<metal_stdlib>` stub) to check C++14 syntax, struct fields, arity, and `const` qualification, check all 53 shared structs field-for-field and type-for-type between `.metal` and `.mm`, check that every pointer and reference parameter in `ds_float.hpp` (MSL section) and all six `.metal` files carries an explicit MSL address-space qualifier and no `constant` kernel buffer is bound with a dynamic byte offset, and check the Linux build's refusals. That is what "verified on Linux" means below; this document said "CI-verified" before.
+- **What has and has not been checked (read first):** nothing here has been compiled by Apple's Metal toolchain (`xcrun metal`) or run on an Apple GPU. The tests run on Linux with `SONAR_HAVE_METAL=OFF`: they compile `ds_float.hpp` as ordinary C++ and run its arithmetic on the x86 CPU against `double` (a host emulation of what the shaders would compute, assuming the Metal compiler honours `MTLMathModeSafe` and contracts nothing), compile the `__METAL_VERSION__` branch of `ds_float.hpp` and all six `.metal` shaders under a host C++14 compiler (`-fsyntax-only -std=c++14` with a minimal `<metal_stdlib>` stub) to check C++14 syntax, struct fields, arity, and `const` qualification, check all 55 shared structs field-for-field and type-for-type between `.metal` and `.mm`, check that every pointer and reference parameter in `ds_float.hpp` (MSL section) and all six `.metal` files carries an explicit MSL address-space qualifier and no `constant` kernel buffer is bound with a dynamic byte offset, and check the Linux build's refusals. That is what "verified on Linux" means below; this document said "CI-verified" before.
 - **Implemented, host-tested on Linux (`SONAR_HAVE_METAL=OFF`):** The complete Objective-C++ unified-memory runtime (`libs/core/src/metal_runtime.mm`), portable 48-bit double-single header (`libs/core/include/sonar/core/ds_float.hpp`), six standalone Metal 3 compute shader libraries (`*.metal`), Objective-C++ host dispatchers (`*.mm`), Accelerate `vDSP` batched FFT integration, C++20 `Backend::Metal` dispatch hooks (including `doa_gate` reporting `"metal"` when `!fallback`), and Python `gpusonar` bindings are written, and `tests/cpp/test_metal.cpp` and `tests/python/test_metal_backend.py` check them on Linux as described above. The Objective-C++ runtime and dispatchers have never been compiled on macOS, and the shaders have never been compiled by `xcrun metal` or run on an Apple GPU.
-- **The sound-speed profile correction is in the Metal kernel, written and host-checked, never compiled or run on
-  Apple hardware (`sonar-cto5`, 2026-12-04; D-332 had refused it there).** `backproject_metal.{metal,mm}` now take
-  the profile's tables (`BpOptions::profile`) through `ds_reference_delay_profile_core` in `ds_float.hpp`: the
-  double-single counterpart of the host and CUDA kernel's profile path. What was checked, on Linux only: that same
+- **The sound-speed profile correction is in the Metal kernels, written and host-checked, never compiled or run on
+  Apple hardware (`sonar-cto5`, 2026-12-04; `sonar-cqy6`, 2026-12-06; D-332 had refused it there).** `backproject_metal.{metal,mm}` takes
+  the profile's tables (`BpOptions::profile`) through `ds_reference_delay_profile_core` in `ds_float.hpp` (the
+  double-single counterpart of the host and CUDA kernel's profile path), and `live_metal.{metal,mm}`
+  (`backprojection_power_metal_resident` and `range_bearing_power_metal`, `sonar-cqy6`) evaluates polar `(bearing, fine_range)`
+  row power and cell reductions directly in Unified Memory (`live_bp_row_power_kernel` + `live_bp_cell_reduce_kernel` + 16-entry
+  `SharedMetalBuffer` profile LRU keyed by `ImagingTable::id`) for both `LiveChain` engines without a host `std::complex<float>`
+  round-trip. What was checked, on Linux only: that same `ds_float.hpp`
   source compiled for the host against the double kernel (`MetalDsFloat.ProfileCorrectionParityWithDoubleKernel`;
-  `core.debug_delays(arithmetic="metal")` in `tests/python/test_recon_profile.py`), and the shader and dispatcher as
-  text (buffers 10-12 bound, parameter structs field for field, `tests/python/test_metal_backend.py`). The error
-  bound and the first commands to run on a Mac: section "The Sound-Speed Profile Correction" below. The refusal is
+  `core.debug_delays(arithmetic="metal")` in `tests/python/test_recon_profile.py`), host C++14 `-fsyntax-only` compilation
+  of all six `.metal` shaders, and the shaders and dispatchers as text (buffers 10-12 bound, parameter structs field for field,
+  `tests/python/test_metal_backend.py`). The error bound and the first commands to run on a Mac: section "The Sound-Speed Profile Correction" below. The refusal is
   gone; `test_profile_correction_metal_equals_host` (Metal against host images) skips here and has never run.
 - **The HFM re-seed interval (`sonar-td8u`): Metal's default stays 4; host and CUDA moved to 8 (the owner, 2026-12-04:
   "yes 8 for cpu and cuda, metal stays at 4").** Why: the Metal kernel steps the phasor in float32 (host and CUDA in
@@ -112,7 +116,7 @@ Rather than maintaining a custom MSL radix-N FFT for arbitrary prime/composite s
 | `libs/dsp` | `pulse_compression_metal.{metal,mm}` | `to_baseband` (`prepare_ping`) and matched-filter `pulse_compress` (`compress_ping`) via Metal band/taper/multiply kernels + `vDSP` batched FFTs |
 | `libs/recon` | `backproject_metal.{metal,mm}` | `cull_points_kernel` (FOV cone + motion/aperture margin) and `backproject_points_kernel` (`ds_float` 3-pass `reference_delay`, `Analytic`/`SoftwareTable`/`Texture` trajectory lookup, Snell refraction, `Nearest`/`Linear`/`Sinc` interpolation, `BpSession` resident unified buffers) |
 | `libs/detect` | `cfar_metal.{metal,mm}` | `cell_averaging_cfar_kernel` (2-D range $\times$ bearing CA-CFAR with `ds_float` sums) |
-| `libs/live` | `live_metal.{metal,mm}`, `live_metal.hpp` | `multiscale_cells_metal` + resident handoff (`D-288` `detector_hull_kernel`), `sweep_bank_metal` (`D-287` tiled `bank_bp_row_kernel` + LRU filter cache), `tone_bank_metal`, `farfield_metal`, `mvdr_metal`, `range_bearing_power_metal`, and `ds_float` SBL DOA (`sbl_metal_*`) |
+| `libs/live` | `live_metal.{metal,mm}`, `live_metal.hpp` | `backprojection_power_metal_resident` (`sonar-cqy6` `live_bp_row_power_kernel` + `live_bp_cell_reduce_kernel` + Unified Memory `DsProfileHeader`/`excess`/`dsin` LRU cache + zero-copy `kDLMetal` DLPack), `multiscale_cells_metal` + resident handoff (`D-288` `detector_hull_kernel`), `sweep_bank_metal` (`D-287` tiled `bank_bp_row_kernel` + LRU filter cache), `tone_bank_metal`, `farfield_metal`, `mvdr_metal`, `range_bearing_power_metal`, and `ds_float` SBL DOA (`sbl_metal_*`) |
 
 ---
 
@@ -160,11 +164,11 @@ python3 -m pytest tests/python/test_metal_backend.py -q -p no:cacheprovider
 
 ---
 
-## The Sound-Speed Profile Correction (`sonar-cto5`; written and host-checked, never run on Apple hardware)
+## The Sound-Speed Profile Correction (`sonar-cto5`, `sonar-cqy6`; written and host-checked, never run on Apple hardware)
 
 **Read first.** No Metal compiler has seen this code and no Apple GPU has run it. It is held exactly as the rest of the
 Metal port is held: the double-single arithmetic, which is ordinary C++ in `ds_float.hpp`, compiled and run on x86
-against the double kernel; the `.metal` and `.mm` files checked as text. If the Metal compiler contracts or reorders
+against the double kernel; the `.metal` and `.mm` files checked as text and under a host C++14 compiler (`-fsyntax-only`). If the Metal compiler contracts or reorders
 the error-free transforms (it must not under `MTLMathModeSafe`), the host emulation says nothing about the GPU.
 
 **Design.** The rule D-06 sets for the double kernel holds with `double` replaced by `ds_float` (48 bits): every
@@ -175,9 +179,9 @@ differentials stay float32 on the curved receive direction (`ds_element_delay_f`
 kernel now calls for its existing path too, with the same arithmetic as before). The tables are the same float32
 values; their interpolation is written as nested linear blends in `ds_float`, so a weight's rounding multiplies only
 the difference between neighbouring nodes. The header (steps, knots, listed sensor depths) is one constant buffer
-(`DsProfileHeader`, buffer 10), the two tables device buffers 11 and 12, uploaded per call as on CUDA; both beam
-pre-tests are widened by the tables' `angle_margin` as on host and CUDA. Packing is shared by the dispatcher and the
-emulation (`libs/recon/include/sonar/recon/metal_profile.hpp`), so the emulation is fed what the GPU would be.
+(`DsProfileHeader`, buffer 10), the two tables device buffers 11 and 12, uploaded per call in `backproject_metal.mm` and cached in a 16-entry Unified Memory LRU keyed by `ImagingTable::id` in `live_metal.mm` (`sonar-cqy6`); both beam
+pre-tests are widened by the tables' `angle_margin` as on host and CUDA. Packing is shared by the dispatchers and the
+emulation (`libs/recon/include/sonar/recon/metal_profile.hpp`), so the emulation is fed what the GPU would be. In `libs/live` (`sonar-cqy6`), `backprojection_power_metal_resident` dispatches `live_bp_row_power_kernel` directly from `(origin, dirs, fine_ranges)` (skipping host `Vec3d` grid generation and `std::complex<float>` norm passes) and `live_bp_cell_reduce_kernel` into persistent `SweepBankDeviceMaps` Unified Memory buffers consumed directly by `multiscale_cells_metal_resident` and `fine_power_dlpack()` (`kDLMetal`) in both `LiveChain` engines.
 
 **Error bound against the double kernel (ours).** (1) Reference delay: each `ds_float` operation errs by at most
 about `2^-47` relative (7.1e-15, the table above); the profile path is some 50 operations deep on a delay `tau`, so
@@ -200,9 +204,8 @@ elements x 60 points, moving platform): sample position worst 3.0e-8 samples (me
 7040 element delays, the same 640 dropped by both; against the exact per-element solve worst 5.7e-9 s. Against the exact per-element solve the Metal arithmetic errs as the double kernel does
 (D-332: worst 9.1e-9 s, 0.39 degree at 120 kHz).
 
-**Not done here.** The CUDA graph limit is lifted on CUDA (`sonar-cto5`; the tables are copied into the session's
-work slab before every replay and the capture key carries their blocks and a hash of their scalars); Metal has no
-graph path. The Metal synthesis of the `refracted` tier's scenes needs nothing new but has not run on Apple hardware.
+**Not done here.** The CUDA graph limit is lifted on CUDA (`sonar-cto5` for `BpSession`; `sonar-cqy6` for `LiveChain`'s `backprojection_power_cuda_graph` in both engines); Metal has no
+graph path, and Doppler multi-hypothesis `sweep_bank` does not fuse `BpProfileTable` into `sweep_bank_metal` (or `sweep_bank_cuda`). The Metal synthesis of the `refracted` tier's scenes needs nothing new but has not run on Apple hardware.
 
 **Address-space, `const`, and buffer-offset audit (`sonar-8t4c`, Linux C++14 + static checks; still unrun on `xcrun metal`).** Auditing the `__METAL_VERSION__` branch of `ds_float.hpp` and all six `.metal`/`.mm` pairs turned up four MSL defects that would have rejected compilation or violated Metal buffer alignment on first macOS build (`ours`):
 1. `SONAR_DS_ADDRESS_CONST` (`constant` on Metal) previously qualified `DsBpGroup&` and `ds_mat3&` even though `backproject_metal.metal` and `live_metal.metal` pass thread-local copies (`g.ds`, `rot`), while `DsProfileHeader&` (buffer 10, `offset: 0`) really is a `constant` buffer. Changing `SONAR_DS_ADDRESS_CONST` to `thread` alone would have broken `DsProfileHeader&`. Instead, `SONAR_DS_ADDRESS_CONST` (`constant`) now qualifies only `DsProfileHeader&`; `DsBpGroup&` uses `SONAR_DS_ADDRESS_THREAD_CONST` (`thread const` on Metal, `const` on C++); and `ds_mat3_mul_vec` / `ds_mat3_transpose_mul_vec` take `ds_mat3` by value.

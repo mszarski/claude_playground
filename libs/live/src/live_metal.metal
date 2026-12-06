@@ -1666,3 +1666,216 @@ kernel void sbl_update_kernel(constant MetalSblParams& p [[buffer(0)]],
   num[index] = ds_div(sum, live_long_to_ds(p.n_snapshots));
   den[index] = norm_sum;
 }
+
+// ============================================================================
+// 5. Resident Plain Backprojection Power & Cell Reduction (with SSP Profile)
+// ============================================================================
+
+struct MetalLiveBpRowParams {
+  ds_vec3 origin;
+  long n_points;
+  long n_groups;
+  long fine_stride;
+  int stop_and_hop;
+  int directivity_weight;
+  int spreading;
+  int profile;
+  int accumulate_fine;
+  int write_row_pwr;
+  int write_fine;
+  float fov_factor;
+  float angle_margin;
+  float pad0;
+};
+
+struct MetalLiveBpCellParams {
+  long total_cells;
+  long fine_stride;
+  long n_cells;
+  long k;
+  long skip_cells;
+  long kept_cells;
+  int cell_peak;
+  int accumulate;
+  int has_kept_out;
+  int pad0;
+};
+
+kernel void live_bp_row_power_kernel(constant MetalLiveBpRowParams& p [[buffer(0)]],
+                                     device const MetalLiveBpGroup* groups [[buffer(1)]],
+                                     device const MetalLiveBpRecord* records [[buffer(2)]],
+                                     device const float* samples [[buffer(3)]],
+                                     device const ds_vec3* dirs [[buffer(4)]],
+                                     device const ds_float* ranges [[buffer(5)]],
+                                     device float* row_pwr [[buffer(6)]],
+                                     device float* fine_out [[buffer(7)]],
+                                     constant DsProfileHeader& prof [[buffer(10)]],
+                                     device const float* prof_excess [[buffer(11)]],
+                                     device const float* prof_dsin [[buffer(12)]],
+                                     uint gid [[thread_position_in_grid]]) {
+  const long ip = long(gid);
+  if (ip >= p.n_points) return;
+
+  const long b = ip / p.fine_stride;
+  const long s_idx = ip % p.fine_stride;
+  const ds_vec3 x = ds_vec3_add(p.origin, ds_vec3_scale(dirs[b], ranges[s_idx]));
+
+  float acc_re = 0.0f, acc_im = 0.0f;
+  const float two_pi = 6.2831853f;
+  const float kFovMargin = 1.0e-3f;
+
+  for (long ig = 0; ig < p.n_groups; ++ig) {
+    const MetalLiveBpGroup g = groups[ig];
+    if (g.n_records <= 0L) continue;
+
+    const float c_sound = ds_to_float(g.ds.sound_speed);
+    if (p.fov_factor > 0.0f) {
+      const ds_vec3 ref0 = ds_vec3_add(g.ds.rx_pos, ds_mat3_mul_vec(g.ds.rot0, g.ds.ref_lever));
+      const ds_vec3 wb_ds = ds_mat3_transpose_mul_vec(g.ds.rot0, ds_vec3_sub(x, ref0));
+      const float wbx = ds_to_float(wb_ds.x);
+      const float wby = ds_to_float(wb_ds.y);
+      const float wbz = ds_to_float(wb_ds.z);
+      const float dist = sqrt(wbx * wbx + wby * wby + wbz * wbz);
+      const float flight = 2.0f * dist / c_sound;
+      const float reach = g.aperture + g.speed * flight + g.traj_allowance;
+      if (dist > reach) {
+        const float ratio = min(reach / dist, 1.0f);
+        const float margin = asin(ratio) + g.turn_rate * flight + kFovMargin +
+                             (p.profile != 0 ? p.angle_margin : 0.0f);
+        device const MetalLiveBpRecord& e0 = records[g.first_record];
+        const float inv_d = 1.0f / dist;
+        if (!live_in_fov_margin(e0.bx, e0.by, e0.bz, e0.ax, e0.ay, e0.az, e0.ex, e0.ey, e0.ez,
+                                e0.bw_az, e0.bw_el, wbx * inv_d, wby * inv_d, wbz * inv_d,
+                                p.fov_factor, margin)) {
+          continue;
+        }
+      }
+    }
+
+    const DsRefDelay ref =
+        p.profile != 0
+            ? ds_reference_delay_profile_core(g.ds, prof, prof_excess, prof_dsin, x, p.stop_and_hop != 0, nullptr, 0)
+            : ds_reference_delay_core(g.ds, x, p.stop_and_hop != 0, nullptr, 0);
+    if (!ds_isfinite(ref.tau)) continue;
+    const float c_elem = p.profile != 0 ? ref.c_rx : c_sound;
+
+    float tx_gain = 1.0f;
+    if (p.fov_factor > 0.0f || p.directivity_weight != 0) {
+      float tdx = 0.0f, tdy = 0.0f, tdz = 0.0f;
+      if (p.profile != 0) {
+        tdx = ref.tdx;
+        tdy = ref.tdy;
+        tdz = ref.tdz;
+      } else if (g.ds.tx_plane_wave != 0) {
+        tdx = ds_to_float(g.ds.tx_dir.x);
+        tdy = ds_to_float(g.ds.tx_dir.y);
+        tdz = ds_to_float(g.ds.tx_dir.z);
+      } else {
+        const float inv_rtx = 1.0f / max(ds_to_float(ref.r_tx), 1.0e-12f);
+        const ds_vec3 from_tx = ds_vec3_sub(x, g.ds.tx_pos);
+        tdx = ds_to_float(from_tx.x) * inv_rtx;
+        tdy = ds_to_float(from_tx.y) * inv_rtx;
+        tdz = ds_to_float(from_tx.z) * inv_rtx;
+      }
+      if (p.fov_factor > 0.0f &&
+          !live_in_fov(g.tx_bx, g.tx_by, g.tx_bz, g.tx_ax, g.tx_ay, g.tx_az,
+                       g.tx_ex, g.tx_ey, g.tx_ez, g.tx_bw_az, g.tx_bw_el,
+                       tdx, tdy, tdz, p.fov_factor)) {
+        continue;
+      }
+      if (p.directivity_weight != 0) {
+        tx_gain = live_directivity(g.tx_bx, g.tx_by, g.tx_bz, g.tx_ax, g.tx_ay, g.tx_az,
+                                   g.tx_ex, g.tx_ey, g.tx_ez, g.tx_bw_az, g.tx_bw_el,
+                                   tdx, tdy, tdz);
+      }
+    }
+
+    const float fs = ds_to_float(g.ds.sample_rate);
+    const float fc = ds_to_float(g.ds.carrier);
+    const float r_tx_f = ds_to_float(ref.r_tx);
+    float grp_re = 0.0f, grp_im = 0.0f;
+
+    for (long ir = 0; ir < g.n_records; ++ir) {
+      device const MetalLiveBpRecord& e = records[g.first_record + ir];
+      float tpx = 0.0f, tpy = 0.0f, tpz = 0.0f, r_elem = 0.0f;
+      const float dtau = ds_element_delay_f(ref, e.dx, e.dy, e.dz, c_elem, tpx, tpy, tpz, r_elem);
+
+      float wgt = e.weight * tx_gain;
+      if (p.fov_factor > 0.0f || p.directivity_weight != 0) {
+        const float inv_re = r_elem > 1.0e-12f ? (1.0f / r_elem) : 0.0f;
+        const float dx = r_elem > 1.0e-12f ? tpx * inv_re : e.bx;
+        const float dy = r_elem > 1.0e-12f ? tpy * inv_re : e.by;
+        const float dz = r_elem > 1.0e-12f ? tpz * inv_re : e.bz;
+        if (p.fov_factor > 0.0f && r_elem > 1.0e-12f &&
+            !live_in_fov(e.bx, e.by, e.bz, e.ax, e.ay, e.az, e.ex, e.ey, e.ez,
+                        e.bw_az, e.bw_el, dx, dy, dz, p.fov_factor)) {
+          continue;
+        }
+        if (p.directivity_weight != 0 && r_elem > 1.0e-12f) {
+          wgt *= live_directivity(e.bx, e.by, e.bz, e.ax, e.ay, e.az, e.ex, e.ey, e.ez,
+                                  e.bw_az, e.bw_el, dx, dy, dz);
+        }
+      }
+      if (p.spreading == 1) {
+        wgt *= sqrt(max(r_tx_f * r_elem, 0.0f));
+      } else if (p.spreading == 2) {
+        wgt *= r_tx_f * r_elem;
+      }
+
+      long n = 0;
+      float frac = 0.0f;
+      float cyc = 0.0f;
+      if (!ds_element_split(ref, dtau, fs, fc, n, frac, cyc)) continue;
+      if (!(frac >= 0.0f && frac <= 1.0f) || n < 0L || n + 1L >= g.n_samples) continue;
+
+      device const float* smp = samples + 2L * (g.sample_offset + ir * g.n_samples);
+      const float a = 1.0f - frac;
+      float re = a * smp[2L * n] + frac * smp[2L * n + 2L];
+      float im = a * smp[2L * n + 1L] + frac * smp[2L * n + 3L];
+
+      if (fc != 0.0f) {
+        cyc -= floor(cyc);
+        const float cs = cos(two_pi * cyc), sn = sin(two_pi * cyc);
+        const float rr = re * cs - im * sn;
+        im = re * sn + im * cs;
+        re = rr;
+      }
+      grp_re += wgt * re;
+      grp_im += wgt * im;
+    }
+
+    acc_re += grp_re;
+    acc_im += grp_im;
+  }
+
+  const float pwr = acc_re * acc_re + acc_im * acc_im;
+  if (p.write_row_pwr != 0) row_pwr[ip] = pwr;
+  if (p.write_fine != 0) fine_out[ip] = p.accumulate_fine != 0 ? (fine_out[ip] + pwr) : pwr;
+}
+
+kernel void live_bp_cell_reduce_kernel(constant MetalLiveBpCellParams& p [[buffer(0)]],
+                                       device const float* row_pwr [[buffer(1)]],
+                                       device float* full_cells [[buffer(2)]],
+                                       device float* kept_out [[buffer(3)]],
+                                       uint gid [[thread_position_in_grid]]) {
+  const long ic = long(gid);
+  if (ic >= p.total_cells) return;
+
+  const long b = ic / p.n_cells;
+  const long j = ic % p.n_cells;
+  device const float* src = row_pwr + b * p.fine_stride + j * p.k;
+
+  ds_float sum = {0.0f, 0.0f};
+  float top = 0.0f;
+  for (long q = 0; q < p.k; ++q) {
+    const float v = src[q];
+    sum = ds_add(sum, ds_from_float(v));
+    if (v > top) top = v;
+  }
+  const float val = p.cell_peak != 0 ? top : ds_to_float(ds_div(sum, live_long_to_ds(p.k)));
+  const float next = p.accumulate != 0 ? (full_cells[ic] + val) : val;
+  full_cells[ic] = next;
+  if (p.has_kept_out != 0 && j >= p.skip_cells) {
+    kept_out[b * p.kept_cells + (j - p.skip_cells)] = next;
+  }
+}

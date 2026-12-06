@@ -40,6 +40,8 @@
 
 namespace sonar::live {
 
+struct MapGeometry;
+
 /// recon/profile.py's defaults (DEFAULT_DR, DEFAULT_DZ, DEFAULT_DZS, MAX_EXACT_DEPTHS, DEFAULT_JUMP_TOL), max_turns 2
 /// and tol 1e-11 as `profile_table` takes them; their sources are stated there.
 inline constexpr double kProfileDr = 0.25;
@@ -63,8 +65,12 @@ ProfileKnots layered_knots(const std::vector<double>& depth, const std::vector<d
 
 /// The kernel's tables, owned; `view` points into them (do not copy an ImagingTable and keep the copy's view).
 struct ImagingTable {
-  std::vector<float> excess, dsin;  ///< [n_zs, nz, nr]
+  std::uint64_t id = 0;                ///< unique monotonic ID per built table instance, for device-buffer caches
+  std::vector<float> excess, dsin;     ///< [n_zs, nz, nr]
   std::vector<std::uint8_t> fallback;  ///< [n_zs, nz, nr] 1: no boundary-free path, the straight line held (ImagingProfile only)
+  bool any_fallback = false;           ///< true if any node in `fallback` is non-zero
+  std::int64_t summary_is_count = 0, summary_nz_cells = 0, summary_n_rb = 0;
+  std::vector<std::uint8_t> cell_block_summary;  ///< [is_count, nz_cells, n_rb] 64-ir-cell bitmask: 1=has_good, 2=has_bad
   recon::BpProfileTable view;
   ImagingTable() = default;
   ImagingTable(const ImagingTable&) = delete;
@@ -93,6 +99,12 @@ struct ImagingTableSpec {
 /// `table_for`'s sizing for one record (its transmitter and its receive reference point, the array centre) and these
 /// points, depths below `surface_z`, reach and depth span rounded outwards to whole steps (see the file's comment).
 ImagingTableSpec imaging_table_spec(const PingRecord& record, const std::vector<Vec3d>& points, double surface_z);
+/// O(n_b + n_r) counterpart for a polar fan `origin + dirs[b] * fine_ranges[s]`: exact match to `imaging_table_spec`
+/// by convexity of horizontal range and linearity of z along each ray `dirs[b]`.
+ImagingTableSpec imaging_table_spec_for_grid(const PingRecord& record, const Vec3d& origin, const std::vector<Vec3d>& dirs,
+                                             const std::vector<double>& fine_ranges, double surface_z);
+ImagingTableSpec imaging_table_spec_for_grid(const PingRecord& record, const MapGeometry& g,
+                                             const std::vector<double>& fine_ranges, double surface_z);
 
 /// The chain's profile and its tables. `table` returns the kernel's table for a record and its map's points, built
 /// once per distinct spec (the last `kCacheSize` kept), its depths moved back by `surface_z` into the record's frame.
@@ -104,10 +116,20 @@ class ImagingProfile {
   ImagingProfile(std::vector<double> depth, std::vector<double> speed, double water_depth, double surface_z,
                  bool anchor_local = true, double anchor_decay_m = 0.0);
   std::shared_ptr<const ImagingTable> table(const PingRecord& record, const std::vector<Vec3d>& points);
+  std::shared_ptr<const ImagingTable> table_for_grid(const PingRecord& record, const Vec3d& origin,
+                                                     const std::vector<Vec3d>& dirs, const std::vector<double>& fine_ranges);
+  std::shared_ptr<const ImagingTable> table_for_grid(const PingRecord& record, const MapGeometry& g,
+                                                     const std::vector<double>& fine_ranges);
   /// The map points of `points` that take the straight line on either leg (a table corner without a boundary-free path,
   /// or outside the tables), looked up as the kernel does from the transmitter and the receive reference point at
   /// transmit (the receiver's travel during the flight is left out of this count).
   static std::int64_t fallback_count(const ImagingTable& table, const PingRecord& record, const std::vector<Vec3d>& points);
+  /// Fast grid counterpart over `origin + dirs[b] * fine_ranges[s]` without allocating `points`: exact `==` parity
+  /// with `fallback_count` across level, tilted, rolled, and bistatic geometries.
+  static std::int64_t fallback_count_for_grid(const ImagingTable& table, const PingRecord& record, const Vec3d& origin,
+                                              const std::vector<Vec3d>& dirs, const std::vector<double>& fine_ranges);
+  static std::int64_t fallback_count_for_grid(const ImagingTable& table, const PingRecord& record, const MapGeometry& g,
+                                              const std::vector<double>& fine_ranges);
   /// Tables built so far (a rebuild each ping means the cache misses: a diving vehicle, a changing record speed).
   std::int64_t builds() const { return builds_; }
   /// The chain's running count of map points held straight (fallback_count of each map), taken once a ping.
@@ -119,6 +141,8 @@ class ImagingProfile {
   }
 
  private:
+  std::shared_ptr<const ImagingTable> table_from_spec(ImagingTableSpec spec, const PingRecord& record);
+
   std::vector<double> depth_, speed_;
   double water_depth_, surface_z_;
   bool anchor_local_;

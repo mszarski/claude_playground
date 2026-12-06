@@ -100,5 +100,9 @@ struct ArrivalTable {
 ArrivalTable first_arrival_table(const Profile& prof, double zs, double c_ref, double r0, double dr, std::int64_t nr,
                                  double z0, double dz, std::int64_t nz, int max_turns, const std::vector<double>& angle_grid,
                                  double tol);
+/// Multi-depth counterpart: solves all `(izs, iz)` rows (`[sensor_depths.size(), nz, nr]`) in one flat host-parallel pass.
+ArrivalTable first_arrival_tables(const Profile& prof, const std::vector<double>& sensor_depths, double c_ref, double r0,
+                                  double dr, std::int64_t nr, double z0, double dz, std::int64_t nz, int max_turns,
+                                  const std::vector<double>& angle_grid, double tol);
 
 }  // namespace sonar::sim::refraction

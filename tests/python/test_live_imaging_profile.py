@@ -302,3 +302,206 @@ def test_with_the_elevation_stage_the_maps_range_and_bearing_are_reported():
     assert off["range_m"] - twin["range_m"] < -2.0 and abs(on["range_m"] - twin["range_m"]) < 0.3
     assert abs(on["bearing_deg"] - twin["bearing_deg"]) < 0.3 and "cone_bearing_deg" not in on and "cone_bearing_deg" in off
     assert on.get("depth_m") is not None
+
+
+@pytest.mark.parametrize(
+    "rpy_deg,vz,bistatic_arm,water_depth,r_max,expect_fallback",
+    [
+        ((0.0, 0.0, 0.0), 0.0, (0.0, 0.0, 0.0), 60.0, 120.0, False),      # level, 0% shadow fallback
+        ((0.0, 0.0, 0.0), 0.0, (0.0, 0.0, 0.0), 60.0, 220.0, True),       # level, crosses 183 m shadow zone (partial fallback)
+        ((5.0, -2.5, 33.0), 0.0, (0.0, 0.0, 0.0), 26.5, 50.0, True),      # rolled + pitched + yawed across shallow bed
+        ((3.5, 1.8, -20.0), 0.25, (0.0, 0.0, 0.0), 25.2, 45.0, True),     # rolled + pitched + vertical receiver motion (allow_exact=False)
+        ((-4.0, 2.2, 15.0), -0.22, (1.8, -0.9, 1.1), 25.5, 45.0, True),   # bistatic + tilted + diving
+        ((12.0, -8.0, 0.0), 0.0, (0.0, 0.0, 0.0), 24.5, 40.0, True),      # shallow bed: large fraction of fan below bottom
+    ],
+)
+def test_table_for_grid_and_fallbacks_for_grid_exact_parity_across_attitudes(
+    rpy_deg, vz, bistatic_arm, water_depth, r_max, expect_fallback
+):
+    """sonar-cqy6: O(n_b) `table_for_grid` and block-culled `fallbacks_for_grid` match full-point `table(record, pts)`
+    and `fallbacks(record, pts)` to 0 ULP / exact integer `==` across level, rolled, pitched, vertically moving, and
+    bistatic platforms, with 0%, partial, and heavy shadow/boundary fallback."""
+    from gpusonar.recon import fls as _fls
+
+    rec = _record(z=24.0, vz=vz)
+    g = rec.geometry
+    rpy_rad = tuple(float(np.radians(a)) for a in rpy_deg)
+    tx_p, rx_p = g.tx_pose, g.rx_pose
+    tx_p.rpy = rpy_rad
+    rx_p.rpy = rpy_rad
+    g.tx_pose, g.rx_pose = tx_p, rx_p
+    if any(v != 0.0 for v in bistatic_arm):
+        tx_el = g.tx
+        tx_el.lever_arm = bistatic_arm
+        g.tx = tx_el
+    rec.geometry = g
+
+    bearings = np.radians(np.linspace(-35.0, 35.0, 71))
+    fine_r = np.linspace(15.0, r_max, 512)
+    all_pos = rec.rx_positions()
+    _, forward, _, _ = _fls.array_frame(rec)
+    origin = all_pos.mean(axis=0)
+    _, _, vt = np.linalg.svd(all_pos - origin, full_matrices=False)
+    across = vt[0] - forward * (vt[0] @ forward)
+    across /= np.linalg.norm(across)
+    if (all_pos[-1] - all_pos[0]) @ across < 0:
+        across = -across
+    dirs = np.cos(bearings)[:, None] * forward[None, :] + np.sin(bearings)[:, None] * across[None, :]
+    pts = _fls.polar_points(origin, forward, across, fine_r, bearings).reshape(-1, 3)
+
+    prof_pts = core.LiveImagingProfile(FLS_PROFILE["depth"], FLS_PROFILE["speed"], water_depth=water_depth)
+    prof_grid = core.LiveImagingProfile(FLS_PROFILE["depth"], FLS_PROFILE["speed"], water_depth=water_depth)
+
+    t_pts = prof_pts.table(rec, pts)
+    t_grid = prof_grid.table_for_grid(rec, origin, dirs, fine_r.tolist())
+    assert prof_pts.builds == 1 and prof_grid.builds == 1
+    assert set(t_pts) == set(t_grid)
+    for k in ("excess", "dsin"):
+        assert np.array_equal(t_grid[k], t_pts[k], equal_nan=True), k
+    for k in set(t_pts) - {"excess", "dsin"}:
+        assert t_grid[k] == t_pts[k], k
+
+    fb_pts = prof_pts.fallbacks(rec, pts)
+    fb_grid = prof_grid.fallbacks_for_grid(rec, origin, dirs, fine_r.tolist())
+    assert fb_grid == fb_pts
+    if expect_fallback:
+        assert fb_grid > 0
+    else:
+        assert fb_grid == 0
+
+
+def test_multithreaded_profile_table_build_bit_identical_to_python_reference():
+    """sonar-cqy6: flattened `(izs, iz)` parallel table build in `refraction.cpp` / `imaging_profile.cpp` produces
+    bit-for-bit identical `excess` and `dsin` arrays to `recon/profile.py` across multiple sensor-depth slices."""
+    zs = [23.6, 23.8, 24.0, 24.2]
+    want = profile_table(dict(FLS_PROFILE, water_depth=60.0), zs, 1502.5, 80.0, (22.5, 25.5))
+    got = core.live_profile_table(FLS_PROFILE["depth"], FLS_PROFILE["speed"], 60.0, zs, 1502.5, 80.0, 22.5, 25.5)
+    assert np.array_equal(got["excess"], want["excess"], equal_nan=True)
+    assert np.array_equal(got["dsin"], want["dsin"], equal_nan=True)
+
+
+@pytest.mark.skipif(not core.cuda_available(), reason="CUDA device required for resident and CUDA Graph profile tests")
+def test_cuda_resident_and_cuda_graph_imaging_profile_exact_parity(monkeypatch):
+    """sonar-cqy6: on `backend='cuda'`, `LiveGpuMapRunner` (`cuda_graph=False` and `cuda_graph=True`) produces 0-ULP
+    bit-identical fine power maps and cell powers to non-resident `core.backproject(..., refraction=table)`, and both
+    Python and C++ `LiveChain` engines produce identical detections, fallback counts, `kDLCUDA` `fine_power_dlpack()`
+    views, and steady-state `cuda_graph_launches` increments (including re-capture when sensor depth changes), matching
+    the D-353 non-resident `map_of(record)` path."""
+    from gpusonar.config import load_yaml
+    from gpusonar.recon import fls as _fls
+
+    # 1. Direct 0-ULP bit-for-bit check against core.backproject(..., refraction=table) on a rolled platform
+    rec = _scene("fls_120k_live_thermocline")[0].copy()
+    g = rec.geometry
+    tx_p, rx_p = g.tx_pose, g.rx_pose
+    tx_p.rpy = (0.04, -0.02, 0.25)
+    rx_p.rpy = (0.04, -0.02, 0.25)
+    g.tx_pose, g.rx_pose = tx_p, rx_p
+    rec.geometry = g
+    _fls.prepare([rec], backend=core.Backend.Cuda)
+
+    bearings = np.radians(np.linspace(-20.0, 20.0, 41))
+    n_cells, cell_samples, skip = 64, 4, 3
+    fine_r = np.linspace(30.0, 210.0, n_cells * cell_samples)
+
+    all_pos = rec.rx_positions()
+    _, forward, _, _ = _fls.array_frame(rec)
+    origin = all_pos.mean(axis=0)
+    _, _, vt = np.linalg.svd(all_pos - origin, full_matrices=False)
+    across = vt[0] - forward * (vt[0] @ forward)
+    across /= np.linalg.norm(across)
+    if (all_pos[-1] - all_pos[0]) @ across < 0:
+        across = -across
+    pts = _fls.polar_points(origin, forward, across, fine_r, bearings)
+    weights = [_fls.aperture_weights(rec, "hann", all_pos).tolist()]
+
+    img_ref = core.LiveImagingProfile(FLS_PROFILE["depth"], FLS_PROFILE["speed"], water_depth=60.0)
+    tbl = img_ref.table(rec, pts.reshape(-1, 3))
+    fb_ref = img_ref.fallbacks(rec, pts.reshape(-1, 3))
+    cpx_ref = core.backproject([rec], pts.reshape(-1, 3), interp="linear", weights=weights, backend=core.Backend.Cuda,
+                               refraction=tbl).reshape(pts.shape[:2]).T
+    fine_ref = np.float32(cpx_ref.real * cpx_ref.real + cpx_ref.imag * cpx_ref.imag)
+    cells_ref = np.float32(fine_ref.reshape(len(bearings), n_cells, cell_samples).astype(np.float64).mean(axis=2))[:, skip:]
+
+    for use_graph in (False, True):
+        runner = core.LiveImagingProfile(FLS_PROFILE["depth"], FLS_PROFILE["speed"], water_depth=60.0)
+        gpu_runner = core.LiveGpuMapRunner(core.Backend.Cuda, 0)
+        for p_idx in range(3):
+            pwr_got, fb_got = gpu_runner.run([rec], bearings.tolist(), fine_r.tolist(), n_cells, cell_samples, skip,
+                                             True, False, use_graph, runner)
+            fine_got = gpu_runner.download_fine()
+            assert fb_got == fb_ref
+            np.testing.assert_array_equal(fine_got, fine_ref[:, skip * cell_samples:])
+            np.testing.assert_array_equal(pwr_got, cells_ref)
+            if use_graph:
+                assert gpu_runner.cuda_graph_launches == p_idx
+
+    # 2. Full LiveChain parity vs D-353 non-resident baseline across engines & cuda_graph + depth step re-capture
+    base_cfg = load_yaml(DEPLOY / "popoto_vehicle_elevation.yaml")["chain"]
+    base_cfg = {k: v for k, v in base_cfg.items() if k not in ("sync", "coverage")}
+    base_cfg["elevation"] = dict(base_cfg["elevation"], ssp=LONG_PROFILE)
+    base_cfg["imaging_profile"] = {"mode": "on", "water_depth_m": 200.0}
+    thermo_pings = _scene("popoto_live_thermocline")
+
+    monkeypatch.setenv("GPUSONAR_LIVE_NONRESIDENT_PROFILE", "d353")
+    with LiveChain(dict(base_cfg, engine="cpp", backend="cuda", cuda_graph=False, doa="map")) as ch_d353:
+        rep_d353 = ch_d353.process(thermo_pings[0].copy())
+        pwr_d353 = ch_d353.last["power"].copy()
+    monkeypatch.delenv("GPUSONAR_LIVE_NONRESIDENT_PROFILE", raising=False)
+
+    reports = {}
+    for eng in ("cpp", "python"):
+        for use_graph in (False, True):
+            cfg = dict(base_cfg, engine=eng, backend="cuda", cuda_graph=use_graph, doa="map")
+            with LiveChain(cfg) as ch:
+                reps = []
+                for k_idx in range(3):
+                    p = thermo_pings[0].copy()
+                    reps.append(ch.process(p))
+                    if k_idx == 0:
+                        np.testing.assert_array_equal(ch.last["power"], pwr_d353)
+                assert ch.cuda_graph_launches == (2 if use_graph else 0)
+                fv = ch.fine_power_dlpack()
+                assert fv.__dlpack_device__() == (2, 0)
+                assert fv.data_ptr() != 0
+                for k_idx in range(2):
+                    p_deep = thermo_pings[0].copy()
+                    geom = p_deep.geometry
+                    tx_p, rx_p = geom.tx_pose, geom.rx_pose
+                    tx_p.position = (tx_p.position[0], tx_p.position[1], tx_p.position[2] + 5.0)
+                    rx_p.position = (rx_p.position[0], rx_p.position[1], rx_p.position[2] + 5.0)
+                    geom.tx_pose, geom.rx_pose = tx_p, rx_p
+                    p_deep.geometry = geom
+                    reps.append(ch.process(p_deep))
+                assert ch.cuda_graph_launches == (3 if use_graph else 0)
+                reports[(eng, use_graph)] = reps
+
+    for eng in ("cpp", "python"):
+        assert reports[(eng, False)][0]["imaging_fallback_pixels"] == rep_d353["imaging_fallback_pixels"]
+        assert reports[("cpp", False)][0]["detections"] == rep_d353["detections"]
+        for r_eager, r_graph in zip(reports[(eng, False)], reports[(eng, True)]):
+            assert r_eager["imaging_fallback_pixels"] == r_graph["imaging_fallback_pixels"]
+            assert r_eager["detections"] == r_graph["detections"]
+    for r_cpp, r_py in zip(reports[("cpp", True)], reports[("python", True)]):
+        assert r_cpp["imaging_fallback_pixels"] == r_py["imaging_fallback_pixels"]
+        assert len(r_cpp["detections"]) == len(r_py["detections"])
+        for dc, dp in zip(r_cpp["detections"], r_py["detections"]):
+            assert dc["range_m"] == pytest.approx(dp["range_m"], abs=1e-4)
+            assert dc["bearing_deg"] == pytest.approx(dp["bearing_deg"], abs=1e-4)
+            assert dc["snr_db"] == pytest.approx(dp["snr_db"], abs=1e-3)
+
+
+def test_gpu_benchmark_suite_if_requested():
+    """Opt-in `l4x1` GPU latency & parity benchmark (`GPUSONAR_BENCH_IMGPROFILE=1`); skipped in normal test runs."""
+    import os
+    import subprocess
+    import sys
+
+    if os.environ.get("GPUSONAR_BENCH_IMGPROFILE") != "1":
+        pytest.skip("set GPUSONAR_BENCH_IMGPROFILE=1 to run the l4x1 imaging_profile GPU benchmark")
+    script = pathlib.Path(__file__).resolve().parents[2] / "tools" / "bench_live_imaging_profile_gpu.py"
+    res = subprocess.run([sys.executable, str(script)], text=True)
+    assert res.returncode == 0
+
+
+

@@ -379,14 +379,29 @@ BeamMap mvdr_beamform(const PingRecord& record, const std::vector<double>& beari
 }
 
 #if !SONAR_HAVE_CUDA
+std::shared_ptr<PlainCudaGraphCache> plain_cuda_graph_cache_create() { return nullptr; }
+
 std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_resident(
     const std::vector<recon::BpInputs>&, const std::vector<MapGeometry>&, const std::vector<double>&,
-    std::int64_t, std::int64_t, std::int64_t, bool, bool, int, std::vector<float>&) {
+    std::int64_t, std::int64_t, std::int64_t, bool, bool, int, std::vector<float>&,
+    const std::vector<const recon::BpProfileTable*>*, const std::vector<std::uint64_t>*, PlainCudaGraphCache*) {
   throw std::runtime_error("backprojection_power_cuda_resident: built without the CUDA backend");
+}
+
+std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_graph(
+    PlainCudaGraphCache&, const std::vector<recon::BpInputs>&, const std::vector<MapGeometry>&,
+    const std::vector<double>&, std::int64_t, std::int64_t, std::int64_t, bool, bool, int,
+    std::vector<float>&, std::uint64_t&, const std::vector<const recon::BpProfileTable*>*,
+    const std::vector<std::uint64_t>*) {
+  throw std::runtime_error("backprojection_power_cuda_graph: built without the CUDA backend");
 }
 
 void download_flagged_fine_rows(const SweepBankDeviceMaps&, const unsigned char*, std::vector<float>&) {
   throw std::runtime_error("download_flagged_fine_rows: built without the CUDA backend");
+}
+
+void download_device_maps_fine(const SweepBankDeviceMaps&, std::vector<float>&) {
+  throw std::runtime_error("download_device_maps_fine: built without the CUDA backend");
 }
 #endif
 

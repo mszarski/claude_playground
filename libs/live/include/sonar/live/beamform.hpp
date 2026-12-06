@@ -88,20 +88,36 @@ BeamformProfile beamform_profile();
 void beamform_profile_reset();
 
 struct MapGeometry;
+struct PlainCudaGraphCache;
 struct SweepBankDeviceMaps;
 
-/// Device-resident backprojection power map for plain LiveChain on Backend::Cuda (sonar-1m4): computes each row's
-/// backprojected power directly on `device` (accumulating stacked rows in power on the device), writes `[n_bearings *
-/// n_cells]` cell powers (`cell_peak`: max, else mean) to `host_cells`, and when `keep_device_maps` is true returns
-/// device-resident `fine` and `cell_mean` (after `skip_cells` blanked cells) for `multiscale_cells_cuda_resident`.
+std::shared_ptr<PlainCudaGraphCache> plain_cuda_graph_cache_create();
+
+/// Device-resident backprojection power map for plain LiveChain on Backend::Cuda (sonar-1m4, sonar-cqy6): computes each
+/// row's backprojected power directly on `device` (accumulating stacked rows in power on the device, optionally through
+/// per-row `BpProfileTable` sound-speed profile tables), writes `[n_bearings * n_cells]` cell powers (`cell_peak`: max,
+/// else mean) to `host_cells`, and when `keep_device_maps` is true returns device-resident `fine` and `cell_mean`
+/// (after `skip_cells` blanked cells) for `multiscale_cells_cuda_resident`.
 std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_resident(
     const std::vector<recon::BpInputs>& row_inputs, const std::vector<MapGeometry>& geometries,
     const std::vector<double>& fine_ranges, std::int64_t n_cells, std::int64_t cell_samples,
-    std::int64_t skip_cells, bool cell_peak, bool keep_device_maps, int device, std::vector<float>& host_cells);
+    std::int64_t skip_cells, bool cell_peak, bool keep_device_maps, int device, std::vector<float>& host_cells,
+    const std::vector<const recon::BpProfileTable*>* row_profiles = nullptr,
+    const std::vector<std::uint64_t>* row_table_ids = nullptr,
+    PlainCudaGraphCache* cache = nullptr);
+
+std::shared_ptr<SweepBankDeviceMaps> backprojection_power_cuda_graph(
+    PlainCudaGraphCache& cache, const std::vector<recon::BpInputs>& row_inputs,
+    const std::vector<MapGeometry>& geometries, const std::vector<double>& fine_ranges,
+    std::int64_t n_cells, std::int64_t cell_samples, std::int64_t skip_cells, bool cell_peak,
+    bool keep_device_maps, int device, std::vector<float>& host_cells, std::uint64_t& graph_launches_out,
+    const std::vector<const recon::BpProfileTable*>* row_profiles = nullptr,
+    const std::vector<std::uint64_t>* row_table_ids = nullptr);
 
 /// Copies only the bearing rows of `dm.fine` that hold at least one non-zero cell in `flag` (`[dm.n_b * dm.n_cells]`)
 /// into `host_fine` (`[dm.n_b * dm.fine_stride]`), so `multiscale_group` reads exact fine samples on detected beams
 /// without downloading unflagged beams (0 bytes transferred on target-free pings; sonar-1m4).
 void download_flagged_fine_rows(const SweepBankDeviceMaps& dm, const unsigned char* flag, std::vector<float>& host_fine);
+void download_device_maps_fine(const SweepBankDeviceMaps& dm, std::vector<float>& host_kept_fine);
 
 }  // namespace sonar::live
