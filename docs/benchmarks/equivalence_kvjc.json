@@ -1,7 +1,7 @@
 {
  "generated_by": "tools/equivalence_evidence.py",
- "commit": "aba7e92 + step A working tree (the table of `--print`; the one-ping end-to-end runs `--full` / `--per-path` did not finish on the shared CPU: a GPU-job item)",
- "command": "PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/equivalence_evidence.py --print",
+ "commit": "94a31c70",
+ "command": "PYTHONPATH=python OMP_NUM_THREADS=1 python3 tools/equivalence_evidence.py --full popoto_static_trial_2row sst_pursuit --per-path",
  "rows": [
   {
    "fix": "wind_on_image_source",
@@ -366,7 +366,128 @@
    "strongest_path_change_db": 3.462,
    "surface_paths_change_db": 1.031,
    "coherent_surface_change_db": 3.913
+  },
+  {
+   "fix": "wind_on_image_source",
+   "scenario": "asiaex_dahl_2004",
+   "note": "no target scatterers (only seabed, surface or wakes)"
+  },
+  {
+   "fix": "wind_on_image_source",
+   "scenario": "popoto_passive_moving_ships",
+   "note": "no target scatterers (only seabed, surface or wakes)"
+  },
+  {
+   "fix": "wind_on_image_source",
+   "scenario": "sst_asiaex",
+   "note": "no target scatterers (only seabed, surface or wakes)"
   }
  ],
- "full": []
+ "full": [
+  {
+   "scenario": "popoto_static_trial_2row",
+   "fix": "wind_on_image_source",
+   "record_rms_change_db": -0.054,
+   "record_peak_change_db": -0.463,
+   "largest_sample_change_re_peak": 0.339671
+  },
+  {
+   "scenario": "sst_pursuit",
+   "fix": "wind_on_image_source",
+   "record_rms_change_db": -0.0,
+   "record_peak_change_db": 0.036,
+   "largest_sample_change_re_peak": 0.028059
+  },
+  {
+   "scenario": "buried_objects",
+   "fix": "per_path",
+   "record_rms_change_db": 0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.0
+  },
+  {
+   "scenario": "fls_120k_quay_multipath",
+   "fix": "per_path",
+   "record_rms_change_db": 0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.0
+  },
+  {
+   "scenario": "fls_120k_sea_state_mine",
+   "fix": "per_path",
+   "record_rms_change_db": -0.001,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.024301
+  },
+  {
+   "scenario": "fls_120k_transit",
+   "fix": "per_path",
+   "record_rms_change_db": -0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.011506
+  },
+  {
+   "scenario": "fls_120k_transit_line",
+   "fix": "per_path",
+   "record_rms_change_db": -0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.011506
+  },
+  {
+   "scenario": "fls_170k_transit",
+   "fix": "per_path",
+   "record_rms_change_db": 0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.000322
+  },
+  {
+   "scenario": "fls_330k_transit",
+   "fix": "per_path",
+   "record_rms_change_db": -0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.000487
+  },
+  {
+   "scenario": "pool_fls_p4_2v_walls",
+   "fix": "per_path",
+   "record_rms_change_db": 0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.0
+  },
+  {
+   "scenario": "popoto_trial_sea_state_bubble",
+   "fix": "per_path",
+   "record_rms_change_db": -0.001,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.018901
+  },
+  {
+   "scenario": "sas_auv_mesh_multipath",
+   "fix": "per_path",
+   "record_rms_change_db": -0.015,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.086958
+  },
+  {
+   "scenario": "sas_auv_multipath",
+   "fix": "per_path",
+   "record_rms_change_db": -0.0,
+   "record_peak_change_db": -0.0,
+   "largest_sample_change_re_peak": 0.002869
+  },
+  {
+   "scenario": "sst_echo_level",
+   "fix": "per_path",
+   "record_rms_change_db": 0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.0
+  },
+  {
+   "scenario": "sst_pursuit",
+   "fix": "per_path",
+   "record_rms_change_db": 0.0,
+   "record_peak_change_db": 0.0,
+   "largest_sample_change_re_peak": 0.0
+  }
+ ]
 }
