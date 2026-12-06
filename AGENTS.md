@@ -36,7 +36,7 @@ Silicon Metal 3 (`docs/METAL.md`) backends. The long-range live chain exists in 
    `docs/tasks/VEHICLE_ADAPTERS.md`, `docs/tasks/REAL_DATA.md`, `docs/tasks/PROPAGATION_3D.md`,
    `docs/tasks/SST_GAPS_JACKSON.md` (with the reading notes in `docs/references/` and Section 7 of
    `docs/ASSUMPTIONS_AND_REFERENCES.md`).
-6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md`, `docs/PHYSICS_NOTES.md` (Secs. 1–52), and `docs/REFERENCES.md`, with status words
+6. Sources & assumptions: `docs/ASSUMPTIONS_AND_REFERENCES.md`, `docs/PHYSICS_NOTES.md` (Secs. 1–56), and `docs/REFERENCES.md`, with status words
    `confirmed` (read in the source), `via secondary`, `ours`, `unconfirmed`. Every change names its source
    in those words.
 
