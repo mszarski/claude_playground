@@ -115,6 +115,7 @@ export PYTHONPATH="$PWD/python${PYTHONPATH:+:$PYTHONPATH}"
 status=0
 
 upload() {
+  [ "${GPUSONAR_DOPPLER_UPLOAD_END_ONLY:-0}" = "1" ] && return 0
   if [ -n "${GPUSONAR_UPLOAD_REPO:-}" ]; then
     # The record cache stays behind: it is large and the JSON holds what was measured.
     hf upload "$GPUSONAR_UPLOAD_REPO" "$out" "${GPUSONAR_UPLOAD_PATH:-doppler}" --type dataset --exclude "cache/*" > /dev/null \
@@ -384,5 +385,8 @@ if [[ $runs == *,regen,* ]]; then
   done
   run regen 10m "$py" tools/regen_stale.py merge --out "$out" --backend "$be" --tree "${GPUSONAR_DOPPLER_REGEN_TREE:-$(git rev-parse --short HEAD 2> /dev/null || echo unknown)}"
   upload
+fi
+if [ "${GPUSONAR_DOPPLER_UPLOAD_END_ONLY:-0}" = "1" ]; then
+  GPUSONAR_DOPPLER_UPLOAD_END_ONLY=0 upload
 fi
 exit "$status"

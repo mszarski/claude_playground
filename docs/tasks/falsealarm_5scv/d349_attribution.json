@@ -1,0 +1,419 @@
+{
+ "what": "Exact sub-test attribution of every false detection in docs/tasks/falsealarm_d349/{base_a,base_b,alt_a,alt_b}.json by matching against the paired `before` variant (where sample and cell_mean detections preserve identical peak/background snr_db while hull detections remap hull_equiv through thr[0]/hull_thr; verified by CPU replay of seed 71069 ping 1725 and seed 70196 ping 4902); ours",
+ "parts": {
+  "base_a": {
+   "build": "popoto_face_3x32",
+   "sea_state": 3,
+   "pings": 5000,
+   "seeds": [
+    70000,
+    70199
+   ],
+   "counts_9db": {
+    "hull": 2,
+    "cell_mean": 0,
+    "sample": 3
+   },
+   "counts_0db": {
+    "hull": 2,
+    "cell_mean": 1,
+    "sample": 3
+   },
+   "detections": [
+    {
+     "ping": 833,
+     "seed": 70033,
+     "range_m": 12521.981,
+     "bearing_deg": -50.0,
+     "snr_db": 8.40226,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 2413,
+     "seed": 70096,
+     "range_m": 11455.459,
+     "bearing_deg": 23.9,
+     "snr_db": 10.05791,
+     "extent_m": 94,
+     "reported_9db": true,
+     "subtest": "hull"
+    },
+    {
+     "ping": 2692,
+     "seed": 70107,
+     "range_m": 12546.926,
+     "bearing_deg": -53.107,
+     "snr_db": 10.14878,
+     "extent_m": 2,
+     "reported_9db": true,
+     "subtest": "sample"
+    },
+    {
+     "ping": 2835,
+     "seed": 70113,
+     "range_m": 11932.354,
+     "bearing_deg": 37.5,
+     "snr_db": 9.88948,
+     "extent_m": 54,
+     "reported_9db": true,
+     "subtest": "hull"
+    },
+    {
+     "ping": 4323,
+     "seed": 70172,
+     "range_m": 12061.547,
+     "bearing_deg": 21.5,
+     "snr_db": 9.98398,
+     "extent_m": 2,
+     "reported_9db": true,
+     "subtest": "sample"
+    },
+    {
+     "ping": 4902,
+     "seed": 70196,
+     "range_m": 11307.422,
+     "bearing_deg": -52.0,
+     "snr_db": 10.03217,
+     "extent_m": 2,
+     "reported_9db": true,
+     "subtest": "sample"
+    }
+   ]
+  },
+  "base_b": {
+   "build": "popoto_face_3x32",
+   "sea_state": 3,
+   "pings": 5000,
+   "seeds": [
+    71000,
+    71199
+   ],
+   "counts_9db": {
+    "hull": 2,
+    "cell_mean": 1,
+    "sample": 1
+   },
+   "counts_0db": {
+    "hull": 2,
+    "cell_mean": 7,
+    "sample": 1
+   },
+   "detections": [
+    {
+     "ping": 1643,
+     "seed": 71065,
+     "range_m": 11815.032,
+     "bearing_deg": 1.0,
+     "snr_db": 6.93485,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 1718,
+     "seed": 71068,
+     "range_m": 12621.908,
+     "bearing_deg": -19.249,
+     "snr_db": 7.77111,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 1725,
+     "seed": 71069,
+     "range_m": 12136.982,
+     "bearing_deg": 13.54,
+     "snr_db": 9.11755,
+     "extent_m": 2,
+     "reported_9db": true,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 2963,
+     "seed": 71118,
+     "range_m": 12027.581,
+     "bearing_deg": 4.5,
+     "snr_db": 9.97816,
+     "extent_m": 50,
+     "reported_9db": true,
+     "subtest": "hull"
+    },
+    {
+     "ping": 3112,
+     "seed": 71124,
+     "range_m": 12042.057,
+     "bearing_deg": -18.25,
+     "snr_db": 7.74416,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 3527,
+     "seed": 71141,
+     "range_m": 12399.81,
+     "bearing_deg": -34.249,
+     "snr_db": 6.99299,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 3564,
+     "seed": 71142,
+     "range_m": 11426.78,
+     "bearing_deg": 41.0,
+     "snr_db": 8.46876,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 4150,
+     "seed": 71166,
+     "range_m": 12513.738,
+     "bearing_deg": 5.5,
+     "snr_db": 8.62586,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 4903,
+     "seed": 71196,
+     "range_m": 11912.542,
+     "bearing_deg": 21.5,
+     "snr_db": 9.96524,
+     "extent_m": 2,
+     "reported_9db": true,
+     "subtest": "sample"
+    },
+    {
+     "ping": 4905,
+     "seed": 71196,
+     "range_m": 12240.32,
+     "bearing_deg": -46.751,
+     "snr_db": 9.96779,
+     "extent_m": 42,
+     "reported_9db": true,
+     "subtest": "hull"
+    }
+   ]
+  },
+  "alt_a": {
+   "build": "popoto_face_3x32_ss5",
+   "sea_state": 5,
+   "pings": 5000,
+   "seeds": [
+    72000,
+    72199
+   ],
+   "counts_9db": {
+    "hull": 1,
+    "cell_mean": 0,
+    "sample": 0
+   },
+   "counts_0db": {
+    "hull": 1,
+    "cell_mean": 4,
+    "sample": 0
+   },
+   "detections": [
+    {
+     "ping": 1182,
+     "seed": 72047,
+     "range_m": 11963.612,
+     "bearing_deg": -17.0,
+     "snr_db": 7.93038,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 1937,
+     "seed": 72077,
+     "range_m": 12156.295,
+     "bearing_deg": -36.0,
+     "snr_db": 7.66905,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 3297,
+     "seed": 72131,
+     "range_m": 12434.673,
+     "bearing_deg": -42.677,
+     "snr_db": 9.93195,
+     "extent_m": 92,
+     "reported_9db": true,
+     "subtest": "hull"
+    },
+    {
+     "ping": 4362,
+     "seed": 72174,
+     "range_m": 12642.355,
+     "bearing_deg": -28.252,
+     "snr_db": 8.30162,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 4979,
+     "seed": 72199,
+     "range_m": 11476.388,
+     "bearing_deg": -43.927,
+     "snr_db": 8.86103,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    }
+   ]
+  },
+  "alt_b": {
+   "build": "popoto_face_3x32_ss5",
+   "sea_state": 5,
+   "pings": 5000,
+   "seeds": [
+    73000,
+    73199
+   ],
+   "counts_9db": {
+    "hull": 2,
+    "cell_mean": 0,
+    "sample": 3
+   },
+   "counts_0db": {
+    "hull": 2,
+    "cell_mean": 4,
+    "sample": 3
+   },
+   "detections": [
+    {
+     "ping": 208,
+     "seed": 73008,
+     "range_m": 12691.036,
+     "bearing_deg": 42.5,
+     "snr_db": 8.45892,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 596,
+     "seed": 73023,
+     "range_m": 12279.48,
+     "bearing_deg": 27.21,
+     "snr_db": 10.36219,
+     "extent_m": 2,
+     "reported_9db": true,
+     "subtest": "sample"
+    },
+    {
+     "ping": 627,
+     "seed": 73025,
+     "range_m": 12200.978,
+     "bearing_deg": 26.753,
+     "snr_db": 8.08647,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 709,
+     "seed": 73028,
+     "range_m": 12434.707,
+     "bearing_deg": -21.508,
+     "snr_db": 10.12029,
+     "extent_m": 2,
+     "reported_9db": true,
+     "subtest": "sample"
+    },
+    {
+     "ping": 892,
+     "seed": 73035,
+     "range_m": 11814.092,
+     "bearing_deg": -48.164,
+     "snr_db": 10.51526,
+     "extent_m": 2,
+     "reported_9db": true,
+     "subtest": "sample"
+    },
+    {
+     "ping": 1424,
+     "seed": 73056,
+     "range_m": 12069.007,
+     "bearing_deg": -41.25,
+     "snr_db": 8.07086,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    },
+    {
+     "ping": 3834,
+     "seed": 73153,
+     "range_m": 12470.203,
+     "bearing_deg": 39.0,
+     "snr_db": 10.02683,
+     "extent_m": 82,
+     "reported_9db": true,
+     "subtest": "hull"
+    },
+    {
+     "ping": 3837,
+     "seed": 73153,
+     "range_m": 12229.069,
+     "bearing_deg": 7.0,
+     "snr_db": 9.88083,
+     "extent_m": 86,
+     "reported_9db": true,
+     "subtest": "hull"
+    },
+    {
+     "ping": 4346,
+     "seed": 73173,
+     "range_m": 11422.643,
+     "bearing_deg": -52.25,
+     "snr_db": 7.66559,
+     "extent_m": 2,
+     "reported_9db": false,
+     "subtest": "cell_mean"
+    }
+   ]
+  }
+ },
+ "by_build": {
+  "popoto_face_3x32": {
+   "sea_state": 3,
+   "pings": 10000,
+   "counts_9db": {
+    "hull": 4,
+    "cell_mean": 1,
+    "sample": 4
+   },
+   "counts_0db": {
+    "hull": 4,
+    "cell_mean": 8,
+    "sample": 4
+   }
+  },
+  "popoto_face_3x32_ss5": {
+   "sea_state": 5,
+   "pings": 10000,
+   "counts_9db": {
+    "hull": 3,
+    "cell_mean": 0,
+    "sample": 3
+   },
+   "counts_0db": {
+    "hull": 3,
+    "cell_mean": 8,
+    "sample": 3
+   }
+  }
+ }
+}

@@ -152,6 +152,8 @@ std::string DetectorPlan::json() const {
       << ", \"threshold_db\": " << 10.0 * std::log10(hull.factor) << "}";
   }
   if (is_given(noise_looks)) s << ", \"noise_looks\": " << noise_looks << ", \"dilation\": " << dilation << ", \"hull_draws\": " << hull.draws;
+  if (is_given(cell_false_alarms_per_ping)) s << ", \"cell_false_alarms_per_ping\": " << cell_false_alarms_per_ping;
+  if (is_given(hull_false_alarms_per_ping)) s << ", \"hull_false_alarms_per_ping\": " << hull_false_alarms_per_ping;
   if (range_estimate != RangeEstimate::Centroid) s << ", \"range_estimate\": \"" << range_estimate_name(range_estimate) << "\"";
   if (range_edge != RangeEdge::Off) s << ", \"range_edge_correction\": \"" << range_edge_name(range_edge) << "\"";
   s << "}";
@@ -207,7 +209,17 @@ DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, co
   if (n_cells < 1 || samples_per_cell < 1 || !(step > 0.0) || bearings.empty() || rows < 1 || train_cells < 1) {
     throw std::invalid_argument("plan_detector: an empty map");
   }
-  if (!(options.false_alarms_per_ping > 0.0)) throw std::invalid_argument("cfar.false_alarms_per_ping must be positive");
+  if (!(std::isfinite(options.false_alarms_per_ping) && options.false_alarms_per_ping > 0.0)) {
+    throw std::invalid_argument("cfar.false_alarms_per_ping must be positive");
+  }
+  const bool own_cell_pfa = is_given(options.cell_false_alarms_per_ping);
+  const bool own_hull_pfa = is_given(options.hull_false_alarms_per_ping);
+  if (own_cell_pfa && !(std::isfinite(options.cell_false_alarms_per_ping) && options.cell_false_alarms_per_ping > 0.0)) {
+    throw std::invalid_argument("cfar.cell_false_alarms_per_ping must be positive");
+  }
+  if (own_hull_pfa && !(std::isfinite(options.hull_false_alarms_per_ping) && options.hull_false_alarms_per_ping > 0.0)) {
+    throw std::invalid_argument("cfar.hull_false_alarms_per_ping must be positive");
+  }
   if (!std::isfinite(options.hull_span_m) || options.hull_span_m < 0.0) {
     throw std::invalid_argument("cfar.hull_span_m must be finite and >= 0");
   }
@@ -218,6 +230,8 @@ DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, co
   const double c = facts.sound_speed;
   DetectorPlan p;
   p.range_estimate = options.range_estimate;
+  p.cell_false_alarms_per_ping = options.cell_false_alarms_per_ping;
+  p.hull_false_alarms_per_ping = options.hull_false_alarms_per_ping;
   p.rows = rows;
   p.samples_per_cell = samples_per_cell;
   p.step_m = step;
@@ -275,14 +289,20 @@ DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, co
     }
   }
   const double extent = p.cell_m * static_cast<double>(n_cells);
-  const auto n_scales = static_cast<double>(kept.size() + 1 + (hull_m > 0 ? 1U : 0U));
+  const auto n_shared = static_cast<double>(
+      1 + (own_cell_pfa ? std::size_t{0} : kept.size()) + ((hull_m > 0 && !own_hull_pfa) ? 1U : 0U));
+  const double sample_share = options.false_alarms_per_ping / n_shared;
+  const double cell_share = own_cell_pfa
+                                ? options.cell_false_alarms_per_ping / static_cast<double>(std::max<std::size_t>(kept.size(), 1U))
+                                : sample_share;
+  const double hull_share = own_hull_pfa ? options.hull_false_alarms_per_ping : sample_share;
   const auto add = [&](std::int64_t cells, double length, std::vector<double> weights) {
     DetectorScale s;
     s.cells = cells;
     s.length_m = length;
     s.looks = detect::equivalent_looks(weights);
     const double places = p.beams * extent / std::max(length, p.resolution_m);   // range resolutions (or cells) x beamwidths
-    const double share = options.false_alarms_per_ping / n_scales;
+    const double share = cells == 0 ? sample_share : cell_share;
     if (is_given(options.search_factor)) {
       s.search = options.search_factor;
       s.tests = std::max(s.search * places, 1.0);
@@ -346,7 +366,7 @@ DetectorPlan plan_detector(const PingRecord& record, const SonarFacts& facts, co
         1.0 + static_cast<double>(h.highlights) * static_cast<double>(std::max<std::int64_t>(n_cells - w_cells, 0)) /
                   static_cast<double>(hull_m);
     const double places_hull = p.beams * range_places;
-    const double share = options.false_alarms_per_ping / n_scales;
+    const double share = hull_share;
     if (is_given(options.search_factor)) {
       h.search = options.search_factor;
       h.tests = std::max(h.search * places_hull, 1.0);

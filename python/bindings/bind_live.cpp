@@ -1306,6 +1306,16 @@ void bind_live(py::module_& m) {
         const Keys kw(options);
         live::DetectorOptions o;
         number(kw, "false_alarms_per_ping", o.false_alarms_per_ping);
+        if (kw.contains("cell_false_alarms_per_ping") && !kw["cell_false_alarms_per_ping"].is_none()) {
+          const double v = kw["cell_false_alarms_per_ping"].cast<double>();
+          if (!(std::isfinite(v) && v > 0.0)) throw py::value_error("live_detector_plan: cell_false_alarms_per_ping must be finite and positive");
+          o.cell_false_alarms_per_ping = v;
+        }
+        if (kw.contains("hull_false_alarms_per_ping") && !kw["hull_false_alarms_per_ping"].is_none()) {
+          const double v = kw["hull_false_alarms_per_ping"].cast<double>();
+          if (!(std::isfinite(v) && v > 0.0)) throw py::value_error("live_detector_plan: hull_false_alarms_per_ping must be finite and positive");
+          o.hull_false_alarms_per_ping = v;
+        }
         number(kw, "sidelobe_margin_db", o.sidelobe_margin_db);
         number(kw, "sidelobe_floor_db", o.sidelobe_floor_db);
         number(kw, "search_factor", o.search_factor);
@@ -1384,6 +1394,8 @@ void bind_live(py::module_& m) {
         out["train_looks_per_cell"] = p.train_looks_per_cell;
         out["noise_looks"] = p.noise_looks;
         out["dilation"] = p.dilation;
+        if (live::is_given(p.cell_false_alarms_per_ping)) out["cell_false_alarms_per_ping"] = p.cell_false_alarms_per_ping;
+        if (live::is_given(p.hull_false_alarms_per_ping)) out["hull_false_alarms_per_ping"] = p.hull_false_alarms_per_ping;
         out["margin"] = p.margin;
         out["aperture_m"] = p.aperture_m;
         out["merge_cells"] = p.merge_cells;
@@ -1791,6 +1803,16 @@ void bind_live(py::module_& m) {
         if (kw.contains("cell_peak")) o.cell_peak = kw["cell_peak"].cast<bool>();
         if (kw.contains("cell_multiscale")) o.cell_multiscale = kw["cell_multiscale"].cast<bool>();
         get("cfar_false_alarms_per_ping", o.detector.false_alarms_per_ping);
+        if (kw.contains("cfar_cell_false_alarms_per_ping") && !kw["cfar_cell_false_alarms_per_ping"].is_none()) {
+          const double v = kw["cfar_cell_false_alarms_per_ping"].cast<double>();
+          if (!(std::isfinite(v) && v > 0.0)) throw py::value_error("cfar_cell_false_alarms_per_ping: finite, above 0");
+          o.detector.cell_false_alarms_per_ping = v;
+        }
+        if (kw.contains("cfar_hull_false_alarms_per_ping") && !kw["cfar_hull_false_alarms_per_ping"].is_none()) {
+          const double v = kw["cfar_hull_false_alarms_per_ping"].cast<double>();
+          if (!(std::isfinite(v) && v > 0.0)) throw py::value_error("cfar_hull_false_alarms_per_ping: finite, above 0");
+          o.detector.hull_false_alarms_per_ping = v;
+        }
         get("cfar_sidelobe_margin_db", o.detector.sidelobe_margin_db);
         get("cfar_sidelobe_floor_db", o.detector.sidelobe_floor_db);
         get("cfar_search_factor", o.detector.search_factor);

@@ -240,6 +240,40 @@ TEST(Detector, TheMeasuredNoiseModelStretchesTheCellsCorrelationAndCountsTheHull
   const Map same(1, 3, more);
   EXPECT_EQ(same.plan.dilation, 1.0);
   EXPECT_EQ(same.plan.scales[1].factor, replica.plan.scales[1].factor);
+  // Opt-in per-scale budgets (sonar-5scv): unset leaves the plan bit-for-bit identical; set, each scale's tests x pfa
+  // equals its own budget and disabling hull_span_m leaves the sample and cell scales untouched.
+  DetectorOptions sep = fewer;
+  sep.false_alarms_per_ping = 2.0e-4 / 3.0;
+  sep.cell_false_alarms_per_ping = 5.0e-6;
+  sep.hull_false_alarms_per_ping = 2.0e-6;
+  const Map sep_map(1, 3, sep);
+  DetectorOptions d349 = fewer;
+  d349.false_alarms_per_ping = 2.0e-4;
+  const Map d349_map(1, 3, d349);
+  EXPECT_DOUBLE_EQ(sep_map.plan.scales[0].factor, d349_map.plan.scales[0].factor);
+  EXPECT_NEAR(sep_map.plan.scales[0].tests * sep_map.plan.scales[0].pfa, sep.false_alarms_per_ping, 1e-12);
+  EXPECT_NEAR(sep_map.plan.scales[1].tests * sep_map.plan.scales[1].pfa, 5.0e-6, 1e-12);
+  EXPECT_NEAR(sep_map.plan.hull.tests * sep_map.plan.hull.pfa, 2.0e-6, 1e-12);
+  EXPECT_GT(sep_map.plan.scales[1].factor, d349_map.plan.scales[1].factor);
+  EXPECT_GT(sep_map.plan.hull.factor, d349_map.plan.hull.factor);
+  DetectorOptions sep_nohull = sep;
+  sep_nohull.hull_span_m = 0.0;
+  const Map sep_nh_map(1, 3, sep_nohull);
+  EXPECT_DOUBLE_EQ(sep_nh_map.plan.scales[0].factor, sep_map.plan.scales[0].factor);
+  EXPECT_DOUBLE_EQ(sep_nh_map.plan.scales[1].factor, sep_map.plan.scales[1].factor);
+  DetectorOptions sep_multi = sep;
+  sep_multi.integrate_cells = {1, 4};
+  const Map sep_m_map(1, 3, sep_multi);
+  ASSERT_EQ(sep_m_map.plan.scales.size(), 3U);
+  EXPECT_NEAR(sep_m_map.plan.scales[1].tests * sep_m_map.plan.scales[1].pfa +
+                  sep_m_map.plan.scales[2].tests * sep_m_map.plan.scales[2].pfa,
+              5.0e-6, 1e-12);
+  DetectorOptions bad_cell = sep;
+  bad_cell.cell_false_alarms_per_ping = 0.0;
+  EXPECT_THROW((void)Map(1, 3, bad_cell), std::invalid_argument);
+  DetectorOptions bad_hull = sep;
+  bad_hull.hull_false_alarms_per_ping = -1e-6;
+  EXPECT_THROW((void)Map(1, 3, bad_hull), std::invalid_argument);
   // The measurement: independent Gamma(a) cells read a per row (3 rows); an echo and its neighbours' raised background
   // are left out; a map too short for a whole window reads NaN.
   std::mt19937 gen(3);

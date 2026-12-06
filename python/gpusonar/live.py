@@ -87,7 +87,10 @@ DEFAULTS = {
              # its own map (detect.map_cell_looks) and plans the cell mean and the hull with them, the hull counting every
              # sample of its window as a draw (libs/live detector.hpp DetectorOptions::noise_looks, hull_sample_draws;
              # docs/PHYSICS_NOTES.md Sec. 49). For noise that is not white across the band after beamforming.
-             "noise_model": "replica"},
+             "noise_model": "replica",
+             # Opt-in per-scale false-alarm budgets (sonar-5scv; None, default: off, shared from false_alarms_per_ping):
+             # decouple cell-integration and sparse-hull tail calibration from the single-sample planning threshold.
+             "cell_false_alarms_per_ping": None, "hull_false_alarms_per_ping": None},
     "min_snr_db": 9.0,
     # Sweep range-Doppler coupling (sonar-fyj, sonar-o6tv): an echo closing at v reads factor x v nearer with an up-chirp
     # (farther with a down-chirp; detect.sweep_range_doppler_factor: f0 T / B for LFM, f_stop T / B for HFM). None (not
@@ -562,6 +565,14 @@ def check_choices(cfg: dict) -> None:
     if float(hull_span) > 0.0 and cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
         raise ValueError(f"chain.cfar.hull_span_m: is a setting of cell_statistic multiscale, not "
                          f"{cfg.get('cell_statistic')!r} (libs/live LiveChain refuses it too)")
+    for sub_key in ("cell_false_alarms_per_ping", "hull_false_alarms_per_ping"):
+        sub_v = cfar_cfg.get(sub_key)
+        if sub_v is not None:
+            if isinstance(sub_v, bool) or not (isinstance(sub_v, (int, float, np.number)) and np.isfinite(float(sub_v)) and float(sub_v) > 0.0):
+                raise ValueError(f"chain.cfar.{sub_key}: {sub_v!r} (finite, above 0; None: shares false_alarms_per_ping)")
+            if cfg.get("cell_statistic", DEFAULTS["cell_statistic"]) != "multiscale":
+                raise ValueError(f"chain.cfar.{sub_key}: is a setting of cell_statistic multiscale, not "
+                                 f"{cfg.get('cell_statistic')!r} (libs/live LiveChain refuses it too)")
     check_classify_fit(_merge(DEFAULTS["classify"], cfg.get("classify")))
 
 
@@ -918,6 +929,10 @@ def detector_options(cfg: dict, record=None) -> dict:
     f = cfg["cfar"]
     o = {"false_alarms_per_ping": float(f["false_alarms_per_ping"]), "sidelobe_margin_db": float(f["sidelobe_margin_db"]),
          "sidelobe_floor_db": float(f["sidelobe_floor_db"])}
+    if f.get("cell_false_alarms_per_ping") is not None:
+        o["cell_false_alarms_per_ping"] = float(f["cell_false_alarms_per_ping"])
+    if f.get("hull_false_alarms_per_ping") is not None:
+        o["hull_false_alarms_per_ping"] = float(f["hull_false_alarms_per_ping"])
     if f.get("search_factor") is not None:
         o["search_factor"] = float(f["search_factor"])
     if f.get("integrate_cells") is not None:
@@ -2356,6 +2371,10 @@ class LiveChain:
                         o["noise_looks"] = float(noise_looks)
                     if divisor != 1.0:
                         o["false_alarms_per_ping"] = float(o["false_alarms_per_ping"]) / divisor     # combine cfar: the union bound
+                        if o.get("cell_false_alarms_per_ping") is not None:
+                            o["cell_false_alarms_per_ping"] = float(o["cell_false_alarms_per_ping"]) / divisor
+                        if o.get("hull_false_alarms_per_ping") is not None:
+                            o["hull_false_alarms_per_ping"] = float(o["hull_false_alarms_per_ping"]) / divisor
                     if bank is not None:
                         o["threshold_offset_db"] = shift            # the Doppler bank's shift on every test (libs/live the same)
                         o["pedestal_m"] = float(bank["pedestal_m"])  # and its pedestal along range

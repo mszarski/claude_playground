@@ -1,0 +1,2330 @@
+{
+ "popoto_face_3x32": {
+  "d349": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.4412
+    },
+    "oblique": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.1528
+    },
+    "crossing": {
+     "hits": 27,
+     "pings": 30,
+     "mean_margin_db": 5.5975
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 8.0184
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.4613
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": 1.0262688441287082e-06,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.5661
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.777
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.0177
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 8.1466
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.5267
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.6612
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.1247
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.0216
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 8.0263
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3211
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.209
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.3852
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.3257
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.9471
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.6003
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.3311
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.315
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6979
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 8.0214
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.4783
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.4385
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.1618
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 5.1868
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.9509
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3801
+     }
+    }
+   }
+  },
+  "nohull": {
+   "targets": {
+    "closing": {
+     "hits": 25,
+     "pings": 30,
+     "mean_margin_db": 1.1655
+    },
+    "oblique": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 0.6725
+    },
+    "crossing": {
+     "hits": 27,
+     "pings": 30,
+     "mean_margin_db": 5.6656
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.7879
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.5294
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": 1.0262688441287082e-06,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 5,
+      "mean_margin_db": 1.0486
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 0.2955
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.0857
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.6952
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.5948
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 5,
+      "mean_margin_db": 1.3584
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 0.7896
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.0897
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8621
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3892
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 4,
+      "mean_margin_db": 1.2
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 0.5417
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.3938
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8417
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.6684
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 5,
+      "mean_margin_db": 1.2456
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 0.9887
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.766
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8467
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.5464
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.0122
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 0.684
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 5.2549
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.6938
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.4481
+     }
+    }
+   }
+  },
+  "b1e4": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.388
+    },
+    "oblique": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.0967
+    },
+    "crossing": {
+     "hits": 27,
+     "pings": 30,
+     "mean_margin_db": 5.4839
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 7.9651
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.3476
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": 1.0262688441287082e-06,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.5102
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.7206
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.904
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 8.0932
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.413
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.6054
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0687
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.9079
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.9729
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.2074
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.1666
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.3294
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.2121
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.8938
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.4867
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.2751
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.2592
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.5843
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.968
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3646
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.3825
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.1058
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 5.0732
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.8975
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.2664
+     }
+    }
+   }
+  },
+  "b5e5": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.3329
+    },
+    "oblique": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.0416
+    },
+    "crossing": {
+     "hits": 27,
+     "pings": 30,
+     "mean_margin_db": 5.3734
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 7.9124
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.2371
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": 1.0262688441287082e-06,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.4553
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.6651
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.7935
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 8.0405
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3025
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.5505
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0135
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.7974
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.9202
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.0969
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.1114
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.2745
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.1015
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.8411
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3761
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.2199
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.2041
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.4737
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.9154
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.2541
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.3274
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0507
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.9627
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.8448
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.1559
+     }
+    }
+   }
+  },
+  "cal_s333e6": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.1289
+    },
+    "oblique": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 1.8536
+    },
+    "crossing": {
+     "hits": 27,
+     "pings": 30,
+     "mean_margin_db": 5.875
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 7.6744
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.7387
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": 1.0262688441287082e-06,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.2518
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.4757
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.2951
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.8019
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.8041
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.3466
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.8161
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.299
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6819
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.5985
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.8983
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0743
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.6032
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6037
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.8778
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.0213
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0492
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.9754
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6775
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.7557
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.1262
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.8529
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 5.4643
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6069
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.6575
+     }
+    }
+   }
+  },
+  "cal_s150e6": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.1359
+    },
+    "oblique": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 1.855
+    },
+    "crossing": {
+     "hits": 27,
+     "pings": 30,
+     "mean_margin_db": 5.7349
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 7.6894
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.5986
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": 1.0262688441287082e-06,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.2593
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.481
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.155
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.817
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.664
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.3542
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.8223
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.1589
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6969
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.4584
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.9049
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0812
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.4631
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6186
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.7377
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.0282
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0314
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.8353
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6924
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.6156
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.1331
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.8592
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 5.3242
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6219
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.5174
+     }
+    }
+   }
+  },
+  "cal_s667e7": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.1426
+    },
+    "oblique": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 1.858
+    },
+    "crossing": {
+     "hits": 27,
+     "pings": 30,
+     "mean_margin_db": 5.5975
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 7.7036
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.4613
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": 1.0262688441287082e-06,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.2663
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.486
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.0177
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.8313
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.5267
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.3614
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.8283
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.0216
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.7112
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3211
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.9111
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0877
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.3257
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6327
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.6003
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.0347
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0227
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6979
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.7067
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.4783
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.1398
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.8652
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 5.1868
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6361
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3801
+     }
+    }
+   }
+  },
+  "cal_s350e7": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 2.1504
+    },
+    "oblique": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 1.8625
+    },
+    "crossing": {
+     "hits": 27,
+     "pings": 30,
+     "mean_margin_db": 5.4918
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 7.7143
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.3555
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": 1.0262688441287082e-06,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.2717
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.4897
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.9119
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.8421
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.4209
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.3668
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.8328
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.9158
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.7219
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.2153
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.9294
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0926
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 6.22
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6433
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.4946
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.0396
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 2.0274
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.5922
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.7174
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.3725
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 2.1447
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.8698
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 5.0811
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 7.6468
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.2743
+     }
+    }
+   }
+  }
+ },
+ "popoto_face_3x32_ss5": {
+  "d349": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 1.7061
+    },
+    "oblique": {
+     "hits": 28,
+     "pings": 30,
+     "mean_margin_db": 1.4248
+    },
+    "crossing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 4.6043
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 6.0991
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.5963
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": null,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.9589
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.526
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.0241
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.1473
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.8292
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.5695
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.3293
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.4769
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.2926
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.3249
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.5753
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.3723
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6273
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.0201
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.6952
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.9268
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.4379
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.3334
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.1293
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.5241
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.5
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.4776
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6296
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.9065
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.6079
+     }
+    }
+   }
+  },
+  "nohull": {
+   "targets": {
+    "closing": {
+     "hits": 18,
+     "pings": 30,
+     "mean_margin_db": 0.8931
+    },
+    "oblique": {
+     "hits": 16,
+     "pings": 30,
+     "mean_margin_db": 0.4591
+    },
+    "crossing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 4.6723
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.1587
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.6643
+    }
+   },
+   "failed_seeds": [
+    62,
+    63,
+    64
+   ],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": null,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 4,
+      "mean_margin_db": 0.917
+     },
+     "oblique": {
+      "detected": 4,
+      "mean_margin_db": 0.3198
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.0922
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 3.9667
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.8973
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 2,
+      "mean_margin_db": 1.2013
+     },
+     "oblique": {
+      "detected": 3,
+      "mean_margin_db": 0.8384
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.545
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 4.351
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.393
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 4,
+      "mean_margin_db": 0.5875
+     },
+     "oblique": {
+      "detected": 2,
+      "mean_margin_db": 0.1281
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6954
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 4.1223
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.7633
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 5,
+      "mean_margin_db": 0.9852
+     },
+     "oblique": {
+      "detected": 2,
+      "mean_margin_db": 0.6764
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.4015
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 4.2502
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.5922
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 3,
+      "mean_margin_db": 0.9098
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 0.3886
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6976
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 4.1034
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.6759
+     }
+    }
+   }
+  },
+  "b1e4": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 1.6494
+    },
+    "oblique": {
+     "hits": 28,
+     "pings": 30,
+     "mean_margin_db": 1.3681
+    },
+    "crossing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 4.492
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 6.0452
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.4826
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": null,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.9025
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.4694
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 4.9104
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.0933
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.7156
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.5127
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.2725
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.3632
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.2387
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.2112
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.5185
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.3155
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.5137
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.966
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.5816
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.8703
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.3811
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.2267
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.0754
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.4105
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.4432
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.4209
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.5159
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8524
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.4942
+     }
+    }
+   }
+  },
+  "b5e5": {
+   "targets": {
+    "closing": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 1.5937
+    },
+    "oblique": {
+     "hits": 28,
+     "pings": 30,
+     "mean_margin_db": 1.3123
+    },
+    "crossing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 4.3833
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.9919
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.3721
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": null,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.8469
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.4137
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 4.7999
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.0401
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.605
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.4568
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.2165
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.2527
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.1855
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.1007
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.4626
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.2597
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.4031
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.9128
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.471
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.8148
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.3253
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.125
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 6.0221
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.2999
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.3873
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.3651
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.4054
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.7991
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.3837
+     }
+    }
+   }
+  },
+  "cal_s333e6": {
+   "targets": {
+    "closing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 1.4583
+    },
+    "oblique": {
+     "hits": 28,
+     "pings": 30,
+     "mean_margin_db": 1.1309
+    },
+    "crossing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 4.8817
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.7601
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.8737
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": null,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.6504
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.2237
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.3015
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8075
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 5.1067
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2925
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.0623
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.7543
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.9535
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.6024
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2705
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.0718
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.9048
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.6801
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.9727
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 5,
+      "mean_margin_db": 1.9664
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.137
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6109
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.7905
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.8016
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.1963
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.1761
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.907
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.5688
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.8853
+     }
+    }
+   }
+  },
+  "cal_s150e6": {
+   "targets": {
+    "closing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 1.4636
+    },
+    "oblique": {
+     "hits": 28,
+     "pings": 30,
+     "mean_margin_db": 1.1299
+    },
+    "crossing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 4.7416
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.7737
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.7336
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": null,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.6562
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.2283
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.1614
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8217
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.9666
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2974
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.0418
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6142
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.9671
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.4622
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2753
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.0759
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.7647
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.6934
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.8326
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 5,
+      "mean_margin_db": 1.9733
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.1412
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.4708
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.804
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.6615
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2009
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.1805
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.7669
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.582
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.7452
+     }
+    }
+   }
+  },
+  "cal_s667e7": {
+   "targets": {
+    "closing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 1.4687
+    },
+    "oblique": {
+     "hits": 28,
+     "pings": 30,
+     "mean_margin_db": 1.1322
+    },
+    "crossing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 4.6043
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.7868
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.5963
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": null,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.6618
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.2327
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 5.0241
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8346
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.8292
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.3021
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.0373
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.4769
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.9801
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.3249
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2799
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.0799
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6273
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.7077
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.6952
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 5,
+      "mean_margin_db": 1.9799
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.1452
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.3334
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8168
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.5241
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2051
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.1847
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.6296
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.5946
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.6079
+     }
+    }
+   }
+  },
+  "cal_s350e7": {
+   "targets": {
+    "closing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 1.4726
+    },
+    "oblique": {
+     "hits": 28,
+     "pings": 30,
+     "mean_margin_db": 1.1352
+    },
+    "crossing": {
+     "hits": 29,
+     "pings": 30,
+     "mean_margin_db": 4.4985
+    },
+    "ship": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 5.7964
+    },
+    "point": {
+     "hits": 30,
+     "pings": 30,
+     "mean_margin_db": 4.4905
+    }
+   },
+   "failed_seeds": [],
+   "false_detections_bg": 0,
+   "background_pings": 20,
+   "python_cpp_max_margin_diff_db": null,
+   "by_seed": {
+    "61": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.666
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.236
+     },
+     "crossing": {
+      "detected": 5,
+      "mean_margin_db": 4.9183
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8443
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.7234
+     }
+    },
+    "62": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.3056
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.0401
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.3711
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.9898
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.2191
+     }
+    },
+    "63": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2834
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.0828
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.5215
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.7172
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.5894
+     }
+    },
+    "64": {
+     "closing": {
+      "detected": 5,
+      "mean_margin_db": 1.9848
+     },
+     "oblique": {
+      "detected": 5,
+      "mean_margin_db": 1.1483
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.2276
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.8265
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.4183
+     }
+    },
+    "65": {
+     "closing": {
+      "detected": 6,
+      "mean_margin_db": 1.2085
+     },
+     "oblique": {
+      "detected": 6,
+      "mean_margin_db": 1.1878
+     },
+     "crossing": {
+      "detected": 6,
+      "mean_margin_db": 4.5238
+     },
+     "ship": {
+      "detected": 6,
+      "mean_margin_db": 5.6041
+     },
+     "point": {
+      "detected": 6,
+      "mean_margin_db": 4.5021
+     }
+    }
+   }
+  }
+ }
+}

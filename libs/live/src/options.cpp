@@ -182,6 +182,16 @@ void set_option(ChainOptions& c, PassiveOptions& p, const std::string& key, cons
     c.cell_multiscale = value == "multiscale";
   }
   else if (is("cfar_false_alarms_per_ping")) c.detector.false_alarms_per_ping = v();
+  else if (is("cfar_cell_false_alarms_per_ping")) {
+    const double x = v();
+    if (!(std::isfinite(x) && x > 0.0)) throw std::invalid_argument("cfar_cell_false_alarms_per_ping: finite, above 0");
+    c.detector.cell_false_alarms_per_ping = x;
+  }
+  else if (is("cfar_hull_false_alarms_per_ping")) {
+    const double x = v();
+    if (!(std::isfinite(x) && x > 0.0)) throw std::invalid_argument("cfar_hull_false_alarms_per_ping: finite, above 0");
+    c.detector.hull_false_alarms_per_ping = x;
+  }
   else if (is("cfar_sidelobe_margin_db")) c.detector.sidelobe_margin_db = v();
   else if (is("cfar_sidelobe_floor_db")) c.detector.sidelobe_floor_db = v();
   else if (is("cfar_search_factor")) c.detector.search_factor = v();
@@ -645,6 +655,8 @@ std::string options_json(const ChainOptions& c) {
   if (d.hull_span_m > 0.0 || d.hull_highlights != DetectorOptions{}.hull_highlights) {
     j.num("cfar_hull_span_m", d.hull_span_m).integer("cfar_hull_highlights", d.hull_highlights);
   }
+  if (is_given(d.cell_false_alarms_per_ping)) j.num("cfar_cell_false_alarms_per_ping", d.cell_false_alarms_per_ping);
+  if (is_given(d.hull_false_alarms_per_ping)) j.num("cfar_hull_false_alarms_per_ping", d.hull_false_alarms_per_ping);
   if (c.cfar_noise_map) j.text("cfar_noise_model", "map");          // said only when not the default
   const DopplerOptions& dop = c.doppler;
   j.text("doppler_mode", doppler_mode_name(dop.mode)).num("doppler_max_range_rate_m_s", dop.max_range_rate).num("doppler_step_m_s", dop.step)

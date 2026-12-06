@@ -372,9 +372,16 @@ def poisson_upper_one_sided(n: int, level: float = 0.95) -> float:
 
 
 def chain_budget(chain_cfg: dict) -> float:
-    """The false-alarm budget a chain's detector is planned for: its `cfar.false_alarms_per_ping`, else the chain's default
-    (1e-3). The long-range builds deploy 2e-4 since D-349."""
-    return float((chain_cfg.get("cfar") or {}).get("false_alarms_per_ping", DEFAULT_BUDGET))
+    """The false-alarm budget a chain's detector is planned for: its `cfar.false_alarms_per_ping` (else the chain's default,
+    1e-3; the long-range builds deploy 2e-4 since D-349), plus opt-in `cell_false_alarms_per_ping` and, when
+    `hull_span_m > 0`, `hull_false_alarms_per_ping` (sonar-5scv)."""
+    cfar = chain_cfg.get("cfar") or {}
+    total = float(cfar.get("false_alarms_per_ping", DEFAULT_BUDGET))
+    if cfar.get("cell_false_alarms_per_ping") is not None:
+        total += float(cfar["cell_false_alarms_per_ping"])
+    if cfar.get("hull_false_alarms_per_ping") is not None and float(cfar.get("hull_span_m") or 0.0) > 0.0:
+        total += float(cfar["hull_false_alarms_per_ping"])
+    return total
 
 
 def proof(found: int, pings: int, budget: float, requirement: float = REQUIREMENT_PER_PING) -> dict:

@@ -1269,7 +1269,7 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
     chain = dict(_every_option_chain(tmp_path), cell_statistic=cell_statistic)
     if cell_statistic == "multiscale":
         chain["cfar"] = dict(chain["cfar"], range_edge_correction="off", hull_span_m=100.0, hull_highlights=4,     # away from the multiscale defaults
-                             noise_model="map")
+                             noise_model="map", cell_false_alarms_per_ping=5.0e-6, hull_false_alarms_per_ping=2.0e-6)
     o = live.cpp_chain_options(chain, live.sync_reference(chain))
     flat = live.program_options(chain)                           # no record: the binding is given no detection-probability table either
     via_binding = json.loads(core.LiveChainCpp(dict(o)).options())
@@ -1318,6 +1318,8 @@ def test_every_chain_option_round_trips_through_binding_and_text(cell_statistic,
         assert via_text["cfar_hull_span_m"] == pytest.approx(100.0) and via_text["cfar_hull_highlights"] == 4
         assert "cfar_hull_span_m" not in defaults and "cfar_hull_highlights" not in defaults
         assert via_text["cfar_noise_model"] == "map" and "cfar_noise_model" not in defaults        # opt-in (sonar-cl0q)
+        assert via_text["cfar_cell_false_alarms_per_ping"] == pytest.approx(5.0e-6) and "cfar_cell_false_alarms_per_ping" not in defaults
+        assert via_text["cfar_hull_false_alarms_per_ping"] == pytest.approx(2.0e-6) and "cfar_hull_false_alarms_per_ping" not in defaults
     assert via_text["classify_max_step_fraction"] == pytest.approx(0.55) and "classify_max_step_fraction" not in defaults
     assert via_text["multipath_static"] is True and "multipath_static" not in defaults
     assert "classify_walls" in via_text and "classify_walls" not in defaults
@@ -2254,6 +2256,45 @@ def test_a_plan_made_for_measured_looks_seen_before_is_the_same_plan(pings, engi
     for a, b in zip(first[:n], first[n:]):
         assert [(d["range_m"], d["bearing_deg"], d["snr_db"]) for d in a["detections"]] == \
                [(d["range_m"], d["bearing_deg"], d["snr_db"]) for d in b["detections"]]
+
+
+def test_per_scale_false_alarm_budgets_give_the_same_report_and_plan_in_both_engines(pings):
+    """cfar.cell_false_alarms_per_ping and cfar.hull_false_alarms_per_ping (opt-in, sonar-5scv): Python and C++ chains
+    plan the same thresholds, record the same opt-in budgets on the plan JSON, and report the same detections and tracks."""
+    cfar = dict(CHAIN.get("cfar") or {}, hull_span_m=40.0, noise_model="map", false_alarms_per_ping=1.5e-4,
+                cell_false_alarms_per_ping=5.0e-6, hull_false_alarms_per_ping=2.0e-6)
+    out, plans = {}, {}
+    for engine in ("python", "cpp"):
+        with LiveChain(dict(CHAIN, engine=engine, cfar=cfar)) as chain:
+            out[engine], plans[engine] = [], []
+            for r in copies(pings):
+                out[engine].append(chain.process(r))
+                plans[engine].append(chain.detector)
+    for a, b in zip(plans["python"], plans["cpp"]):
+        assert a["cell_false_alarms_per_ping"] == pytest.approx(5.0e-6) and b["cell_false_alarms_per_ping"] == pytest.approx(5.0e-6)
+        assert a["hull_false_alarms_per_ping"] == pytest.approx(2.0e-6) and b["hull_false_alarms_per_ping"] == pytest.approx(2.0e-6)
+        assert [s["threshold_db"] for s in a["scales"]] == pytest.approx([s["threshold_db"] for s in b["scales"]], abs=1e-9)
+        assert a["hull"]["threshold_db"] == pytest.approx(b["hull"]["threshold_db"], abs=1e-9)
+    for w, g in zip(out["python"], out["cpp"]):
+        assert len(w["detections"]) == len(g["detections"])
+        for a, b in zip(w["detections"], g["detections"]):
+            assert a["range_m"] == pytest.approx(b["range_m"], abs=0.05) and a["bearing_deg"] == pytest.approx(b["bearing_deg"], abs=0.05)
+            assert a["snr_db"] == pytest.approx(b["snr_db"], abs=0.05)
+        assert [(t["id"], t["kind"], t["parent"]) for t in w["tracks"]] == [(t["id"], t["kind"], t["parent"]) for t in g["tracks"]]
+    assert sum(len(r["detections"]) for r in out["cpp"]) > 0
+
+
+@pytest.mark.parametrize("engine", ["python", "cpp"])
+@pytest.mark.parametrize("key", ["cell_false_alarms_per_ping", "hull_false_alarms_per_ping"])
+def test_both_engines_refuse_invalid_per_scale_false_alarm_budgets(engine, key):
+    for bad in (0.0, -1.0e-5, float("nan"), float("inf"), True):
+        with pytest.raises((ValueError, TypeError)):
+            LiveChain(dict(CHAIN, engine=engine, cfar=dict(CHAIN.get("cfar") or {}, **{key: bad})))
+    with pytest.raises(ValueError, match="multiscale"):
+        LiveChain(dict(CHAIN, engine=engine, cell_statistic="mean", cfar=dict(CHAIN.get("cfar") or {}, **{key: 1.0e-5})))
+    if engine == "cpp":
+        with pytest.raises(ValueError):
+            core.live_options_from_text(f"cfar_{key}=0\n")
 
 
 # --- D-353: the map through a depth-only sound-speed profile (sonar-87rm) ---------------------------------------------
