@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 
+#include "sonar/sim/acoustic_laws.hpp"
 #include "sonar/sim/mesh_targets.hpp"
 #include "sonar/sim/own_rays.hpp"
 #include "sonar/sim/paths.hpp"
@@ -1092,4 +1093,610 @@ void bind_simcpp(py::module_& m) {
       py::arg("sbr_bounces"), py::arg("self_shadow") = true,
       "Multi-bounce SBR ray-tube evaluation in C++ + OpenMP: (points [M, 3], amp [M]).");
   m.attr("SIM_MESH_TARGETS") = true;
+
+  // --- C++20 coarse seafloor, sea-surface, time-spread acoustic laws & ReverbPower builder (RTSIM-5 / sonar-wn94) ---
+  constexpr double kPiBind = 3.141592653589793238462643383279502884;
+  const double db_per_wl_bind = 40.0 * kPiBind * std::log10(std::exp(1.0));
+
+  const auto parse_fluid_layers = [db_per_wl_bind](const py::object& layers_obj, double c_water,
+                                                   std::vector<FluidLayer>& layers_out,
+                                                   std::vector<double>& sigma2_out) {
+    layers_out.clear();
+    sigma2_out.clear();
+    if (layers_obj.is_none()) return;
+    const double nan_v = std::numeric_limits<double>::quiet_NaN();
+    for (const py::handle item : layers_obj.cast<py::sequence>()) {
+      FluidLayer lyr;
+      double s2 = nan_v;
+      if (py::isinstance<py::dict>(item)) {
+        const auto d = item.cast<py::dict>();
+        lyr.thickness_m = d["thickness_m"].cast<double>();
+        if (d.contains("speed")) {
+          lyr.speed = d["speed"].cast<double>();
+        } else if (d.contains("nu")) {
+          lyr.speed = d["nu"].cast<double>() * c_water;
+        } else {
+          throw std::invalid_argument("layer dict requires 'speed' or 'nu'");
+        }
+        if (d.contains("rho")) {
+          lyr.density_ratio = d["rho"].cast<double>();
+        } else if (d.contains("density_ratio")) {
+          lyr.density_ratio = d["density_ratio"].cast<double>();
+        } else if (d.contains("density")) {
+          const double w_rho = d.contains("water_density") ? d["water_density"].cast<double>() : 1.0;
+          lyr.density_ratio = d["density"].cast<double>() / w_rho;
+        } else {
+          throw std::invalid_argument("layer dict requires 'rho', 'density_ratio', or 'density'");
+        }
+        if (d.contains("attenuation")) {
+          lyr.attenuation = d["attenuation"].cast<double>();
+        } else if (d.contains("delta")) {
+          lyr.attenuation = d["delta"].cast<double>() * db_per_wl_bind;
+        }
+        if (d.contains("sigma2") && !d["sigma2"].is_none()) s2 = d["sigma2"].cast<double>();
+      } else {
+        const auto t = item.cast<py::tuple>();
+        if (t.size() != 4 && t.size() != 5) {
+          throw std::invalid_argument("layer tuple must be (thickness_m, speed, density_ratio, attenuation[, sigma2])");
+        }
+        lyr.thickness_m = t[0].cast<double>();
+        lyr.speed = t[1].cast<double>();
+        lyr.density_ratio = t[2].cast<double>();
+        lyr.attenuation = t[3].cast<double>();
+        if (t.size() == 5 && !t[4].is_none()) s2 = t[4].cast<double>();
+      }
+      layers_out.push_back(lyr);
+      sigma2_out.push_back(s2);
+    }
+  };
+
+  struct Broadcast3 {
+    ArrD a, b, c;
+    std::vector<py::ssize_t> shape;
+    std::int64_t na = 0, nb = 0, nc = 0, n_out = 0;
+  };
+
+  const auto broadcast3 = [](const py::object& oa, const py::object& ob, const py::object& oc) -> Broadcast3 {
+    Broadcast3 res;
+    res.a = ArrD::ensure(oa);
+    res.b = ArrD::ensure(ob);
+    res.c = ArrD::ensure(oc);
+    if (!res.a || !res.b || !res.c) throw std::invalid_argument("expected numeric array or scalar arguments");
+    if (res.a.ndim() <= 1 && res.b.ndim() <= 1 && res.c.ndim() <= 1) {
+      const py::ssize_t sa = res.a.size(), sb = res.b.size(), sc = res.c.size();
+      const int max_ndim = std::max({static_cast<int>(res.a.ndim()), static_cast<int>(res.b.ndim()),
+                                     static_cast<int>(res.c.ndim())});
+      py::ssize_t n = 1;
+      if (sa == 0 || sb == 0 || sc == 0) {
+        n = 0;
+      } else {
+        n = std::max({sa, sb, sc});
+      }
+      if ((sa == 1 || sa == n) && (sb == 1 || sb == n) && (sc == 1 || sc == n)) {
+        res.na = sa;
+        res.nb = sb;
+        res.nc = sc;
+        res.n_out = n;
+        if (max_ndim == 1) res.shape = {n};
+        return res;
+      }
+    }
+    py::tuple bc = py::module_::import("numpy").attr("broadcast_arrays")(res.a, res.b, res.c).cast<py::tuple>();
+    res.a = ArrD::ensure(bc[0]);
+    res.b = ArrD::ensure(bc[1]);
+    res.c = ArrD::ensure(bc[2]);
+    res.shape.assign(res.a.shape(), res.a.shape() + res.a.ndim());
+    res.na = res.nb = res.nc = res.n_out = res.a.size();
+    return res;
+  };
+
+  const auto opt_str = [](const py::object& obj, const std::string& def_val = "") -> std::string {
+    if (obj.is_none()) return def_val;
+    return obj.cast<std::string>();
+  };
+
+  const auto parse_bottom_type_num = [](const py::object& bt) -> double {
+    if (py::isinstance<py::str>(bt)) {
+      const auto s = bt.cast<std::string>();
+      if (s == "mud") return 1.0;
+      if (s == "sand") return 2.0;
+      if (s == "gravel") return 3.0;
+      if (s == "rock") return 4.0;
+      throw std::invalid_argument("unknown bottom_type '" + s + "'");
+    }
+    return bt.cast<double>();
+  };
+
+  m.def(
+      "sim_kirchhoff_integral",
+      [](const ArrD& b, double a) {
+        const std::vector<py::ssize_t> shape(b.shape(), b.shape() + b.ndim());
+        std::vector<double> out(static_cast<std::size_t>(b.size()));
+        {
+          py::gil_scoped_release release;
+          for (py::ssize_t i = 0; i < b.size(); ++i) out[static_cast<std::size_t>(i)] = sim::bottom::kirchhoff_integral(b.data()[i], a);
+        }
+        return to_array(std::move(out), shape);
+      },
+      py::arg("b"), py::arg("a"),
+      "Kirchhoff integral F(b) = int_0^inf J0(x) x exp(-b x^(2a)) dx in C++20 (rotated Q1 Hankel spline + asymptotics).");
+
+  m.def(
+      "sim_wagner_backscatter_shadowing",
+      [](const ArrD& ti, double sigma_s, const py::object& cutoff) {
+        const double cut = cutoff.is_none() ? -1.0 : cutoff.cast<double>();
+        const std::vector<py::ssize_t> shape(ti.shape(), ti.shape() + ti.ndim());
+        std::vector<double> out(static_cast<std::size_t>(ti.size()));
+        {
+          py::gil_scoped_release release;
+          for (py::ssize_t i = 0; i < ti.size(); ++i) {
+            out[static_cast<std::size_t>(i)] = sim::bottom::wagner_backscatter_shadowing(ti.data()[i], sigma_s, cut);
+          }
+        }
+        return to_array(std::move(out), shape);
+      },
+      py::arg("ti"), py::arg("sigma_s"), py::arg("cutoff") = py::none(),
+      "Wagner (1967) backscatter shadow factor R(ti, sigma_s) with pi^(-1/2) normalization in C++20.");
+
+  m.def(
+      "sim_wagner_bistatic_shadowing",
+      [broadcast3](const py::object& ti, const py::object& ts, const py::object& phi, double sigma_s) {
+        const Broadcast3 bc = broadcast3(ti, ts, phi);
+        std::vector<double> out(static_cast<std::size_t>(bc.n_out));
+        {
+          py::gil_scoped_release release;
+          for (std::int64_t i = 0; i < bc.n_out; ++i) {
+            out[static_cast<std::size_t>(i)] = sim::bottom::wagner_bistatic_shadowing(
+                bc.a.data()[bc.na == 1 ? 0 : i], bc.b.data()[bc.nb == 1 ? 0 : i], bc.c.data()[bc.nc == 1 ? 0 : i],
+                sigma_s);
+          }
+        }
+        return to_array(std::move(out), bc.shape);
+      },
+      py::arg("ti"), py::arg("ts"), py::arg("phi"), py::arg("sigma_s"),
+      "Reciprocal bistatic Wagner shadow factor in C++20.");
+
+  m.def(
+      "sim_bottom_strength",
+      [broadcast3, parse_fluid_layers, opt_str, kPiBind](
+          const py::object& ti, const py::object& ts, double frequency, double sound_speed, const py::object& phi,
+          double rho, double nu, double delta, double w2, double gamma2, double sigma2, double mu_db, double w3,
+          double gamma3, double mu, double rho_rk, double anisotropy_z, double cutoff_k0,
+          const py::object& roughness_model, const py::object& volume_model, const py::object& shadowing,
+          const py::object& slope_average, double small_scale_kh, const py::object& layers) {
+        const Broadcast3 bc = broadcast3(ti, ts, phi);
+        sim::bottom::SedimentLawParams p;
+        p.rho = rho;
+        p.nu = nu;
+        p.delta = delta;
+        p.w2 = w2;
+        p.gamma2 = gamma2;
+        p.sigma2 = sigma2;
+        p.mu_db = mu_db;
+        p.w3 = w3;
+        p.gamma3 = gamma3;
+        p.mu = mu;
+        p.rho_rk = rho_rk;
+        p.anisotropy_z = anisotropy_z;
+        p.cutoff_k0 = cutoff_k0;
+        parse_fluid_layers(layers, sound_speed, p.layers, p.layer_sigma2);
+        const std::string rm = opt_str(roughness_model, "small_slope");
+        const std::string vm = opt_str(volume_model, "");
+        const std::string sh = opt_str(shadowing, "");
+        const std::string sa = opt_str(slope_average, "");
+        std::vector<double> out(static_cast<std::size_t>(bc.n_out));
+        {
+          py::gil_scoped_release release;
+          sim::bottom::bottom_strength_batch(bc.a.data(), bc.na, bc.b.data(), bc.nb, bc.c.data(), bc.nc, bc.n_out,
+                                             frequency, sound_speed, p, rm, vm, sh, sa, small_scale_kh, out.data());
+        }
+        return to_array(std::move(out), bc.shape);
+      },
+      py::arg("ti"), py::arg("ts"), py::arg("frequency"), py::arg("sound_speed") = 1500.0,
+      py::arg("phi") = kPiBind, py::arg("rho") = 1.9, py::arg("nu") = 1.1, py::arg("delta") = 0.0147,
+      py::arg("w2") = 2.0e-5, py::arg("gamma2") = 3.25, py::arg("sigma2") = 0.002, py::arg("mu_db") = -29.0,
+      py::arg("w3") = 0.0, py::arg("gamma3") = 3.0, py::arg("mu") = 0.0, py::arg("rho_rk") = -1.0,
+      py::arg("anisotropy_z") = 1.0, py::arg("cutoff_k0") = 0.0, py::arg("roughness_model") = "small_slope",
+      py::arg("volume_model") = py::none(), py::arg("shadowing") = py::none(), py::arg("slope_average") = py::none(),
+      py::arg("small_scale_kh") = 0.5, py::arg("layers") = py::none(),
+      "Unified C++20 seafloor scattering strength (roughness + volume) across all roughness and volume models.");
+
+  m.def(
+      "sim_bottom_spectral_3d_volume",
+      [broadcast3, opt_str, kPiBind](const py::object& ti, const py::object& ts, double frequency, double sound_speed,
+                                     const py::object& phi, double rho, double nu, double delta, double w3,
+                                     double gamma3, double mu, double rho_rk, double anisotropy_z, double cutoff_k0,
+                                     const py::object& slope_average, const py::object& sigma_sL, double w2,
+                                     double gamma2, double small_scale_kh, int slope_nodes,
+                                     const py::object& shadowing) {
+        const Broadcast3 bc = broadcast3(ti, ts, phi);
+        sim::bottom::SedimentLawParams p;
+        p.rho = rho;
+        p.nu = nu;
+        p.delta = delta;
+        p.w2 = w2;
+        p.gamma2 = gamma2;
+        p.w3 = w3;
+        p.gamma3 = gamma3;
+        p.mu = mu;
+        p.rho_rk = rho_rk;
+        p.anisotropy_z = anisotropy_z;
+        p.cutoff_k0 = cutoff_k0;
+        const std::string sa = opt_str(slope_average, "none");
+        const double sig_sl = sigma_sL.is_none() ? -1.0 : sigma_sL.cast<double>();
+        const std::string sh = opt_str(shadowing, "wagner");
+        std::vector<double> out(static_cast<std::size_t>(bc.n_out));
+        {
+          py::gil_scoped_release release;
+          sim::bottom::spectral_3d_volume_batch(bc.a.data(), bc.na, bc.b.data(), bc.nb, bc.c.data(), bc.nc, bc.n_out,
+                                                frequency, sound_speed, p, sa, sig_sl, sh, small_scale_kh, slope_nodes,
+                                                out.data());
+        }
+        return to_array(std::move(out), bc.shape);
+      },
+      py::arg("ti"), py::arg("ts"), py::arg("frequency"), py::arg("sound_speed") = 1500.0,
+      py::arg("phi") = kPiBind, py::arg("rho") = 1.9, py::arg("nu") = 1.1, py::arg("delta") = 0.0147,
+      py::arg("w3") = 0.0, py::arg("gamma3") = 3.0, py::arg("mu") = 0.0, py::arg("rho_rk") = -1.0,
+      py::arg("anisotropy_z") = 1.0, py::arg("cutoff_k0") = 0.0, py::arg("slope_average") = py::none(),
+      py::arg("sigma_sL") = py::none(), py::arg("w2") = 2.0e-5, py::arg("gamma2") = 3.25,
+      py::arg("small_scale_kh") = 0.5, py::arg("slope_nodes") = 12, py::arg("shadowing") = "wagner",
+      "J&R (2007) 3-D anisotropic/correlated spectral sediment volume scattering strength in C++20.");
+
+  m.def(
+      "sim_chapman_harris_db",
+      [](const ArrD& grazing, double wind_speed, double frequency) {
+        const std::vector<py::ssize_t> shape(grazing.shape(), grazing.shape() + grazing.ndim());
+        std::vector<double> out(static_cast<std::size_t>(grazing.size()));
+        {
+          py::gil_scoped_release release;
+          for (py::ssize_t i = 0; i < grazing.size(); ++i) {
+            out[static_cast<std::size_t>(i)] =
+                sim::surface::chapman_harris_db(grazing.data()[i], wind_speed, frequency);
+          }
+        }
+        return to_array(std::move(out), shape);
+      },
+      py::arg("grazing"), py::arg("wind_speed"), py::arg("frequency"),
+      "Chapman & Harris (1962) sea-surface backscattering strength in dB in C++20.");
+
+  m.def(
+      "sim_kraus_surface_db",
+      [](const ArrD& grazing, double wind_speed, double frequency) {
+        const std::vector<py::ssize_t> shape(grazing.shape(), grazing.shape() + grazing.ndim());
+        std::vector<double> out(static_cast<std::size_t>(grazing.size()));
+        {
+          py::gil_scoped_release release;
+          for (py::ssize_t i = 0; i < grazing.size(); ++i) {
+            out[static_cast<std::size_t>(i)] =
+                sim::surface::kraus_surface_db(grazing.data()[i], wind_speed, frequency);
+          }
+        }
+        return to_array(std::move(out), shape);
+      },
+      py::arg("grazing"), py::arg("wind_speed"), py::arg("frequency"),
+      "Kraus empirical sea-surface backscattering strength in dB in C++20.");
+
+  m.def(
+      "sim_searay_bottom_db",
+      [parse_bottom_type_num](const ArrD& grazing, double frequency, const py::object& bottom_type) {
+        const double bt = parse_bottom_type_num(bottom_type);
+        const std::vector<py::ssize_t> shape(grazing.shape(), grazing.shape() + grazing.ndim());
+        std::vector<double> out(static_cast<std::size_t>(grazing.size()));
+        {
+          py::gil_scoped_release release;
+          for (py::ssize_t i = 0; i < grazing.size(); ++i) {
+            out[static_cast<std::size_t>(i)] = sim::surface::searay_bottom_db(grazing.data()[i], frequency, bt);
+          }
+        }
+        return to_array(std::move(out), shape);
+      },
+      py::arg("grazing"), py::arg("frequency"), py::arg("bottom_type"),
+      "Empirical bottom backscattering strength in dB by bottom type (1..4 or mud/sand/gravel/rock) in C++20.");
+
+  m.def("sim_bubble_layer_optical_depth", &sim::surface::bubble_layer_optical_depth, py::arg("wind_speed"),
+        py::arg("frequency"), py::arg("sound_speed") = 1500.0, py::arg("extinction") = "dahl_1997",
+        "One-way vertical bubble-layer optical depth beta_I in C++20.");
+
+  m.def(
+      "sim_bubble_loss_db",
+      [](const ArrD& grazing, double wind_speed, double frequency, double sound_speed, const std::string& model) {
+        const std::vector<py::ssize_t> shape(grazing.shape(), grazing.shape() + grazing.ndim());
+        std::vector<double> out(static_cast<std::size_t>(grazing.size()));
+        {
+          py::gil_scoped_release release;
+          sim::surface::bubble_loss_db_batch(grazing.data(), grazing.size(), wind_speed, frequency, sound_speed, model,
+                                             out.data());
+        }
+        return to_array(std::move(out), shape);
+      },
+      py::arg("grazing"), py::arg("wind_speed"), py::arg("frequency"), py::arg("sound_speed") = 1500.0,
+      py::arg("model") = "hall_novarini",
+      "Two-way surface-bounce bubble loss in dB in C++20 (hall_novarini, apl_1994, dahl_1997, hall_novarini_layer, hall_novarini_screened).");
+
+  m.def(
+      "sim_surface_strength",
+      [broadcast3, opt_str, parse_bottom_type_num, kPiBind](
+          const py::object& ti, const py::object& ts, double wind_speed, double frequency, double sound_speed,
+          const py::object& phi, const std::string& model, const py::object& extinction,
+          const std::string& bistatic_rule, const py::object& cap, bool facet_attenuation, bool subtract_coherent,
+          double whitecap_onset_m_s, const py::object& bottom_type) {
+        const Broadcast3 bc = broadcast3(ti, ts, phi);
+        const std::string ext =
+            extinction.is_none() ? ((model == "dahl_1999_bistatic" || model == "bragg_capillary") ? "none" : "")
+                                 : extinction.cast<std::string>();
+        const std::string cap_s = opt_str(cap, "");
+        const double bt = bottom_type.is_none() ? 2.0 : parse_bottom_type_num(bottom_type);
+        std::vector<double> out(static_cast<std::size_t>(bc.n_out));
+        {
+          py::gil_scoped_release release;
+          sim::surface::surface_strength_batch(bc.a.data(), bc.na, bc.b.data(), bc.nb, bc.c.data(), bc.nc, bc.n_out,
+                                               wind_speed, frequency, sound_speed, model, ext, bistatic_rule, cap_s,
+                                               facet_attenuation, subtract_coherent, whitecap_onset_m_s, bt, out.data());
+        }
+        return to_array(std::move(out), bc.shape);
+      },
+      py::arg("ti"), py::arg("ts"), py::arg("wind_speed"), py::arg("frequency"), py::arg("sound_speed") = 1500.0,
+      py::arg("phi") = kPiBind, py::arg("model") = "chapman_harris", py::arg("extinction") = "",
+      py::arg("bistatic_rule") = "geometric_mean", py::arg("cap") = py::none(), py::arg("facet_attenuation") = true,
+      py::arg("subtract_coherent") = false, py::arg("whitecap_onset_m_s") = 3.5, py::arg("bottom_type") = 2.0,
+      "Unified C++20 sea-surface (and searay_bottom) bistatic scattering strength.");
+
+  m.def(
+      "sim_timespread_params",
+      [broadcast3](const py::object& grazing, double wind_speed, double frequency, double sound_speed,
+                   const py::object& t1, const py::object& t2, double source_depth, double point_depth,
+                   const py::object& sigma_h, const std::string& slope_law, const std::string& decay_model,
+                   bool use_two_scale) {
+        const Broadcast3 bc = broadcast3(grazing, t1, t2);
+        const double h_eff = sigma_h.is_none() ? sim::timespread::rms_wave_height(wind_speed) : sigma_h.cast<double>();
+        const double mss_dahl = sim::timespread::dahl_1996_slope_variance(wind_speed);
+        const double mss_cm = sim::timespread::cox_munk_slope_variance(wind_speed);
+        double mss_base = 0.0;
+        if (slope_law == "large_scale") {
+          mss_base = mss_dahl;
+        } else if (slope_law == "cox_munk_total") {
+          mss_base = mss_cm;
+        } else {
+          throw std::invalid_argument("unknown slope_law '" + slope_law + "'");
+        }
+        const double v_vert = sim::timespread::rms_surface_vertical_speed(wind_speed);
+
+        const auto n = static_cast<std::size_t>(bc.n_out);
+        std::vector<double> w_two(n), mss_two(n), coh_refl(n), decay_t(n), coh_h(n), coh_v(n);
+        {
+          py::gil_scoped_release release;
+          for (std::int64_t i = 0; i < bc.n_out; ++i) {
+            const double g = bc.a.data()[bc.na == 1 ? 0 : i];
+            const double tau1 = bc.b.data()[bc.nb == 1 ? 0 : i];
+            const double tau2 = bc.c.data()[bc.nc == 1 ? 0 : i];
+            const auto iu = static_cast<std::size_t>(i);
+            w_two[iu] = sim::timespread::surface_two_scale_weight(g);
+            mss_two[iu] = sim::timespread::two_scale_slope_variance(wind_speed, g, slope_law);
+            coh_refl[iu] = sim::timespread::coherent_reflection_factor(frequency, sound_speed, h_eff, g);
+            const double mss_decay = use_two_scale ? mss_two[iu] : mss_base;
+            decay_t[iu] = sim::timespread::spread_decay_time(tau1, tau2, mss_decay, g, decay_model);
+            const auto [lh, lv] =
+                sim::timespread::dahl_coherence_length(frequency, sound_speed, g, mss_base, source_depth, point_depth);
+            coh_h[iu] = lh;
+            coh_v[iu] = lv;
+          }
+        }
+        py::dict d;
+        d["dahl_1996_mss"] = mss_dahl;
+        d["cox_munk_mss"] = mss_cm;
+        d["rms_height"] = h_eff;
+        d["rms_vertical_speed"] = v_vert;
+        d["two_scale_weight"] = to_array(std::move(w_two), bc.shape);
+        d["two_scale_mss"] = to_array(std::move(mss_two), bc.shape);
+        d["coherent_reflection"] = to_array(std::move(coh_refl), bc.shape);
+        d["decay_time"] = to_array(std::move(decay_t), bc.shape);
+        d["coherence_horiz"] = to_array(std::move(coh_h), bc.shape);
+        d["coherence_vert"] = to_array(std::move(coh_v), bc.shape);
+        return d;
+      },
+      py::arg("grazing"), py::arg("wind_speed"), py::arg("frequency"), py::arg("sound_speed") = 1500.0,
+      py::arg("t1") = 1.0, py::arg("t2") = 1.0, py::arg("source_depth") = 20.0, py::arg("point_depth") = 50.0,
+      py::arg("sigma_h") = py::none(), py::arg("slope_law") = "large_scale", py::arg("decay_model") = "facet",
+      py::arg("use_two_scale") = false,
+      "Rough-surface forward time-spread parameters (Dahl 1996/2004, two-scale wing, coherent factor, decay time) in C++20.");
+
+  m.def(
+      "sim_build_reverb_power",
+      [parse_fluid_layers, parse_bottom_type_num, kPiBind](
+          const ArrD& r, const ArrD& dA, const ArrD& out_delay, const ArrC& out_amplitude, const ArrD& out_grazing,
+          const ArrB& out_valid, const ArrD& in_delay, const ArrC& in_amplitude, const ArrD& in_grazing,
+          const ArrB& in_valid, const py::object& phi_obj, const std::string& law_kind, const py::dict& law_params,
+          double alpha_np_per_m, double t_start, double dt, std::int64_t n_bins, const py::object& out_gain_obj,
+          const py::object& in_gain_obj, bool linear_binning, std::int64_t n_sectors_hint,
+          bool return_dict) -> py::object {
+        if (r.ndim() != 1) throw std::invalid_argument("r must be 1-D [nr]");
+        const std::int64_t nr = r.shape(0);
+
+        std::int64_t n_sectors = n_sectors_hint > 0 ? n_sectors_hint : 0;
+        bool dA_per_sector = false;
+        if (dA.ndim() == 1) {
+          if (dA.shape(0) != nr) throw std::invalid_argument("1-D dA must have length nr");
+        } else if (dA.ndim() == 2) {
+          if (dA.shape(1) != nr) throw std::invalid_argument("2-D dA must have shape [n_sectors, nr]");
+          dA_per_sector = true;
+          n_sectors = n_sectors > 0 ? n_sectors : dA.shape(0);
+          if (dA.shape(0) != n_sectors) throw std::invalid_argument("dA n_sectors mismatch");
+        } else {
+          throw std::invalid_argument("dA must have shape [nr] or [n_sectors, nr]");
+        }
+
+        const auto make_leg = [&](const ArrD& delay, const ArrC& amp, const ArrD& graze, const ArrB& valid,
+                                  const py::object& gain_obj, ArrD& gain_hold,
+                                  const char* name) -> sim::ReverbEigenrayLegView {
+          sim::ReverbEigenrayLegView leg;
+          if (delay.ndim() == 2) {
+            if (delay.shape(0) != nr) throw std::invalid_argument(std::string(name) + " 2-D arrays must be [nr, k]");
+            leg.per_sector = false;
+            leg.n_rays = delay.shape(1);
+          } else if (delay.ndim() == 3) {
+            if (delay.shape(1) != nr) {
+              throw std::invalid_argument(std::string(name) + " 3-D arrays must be [n_sectors, nr, k]");
+            }
+            leg.per_sector = true;
+            leg.n_rays = delay.shape(2);
+            n_sectors = n_sectors > 0 ? n_sectors : delay.shape(0);
+            if (delay.shape(0) != n_sectors) throw std::invalid_argument(std::string(name) + " n_sectors mismatch");
+          } else {
+            throw std::invalid_argument(std::string(name) + " arrays must be 2-D or 3-D");
+          }
+          const auto same_shape = [&](const py::array& a) {
+            if (a.ndim() != delay.ndim()) return false;
+            for (py::ssize_t ax = 0; ax < delay.ndim(); ++ax) {
+              if (a.shape(ax) != delay.shape(ax)) return false;
+            }
+            return true;
+          };
+          if (!same_shape(amp) || !same_shape(graze) || !same_shape(valid)) {
+            throw std::invalid_argument(std::string(name) + " delay, amplitude, grazing, valid must share shape");
+          }
+          leg.delay = delay.data();
+          leg.amplitude = amp.data();
+          leg.grazing = graze.data();
+          leg.valid = reinterpret_cast<const std::uint8_t*>(valid.data());
+          if (!gain_obj.is_none()) {
+            gain_hold = ArrD::ensure(gain_obj);
+            if (!gain_hold) throw std::invalid_argument(std::string(name) + " gain must be float array");
+            if (gain_hold.ndim() == 2) {
+              if (gain_hold.shape(0) != nr || gain_hold.shape(1) != leg.n_rays) {
+                throw std::invalid_argument(std::string(name) + " 2-D gain must have shape [nr, k]");
+              }
+              leg.gain_per_sector = false;
+            } else if (gain_hold.ndim() == 3) {
+              n_sectors = n_sectors > 0 ? n_sectors : gain_hold.shape(0);
+              if (gain_hold.shape(0) != n_sectors || gain_hold.shape(1) != nr || gain_hold.shape(2) != leg.n_rays) {
+                throw std::invalid_argument(std::string(name) + " 3-D gain must have shape [n_sectors, nr, k]");
+              }
+              leg.gain_per_sector = true;
+            } else {
+              throw std::invalid_argument(std::string(name) + " gain must be 2-D or 3-D");
+            }
+            leg.gain = gain_hold.data();
+          }
+          return leg;
+        };
+
+        ArrD out_gain_hold, in_gain_hold;
+        const sim::ReverbEigenrayLegView out_leg =
+            make_leg(out_delay, out_amplitude, out_grazing, out_valid, out_gain_obj, out_gain_hold, "outbound");
+        const sim::ReverbEigenrayLegView in_leg =
+            make_leg(in_delay, in_amplitude, in_grazing, in_valid, in_gain_obj, in_gain_hold, "inbound");
+
+        double phi_scalar = kPiBind;
+        ArrD phi_arr;
+        const double* phi_ptr = &phi_scalar;
+        std::int64_t n_phi = 1;
+        if (!phi_obj.is_none()) {
+          phi_arr = ArrD::ensure(phi_obj);
+          if (!phi_arr) throw std::invalid_argument("phi must be numeric scalar or array");
+          if (phi_arr.ndim() == 0 || (phi_arr.ndim() == 1 && phi_arr.shape(0) == 1)) {
+            phi_scalar = phi_arr.data()[0];
+            phi_ptr = &phi_scalar;
+            n_phi = 1;
+          } else if (phi_arr.ndim() == 1) {
+            if (phi_arr.shape(0) != nr) throw std::invalid_argument("1-D phi must have length nr");
+            phi_ptr = phi_arr.data();
+            n_phi = nr;
+          } else if (phi_arr.ndim() == 2) {
+            if (phi_arr.shape(1) != nr) throw std::invalid_argument("2-D phi must have shape [n_sectors, nr]");
+            n_sectors = n_sectors > 0 ? n_sectors : phi_arr.shape(0);
+            if (phi_arr.shape(0) != n_sectors) throw std::invalid_argument("phi n_sectors mismatch");
+            phi_ptr = phi_arr.data();
+            n_phi = n_sectors * nr;
+          } else {
+            throw std::invalid_argument("phi must be scalar, [nr], or [n_sectors, nr]");
+          }
+        }
+        if (n_sectors <= 0) n_sectors = 1;
+
+        const auto dget_d = [&](const char* key, double def_v) {
+          return (law_params.contains(key) && !law_params[key].is_none()) ? law_params[key].cast<double>() : def_v;
+        };
+        const auto dget_s = [&](const char* key, const std::string& def_v) {
+          return (law_params.contains(key) && !law_params[key].is_none()) ? law_params[key].cast<std::string>() : def_v;
+        };
+        const auto dget_b = [&](const char* key, bool def_v) {
+          return (law_params.contains(key) && !law_params[key].is_none()) ? law_params[key].cast<bool>() : def_v;
+        };
+
+        sim::ScatteringLawConfig law;
+        if (law_kind == "bottom") {
+          sim::BottomLawConfig bcfg;
+          bcfg.frequency_hz = dget_d("frequency", dget_d("frequency_hz", 30.0e3));
+          bcfg.sound_speed = dget_d("sound_speed", 1500.0);
+          bcfg.roughness_model = dget_s("roughness_model", "small_slope");
+          bcfg.volume_model = dget_s("volume_model", "");
+          bcfg.shadowing = dget_s("shadowing", "");
+          bcfg.slope_average = dget_s("slope_average", "");
+          bcfg.small_scale_kh = dget_d("small_scale_kh", 0.5);
+          bcfg.sediment.rho = dget_d("rho", 1.9);
+          bcfg.sediment.nu = dget_d("nu", 1.1);
+          bcfg.sediment.delta = dget_d("delta", 0.0147);
+          bcfg.sediment.w2 = dget_d("w2", 2.0e-5);
+          bcfg.sediment.gamma2 = dget_d("gamma2", 3.25);
+          bcfg.sediment.sigma2 = dget_d("sigma2", 0.002);
+          bcfg.sediment.mu_db = dget_d("mu_db", -29.0);
+          bcfg.sediment.w3 = dget_d("w3", 0.0);
+          bcfg.sediment.gamma3 = dget_d("gamma3", 3.0);
+          bcfg.sediment.mu = dget_d("mu", 0.0);
+          bcfg.sediment.rho_rk = dget_d("rho_rk", -1.0);
+          bcfg.sediment.anisotropy_z = dget_d("anisotropy_z", 1.0);
+          bcfg.sediment.cutoff_k0 = dget_d("cutoff_k0", 0.0);
+          if (law_params.contains("layers")) {
+            parse_fluid_layers(law_params["layers"].cast<py::object>(), bcfg.sound_speed, bcfg.sediment.layers,
+                               bcfg.sediment.layer_sigma2);
+          }
+          law = std::move(bcfg);
+        } else if (law_kind == "surface") {
+          sim::SurfaceLawConfig scfg;
+          scfg.model = dget_s("model", "chapman_harris");
+          scfg.wind_speed_m_s = dget_d("wind_speed", dget_d("wind_speed_m_s", 5.0));
+          scfg.frequency_hz = dget_d("frequency", dget_d("frequency_hz", 30.0e3));
+          scfg.sound_speed = dget_d("sound_speed", 1500.0);
+          if (law_params.contains("extinction") && law_params["extinction"].is_none()) {
+            scfg.extinction = "none";
+          } else {
+            scfg.extinction = dget_s("extinction", "");
+          }
+          scfg.bistatic_rule = dget_s("bistatic_rule", "geometric_mean");
+          scfg.cap = dget_s("cap", "");
+          scfg.facet_attenuation = dget_b("facet_attenuation", true);
+          scfg.subtract_coherent = dget_b("subtract_coherent", false);
+          scfg.whitecap_onset_m_s = dget_d("whitecap_onset_m_s", 3.5);
+          if (law_params.contains("bottom_type") && !law_params["bottom_type"].is_none()) {
+            scfg.bottom_type = parse_bottom_type_num(law_params["bottom_type"].cast<py::object>());
+          }
+          law = std::move(scfg);
+        } else {
+          throw std::invalid_argument("law_kind must be 'bottom' or 'surface'");
+        }
+
+        sim::ReverbPowerTable tbl;
+        {
+          py::gil_scoped_release release;
+          tbl = sim::build_reverb_power(n_sectors, nr, r.data(), dA.data(), dA_per_sector, out_leg, in_leg, phi_ptr,
+                                        n_phi, law, alpha_np_per_m, t_start, dt, n_bins, linear_binning);
+        }
+        const std::vector<py::ssize_t> pshape{static_cast<py::ssize_t>(tbl.n_sectors),
+                                              static_cast<py::ssize_t>(tbl.n_bins)};
+        if (!return_dict) return to_array(std::move(tbl.power), pshape);
+        py::dict res;
+        res["coarse"] = to_array(std::move(tbl.coarse), {static_cast<py::ssize_t>(tbl.n_bins)});
+        res["power"] = to_array(std::move(tbl.power), pshape);
+        res["density"] = to_array(std::move(tbl.density), pshape);
+        res["power_f32"] = to_array(std::move(tbl.power_f32), pshape);
+        return std::move(res);
+      },
+      py::arg("r"), py::arg("dA"), py::arg("out_delay"), py::arg("out_amplitude"), py::arg("out_grazing"),
+      py::arg("out_valid"), py::arg("in_delay"), py::arg("in_amplitude"), py::arg("in_grazing"), py::arg("in_valid"),
+      py::arg("phi") = kPiBind, py::arg("law_kind") = "bottom", py::arg("law_params") = py::dict(),
+      py::arg("alpha_np_per_m") = 0.0, py::arg("t_start") = 0.0, py::arg("dt") = 1.0e-3, py::arg("n_bins") = 1,
+      py::arg("out_gain") = py::none(), py::arg("in_gain") = py::none(), py::arg("linear_binning") = false,
+      py::arg("n_sectors") = 0, py::arg("return_dict") = false,
+      "Standalone multi-threaded C++20 ReverbPower table builder: returns [n_sectors, n_bins] power (or dict).");
+  m.attr("SIM_ACOUSTIC_LAWS") = true;
 }
