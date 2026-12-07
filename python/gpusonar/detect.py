@@ -91,6 +91,7 @@ class Detection:
     range_sigma: float = float("nan")       # m, the tracker's range sigma for this detection (a tone's coarse range, D3); NaN:
                                             # the tracker's own (libs/live detections.hpp)
     doppler_path: int = 0                   # D3: 0 the sweep's map, 1 the tone's bank alone, 2 both
+    doppler_hypothesis: int = -1            # winning hypothesis index in sweep_bank's DopplerPlan (-1 when off or tone-only)
     # D5 (opt-in, Tracker range_rate): the tracker takes `range_rate` as a measurement of the track's velocity with this
     # one-sigma (m/s), where the platform (the array in the tracker's frame at the ping: across, forward, m, and their rates
     # over ground, m/s) is given and finite. NaN: the rate is not used (no rate, or one not trusted: the sweep bank's on an

@@ -118,6 +118,9 @@ DopplerPlan plan_doppler(const PingRecord& record, const std::vector<double>& be
   if (o.hypotheses < 0 || (o.hypotheses > 0 && o.hypotheses % 2 == 0)) throw std::invalid_argument("doppler hypotheses: an odd count (0: from max_range_rate_m_s)");
   if (!(o.max_range_rate >= 0.0) || !std::isfinite(o.max_range_rate)) throw std::invalid_argument("doppler max_range_rate_m_s: a finite speed, 0 or more");
   if (!(o.unknown_ownship >= 0.0) || !std::isfinite(o.unknown_ownship)) throw std::invalid_argument("doppler unknown_ownship_m_s: a finite speed, 0 or more");
+  if (!(o.sidelobe_veto_db >= 0.0) || !std::isfinite(o.sidelobe_veto_db)) {
+    throw std::invalid_argument("doppler sidelobe_veto_db: a finite number of dB, 0 (off) or more");
+  }
 
   // The own ship's part along each beam: the mean of the transmit and receive poses' velocities (navigation's).
   const Vec3d v = (record.geometry.tx_pose.velocity + record.geometry.rx_pose.velocity) * 0.5;
@@ -309,6 +312,85 @@ std::int64_t detection_hypothesis(const float* best, const std::int32_t* which, 
   return at[pick];
 }
 
+void filter_sweep_bank_sidelobes(std::vector<Detection>& found, const Waveform& waveform, double sound_speed,
+                                 const DetectorPlan& detector_plan, double sidelobe_veto_db) {
+  if (!(sidelobe_veto_db > 0.0) || found.size() < 2 || !(sound_speed > 0.0) || !std::isfinite(sound_speed) ||
+      !(waveform.duration > 0.0)) {
+    return;
+  }
+  const double band = std::abs(waveform.f_stop - waveform.f_start);
+  if (!(band > 0.0)) return;
+  constexpr double kPiLocal = 3.14159265358979323846;
+  const double T = waveform.duration;
+  const double f_max = std::max(std::abs(waveform.f_start), std::abs(waveform.f_stop));
+  const double cell_m = detector_plan.cell_m;
+  const double aperture_m = detector_plan.aperture_m;
+  const double margin = detector_plan.margin;
+  const double u_step = detector_plan.u_step;
+  const std::vector<double>& env = detector_plan.bearing_envelope;
+
+  const auto bounds = [](const Detection& d) {
+    double lo = std::isfinite(d.first_range) ? d.first_range : d.range;
+    double hi = lo + (std::isfinite(d.extent) && d.extent > 0.0 ? d.extent : 0.0);
+    lo = std::min(lo, d.range);
+    hi = std::max(hi, d.range);
+    return std::pair<double, double>{lo, hi};
+  };
+
+  std::vector<std::size_t> order(found.size());
+  for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+  std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return found[a].snr_db > found[b].snr_db; });
+
+  std::vector<char> alive(found.size(), 1);
+  for (std::size_t a = 0; a < order.size(); ++a) {
+    if (!alive[order[a]]) continue;
+    const Detection& d0 = found[order[a]];
+    if (!std::isfinite(d0.range_rate)) continue;
+    const auto [lo0, hi0] = bounds(d0);
+    const double u0 = std::sin(d0.bearing);
+    for (std::size_t q = a + 1; q < order.size(); ++q) {
+      if (!alive[order[q]]) continue;
+      const Detection& dq = found[order[q]];
+      if (!std::isfinite(dq.range_rate)) continue;
+      const double drop_db = d0.snr_db - dq.snr_db;
+      if (!(drop_db > 0.0)) continue;
+      const auto [loq, hiq] = bounds(dq);
+      const double d_range = std::max({0.0, loq - hi0, lo0 - hiq});
+      const double du = std::abs(std::sin(dq.bearing) - u0);
+      const double dr = std::abs(dq.range_rate - d0.range_rate);
+      double e_b = 1.0;
+      if (!env.empty() && u_step > 0.0) {
+        const auto idx = std::min<std::size_t>(static_cast<std::size_t>(std::llround(du / u_step)), env.size() - 1);
+        e_b = env[idx];
+      }
+      if (e_b >= 1.0) {
+        // Same beam: time-scaled LFM chirp rate eta^2 ~= 1 - 4 r / c spreads a hypothesis mismatched by dr out to
+        // 1.5 dr T past the carrier-coupled alignment shift (stationary-phase Fresnel envelope; ours).
+        if (dr > 0.0 && d_range <= 1.5 * dr * T + 2.0 * cell_m) {
+          const double m_val = sweep_mismatch(kPiLocal * band * T * dr / sound_speed);
+          const double chirp_drop_db = -20.0 * std::log10(std::max(m_val, 1e-15));
+          if (drop_db >= std::max(chirp_drop_db - 6.0, 0.75 * sidelobe_veto_db)) alive[order[q]] = 0;
+        }
+      } else {
+        // Off-beam: hypothesis shifts[h] displaces off-axis aperture diffraction in range by up to (f_max T / B) dr + 0.5 L du,
+        // escaping the separable range x bearing sidelobe product of detector.cpp (ours).
+        const double reach = std::max(f_max * T / band, 1.5 * T) * dr + 0.5 * aperture_m * du + 2.0 * cell_m;
+        if (d_range <= reach) {
+          const double env_drop_db = -10.0 * std::log10(std::max(e_b * margin, 1e-30));
+          if (drop_db >= std::max(env_drop_db, sidelobe_veto_db)) alive[order[q]] = 0;
+        }
+      }
+    }
+  }
+
+  std::vector<Detection> kept;
+  kept.reserve(found.size());
+  for (std::size_t i = 0; i < found.size(); ++i) {
+    if (alive[i]) kept.push_back(std::move(found[i]));
+  }
+  found = std::move(kept);
+}
+
 }  // namespace sonar::live
 
 // ------------------------------------------------------------------------------------------------------------------------
@@ -416,6 +498,9 @@ TonePlan plan_tone(const PingRecord& record, const std::vector<double>& bearings
   if (!(p.window_alpha >= 0.0 && p.window_alpha <= 1.0)) throw std::invalid_argument("doppler tone_window_alpha: from 0 to 1");
   if (!(t.hop > 0.0 && t.hop <= 1.0)) throw std::invalid_argument("doppler tone_hop: a fraction of the tone above 0, at most 1");
   if (t.train < 1 || t.guard < 0) throw std::invalid_argument("doppler tone_train: 1 or more; tone_guard: 0 (derived) or more");
+  if (!(t.ridge_veto_db >= 0.0) || !std::isfinite(t.ridge_veto_db)) {
+    throw std::invalid_argument("doppler tone_ridge_veto_db: a finite number of dB, 0 (off) or more");
+  }
   p.on = true;
   p.tone_only = cw || p.duration >= 0.99 * w.duration;
   p.resolution = c / (2.0 * p.frequency * p.duration);
@@ -874,6 +959,163 @@ ToneStage tone_stage(const PingRecord& record, const std::vector<double>& bearin
       if (alive[order[q]] && fg[0] != fs0[0] && std::abs(fg[1] - fs0[1]) <= p.guard && std::abs(fg[2] - fs0[2]) <= per_pulse &&
           g.pw <= s0.pw * std::pow(10.0, 0.1 * side)) {
         alive[order[q]] = 0;
+      }
+    }
+  }
+  // 4c. Far-sidelobe reverberation-ridge prominence guard (sonar-wntj; ours): under platform motion v_horiz > 0,
+  //     stationary scatterers at azimuth theta have rate r_still(theta) = -(v_f cos theta + v_a sin theta) inside
+  //     [-|v|, +|v|] and leak into steered beam b at rate r_k through the array factor |AF(sin theta - sin b)|^2 times
+  //     the tone window's power envelope W_tone(r_k - r_still(theta)). Calibrating the stationary density I(l) from the
+  //     ping's own-ship ridge powers across the steered fan suppresses reverberation skirt false movers while preserving
+  //     still-platform runs (v_horiz == 0) and explicit lobe_notch == Off comparisons bit-for-bit.
+  if (options.tone.ridge_veto_db > 0.0 && p.lobe_notch == ToneLobeNotch::Auto &&
+      std::any_of(alive.begin(), alive.end(), [](char x) { return x != 0; })) {
+    const Vec3d v_plat = (record.geometry.tx_pose.velocity + record.geometry.rx_pose.velocity) * 0.5;
+    const bool v_known = std::isfinite(v_plat.x) && std::isfinite(v_plat.y) && std::isfinite(v_plat.z);
+    const ArrayAxes axes = array_axes(record);
+    const double vf = v_known ? dot(v_plat, axes.forward) : 0.0;
+    const double va = v_known ? dot(v_plat, axes.across) : 0.0;
+    const double v_horiz = std::hypot(vf, va);
+    if (v_known && v_horiz > 0.0) {
+      std::vector<double> along(axes.positions.size());
+      for (std::size_t i = 0; i < axes.positions.size(); ++i) along[i] = dot(axes.positions[i] - axes.origin, axes.across);
+      const std::vector<float> aw = aperture_weights(record, hann ? "hann" : "rect");
+      double aw_sum = 0.0;
+      for (float x : aw) aw_sum += static_cast<double>(x);
+      aw_sum = std::max(std::abs(aw_sum), 1e-300);
+      const double lambda = c / p.frequency;
+
+      // Tabulate |AF(ds)|^2 for ds = sin(theta) - sin(b) in [-2, +2] at 1e-3 spacing.
+      constexpr std::int64_t kAfSteps = 4000;
+      constexpr double kDsStep = 4.0 / static_cast<double>(kAfSteps);
+      std::vector<double> af_tab(static_cast<std::size_t>(kAfSteps + 1), 0.0);
+      for (std::int64_t q = 0; q <= kAfSteps; ++q) {
+        const double ds = -2.0 + static_cast<double>(q) * kDsStep;
+        std::complex<double> acc(0.0, 0.0);
+        for (std::size_t i = 0; i < along.size() && i < aw.size(); ++i) {
+          const double ph = 2.0 * kPi * along[i] * ds / lambda;
+          acc += static_cast<double>(aw[i]) * std::complex<double>(std::cos(ph), std::sin(ph));
+        }
+        af_tab[static_cast<std::size_t>(q)] = std::norm(acc) / (aw_sum * aw_sum);
+      }
+      const auto af_at = [&](double ds) {
+        const double clamped = std::clamp(ds, -2.0, 2.0);
+        const double u = (clamped + 2.0) / kDsStep;
+        const auto i0 = std::min<std::int64_t>(static_cast<std::int64_t>(std::floor(u)), kAfSteps - 1);
+        const double frac = u - static_cast<double>(i0);
+        return (1.0 - frac) * af_tab[static_cast<std::size_t>(i0)] + frac * af_tab[static_cast<std::size_t>(i0 + 1)];
+      };
+
+      // Monotone spectral envelope of the tone window win[m] in Hz offset from peak.
+      const double df_env = 0.1 / p.duration;
+      const double max_shift_hz = 2.0 * (r_top + v_horiz) * p.frequency / c + 4.0 / p.duration;
+      const auto n_wenv = static_cast<std::int64_t>(std::ceil(max_shift_hz / df_env)) + 2;
+      std::vector<double> w_env(static_cast<std::size_t>(n_wenv), 0.0);
+      for (std::int64_t d = 0; d < n_wenv; ++d) {
+        const double f_off = static_cast<double>(d) * df_env;
+        std::complex<double> acc(0.0, 0.0);
+        for (std::int64_t m = 0; m < L; ++m) {
+          const double ph = -2.0 * kPi * f_off * static_cast<double>(m) / st.fs;
+          acc += win[static_cast<std::size_t>(m)] * std::complex<double>(std::cos(ph), std::sin(ph));
+        }
+        w_env[static_cast<std::size_t>(d)] = std::norm(acc) / (sw * sw);
+      }
+      for (std::int64_t d = n_wenv - 2; d >= 0; --d) {
+        w_env[static_cast<std::size_t>(d)] = std::max(w_env[static_cast<std::size_t>(d)], w_env[static_cast<std::size_t>(d + 1)]);
+      }
+      const auto w_at_rate = [&](double dr) {
+        const double f_off = 2.0 * std::abs(dr) * p.frequency / c;
+        const double idx = f_off / df_env;
+        const auto i0 = static_cast<std::int64_t>(std::floor(idx));
+        if (i0 >= n_wenv - 1) return w_env.back();
+        const double frac = idx - static_cast<double>(i0);
+        return (1.0 - frac) * w_env[static_cast<std::size_t>(i0)] + frac * w_env[static_cast<std::size_t>(i0 + 1)];
+      };
+
+      constexpr std::int64_t kAz = 720;
+      const double dtheta = 2.0 * kPi / static_cast<double>(kAz);
+      const double b_lo = std::min(bearings.front(), bearings.back()), b_hi = std::max(bearings.front(), bearings.back());
+      std::vector<double> sin_th(kAz), r_still(kAz);
+      std::vector<std::int64_t> near_beam(kAz, -1);
+      for (std::int64_t m = 0; m < kAz; ++m) {
+        const double th = -kPi + (static_cast<double>(m) + 0.5) * dtheta;
+        sin_th[static_cast<std::size_t>(m)] = std::sin(th);
+        r_still[static_cast<std::size_t>(m)] = -(vf * std::cos(th) + va * sin_th[static_cast<std::size_t>(m)]);
+        if (std::cos(th) >= 0.0 && th >= b_lo && th <= b_hi) {
+          std::int64_t best_b = 0;
+          for (std::int64_t b = 1; b < n_b; ++b) {
+            if (std::abs(bearings[static_cast<std::size_t>(b)] - th) < std::abs(bearings[static_cast<std::size_t>(best_b)] - th)) best_b = b;
+          }
+          near_beam[static_cast<std::size_t>(m)] = best_b;
+        }
+      }
+
+      std::vector<double> c_own(static_cast<std::size_t>(n_b), 0.0), sin_b(static_cast<std::size_t>(n_b), 0.0);
+      for (std::int64_t b = 0; b < n_b; ++b) {
+        sin_b[static_cast<std::size_t>(b)] = std::sin(bearings[static_cast<std::size_t>(b)]);
+        double acc = 0.0;
+        for (std::int64_t m = 0; m < kAz; ++m) {
+          acc += af_at(sin_th[static_cast<std::size_t>(m)] - sin_b[static_cast<std::size_t>(b)]) *
+                 w_at_rate(p.ownship[static_cast<std::size_t>(b)] - r_still[static_cast<std::size_t>(m)]);
+        }
+        c_own[static_cast<std::size_t>(b)] = acc * dtheta;
+      }
+
+      const auto own_ridge_power = [&](std::int64_t b, std::int64_t l) {
+        const double own_r = p.ownship[static_cast<std::size_t>(b)];
+        const double half_w = std::max(p.resolution, p.step);
+        double best = 0.0;
+        std::int64_t closest_j = 0;
+        double closest_err = std::numeric_limits<double>::infinity();
+        for (std::int64_t j = 0; j < J; ++j) {
+          const double rj = p.rates[static_cast<std::size_t>(p.first[static_cast<std::size_t>(b)] + j)];
+          const double err = std::abs(rj - own_r);
+          if (err < closest_err) {
+            closest_err = err;
+            closest_j = j;
+          }
+          if (err <= half_w) best = std::max(best, static_cast<double>(power[static_cast<std::size_t>((b * J + j) * NL + l)]));
+        }
+        if (!(best > 0.0)) best = static_cast<double>(power[static_cast<std::size_t>((b * J + closest_j) * NL + l)]);
+        return best;
+      };
+
+      const double ridge_factor = std::pow(10.0, 0.1 * options.tone.ridge_veto_db);
+      std::vector<double> lag_iso(static_cast<std::size_t>(NL), -1.0);
+      std::vector<double> lag_beam_q(static_cast<std::size_t>(NL * n_b), 0.0);
+      for (std::size_t gi = 0; gi < groups.size(); ++gi) {
+        if (!alive[gi]) continue;
+        const Group& g = groups[gi];
+        const auto& f = flagged[g.peak];
+        const std::int64_t b = f[0], k = f[1], l = f[2];
+        if (lag_iso[static_cast<std::size_t>(l)] < 0.0) {
+          std::vector<double> qs;
+          qs.reserve(static_cast<std::size_t>(n_b));
+          for (std::int64_t qb = 0; qb < n_b; ++qb) {
+            const double denom = std::max(c_own[static_cast<std::size_t>(qb)], 1e-12);
+            const double qv = own_ridge_power(qb, l) / denom;
+            lag_beam_q[static_cast<std::size_t>(l * n_b + qb)] = qv;
+            if (c_own[static_cast<std::size_t>(qb)] > 1e-12) qs.push_back(qv);
+          }
+          if (qs.empty()) {
+            lag_iso[static_cast<std::size_t>(l)] = 0.0;
+          } else {
+            std::sort(qs.begin(), qs.end());
+            const auto qi = static_cast<std::size_t>(0.75 * static_cast<double>(qs.size() - 1));
+            lag_iso[static_cast<std::size_t>(l)] = qs[qi];
+          }
+        }
+        const double i_iso = lag_iso[static_cast<std::size_t>(l)];
+        const double r_cand = p.rates[static_cast<std::size_t>(k)];
+        double p_rev = 0.0;
+        for (std::int64_t m = 0; m < kAz; ++m) {
+          const std::int64_t nb = near_beam[static_cast<std::size_t>(m)];
+          const double i_az = nb >= 0 ? std::max(i_iso, lag_beam_q[static_cast<std::size_t>(l * n_b + nb)]) : i_iso;
+          p_rev += i_az * af_at(sin_th[static_cast<std::size_t>(m)] - sin_b[static_cast<std::size_t>(b)]) *
+                   w_at_rate(r_cand - r_still[static_cast<std::size_t>(m)]);
+        }
+        p_rev *= dtheta;
+        if (g.pw <= ridge_factor * p_rev) alive[gi] = 0;
       }
     }
   }

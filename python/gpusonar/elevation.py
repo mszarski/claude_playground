@@ -543,12 +543,13 @@ def weight_power(n_elements: int, window: str) -> float:
 
 
 def estimate(record, rows, subs, hits, backgrounds, frame: Frame, cfg: dict, *, noise_weight: float,
-             range_cell: float, backend=core.Backend.Host) -> list[Elevation]:
+             range_cell: float, backend=core.Backend.Host, hit_subs=None, doppler_scales=None) -> list[Elevation]:
     """Elevation of each detection. `hits` are (slant range, cone bearing rad, range of the
     cluster's nearest cell or NaN); `backgrounds`
     the map's mean noise power at each; `noise_weight` the sum of squared aperture weights that
     made the map, so that background / noise_weight is the noise power at one hydrophone;
-    `subs` the rows' records (conditioned)."""
+    `subs` the rows' records (conditioned), or `hit_subs[i]` / `doppler_scales[i]` per detection
+    when compressed with each detection's winning Doppler-stretched replica (`sweep_bank`)."""
     out = [Elevation() for _ in hits]
     if not hits:
         return out
@@ -606,8 +607,9 @@ def estimate(record, rows, subs, hits, backgrounds, frame: Frame, cfg: dict, *, 
         path = 2.0 * dr * np.arange(k_lo, k_hi + 1)                         # [R]
         rho = (path[None, :] ** 2 - tx @ tx) / (2.0 * (path[None, :] - (u @ tx)[:, None]))   # [E, R]
         pts = kf.origin + rho[:, :, None] * u[:, None, :]                   # [E, R, 3]
+        subs_i = subs if (hit_subs is None or hit_subs[i] is None) else hit_subs[i]
         z = np.array([core.backproject([s], pts.reshape(-1, 3), interp="sinc", backend=backend).reshape(pts.shape[:2])
-                      for s in subs])                                       # [K, E, R]
+                      for s in subs_i])                                     # [K, E, R]
         p = np.abs(z.sum(axis=0)).astype(float) ** 2
         if prior and water is not None:
             # Straight rays with so many bounces cannot arrive from steeper than this: do not look there.
@@ -700,7 +702,9 @@ def estimate(record, rows, subs, hits, backgrounds, frame: Frame, cfg: dict, *, 
         snr = float(col[e]) / (n_total**2 * noise) if noise > 0.0 else float("inf")
         el.snr_db = float(10.0 * np.log10(max(snr, 1e-30)))
         el.sin_elevation = float(np.sin(angle))
-        sigma_sin = 1.0 / (k_rms * np.sqrt(2.0 * snr * spread)) if spread > 0.0 and snr > 0.0 else float("inf")
+        eta_i = 1.0 if (doppler_scales is None or not np.isfinite(doppler_scales[i]) or doppler_scales[i] <= 0.0) else float(doppler_scales[i])
+        k_rms_i = k_rms if eta_i == 1.0 else rms_wavenumber(eta_i * f_low, eta_i * f_high, c)
+        sigma_sin = 1.0 / (k_rms_i * np.sqrt(2.0 * snr * spread)) if spread > 0.0 and snr > 0.0 else float("inf")
         el.sigma = float(np.sqrt((sigma_sin / max(np.cos(angle), 1e-6)) ** 2 + np.radians(cfg["roll_sigma_deg"]) ** 2 + extra**2))
         el.world = tuple(float(v) for v in direction(wf, sb, el.sin_elevation))
         el.valid = bool(el.quality >= cfg["min_quality"] and np.isfinite(el.sigma))

@@ -194,6 +194,9 @@ DopplerProfile& doppler_profile_accumulator() { return g_doppler_profile; }
 // doppler_cuda.cu: the same templates on the device, with device-cached filter banks and optional resident output maps.
 std::shared_ptr<SweepBankDeviceMaps> sweep_bank_cuda(const SweepBankBatchedInput& in, const SweepBankBatchedOutput& out,
                                                      DopplerProfile& prof, int device, bool keep_device_maps);
+void compress_with_cached_filter_cuda(float* samples, std::int64_t n_ch, std::int64_t n, std::int64_t nf,
+                                      std::uint64_t bank_id, const float* host_packed, std::size_t packed_floats,
+                                      std::size_t h_complex_offset, DopplerProfile& prof, int device);
 std::int64_t doppler_cuda_free_bytes(int device);
 void clear_doppler_cuda_filter_cache();
 #endif
@@ -262,11 +265,43 @@ std::shared_ptr<const CachedFilterBank> cached_doppler_filter_bank(const PingRec
   return bank;
 }
 
-void compress_with_cached_filter(PingRecord& trial, const CachedFilterBank& bank, std::int64_t h) {
+void compress_with_cached_filter(PingRecord& trial, const CachedFilterBank& bank, std::int64_t h,
+                                 Backend backend, int device, DopplerProfile* prof) {
   Samples& s = trial.samples;
   if (s.n_samples <= 0 || s.n_channels <= 0) return;
+  if (h < 0 || static_cast<std::size_t>(h) >= bank.n_fft.size()) {
+    throw std::out_of_range("compress_with_cached_filter: hypothesis index out of range");
+  }
+  DopplerProfile& acc = prof != nullptr ? *prof : g_doppler_profile;
+  const std::int64_t nf_signed = bank.n_fft[static_cast<std::size_t>(h)];
+  if (backend == Backend::Cuda) {
+#if SONAR_HAVE_CUDA
+    compress_with_cached_filter_cuda(s.data.data(), s.n_channels, s.n_samples, nf_signed, bank.id,
+                                     bank.packed.data(), bank.packed.size(),
+                                     bank.offsets[static_cast<std::size_t>(h)], acc, device);
+    return;
+#else
+    (void)device;
+    (void)acc;
+    throw std::runtime_error("compress_with_cached_filter: built without the CUDA backend");
+#endif
+  }
+  if (backend == Backend::Metal) {
+#if defined(__APPLE__) && defined(SONAR_HAVE_METAL) && SONAR_HAVE_METAL
+    compress_with_cached_filter_metal(s.data.data(), s.n_channels, s.n_samples, nf_signed, bank.id,
+                                      bank.packed.data(), bank.packed.size(),
+                                      bank.offsets[static_cast<std::size_t>(h)], acc, device);
+    return;
+#else
+    (void)device;
+    (void)acc;
+    throw std::runtime_error("Metal backend is not compiled in this build (SONAR_HAVE_METAL=OFF)");
+#endif
+  }
+  (void)device;
+  (void)acc;
   const auto n = static_cast<std::size_t>(s.n_samples);
-  const auto n_fft = static_cast<std::size_t>(bank.n_fft[static_cast<std::size_t>(h)]);
+  const auto n_fft = static_cast<std::size_t>(nf_signed);
   const auto* h_spec = reinterpret_cast<const std::complex<float>*>(bank.ptrs[static_cast<std::size_t>(h)]);
   parallel_for_host(s.n_channels, [&](std::int64_t c) {
     std::vector<std::complex<float>> x(n_fft, {0.0F, 0.0F});

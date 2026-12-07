@@ -114,6 +114,37 @@ std::shared_ptr<SweepBankDeviceMaps> sweep_bank_cuda(const SweepBankBatchedInput
   return res;
 }
 
+void compress_with_cached_filter_cuda(float* samples, std::int64_t n_ch, std::int64_t n, std::int64_t nf,
+                                      std::uint64_t bank_id, const float* host_packed, std::size_t packed_floats,
+                                      std::size_t h_complex_offset, DopplerProfile& prof, int device) {
+  if (n_ch <= 0 || n <= 0 || nf <= 0) return;
+  std::shared_ptr<DeviceFilterEntry> filter_ref;
+  const float* d_h_ptr = nullptr;
+  dsp::CudaExec ex(device);
+  const auto sz = [](std::int64_t v) { return static_cast<std::size_t>(v > 0 ? v : 0); };
+  DeviceBuffer<float> d_h_local;
+  if (bank_id != 0 && host_packed != nullptr && packed_floats > 0) {
+    filter_ref = cached_device_filters(device, bank_id, host_packed, packed_floats, prof);
+    d_h_ptr = filter_ref->ptr + 2U * h_complex_offset;
+  } else {
+    d_h_local = ex.upload(host_packed + 2U * h_complex_offset, sz(2 * nf));
+    d_h_ptr = d_h_local.data();
+  }
+  BeamformStopwatch watch;
+  auto d_in = ex.upload(samples, sz(2 * n_ch * n));
+  auto d_x = ex.template alloc<float>(sz(2 * n_ch * nf));
+  auto d_y = ex.template alloc<float>(sz(2 * n_ch * nf));
+  watch.lap(prof.transfer);
+  ex.run(n_ch * nf, BankPadKernel{d_in.data(), d_x.data(), n, nf});
+  ex.fft(d_x.data(), nf, n_ch, false);
+  ex.run(n_ch * nf, BankMultiplyKernel{d_x.data(), d_h_ptr, d_y.data(), n_ch, nf});
+  ex.fft(d_y.data(), nf, n_ch, true);
+  ex.run(n_ch * n, BankCropKernel{d_y.data(), d_in.data(), n, nf, 1.0F / static_cast<float>(nf)});
+  watch.lap(prof.compress);
+  ex.download(d_in, samples);
+  watch.lap(prof.transfer);
+}
+
 // beamform_cuda.cu: the far-field beams left on the device.
 DeviceBuffer<float> farfield_cuda_device(const float* samples, const float* w, const double* tau, std::int64_t n, std::int64_t n_el,
                                          std::int64_t n_b, double df, double fc, BeamformProfile& profile, int device);

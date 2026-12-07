@@ -278,6 +278,28 @@ live::DopplerOptions doppler_options(const Keys& d) {
   number(d, "doppler_tone_leak_margin_db", o.tone.leak_margin_db);
   number(d, "doppler_tone_lobe_floor_db", o.tone.lobe_floor_db);
   if (d.contains("doppler_tone_lobe_notch")) o.tone.lobe_notch = live::parse_tone_lobe_notch(d["doppler_tone_lobe_notch"].cast<std::string>());
+  if (d.contains("doppler_tone_ridge_veto_db") && !d["doppler_tone_ridge_veto_db"].is_none()) {
+    if (py::isinstance<py::bool_>(d["doppler_tone_ridge_veto_db"])) {
+      if (d["doppler_tone_ridge_veto_db"].cast<bool>()) throw std::invalid_argument("doppler_tone_ridge_veto_db: a finite number of dB, 0 (or False) or more");
+      o.tone.ridge_veto_db = 0.0;
+    } else {
+      o.tone.ridge_veto_db = d["doppler_tone_ridge_veto_db"].cast<double>();
+    }
+    if (!(o.tone.ridge_veto_db >= 0.0) || !std::isfinite(o.tone.ridge_veto_db)) {
+      throw std::invalid_argument("doppler_tone_ridge_veto_db: a finite number of dB, 0 or more");
+    }
+  }
+  if (d.contains("doppler_sidelobe_veto_db") && !d["doppler_sidelobe_veto_db"].is_none()) {
+    if (py::isinstance<py::bool_>(d["doppler_sidelobe_veto_db"])) {
+      if (d["doppler_sidelobe_veto_db"].cast<bool>()) throw std::invalid_argument("doppler_sidelobe_veto_db: a finite number of dB, 0 (or False) or more");
+      o.sidelobe_veto_db = 0.0;
+    } else {
+      o.sidelobe_veto_db = d["doppler_sidelobe_veto_db"].cast<double>();
+    }
+    if (!(o.sidelobe_veto_db >= 0.0) || !std::isfinite(o.sidelobe_veto_db)) {
+      throw std::invalid_argument("doppler_sidelobe_veto_db: a finite number of dB, 0 or more");
+    }
+  }
   if (d.contains("doppler_report")) o.report = d["doppler_report"].cast<bool>();
   return o;
 }
@@ -922,13 +944,13 @@ void bind_live(py::module_& m) {
       "doa_gate",
       [](const PingRecord& record, double two_way_time, std::int64_t n_fft, const std::vector<double>& bearings,
          const std::string& method, int max_iterations, double tolerance, int max_sources, double dynamic_range_db,
-         double min_snr_db, Backend backend, bool kernels) {
+         double min_snr_db, Backend backend, bool kernels, double doppler_scale) {
         const auto o = doa_options(max_iterations, tolerance, max_sources, dynamic_range_db, min_snr_db, backend, kernels);
         const auto u = live::element_offsets(record);
         live::DoaResult r;
         {
           py::gil_scoped_release release;
-          const live::DoaFrame frame = live::gate_frame(record, two_way_time, n_fft);
+          const live::DoaFrame frame = live::gate_frame(record, two_way_time, n_fft, doppler_scale);
           r = method == "sbl" ? live::sbl(frame, u, record.environment.sound_speed, bearings, o)
                               : live::conventional(frame, u, record.environment.sound_speed, bearings, o);
         }
@@ -944,7 +966,7 @@ void bind_live(py::module_& m) {
       py::arg("record"), py::arg("two_way_time"), py::arg("n_fft"), py::arg("bearings"), py::arg("method") = "sbl",
       py::arg("max_iterations") = 60, py::arg("tolerance") = 1e-3, py::arg("max_sources") = 4,
       py::arg("dynamic_range_db") = 20.0, py::arg("min_snr_db") = 0.0, py::arg("backend") = Backend::Host,
-      py::arg("kernels") = true,
+      py::arg("kernels") = true, py::arg("doppler_scale") = 1.0,
       "Bearings at one range gate of a conditioned record: SBL or the conventional beamformer on the same snapshots.\n"
       "`backend` chooses where SBL iterates. method=\"conventional\" has no device path and runs on the host\n"
       "whatever the backend; the result's \"backend\" entry (\"host\" or \"cuda\") says where the spectrum was computed.");

@@ -1013,3 +1013,74 @@ TEST(DopplerBatched, DetectorGivenCellKernelMatchesHostReferenceBitForBit) {
   EXPECT_EQ(kern_out.flag, ref_out.flag);
   EXPECT_GE(std::count(kern_out.flag.begin(), kern_out.flag.end(), 1), 1);
 }
+
+TEST(Options, SidelobeAndToneRidgeVetoKeysRoundTripAndEchoOnlyWhenChanged) {
+  ChainOptions a;
+  PassiveOptions pa;
+  EXPECT_DOUBLE_EQ(a.doppler.sidelobe_veto_db, 20.0);
+  EXPECT_DOUBLE_EQ(a.doppler.tone.ridge_veto_db, 12.0);
+  EXPECT_EQ(options_json(a).find("doppler_sidelobe_veto_db"), std::string::npos);
+  EXPECT_EQ(options_json(a).find("doppler_tone_ridge_veto_db"), std::string::npos);
+
+  std::istringstream set_num("doppler_sidelobe_veto_db=24.5\ndoppler_tone_ridge_veto_db=15.0\n");
+  read_options(a, pa, set_num);
+  EXPECT_DOUBLE_EQ(a.doppler.sidelobe_veto_db, 24.5);
+  EXPECT_DOUBLE_EQ(a.doppler.tone.ridge_veto_db, 15.0);
+  EXPECT_NE(options_json(a).find("\"doppler_sidelobe_veto_db\": 24.5"), std::string::npos);
+  EXPECT_NE(options_json(a).find("\"doppler_tone_ridge_veto_db\": 15"), std::string::npos);
+
+  ChainOptions off_opt;
+  std::istringstream set_off("doppler_sidelobe_veto_db=false\ndoppler_tone_ridge_veto_db=0\n");
+  read_options(off_opt, pa, set_off);
+  EXPECT_DOUBLE_EQ(off_opt.doppler.sidelobe_veto_db, 0.0);
+  EXPECT_DOUBLE_EQ(off_opt.doppler.tone.ridge_veto_db, 0.0);
+
+  ChainOptions bad;
+  std::istringstream neg("doppler_sidelobe_veto_db=-1\n");
+  EXPECT_THROW(read_options(bad, pa, neg), std::invalid_argument);
+}
+
+TEST(DopplerElevation, WinningHypothesisRecoversFastMoverDepthAndSuppressesChirpSidelobes) {
+  // 3-row stacked flank array, 1 s 6-10 kHz LFM (B T |r| / c = 21.3 at -8 m/s closing), target at z = 18 m.
+  PingRecord rec = stacked_record(3, 250.0, -8.0, 0.25, 18.0);
+  add_noise(rec, 0.025, 42);
+
+  ChainOptions o = options(true, 0.0);
+  o.doppler.max_range_rate = 10.0;
+  o.doppler.combine = DopplerCombine::Cfar;
+  o.doppler.batched = DopplerBatched::On;
+  o.doppler.report = true;
+  o.elevation.enabled = true;
+  o.elevation.depth = true;
+  o.elevation.gradient_sigma = 0.0;
+
+  // With sidelobe_veto_db = 0 (off), the strong -8 m/s target produces secondary Fresnel chirp sidelobe detections.
+  ChainOptions o_noveto = o;
+  o_noveto.doppler.sidelobe_veto_db = 0.0;
+  PingRecord rec_noveto = rec;
+  LiveChain ch_noveto(o_noveto);
+  const Report rep_noveto = ch_noveto.process(rec_noveto);
+  EXPECT_GT(rep_noveto.detections.size(), 1U);
+
+  // With default sidelobe_veto_db = 20 dB and winning-hypothesis elevation demodulation: 1 detection, accurate 3-D depth.
+  PingRecord rec_on = rec;
+  LiveChain ch_on(o);
+  const Report rep_on = ch_on.process(rec_on);
+  ASSERT_EQ(rep_on.detections.size(), 1U);
+  EXPECT_NEAR(rep_on.detections[0].range_rate_m_s, -8.0, 0.5 * ch_on.doppler_plan().step + 1e-9);
+  EXPECT_TRUE(std::isfinite(rep_on.detections[0].depth_m));
+  EXPECT_NEAR(rep_on.detections[0].depth_m, 18.0, 1.5);
+  EXPECT_GT(rep_on.detections[0].elevation_quality, 0.85);
+
+  // With doa = "sbl" on the same fast-moving LFM ping: winning-hypothesis gate demodulation resolves bearing + 3-D depth.
+  ChainOptions o_sbl = o;
+  o_sbl.doa = "sbl";
+  PingRecord rec_sbl = rec;
+  LiveChain ch_sbl(o_sbl);
+  const Report rep_sbl = ch_sbl.process(rec_sbl);
+  ASSERT_GE(rep_sbl.detections.size(), 1U);
+  const double true_bearing_deg = std::atan2(15.0, 250.0) * 180.0 / kPi;
+  EXPECT_NEAR(rep_sbl.detections[0].bearing_deg, true_bearing_deg, 0.75);
+  EXPECT_TRUE(std::isfinite(rep_sbl.detections[0].depth_m));
+  EXPECT_NEAR(rep_sbl.detections[0].depth_m, 18.0, 1.5);
+}

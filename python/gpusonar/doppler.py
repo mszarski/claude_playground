@@ -38,6 +38,7 @@ DEFAULTS = {
                                     # normalised value tested at the budget / hypotheses per beam (D3; libs/live doppler.hpp)
     "threshold_db": None,           # dB every detector threshold (and min_snr_db) moves by; None: libs/live bank_threshold_db (0)
     "report": False,                # each detection's range_rate_m_s and range_rate_step_m_s on the report line (owner question 6)
+    "sidelobe_veto_db": 20.0,       # cross-Doppler chirp / Doppler-shifted cross-beam sidelobe prominence floor (sonar-ef64; 0 / False: off)
     # D8 (libs/live doppler_batched.hpp): where the bank's hypotheses and the tone's filter bank are computed. "auto": the
     # batched formulation on the cuda backend (every hypothesis on the device from one upload of the baseband record to
     # the combined map), the per-hypothesis loop on the host (as before D8); "on": the batched formulation on either
@@ -67,6 +68,7 @@ DEFAULTS = {
     # doppler.hpp step 4b; nothing changes where no lobe is visible); "off": the steered direction's notch alone (comparison).
     "tone_lobe_notch": "auto",
     "tone_lobe_floor_db": -40.0,    # dB: a beam whose response towards endfire is at least this gets the endfire ridge notched too
+    "tone_ridge_veto_db": 12.0,     # dB: 2-pi spatial-sidelobe x tone-window reverberation-ridge prominence floor (sonar-wntj; 0 / False: off)
 }
 TONE_LOBE_NOTCH = ("auto", "off")
 TONES = ("off", "bank")
@@ -85,6 +87,13 @@ def merged(cfg: dict | None) -> dict:
     for key in ("max_range_rate_m_s", "unknown_ownship_m_s"):
         if not (np.isfinite(float(d[key])) and float(d[key]) >= 0.0):
             raise ValueError(f"chain.doppler.{key} = {d[key]}: a finite speed, 0 or more")
+    for key in ("sidelobe_veto_db", "tone_ridge_veto_db"):
+        if d[key] is False:
+            d[key] = 0.0
+        elif isinstance(d[key], bool) or d[key] is None or not (np.isfinite(float(d[key])) and float(d[key]) >= 0.0):
+            raise ValueError(f"chain.doppler.{key} = {d[key]!r}: a finite number of dB, 0 (or False) or more")
+        else:
+            d[key] = float(d[key])
     if d["step_m_s"] is not None and not (np.isfinite(float(d["step_m_s"])) and float(d["step_m_s"]) > 0.0):
         raise ValueError(f"chain.doppler.step_m_s = {d['step_m_s']}: a speed above 0 (None: c / (2 B T))")
     if d["hypotheses"] is not None and (int(d["hypotheses"]) != d["hypotheses"] or int(d["hypotheses"]) < 1 or int(d["hypotheses"]) % 2 == 0):
@@ -128,6 +137,8 @@ def cpp_options(cfg: dict | None) -> dict:
         o["doppler_threshold_db"] = float(d["threshold_db"])
     if d["combine"] != "max":
         o["doppler_combine"] = d["combine"]
+    if float(d["sidelobe_veto_db"]) != DEFAULTS["sidelobe_veto_db"]:
+        o["doppler_sidelobe_veto_db"] = float(d["sidelobe_veto_db"])
     o.update(_batched_options(d))
     return o
 
@@ -180,6 +191,8 @@ def tone_options(cfg: dict | None) -> dict:
         o["doppler_tone_lobe_notch"] = d["tone_lobe_notch"]
     if float(d["tone_lobe_floor_db"]) != -40.0:
         o["doppler_tone_lobe_floor_db"] = float(d["tone_lobe_floor_db"])
+    if float(d["tone_ridge_veto_db"]) != DEFAULTS["tone_ridge_veto_db"]:
+        o["doppler_tone_ridge_veto_db"] = float(d["tone_ridge_veto_db"])
     o.update(_batched_options(d))
     return o
 
@@ -328,6 +341,72 @@ def detection_hypothesis(best, which, fine_ranges, bearings, bearing: float, lo:
     row = best[ib]
     pick = int(inside[np.argmax(row[inside])]) if len(inside) else int(np.argmax(row))
     return int(which[ib, pick])
+
+
+def filter_sweep_bank_sidelobes(hits: list, waveform, sound_speed: float, detector_plan: dict, sidelobe_veto_db: float) -> list:
+    """Suppress secondary `sweep_bank` detections explained by a stronger same-ping detection's residual-chirp skirt
+    (`1.5 |dr| T` along the mainlobe) or Doppler-shifted cross-beam sidelobe skirt (`sonar-ef64`; `sidelobe_veto_db <= 0`:
+    no-op). `libs/live doppler.cpp filter_sweep_bank_sidelobes` is the same arithmetic."""
+    veto = float(sidelobe_veto_db)
+    c = float(sound_speed)
+    T = float(waveform.duration)
+    if not (veto > 0.0) or len(hits) < 2 or not (np.isfinite(c) and c > 0.0) or not (T > 0.0):
+        return hits
+    band = abs(float(waveform.f_stop) - float(waveform.f_start))
+    if not (band > 0.0):
+        return hits
+    f_max = max(abs(float(waveform.f_start)), abs(float(waveform.f_stop)))
+    cell_m = float(detector_plan["cell_m"])
+    aperture_m = float(detector_plan["aperture_m"])
+    margin = float(detector_plan["margin"])
+    u_step = float(detector_plan["u_step"])
+    env = np.asarray(detector_plan["bearing_envelope"], dtype=float)
+
+    def _bounds(d) -> tuple[float, float]:
+        lo = float(d.first_range) if np.isfinite(d.first_range) else float(d.range)
+        hi = lo + (float(d.extent) if (np.isfinite(d.extent) and float(d.extent) > 0.0) else 0.0)
+        return min(lo, float(d.range)), max(hi, float(d.range))
+
+    order = sorted(range(len(hits)), key=lambda i: -float(hits[i].snr_db))
+    alive = [True] * len(hits)
+    for a, ia in enumerate(order):
+        if not alive[ia]:
+            continue
+        d0 = hits[ia]
+        if not np.isfinite(d0.range_rate):
+            continue
+        lo0, hi0 = _bounds(d0)
+        u0 = float(np.sin(d0.bearing))
+        for iq in order[a + 1:]:
+            if not alive[iq]:
+                continue
+            dq = hits[iq]
+            if not np.isfinite(dq.range_rate):
+                continue
+            drop_db = float(d0.snr_db) - float(dq.snr_db)
+            if not (drop_db > 0.0):
+                continue
+            loq, hiq = _bounds(dq)
+            d_range = max(0.0, loq - hi0, lo0 - hiq)
+            du = abs(float(np.sin(dq.bearing)) - u0)
+            dr = abs(float(dq.range_rate) - float(d0.range_rate))
+            e_b = 1.0
+            if len(env) > 0 and u_step > 0.0:
+                idx = min(int(np.floor(du / u_step + 0.5)), len(env) - 1)
+                e_b = float(env[idx])
+            if e_b >= 1.0:
+                if dr > 0.0 and d_range <= 1.5 * dr * T + 2.0 * cell_m:
+                    m_val = float(core.live_sweep_mismatch(np.pi * band * T * dr / c))
+                    chirp_drop_db = -20.0 * float(np.log10(max(m_val, 1e-15)))
+                    if drop_db >= max(chirp_drop_db - 6.0, 0.75 * veto):
+                        alive[iq] = False
+            else:
+                reach = max(f_max * T / band, 1.5 * T) * dr + 0.5 * aperture_m * du + 2.0 * cell_m
+                if d_range <= reach:
+                    env_drop_db = -10.0 * float(np.log10(max(e_b * margin, 1e-30)))
+                    if drop_db >= max(env_drop_db, veto):
+                        alive[iq] = False
+    return [h for i, h in enumerate(hits) if alive[i]]
 
 
 def tone_from_sonar(sonar, index: int = 0) -> dict:

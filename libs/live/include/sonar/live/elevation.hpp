@@ -140,15 +140,18 @@ struct ElevationEstimate {
 struct ElevationHit {
   double range = 0.0, bearing = 0.0;  ///< slant range m, cone bearing rad
   double first_range = 0.0;           ///< range of the cluster's nearest cell, m; NaN: not known
+  double doppler_scale = 1.0;         ///< time scale (c - r) / (c + r) of this hit's compressed record (1: zero Doppler)
 };
 
 /// Elevation of each detection. `backgrounds` is the map's mean noise power at each and
-/// `noise_weight` the sum of squared aperture weights that made the map.
+/// `noise_weight` the sum of squared aperture weights that made the map. `hit_records` (optional,
+/// length `hits.size()`): per-detection winning-hypothesis compressed record when `sweep_bank` is active.
 std::vector<ElevationEstimate> estimate_elevation(const PingRecord& record, const std::vector<std::vector<std::int64_t>>& rows,
                                                   const std::vector<ElevationHit>& hits,
                                                   const std::vector<double>& backgrounds, const ElevationFrame& frame,
                                                   const ElevationOptions& options, double noise_weight, double range_cell,
-                                                  Backend backend = Backend::Host, int device = 0);
+                                                  Backend backend = Backend::Host, int device = 0,
+                                                  const std::vector<const PingRecord*>* hit_records = nullptr);
 
 /// A straight-line depth folded back into the water column and the path that put it where it was
 /// ("direct", "surface", "bottom", "multiple", "unknown"). water_depth <= 0 or NaN: only the surface is known.

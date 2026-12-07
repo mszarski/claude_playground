@@ -54,6 +54,8 @@ struct Detection {
   /// Which Doppler path found it (D3): 0 the sweep's map (or no Doppler path), 1 the tone's bank alone, 2 both (a sweep
   /// detection that took a tone detection's range rate).
   int doppler_path = 0;
+  /// Index into DopplerPlan::rates / scales / shifts that won for this detection on `sweep_bank` (-1 when off or tone-only).
+  std::int64_t doppler_hypothesis = -1;
   /// D5 (opt-in, TrackerOptions::range_rate): the tracker takes `range_rate` as a measurement of the track's velocity with
   /// this one-sigma (m/s), where the platform (the array in the tracker's frame at the ping: across, forward, m, and their
   /// rates over ground, m/s) is finite. NaN: not used (no rate, or one not trusted: the sweep bank's, D-232). detect.py the same.

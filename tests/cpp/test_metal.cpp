@@ -24,6 +24,7 @@
 #include "sonar/live/detector.hpp"
 #include "sonar/live/doa.hpp"
 #include "sonar/live/doppler.hpp"
+#include "sonar/live/doppler_batched.hpp"
 #include "sonar/live/live_metal.hpp"
 #include "sonar/recon/backproject.hpp"
 #include "sonar/recon/backproject_kernel.hpp"
@@ -714,6 +715,40 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
   detect::cfar(Backend::Host, pwr.data(), 1, 64, co, det_h.data());
   detect::cfar(Backend::Metal, pwr.data(), 1, 64, co, det_m.data());
   EXPECT_EQ(det_m, det_h);
+
+  // Cached Doppler hypothesis compression on Metal matches Host.
+  {
+    PingRecord lfm_base;
+    lfm_base.environment.sound_speed = 1500.0;
+    lfm_base.transmit.waveform.type = WaveformType::Lfm;
+    lfm_base.transmit.waveform.f_start = 6000.0;
+    lfm_base.transmit.waveform.f_stop = 10000.0;
+    lfm_base.transmit.waveform.duration = 0.01;
+    lfm_base.geometry.rx.resize(2);
+    lfm_base.geometry.rx[0].lever_arm = {-0.05, 0.0, 0.0};
+    lfm_base.geometry.rx[1].lever_arm = {0.05, 0.0, 0.0};
+    lfm_base.geometry.rx[0].boresight = {0.0, 1.0, 0.0};
+    lfm_base.geometry.rx[1].boresight = {0.0, 1.0, 0.0};
+    lfm_base.samples.resize(2, 128, SampleKind::ComplexBaseband);
+    lfm_base.samples.sample_rate = 8000.0;
+    lfm_base.samples.center_frequency = 8000.0;
+    for (std::size_t i = 0; i < lfm_base.samples.data.size(); ++i) {
+      lfm_base.samples.data[i] = static_cast<float>(std::sin(0.17 * static_cast<double>(i)));
+    }
+    live::DopplerOptions dopt;
+    dopt.mode = live::DopplerMode::SweepBank;
+    dopt.hypotheses = 3;
+    dopt.step = 4.0;
+    const live::DopplerPlan dplan = live::plan_doppler(lfm_base, {-0.1, 0.1}, dopt);
+    live::DopplerProfile dprof{};
+    const auto dbank = live::cached_doppler_filter_bank(lfm_base, dplan, dprof);
+    PingRecord trial_h = lfm_base, trial_m = lfm_base;
+    live::compress_with_cached_filter(trial_h, *dbank, 0, Backend::Host, 0, &dprof);
+    live::compress_with_cached_filter(trial_m, *dbank, 0, Backend::Metal, 0, &dprof);
+    for (std::size_t i = 0; i < trial_h.samples.data.size(); ++i) {
+      EXPECT_NEAR(trial_m.samples.data[i], trial_h.samples.data[i], 1.0e-3f);
+    }
+  }
 #else
   EXPECT_FALSE(metal_compiled());
   EXPECT_FALSE(metal_available());
@@ -788,6 +823,37 @@ TEST(MetalRuntime, QueriesAndDispatchContracts) {
   live::DoaOptions doa_opt;
   doa_opt.backend = Backend::Metal;
   EXPECT_THROW(live::sbl(doa_f, {-0.15, -0.05, 0.05, 0.15}, 1500.0, {-0.2, 0.0, 0.2}, doa_opt), std::runtime_error);
+
+  // Cached Doppler hypothesis compression throws clean SONAR_HAVE_METAL=OFF error.
+  {
+    PingRecord lfm_base;
+    lfm_base.environment.sound_speed = 1500.0;
+    lfm_base.transmit.waveform.type = WaveformType::Lfm;
+    lfm_base.transmit.waveform.f_start = 6000.0;
+    lfm_base.transmit.waveform.f_stop = 10000.0;
+    lfm_base.transmit.waveform.duration = 0.01;
+    lfm_base.geometry.rx.resize(2);
+    lfm_base.geometry.rx[0].lever_arm = {-0.05, 0.0, 0.0};
+    lfm_base.geometry.rx[1].lever_arm = {0.05, 0.0, 0.0};
+    lfm_base.geometry.rx[0].boresight = {0.0, 1.0, 0.0};
+    lfm_base.geometry.rx[1].boresight = {0.0, 1.0, 0.0};
+    lfm_base.samples.resize(2, 128, SampleKind::ComplexBaseband);
+    lfm_base.samples.sample_rate = 8000.0;
+    lfm_base.samples.center_frequency = 8000.0;
+    live::DopplerOptions dopt;
+    dopt.mode = live::DopplerMode::SweepBank;
+    dopt.hypotheses = 3;
+    dopt.step = 4.0;
+    const live::DopplerPlan dplan = live::plan_doppler(lfm_base, {-0.1, 0.1}, dopt);
+    live::DopplerProfile dprof{};
+    const auto dbank = live::cached_doppler_filter_bank(lfm_base, dplan, dprof);
+    try {
+      live::compress_with_cached_filter(lfm_base, *dbank, 0, Backend::Metal, 0, &dprof);
+      FAIL() << "Expected std::runtime_error for Backend::Metal when SONAR_HAVE_METAL=OFF";
+    } catch (const std::runtime_error& e) {
+      EXPECT_NE(std::string(e.what()).find("SONAR_HAVE_METAL=OFF"), std::string::npos);
+    }
+  }
 #endif
 }
 
