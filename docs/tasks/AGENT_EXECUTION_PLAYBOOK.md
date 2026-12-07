@@ -1,8 +1,8 @@
 # Agent Execution Playbook: All Remaining Open Software, Real-Time Sim, Calibration, Physics, Compute & Platform Work
 
-This playbook is the master execution manual for autonomous coding agents picking up `gpusonar` on branch `claude/gpu-sonar-suite-u289p5` (updated through `D-377`). Following completion of **`SIM-1` (`D-374`)**, **`SIM-4` (`D-375`)**, **`SIM-5` (`D-376`)**, and **`RTSIM-1` (`D-377`)**, plus the addition of **`RTSIM-5` (`sonar-wn94`, C++20 coarse acoustic scattering laws)**, it covers **all 22 remaining open non-wet-end packages** (plus 4 completed reference specs) across six tracks:
+This playbook is the master execution manual for autonomous coding agents picking up `gpusonar` on branch `claude/gpu-sonar-suite-u289p5` (updated through `D-378`). Following completion of **`SIM-1` (`D-374`)**, **`SIM-4` (`D-375`)**, **`SIM-5` (`D-376`)**, and **`RTSIM-1` (`D-377`)**, and **`RTSIM-5` (`D-378`, `sonar-wn94`, C++20 coarse acoustic scattering laws & `ReverbPower` builder)**, it covers **all 21 remaining open non-wet-end packages** (plus 5 completed reference specs) across six tracks:
 
-1. **Track 1 (`RTSIM-1` Completed in `D-377`; `RTSIM-2`–`RTSIM-5` Open) — Real-Time Tick-Driven External Simulation Host, Non-Stop-and-Hop Maneuvering Kinematics & C++20 Coarse Acoustic Laws:** full architectural & mathematical specification in [`docs/tasks/REALTIME_TICK_SIMULATION_HOST.md`](REALTIME_TICK_SIMULATION_HOST.md).
+1. **Track 1 (`RTSIM-1`, `RTSIM-5` Completed in `D-377`–`D-378`; `RTSIM-2`–`RTSIM-4` Open) — Real-Time Tick-Driven External Simulation Host, Non-Stop-and-Hop Maneuvering Kinematics & C++20 Coarse Acoustic Laws:** full architectural & mathematical specification in [`docs/tasks/REALTIME_TICK_SIMULATION_HOST.md`](REALTIME_TICK_SIMULATION_HOST.md).
 2. **Track 2 (`CAL-1`–`CAL-3` Open) — Turnkey Remote-Box Real-Data Calibration & Validation Suite:** full repository tooling spec + remote-box operator/agent runbook in [`docs/tasks/REMOTE_BOX_CALIBRATION_SUITE.md`](REMOTE_BOX_CALIBRATION_SUITE.md).
 3. **Track 3 (`SIM-1`, `SIM-4`, `SIM-5` Completed in `D-374`–`D-376`; `SIM-2`, `SIM-3`, `SIM-6`, `SIM-7` Open) — Simulation Realism & Modality Gaps** (detailed below).
 4. **Track 4 (`LIVE-1`–`LIVE-4` Open) — `LiveChain` Detection, Tracking & SAS Autofocus** (detailed below).
@@ -13,11 +13,12 @@ This playbook is the master execution manual for autonomous coding agents pickin
 
 ---
 
-### Completed Wave Checkpoint (`D-374` – `D-377`)
+### Completed Wave Checkpoint (`D-374` – `D-378`)
 
 - **`SIM-1` (`D-374`, `sonar-3rnh`, `sonar-7iy`) — Completed:** `include_multi_bounce` (`relief_multi_bounce: true`), separated bistatic TX/RX `along_profile` fans (`< 0.25 dB` reciprocity at `40 m`), batched `Bellhop3DProvider.batched_eigenrays` 3-D relief reverberation, and `audit_canyon_tl_scaling()`.
 - **`SIM-4` (`D-375`, `sonar-cct8`, `sonar-uc2c`) — Completed:** 3-D anisotropic/correlated `volume_model="spectral_3d"` (`--volume-model` in `tools/fit_sediment.py`), `slope_average="book_1d"`, J&R `(13.78)` `composite`/`combined` validity `UserWarning`, Wagner `pi^(-1/2)` pin, and `docs/tasks/SEDIMENT_DEFAULTS_DECISION.md` addendum.
 - **`SIM-5` (`D-376`, `sonar-xtqu`, `sonar-9le`, `sonar-64sm` gate) — Completed:** `model: "dahl_1999_bistatic"` (`SSA(2)` + directional bubble extinction + coherent subtraction), ultrasonic `model: "bragg_capillary"` (`whitecap_onset_m_s`), and `time_spread: {slope_tail: "two_scale"}` (`SPACE'08` steep decay tail). (`sonar-64sm` remains open only for a second `30–70 kHz` low-wind open dataset.)
+- **`RTSIM-5` (`D-378`, `sonar-wn94`) — Completed:** C++20 `sonar::sim::{bottom,surface,timespread}` + OpenMP `build_reverb_power` (`libs/sim/include/sonar/sim/acoustic_laws.hpp`, `libs/sim/src/acoustic_laws.cpp`, `< 7e-14` analytic / `8.7e-9` Kirchhoff spline / `1.04e-15` 3-D relief `ReverbPower` parity vs Python).
 - **`RTSIM-1` (`D-377`, `sonar-jd3h`) — Completed:** `PoseRingBuffer` ($C^1$ cubic Hermite + unwrapped Euler attitude + `retarded_hit_delay` + `slice_ins`), exact 3-D Fermat ray-triad & mirror reflector Doppler (`project_ray_target_velocity`), `q_accel`/`p_accel` + retarded target hit-time Taylor back-shift, and sub-ping `PingRecord.navigation.ins` Stage A1 `arrival_time_ext` interpolation across `Host`, `CUDA`, and `Metal`.
 
 ---
@@ -83,11 +84,11 @@ rm .claude/worktrees/<pkg>/build
    - Shard 1 on `l4x1` (required for `test_hsb.py`'s strict `< 5.0 ms` loopback jitter gate); Shards 2 & 3 on `l4x1` or `a10g-large`, with `GPUSONAR_ORACLES=1 GPUSONAR_CERES=1 GPUSONAR_HOLOSCAN_CPP=1 GPUSONAR_HSB=1 GPUSONAR_REQUIRE_ORACLES=1`.
    - Delete temporary tarballs from the HF CI dataset immediately after completion, and remove `.claude/worktrees/<pkg>` and `/tmp/build-<pkg>` after fast-forward merge.
 
-### 0.4 Conflict-Free Parallel Dispatch Matrix (22 Remaining Open Packages Across Waves A–E + Platform)
+### 0.4 Conflict-Free Parallel Dispatch Matrix (21 Remaining Open Packages Across Waves A–E + Platform)
 
 | Wave | Concurrent Worktrees (Zero File Overlap) | Isolated Subtrees Touched |
 | --- | --- | --- |
-| **Wave A** | `CAL-1` (offline bundle & sidecar/coherence validator), `LIVE-1` (`sweep_bank` profile table), `LIVE-4` (SAS surge autofocus), `RTSIM-5` (`sonar-wn94`, C++20 coarse acoustic laws & `ReverbPower`) | `validate_real_sidecar/simcal` \| `doppler_*/live_metal` \| `motion.py/libs/motion` \| `libs/sim/{bottom,surface,timespread,reverb_relief}.*` |
+| **Wave A** | `CAL-1` (offline bundle & sidecar/coherence validator), `LIVE-1` (`sweep_bank` profile table), `LIVE-4` (SAS surge autofocus) | `validate_real_sidecar/simcal` \| `doppler_*/live_metal` \| `motion.py/libs/motion` |
 | **Wave B** | `RTSIM-2` (`RealtimeSimHost` mutable entity session), `CAL-2` (`trial_ingest` + sub-ping nav/CTD + TX replica), `SIM-3` (FLS refocus + `refracted` mesh aspect), `LIVE-2` (12 km multipath + SNR fit) | `realtime_host/wakes` \| `trial_ingest/nav_adapter` \| `recon/fls,perpath` \| `classify/chain/tracker` |
 | **Wave C** | `RTSIM-3` (async `own_rays` cache + `TiledWorldTexture` + passive chunks), `CAL-3` (`k_clutter_fit` + 5-stage box orchestrator), `SIM-2` (Mills coded TX), `SIM-6` (rough penetration) | `own_rays_cache/reverb` \| `k_clutter_fit/run_box_calibration` \| `transmit_beams/mills_cross` \| `sim/penetration` |
 | **Wave D** | `RTSIM-4` (geodetic tick transport & imagery publisher), `SIM-7` (rain/Del Grosso/Chen–Millero/head wave), `LIVE-3` (FLS gallery `echo_position` & merge), `COMP-1` (GPU live `serve`), `COMP-2` (offline GPU parity harness) | `sim/transport,sonar_sim_host` \| `ambient/envbuild` \| `tools/gallery,deploy/fls_*` \| `sonar_live_hsb/apps` \| `verify_local,test_gpu_parity_any` |
@@ -108,7 +109,7 @@ rm .claude/worktrees/<pkg>/build
   - Thread-safe async quantized-depth `(z_own_bin, bathy_sector, ssp_hash)` `OwnRaysProvider` cache (`own_rays_cache.py`), unbounded spatial-hashed `TiledWorldTexture` K-clutter (`sim/reverb.py`), causal end-of-window active ping scheduler, and phase-continuous `0.5 s` passive `--listen` / `GSFB` frame chunking.
 - **`RTSIM-4` (Open) — External tick bus adapter, WGS-84 geodesy & imagery publisher (`sim/transport.py`, `tools/sonar_sim_host.py`):**
   - `WGS-84 (lat, lon, depth_m) <-> re-anchored tangent-plane NED` (preserving `LiveChain` track IDs across `25 km` origin re-anchors), zero-dependency UDP/stdio JSONL+binary (and optional `pyzmq`) `TransportAdapter`, georeferenced track/BTR + FLS/SAS image frame publishing, and `reset`/`pause`/`time_scale` sim-clock controls.
-- **`RTSIM-5` (`sonar-wn94`, `SIM-CPP-LAWS`, Open) — C++20 coarse boundary/volume acoustic scattering laws & `ReverbPower` builder (`libs/sim/` + `apps/sonar_sim_host.cpp`):**
+- **`RTSIM-5` (`sonar-wn94`, `SIM-CPP-LAWS`, Completed in `D-378`) — C++20 coarse boundary/volume acoustic scattering laws & `ReverbPower` builder (`libs/sim/include/sonar/sim/acoustic_laws.hpp`, `libs/sim/src/acoustic_laws.cpp`):**
   - Port `python/gpusonar/sim/{bottom,surface,timespread,reverb_relief}.py` (including `D-374`–`D-376`'s `spectral_3d`, `book_1d`, `dahl_1999_bistatic`, `bragg_capillary`, `two_scale` time-spread tail, and multi-bounce/bistatic 3-D relief `ReverbPower` pairing) into `libs/sim/include/sonar/sim/{bottom,surface,timespread,reverb_relief}.hpp` and `libs/sim/src/{bottom,surface,timespread,reverb_relief}.cpp` with OpenMP `parallel_for_host`, pybind11 `sim/engine.py` dispatch (`< 1e-12` parity with Python), and standalone C++ `apps/sonar_sim_host.cpp` so tick-driven hosts recompute reverberation dynamically as wind, depth, sediment, or bathymetry changes without a Python interpreter.
 
 ---
