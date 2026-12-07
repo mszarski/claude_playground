@@ -1328,8 +1328,68 @@ def make_provider(tier: str, sound_speed: float, options: dict | None = None,
     raise ValueError(f"unknown fidelity tier {tier!r}")
 
 
+def _ray_triad_np(u: np.ndarray):
+    """Local orthonormal ray triad (e_u, e_az, e_el) for direction array [..., 3]."""
+    u = np.asarray(u, dtype=float)
+    length = np.linalg.norm(u, axis=-1, keepdims=True)
+    safe_len = np.where(length > 0.0, length, 1.0)
+    e_u = np.where(length > 0.0, u / safe_len, np.array([1.0, 0.0, 0.0]))
+    ux, uy, uz = e_u[..., 0], e_u[..., 1], e_u[..., 2]
+    h = np.hypot(ux, uy)
+    safe_h = np.where(h > 1.0e-12, h, 1.0)
+    e_az = np.where(
+        (h > 1.0e-12)[..., None],
+        np.stack([-uy / safe_h, ux / safe_h, np.zeros_like(ux)], axis=-1),
+        np.broadcast_to(np.array([0.0, 1.0, 0.0]), e_u.shape),
+    )
+    e_el = np.where(
+        (h > 1.0e-12)[..., None],
+        np.stack([ux * uz / safe_h, uy * uz / safe_h, -h], axis=-1),
+        np.stack([-uz, np.zeros_like(uz), np.zeros_like(uz)], axis=-1),
+    )
+    return e_u, e_az, e_el
+
+
+def project_ray_target_velocity(velocities, launch, arrival, c_source: float,
+                                target_sound_speed=None, total_bounces=None) -> np.ndarray:
+    """Vectorized 3-D Fermat ray-triad & mirror velocity projection matching C++ sim::project_ray_target_velocity.
+
+    `velocities`: [S, 3] world scatterer velocities (m/s)
+    `launch`, `arrival`: [S, K, 3] unit ray directions
+    `c_source`: source-end sound speed (m/s)
+    `target_sound_speed`: scalar or [S] sound speed at scatterer (m/s, default c_source)
+    `total_bounces`: [S, K] integer (n_surface + n_bottom) bounce count (default 0)
+    Returns `v_eff`: [S, K, 3] effective apparent-point velocity.
+    """
+    v = np.asarray(velocities, dtype=float)[:, None, :]  # [S, 1, 3]
+    u_l, az_l, el_l = _ray_triad_np(launch)
+    u_a, az_a, el_a = _ray_triad_np(arrival)
+    if target_sound_speed is None:
+        scale_rad = 1.0
+    else:
+        c_t = np.asarray(target_sound_speed, dtype=float)
+        if c_t.ndim == 0:
+            c_eff = float(c_t) if (np.isfinite(c_t) and float(c_t) > 0.0) else float(c_source)
+            scale_rad = float(c_source) / c_eff
+        else:
+            c_eff = np.where(np.isfinite(c_t) & (c_t > 0.0), c_t, float(c_source))
+            scale_rad = (float(c_source) / c_eff)[:, None]
+    if total_bounces is None:
+        s_el = 1.0
+    else:
+        tb = np.asarray(total_bounces, dtype=np.int64)
+        s_el = np.where((tb & 1) != 0, -1.0, 1.0)
+    h_dot = u_l[..., 0] * u_a[..., 0] + u_l[..., 1] * u_a[..., 1]
+    s_az = np.where(h_dot < -1.0e-12, -1.0, 1.0)
+    v_rad = scale_rad * np.sum(v * u_a, axis=-1)
+    v_az = s_az * np.sum(v * az_a, axis=-1)
+    v_el = s_el * np.sum(v * el_a, axis=-1)
+    return v_rad[..., None] * u_l + v_az[..., None] * az_l + v_el[..., None] * el_l
+
+
 def two_way_paths(provider: EigenrayProvider, tx_position, rx_reference, points, amplitudes,
-                  velocities=None, lambert=None, normals=None, engine: str | None = None):
+                  velocities=None, lambert=None, normals=None, engine: str | None = None,
+                  *, exact_ray_doppler: bool = False, target_sound_speed=None):
     """Kernel paths for every (outbound eigenray, return eigenray) pair.
 
     Returns q [P, 3], p [P, 3], amplitude [P] and velocities ([P, 3] each or None).
@@ -1341,21 +1401,27 @@ def two_way_paths(provider: EigenrayProvider, tx_position, rx_reference, points,
     """
     out = provider.eigenrays(tx_position, points)
     back = provider.eigenrays(rx_reference, points)
-    return pair_eigenrays(out, back, tx_position, rx_reference, amplitudes, velocities, lambert, normals, engine=engine)
+    return pair_eigenrays(out, back, tx_position, rx_reference, amplitudes, velocities, lambert, normals,
+                          engine=engine, exact_ray_doppler=exact_ray_doppler,
+                          target_sound_speed=target_sound_speed)
 
 
 def pair_eigenrays(out: EigenraySet, back: EigenraySet, tx_position, rx_reference, amplitudes,
-                   velocities=None, lambert=None, normals=None, engine: str | None = None):
+                   velocities=None, lambert=None, normals=None, engine: str | None = None,
+                   *, exact_ray_doppler: bool = False, target_sound_speed=None):
     """The pairing of `two_way_paths` on eigenray sets already computed (sim/perpath.py calls it on sets reduced to one
     ray each). Either engine; the result is that of `two_way_paths`."""
-    # Rays with a path-length rate (frequency spreading within a ping) give each end of a
-    # pair its own velocity: the scatterer's plus the leg's rate along the ray.
+    # Rays with a path-length rate (frequency spreading within a ping) or exact 3-D Fermat ray-triad Doppler
+    # give each end of a pair its own velocity.
     rates = [None if e.range_rate is None or not np.any(e.range_rate) else e.range_rate for e in (out, back)]
-    doppler = rates[0] is not None or rates[1] is not None
+    moving = velocities is not None and bool(np.any(velocities))
+    doppler = rates[0] is not None or rates[1] is not None or (bool(exact_ray_doppler) and moving)
+    c_tgt_arr = None
+    if target_sound_speed is not None:
+        c_tgt_arr = np.broadcast_to(np.asarray(target_sound_speed, dtype=float), (out.delay.shape[0],)).copy()
     if _engine.resolve(engine) == "cpp":
         _engine.ran("pairing", "cpp")
         weighted = lambert is not None and bool(np.any(lambert))
-        moving = velocities is not None and bool(np.any(velocities))
         args = (out.delay, out.amplitude, out.launch, out.arrival, out.valid, float(out.sound_speed),
                 back.delay, back.amplitude, back.launch, back.arrival, back.valid, float(back.sound_speed),
                 _source3(tx_position), _source3(rx_reference), np.asarray(amplitudes, dtype=complex))
@@ -1363,8 +1429,17 @@ def pair_eigenrays(out: EigenraySet, back: EigenraySet, tx_position, rx_referenc
                       lambert=np.asarray(lambert, dtype=bool) if weighted else None,
                       normals=np.asarray(normals, dtype=float) if weighted and normals is not None else None)
         if doppler:
+            extra_kw = {}
+            if exact_ray_doppler:
+                extra_kw["exact_ray_doppler"] = True
+                extra_kw["out_n_surface"] = np.asarray(out.n_surface, dtype=np.int64)
+                extra_kw["out_n_bottom"] = np.asarray(out.n_bottom, dtype=np.int64)
+                extra_kw["back_n_surface"] = np.asarray(back.n_surface, dtype=np.int64)
+                extra_kw["back_n_bottom"] = np.asarray(back.n_bottom, dtype=np.int64)
+                if c_tgt_arr is not None:
+                    extra_kw["target_sound_speed"] = c_tgt_arr
             return _engine.call("sim_two_way_paths", *args, **kwargs, out_range_rate=rates[0],
-                                back_range_rate=rates[1])
+                                back_range_rate=rates[1], **extra_kw)
         q, p, amp, vq = _engine.call("sim_two_way_paths", *args, **kwargs)
         return q, p, amp, vq, (None if vq is None else vq.copy())
     _engine.ran("pairing", "numpy")
@@ -1399,15 +1474,26 @@ def pair_eigenrays(out: EigenraySet, back: EigenraySet, tx_position, rx_referenc
     amp = amp.reshape(-1)
     valid = (out.valid[:, :, None] & back.valid[:, None, :]).reshape(-1) & (amp != 0)
     vq = vp = None
-    if velocities is not None and np.any(velocities):
-        # Images move with the scatterer horizontally; vertical image motion is mirrored
-        # per bounce. Scatterer velocities are small corrections, so the horizontal part
-        # is kept and the vertical part is applied to the direct path only.
+    if moving:
         v = np.asarray(velocities, dtype=float)
-        vq = np.repeat(np.repeat(v[:, None, None, :], ko, axis=1), kb, axis=2).reshape(-1, 3)
-        vp = vq.copy()
-        vq, vp = vq[valid], vp[valid]
-    if doppler:
+        if exact_ray_doppler:
+            v_out_leg = project_ray_target_velocity(
+                v, out.launch, out.arrival, float(out.sound_speed),
+                target_sound_speed=c_tgt_arr,
+                total_bounces=np.asarray(out.n_surface, dtype=np.int64) + np.asarray(out.n_bottom, dtype=np.int64),
+            )
+            v_back_leg = project_ray_target_velocity(
+                v, back.launch, back.arrival, float(back.sound_speed),
+                target_sound_speed=c_tgt_arr,
+                total_bounces=np.asarray(back.n_surface, dtype=np.int64) + np.asarray(back.n_bottom, dtype=np.int64),
+            )
+            vq = np.repeat(v_out_leg[:, :, None, :], kb, axis=2).reshape(-1, 3)[valid]
+            vp = np.repeat(v_back_leg[:, None, :, :], ko, axis=1).reshape(-1, 3)[valid]
+        else:
+            vq = np.repeat(np.repeat(v[:, None, None, :], ko, axis=1), kb, axis=2).reshape(-1, 3)
+            vp = vq.copy()
+            vq, vp = vq[valid], vp[valid]
+    if rates[0] is not None or rates[1] is not None:
         # A ray whose path lengthens at `range_rate`: its apparent position recedes at that
         # speed along the ray, which the synthesis kernel turns into the frequency shift.
         if vq is None:

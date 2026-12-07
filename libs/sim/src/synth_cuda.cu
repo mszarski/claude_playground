@@ -167,6 +167,11 @@ void synthesize_cuda(const SynthParams& params, const std::vector<SynthElement>&
     d_envelope = DeviceBuffer<double>(params.envelope.data, n_table);
     device_params.envelope.data = d_envelope.data();
   }
+  DeviceBuffer<SynthTrajSample> d_traj;
+  if (params.trajectory != nullptr && params.n_trajectory >= 2) {
+    d_traj = DeviceBuffer<SynthTrajSample>(params.trajectory, static_cast<std::size_t>(params.n_trajectory));
+    device_params.trajectory = d_traj.data();
+  }
 
   const std::int64_t block =
       device_params.waveform.type == 4

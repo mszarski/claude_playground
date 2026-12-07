@@ -29,6 +29,7 @@ struct MetalSynthElement {
   float beamwidth_el;
   ds_float clock_offset;
   ds_float clock_drift;
+  ds_vec3 lever_arm;
 };
 
 struct MetalSynthPath {
@@ -36,6 +37,8 @@ struct MetalSynthPath {
   ds_vec3 q_velocity;
   ds_vec3 p;
   ds_vec3 p_velocity;
+  ds_vec3 q_accel;
+  ds_vec3 p_accel;
   float amp_re;
   float amp_im;
 };
@@ -72,6 +75,8 @@ struct MetalSynthParams {
   std::int32_t hfm_reseed_interval;  // sonar-td8u
   // A steered transmit line (core/directivity.hpp line_directivity): its unit axis (world) and b.a; NaN x: none.
   float tx_line_x, tx_line_y, tx_line_z, tx_line_offset;
+  std::int32_t n_trajectory;
+  ds_float ping_time;
 };
 
 struct MetalSynthBatchParams {
@@ -118,6 +123,7 @@ MetalSynthElement pack_element(const SynthElement& e) {
   m.beamwidth_el = static_cast<float>(e.beamwidth_el);
   m.clock_offset = ds_from_double(e.clock_offset);
   m.clock_drift = ds_from_double(e.clock_drift);
+  m.lever_arm = ds_vec3_from_double(e.lever_arm);
   return m;
 }
 
@@ -127,8 +133,20 @@ MetalSynthPath pack_path(const SynthPath& p) {
   m.q_velocity = ds_vec3_from_double(p.q_velocity);
   m.p = ds_vec3_from_double(p.p);
   m.p_velocity = ds_vec3_from_double(p.p_velocity);
+  m.q_accel = ds_vec3_from_double(p.q_accel);
+  m.p_accel = ds_vec3_from_double(p.p_accel);
   m.amp_re = p.amp_re;
   m.amp_im = p.amp_im;
+  return m;
+}
+
+DsSynthTrajSample pack_traj(const SynthTrajSample& s) {
+  DsSynthTrajSample m{};
+  m.t = ds_from_double(s.t);
+  m.position = ds_vec3_from_double(s.position);
+  m.velocity = ds_vec3_from_double(s.velocity);
+  m.rpy = ds_vec3_from_double(s.rpy);
+  m.euler_rate = ds_vec3_from_double(s.euler_rate);
   return m;
 }
 
@@ -176,12 +194,23 @@ void synthesize_metal(const SynthParams& params, const std::vector<SynthElement>
     mp.knot_frequency[i] = static_cast<float>(params.envelope.knot_frequency[i]);
   }
   mp.hfm_reseed_interval = params.hfm_reseed_interval;
+  const bool use_traj = (params.trajectory != nullptr && params.n_trajectory >= 2);
+  mp.n_trajectory = use_traj ? params.n_trajectory : 0;
+  mp.ping_time = ds_from_double(params.ping_time);
 
   std::vector<MetalSynthElement> m_rx(rx.size());
   for (std::size_t i = 0; i < rx.size(); ++i) m_rx[i] = pack_element(rx[i]);
 
   std::vector<MetalSynthPath> m_paths(paths.size());
   for (std::size_t i = 0; i < paths.size(); ++i) m_paths[i] = pack_path(paths[i]);
+
+  std::vector<DsSynthTrajSample> m_traj;
+  if (use_traj) {
+    m_traj.resize(static_cast<std::size_t>(params.n_trajectory));
+    for (int i = 0; i < params.n_trajectory; ++i) {
+      m_traj[static_cast<std::size_t>(i)] = pack_traj(params.trajectory[i]);
+    }
+  }
 
   std::vector<float> env_f32;
   if (params.waveform.type == 3 && params.envelope.data != nullptr) {
@@ -199,6 +228,9 @@ void synthesize_metal(const SynthParams& params, const std::vector<SynthElement>
   SharedMetalBuffer b_params = SharedMetalBuffer::wrap_or_upload(device, &mp, sizeof(mp));
   SharedMetalBuffer b_rx = SharedMetalBuffer::wrap_or_upload(device, m_rx.data(), m_rx.size() * sizeof(MetalSynthElement));
   SharedMetalBuffer b_paths = SharedMetalBuffer::wrap_or_upload(device, m_paths.data(), m_paths.size() * sizeof(MetalSynthPath));
+  SharedMetalBuffer b_traj = m_traj.empty()
+                                 ? SharedMetalBuffer::alloc(device, sizeof(DsSynthTrajSample), true)
+                                 : SharedMetalBuffer::wrap_or_upload(device, m_traj.data(), m_traj.size() * sizeof(DsSynthTrajSample));
   SharedMetalBuffer b_env = env_f32.empty()
                                 ? SharedMetalBuffer::alloc(device, 16U, true)
                                 : SharedMetalBuffer::wrap_or_upload(device, env_f32.data(), env_f32.size() * sizeof(float));
@@ -244,6 +276,7 @@ void synthesize_metal(const SynthParams& params, const std::vector<SynthElement>
         [enc setBuffer:b_paths.handle() offset:0 atIndex:3];
         [enc setBuffer:b_prepared.handle() offset:0 atIndex:4];
         [enc setBuffer:b_active_flag.handle() offset:0 atIndex:5];
+        [enc setBuffer:b_traj.handle() offset:0 atIndex:6];
         metal_encode_1d(enc, pso_prepare, total_pairs);
 
         [enc setBuffer:b_batch.handle() offset:0 atIndex:0];

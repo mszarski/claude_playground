@@ -655,8 +655,16 @@ EigenraySet sediment_eigenrays(const SedimentConfig& config, const Vec3d& source
 }
 
 EigenrayView view(const EigenraySet& set) {
-  return {set.n_points,         set.n_rays,        set.sound_speed,    set.delay.data(),
-          set.amplitude.data(), set.launch.data(), set.arrival.data(), set.valid.data()};
+  return {set.n_points,
+          set.n_rays,
+          set.sound_speed,
+          set.delay.data(),
+          set.amplitude.data(),
+          set.launch.data(),
+          set.arrival.data(),
+          set.valid.data(),
+          set.n_surface.empty() ? nullptr : set.n_surface.data(),
+          set.n_bottom.empty() ? nullptr : set.n_bottom.data()};
 }
 
 bool any_moving(const double* velocities, std::int64_t n_points) {
@@ -670,6 +678,47 @@ bool any_moving(const double* velocities, std::int64_t n_points) {
 
 namespace {
 
+inline void ray_triad(const double* u, Vec3d& e_u, Vec3d& e_az, Vec3d& e_el) {
+  const double len = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+  if (!(len > 0.0)) {
+    e_u = {1.0, 0.0, 0.0};
+    e_az = {0.0, 1.0, 0.0};
+    e_el = {0.0, 0.0, -1.0};
+    return;
+  }
+  e_u = {u[0] / len, u[1] / len, u[2] / len};
+  const double h = std::sqrt(e_u.x * e_u.x + e_u.y * e_u.y);
+  if (h > 1.0e-12) {
+    e_az = {-e_u.y / h, e_u.x / h, 0.0};
+    e_el = {e_u.x * e_u.z / h, e_u.y * e_u.z / h, -h};
+  } else {
+    e_az = {0.0, 1.0, 0.0};
+    e_el = {-e_u.z, 0.0, 0.0};
+  }
+}
+
+}  // namespace
+
+Vec3d project_ray_target_velocity(const Vec3d& v_tgt, const double* launch, const double* arrival,
+                                  double c_source, double c_target, std::int64_t total_bounces) {
+  Vec3d u_l, az_l, el_l;
+  Vec3d u_a, az_a, el_a;
+  ray_triad(launch, u_l, az_l, el_l);
+  ray_triad(arrival, u_a, az_a, el_a);
+  const double c_eff = (c_target > 0.0 && std::isfinite(c_target)) ? c_target : c_source;
+  const double scale_rad = c_source / c_eff;
+  const double s_el = ((total_bounces & 1) != 0) ? -1.0 : 1.0;
+  // Detect vertical wall reflection (horizontal dot product reversal between launch and arrival).
+  const double h_dot = u_l.x * u_a.x + u_l.y * u_a.y;
+  const double s_az = (h_dot < -1.0e-12) ? -1.0 : 1.0;
+  const double v_rad = scale_rad * dot(v_tgt, u_a);
+  const double v_az = s_az * dot(v_tgt, az_a);
+  const double v_el = s_el * dot(v_tgt, el_a);
+  return u_l * v_rad + az_l * v_az + el_l * v_el;
+}
+
+namespace {
+
 /// The pairing loop. Without rates: `velocity` (may be null) takes the scatterer's velocity.
 /// With `doppler`: q_velocity and p_velocity take it (zero when `velocities` is null) plus
 /// each leg's range rate along its launch direction.
@@ -677,7 +726,8 @@ std::int64_t pair_paths(const EigenrayView& out, const EigenrayView& back, const
                         const Vec3d& rx_reference, const std::complex<double>* amplitudes,
                         const double* velocities, const std::uint8_t* lambert, const double* normals,
                         bool doppler, const RangeRates& rates, double* q, double* p,
-                        std::complex<double>* amplitude, double* velocity, double* p_velocity) {
+                        std::complex<double>* amplitude, double* velocity, double* p_velocity,
+                        bool exact_ray_doppler, const double* target_sound_speed) {
   if (out.n_points != back.n_points) throw std::invalid_argument("two_way_paths: the two eigenray sets differ in size");
   check_speed(out.sound_speed, "two_way_paths: the outbound set's sound_speed");
   check_speed(back.sound_speed, "two_way_paths: the return set's sound_speed");
@@ -705,6 +755,11 @@ std::int64_t pair_paths(const EigenrayView& out, const EigenrayView& back, const
       n = Vec3d{normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]};
       has_normal = std::isfinite(n.x) && std::isfinite(n.y) && std::isfinite(n.z);
     }
+    const Vec3d v_raw = velocities != nullptr
+                            ? Vec3d{velocities[3 * i], velocities[3 * i + 1], velocities[3 * i + 2]}
+                            : Vec3d{};
+    const double c_tgt_out = target_sound_speed != nullptr ? target_sound_speed[i] : out.sound_speed;
+    const double c_tgt_back = target_sound_speed != nullptr ? target_sound_speed[i] : back.sound_speed;
     // Lambert's law: the sine of each eigenray's grazing angle at a horizontal boundary,
     // or the cosine from the patch's own normal (a face turned away returns nothing).
     const auto weight = [&](const EigenrayView& set, std::int64_t e) {
@@ -717,19 +772,32 @@ std::int64_t pair_paths(const EigenrayView& out, const EigenrayView& back, const
       const double r_out = out.sound_speed * out.delay[eo];
       const cd partial = amplitudes[i] * (out.amplitude[eo] * r_out);
       const double w_out = weighted ? weight(out, eo) : 0.0;
+      const std::int64_t b_out = (out.n_surface != nullptr ? out.n_surface[eo] : 0) +
+                                 (out.n_bottom != nullptr ? out.n_bottom[eo] : 0);
+      const Vec3d v_out_leg = (doppler && exact_ray_doppler && velocities != nullptr)
+                                  ? project_ray_target_velocity(v_raw, out.launch + 3 * eo, out.arrival + 3 * eo,
+                                                                out.sound_speed, c_tgt_out, b_out)
+                                  : v_raw;
       for (std::int64_t b = 0; b < kb; ++b) {
         const std::int64_t eb = i * kb + b;
         const double r_back = back.sound_speed * back.delay[eb];
         cd value = partial * (back.amplitude[eb] * r_back);
         if (weighted) value = value * std::sqrt(w_out * weight(back, eb));
         if (out.valid[eo] == 0 || back.valid[eb] == 0 || value == cd{0.0, 0.0}) continue;
+        const std::int64_t b_back = (back.n_surface != nullptr ? back.n_surface[eb] : 0) +
+                                    (back.n_bottom != nullptr ? back.n_bottom[eb] : 0);
+        const Vec3d v_back_leg = (doppler && exact_ray_doppler && velocities != nullptr)
+                                     ? project_ray_target_velocity(v_raw, back.launch + 3 * eb, back.arrival + 3 * eb,
+                                                                   back.sound_speed, c_tgt_back, b_back)
+                                     : v_raw;
         for (int x = 0; x < 3; ++x) {
           q[3 * at + x] = tx_position[x] + r_out * out.launch[3 * eo + x];
           p[3 * at + x] = rx_reference[x] + r_back * back.launch[3 * eb + x];
           if (doppler) {
-            const double v = velocities != nullptr ? velocities[3 * i + x] : 0.0;
-            velocity[3 * at + x] = rates.out != nullptr ? v + rates.out[eo] * out.launch[3 * eo + x] : v;
-            p_velocity[3 * at + x] = rates.back != nullptr ? v + rates.back[eb] * back.launch[3 * eb + x] : v;
+            velocity[3 * at + x] = rates.out != nullptr ? v_out_leg[x] + rates.out[eo] * out.launch[3 * eo + x]
+                                                        : v_out_leg[x];
+            p_velocity[3 * at + x] = rates.back != nullptr ? v_back_leg[x] + rates.back[eb] * back.launch[3 * eb + x]
+                                                           : v_back_leg[x];
           } else if (velocity != nullptr) {
             velocity[3 * at + x] = velocities[3 * i + x];
           }
@@ -749,16 +817,17 @@ std::int64_t two_way_paths(const EigenrayView& out, const EigenrayView& back, co
                            const double* velocities, const std::uint8_t* lambert, const double* normals,
                            double* q, double* p, std::complex<double>* amplitude, double* velocity) {
   return pair_paths(out, back, tx_position, rx_reference, amplitudes, velocities, lambert, normals, false, RangeRates{},
-                    q, p, amplitude, velocity, nullptr);
+                    q, p, amplitude, velocity, nullptr, false, nullptr);
 }
 
 std::int64_t two_way_paths_doppler(const EigenrayView& out, const EigenrayView& back, const Vec3d& tx_position,
                                    const Vec3d& rx_reference, const std::complex<double>* amplitudes,
                                    const double* velocities, const std::uint8_t* lambert, const double* normals,
                                    const RangeRates& rates, double* q, double* p, std::complex<double>* amplitude,
-                                   double* q_velocity, double* p_velocity) {
+                                   double* q_velocity, double* p_velocity, bool exact_ray_doppler,
+                                   const double* target_sound_speed) {
   return pair_paths(out, back, tx_position, rx_reference, amplitudes, velocities, lambert, normals, true, rates, q, p,
-                    amplitude, q_velocity, p_velocity);
+                    amplitude, q_velocity, p_velocity, exact_ray_doppler, target_sound_speed);
 }
 
 TwoWayPaths two_way_paths(const EigenrayView& out, const EigenrayView& back, const Vec3d& tx_position,

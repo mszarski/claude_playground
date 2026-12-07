@@ -40,3 +40,4 @@ target_link_libraries(test_hardcoded PRIVATE sonar::dsp sonar::recon sonar::dete
 sonar_add_test(test_metal test_metal.cpp)
 target_link_libraries(test_metal PRIVATE sonar::dsp sonar::recon sonar::detect sonar::live sonar_warnings)
 target_compile_definitions(test_metal PRIVATE SONAR_TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+sonar_add_test(test_pose_buffer test_pose_buffer.cpp)

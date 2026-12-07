@@ -31,6 +31,48 @@ SONAR_INLINE double arrival_time(const SynthElement& tx, const SynthElement& rx,
   return t;
 }
 
+SONAR_INLINE bool vec3_nonzero(const Vec3d& v) {
+  return v.x != 0.0 || v.y != 0.0 || v.z != 0.0;
+}
+
+/// Generalized two-way arrival-time solver supporting sub-ping C^1 Hermite ownship INS trajectory
+/// (`params.trajectory`, `params.n_trajectory >= 2`) and intra-ping reflector acceleration (`path.q_accel`, `path.p_accel`).
+/// Falls back bit-identically (0 ULP) to `arrival_time` when neither is active.
+SONAR_INLINE double arrival_time_ext(const SynthParams& params, const SynthElement& rx,
+                                     const SynthPath& path, double u, double& r_out, double& r_back) {
+  const bool use_traj = (params.trajectory != nullptr && params.n_trajectory >= 2);
+  const bool has_q_acc = vec3_nonzero(path.q_accel);
+  const bool has_p_acc = vec3_nonzero(path.p_accel);
+  if (!use_traj && !has_q_acc && !has_p_acc) {
+    return arrival_time(params.tx, rx, path, params.sound_speed, u, r_out, r_back,
+                        params.platform_acceleration, params.arrival_passes_out, params.arrival_passes_back);
+  }
+  const double c = params.sound_speed;
+  const Vec3d tx_pos = use_traj
+                           ? eval_synth_traj_element_pos(params.trajectory, params.n_trajectory,
+                                                         params.tx.lever_arm, params.ping_time + u)
+                           : (params.tx.position + params.tx.velocity * u +
+                              params.platform_acceleration * (0.5 * u * u));
+  double ts = u;
+  for (int i = 0; i < params.arrival_passes_out; ++i) {
+    const Vec3d q_pos = path.q + path.q_velocity * ts + path.q_accel * (0.5 * ts * ts);
+    r_out = norm(q_pos - tx_pos);
+    ts = u + r_out / c;
+  }
+  const Vec3d p_pos = path.p + path.p_velocity * ts + path.p_accel * (0.5 * ts * ts);
+  double t = ts;
+  for (int i = 0; i < params.arrival_passes_back; ++i) {
+    const Vec3d rx_pos = use_traj
+                             ? eval_synth_traj_element_pos(params.trajectory, params.n_trajectory,
+                                                           rx.lever_arm, params.ping_time + t)
+                             : (rx.position + rx.velocity * t +
+                                params.platform_acceleration * (0.5 * t * t));
+    r_back = norm(p_pos - rx_pos);
+    t = ts + r_back / c;
+  }
+  return t;
+}
+
 SONAR_INLINE double absorption_db_per_m(const SynthParams& p, double f) {
   const double span = p.absorption_f_max - p.absorption_f_min;
   if (!(span > 0.0)) return p.absorption_db_per_m[0];
@@ -85,12 +127,9 @@ struct SynthKernel {
     // as a function of arrival time is then a quadratic through these three points,
     // which captures Doppler and range curvature over the pulse.
     double ro0 = 0.0, rb0 = 0.0, rom = 0.0, rbm = 0.0, ro1 = 0.0, rb1 = 0.0;
-    const double t0 = arrival_time(params.tx, e, path, c, 0.0, ro0, rb0, params.platform_acceleration,
-                                   params.arrival_passes_out, params.arrival_passes_back);
-    const double tm = arrival_time(params.tx, e, path, c, 0.5 * T, rom, rbm, params.platform_acceleration,
-                                   params.arrival_passes_out, params.arrival_passes_back);
-    const double t1 = arrival_time(params.tx, e, path, c, T, ro1, rb1, params.platform_acceleration,
-                                   params.arrival_passes_out, params.arrival_passes_back);
+    const double t0 = arrival_time_ext(params, e, path, 0.0, ro0, rb0);
+    const double tm = arrival_time_ext(params, e, path, 0.5 * T, rom, rbm);
+    const double t1 = arrival_time_ext(params, e, path, T, ro1, rb1);
 
     // Channel sample clock.
     const double fs = params.sample_rate * (1.0 + e.clock_drift);
@@ -105,10 +144,17 @@ struct SynthKernel {
 
     // Geometry-dependent amplitude at mid-pulse.
     const double ts_mid = 0.5 * T + rom / c;
-    const Vec3d tx_pos = params.tx.position + params.tx.velocity * (0.5 * T);
-    const Vec3d out_dir = (path.q + path.q_velocity * ts_mid - tx_pos) / rom;
-    const Vec3d back_dir =
-        (path.p + path.p_velocity * ts_mid - (e.position + e.velocity * tm)) / rbm;
+    const bool use_traj = (params.trajectory != nullptr && params.n_trajectory >= 2);
+    const Vec3d tx_pos = use_traj
+                             ? eval_synth_traj_element_pos(params.trajectory, params.n_trajectory,
+                                                           params.tx.lever_arm, params.ping_time + 0.5 * T)
+                             : (params.tx.position + params.tx.velocity * (0.5 * T));
+    const Vec3d rx_pos = use_traj
+                             ? eval_synth_traj_element_pos(params.trajectory, params.n_trajectory,
+                                                           e.lever_arm, params.ping_time + tm)
+                             : (e.position + e.velocity * tm);
+    const Vec3d out_dir = (path.q + path.q_velocity * ts_mid + path.q_accel * (0.5 * ts_mid * ts_mid) - tx_pos) / rom;
+    const Vec3d back_dir = (path.p + path.p_velocity * ts_mid + path.p_accel * (0.5 * ts_mid * ts_mid) - rx_pos) / rbm;
     double gain = w.amplitude;
     if (params.spreading) gain /= (rom * rbm);
     const double path_len = rom + rbm;
@@ -234,12 +280,9 @@ struct SynthKernel {
     const double T = w.duration;
 
     double ro0 = 0.0, rb0 = 0.0, rom = 0.0, rbm = 0.0, ro1 = 0.0, rb1 = 0.0;
-    const double t0 = arrival_time(params.tx, e, path, c, 0.0, ro0, rb0, params.platform_acceleration,
-                                   params.arrival_passes_out, params.arrival_passes_back);
-    const double tm = arrival_time(params.tx, e, path, c, 0.5 * T, rom, rbm, params.platform_acceleration,
-                                   params.arrival_passes_out, params.arrival_passes_back);
-    const double t1 = arrival_time(params.tx, e, path, c, T, ro1, rb1, params.platform_acceleration,
-                                   params.arrival_passes_out, params.arrival_passes_back);
+    const double t0 = arrival_time_ext(params, e, path, 0.0, ro0, rb0);
+    const double tm = arrival_time_ext(params, e, path, 0.5 * T, rom, rbm);
+    const double t1 = arrival_time_ext(params, e, path, T, ro1, rb1);
 
     const double fs = params.sample_rate * (1.0 + e.clock_drift);
     const double start = params.start_time + e.clock_offset;
@@ -253,10 +296,17 @@ struct SynthKernel {
 
     // Geometry-dependent amplitude at mid-pulse, at each knot frequency.
     const double ts_mid = 0.5 * T + rom / c;
-    const Vec3d tx_pos = params.tx.position + params.tx.velocity * (0.5 * T);
-    const Vec3d out_dir = (path.q + path.q_velocity * ts_mid - tx_pos) / rom;
-    const Vec3d back_dir =
-        (path.p + path.p_velocity * ts_mid - (e.position + e.velocity * tm)) / rbm;
+    const bool use_traj = (params.trajectory != nullptr && params.n_trajectory >= 2);
+    const Vec3d tx_pos = use_traj
+                             ? eval_synth_traj_element_pos(params.trajectory, params.n_trajectory,
+                                                           params.tx.lever_arm, params.ping_time + 0.5 * T)
+                             : (params.tx.position + params.tx.velocity * (0.5 * T));
+    const Vec3d rx_pos = use_traj
+                             ? eval_synth_traj_element_pos(params.trajectory, params.n_trajectory,
+                                                           e.lever_arm, params.ping_time + tm)
+                             : (e.position + e.velocity * tm);
+    const Vec3d out_dir = (path.q + path.q_velocity * ts_mid + path.q_accel * (0.5 * ts_mid * ts_mid) - tx_pos) / rom;
+    const Vec3d back_dir = (path.p + path.p_velocity * ts_mid + path.p_accel * (0.5 * ts_mid * ts_mid) - rx_pos) / rbm;
     double gain = w.amplitude;
     if (params.spreading) gain /= (rom * rbm);
     const double path_len = rom + rbm;

@@ -29,10 +29,11 @@
 #include "sonar/core/record.hpp"
 #include "sonar/core/vec.hpp"
 #include "sonar/core/waveform.hpp"
+#include "sonar/sim/pose_buffer.hpp"
 
 namespace sonar::sim {
 
-/// A transducer in the world frame with first-order motion.
+/// A transducer in the world frame with first-order motion (plus body lever arm for sub-ping INS interpolation).
 struct SynthElement {
   Vec3d position;  ///< at the transmit instant, m
   Vec3d velocity;  ///< m/s
@@ -47,6 +48,8 @@ struct SynthElement {
   /// along it (core/directivity.hpp `line_directivity`). NaN axis: the element pattern, as before.
   Vec3d line_axis{kNaN, kNaN, kNaN};
   double line_offset = 0.0;
+  /// Body-frame lever arm (including any true calibration offset) used when `SynthParams::trajectory` is active.
+  Vec3d lever_arm{};
 };
 
 /// One two-way propagation path. Outbound sound travels in a straight line from the
@@ -57,6 +60,8 @@ struct SynthElement {
 struct SynthPath {
   Vec3d q, q_velocity;
   Vec3d p, p_velocity;
+  Vec3d q_accel{};      ///< optional intra-ping reflector acceleration (world m/s^2, default 0)
+  Vec3d p_accel{};      ///< optional intra-ping return-leg reflector acceleration (world m/s^2, default 0)
   float amp_re = 1.0F;  ///< complex amplitude on top of spreading, absorption and
   float amp_im = 0.0F;  ///< directivity: target strength, reflection coefficients
 };
@@ -146,6 +151,15 @@ struct SynthParams {
   /// Metal; sonar-td8u). 4 is the kernel as it was before the option, on every backend. `synthesize` resolves 0
   /// before the kernel runs; `hfm_reseed_interval_valid` says which values it takes.
   int hfm_reseed_interval = 0;
+  /// Optional sub-ping ownship C^1 Hermite trajectory knots (`n_trajectory >= 2`, device pointer on CUDA).
+  /// When non-null with `n_trajectory >= 2`, Stage A1 `arrival_time` evaluates `tx` and `rx` element positions at
+  /// absolute times `ping_time + u` and `ping_time + t` from this table instead of quadratic constant acceleration.
+  const SynthTrajSample* trajectory = nullptr;
+  int n_trajectory = 0;
+  double ping_time = 0.0;
+  /// When true (default), `synthesize_into` automatically builds `trajectory` from `record.navigation.ins` whenever
+  /// `record.navigation.ins.size() >= 2` and `trajectory == nullptr`.
+  bool use_ins_trajectory = true;
 };
 
 /// Pass count used for sampled pulses (the NumPy reference engine runs the same number).

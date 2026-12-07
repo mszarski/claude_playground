@@ -60,6 +60,8 @@ struct EigenrayView {
   const double* launch = nullptr;                   ///< [S, K, 3]
   const double* arrival = nullptr;                  ///< [S, K, 3]
   const std::uint8_t* valid = nullptr;              ///< [S, K], non-zero for a ray that exists
+  const std::int64_t* n_surface = nullptr;          ///< optional [S, K] surface bounce count
+  const std::int64_t* n_bottom = nullptr;           ///< optional [S, K] bottom bounce count
 };
 
 EigenrayView view(const EigenraySet& set);
@@ -284,17 +286,25 @@ struct RangeRates {
   const double* back = nullptr;
 };
 
+/// Map a scatterer's 3-D world velocity `v_tgt` onto its apparent straight-line image velocity `v_eff`
+/// using the local orthonormal ray triad (u, e_az, e_el) at the target and source ends:
+/// - Free-field direct ray: exact identity v_eff == v_tgt.
+/// - Flat boundary image ray (odd surface+bottom bounces): exact 3-D mirror velocity (v_x, v_y, -v_z).
+/// - Curved/refracted/3-D eigenray: exact Fermat travel-time derivative d(tau)/dt = (v_tgt . u_arr) / c_tgt.
+Vec3d project_ray_target_velocity(const Vec3d& v_tgt, const double* launch, const double* arrival,
+                                  double c_source, double c_target, std::int64_t total_bounces);
+
 /// The pairing with a velocity for each end of each pair, so that a ray can carry its own
-/// Doppler: q_velocity = scatterer velocity + out rate * outbound launch direction, and
-/// p_velocity = scatterer velocity + back rate * return launch direction (the apparent
-/// position recedes along the ray at the rate its path lengthens; the synthesis kernel
-/// turns that into the frequency shift). `velocities` may be null (rates only).
-/// q_velocity and p_velocity [.., 3] are both required. Otherwise as two_way_paths.
+/// Doppler: q_velocity = effective outbound velocity + out rate * outbound launch direction, and
+/// p_velocity = effective return velocity + back rate * return launch direction.
+/// When `exact_ray_doppler` is true, each leg's scatterer velocity is mapped through
+/// `project_ray_target_velocity` (with optional per-point `target_sound_speed` [S], else the set's sound_speed).
 std::int64_t two_way_paths_doppler(const EigenrayView& out, const EigenrayView& back, const Vec3d& tx_position,
                                    const Vec3d& rx_reference, const std::complex<double>* amplitudes,
                                    const double* velocities, const std::uint8_t* lambert, const double* normals,
                                    const RangeRates& rates, double* q, double* p, std::complex<double>* amplitude,
-                                   double* q_velocity, double* p_velocity);
+                                   double* q_velocity, double* p_velocity, bool exact_ray_doppler = false,
+                                   const double* target_sound_speed = nullptr);
 
 /// True when any component of `velocities` [n_points, 3] is not zero (null: false).
 bool any_moving(const double* velocities, std::int64_t n_points);

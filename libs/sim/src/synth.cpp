@@ -33,6 +33,7 @@ SynthElement make_element(const Pose& pose, const Element& e, const Vec3d& extra
   s.axes.el = world_direction(pose, body.el);
   s.beamwidth_az = e.beamwidth_az;
   s.beamwidth_el = e.beamwidth_el;
+  s.lever_arm = lever;
   return s;
 }
 
@@ -73,9 +74,22 @@ namespace {
 ArrivalResidual solve_speeds(const SynthParams& params, const std::vector<SynthElement>& rx,
                              const std::vector<SynthPath>& paths) {
   double v_out = 0.0, v_back = 0.0;
-  for (const SynthPath& p : paths) v_out = std::max(v_out, norm(p.q_velocity));
-  const double v_acc = norm(params.platform_acceleration) * window_end(params);
-  for (const SynthElement& e : rx) v_back = std::max(v_back, norm(e.velocity) + v_acc);
+  const double t_end = window_end(params);
+  for (const SynthPath& p : paths) {
+    v_out = std::max(v_out, norm(p.q_velocity) + norm(p.q_accel) * t_end);
+  }
+  const double v_acc = norm(params.platform_acceleration) * t_end;
+  double max_lever = 0.0;
+  for (const SynthElement& e : rx) {
+    v_back = std::max(v_back, norm(e.velocity) + v_acc);
+    max_lever = std::max(max_lever, norm(e.lever_arm));
+  }
+  if (params.trajectory != nullptr && params.n_trajectory >= 2) {
+    for (int i = 0; i < params.n_trajectory; ++i) {
+      const SynthTrajSample& k = params.trajectory[i];
+      v_back = std::max(v_back, norm(k.velocity) + norm(k.euler_rate) * max_lever);
+    }
+  }
   return {v_out, v_back};
 }
 
@@ -603,8 +617,16 @@ void synthesize(Backend backend, const SynthParams& params, const std::vector<Sy
                                static_cast<std::int64_t>(rx.size()),
                                static_cast<std::int64_t>(paths.size()), HostAccumulate{}};
 #if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
-  if (resolved.waveform.type != 2 && resolved.waveform.type != 3 && k.n_channels >= 4 &&
-      __builtin_cpu_supports("avx2")) {
+  bool any_path_accel = false;
+  for (const SynthPath& p : paths) {
+    if (vec3_nonzero(p.q_accel) || vec3_nonzero(p.p_accel)) {
+      any_path_accel = true;
+      break;
+    }
+  }
+  const bool use_traj = (resolved.trajectory != nullptr && resolved.n_trajectory >= 2);
+  if (!use_traj && !any_path_accel && resolved.waveform.type != 2 && resolved.waveform.type != 3 &&
+      k.n_channels >= 4 && __builtin_cpu_supports("avx2")) {
     const std::int64_t stride = resolved.complex_baseband ? 2 : 1;
     const std::int64_t ch_step = resolved.n_samples * stride;
     const std::int64_t n_groups = (k.n_channels + 3) / 4;
@@ -642,6 +664,7 @@ SynthParams params_from_record(const PingRecord& record) {
   }
   p.center_frequency = record.samples.center_frequency;
   p.tx = make_element(record.geometry.tx_pose, record.geometry.tx, Vec3d{});
+  p.ping_time = 0.0;  // InsSample::t in record.navigation.ins is seconds relative to transmit (record.hpp)
   return p;
 }
 
@@ -674,7 +697,14 @@ void synthesize_into(Backend backend, PingRecord& record, const std::vector<Synt
   if (record.samples.data.size() != record.samples.expected_size()) {
     throw std::invalid_argument("synthesize: record samples are not allocated");
   }
-  const SynthParams params = params_override != nullptr ? *params_override : params_from_record(record);
+  SynthParams params = params_override != nullptr ? *params_override : params_from_record(record);
+  std::vector<SynthTrajSample> ins_traj;
+  if (params.use_ins_trajectory && params.trajectory == nullptr && record.navigation.ins.size() >= 2) {
+    ins_traj = build_synth_trajectory(record.navigation.ins);
+    params.trajectory = ins_traj.data();
+    params.n_trajectory = static_cast<int>(ins_traj.size());
+    params.ping_time = 0.0;
+  }
   synthesize(backend, params, elements_from_record(record), paths, record.samples.data.data());
 }
 

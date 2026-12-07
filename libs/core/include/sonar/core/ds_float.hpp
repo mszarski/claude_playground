@@ -534,6 +534,148 @@ SONAR_DS_INLINE ds_float ds_arrival_time_core(
   return t;
 }
 
+/// Device-safe 48-bit double-single trajectory knot matching sim::SynthTrajSample.
+struct DsSynthTrajSample {
+  ds_float t;
+  ds_vec3 position;
+  ds_vec3 velocity;
+  ds_vec3 rpy;
+  ds_vec3 euler_rate;
+};
+
+SONAR_DS_INLINE ds_float ds_wrap_angle_pi(ds_float d) {
+  const ds_float kTwoPi = {6.283185482e+00f, -1.748455531e-07f};
+  const ds_float kInvTwoPi = {1.591549367e-01f, 6.420638243e-09f};
+  const float turns = ds_rint_f(ds_to_float(ds_mul(d, kInvTwoPi)));
+  return ds_sub(d, ds_mul_f(kTwoPi, turns));
+}
+
+SONAR_DS_INLINE bool ds_vec3_nonzero(ds_vec3 v) {
+  return v.x.hi != 0.0f || v.x.lo != 0.0f || v.y.hi != 0.0f || v.y.lo != 0.0f ||
+         v.z.hi != 0.0f || v.z.lo != 0.0f;
+}
+
+/// Evaluate world position of an element with body-frame `lever_arm` at absolute time `t_abs`
+/// in 48-bit `ds_float` via C^1 cubic Hermite position & unwrapped attitude interpolation.
+SONAR_DS_INLINE ds_vec3 ds_eval_synth_traj_element_pos(
+    SONAR_DS_ADDRESS_DEVICE_IN DsSynthTrajSample* table, int n, ds_vec3 lever_arm, ds_float t_abs) {
+  if (n <= 0 || table == nullptr) return lever_arm;
+  if (n == 1) {
+    const ds_mat3 R = ds_rotation_ned(table[0].rpy.x, table[0].rpy.y, table[0].rpy.z);
+    return ds_vec3_add(table[0].position, ds_mat3_mul_vec(R, lever_arm));
+  }
+  if (ds_cmp(t_abs, table[0].t) <= 0) {
+    const ds_float dt = ds_sub(t_abs, table[0].t);
+    const ds_vec3 pos = ds_vec3_add(table[0].position, ds_vec3_scale(table[0].velocity, dt));
+    const ds_vec3 rpy = ds_vec3_add(table[0].rpy, ds_vec3_scale(table[0].euler_rate, dt));
+    return ds_vec3_add(pos, ds_mat3_mul_vec(ds_rotation_ned(rpy.x, rpy.y, rpy.z), lever_arm));
+  }
+  if (ds_cmp(t_abs, table[n - 1].t) >= 0) {
+    const ds_float dt = ds_sub(t_abs, table[n - 1].t);
+    const ds_vec3 pos = ds_vec3_add(table[n - 1].position, ds_vec3_scale(table[n - 1].velocity, dt));
+    const ds_vec3 rpy = ds_vec3_add(table[n - 1].rpy, ds_vec3_scale(table[n - 1].euler_rate, dt));
+    return ds_vec3_add(pos, ds_mat3_mul_vec(ds_rotation_ned(rpy.x, rpy.y, rpy.z), lever_arm));
+  }
+  int lo = 0, hi = n - 1;
+  while (hi - lo > 1) {
+    const int mid = (lo + hi) >> 1;
+    if (ds_cmp(table[mid].t, t_abs) <= 0) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  const DsSynthTrajSample a = table[lo];
+  const DsSynthTrajSample b = table[hi];
+  const ds_float h = ds_sub(b.t, a.t);
+  if (!(ds_to_float(h) > 1.0e-12f)) {
+    return ds_vec3_add(a.position, ds_mat3_mul_vec(ds_rotation_ned(a.rpy.x, a.rpy.y, a.rpy.z), lever_arm));
+  }
+  const ds_float s = ds_div(ds_sub(t_abs, a.t), h);
+  const ds_float s2 = ds_mul(s, s);
+  const ds_float s3 = ds_mul(s2, s);
+  const ds_float h00 = ds_add(ds_sub(ds_mul_f(s3, 2.0f), ds_mul_f(s2, 3.0f)), ds_float{1.0f, 0.0f});
+  const ds_float h10 = ds_add(ds_sub(s3, ds_mul_f(s2, 2.0f)), s);
+  const ds_float h01 = ds_add(ds_mul_f(s3, -2.0f), ds_mul_f(s2, 3.0f));
+  const ds_float h11 = ds_sub(s3, s2);
+  const ds_float hh10 = ds_mul(h, h10);
+  const ds_float hh11 = ds_mul(h, h11);
+
+  const ds_vec3 pos = ds_vec3_add(
+      ds_vec3_add(ds_vec3_scale(a.position, h00), ds_vec3_scale(a.velocity, hh10)),
+      ds_vec3_add(ds_vec3_scale(b.position, h01), ds_vec3_scale(b.velocity, hh11)));
+
+  const ds_vec3 b_rpy_unwrapped = {
+      ds_add(a.rpy.x, ds_wrap_angle_pi(ds_sub(b.rpy.x, a.rpy.x))),
+      ds_add(a.rpy.y, ds_wrap_angle_pi(ds_sub(b.rpy.y, a.rpy.y))),
+      ds_add(a.rpy.z, ds_wrap_angle_pi(ds_sub(b.rpy.z, a.rpy.z))),
+  };
+  const ds_vec3 rpy = ds_vec3_add(
+      ds_vec3_add(ds_vec3_scale(a.rpy, h00), ds_vec3_scale(a.euler_rate, hh10)),
+      ds_vec3_add(ds_vec3_scale(b_rpy_unwrapped, h01), ds_vec3_scale(b.euler_rate, hh11)));
+  return ds_vec3_add(pos, ds_mat3_mul_vec(ds_rotation_ned(rpy.x, rpy.y, rpy.z), lever_arm));
+}
+
+/// Extended 48-bit ds_float two-way arrival-time solver supporting sub-ping INS trajectory and target acceleration.
+SONAR_DS_INLINE ds_float ds_arrival_time_ext_core(
+    ds_vec3 tx_pos0, ds_vec3 tx_vel, ds_vec3 tx_lever,
+    ds_vec3 rx_pos0, ds_vec3 rx_vel, ds_vec3 rx_lever,
+    ds_vec3 path_q, ds_vec3 path_q_vel, ds_vec3 path_q_acc,
+    ds_vec3 path_p, ds_vec3 path_p_vel, ds_vec3 path_p_acc,
+    ds_vec3 accel, ds_float c, ds_float u,
+    SONAR_DS_ADDRESS_DEVICE_IN DsSynthTrajSample* traj_table, int n_traj, ds_float ping_time,
+    int passes_out, int passes_back,
+    SONAR_DS_ADDRESS_THREAD ds_float& r_out, SONAR_DS_ADDRESS_THREAD ds_float& r_back) {
+  const bool use_traj = (traj_table != nullptr && n_traj >= 2);
+  const bool has_q_acc = ds_vec3_nonzero(path_q_acc);
+  const bool has_p_acc = ds_vec3_nonzero(path_p_acc);
+  if (!use_traj && !has_q_acc && !has_p_acc) {
+    return ds_arrival_time_core(tx_pos0, tx_vel, rx_pos0, rx_vel, path_q, path_q_vel,
+                                path_p, path_p_vel, accel, c, u, passes_out, passes_back, r_out, r_back);
+  }
+  ds_vec3 tx_pos;
+  if (use_traj) {
+    tx_pos = ds_eval_synth_traj_element_pos(traj_table, n_traj, tx_lever, ds_add(ping_time, u));
+  } else {
+    const ds_float u2 = ds_mul(u, u);
+    const ds_float half_u2 = {0.5f * u2.hi, 0.5f * u2.lo};
+    tx_pos = ds_vec3_add(ds_vec3_add(tx_pos0, ds_vec3_scale(tx_vel, u)), ds_vec3_scale(accel, half_u2));
+  }
+  ds_float ts = u;
+  r_out = {0.0f, 0.0f};
+  for (int i = 0; i < passes_out; ++i) {
+    ds_vec3 q_at_ts = ds_vec3_add(path_q, ds_vec3_scale(path_q_vel, ts));
+    if (has_q_acc) {
+      const ds_float ts2 = ds_mul(ts, ts);
+      const ds_float half_ts2 = {0.5f * ts2.hi, 0.5f * ts2.lo};
+      q_at_ts = ds_vec3_add(q_at_ts, ds_vec3_scale(path_q_acc, half_ts2));
+    }
+    r_out = ds_norm(ds_vec3_sub(q_at_ts, tx_pos));
+    ts = ds_add(u, ds_div(r_out, c));
+  }
+  ds_vec3 p_pos = ds_vec3_add(path_p, ds_vec3_scale(path_p_vel, ts));
+  if (has_p_acc) {
+    const ds_float ts2 = ds_mul(ts, ts);
+    const ds_float half_ts2 = {0.5f * ts2.hi, 0.5f * ts2.lo};
+    p_pos = ds_vec3_add(p_pos, ds_vec3_scale(path_p_acc, half_ts2));
+  }
+  ds_float t = ts;
+  r_back = {0.0f, 0.0f};
+  for (int i = 0; i < passes_back; ++i) {
+    ds_vec3 rx_at_t;
+    if (use_traj) {
+      rx_at_t = ds_eval_synth_traj_element_pos(traj_table, n_traj, rx_lever, ds_add(ping_time, t));
+    } else {
+      const ds_float t2 = ds_mul(t, t);
+      const ds_float half_t2 = {0.5f * t2.hi, 0.5f * t2.lo};
+      rx_at_t = ds_vec3_add(ds_vec3_add(rx_pos0, ds_vec3_scale(rx_vel, t)), ds_vec3_scale(accel, half_t2));
+    }
+    r_back = ds_norm(ds_vec3_sub(p_pos, rx_at_t));
+    t = ds_add(ts, ds_div(r_back, c));
+  }
+  return t;
+}
+
 struct DsBpGroup {
   ds_vec3 tx_pos;
   ds_vec3 tx_dir;

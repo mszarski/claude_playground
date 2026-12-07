@@ -18,6 +18,7 @@ struct MetalSynthElement {
   float beamwidth_el;
   ds_float clock_offset;
   ds_float clock_drift;
+  ds_vec3 lever_arm;
 };
 
 struct MetalSynthPath {
@@ -25,6 +26,8 @@ struct MetalSynthPath {
   ds_vec3 q_velocity;
   ds_vec3 p;
   ds_vec3 p_velocity;
+  ds_vec3 q_accel;
+  ds_vec3 p_accel;
   float amp_re;
   float amp_im;
 };
@@ -61,6 +64,8 @@ struct MetalSynthParams {
   int hfm_reseed_interval;  // sonar-td8u: HFM phase re-seed interval (samples)
   // A steered transmit line (core/directivity.hpp line_directivity): its unit axis (world) and b.a; NaN x: none.
   float tx_line_x, tx_line_y, tx_line_z, tx_line_offset;
+  int n_trajectory;
+  ds_float ping_time;
 };
 
 struct MetalSynthBatchParams {
@@ -390,6 +395,7 @@ kernel void synth_prepare_pairs_kernel(constant MetalSynthParams& params [[buffe
                                        device const MetalSynthPath* paths [[buffer(3)]],
                                        device MetalPreparedPair* prepared [[buffer(4)]],
                                        device uchar* active_flag [[buffer(5)]],
+                                       device const DsSynthTrajSample* traj_table [[buffer(6)]],
                                        uint gid [[thread_position_in_grid]]) {
   const long total = batch.batch_chans * batch.batch_paths;
   if (long(gid) >= total) return;
@@ -409,20 +415,29 @@ kernel void synth_prepare_pairs_kernel(constant MetalSynthParams& params [[buffe
   const ds_float half_T = {0.5f * T.hi, 0.5f * T.lo};
 
   ds_float ro0, rb0, rom, rbm, ro1, rb1;
-  const ds_float t0 = ds_arrival_time_core(
-      params.tx.position, params.tx.velocity, e.position, e.velocity,
-      path.q, path.q_velocity, path.p, path.p_velocity,
+  const ds_float t0 = ds_arrival_time_ext_core(
+      params.tx.position, params.tx.velocity, params.tx.lever_arm,
+      e.position, e.velocity, e.lever_arm,
+      path.q, path.q_velocity, path.q_accel,
+      path.p, path.p_velocity, path.p_accel,
       params.platform_acceleration, c, ds_float{0.0f, 0.0f},
+      traj_table, params.n_trajectory, params.ping_time,
       params.arrival_passes_out, params.arrival_passes_back, ro0, rb0);
-  const ds_float tm = ds_arrival_time_core(
-      params.tx.position, params.tx.velocity, e.position, e.velocity,
-      path.q, path.q_velocity, path.p, path.p_velocity,
+  const ds_float tm = ds_arrival_time_ext_core(
+      params.tx.position, params.tx.velocity, params.tx.lever_arm,
+      e.position, e.velocity, e.lever_arm,
+      path.q, path.q_velocity, path.q_accel,
+      path.p, path.p_velocity, path.p_accel,
       params.platform_acceleration, c, half_T,
+      traj_table, params.n_trajectory, params.ping_time,
       params.arrival_passes_out, params.arrival_passes_back, rom, rbm);
-  const ds_float t1 = ds_arrival_time_core(
-      params.tx.position, params.tx.velocity, e.position, e.velocity,
-      path.q, path.q_velocity, path.p, path.p_velocity,
+  const ds_float t1 = ds_arrival_time_ext_core(
+      params.tx.position, params.tx.velocity, params.tx.lever_arm,
+      e.position, e.velocity, e.lever_arm,
+      path.q, path.q_velocity, path.q_accel,
+      path.p, path.p_velocity, path.p_accel,
       params.platform_acceleration, c, T,
+      traj_table, params.n_trajectory, params.ping_time,
       params.arrival_passes_out, params.arrival_passes_back, ro1, rb1);
 
   const ds_float fs = ds_mul(params.sample_rate, ds_add(ds_float{1.0f, 0.0f}, e.clock_drift));
@@ -442,10 +457,23 @@ kernel void synth_prepare_pairs_kernel(constant MetalSynthParams& params [[buffe
   const float rom_f = ds_to_float(rom);
   const float rbm_f = ds_to_float(rbm);
   const ds_float ts_mid = ds_add(half_T, ds_div(rom, c));
-  const ds_vec3 tx_pos = ds_vec3_add(params.tx.position, ds_vec3_scale(params.tx.velocity, half_T));
-  const ds_vec3 q_mid = ds_vec3_sub(ds_vec3_add(path.q, ds_vec3_scale(path.q_velocity, ts_mid)), tx_pos);
-  const ds_vec3 rx_mid = ds_vec3_add(e.position, ds_vec3_scale(e.velocity, tm));
-  const ds_vec3 p_mid = ds_vec3_sub(ds_vec3_add(path.p, ds_vec3_scale(path.p_velocity, ts_mid)), rx_mid);
+  const ds_float ts_mid2 = ds_mul(ts_mid, ts_mid);
+  const ds_float half_ts_mid2 = {0.5f * ts_mid2.hi, 0.5f * ts_mid2.lo};
+  const bool use_traj = params.n_trajectory >= 2;
+  const ds_vec3 tx_pos = use_traj
+                             ? ds_eval_synth_traj_element_pos(traj_table, params.n_trajectory, params.tx.lever_arm,
+                                                              ds_add(params.ping_time, half_T))
+                             : ds_vec3_add(params.tx.position, ds_vec3_scale(params.tx.velocity, half_T));
+  const ds_vec3 q_at_mid = ds_vec3_add(ds_vec3_add(path.q, ds_vec3_scale(path.q_velocity, ts_mid)),
+                                       ds_vec3_scale(path.q_accel, half_ts_mid2));
+  const ds_vec3 q_mid = ds_vec3_sub(q_at_mid, tx_pos);
+  const ds_vec3 rx_mid = use_traj
+                             ? ds_eval_synth_traj_element_pos(traj_table, params.n_trajectory, e.lever_arm,
+                                                              ds_add(params.ping_time, tm))
+                             : ds_vec3_add(e.position, ds_vec3_scale(e.velocity, tm));
+  const ds_vec3 p_at_mid = ds_vec3_add(ds_vec3_add(path.p, ds_vec3_scale(path.p_velocity, ts_mid)),
+                                       ds_vec3_scale(path.p_accel, half_ts_mid2));
+  const ds_vec3 p_mid = ds_vec3_sub(p_at_mid, rx_mid);
 
   const float inv_rom = 1.0f / max(rom_f, 1.0e-12f);
   const float inv_rbm = 1.0f / max(rbm_f, 1.0e-12f);

@@ -63,9 +63,11 @@ void require_n3(const ArrD& a, py::ssize_t n, const char* name) {
   }
 }
 
-/// Build the path list from arrays. `q`/`p` are [P, 3]; velocities may be None (static).
+/// Build the path list from arrays. `q`/`p` are [P, 3]; velocities and accelerations may be None (static).
 std::vector<sim::SynthPath> make_paths(const ArrD& q, const ArrD& p, const ArrC& amplitude,
-                                       const py::object& q_velocity, const py::object& p_velocity) {
+                                       const py::object& q_velocity, const py::object& p_velocity,
+                                       const py::object& q_accel = py::none(),
+                                       const py::object& p_accel = py::none()) {
   if (q.ndim() != 2 || q.shape(1) != 3) throw std::invalid_argument("q must have shape [n_paths, 3]");
   const py::ssize_t n = q.shape(0);
   require_n3(p, n, "p");
@@ -74,7 +76,9 @@ std::vector<sim::SynthPath> make_paths(const ArrD& q, const ArrD& p, const ArrC&
   }
   const bool has_vq = !q_velocity.is_none();
   const bool has_vp = !p_velocity.is_none();
-  ArrD vq, vp;
+  const bool has_aq = !q_accel.is_none();
+  const bool has_ap = !p_accel.is_none();
+  ArrD vq, vp, aq, ap;
   if (has_vq) {
     vq = ArrD::ensure(q_velocity);
     if (!vq) throw std::invalid_argument("q_velocity must be convertible to a float64 array [n_paths, 3]");
@@ -85,6 +89,16 @@ std::vector<sim::SynthPath> make_paths(const ArrD& q, const ArrD& p, const ArrC&
     if (!vp) throw std::invalid_argument("p_velocity must be convertible to a float64 array [n_paths, 3]");
     require_n3(vp, n, "p_velocity");
   }
+  if (has_aq) {
+    aq = ArrD::ensure(q_accel);
+    if (!aq) throw std::invalid_argument("q_accel must be convertible to a float64 array [n_paths, 3]");
+    require_n3(aq, n, "q_accel");
+  }
+  if (has_ap) {
+    ap = ArrD::ensure(p_accel);
+    if (!ap) throw std::invalid_argument("p_accel must be convertible to a float64 array [n_paths, 3]");
+    require_n3(ap, n, "p_accel");
+  }
   auto amp = amplitude.unchecked<1>();
   std::vector<sim::SynthPath> paths(static_cast<std::size_t>(n));
   for (py::ssize_t i = 0; i < n; ++i) {
@@ -93,6 +107,8 @@ std::vector<sim::SynthPath> make_paths(const ArrD& q, const ArrD& p, const ArrC&
     path.p = row3(p, i);
     if (has_vq) path.q_velocity = row3(vq, i);
     if (has_vp) path.p_velocity = row3(vp, i);
+    if (has_aq) path.q_accel = row3(aq, i);
+    if (has_ap) path.p_accel = row3(ap, i);
     path.amp_re = static_cast<float>(amp(i).real());
     path.amp_im = static_cast<float>(amp(i).imag());
   }
@@ -178,9 +194,11 @@ void bind_sim(py::module_& m) {
          const py::object& absorption, bool spreading, Backend backend,
          const Vec3d& platform_acceleration, const py::object& envelope, const py::object& arrival_passes,
          const py::object& arrival_residual_limit, const py::object& hfm_reseed_interval,
-         const py::object& tx_line) {
-        const auto paths = make_paths(q, p, amplitude, q_velocity, p_velocity);
+         const py::object& tx_line, const py::object& q_accel, const py::object& p_accel,
+         bool use_ins_trajectory) {
+        const auto paths = make_paths(q, p, amplitude, q_velocity, p_velocity, q_accel, p_accel);
         sim::SynthParams params = sim::params_from_record(record);
+        params.use_ins_trajectory = use_ins_trajectory;
         if (!tx_line.is_none()) {
           // A steered transmit line (python/gpusonar/transmit_beams.py): its body-frame axis; the pattern is the
           // line's cone (core/directivity.hpp line_directivity), not the tilted element's plane.
@@ -286,6 +304,8 @@ void bind_sim(py::module_& m) {
       py::arg("arrival_passes") = py::none(), py::arg("arrival_residual_limit") = py::none(),
       py::arg("hfm_reseed_interval") = py::none(),
       py::arg("tx_line") = py::none(),
+      py::arg("q_accel") = py::none(), py::arg("p_accel") = py::none(),
+      py::arg("use_ins_trajectory") = true,
       "Add the echoes of two-way paths into record.samples. The record supplies geometry,\n"
       "waveform, sampling and board clocks; its samples must already be allocated.\n"
       "A sampled (Arbitrary) waveform also needs `envelope` = (table [n_fine, n_bands + 1] complex,\n"
@@ -293,6 +313,9 @@ void bind_sim(py::module_& m) {
       "gpusonar.sim.waveform.SampledWaveform.kernel_table() builds it.\n"
       "`tx_line`: the body-frame axis of a steered transmit line (gpusonar.transmit_beams.transmit_line_of): the\n"
       "transmit pattern is then the line's cone about it, not the tilted element's.\n"
+      "`q_accel`, `p_accel`: optional intra-ping reflector accelerations [n_paths, 3] (m/s^2).\n"
+      "`use_ins_trajectory` (default True): when `record.navigation.ins` has >= 2 samples, evaluate sub-ping\n"
+      "C^1 Hermite ownship position & attitude inside Stage A1 arrival_time across Host, CUDA, and Metal.\n"
       "`arrival_passes` = (outbound, return) passes of the arrival-time solve; default (4, 4) for\n"
       "analytic pulses and (8, 8) for sampled ones; \"auto\" takes the fewest that leave under 1e-4 rad.\n"
       "The call raises when the bound on the phase the passes leave, T_end (v / c)^n 2 pi f_top, exceeds\n"
@@ -502,4 +525,48 @@ void bind_sim(py::module_& m) {
   m.attr("SYNTH_SAMPLED_ARRIVAL_PASSES") = sim::kSampledArrivalPasses;
   m.attr("MAX_ENVELOPE_BANDS") = sim::kMaxEnvelopeBands;
   m.attr("ABSORPTION_TABLE_SIZE") = sim::kAbsorptionTableSize;
+
+  py::class_<sim::TickPoseSample>(m, "TickPoseSample")
+      .def(py::init([](double t_s, const Vec3d& position, const Vec3d& rpy, const Vec3d& velocity, const Vec3d& rates) {
+             return sim::TickPoseSample{t_s, position, rpy, velocity, rates};
+           }),
+           py::arg("t_s") = 0.0, py::arg("position") = Vec3d{}, py::arg("rpy") = Vec3d{},
+           py::arg("velocity") = Vec3d{}, py::arg("rates") = Vec3d{})
+      .def_readwrite("t_s", &sim::TickPoseSample::t_s)
+      .def_readwrite("position", &sim::TickPoseSample::position)
+      .def_readwrite("rpy", &sim::TickPoseSample::rpy)
+      .def_readwrite("velocity", &sim::TickPoseSample::velocity)
+      .def_readwrite("rates", &sim::TickPoseSample::rates);
+
+  py::class_<sim::InterpolatedPose>(m, "InterpolatedPose")
+      .def_readonly("t_s", &sim::InterpolatedPose::t_s)
+      .def_readonly("position", &sim::InterpolatedPose::position)
+      .def_readonly("rpy", &sim::InterpolatedPose::rpy)
+      .def_readonly("velocity", &sim::InterpolatedPose::velocity)
+      .def_readonly("acceleration", &sim::InterpolatedPose::acceleration)
+      .def_readonly("rates", &sim::InterpolatedPose::rates);
+
+  py::class_<sim::PoseRingBuffer>(m, "PoseRingBuffer")
+      .def(py::init<double>(), py::arg("history_s") = 60.0)
+      .def("clear", &sim::PoseRingBuffer::clear)
+      .def("size", &sim::PoseRingBuffer::size)
+      .def("empty", &sim::PoseRingBuffer::empty)
+      .def("history_s", &sim::PoseRingBuffer::history_s)
+      .def("earliest_time", &sim::PoseRingBuffer::earliest_time)
+      .def("latest_time", &sim::PoseRingBuffer::latest_time)
+      .def("push", &sim::PoseRingBuffer::push, py::arg("sample"))
+      .def("push_state",
+           [](sim::PoseRingBuffer& self, double t_s, const Vec3d& position, const Vec3d& rpy,
+              const Vec3d& velocity, const Vec3d& rates) {
+             self.push(sim::TickPoseSample{t_s, position, rpy, velocity, rates});
+           },
+           py::arg("t_s"), py::arg("position") = Vec3d{}, py::arg("rpy") = Vec3d{},
+           py::arg("velocity") = Vec3d{}, py::arg("rates") = Vec3d{})
+      .def("at", &sim::PoseRingBuffer::at, py::arg("t_s"))
+      .def("retarded_hit_delay", &sim::PoseRingBuffer::retarded_hit_delay,
+           py::arg("t_tx"), py::arg("tx_pos_ref"), py::arg("sound_speed"),
+           py::arg("emission_offset") = 0.0, py::arg("passes") = 4)
+      .def("slice_ins", &sim::PoseRingBuffer::slice_ins,
+           py::arg("t_start"), py::arg("t_end"), py::arg("dt_resample") = 0.0,
+           py::arg("relative_to_start") = true);
 }

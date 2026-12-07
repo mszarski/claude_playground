@@ -44,11 +44,9 @@ SONAR_HD inline bool prepare_synth_pair(const SynthParams& params, const SynthEl
   const double T = w.duration;
 
   double ro0 = 0.0, rb0 = 0.0, rom = 0.0, rbm = 0.0, ro1 = 0.0, rb1 = 0.0;
-  const int p_out = params.arrival_passes_out;
-  const int p_back = params.arrival_passes_back;
-  const double t0 = arrival_time(params.tx, e, path, c, 0.0, ro0, rb0, params.platform_acceleration, p_out, p_back);
-  const double tm = arrival_time(params.tx, e, path, c, 0.5 * T, rom, rbm, params.platform_acceleration, p_out, p_back);
-  const double t1 = arrival_time(params.tx, e, path, c, T, ro1, rb1, params.platform_acceleration, p_out, p_back);
+  const double t0 = arrival_time_ext(params, e, path, 0.0, ro0, rb0);
+  const double tm = arrival_time_ext(params, e, path, 0.5 * T, rom, rbm);
+  const double t1 = arrival_time_ext(params, e, path, T, ro1, rb1);
 
   const double fs = params.sample_rate * (1.0 + e.clock_drift);
   const double start = params.start_time + e.clock_offset;
@@ -61,9 +59,17 @@ SONAR_HD inline bool prepare_synth_pair(const SynthParams& params, const SynthEl
   if (nl < nf) return false;
 
   const double ts_mid = 0.5 * T + rom / c;
-  const Vec3d tx_pos = params.tx.position + params.tx.velocity * (0.5 * T);
-  const Vec3d out_dir = (path.q + path.q_velocity * ts_mid - tx_pos) / rom;
-  const Vec3d back_dir = (path.p + path.p_velocity * ts_mid - (e.position + e.velocity * tm)) / rbm;
+  const bool use_traj = (params.trajectory != nullptr && params.n_trajectory >= 2);
+  const Vec3d tx_pos = use_traj
+                           ? eval_synth_traj_element_pos(params.trajectory, params.n_trajectory,
+                                                         params.tx.lever_arm, params.ping_time + 0.5 * T)
+                           : (params.tx.position + params.tx.velocity * (0.5 * T));
+  const Vec3d rx_pos = use_traj
+                           ? eval_synth_traj_element_pos(params.trajectory, params.n_trajectory,
+                                                         e.lever_arm, params.ping_time + tm)
+                           : (e.position + e.velocity * tm);
+  const Vec3d out_dir = (path.q + path.q_velocity * ts_mid + path.q_accel * (0.5 * ts_mid * ts_mid) - tx_pos) / rom;
+  const Vec3d back_dir = (path.p + path.p_velocity * ts_mid + path.p_accel * (0.5 * ts_mid * ts_mid) - rx_pos) / rbm;
   double gain = w.amplitude;
   if (params.spreading) gain /= (rom * rbm);
   const double path_len = rom + rbm;
