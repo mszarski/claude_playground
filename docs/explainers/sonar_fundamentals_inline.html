@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ground-Up Sonar Intuition &amp; Bit-by-Bit Pipeline Sandbox</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+</head>
+<body class="bg-transparent text-[var(--foreground)] antialiased p-0 m-0 select-none">
+  <div class="py-1 space-y-1.5 min-w-0">
+    <!-- Row 1: 7-Step Pill Selector + Play/Pause -->
+    <div class="flex items-center justify-between gap-1.5 pb-1 border-b border-[var(--card-border)] text-xs">
+      <div id="pillStrip" class="flex items-center gap-1 overflow-x-auto whitespace-nowrap min-w-0">
+        <button data-step="0" class="step-pill px-2 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] transition-colors">1. Wave &amp; λ</button>
+        <button data-step="1" class="step-pill px-2 py-1 rounded font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--card-border)] transition-colors">2. Chirp &amp; Match</button>
+        <button data-step="2" class="step-pill px-2 py-1 rounded font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--card-border)] transition-colors">3. 2-Phone → Array</button>
+        <button data-step="3" class="step-pill px-2 py-1 rounded font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--card-border)] transition-colors">4. 3D Cone</button>
+        <button data-step="4" class="step-pill px-2 py-1 rounded font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--card-border)] transition-colors">5. Bending Rays</button>
+        <button data-step="5" class="step-pill px-2 py-1 rounded font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--card-border)] transition-colors">6. Clutter &amp; CFAR</button>
+        <button data-step="6" class="step-pill px-2 py-1 rounded font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--card-border)] transition-colors">7. 14-Stage Pipeline</button>
+      </div>
+      <button id="playBtn" class="px-2 py-1 rounded font-mono text-xs bg-[var(--card)] border border-[var(--card-border)] text-[var(--foreground)] shrink-0 hover:opacity-90">⏸</button>
+    </div>
+
+    <!-- Row 2: 2 Intuitive Sliders + Live Code Anchor -->
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+      <label class="flex items-center gap-1.5 min-w-0">
+        <span id="s1Label" class="font-mono text-[var(--muted-foreground)] whitespace-nowrap">Freq 5 kHz (λ=30cm)</span>
+        <input id="s1" type="range" min="0" max="100" value="8" class="w-20 sm:w-28 accent-[var(--primary)]" />
+      </label>
+      <label class="flex items-center gap-1.5 min-w-0">
+        <span id="s2Label" class="font-mono text-[var(--muted-foreground)] whitespace-nowrap">Range 12.0 km (16.0s)</span>
+        <input id="s2" type="range" min="0" max="100" value="95" class="w-20 sm:w-28 accent-[var(--primary)]" />
+      </label>
+      <span id="codeBadge" class="hidden md:inline font-mono text-xs text-[var(--muted-foreground)] truncate">acoustics.py · synth.cpp → backproject</span>
+    </div>
+
+    <!-- Row 3: Live 60-fps Animated Canvas (224px -> total widget ~365px < 410px) -->
+    <div class="relative w-full rounded border border-[var(--card-border)] bg-[var(--card)] overflow-hidden">
+      <canvas id="c" class="w-full block" style="height: 224px;"></canvas>
+    </div>
+
+    <!-- Row 4: 2-Line Plain-English "Aha! Intuition" + Bit-by-Bit Tensor Callout -->
+    <div class="px-2.5 py-1.5 rounded border border-[var(--card-border)] bg-[var(--card)] text-xs leading-snug">
+      <div id="ahaLine1" class="font-medium text-[var(--foreground)] truncate"></div>
+      <div id="ahaLine2" class="font-mono text-[var(--muted-foreground)] truncate"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('c');
+      const ctx = canvas.getContext('2d');
+      const pills = document.querySelectorAll('.step-pill');
+      const playBtn = document.getElementById('playBtn');
+      const s1 = document.getElementById('s1');
+      const s2 = document.getElementById('s2');
+      const s1Label = document.getElementById('s1Label');
+      const s2Label = document.getElementById('s2Label');
+      const codeBadge = document.getElementById('codeBadge');
+      const aha1 = document.getElementById('ahaLine1');
+      const aha2 = document.getElementById('ahaLine2');
+
+      let step = 0;
+      let playing = true;
+      let t = 0;
+      let lastTs = performance.now();
+
+      const DEFAULTS = [
+        [8, 95],   // 1. Wave & lambda: 5 kHz, 12 km
+        [80, 35],  // 2. Chirp & Match: B=2 kHz chirp, sep=2.5 m
+        [45, 38],  // 3. 2-Phone -> Array: N=8, angle=+22 deg
+        [35, 42],  // 4. 3D Cone: Flank 3-row Vernier, elev
+        [35, 70],  // 5. Bending Rays: Summer thermocline + rough waves
+        [52, 90],  // 6. Clutter & CFAR: scan across clutter + SO-CFAR
+        [0, 65]    // 7. 14-Stage Bit-by-Bit: auto/manual stage + SNR
+      ];
+
+      const STAGES_14 = [
+        { id: 1, side: 'SIM 1/6', name: 'Pose & Lever Arms', mod: 'trajectory.hpp · scene.py', shape: 'Pose6DOF(t_tx, t_rx) + ω×L', desc: 'AUV moves 32 m & turns 3.2° during a 16 s 12 km ping — exact retarded RX(τ) replaces stop-and-hop.' },
+        { id: 2, side: 'SIM 2/6', name: 'Waveguide Eigenrays', mod: 'libs/sim/src/own_rays.cpp', shape: 'Eigenrays[(τ_m, A_m, φ_m, b)]', desc: 'Snell ray fan + partition-of-unity hat beams find curved direct, surface & seabed bounce paths.' },
+        { id: 3, side: 'SIM 3/6', name: 'Aspect & Rough Facets', mod: 'mesh_targets.py · timespread.py', shape: 'Taps[(Δτ_k, w_k)] (Dahl)', desc: 'Kirchhoff/SBR target highlights convolve with wind-roughened sea-surface delayed facet taps.' },
+        { id: 4, side: 'SIM 4/6', name: 'Passband Synthesis', mod: 'synth_kernel.hpp · synth_cuda.cu', shape: 'float32 [96, 1720320] @ 102.4kHz', desc: '48-bit/double retarded phase + HFM reseed=8 synthesizes raw acoustic pressure at every hydrophone.' },
+        { id: 5, side: 'SIM 5/6', name: 'Reverb & Wenz Noise', mod: 'sim/reverb.py · noise.py', shape: 'float32 [96, 1720320] (+Pa)', desc: 'Adds R⁻³ seabed/surface reverberation rings and spatially correlated isotropic Wenz ocean noise.' },
+        { id: 6, side: 'SIM 6/6', name: 'ADC, Clock Drift & Wire', mod: 'sim/receiver.py · udp_source.cpp', shape: 'GSFB UDP / PingRecord 1.1.0', desc: 'Applies TVG, analog filter, per-board clock offset+drift, and injects 38–48 kHz sync chirp bursts.' },
+        { id: 7, side: 'LIVE 7/14', name: 'Stream & Clock Sync', mod: 'libs/live/src/sync.cpp', shape: 'Aligned float32 [96, N] (<0.1μs)', desc: 'Correlates 38–48 kHz reference sync bursts across 12 boards to remove clock offset & ppm drift.' },
+        { id: 8, side: 'LIVE 8/14', name: 'Baseband & Tonal Notch', mod: 'decimate.cpp · tonal.cpp', shape: 'complex64 [96, 101196] @ ~6kHz', desc: 'Complex heterodyne downshift + anti-alias decimation (17× smaller!) and narrowband tonal excision.' },
+        { id: 9, side: 'LIVE 9/14', name: 'Matched Filter (HFM)', mod: 'pulse_compress · doppler.cpp', shape: 'complex64 [96, 101196] (+36 dB)', desc: 'FFT correlation with 2 s HFM replica compresses 1500 m pulse into 37.5 cm spikes (+36 dB gain).' },
+        { id: 10, side: 'LIVE 10/14', name: 'GPU Backprojection', mod: 'backproject_cuda.cu + BpProfileTable', shape: 'float32 [3, 241, 16792] Power', desc: '48-bit ds_float delays + device-resident c(z) ray table focus 241 beams × 3 rows in 81 ms on GPU.' },
+        { id: 11, side: 'LIVE 11/14', name: 'Multiscale SO-CFAR', mod: 'libs/live/src/detector.cpp', shape: 'Detections[(r, θ, snr_db)]', desc: 'Smallest-Of guard/training window + 100 m hull top-5 sum + 60 m rough-tail merge (FLK-3 ≤ 1e-3).' },
+        { id: 12, side: 'LIVE 12/14', name: 'Vernier El & Ray Depth', mod: 'elevation.cpp · multipath_depth.cpp', shape: '(z_est ± 2σ_z, DOA SBL)', desc: 'Unequal 3-row [-0.75,-0.20,+0.75]m Vernier phase unwrap + curved Snell ray ladder & SBL DOA gate.' },
+        { id: 13, side: 'LIVE 13/14', name: 'World-Frame JPDA Track', mod: 'libs/live/src/tracker.cpp', shape: 'TrackState[ENU x,y,vx,vy,cov]', desc: 'ENU Kalman / JPDA associates crossing contacts, removes HFM range-Doppler walk, & parents bounces.' },
+        { id: 14, side: 'LIVE 14/14', name: 'Kinematic Classifier', mod: 'libs/live/src/classify.cpp', shape: 'mover | static | multipath', desc: 'Weighted world-velocity fit + wake-hop step guard + wall/bed mirror veto outputs final tactical label.' }
+      ];
+
+      function pal() {
+        const isLight = document.documentElement.classList.contains('light');
+        const st = getComputedStyle(document.documentElement);
+        return {
+          isLight,
+          fg: st.getPropertyValue('--foreground').trim() || (isLight ? '#0f172a' : '#f1f5f9'),
+          muted: st.getPropertyValue('--muted-foreground').trim() || (isLight ? '#475569' : '#94a3b8'),
+          border: st.getPropertyValue('--card-border').trim() || (isLight ? '#cbd5e1' : '#334155'),
+          bgPlot: isLight ? '#f8fafc' : '#090f1d',
+          cyan: isLight ? '#0284c7' : '#38bdf8',
+          teal: isLight ? '#0d9488' : '#2dd4bf',
+          amber: isLight ? '#d97706' : '#fbbf24',
+          rose: isLight ? '#e11d48' : '#fb7185',
+          emerald: isLight ? '#059669' : '#34d399',
+          violet: isLight ? '#7c3aed' : '#a78bfa'
+        };
+      }
+
+      function alphaDbPerKm(fKhz) {
+        const f2 = fKhz * fKhz;
+        const boric = (0.106 * 1.0 * f2) / (1.0 + f2);
+        const mgso4 = (0.52 * (1 + 10 / 43) * 75.0 * f2) / (75.0 * 75.0 + f2);
+        const visc = 0.00049 * f2;
+        return boric + mgso4 + visc;
+      }
+
+      pills.forEach(btn => {
+        btn.addEventListener('click', () => {
+          step = Number(btn.dataset.step);
+          pills.forEach(b => {
+            const on = Number(b.dataset.step) === step;
+            b.className = on
+              ? 'step-pill px-2 py-1 rounded font-medium bg-[var(--primary)] text-[var(--primary-foreground)] transition-colors'
+              : 'step-pill px-2 py-1 rounded font-medium bg-[var(--card)] text-[var(--muted-foreground)] border border-[var(--card-border)] transition-colors';
+          });
+          s1.value = DEFAULTS[step][0];
+          s2.value = DEFAULTS[step][1];
+          draw();
+        });
+      });
+
+      playBtn.addEventListener('click', () => {
+        playing = !playing;
+        playBtn.textContent = playing ? '⏸' : '▶';
+      });
+      s1.addEventListener('input', () => {
+        if (step === 6) playing = false, playBtn.textContent = '▶';
+        draw();
+      });
+      s2.addEventListener('input', draw);
+      window.addEventListener('themechange', draw);
+      window.addEventListener('resize', draw);
+
+      function prep() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = canvas.clientWidth || 640;
+        const h = canvas.clientHeight || 224;
+        if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w, h };
+      }
+
+      function draw() {
+        const { w, h } = prep();
+        const p = pal();
+        ctx.fillStyle = p.bgPlot;
+        ctx.fillRect(0, 0, w, h);
+
+        const v1 = Number(s1.value) / 100;
+        const v2 = Number(s2.value) / 100;
+
+        if (step === 0) {
+          const fKhz = Math.round(4 * Math.pow(125, v1));
+          const lamM = 1.5 / fKhz;
+          const rKm = +(0.1 + v2 * 11.9).toFixed(1);
+          const rttS = +((2 * rKm * 1000) / 1500).toFixed(2);
+          const alpha = alphaDbPerKm(fKhz);
+          const chemLoss2Way = 2 * rKm * alpha;
+          const spreadLoss2Way = 40 * Math.log10(Math.max(10, rKm * 1000));
+
+          s1Label.textContent = `Freq ${fKhz} kHz (λ=${lamM >= 0.05 ? (lamM * 100).toFixed(1) + 'cm' : (lamM * 1000).toFixed(1) + 'mm'})`;
+          s2Label.textContent = `Range ${rKm} km (2-way ${rttS}s)`;
+          codeBadge.textContent = 'acoustics.py (FG α) · synth.cpp → float32 [C, N]';
+
+          const splitY = 128;
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = p.fg;
+          ctx.fillText('Water Molecules Jiggle Back-and-Forth — Only the Squeeze Travels at c = 1500 m/s!', 10, 17);
+
+          const visK = 0.025 + v1 * 0.095;
+          for (let row = 0; row < 4; row++) {
+            for (let col = 0; col < 34; col++) {
+              const x0 = 18 + (col / 33) * (w - 36);
+              const y0 = 34 + row * 15 + (col % 2) * 4;
+              const phase = x0 * visK - t * 4.5;
+              const dx = Math.sin(phase) * (8.5 - v1 * 4.0);
+              const comp = Math.cos(phase);
+              const isTracer = (row === 1 && (col === 8 || col === 17 || col === 26));
+              if (isTracer) {
+                ctx.strokeStyle = p.rose;
+                ctx.beginPath();
+                ctx.moveTo(x0, y0 - 7);
+                ctx.lineTo(x0, y0 + 7);
+                ctx.stroke();
+              }
+              ctx.fillStyle = isTracer ? p.rose : (comp > 0.35 ? p.amber : p.cyan);
+              ctx.globalAlpha = isTracer ? 1.0 : (0.45 + 0.45 * Math.max(0, comp));
+              ctx.beginPath();
+              ctx.arc(x0 + dx, y0, isTracer ? 4.2 : 2.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.globalAlpha = 1;
+
+          ctx.strokeStyle = p.cyan;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let x = 14; x <= w - 14; x += 2) {
+            const py = 108 - Math.cos(x * visK - t * 4.5) * 14;
+            if (x === 14) ctx.moveTo(x, py); else ctx.lineTo(x, py);
+          }
+          ctx.stroke();
+
+          ctx.strokeStyle = p.border;
+          ctx.beginPath(); ctx.moveTo(10, splitY); ctx.lineTo(w - 10, splitY); ctx.stroke();
+
+          const survFrac = Math.max(0, Math.min(1, 1 - chemLoss2Way / 140));
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = p.muted;
+          ctx.fillText(`2-Way Chemical Absorption (B(OH)₃ + MgSO₄): ${chemLoss2Way > 999 ? '>999' : chemLoss2Way.toFixed(1)} dB  |  Spreading: ${spreadLoss2Way.toFixed(0)} dB`, 10, splitY + 20);
+
+          const barW = w - 24;
+          ctx.fillStyle = p.isLight ? '#e2e8f0' : '#1e293b';
+          ctx.fillRect(12, splitY + 30, barW, 18);
+          ctx.fillStyle = survFrac > 0.45 ? p.emerald : (survFrac > 0.08 ? p.amber : p.rose);
+          ctx.fillRect(12, splitY + 30, Math.max(4, barW * survFrac), 18);
+
+          ctx.fillStyle = p.fg;
+          ctx.fillText(
+            chemLoss2Way < 35
+              ? `✓ Echo survives! (${alpha.toFixed(2)} dB/km → ideal for ${fKhz <= 20 ? 'Flank km surveillance' : 'short-range imaging'})`
+              : `✗ Seawater MgSO₄ chemistry absorbs this frequency before it returns from ${rKm} km!`,
+            12, splitY + 68
+          );
+          ctx.fillStyle = p.muted;
+          ctx.fillText(`Red dots oscillate in place; amber bands = high-pressure squeeze (re 1 μPa).`, 12, splitY + 86);
+
+          aha1.textContent = `Aha! Sound is water squeezing water at 1500 m/s (12 km round-trip = 16 s!). High kHz gives mm wavelengths but MgSO₄ salt relaxation swallows it in hundreds of metres.`;
+          aha2.textContent = `Code: acoustics.py francois_garrison_absorption() → SynthKernel float32 [96, 1.72M] passband volts.`;
+        } else if (step === 1) {
+          const bwKhz = +(0.5 + v1 * 19.5).toFixed(1);
+          const dR = (1500 / (2 * bwKhz * 1000));
+          const sepM = +(0.2 + v2 * 6.0).toFixed(2);
+          const gainDb = +(10 * Math.log10(bwKhz * 1000 * 2.0)).toFixed(1);
+
+          s1Label.textContent = `Chirp BW ${bwKhz} kHz (ΔR=${(dR * 100).toFixed(1)}cm)`;
+          s2Label.textContent = `2-Target Gap ${sepM} m`;
+          codeBadge.textContent = 'waveform.py → pulse_compression.cpp (FFT replica)';
+
+          const scan = (t * 0.32) % 1.0;
+          const t1Pos = 0.44;
+          const t2Pos = Math.min(0.86, t1Pos + sepM * 0.045);
+
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = p.fg;
+          ctx.fillText('Top: Overlapped Noisy Chirp Echoes + Sliding Replica   |   Bottom: Matched-Filter Output |y(τ)|', 10, 17);
+
+          const chirpHalf = 0.14;
+          ctx.strokeStyle = p.cyan;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          for (let px = 12; px <= w - 12; px += 2) {
+            const u = (px - 12) / (w - 24);
+            let val = 0.22 * Math.sin(u * 290 + 1.7) * Math.cos(u * 113);
+            [t1Pos, t2Pos].forEach(tp => {
+              const du = (u - tp) / chirpHalf;
+              if (Math.abs(du) <= 1) {
+                const instFreq = 18 + bwKhz * 3.2 * (du + 1);
+                val += 0.65 * Math.cos(du * instFreq);
+              }
+            });
+            const py = 58 - val * 22;
+            if (px === 12) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          const repX = 12 + scan * (w - 24);
+          const repW = chirpHalf * 2 * (w - 24);
+          const aligned = Math.abs(scan - t1Pos) < 0.025 || Math.abs(scan - t2Pos) < 0.025;
+          ctx.fillStyle = aligned ? (p.isLight ? 'rgba(5,150,105,0.18)' : 'rgba(52,211,153,0.18)') : (p.isLight ? 'rgba(217,119,6,0.12)' : 'rgba(251,191,36,0.12)');
+          ctx.fillRect(repX - repW / 2, 26, repW, 64);
+          ctx.strokeStyle = aligned ? p.emerald : p.amber;
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(repX - repW / 2, 26, repW, 64);
+
+          ctx.strokeStyle = p.border;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(10, 102); ctx.lineTo(w - 10, 102); ctx.stroke();
+
+          const resWidthU = Math.max(0.008, 0.055 / Math.sqrt(bwKhz));
+          const resolved = (t2Pos - t1Pos) > resWidthU * 1.35;
+
+          ctx.strokeStyle = resolved ? p.emerald : p.rose;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let px = 12; px <= w - 12; px += 2) {
+            const u = (px - 12) / (w - 24);
+            const p1 = Math.exp(-Math.pow((u - t1Pos) / resWidthU, 2));
+            const p2 = Math.exp(-Math.pow((u - t2Pos) / resWidthU, 2));
+            const env = Math.min(1.15, p1 + p2 + 0.05 * Math.abs(Math.sin(u * 140)));
+            const shown = u <= scan + 0.02 ? env : env * 0.22;
+            const py = 198 - shown * 78;
+            if (px === 12) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = resolved ? p.emerald : p.rose;
+          ctx.fillText(
+            resolved
+              ? `✓ BOTH TARGETS RESOLVED! Gap ${sepM}m > c/(2B) = ${(dR * 100).toFixed(1)}cm  (+${gainDb} dB SNR gain)`
+              : `✗ BLURRED TOGETHER! Increase Bandwidth B so c/(2B) = ${(dR * 100).toFixed(1)}cm < ${sepM}m gap`,
+            14, 216
+          );
+
+          aha1.textContent = `Aha! A 2 s chirp is 3000 m long in water (huge energy!), yet every ms has a unique pitch — sliding correlation snaps all frequencies in phase into a ${(dR * 100).toFixed(1)} cm spike!`;
+          aha2.textContent = `Code: dsp/pulse_compress FFT-multiplies complex64 [C, N] by conj(HFM_replica) → +${gainDb} dB compression gain.`;
+        } else if (step === 2) {
+          const nChoices = [2, 4, 8, 16, 32];
+          const N = nChoices[Math.min(4, Math.floor(v1 * 3.2))] || 32;
+          const dOverLam = v1 > 0.72 ? +(0.5 + (v1 - 0.72) * 1.4).toFixed(2) : 0.50;
+          const thetaDeg = Math.round((v2 - 0.5) * 120);
+          const thetaRad = (thetaDeg * Math.PI) / 180;
+
+          s1Label.textContent = v1 > 0.72 ? `N=32, d=${dOverLam}λ (ALIAS!)` : `Array N=${N} (d=0.50λ)`;
+          s2Label.textContent = `Target θ = ${thetaDeg >= 0 ? '+' : ''}${thetaDeg}°`;
+          codeBadge.textContent = 'backproject_cuda.cu · grating_veto (ds_float)';
+
+          const midX = Math.floor(w * 0.52);
+          const cx = midX * 0.5, cy = h * 0.62;
+          const ux = Math.sin(thetaRad), uy = -Math.cos(thetaRad);
+
+          ctx.strokeStyle = p.isLight ? 'rgba(2,132,199,0.32)' : 'rgba(56,189,248,0.30)';
+          ctx.lineWidth = 1.5;
+          for (let k = -5; k <= 5; k++) {
+            const dist = k * 26 + ((t * 38) % 26);
+            const wx = cx + ux * dist, wy = cy + uy * dist;
+            ctx.beginPath();
+            ctx.moveTo(wx - uy * 130, wy + ux * 130);
+            ctx.lineTo(wx + uy * 130, wy - ux * 130);
+            ctx.stroke();
+          }
+
+          const spanPx = Math.min(midX - 56, Math.max(48, N * 8));
+          const shownPhones = Math.min(N, 16);
+          for (let i = 0; i < shownPhones; i++) {
+            const hx = cx - spanPx / 2 + (shownPhones === 1 ? 0 : (i / (shownPhones - 1)) * spanPx);
+            ctx.fillStyle = p.amber;
+            ctx.beginPath();
+            ctx.arc(hx, cy, N <= 4 ? 5 : 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const pB = cx + 24;
+          const leg = 48 * Math.sin(thetaRad);
+          ctx.strokeStyle = p.rose;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(pB, cy);
+          ctx.lineTo(pB - leg * Math.sin(thetaRad), cy + leg * Math.cos(thetaRad));
+          ctx.stroke();
+
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = p.fg;
+          ctx.fillText(`Wavefronts → ${N} Hydrophones`, 10, 17);
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = p.rose;
+          ctx.fillText(`Extra leg Δd = d·sin(${thetaDeg}°) = ${(dOverLam * Math.sin(thetaRad)).toFixed(2)}λ`, 10, h - 10);
+
+          ctx.strokeStyle = p.border;
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(midX, 0); ctx.lineTo(midX, h); ctx.stroke();
+
+          const px0 = midX + (w - midX) * 0.5, py0 = h * 0.84, radMax = Math.min((w - midX) * 0.44, h * 0.68);
+          ctx.strokeStyle = p.border;
+          ctx.beginPath(); ctx.arc(px0, py0, radMax, Math.PI, 0); ctx.stroke();
+
+          let hasGrating = false;
+          ctx.strokeStyle = dOverLam > 0.52 ? p.rose : p.emerald;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let deg = -88; deg <= 88; deg += 1) {
+            const r = (deg * Math.PI) / 180;
+            const psi = Math.PI * dOverLam * (Math.sin(r) - Math.sin(thetaRad));
+            const af = Math.abs(psi) < 1e-5 ? 1 : Math.abs(Math.sin(N * psi) / (N * Math.sin(psi)));
+            if (Math.abs(deg - thetaDeg) > 14 && af > 0.85) hasGrating = true;
+            const db = Math.max(-35, 20 * Math.log10(Math.max(0.018, af)));
+            const rr = radMax * ((db + 35) / 35);
+            const sx = px0 + Math.sin(r) * rr, sy = py0 - Math.cos(r) * rr;
+            if (deg === -88) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = p.fg;
+          ctx.fillText(`Beam Pattern (N=${N}, d=${dOverLam}λ)`, midX + 10, 17);
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = hasGrating ? p.rose : p.emerald;
+          ctx.fillText(hasGrating ? '⚠ GRATING LOBE ALIAS! (Δd wraps 1λ)' : `✓ Single sharp beam (~${(51 / (N * dOverLam)).toFixed(1)}° width)`, midX + 10, h - 10);
+
+          aha1.textContent = `Aha! Delaying each phone by τ_i = (x_i sin θ)/c lines all ${N} waves up peak-to-peak in direction θ. More phones = narrower beam; spacing d > 0.5λ wraps 360° into ghost grating lobes!`;
+          aha2.textContent = `Code: BpKernel (backproject_cuda.cu) sums exact retarded Euclidean delays into float32 [R, 241] beams.`;
+        } else if (step === 3) {
+          const archIdx = Math.min(3, Math.floor(v1 * 4));
+          const archNames = ['1-D Line (Ambiguous Cone!)', 'Flank 3-Row Vernier', 'FLS Mills Cross (Tx×Rx)', 'SAS Synthetic D/2 + InSAS'];
+          const elevDeg = Math.round((v2 - 0.5) * 60);
+
+          s1Label.textContent = archNames[archIdx];
+          s2Label.textContent = `Contact Elev ${elevDeg >= 0 ? '+' : ''}${elevDeg}°`;
+          codeBadge.textContent = ['1-D collapse', 'elevation.cpp (3-row Vernier)', 'recon/mills_cross.py', 'recon/sas.py + motion.py'][archIdx];
+
+          const cx = w * 0.42, cy = h * 0.54, sc = 78;
+          const rotY = -0.52 + Math.sin(t * 0.45) * 0.14, rotX = 0.34;
+          const proj = (x, y, z) => {
+            const x1 = x * Math.cos(rotY) - y * Math.sin(rotY);
+            const y1 = x * Math.sin(rotY) + y * Math.cos(rotY);
+            const y2 = y1 * Math.cos(rotX) - z * Math.sin(rotX);
+            const z2 = y1 * Math.sin(rotX) + z * Math.cos(rotX);
+            const f = 3.4 / (3.4 + y2 * 0.45);
+            return { x: cx + x1 * sc * f, y: cy - z2 * sc * f };
+          };
+
+          const rows = archIdx === 1 ? [-0.22, -0.06, 0.22] : (archIdx === 3 ? [-0.1, 0.1] : [0]);
+          rows.forEach(rz => {
+            const a = proj(-0.9, -0.55, rz), b = proj(-0.9, 0.55, rz);
+            ctx.strokeStyle = p.amber;
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          });
+          if (archIdx === 2) {
+            const a = proj(-0.9, 0, -0.48), b = proj(-0.9, 0, 0.48);
+            ctx.strokeStyle = p.rose;
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+
+          ctx.strokeStyle = archIdx === 0 ? p.rose : (p.isLight ? 'rgba(100,116,139,0.35)' : 'rgba(148,163,184,0.30)');
+          ctx.lineWidth = archIdx === 0 ? 2.2 : 1.2;
+          ctx.beginPath();
+          for (let a = 0; a <= 64; a++) {
+            const ang = (a / 64) * Math.PI * 2;
+            const ptCone = proj(0.75 * Math.cos(ang), 0.35, 0.75 * Math.sin(ang));
+            if (a === 0) ctx.moveTo(ptCone.x, ptCone.y); else ctx.lineTo(ptCone.x, ptCone.y);
+          }
+          ctx.stroke();
+
+          const orig = proj(-0.9, 0, 0);
+          const elRad = (elevDeg * Math.PI) / 180;
+          const tgt = proj(0.75 * Math.cos(elRad), 0.35, 0.75 * Math.sin(elRad));
+          const ghost = proj(0.75 * Math.cos(-elRad - 0.5), 0.35, 0.75 * Math.sin(-elRad - 0.5));
+
+          if (archIdx === 2) {
+            const r1 = proj(-0.9, 0, 0), r2 = proj(0.95, -0.6, 0.75 * Math.sin(elRad)), r3 = proj(0.95, 0.6, 0.75 * Math.sin(elRad));
+            ctx.fillStyle = p.isLight ? 'rgba(225,29,72,0.16)' : 'rgba(251,113,133,0.18)';
+            ctx.beginPath(); ctx.moveTo(r1.x, r1.y); ctx.lineTo(r2.x, r2.y); ctx.lineTo(r3.x, r3.y); ctx.closePath(); ctx.fill();
+          }
+
+          ctx.strokeStyle = p.cyan;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.moveTo(orig.x, orig.y); ctx.lineTo(tgt.x, tgt.y); ctx.stroke();
+
+          ctx.fillStyle = p.emerald;
+          ctx.beginPath(); ctx.arc(tgt.x, tgt.y, 6, 0, Math.PI * 2); ctx.fill();
+          if (archIdx === 0) {
+            ctx.fillStyle = p.rose;
+            ctx.beginPath(); ctx.arc(ghost.x, ghost.y, 5.5, 0, Math.PI * 2); ctx.fill();
+          }
+
+          const rx = Math.floor(w * 0.64);
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = p.fg;
+          ctx.fillText(archNames[archIdx], 12, 18);
+          ctx.font = '12px ui-monospace, monospace';
+          const notes = [
+            ['✗ Cone of Ambiguity!', 'Shallow & deep contacts', 'at same R arrive at the', 'EXACT same sample!'],
+            ['✓ 3-Row Vernier (Flank)', '[-0.75, -0.20, +0.75] m', '0.55m unwraps 1.50m', 'phase → 3D depth!'],
+            ['✓ Mills Cross (FLS)', 'Vertical TX sheet ×', 'Horizontal RX fan =', 'pinpoint 3D spotlight!'],
+            ['✓ SAS + InSAS (D/2)', 'Swim 15m → Δx = 2 cm', 'at ANY range + 2-row', 'interferometric z(x,y)!']
+          ][archIdx];
+          notes.forEach((ln, idx) => {
+            ctx.fillStyle = idx === 0 ? (archIdx === 0 ? p.rose : p.emerald) : p.muted;
+            ctx.fillText(ln, rx, 56 + idx * 20);
+          });
+
+          aha1.textContent = `Aha! A single line array only measures angle to its axis — sweeping a 3-D cone where shallow & deep echoes collide. Breaking it requires vertical rows, a crossed TX fan, or SAS + InSAS!`;
+          aha2.textContent = `Code: Flank elevation.cpp (Vernier) | FLS mills_cross.py / fls3d.py | SAS recon/sas.py + DPCA motion.py.`;
+        } else if (step === 4) {
+          const profIdx = Math.min(3, Math.floor(v1 * 4));
+          const profNames = ['Summer Thermocline (Shadow!)', 'Winter Surface Duct', 'Deep SOFAR Channel (CZ)', 'Isovelocity (Straight)'];
+          const rough = v2 > 0.45;
+
+          s1Label.textContent = profNames[profIdx];
+          s2Label.textContent = rough ? 'Wind Waves + Bounces ON' : 'Flat Mirror Surface';
+          codeBadge.textContent = 'own_rays.cpp · timespread.py → imaging_profile.cpp';
+
+          const sspW = 86;
+          ctx.strokeStyle = p.border;
+          ctx.strokeRect(8, 24, sspW - 14, h - 34);
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = p.fg;
+          ctx.fillText('c(z)', 24, 17);
+
+          const cAt = u => {
+            if (profIdx === 0) return 1525 - 32 * (1 - Math.exp(-u * 4.2)) + u * 8;
+            if (profIdx === 1) return 1490 + u * 22;
+            if (profIdx === 2) return 1492 + 28 * Math.pow(u - 0.38, 2) * 3.2;
+            return 1500;
+          };
+
+          ctx.strokeStyle = p.cyan;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let i = 0; i <= 40; i++) {
+            const u = i / 40;
+            const c = cAt(u);
+            const px = 12 + ((c - 1485) / 50) * (sspW - 22);
+            const py = 26 + u * (h - 38);
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          const ox = sspW + 6, ow = w - ox - 10, oy = 26, oh = h - 38;
+          ctx.strokeStyle = p.cyan;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          for (let x = 0; x <= ow; x += 4) {
+            const sy = oy + (rough ? Math.sin(x * 0.14 - t * 5) * 3.5 + Math.cos(x * 0.29 + t * 3) * 2.0 : 0);
+            if (x === 0) ctx.moveTo(ox + x, sy); else ctx.lineTo(ox + x, sy);
+          }
+          ctx.stroke();
+
+          if (profIdx === 0) {
+            ctx.fillStyle = p.isLight ? 'rgba(225,29,72,0.12)' : 'rgba(251,113,133,0.15)';
+            ctx.fillRect(ox + ow * 0.58, oy + 4, ow * 0.40, oh * 0.42);
+            ctx.font = '12px ui-monospace, monospace';
+            ctx.fillStyle = p.rose;
+            ctx.fillText('SHADOW ZONE (>8.85 km)', ox + ow * 0.60, oy + 22);
+          }
+
+          const srcU = profIdx === 2 ? 0.36 : 0.18;
+          for (let r = -4; r <= 4; r++) {
+            let u = srcU;
+            let slope = r * 0.055;
+            ctx.strokeStyle = r === 0 ? p.amber : (p.isLight ? 'rgba(2,132,199,0.55)' : 'rgba(56,189,248,0.55)');
+            ctx.lineWidth = r === 0 ? 2.0 : 1.2;
+            ctx.beginPath();
+            for (let s = 0; s <= 70; s++) {
+              const xFrac = s / 70;
+              const px = ox + xFrac * ow;
+              const py = oy + u * oh;
+              if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+              const dc = (cAt(Math.min(1, u + 0.02)) - cAt(Math.max(0, u - 0.02))) / 0.04;
+              slope -= dc * 0.00052;
+              u += slope * 0.32;
+              if (u < 0.02) { u = 0.02; slope = Math.abs(slope); }
+              if (u > 0.97) { u = 0.97; slope = -Math.abs(slope) * 0.75; }
+            }
+            ctx.stroke();
+
+            const pFrac = (t * 0.28 + (r + 4) * 0.03) % 1.0;
+            let pu = srcU, pSlope = r * 0.055;
+            const steps = Math.floor(pFrac * 70);
+            for (let s = 0; s < steps; s++) {
+              const dc = (cAt(Math.min(1, pu + 0.02)) - cAt(Math.max(0, pu - 0.02))) / 0.04;
+              pSlope -= dc * 0.00052;
+              pu += pSlope * 0.32;
+              if (pu < 0.02) { pu = 0.02; pSlope = Math.abs(pSlope); }
+              if (pu > 0.97) { pu = 0.97; pSlope = -Math.abs(pSlope) * 0.75; }
+            }
+            ctx.fillStyle = p.amber;
+            ctx.beginPath();
+            ctx.arc(ox + pFrac * ow, oy + pu * oh, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = p.fg;
+          ctx.fillText(profNames[profIdx] + (rough ? ' + Rough-Wave Time Spread' : ''), ox, 17);
+
+          aha1.textContent = `Aha! Like lawnmower wheels hitting slow grass, wavefronts ALWAYS bend toward slower sound speed c(z) — creating silent Shadow Zones in summer and 55 km Convergence Zones in deep water!`;
+          aha2.textContent = `Code: own_rays.cpp traces curved eigenrays; imaging_profile.cpp corrects GPU backprojection < 8.85 km.`;
+        } else if (step === 5) {
+          const cutU = 0.12 + v1 * 0.76;
+          const modeIdx = v2 < 0.33 ? 0 : (v2 < 0.67 ? 1 : 2);
+          const modeNames = ['Fixed Threshold (Fails!)', 'Mean CA-CFAR (Masked!)', 'Smallest-Of + 60m Tail Guard'];
+
+          s1Label.textContent = `CFAR Window @ ${(cutU * 12).toFixed(1)} km`;
+          s2Label.textContent = modeNames[modeIdx];
+          codeBadge.textContent = 'reverb.py → libs/live/src/detector.cpp (SO-CFAR)';
+
+          const padL = 14, padR = 14, padT = 26, padB = 26;
+          const pw = w - padL - padR, ph = h - padT - padB;
+          const yDb = db => padT + (1 - (db + 5) / 60) * ph;
+
+          const sigAt = u => {
+            const reverb = 42 * Math.exp(-u * 4.2);
+            const wenz = 5 + 2.2 * Math.sin(u * 130 + t * 2.5);
+            const tgt = 31 * Math.exp(-Math.pow((u - 0.52) / 0.015, 2));
+            const facetTail = 15 * Math.exp(-Math.pow((u - 0.58) / 0.014, 2));
+            const rock = u > 0.62 && u < 0.84 ? 27 + 3 * Math.sin(u * 180) : 0;
+            return Math.max(reverb + wenz * 0.4, wenz, tgt, facetTail, rock);
+          };
+
+          const thrAt = u => {
+            if (modeIdx === 0) return 22;
+            let sumL = 0, sumR = 0, cnt = 8;
+            for (let k = 1; k <= cnt; k++) {
+              sumL += sigAt(Math.max(0.02, u - 0.025 - k * 0.012));
+              sumR += sigAt(Math.min(0.98, u + 0.025 + k * 0.012));
+            }
+            const base = modeIdx === 2 ? Math.min(sumL / cnt, sumR / cnt) : (sumL + sumR) / (2 * cnt);
+            let thr = base + 8.5;
+            if (modeIdx === 2 && u > 0.525 && u < 0.61) thr = Math.max(thr, 26);
+            return thr;
+          };
+
+          const cx = padL + cutU * pw, gw = 0.025 * pw, tw = 0.095 * pw;
+          ctx.fillStyle = p.isLight ? 'rgba(2,132,199,0.12)' : 'rgba(56,189,248,0.14)';
+          ctx.fillRect(cx - gw - tw, padT, tw, ph);
+          ctx.fillRect(cx + gw, padT, tw, ph);
+          ctx.fillStyle = p.isLight ? 'rgba(217,119,6,0.16)' : 'rgba(251,191,36,0.16)';
+          ctx.fillRect(cx - gw, padT, gw * 2, ph);
+
+          ctx.strokeStyle = p.cyan;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          for (let px = 0; px <= pw; px += 2) {
+            const u = px / pw;
+            const py = yDb(sigAt(u));
+            if (px === 0) ctx.moveTo(padL + px, py); else ctx.lineTo(padL + px, py);
+          }
+          ctx.stroke();
+
+          ctx.strokeStyle = modeIdx === 2 ? p.emerald : p.rose;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          for (let px = 0; px <= pw; px += 2) {
+            const u = px / pw;
+            const py = yDb(thrAt(u));
+            if (px === 0) ctx.moveTo(padL + px, py); else ctx.lineTo(padL + px, py);
+          }
+          ctx.stroke();
+
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = p.fg;
+          ctx.fillText('R⁻³ Reverberation Roar → Quiet Contact (6.2 km) Next to Seabed Clutter Wall', 12, 17);
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = modeIdx === 2 ? p.emerald : p.rose;
+          const msg = modeIdx === 0
+            ? '✗ Fixed line triggers near-range reverb false alarms AND triggers on rock wall!'
+            : (modeIdx === 1 ? '✗ Mean CFAR averages rock wall into right window → masks target & detects tail!' : '✓ Smallest-Of picks clean left side + 60 m tail guard merges rough-wave facet!');
+          ctx.fillText(msg, 12, h - 8);
+
+          aha1.textContent = `Aha! Near-range reverberation roars 40 dB above deep ambient noise, so CFAR rides the local floor using Left/Right training cells + Guard cells — and Smallest-Of survives clutter edges!`;
+          aha2.textContent = `Code: detector.cpp runs sample + cell + 100 m hull top-5 CFAR (FLK-3 ≤ 1e-3/ping) + tail_span_m=60m.`;
+        } else {
+          const stIdx = playing
+            ? Math.floor((t * 0.55) % 14)
+            : Math.min(13, Math.floor(v1 * 13.99));
+          if (playing) s1.value = Math.round((stIdx / 13) * 100);
+          const st = STAGES_14[stIdx];
+          const snrScale = 0.4 + v2 * 0.9;
+
+          s1Label.textContent = `Stage ${st.id}/14: ${st.name}`;
+          s2Label.textContent = `Echo Strength ${(10 + v2 * 25).toFixed(0)} dB`;
+          codeBadge.textContent = st.mod;
+
+          for (let i = 0; i < 14; i++) {
+            const bx = 10 + i * ((w - 20) / 14);
+            const bw = (w - 20) / 14 - 3;
+            ctx.fillStyle = i === stIdx ? (i < 6 ? p.amber : p.emerald) : (i < stIdx ? p.cyan : (p.isLight ? '#cbd5e1' : '#1e293b'));
+            ctx.fillRect(bx, 8, bw, 10);
+          }
+
+          ctx.font = '600 12px system-ui, sans-serif';
+          ctx.fillStyle = stIdx < 6 ? p.amber : p.emerald;
+          ctx.fillText(`[${st.side}] ${st.name}`, 10, 35);
+          ctx.font = '12px ui-monospace, monospace';
+          ctx.fillStyle = p.cyan;
+          ctx.fillText(`Tensor: ${st.shape}`, Math.max(230, w * 0.44), 35);
+
+          const px0 = 14, py0 = 44, pw = w - 28, ph = h - 70;
+          ctx.strokeStyle = p.border;
+          ctx.strokeRect(px0, py0, pw, ph);
+
+          if (stIdx <= 2) {
+            ctx.strokeStyle = p.cyan;
+            for (let m = -1; m <= 1; m++) {
+              ctx.beginPath();
+              for (let k = 0; k <= 40; k++) {
+                const u = k / 40;
+                const y = py0 + ph * 0.5 + Math.sin(u * Math.PI * (m === 0 ? 1 : 2)) * (22 * m + 16);
+                if (k === 0) ctx.moveTo(px0 + 24 + u * (pw - 60), y); else ctx.lineTo(px0 + 24 + u * (pw - 60), y);
+              }
+              ctx.stroke();
+            }
+            ctx.fillStyle = p.teal;
+            ctx.fillRect(px0 + 14 + Math.sin(t * 2) * 8, py0 + ph * 0.5 - 6, 18, 12);
+            ctx.fillStyle = p.amber;
+            ctx.beginPath(); ctx.arc(px0 + pw - 36, py0 + ph * 0.45, 7, 0, Math.PI * 2); ctx.fill();
+            if (stIdx === 2) {
+              for (let f = 0; f < 5; f++) {
+                ctx.fillStyle = p.rose;
+                ctx.fillRect(px0 + pw - 95 + f * 9, py0 + ph * 0.72 - (5 - f) * 5, 5, (5 - f) * 5);
+              }
+            }
+          } else if (stIdx <= 6) {
+            for (let ch = 0; ch < 6; ch++) {
+              const cy = py0 + 18 + ch * ((ph - 26) / 5);
+              ctx.strokeStyle = ch === 0 ? p.amber : p.cyan;
+              ctx.beginPath();
+              for (let x = 0; x <= pw - 16; x += 3) {
+                const u = x / pw;
+                const syncBurst = (stIdx >= 5 && u < 0.12) ? Math.sin(u * 420 - t * 14) * 9 : 0;
+                const chirp = Math.exp(-Math.pow((u - 0.58 - ch * 0.012) / 0.11, 2)) * Math.sin(u * (140 + 90 * u) - t * 8) * 8 * snrScale;
+                const nz = (stIdx >= 4 ? 2.8 : 0.4) * Math.sin(u * 310 + ch * 2.1 + t * 5);
+                const y = cy - (syncBurst + chirp + nz);
+                if (x === 0) ctx.moveTo(px0 + 8 + x, y); else ctx.lineTo(px0 + 8 + x, y);
+              }
+              ctx.stroke();
+            }
+          } else if (stIdx <= 8) {
+            ctx.strokeStyle = stIdx === 8 ? p.emerald : p.cyan;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let x = 0; x <= pw - 16; x += 2) {
+              const u = x / (pw - 16);
+              const env = stIdx === 7
+                ? Math.exp(-Math.pow((u - 0.56) / 0.12, 2)) * Math.cos(u * 75 - t * 6) * 35 * snrScale + Math.sin(u * 190 + t * 3) * 6
+                : Math.exp(-Math.pow((u - 0.56) / 0.012, 2)) * 88 * snrScale + Math.abs(Math.sin(u * 160 + t * 3)) * 5;
+              const y = (stIdx === 7 ? py0 + ph * 0.52 - env : py0 + ph - 12 - env);
+              if (x === 0) ctx.moveTo(px0 + 8 + x, y); else ctx.lineTo(px0 + 8 + x, y);
+            }
+            ctx.stroke();
+            ctx.lineWidth = 1;
+          } else if (stIdx <= 11) {
+            const ox = px0 + pw * 0.34, oy = py0 + ph - 10, rm = ph - 18;
+            ctx.strokeStyle = p.border;
+            ctx.beginPath(); ctx.arc(ox, oy, rm, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+            const hx = ox + Math.sin(0.32) * rm * 0.68, hy = oy - Math.cos(0.32) * rm * 0.68;
+            const grad = ctx.createRadialGradient(hx, hy, 2, hx, hy, 22);
+            grad.addColorStop(0, p.emerald);
+            grad.addColorStop(1, 'transparent');
+            ctx.fillStyle = grad;
+            ctx.beginPath(); ctx.arc(hx, hy, 22, 0, Math.PI * 2); ctx.fill();
+            if (stIdx >= 10) {
+              ctx.strokeStyle = p.amber;
+              ctx.strokeRect(hx - 11, hy - 11, 22, 22);
+            }
+            if (stIdx === 11) {
+              ctx.fillStyle = p.fg;
+              ctx.fillText('3-Row Vernier Δφ → z = 142 m ± 16 m', px0 + pw * 0.56, py0 + ph * 0.48);
+              ctx.fillStyle = p.cyan;
+              ctx.fillText('SBL DOA Gate: 10 ms', px0 + pw * 0.56, py0 + ph * 0.68);
+            }
+          } else {
+            for (let k = 0; k < 6; k++) {
+              const tx = px0 + 60 + k * 42, ty = py0 + ph * 0.68 - k * 11;
+              ctx.fillStyle = p.emerald;
+              ctx.beginPath(); ctx.arc(tx, ty, 4, 0, Math.PI * 2); ctx.fill();
+              if (k > 0) {
+                ctx.strokeStyle = p.emerald;
+                ctx.beginPath(); ctx.moveTo(tx - 42, ty + 11); ctx.lineTo(tx, ty); ctx.stroke();
+              }
+            }
+            ctx.fillStyle = p.amber;
+            ctx.beginPath(); ctx.arc(px0 + pw * 0.72, py0 + ph * 0.65, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = p.emerald;
+            ctx.fillText('Track #1: MOVER (5.8 m/s NE)', px0 + 60, py0 + 24);
+            ctx.fillStyle = p.amber;
+            ctx.fillText('Track #2: STATIC (0.0 m/s rock)', px0 + pw * 0.58, py0 + ph * 0.85);
+          }
+
+          ctx.font = '12px system-ui, sans-serif';
+          ctx.fillStyle = p.muted;
+          ctx.fillText(`Module: ${st.mod}`, px0 + 4, h - 7);
+
+          aha1.textContent = `[${st.side} · ${st.name}] ${st.desc}`;
+          aha2.textContent = `Transform: ${st.mod} → ${st.shape}`;
+        }
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        if (playing) {
+          t += dt;
+          draw();
+        }
+        requestAnimationFrame(loop);
+      }
+
+      draw();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
