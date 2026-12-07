@@ -1,0 +1,121 @@
+// Triangle-mesh targets in the Helmholtz-Kirchhoff (physical optics) approximation with
+// 30-bit Morton-sorted complete binary heap LBVH ray occlusion and multi-bounce SBR
+// (C++20 + OpenMP counterpart of python/gpusonar/sim/mesh_targets.py).
+#pragma once
+
+#include <complex>
+#include <cstdint>
+#include <vector>
+
+#include "sonar/core/vec.hpp"
+
+namespace sonar::sim {
+
+/// Exact closed-form planar-triangle phase integral
+///   I_Delta(q) = integral_Delta exp(+i q . (x - x_c)) dS
+/// over `n_faces` triangles (`v0, v1, v2` [F, 3], `areas` [F]).
+/// When `q_shared` is true, `q` has shape [3]; otherwise `q` has shape [F, 3].
+void triangle_phase_integral(const double* v0, const double* v1, const double* v2,
+                             const double* areas, const double* q, bool q_shared,
+                             std::int64_t n_faces, std::complex<double>* out);
+
+/// Single-triangle phase integral helper.
+std::complex<double> triangle_phase_integral_one(const Vec3d& v0, const Vec3d& v1,
+                                                 const Vec3d& v2, double area,
+                                                 const Vec3d& q);
+
+/// Read-only view of an SBR subdivided facet mesh.
+struct MeshFacetView {
+  std::int64_t n_faces = 0;
+  const double* v0 = nullptr;         ///< [F, 3]
+  const double* v1 = nullptr;         ///< [F, 3]
+  const double* v2 = nullptr;         ///< [F, 3]
+  const double* normals = nullptr;    ///< [F, 3]
+  const double* centroids = nullptr;  ///< [F, 3]
+  const std::complex<double>* reflection = nullptr;  ///< [F]
+  bool two_sided = false;
+};
+
+/// 30-bit Morton-sorted complete binary AABB hierarchy + mesh facet geometry.
+class MeshBvh {
+ public:
+  static constexpr double kAabbPad = 1e-9;
+  static constexpr double kBaryEps = 1e-9;
+
+  MeshBvh() = default;
+
+  MeshBvh(std::int64_t n_faces, const double* v0, const double* v1, const double* v2,
+          const double* areas, const double* normals, const double* centroids,
+          const double* bbox_min, const double* bbox_max,
+          const std::complex<double>* reflection, const Vec3d& bounds_lo,
+          const Vec3d& bounds_hi, double max_edge_max, bool two_sided);
+
+  std::int64_t n_faces() const { return n_faces_; }
+  int depth() const { return depth_; }
+  std::int64_t leaf_base() const { return leaf_base_; }
+  double max_edge_max() const { return max_edge_max_; }
+  bool two_sided() const { return two_sided_; }
+
+  const std::vector<std::int64_t>& order() const { return order_; }
+
+  /// Single-segment occlusion query: true if `origin + t * (target - origin)` hits any
+  /// triangle (other than `ignore_face`, when >= 0) for `t in (t_min, t_max)`.
+  bool occluded_one(const Vec3d& origin, const Vec3d& target, double t_min, double t_max,
+                    std::int64_t ignore_face = -1) const;
+
+  /// Closest intersection along `origin + t * dir` for `t in (t_min, t_max)`.
+  bool first_hit_one(const Vec3d& origin, const Vec3d& dir, double t_min, double t_max,
+                     std::int64_t ignore_face, double& best_t, std::int64_t& best_face,
+                     Vec3d& best_point) const;
+
+  /// Batched segment occlusion (`origins` [n_origins, 3], `targets` [n_targets, 3],
+  /// optional `ignore_face` [n_ignore]; length-1 inputs broadcast across `n_rays`).
+  void occluded_batch(const double* origins, std::int64_t n_origins, const double* targets,
+                      std::int64_t n_targets, double t_min, double t_max,
+                      const std::int64_t* ignore_face, std::int64_t n_ignore,
+                      std::uint8_t* out) const;
+
+  /// Batched closest intersection (`origins` [n_origins, 3], `directions` [n_dirs, 3],
+  /// optional `ignore_face` [n_ignore]; length-1 inputs broadcast across `n_rays`).
+  void first_hit_batch(const double* origins, std::int64_t n_origins,
+                       const double* directions, std::int64_t n_dirs, double t_min,
+                       double t_max, const std::int64_t* ignore_face,
+                       std::int64_t n_ignore, std::uint8_t* out_hit, double* out_t,
+                       std::int64_t* out_face, double* out_points) const;
+
+  /// 1-bounce Helmholtz-Kirchhoff / physical optics evaluation across all mesh facets.
+  void po_evaluate(const Vec3d& tx, const Vec3d& rx, double k, bool self_shadow,
+                   double* out_points, std::complex<double>* out_amp) const;
+
+  /// Multi-bounce shooting-and-bouncing rays (SBR) evaluation across `sbr_mesh` ray tubes.
+  void sbr_evaluate(const MeshFacetView& sbr_mesh, const Vec3d& tx, const Vec3d& rx,
+                    double k, int sbr_bounces, bool self_shadow, double* out_points,
+                    std::complex<double>* out_amp) const;
+
+ private:
+  std::int64_t n_faces_ = 0;
+  int depth_ = 0;
+  std::int64_t leaf_base_ = 1;
+  double max_edge_max_ = 0.0;
+  bool two_sided_ = false;
+
+  // Original mesh facet arrays [n_faces_]
+  std::vector<Vec3d> mesh_v0_;
+  std::vector<Vec3d> mesh_v1_;
+  std::vector<Vec3d> mesh_v2_;
+  std::vector<double> mesh_areas_;
+  std::vector<Vec3d> mesh_normals_;
+  std::vector<Vec3d> mesh_centroids_;
+  std::vector<std::complex<double>> mesh_reflection_;
+
+  // Morton-sorted leaf arrays [n_faces_] and complete binary AABB heap [2 * leaf_base_]
+  std::vector<std::int64_t> order_;
+  std::vector<Vec3d> leaf_v0_;
+  std::vector<Vec3d> leaf_e1_;
+  std::vector<Vec3d> leaf_e2_;
+  std::vector<double> leaf_edge_prod_;
+  std::vector<Vec3d> bmin_;
+  std::vector<Vec3d> bmax_;
+};
+
+}  // namespace sonar::sim
