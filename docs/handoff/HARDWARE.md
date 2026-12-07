@@ -543,7 +543,7 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 
 ### 4.4 `popoto_face_1x32` (stage 4: full face, 1 x 32)
 
-**At risk:** Blind inside 1.5 km with the 2 s baseline (D-262; analytic `WaveformType::Hfm = 4` in schema `1.1.0` since D-283). At 12 km one row has +1.5 dB of margin: a detection probability of 0.89 on one ping against the deployed detector at 2e-4 false alarms a ping (D-349; +1.8 dB, 0.93 before it; −1.1 dB, 0.22, with the 1 s sweep); at the far end of its own 12.7 km window +0.1 dB (0.52; +0.4 dB, 0.61 before D-349). **Its self-tests pass 7 of 7 (including `stream`) on both engines directly against true range** (`predicted_range_bias_m: None`, `-0.0156 m` on `free`, L4 job `6b0e04e354072e8b7173bdea`, under D-280 `cfar.range_edge_correction: pulse` default and D-283 `range_doppler: full` default; `sonar-82nx` and `sonar-o6tv` closed). No elevation.
+**At risk:** Blind inside 1.5 km with the 2 s baseline (D-262; analytic `WaveformType::Hfm = 4` in schema `1.1.0` since D-283). At 12 km one row has +1.4 dB of margin: a detection probability of 0.86 on one ping against the deployed detector (`cal_s350e7` + `tail_span_m: 60.0`, D-360; +1.5 dB, 0.89 under D-349; +1.8 dB, 0.93 before D-349; −1.1 dB, 0.22, with the 1 s sweep); at the far end of its own 12.7 km window −0.1 dB (0.47; +0.1 dB, 0.52 under D-349). **Its self-tests pass 7 of 7 (including `stream`) on both engines directly against true range** (`predicted_range_bias_m: None`, `-0.0156 m` on `free`, L4 job `6b0e04e354072e8b7173bdea`, under D-280 `cfar.range_edge_correction: pulse` default and D-283 `range_doppler: full` default; `sonar-82nx` and `sonar-o6tv` closed). No elevation.
 
 **For:** The face to start with: one long row on the vehicle with the vehicle's navigation and the projector in its place (what the direct sound does); the 12 km detection.
 
@@ -581,10 +581,10 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 | UDP stream | blocks of 128 samples, 12,416 bytes, 800 a second: 9,932,800 bytes/s with headers; socket buffer asked 8,388,608 bytes |
 | Recording | 222 MB a ping; 42.2 GB an hour raw, 5.0 decimated (shipped: raw) |
 | Direct sound | 197 dB re 1 uPa at the nearest hydrophone (1.00 m): +27 dB against full scale, +19 dB at the farthest; ends 2.002 s; first usable range 1501 m |
-| Detector needs (one row's SNR) | 16.1 dB for a detection probability of 0.5 on one ping, 17.7 dB for 0.9 |
+| Detector needs (one row's SNR) | 16.3 dB for a detection probability of 0.5 on one ping, 17.9 dB for 0.9 |
 | Noise-limited reach | 12.7 km (ship, +25 dB) / 5.3 km (small, +5 dB) |
-| At its design range, 12.7 km | ship: margin +0.1 dB, Pd 0.52; small: margin -19.9 dB, Pd 0.00 |
-| At 12 km | ship: one row's SNR 17.6 dB, margin +1.5 dB, Pd 0.89; small: margin -18.5 dB, Pd 0.00 |
+| At its design range, 12.7 km | ship: margin -0.1 dB, Pd 0.47; small: margin -20.1 dB, Pd 0.00 |
+| At 12 km | ship: one row's SNR 17.6 dB, margin +1.4 dB, Pd 0.86; small: margin -18.6 dB, Pd 0.00 |
 
 **Simulated trials:** `popoto_12km` (the same row as `popoto_long_range`): the ship at 12 km detected on 6 of 6 pings and tracked from ping 3 in 100 m over sand, as a mover at 6.2 m/s (image-source paths) (`docs/design/popoto_12km.json`; regenerated on an L4 under D-251, D-260, D-273 and D-349 (job `6b13f316dccc34da94529b2d`, the deployment file's detector at 2e-4 a ping): the same detections and track ping).
 
@@ -592,7 +592,7 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 
 ### 4.5 `popoto_face_2x32` (stage 5: full face, 2 x 32)
 
-**At risk:** Two rows are ambiguous in deep water at short range (a list of angles, not a depth). Blind inside 1.5 km with the 2 s baseline (D-262; analytic `WaveformType::Hfm = 4` since D-283). At 12 km the margin is +4.1 dB against the deployed detector at 2e-4 false alarms a ping (D-349; +4.4 dB before it; +1.4 dB with the 1 s sweep); at the far end of the window +2.6 dB (+2.9 dB before D-349; zero with the 1 s sweep). **Its self-tests pass 7 of 7 (including `stream`) on both engines directly against true range** (`predicted_range_bias_m: None`, `-0.0166 m` on `free`, L4 job `6b0e04e354072e8b7173bdea`, under D-280 `cfar.range_edge_correction: pulse` default and D-283 `range_doppler: full` default; `sonar-82nx` and `sonar-o6tv` closed).
+**At risk:** Two rows are ambiguous in deep water at short range (a list of angles, not a depth). Blind inside 1.5 km with the 2 s baseline (D-262; analytic `WaveformType::Hfm = 4` since D-283). At 12 km the margin is +3.9 dB against the deployed detector (`cal_s350e7` + `tail_span_m: 60.0` + `background: smallest_of`, D-360; +4.1 dB under D-349; +4.4 dB before D-349; +1.4 dB with the 1 s sweep); at the far end of the window +2.5 dB (+2.6 dB under D-349; +2.9 dB before D-349; zero with the 1 s sweep). **Its self-tests pass 7 of 7 (including `stream`) on both engines directly against true range** (`predicted_range_bias_m: None`, `-0.0166 m` on `free`, L4 job `6b0e04e354072e8b7173bdea`, under D-280 `cfar.range_edge_correction: pulse` default and D-283 `range_doppler: full` default; `sonar-82nx` and `sonar-o6tv` closed).
 
 **For:** Elevation on the vehicle where water is shallow against the range: attitude at each echo's arrival, the list of possible elevation angles and the water-depth bound that reduces it to one, under way.
 
@@ -630,10 +630,10 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 | UDP stream | blocks of 64 samples, 12,416 bytes, 1600 a second: 19,865,600 bytes/s with headers; socket buffer asked 9,830,400 bytes |
 | Recording | 444 MB a ping; 84.4 GB an hour raw, 9.9 decimated (shipped: raw) |
 | Direct sound | 209 dB re 1 uPa at the nearest hydrophone (0.26 m): +38 dB against full scale, +17 dB at the farthest; ends 2.002 s; first usable range 1501 m |
-| Detector needs (one row's SNR) | 13.6 dB for a detection probability of 0.5 on one ping, 15.1 dB for 0.9 |
+| Detector needs (one row's SNR) | 13.7 dB for a detection probability of 0.5 on one ping, 15.3 dB for 0.9 |
 | Noise-limited reach | 14.0 km (ship, +25 dB) / 6.0 km (small, +5 dB) |
-| At its design range, 12.7 km | ship: margin +2.6 dB, Pd 0.99; small: margin -17.4 dB, Pd 0.00 |
-| At 12 km | ship: one row's SNR 17.6 dB, margin +4.1 dB, Pd 1.00; small: margin -15.9 dB, Pd 0.00 |
+| At its design range, 12.7 km | ship: margin +2.5 dB, Pd 0.98; small: margin -17.5 dB, Pd 0.00 |
+| At 12 km | ship: one row's SNR 17.6 dB, margin +3.9 dB, Pd 1.00; small: margin -16.1 dB, Pd 0.00 |
 
 **Simulated trials:** `popoto_face_2row_shallow` (target at 60 m, 3 km): read 33, 33, 33, 33 m with the water-depth bound, two candidates without it. `popoto_12km_2row`: the ship detected on 6 of 6 pings (`docs/DESIGN.md`).
 
@@ -679,10 +679,10 @@ Both are drawn by `tools/build_diagrams.py` from the sonar and deployment files.
 | UDP stream | blocks of 42 samples, 12,224 bytes, 2438.1 a second: 29,803,276 bytes/s with headers; socket buffer asked 14,745,600 bytes |
 | Recording | 666 MB a ping; 126.6 GB an hour raw, 14.9 decimated (shipped: raw) |
 | Direct sound | 209 dB re 1 uPa at the nearest hydrophone (0.26 m): +38 dB against full scale, +17 dB at the farthest; ends 2.002 s; first usable range 1501 m |
-| Detector needs (one row's SNR) | 12.1 dB for a detection probability of 0.5 on one ping, 13.7 dB for 0.9 |
+| Detector needs (one row's SNR) | 12.2 dB for a detection probability of 0.5 on one ping, 13.8 dB for 0.9 |
 | Noise-limited reach | 14.8 km (ship, +25 dB) / 6.4 km (small, +5 dB) |
-| At its design range, 12.7 km | ship: margin +4.1 dB, Pd 1.00; small: margin -15.9 dB, Pd 0.00 |
-| At 12 km | ship: one row's SNR 17.6 dB, margin +5.5 dB, Pd 1.00; small: margin -14.5 dB, Pd 0.00 |
+| At its design range, 12.7 km | ship: margin +4.0 dB, Pd 1.00; small: margin -16.0 dB, Pd 0.00 |
+| At 12 km | ship: one row's SNR 17.6 dB, margin +5.4 dB, Pd 1.00; small: margin -14.6 dB, Pd 0.00 |
 
 **Simulated trials:** `popoto_elevation_free` (rolled 3°, three targets near 1 km at 10, 60, 160 m): track depth errors 0.0, −0.0, −0.1 m. `popoto_elevation_rehearsal` (raw 102.4 kHz, 12 boards on their own clocks, rolling 1.5°/s): boards synchronised to 0.49 µs, depth 60, 60, 61 m for 60 m. `popoto_12km_3row`: the ship detected on 6 of 6 pings (`docs/DESIGN.md`).
 
@@ -698,14 +698,14 @@ Files: `configs/builds/popoto_face_3x40{,_2ring,_4ring,_8k,_ss5}.yaml` (specs), 
 
 | Build | Channels, boards | Data rate, all channels | Recording, raw | Transmit | Duty | Direct sound at the nearest hydrophone | 12 km, ship (+25 dB), free field |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` (default, for comparison) | 96, 12 | 235.9 Mbit/s | 126.6 GB an hour | 4-6 kHz, 2 s, 197 dB rms | 10.6 % | 208.7 dB re 1 µPa (0.261 m), +38.3 dB over full scale | margin +5.5 dB |
-| `popoto_face_3x40` | 120, 15 | 294.9 Mbit/s | 158.3 GB an hour | 4-6 kHz, 2 s, 197 dB rms | 10.6 % | 208.9 dB re 1 µPa (0.254 m), +38.6 dB over full scale | margin +4.4 dB |
-| `popoto_face_3x40_2ring` | 120, 15 | 294.9 Mbit/s | 158.3 GB an hour | 4-6 kHz, 2 s, 203 dB rms | 10.6 % | 214.9 dB re 1 µPa (0.254 m), +44.6 dB over full scale | margin +10.4 dB |
-| `popoto_face_3x40_4ring` | 120, 15 | 294.9 Mbit/s | 158.3 GB an hour | 5-8 kHz, 2 s, 210 dB rms | 10.6 % | 221.9 dB re 1 µPa (0.254 m), +51.6 dB over full scale | margin +16.9 dB |
-| `popoto_face_3x40_8k` | 120, 15 | 294.9 Mbit/s | 158.3 GB an hour | 7-9 kHz, 2 s, 197 dB rms | 10.6 % | 208.9 dB re 1 µPa (0.254 m), +38.6 dB over full scale | margin +2.3 dB |
-| `popoto_face_3x40_ss5` | 120, 15 | 294.9 Mbit/s | 143.1 GB an hour | 4-6 kHz, 4 s, 203 dB rms | 19.1 % | 214.9 dB re 1 µPa (0.254 m), +44.6 dB over full scale | margin +13.4 dB |
+| `popoto_face_3x32` (default, for comparison) | 96, 12 | 235.9 Mbit/s | 126.6 GB an hour | 4-6 kHz, 2 s, 197 dB rms | 10.6 % | 208.7 dB re 1 µPa (0.261 m), +38.3 dB over full scale | margin +5.4 dB |
+| `popoto_face_3x40` | 120, 15 | 294.9 Mbit/s | 158.3 GB an hour | 4-6 kHz, 2 s, 197 dB rms | 10.6 % | 208.9 dB re 1 µPa (0.254 m), +38.6 dB over full scale | margin +4.2 dB |
+| `popoto_face_3x40_2ring` | 120, 15 | 294.9 Mbit/s | 158.3 GB an hour | 4-6 kHz, 2 s, 203 dB rms | 10.6 % | 214.9 dB re 1 µPa (0.254 m), +44.6 dB over full scale | margin +10.2 dB |
+| `popoto_face_3x40_4ring` | 120, 15 | 294.9 Mbit/s | 158.3 GB an hour | 5-8 kHz, 2 s, 210 dB rms | 10.6 % | 221.9 dB re 1 µPa (0.254 m), +51.6 dB over full scale | margin +16.8 dB |
+| `popoto_face_3x40_8k` | 120, 15 | 294.9 Mbit/s | 158.3 GB an hour | 7-9 kHz, 2 s, 197 dB rms | 10.6 % | 208.9 dB re 1 µPa (0.254 m), +38.6 dB over full scale | margin +2.2 dB |
+| `popoto_face_3x40_ss5` | 120, 15 | 294.9 Mbit/s | 143.1 GB an hour | 4-6 kHz, 4 s, 203 dB rms | 19.1 % | 214.9 dB re 1 µPa (0.254 m), +44.6 dB over full scale | margin +13.3 dB |
 
-All numbers in the table: `docs/handoff/hardware_builds.json` (`tools/handoff_hardware.py`, ours); the 12 km margins are the free-field budget for a point echo, not the measured hulls, against the deployed detector at 2e-4 false alarms a ping since D-349 (0.2 to 0.3 dB lower than before it). **Derived numbers** of the one-ring build (`docs/handoff/hardware_builds.json`; the other four differ in transmit, direct sound and margins as above):
+All numbers in the table: `docs/handoff/hardware_builds.json` (`tools/handoff_hardware.py`, ours); the 12 km margins are the free-field budget for a point echo, not the measured hulls, against the deployed detector (`cal_s350e7` + `tail_span_m: 60.0` since D-360; 0.12 dB lower than D-349's 2e-4, ~0.4 dB lower than before D-349). **Derived numbers** of the one-ring build (`docs/handoff/hardware_builds.json`; the other four differ in transmit, direct sound and margins as above):
 
 | Quantity | Value |
 | --- | --- |
@@ -721,10 +721,10 @@ All numbers in the table: `docs/handoff/hardware_builds.json` (`tools/handoff_ha
 | UDP stream | blocks of 34 samples, 12,368 bytes, 3011.8 a second: 37,249,506 bytes/s with headers; socket buffer asked 18,432,000 bytes |
 | Recording | 832 MB a ping; 158.3 GB an hour raw, 18.6 decimated (shipped: raw) |
 | Direct sound | 209 dB re 1 uPa at the nearest hydrophone (0.25 m): +39 dB against full scale, +19 dB at the farthest; ends 2.002 s; first usable range 1501 m |
-| Detector needs (one row's SNR) | 12.1 dB for a detection probability of 0.5 on one ping, 13.6 dB for 0.9 |
-| Noise-limited reach | 14.2 km (ship, +25 dB) / 6.1 km (small, +5 dB) |
-| At its design range, 12.7 km | ship: margin +2.9 dB, Pd 0.99; small: margin -17.1 dB, Pd 0.00 |
-| At 12 km | ship: one row's SNR 16.4 dB, margin +4.4 dB, Pd 1.00; small: margin -15.6 dB, Pd 0.00 |
+| Detector needs (one row's SNR) | 12.2 dB for a detection probability of 0.5 on one ping, 13.7 dB for 0.9 |
+| Noise-limited reach | 14.1 km (ship, +25 dB) / 6.1 km (small, +5 dB) |
+| At its design range, 12.7 km | ship: margin +2.8 dB, Pd 0.99; small: margin -17.2 dB, Pd 0.00 |
+| At 12 km | ship: one row's SNR 16.4 dB, margin +4.2 dB, Pd 1.00; small: margin -15.8 dB, Pd 0.00 |
 
 **Tests that exercise them:** `tests/python/test_face3x40.py`, `test_face3x40_study_doc.py`, `test_buildspec.py` (the committed files are what the specs generate), `test_doppler_gpu_job.py` (the `deep12` builds option), `test_both_options_docs.py` (the documents quote the committed numbers).
 

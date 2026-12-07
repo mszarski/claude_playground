@@ -1,11 +1,11 @@
-"""sonar-5scv: opt-in per-scale false-alarm budgets (`cfar.cell_false_alarms_per_ping`, `cfar.hull_false_alarms_per_ping`)
-and POP-3 false-alarm / margin preservation checks.
+"""sonar-5scv / D-360: per-scale false-alarm budgets (`cfar.cell_false_alarms_per_ping`, `cfar.hull_false_alarms_per_ping`),
+promoted to `buildspec.LONG_RANGE_CFAR` (`cal_s350e7` + `tail_span_m: 60.0`), and POP-3 false-alarm / margin preservation checks.
 
-Default long-range configuration stays D-349 (`buildspec.LONG_RANGE_CFAR`: `hull_span_m: 100.0, hull_highlights: 5,
-noise_model: map, false_alarms_per_ping: 2.0e-4`). When opt-in `cell_false_alarms_per_ping` and/or
-`hull_false_alarms_per_ping` are given under `cell_statistic: multiscale`, those scales take their stated budgets
-independently rather than splitting `false_alarms_per_ping`, decoupling extended-scale false-alarm calibration from
-the point-echo `sample` threshold and link-budget planning margin (`buildspec.detection`).
+Long-range configuration (`buildspec.LONG_RANGE_CFAR`) sets `hull_span_m: 100.0, hull_highlights: 5, noise_model: map,
+false_alarms_per_ping: 3.5e-5, cell_false_alarms_per_ping: 5.0e-6, hull_false_alarms_per_ping: 2.0e-6, tail_span_m: 60.0`.
+When `cell_false_alarms_per_ping` and/or `hull_false_alarms_per_ping` are given under `cell_statistic: multiscale`, those scales
+take their stated budgets independently rather than splitting `false_alarms_per_ping`, decoupling extended-scale false-alarm
+calibration from the point-echo `sample` threshold and link-budget planning margin (`buildspec.detection`).
 """
 
 from __future__ import annotations
@@ -27,6 +27,13 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 core = gs.core
 
+D349_CFAR = {
+    "hull_span_m": 100.0,
+    "hull_highlights": 5,
+    "noise_model": "map",
+    "false_alarms_per_ping": 2.0e-4,
+}
+
 
 @pytest.fixture(scope="module")
 def deep_template():
@@ -36,12 +43,15 @@ def deep_template():
 
 
 def test_shipped_long_range_and_non_long_range_defaults_are_untouched():
-    """D-349 remains the shipped long-range default; FLS, SAS, static and test-AUV deployments remain untouched."""
+    """D-360 (`cal_s350e7` + `tail_span_m: 60.0`) is the shipped long-range default; FLS, SAS, static and test-AUV deployments remain untouched."""
     assert bs.LONG_RANGE_CFAR == {
         "hull_span_m": 100.0,
         "hull_highlights": 5,
         "noise_model": "map",
-        "false_alarms_per_ping": 2.0e-4,
+        "false_alarms_per_ping": 3.5e-5,
+        "cell_false_alarms_per_ping": 5.0e-6,
+        "hull_false_alarms_per_ping": 2.0e-6,
+        "tail_span_m": 60.0,
     }
     assert live.DEFAULTS["cfar"]["cell_false_alarms_per_ping"] is None
     assert live.DEFAULTS["cfar"]["hull_false_alarms_per_ping"] is None
@@ -57,16 +67,25 @@ def test_shipped_long_range_and_non_long_range_defaults_are_untouched():
 
 
 def test_per_scale_budgets_conserve_each_budget_and_leave_unset_plans_identical(deep_template):
-    """Unset: bit-for-bit identical to D-349. Set: each scale's tests * pfa equals its own budget, and disabling
-    hull_span_m when hull_false_alarms_per_ping is given leaves the sample and cell thresholds unchanged."""
+    """Unset: bit-for-bit identical to D-349. Set (including deployed D-360): each scale's tests * pfa equals its own budget,
+    `tail_span_m: 60.0` shifts no threshold (`0.000000 dB`), and disabling `hull_span_m` when `hull_false_alarms_per_ping`
+    is given leaves the sample and cell thresholds unchanged."""
     base_cfg = {
         "bearings_deg": [-60.0, 60.0, 0.5],
         "elevation": {},
-        "cfar": dict(bs.LONG_RANGE_CFAR),
+        "cfar": dict(D349_CFAR),
     }
     p_d349 = live.detector_plan(deep_template, base_cfg, rows=3, noise_looks=4.56)
     assert p_d349.get("cell_false_alarms_per_ping") is None
     assert p_d349.get("hull_false_alarms_per_ping") is None
+
+    # Deployed D-360 (`cal_s350e7` + `tail_span_m: 60.0`) has exact 0.000000 dB threshold shift vs `tail_span_m: 0.0`.
+    p_d360 = live.detector_plan(deep_template, dict(base_cfg, cfar=dict(bs.LONG_RANGE_CFAR)), rows=3, noise_looks=4.56)
+    p_cal = live.detector_plan(deep_template, dict(base_cfg, cfar=dict(bs.LONG_RANGE_CFAR, tail_span_m=0.0)), rows=3, noise_looks=4.56)
+    assert p_d360["scales"] == p_cal["scales"] and p_d360["hull"] == p_cal["hull"]
+    assert p_d360["scales"][0]["tests"] * p_d360["scales"][0]["pfa"] == pytest.approx(3.5e-5, rel=1e-9)
+    assert p_d360["scales"][1]["tests"] * p_d360["scales"][1]["pfa"] == pytest.approx(5.0e-6, rel=1e-9)
+    assert p_d360["hull"]["tests"] * p_d360["hull"]["pfa"] == pytest.approx(2.0e-6, rel=1e-9)
 
     # Hull given its own budget: sample and cell_mean split false_alarms_per_ping / 2, unaffected by hull_span_m.
     hull_sep_cfg = copy.deepcopy(base_cfg)
@@ -101,13 +120,33 @@ def test_per_scale_budgets_conserve_each_budget_and_leave_unset_plans_identical(
 
 def test_three_row_planning_threshold_preserves_margin_when_cell_and_hull_are_tightened():
     """On popoto_face_3x32 and popoto_face_3x32_ss5, tightening cell_false_alarms_per_ping and hull_false_alarms_per_ping
-    alone costs 0.000 dB on the 3-row point-echo planning threshold (`buildspec.detection`), and raising the sample
-    budget above D-349's 6.67e-5 share recovers point-echo planning margin directly."""
+    alone costs 0.000 dB on the 3-row point-echo planning threshold (`buildspec.detection`), disabling `hull_span_m` on
+    deployed D-360 moves the planning threshold by 0.000000 dB, and raising the sample budget above D-349's 6.67e-5 share
+    recovers point-echo planning margin directly."""
     for bname in ("popoto_face_3x32", "popoto_face_3x32_ss5"):
-        spec_d349 = bs.load(bname)
+        spec_d360 = bs.load(bname)
+        th_d360 = bs.detection(bs.derive(spec_d360))["threshold_db"]
+
+        spec_no_tail = copy.deepcopy(spec_d360)
+        spec_no_tail.setdefault("operation", {})["chain"] = {"cfar": {"tail_span_m": 0.0}}
+        assert bs.detection(bs.derive(spec_no_tail))["threshold_db"] == pytest.approx(th_d360, abs=1e-12)
+
+        spec_no_hull = copy.deepcopy(spec_d360)
+        spec_no_hull.setdefault("operation", {})["chain"] = {"cfar": {"hull_span_m": 0.0}}
+        assert bs.detection(bs.derive(spec_no_hull))["threshold_db"] == pytest.approx(th_d360, abs=1e-12)
+
+        spec_d349 = copy.deepcopy(spec_d360)
+        spec_d349.setdefault("operation", {})["chain"] = {
+            "cfar": {
+                "false_alarms_per_ping": 2.0e-4,
+                "cell_false_alarms_per_ping": None,
+                "hull_false_alarms_per_ping": None,
+                "tail_span_m": 0.0,
+            }
+        }
         th_d349 = bs.detection(bs.derive(spec_d349))["threshold_db"]
 
-        spec_cal = copy.deepcopy(spec_d349)
+        spec_cal = copy.deepcopy(spec_d360)
         spec_cal.setdefault("operation", {})["chain"] = {
             "cfar": {
                 "false_alarms_per_ping": 2.0e-4 / 3.0,
@@ -118,7 +157,7 @@ def test_three_row_planning_threshold_preserves_margin_when_cell_and_hull_are_ti
         th_cal = bs.detection(bs.derive(spec_cal))["threshold_db"]
         assert th_cal == pytest.approx(th_d349, abs=1e-4)
 
-        spec_rec = copy.deepcopy(spec_d349)
+        spec_rec = copy.deepcopy(spec_d360)
         spec_rec.setdefault("operation", {})["chain"] = {
             "cfar": {
                 "false_alarms_per_ping": 1.5e-4,

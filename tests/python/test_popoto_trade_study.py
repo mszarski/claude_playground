@@ -315,15 +315,15 @@ def test_plan_by_reach_extends_reach_without_moving_default_margin_mode(tmp_path
 
     # Reverberation-limited shelf_100m_sand (`xl_auv`), on the shipped build (2 s hyperbolic sweep). Changed 2026-12-04, said
     # plainly (sonar-9c0x; the owner: reach is continuous coverage): this held "4 km at 5 m -> 9 km at 13 m", but those were
-    # farthest ranges held, single lobes with gaps nearer. On this 2-12 km grid continuous coverage is 0 at 5 m (the farthest
-    # range held 4 km) and 2 km at 33 m, the reach-planned depth. D-349 (2e-4 a ping), said plainly: 33 m no longer holds the
-    # first range (2 km) on this coarse grid; 37 and 69 m do, and the tie goes to the better 12 km margin (69 m, -4.68 dB against
-    # -5.65 dB): (33 m, 2 km) -> (69 m, 2 km), the same reach.
+    # farthest ranges held, single lobes with gaps nearer. On this 2-12 km grid continuous coverage is 0 at 5 m (farthest range
+    # held 4 km through D-349, 0 at D-360 as that lone lobe falls below 0 dB) and 2 km at 33 m, the reach-planned depth. D-349
+    # (2e-4 a ping), said plainly: 33 m no longer holds the first range (2 km) on this coarse grid; 37 and 69 m do, and the tie
+    # goes to the better 12 km margin (69 m, -4.68 dB at D-349, -4.80 dB at D-360): (33 m, 2 km) -> (69 m, 2 km), the same reach.
     xl_cls = [c for c in classes if c["name"] == "xl_auv"]
     pp_shelf = t.parts(bs.derive(bs.load("popoto_face_3x32")), envs["shelf_100m_sand"], xl_cls, {}, ranges=rr_coarse)
     sm_shelf = t.summarise(pp_shelf, "xl_auv", xl_cls[0].get("speed_m_s"))
     sr_shelf = t.reach_optimal_summary(pp_shelf, "xl_auv", xl_cls[0].get("speed_m_s"))
-    assert sm_shelf["A"]["own_depth_m"] == 5.0 and sm_shelf["A"]["reach_m"] == 0.0 and sm_shelf["A"]["farthest_range_held_m"] == 4000.0
+    assert sm_shelf["A"]["own_depth_m"] == 5.0 and sm_shelf["A"]["reach_m"] == 0.0 and sm_shelf["A"]["farthest_range_held_m"] == 0.0
     assert (sr_shelf["A"]["own_depth_m"], sr_shelf["A"]["reach_m"]) == (69.0, 2000.0)
     assert sr_shelf["A"]["margin_db"] <= sm_shelf["A"]["margin_db"] + 1e-9
     assert sr_shelf["noise_only"] == sm_shelf["noise_only"]

@@ -322,8 +322,9 @@ REQUIREMENT_OWNER = ("2026-11-26", "Large submerged mostly but also Large Ship i
 # non-shadow waters up to sea state 3 (6.9 m/s wind) on baseline popoto_face_3x32 (2 s, 197 dB HFM + cfar.hull_span_m: 100.0)
 # and up to sea state 5 (12.6 m/s wind) on alternate popoto_face_3x32_ss5 (4 s, 203 dB HFM); downward-refracting thermocline
 # shadow zones (`summer_60m_mud_profile` near-surface ship) are outside no-dive surface-layer reach.
-# The requirement's false-alarm rate (Q51 to Q68): 1e-3 a ping. Not the deployed budget: since D-349 the long-range builds plan
-# their detector at 2e-4 a ping (`cfar.false_alarms_per_ping`, buildspec.LONG_RANGE_CFAR) to hold this requirement.
+# The requirement's false-alarm rate (Q51 to Q68): 1e-3 a ping. Not the deployed budget: since D-360 (`cal_s350e7` +
+# `tail_span_m: 60.0`, `buildspec.LONG_RANGE_CFAR`; 2e-4 under D-349) the long-range builds plan their detector at 3.5e-5
+# sample, 5.0e-6 cell and 2.0e-6 hull (4.2e-5 nominal a ping) to hold this requirement at 95 % across 20 000 pings.
 REQUIREMENT_FALSE_ALARMS_PER_PING = 1e-3
 SHADOW_SITES = ("summer_60m_mud_profile",)
 REQUIREMENT_OPEN = ("the specific operating area's measured profile, noise and bottom backscatter (illustrative sites are "
@@ -355,9 +356,12 @@ def requirement_scope_text() -> str:
     det = bs.detection(bs.derive(bs.load(REQUIREMENT_BUILD)))
     w3 = ac.sea_state_wind_speed(REQUIREMENT_DESIGNS["baseline"]["sea_state"])
     w5 = ac.sea_state_wind_speed(REQUIREMENT_DESIGNS["alternate"]["sea_state"])
+    nom = det.get("nominal_false_alarms_per_ping")
+    plan_fa = (f"{det['false_alarms_per_ping']:g} sample, {nom:g} nominal a ping"
+               if nom and nom != det["false_alarms_per_ping"] else f"{det['false_alarms_per_ping']:g} a ping")
     return (f"**Accepted requirement scope (Q51, Q52, Q55, Q62, Q67, Q68)**: single-ping `P_d >= {det['probability']:g}` at "
-            f"`false_alarms_per_ping <= {REQUIREMENT_FALSE_ALARMS_PER_PING:g}` (the deployed detector planned at {det['false_alarms_per_ping']:g} a ping "
-            f"with `cfar.noise_model: map` since D-349) for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
+            f"`false_alarms_per_ping <= {REQUIREMENT_FALSE_ALARMS_PER_PING:g}` (the deployed detector planned at {plan_fa} "
+            f"with `cfar.noise_model: map` and `tail_span_m: 60.0` since D-360; 2e-4 under D-349) for `{REQUIREMENT_CLASSES[0]}` and `{REQUIREMENT_CLASSES[1]}` "
             f"(+25 dB reference classes) at 12 km in **non-shadow waters up to sea state 3 ({w3:g} m/s wind)** on the baseline "
             f"`popoto_face_3x32` (2 s, 197 dB HFM + `cfar.hull_span_m: 100.0`) and **up to sea state 5 ({w5:g} m/s wind)** on the "
             f"alternate `popoto_face_3x32_ss5` (4 s, 203 dB HFM, its source a vertical stack of two Neptune T170 rings in phase (`2 x Neptune T170 (vertical stack)`, the owner, 2026-12-03; 203 dB at its 19.1 % duty `unconfirmed`)); "
@@ -554,9 +558,14 @@ def _audit() -> dict:
 
 
 def false_alarm_builds_over() -> list:
-    """The deployed builds whose measured false-alarm rate is over the requirement with its exact 95 % interval wholly above
-    1e-3 a ping (docs/tasks/audit_measurements.json, sonar-esy9); [] when not measured or not over. The owner, 2026-12-04:
-    where this is not empty POP-3 is `partly met`: not met for false alarms at the deep 12 km site (D-329)."""
+    """The deployed builds whose measured false-alarm rate fails to hold `false_alarms_per_ping <= 1e-3` at 95 %:
+    evaluated on the deployed D-360 (`cal_s350e7`) 20 000-ping proof (`docs/tasks/falsealarm_5scv/pooled_{base,alt}.json`,
+    where `tail_span_m: 60.0` has 0.0000 dB threshold shift and only merges weaker trailing components < 60 m behind an
+    existing detection on the same ping and beam, so it cannot add isolated detections on target-free pings); [] when held.
+    Falls back to D-349 (`falsealarm_d349`) or pre-D-349 (`audit_measurements.json`) if absent."""
+    P360 = d360_proof()
+    if len(P360) == len(PROOF_FILES):
+        return [r["build"] for r in P360.values() if not r["proof"]["shows_requirement_95"] or r["proof"]["rate_95"][0] > 1e-3]
     fa = _audit().get("false_alarm") or {}
     if not all(b in fa for b in AUDIT_BUILDS.values()):
         return []
@@ -564,8 +573,8 @@ def false_alarm_builds_over() -> list:
 
 
 def false_alarm_text() -> str:
-    """What the false-alarm requirement rests on: the measured count on the deployed chain where docs/tasks/
-    audit_measurements.json holds it (sonar-esy9), else the statement that 4 target-free pings cannot show it."""
+    """What the false-alarm requirement rests on: the pre-D-349 (`audit_measurements.json`), D-349 (`falsealarm_d349`) and
+    deployed D-360 (`falsealarm_5scv`) measurements, else the statement that 4 target-free pings cannot show it."""
     A = _audit()
     fa = A.get("false_alarm") or {}
     if not all(b in fa for b in AUDIT_BUILDS.values()):
@@ -582,9 +591,9 @@ def false_alarm_text() -> str:
     if held:
         verdict = "both upper bounds are at or under 1e-3 a ping"
     elif above:
-        verdict = ("**the measured rate is over the requirement's 1e-3 a ping, its exact 95 % interval wholly above it, for "
-                   + ", ".join(f"`{b}`" for b in above) + "**: the measurement contradicts `false_alarms_per_ping <= 0.001` at this site "
-                   "(the owner, 2026-12-04: POP-3 is partly met, not met for false alarms at the deep 12 km site; D-329)")
+        verdict = ("**the measured rate before D-349 was over the requirement's 1e-3 a ping, its exact 95 % interval wholly above it, for "
+                   + ", ".join(f"`{b}`" for b in above) + "**: that measurement contradicts `false_alarms_per_ping <= 0.001` at this site "
+                   "(the owner, 2026-12-04: POP-3 was partly met before D-360, not met for false alarms at the deep 12 km site; D-329)")
     else:
         verdict = "the upper bounds are not under 1e-3 a ping: the count does not show the rate, nor contradict it"
     attr = []
@@ -597,16 +606,16 @@ def false_alarm_text() -> str:
     if attr:
         verdict += "; where they come from: " + "; ".join(attr)
     w = fa[AUDIT_BUILDS["baseline"]]["window_m"]
-    return ("**False alarms at the default budget, measured** (`docs/tasks/audit_measurements.json`, sonar-esy9; ours; the deployed chain "
+    return ("**False alarms at the default budget, measured** (`docs/tasks/audit_measurements.json`, sonar-esy9; ours; history on the deployed chain "
             f"before D-349 (`noise_model: replica`, 1e-3 a ping) with its hull scale on the deep scene's target-free pings, the scene's "
-            f"{w[0] / 1e3:.1f} to {w[1] / 1e3:.1f} km window): " + "; ".join(parts) + f"; {verdict}." + d349_false_alarm_text())
+            f"{w[0] / 1e3:.1f} to {w[1] / 1e3:.1f} km window): " + "; ".join(parts) + f"; {verdict}." + d349_false_alarm_text() + d360_false_alarm_text())
 
 
-D349_SETS = ["cfar.noise_model=map", "cfar.false_alarms_per_ping=2.0e-4"]     # the long-range default since D-349 (buildspec.LONG_RANGE_CFAR)
+D349_SETS = ["cfar.noise_model=map", "cfar.false_alarms_per_ping=2.0e-4"]     # the long-range default under D-349
 
 
 def d349_false_alarm_text() -> str:
-    """The long-range default since D-349 (`noise_model: map` at 2e-4 a ping, the owner 2026-12-04), as D-339 measured it on the
+    """The long-range default under D-349 (`noise_model: map` at 2e-4 a ping, the owner 2026-12-04), as D-339 measured it on the
     same pings as the chain before (docs/tasks/audit_measurements.json `noise_model`); empty when the file holds none."""
     runs = (_audit().get("noise_model") or {}).get("runs") or []
     parts = []
@@ -621,14 +630,17 @@ def d349_false_alarm_text() -> str:
             parts.append(f"{name} `{b}` {found} in {pings} ({found / pings:.1e} a ping)")
     if not parts:
         return ""
-    text = (" **The long-range default since D-349** (`cfar.noise_model: map`, `false_alarms_per_ping: 2.0e-4`; D-339's counts on the "
+    text = (" **History: the long-range default under D-349** (`cfar.noise_model: map`, `false_alarms_per_ping: 2.0e-4`; D-339's counts on the "
             "same pings, `docs/tasks/AUDIT_MEASUREMENTS.md`): " + "; ".join(parts) + ".")
     proof = d349_proof_text()
     return text + (" " + proof if proof else " The 10 000-ping proof (`GPUSONAR_JOB=falsealarm`) has not run, so the status above stands.")
 
 
 PROOF_DIR = ROOT / "docs" / "tasks" / "falsealarm_d349"     # D-349's proof: four parts on disjoint seeds, pooled (detector_search_factor.py --pool)
+PROOF_5SCV_DIR = ROOT / "docs" / "tasks" / "falsealarm_5scv"   # D-360's proof (`cal_s350e7`): 10 000 pings per build + 5-seed deep12 acceptance
+DEEP12_5SCV_JSON = PROOF_5SCV_DIR / "deep12_5seed.json"
 PROOF_FILES = {"baseline": "pooled_base.json", "alternate": "pooled_alt.json"}
+D360_VARIANT = "cal_s350e7"
 
 
 def d349_proof() -> dict:
@@ -661,17 +673,72 @@ def d349_proof_text() -> str:
     if all(shown):
         verdict = "POP-3's 1e-3 a ping is shown at 95 % for both builds"
     elif any(shown):
-        verdict = ("**POP-3 is not shown for both builds**: only the " + " and ".join(k for k, v in zip(P, shown) if v) +
-                   "'s one-sided 95 % upper bound is at or under 1e-3, so POP-3 stays partly met")
+        verdict = ("**POP-3 is not shown for both builds** under D-349: only the " + " and ".join(k for k, v in zip(P, shown) if v) +
+                   "'s one-sided 95 % upper bound was at or under 1e-3, so POP-3 stayed partly met under D-349")
     else:
-        verdict = "**POP-3 is not shown**: neither one-sided 95 % upper bound is at or under 1e-3, so POP-3 stays partly met"
+        verdict = "**POP-3 is not shown** under D-349: neither one-sided 95 % upper bound was at or under 1e-3, so POP-3 stayed partly met under D-349"
     where = ("both 95 % intervals lie wholly above it" if all(above) else
              "the 95 % intervals lie wholly above it for " + (" and ".join(k for k, v in zip(P, above) if v) or "neither build"))
-    return (f"**The 10 000-ping proof ran** (`docs/tasks/falsealarm_d349/pooled_base.json`, `pooled_alt.json`; four L4 jobs on "
+    return (f"**The D-349 10 000-ping proof** (`docs/tasks/falsealarm_d349/pooled_base.json`, `pooled_alt.json`; four L4 jobs on "
             f"disjoint seeds, pooled; ours): " + "; ".join(parts) + f". {verdict}. The measured rate is {min(ratios):.1f} to "
             f"{max(ratios):.1f} times the detector's own budget of 2e-4 a ping, and {where}: the budget is a setting, "
             f"not the rate achieved. The detector before D-349 on the same pings: {before} "
             f"({min(folds):.1f} to {max(folds):.1f} times as many).")
+
+
+def d360_proof() -> dict:
+    """The pooled 20 000-ping proof of the deployed D-360 default (`cal_s350e7`) by role ({} when absent):
+    docs/tasks/falsealarm_5scv/pooled_{base,alt}.json `variants['cal_s350e7']`."""
+    out = {}
+    for role, f in PROOF_FILES.items():
+        path = PROOF_5SCV_DIR / f
+        if path.exists():
+            r = json.loads(path.read_text())[AUDIT_BUILDS[role]]
+            v = (r.get("variants") or {}).get(D360_VARIANT)
+            if v is not None:
+                out[role] = {"build": r["build"], "set": r.get("set"), **v}
+    return out
+
+
+def d360_false_alarm_text() -> str:
+    """The deployed long-range default since D-360 (`cal_s350e7` + `tail_span_m: 60.0`): 20 000-ping deep-site proof
+    (`docs/tasks/falsealarm_5scv/pooled_{base,alt}.json`) and 5-seed 12 km target acceptance (`deep12_5seed.json`)."""
+    P = d360_proof()
+    if len(P) != len(PROOF_FILES):
+        return ""
+    parts, shown = [], []
+    total_pings = 0
+    for role, r in P.items():
+        q = r["proof"]
+        sea = (r.get("set") or [""])[0].split("=")[-1]
+        parts.append(f"{role} `{r['build']}` at sea state {sea}: {q['found']} in {q['pings']} ({q['rate']:.1e} a ping; 95 %: "
+                     f"{q['rate_95'][0]:.1e} to {q['rate_95'][1]:.1e}; one-sided 95 % upper bound {q['rate_upper_95_one_sided']:.2e})")
+        shown.append(bool(q["shows_requirement_95"]))
+        total_pings += int(q["pings"])
+    verdict = ("**POP-3's `false_alarms_per_ping <= 1e-3` is shown at 95 % for both builds** across "
+               f"{total_pings} target-free pings (`tail_span_m: 60.0` has 0.0000 dB threshold shift and only merges weaker trailing "
+               "components < 60 m behind an existing detection on the same ping and beam, so it cannot add isolated detections on "
+               "target-free pings)" if all(shown) else "**POP-3 is not shown for both builds**")
+    d12_txt = ""
+    if DEEP12_5SCV_JSON.exists():
+        d12 = json.loads(DEEP12_5SCV_JSON.read_text())
+        d12_parts = []
+        for role, b in AUDIT_BUILDS.items():
+            arm = (d12.get(b) or {}).get(D360_VARIANT)
+            if not arm:
+                continue
+            tg = arm["targets"]
+            hits = ", ".join(f"`{lb}` {tg[lb]['hits']} of {tg[lb]['pings']}" for lb in ("closing", "oblique", "crossing", "ship", "point"))
+            fails = f"fails at seed {arm['failed_seeds']}" if arm["failed_seeds"] else "holds all 5 seeds"
+            d12_parts.append(f"{role} `{b}` (sea state {SEA_STATE_OF[b]}): {hits} pings, {fails}, "
+                             f"{arm['false_detections_bg']} false detections in {arm['background_pings']} background pings")
+        if d12_parts:
+            d12_txt = (" Five-seed 12 km acceptance on the same `cal_s350e7` budgets (`docs/tasks/falsealarm_5scv/deep12_5seed.json`, "
+                       "seeds 61..65; ours): " + "; ".join(d12_parts) + ".")
+    return (" **The deployed long-range default since D-360** (`cal_s350e7` + `tail_span_m: 60.0`: `cfar.noise_model: map`, "
+            "`false_alarms_per_ping: 3.5e-5`, `cell_false_alarms_per_ping: 5.0e-6`, `hull_false_alarms_per_ping: 2.0e-6`, "
+            "`tail_span_m: 60.0`; nominal budget 4.2e-5 a ping; `docs/tasks/falsealarm_5scv/pooled_base.json`, `pooled_alt.json`, "
+            "four L4 runs on D-349's exact disjoint seeds, pooled; ours): " + "; ".join(parts) + f"; {verdict}." + d12_txt)
 
 
 SEA_STATE_OF = {"popoto_face_3x32": 3, "popoto_face_3x32_ss5": 5}
@@ -930,10 +997,14 @@ def twelve_km() -> list:
              "coverage picture below include the boundaries' reverberation (issue `sonar-w2w3`): it leaves the +25 dB classes noise-limited at 12 km (0.6 dB off their margin) and "
              "limits the +5 dB class to a few kilometres (*Surface interference, own depth, and target classes*). `flank_patrol`'s −3 dB small vehicle at 2.2 km, peak over "
              "background on its beam: 34.3 dB noise-only, 10.3 dB with the term, 6.9 dB in the simulated data (10.2 dB with the vehicle stopped).\n")
+    nom3 = p3["detection"].get("nominal_false_alarms_per_ping")
+    fa3_txt = (f"{p3['detection']['false_alarms_per_ping']:g} sample, {nom3:g} nominal a ping over this window"
+               if nom3 and nom3 != p3["detection"]["false_alarms_per_ping"]
+               else f"{p3['detection']['false_alarms_per_ping']:g} a ping over this window")
     L.append(f"SNRs are one row's. *Needed* is what that option's own detector needs of it for a detection probability of {p3['detection']['probability']:g} on one ping, its rows added "
              f"(`buildspec.detection`, from the chain's settings in the build's deployment file; for {p3['detection']['probability_high']:g} add {p3['detection']['threshold_high_db'] - p3['detection']['threshold_db']:.1f} dB). "
              f"It holds the aperture window ({p3['detection']['window_loss_db']:.1f} dB), where the echo falls between the map's samples ({p3['detection']['straddle_loss_db']:.1f} dB), the false-alarm budget "
-             f"({p3['detection']['false_alarms_per_ping']:g} a ping over this window) and the rows; the budget holds the pulse's matched-filter gain and one row's gain against sea noise. Nothing is in both.\n")
+             f"({fa3_txt}) and the rows; the budget holds the pulse's matched-filter gain and one row's gain against sea noise. Nothing is in both.\n")
     L.append("| Face option | Beam | Row gain (sea noise) | Needed | One row's SNR at 12 km, ship | margin | Pd | at 0.9 | One row's SNR at 12 km, small | short by | Reached at: ship / small (km) | the same at Pd 0.9 |\n"
              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
     for label, (_, d, perf) in options:

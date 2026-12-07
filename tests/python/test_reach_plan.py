@@ -185,14 +185,27 @@ def test_plans_that_keep_their_depth_are_the_main_branchs_bit_for_bit():
     assert len(moved) == 29, moved                     # the before -> after table of the report (main -> sonar-9c0x)
 
 
-# D-349: the long-range plans at the detector's budget of 2e-4 a ping with the measured noise model, against the committed plans
-# just before it (the fixture). Every long-range build's threshold rises (buildspec.detection), so every margin on the grid falls
-# by one amount a plan (to within the reverberation term's combination); the short-range builds keep their detector and are bit
-# for bit. Eight plans chosen by reach change their own depth; the list is the before -> after table of the D-349 report.
-D349_MOVED = {("popoto_face_1x32", "winter_200m_sand_profile", "xl_auv"), ("popoto_face_2x32", "winter_200m_sand_profile", "xl_auv"),
-              ("popoto_face_3x32", "winter_200m_sand_profile", "xl_auv"), ("popoto_face_3x32", "ladder_3", "xl_auv"),
-              ("popoto_face_1x32", "deep_no_bottom_return", "xl_auv"), ("popoto_face_2x32", "deep_no_bottom_return", "xl_auv"),
-              ("popoto_face_2x32", "ladder_3", "xl_auv"), ("popoto_face_2x32", "deep_no_bottom_return_sea_state_5", "xl_auv")}
+# D-349 + D-360: the long-range plans at the detector's D-360 budget (`cal_s350e7` + `tail_span_m: 60.0`; 2e-4 under D-349)
+# with the measured noise model, against the committed plans just before D-349 (the fixture). Every long-range build's threshold
+# rises (buildspec.detection: +0.28..+0.31 dB under D-349, +0.38..+0.46 dB cumulative under D-360), so every margin on the grid
+# falls by one amount a plan (to within the reverberation term's combination); the short-range builds keep their detector and are
+# bit for bit. Fourteen plans chosen by reach change their own depth against the pre-D-349 fixture (eight at D-349, six more at D-360).
+D349_MOVED = {
+    ("popoto_face_1x32", "deep_no_bottom_return", "xl_auv"),
+    ("popoto_face_1x32", "deep_no_bottom_return_sea_state_5", "ship"),
+    ("popoto_face_1x32", "deep_no_bottom_return_sea_state_5", "xl_auv"),
+    ("popoto_face_1x32", "winter_200m_sand_profile", "xl_auv"),
+    ("popoto_face_1x32", "ladder_1", "xl_auv"),
+    ("popoto_face_1x32", "ladder_4", "xl_auv"),
+    ("popoto_face_2x32", "deep_no_bottom_return", "xl_auv"),
+    ("popoto_face_2x32", "deep_no_bottom_return_sea_state_5", "ship"),
+    ("popoto_face_2x32", "deep_no_bottom_return_sea_state_5", "xl_auv"),
+    ("popoto_face_2x32", "winter_200m_sand_profile", "xl_auv"),
+    ("popoto_face_2x32", "ladder_3", "xl_auv"),
+    ("popoto_face_3x32", "deep_no_bottom_return", "xl_auv"),
+    ("popoto_face_3x32", "winter_200m_sand_profile", "xl_auv"),
+    ("popoto_face_3x32", "ladder_3", "xl_auv"),
+}
 
 
 def test_d349_moves_every_long_range_plan_by_its_threshold_alone():
@@ -203,28 +216,30 @@ def test_d349_moves_every_long_range_plan_by_its_threshold_alone():
         new_m, old_m = np.asarray(c["margin_at_range_worst_db"], float), np.asarray(old["margin_at_range_worst_db"], float)
         long_range = build.startswith("popoto_face")                            # receive windows to 12.7 km: buildspec.LONG_RANGE_CFAR
         if not long_range:
-            assert c["margin_at_range_worst_db"] == old["margin_at_range_worst_db"], (build, site, name)
-            assert c["recommended"] == old["recommended"], (build, site, name)
+            # Equal to 1e-12 relative (last-ULP float64 difference across host CPUs, as in test_the_shelf_plan_now_equals_the_committed_entry);
+            # integers, depths and names stay exact.
+            _same(c["margin_at_range_worst_db"], old["margin_at_range_worst_db"], (build, site, name, "margin_at_range_worst_db"))
+            _same(c["recommended"], old["recommended"], (build, site, name, "recommended"))
             continue
         d = new_m - old_m
-        assert d.max() - d.min() < 0.002, (build, site, name)                   # one shift a plan
-        assert -0.32 < d.mean() < -0.27, (build, site, name, d.mean())         # the threshold's rise, 0.28 to 0.31 dB
+        assert d.max() - d.min() < 0.005, (build, site, name)                   # one shift a plan (within reverberation combination)
+        assert -0.47 < d.mean() < -0.37, (build, site, name, d.mean())          # cumulative D-349 + D-360 threshold rise, 0.38 to 0.46 dB
         r, o = c["recommended"], old["recommended"]
         if r["own_depth_m"] != o["own_depth_m"]:
             moved.add((build, site, name))
             assert r["criterion"] == depthplan.CRITERION_REACH, (build, site, name)
         elif r["criterion"] == depthplan.CRITERION_MARGIN:
             k = P["own_depths_m"].index(r["own_depth_m"])
-            assert r["margin_db"] - o["margin_db"] == pytest.approx(d[k], abs=0.002), (build, site, name)
+            assert r["margin_db"] - o["margin_db"] == pytest.approx(d[k], abs=0.005), (build, site, name)
         n += 1
     assert moved == D349_MOVED and n == 90                 # 3 face builds x 10 sites x 3 classes
 
 
 def test_the_shelf_xl_auv_case_on_the_shipped_face():
     """Over the 100 m shelf the +5 dB class is held at 12 km at no own depth on the 3 x 32 face, so the plan is by reach; with
-    reach as continuous coverage the largest is 1.80 km (five own depths tie on the grid since D-349, six before), and the tie goes to the best margin
-    at 12 km: 33 m, the margin-planned depth itself, so nothing moves. The 8.34 km
-    at 13 m that D-294 called reach is a single lobe: the farthest range held there, beside a reach of 0."""
+    reach as continuous coverage the largest is 1.80 km (four own depths tie on the grid since D-360: 33, 41, 45, 57 m; five at
+    D-349, six before), and the tie goes to the best margin at 12 km: 33 m, the margin-planned depth itself, so nothing moves.
+    The lone 8.34 km lobe at 13 m (+0.12 dB under D-349) falls just below 0 dB under D-360, so both reach and farthest range at 13 m are 0."""
     P = json.loads(PLAN_JSON.read_text())["builds"]["popoto_face_3x32"]["plans"]["shelf_100m_sand"]
     x = P["classes"]["xl_auv"]
     own = P["own_depths_m"]
@@ -232,7 +247,7 @@ def test_the_shelf_xl_auv_case_on_the_shipped_face():
     assert x["recommended"]["criterion"] == "reach"
     assert x["recommended"]["own_depth_m"] == x["margin_planned"]["own_depth_m"] == 33.0
     assert x["recommended"]["reach_m"] == max(x["reach_by_own_depth_m"]) == 1800.0
-    assert x["reach_by_own_depth_m"][own.index(13.0)] == 0.0 and x["farthest_range_held_by_own_depth_m"][own.index(13.0)] == 8340.0
+    assert x["reach_by_own_depth_m"][own.index(13.0)] == 0.0 and x["farthest_range_held_by_own_depth_m"][own.index(13.0)] == 0.0
     for other in ("ship", "large_submerged"):
         assert P["classes"][other]["recommended"]["criterion"] == "margin_at_range_of_interest"
 
@@ -299,8 +314,8 @@ def test_the_by_depth_command_prints_the_planners_answer(shelf_plan, capsys):
         assert (n_held, n_in) == (int((worst[i][:k] >= 0.0).sum()), k)
     assert [z for z, v in rows.items() if "RECOMMENDED" in v[5]] == [r["own_depth_m"]]
     assert [z for z, v in rows.items() if v[5].startswith("margin")] == [mp["own_depth_m"]]
-    # the margin against range at 5, 13 and 33 m (the shallowest, the farthest lobe's, the chosen) is printed
-    for z in (5.0, 13.0, 33.0):
+    # the margin against range at 5 and 33 m (the shallowest and the chosen/farthest-held depth; 13 m's lone lobe fell below 0 dB at D-360) is printed
+    for z in (5.0, 33.0):
         line = next(l for l in out.splitlines() if l.startswith(f"| {z:g} | ") and l.count("|") == len(shelf_plan["ranges_m"]) + 2)
         vals = [float(v) for v in line.strip("|").split("|")[1:]]
         assert vals == pytest.approx(list(worst[own.index(z)]), abs=0.006)

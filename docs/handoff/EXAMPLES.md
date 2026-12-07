@@ -817,33 +817,34 @@ strength).
 Every number is in `docs/design/popoto_depth_planner.json` (`builds.popoto_face_3x32.plans.shelf_100m_sand`:
 `free_field_margin_0db_target_db`, `classes.xl_auv.free_field_margin_db`, `factor_at_range_worst_db`,
 `margin_at_range_worst_db`, `reach_by_own_depth_m`, `farthest_range_held_by_own_depth_m`) or printed by the command
-below. At 12 km, F0 = -19.47 dB, so F0 + TS = -14.47 dB (D-349; -19.19 and -14.19 dB before it).
+below. At 12 km, F0 = -19.58 dB, so F0 + TS = -14.58 dB (D-360; -19.47 and -14.47 dB under D-349, -19.19 and -14.19 dB before).
 
 | Own depth | F0 + TS at 12 km | Factor P (worst depth) | Noise-only N | Margin M at 12 km | Reach | Farthest range held (single lobe) |
 | --- | --- | --- | --- | --- | --- | --- |
-| 5 m | -14.47 dB | +13.09 dB | -1.38 dB | -3.87 dB | 0.00 km | 0.00 km |
-| 13 m | -14.47 dB | +12.31 dB | -2.16 dB | -4.65 dB | 0.00 km | 8.34 km |
-| 33 m | -14.47 dB | +13.39 dB | -1.08 dB | -3.58 dB | 1.80 km | 1.80 km |
-| 49 m | -14.47 dB | +12.21 dB | -2.26 dB | -4.75 dB | 1.80 km | 1.80 km |
+| 5 m | -14.58 dB | +13.09 dB | -1.48 dB | -3.99 dB | 0.00 km | 0.00 km |
+| 13 m | -14.58 dB | +12.31 dB | -2.27 dB | -4.78 dB | 0.00 km | 0.00 km |
+| 33 m | -14.58 dB | +13.39 dB | -1.19 dB | -3.71 dB | 1.80 km | 1.80 km |
+| 49 m | -14.58 dB | +12.21 dB | -2.37 dB | -4.88 dB | 0.00 km | 0.00 km |
 
-The margin M (dB) against range at three of them, the grid's ranges in km (the command's last table):
+The margin M (dB) against range at three of them, the grid's ranges in km:
 
 | Own depth | 1.80 | 2.53 | 3.25 | 3.98 | 4.71 | 5.43 | 6.16 | 6.89 | 7.61 | 8.34 | 9.07 | 9.79 | 10.52 | 11.25 | 11.97 | 12.00 | 12.70 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 5 m (range) | -2.53 | -3.43 | -3.11 | -0.06 | -1.80 | -2.93 | -4.46 | -5.80 | -6.69 | -4.16 | -3.96 | -1.74 | -3.30 | -2.42 | -3.57 | -3.87 | -4.50 |
-| 13 m (range) | -1.01 | -2.17 | -2.21 | -3.09 | -2.69 | -4.67 | -2.24 | -3.82 | -1.11 | +0.12 | -0.47 | -2.15 | -2.22 | -4.58 | -4.43 | -4.65 | -4.90 |
-| 33 m (range) | +0.31 | -3.08 | -5.72 | -5.14 | -4.41 | -3.65 | -4.41 | -3.17 | -2.22 | -3.30 | -5.04 | -4.13 | -4.48 | -3.71 | -3.72 | -3.58 | -7.15 |
+| 5 m (range) | -2.67 | -3.58 | -3.26 | -0.21 | -1.94 | -3.08 | -4.61 | -5.95 | -6.84 | -4.30 | -4.10 | -1.88 | -3.43 | -2.55 | -3.70 | -3.99 | -4.62 |
+| 13 m (range) | -1.16 | -2.32 | -2.36 | -3.24 | -2.84 | -4.82 | -2.38 | -3.97 | -1.25 | -0.02 | -0.61 | -2.29 | -2.35 | -4.71 | -4.55 | -4.78 | -5.02 |
+| 33 m (range) | +0.16 | -3.23 | -5.86 | -5.28 | -4.56 | -3.80 | -4.56 | -3.32 | -2.37 | -3.44 | -5.17 | -4.26 | -4.62 | -3.83 | -3.84 | -3.71 | -7.27 |
 
-- Step 1, N = (F0 + TS) + P: at 33 m, -14.47 + 13.39 = -1.08 dB.
-- Step 2, M: reverberation costs about 2.5 dB at every depth here (N - M = 2.48 to 2.50 dB), so M = -3.58 dB at 33 m.
-- Step 3, the best M over all 22 own depths (5 to 89 m, 4 m apart) is -3.58 dB at 33 m: negative, so no own depth holds
+- Step 1, N = (F0 + TS) + P: at 33 m, -14.58 + 13.39 = -1.19 dB.
+- Step 2, M: reverberation costs about 2.5 dB at every depth here (N - M = 2.51 to 2.52 dB), so M = -3.71 dB at 33 m.
+- Step 3, the best M over all 22 own depths (5 to 89 m, 4 m apart) is -3.71 dB at 33 m: negative, so no own depth holds
   the class at 12 km and the criterion is `reach`.
-- Step 4, reach: 5 m fails at the first range (-2.53 dB), so its reach is 0, and it holds no range at all (its lone lobe at
-  3.98 km, +0.25 dB before D-349, is -0.06 dB now); 13 m fails at the first range too (-1.01 dB) and holds only 8.34 km
-  (+0.12 dB); 33 m holds 1.80 km (+0.31 dB) and fails at 2.53 km (-3.08 dB): reach 1.80 km. No depth holds 2.53 km after
-  1.80 km, so 1.80 km is the largest reach, shared by 33, 41, 45, 49 and 57 m (53 m also held it before D-349).
-- Step 5, the tie goes to the best M at 12 km among those five: -3.58 dB at 33 m (49 m: -4.75 dB). The plan is
-  **33 m**, reach 1.80 km, -3.58 dB at 12 km, criterion `reach`, the same depth as the margin-planned one.
+- Step 4, reach: 5 m fails at the first range (-2.67 dB), so its reach is 0, and it holds no range at all (its lone lobe at
+  3.98 km, +0.25 dB before D-349, is -0.21 dB now); 13 m fails at the first range too (-1.16 dB) and its lone 8.34 km lobe
+  (+0.12 dB under D-349) is -0.02 dB under D-360, so its farthest range held is 0 as well; 33 m holds 1.80 km (+0.16 dB) and
+  fails at 2.53 km (-3.23 dB): reach 1.80 km. No depth holds 2.53 km after 1.80 km, so 1.80 km is the largest reach, shared
+  by 33, 41, 45 and 57 m (49 m also held it under D-349, and 53 m before D-349).
+- Step 5, the tie goes to the best M at 12 km among those four: -3.71 dB at 33 m (57 m: -5.76 dB). The plan is
+  **33 m**, reach 1.80 km, -3.71 dB at 12 km, criterion `reach`, the same depth as the margin-planned one.
 
 **Run it.** One command prints the plan with its criterion, the reach and the farthest range held against own depth for
 one class, and the margin against range at the depths each criterion picks, the shallowest and the farthest lobe's

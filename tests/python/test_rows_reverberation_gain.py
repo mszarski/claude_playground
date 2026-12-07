@@ -136,9 +136,9 @@ def test_measured_gain_moves_the_reach_as_the_study_reports(shelf3):
     assert P["default"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == 0.0
     assert P["measured"]["classes"]["xl_auv"]["margin_planned"]["reach_m"] == pytest.approx(2560.0)
     # D-349, said plainly: the depth of the largest reach moves, (49 m, 1.78 km) -> (57 m, 1.78 km) with bound A and
-    # (49 m, 6.46 km) -> (13 m, 5.68 km) with the measured gain
+    # (49 m, 6.46 km) -> (13 m, 5.68 km) with the measured gain; D-360 (cal_s350e7, measured 3.52 dB): (13 m, 5.68 km) -> (49 m, 5.68 km)
     assert tuple(P["default"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (57.0, 1780.0)
-    assert tuple(P["measured"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (13.0, 5680.0)
+    assert tuple(P["measured"]["classes"]["xl_auv"]["recommended"][f] for f in ("own_depth_m", "reach_m")) == (49.0, 5680.0)
     assert P["default"]["classes"]["xl_auv"]["margin_planned"]["own_depth_m"] == 33.0                      # 5 m before D-321
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation_db"] == g
     assert P["measured"]["reverberation"]["rows_gain_against_reverberation"]["setting"] == g

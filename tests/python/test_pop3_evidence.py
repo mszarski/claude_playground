@@ -96,11 +96,12 @@ def test_design_md_prints_the_evidence_beside_met():
     d = text("docs/DESIGN.md")
     row = next(ln for ln in d.splitlines() if ln.startswith("| POP-3 |"))
     assert row.rstrip().endswith("|")
-    # D-329 (the owner, 2026-12-04): the row no longer starts with "yes": POP-3 is partly met (false alarms at the deep 12 km site)
-    assert "**partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site**" in row
-    assert "(the owner, 2026-12-04): **Evidence behind \"met\"" in row and "yes (within accepted non-shadow scope): **Evidence" not in row
+    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): POP-3 is `met` (`4 in 10000` SS3 `9.15e-04 <= 1e-3`, `3 in 10000` SS5 `7.75e-04 <= 1e-3`).
+    assert "yes (within accepted non-shadow scope): **Evidence behind \"met\"" in row
+    assert "**partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site**" not in row
     pooled = json.loads(text("docs/tasks/audit_measurements.json"))["false_alarm"]["popoto_face_3x32"]["pings"]
-    for s in ("1 seed", "4 target-free pings", "not run", f"{pooled} target-free pings", "summer_60m_mud_profile"):   # sonar-esy9: measured, not "about 3000 pings"
+    for s in ("1 seed", "4 target-free pings", "not run", f"{pooled} target-free pings", "4 in 10000", "3 in 10000",
+              "falsealarm_5scv", "summer_60m_mud_profile"):
         assert s in row, s
     assert "D-257 / Q67" not in d and "<= 2.5" not in d
 

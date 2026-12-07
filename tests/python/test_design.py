@@ -28,10 +28,9 @@ def test_every_requirement_is_met(built):
     assert len(reqs) >= 30
     assert {"POP-3", "POP-4", "FLS-X", "SAS-4"} <= {r["id"] for r in reqs}    # 12 km, environments, clutter, rocks
     assert [r["id"] for r in reqs if not r["met"]] == []
-    # D-329 (the owner, 2026-12-04): POP-3 is partly met, the one requirement that is not "met": detection is held, the
-    # measured false-alarm rate at the deep 12 km site is over 1e-3 a ping (docs/tasks/audit_measurements.json).
-    assert [r["id"] for r in design_report.check_failed(reqs)] == ["POP-3"]
-    assert [(r["id"], r["status"]) for r in reqs if r.get("status", "met") != "met"] == [("POP-3", "partly met")]
+    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): POP-3 false alarms are shown <= 1e-3 at 95 % across 20 000 pings, so every requirement is `met`.
+    assert [r["id"] for r in design_report.check_failed(reqs)] == []
+    assert [(r["id"], r["status"]) for r in reqs if r.get("status", "met") != "met"] == []
     for r in reqs:
         assert (ROOT / r["set_in"].split(":")[0]).exists(), r["set_in"]       # the file each one points to exists
 
@@ -161,8 +160,8 @@ def _hull_span_threshold_delta(build_name: str) -> float:
     from gpusonar import buildspec as bs
     d = bs.derive(bs.load(build_name))
     d_pre = copy.deepcopy(d)
-    # The hull scale alone off (D-349: the rest of the deployed `cfar`, the budget of 2e-4 and the noise model, stays): the
-    # hull's own cost on the threshold, as before D-349 when the hull was the whole of the long-range `cfar`.
+    # Since D-360 (`hull_false_alarms_per_ping: 2.0e-6` decoupled from `false_alarms_per_ping: 3.5e-5`), turning `hull_span_m`
+    # off leaves the single-sample and cell-mean planning thresholds unchanged (0.000000 dB delta).
     d_pre["deploy"]["chain"]["cfar"] = dict(d_pre["deploy"]["chain"]["cfar"], hull_span_m=0.0)
     return bs.detection(d)["threshold_db"] - bs.detection(d_pre)["threshold_db"]
 
@@ -193,8 +192,8 @@ def test_pop3_cell_is_not_a_bare_pass_while_a_site_fails(built):
     for s in failing:
         assert s in cell, s
     # Within the accepted non-shadow scope (baseline up to SS3, alternate up to SS5, thermocline shadow outside no-dive reach),
-    # both baseline and alternate hold detection; since D-329 the status is "partly met" for the false-alarm rate.
-    assert r["status"] == "partly met"
+    # both baseline and alternate hold detection and false alarms <= 1e-3 at 95 % (D-360), so `status == "met"`.
+    assert r["status"] == "met"
     assert r["met"] is True
 
 
@@ -202,13 +201,11 @@ def test_design_point_table_per_site_equals_the_planner(built):
     _, _, text = built
     sec = _section(text, "The 12 km design point")
     sites, plans = _sites()
-    # D-256 + Q67: the depth plan is of the shipped 2 s hyperbolic sweep with `cfar.hull_span_m: 100.0` (+0.073 dB on the threshold);
-    # `popoto_trade_study.json` was run again with it (and D-321's projector) on 2026-12-03, so its `2 s 197 dB` column is the plan's.
     tx = _json.loads(_TRADE.read_text())["transmit"]
     shipped = next(o["id"] for o in tx["options"] if o["shipped"])
     assert shipped == "2 s 197 dB"
     delta_th = _hull_span_threshold_delta("popoto_face_3x32")
-    assert 0.05 < delta_th < 0.10
+    assert delta_th == pytest.approx(0.0, abs=1e-12)
     # The section leads with the two named classes, the primary first, and keeps xl_auv as information only.
     head = sec.strip().split("\n\n", 1)[0]
     assert head.index("`large_submerged`") < head.index("`ship`")
@@ -277,13 +274,10 @@ def test_pop3_states_the_baseline_and_the_alternate_by_sea_state(built):
     assert (D["baseline"]["build"], D["baseline"]["sea_state"], D["alternate"]["build"], D["alternate"]["sea_state"]) == (
         "popoto_face_3x32", 3, "popoto_face_3x32_ss5", 5)
     grid = _tx_grid()
-    # The committed transmit grid (docs/design/popoto_trade_study.json) was run again on 2026-12-03 on the builds as shipped (the
-    # projector at the bottom centre of the face, D-321; D-293's third CFAR scale): the build's own plan is the grid's cell again.
-    # Before -> after (the planner takes the projector's depth for its surface image): large_submerged +5.31 -> +4.32 dB, own
-    # depth 445 -> 325 m; ship +6.27 -> +6.22 dB. D-349 (the long-range detector at 2e-4 a ping; the grid run again in cpu-xl job
-    # 6b13f315dccc34da94529b28), said plainly: large_submerged +4.32 -> +4.04 dB, ship +6.22 -> +5.95 dB.
-    assert D["baseline"]["margins_db"]["large_submerged"] == pytest.approx(4.04, abs=0.05)
-    assert D["baseline"]["margins_db"]["ship"] == pytest.approx(5.95, abs=0.05)
+    # D-349 (2e-4 a ping): large_submerged +4.32 -> +4.04 dB, ship +6.22 -> +5.95 dB.
+    # D-360 (`cal_s350e7` + `tail_span_m: 60.0`): large_submerged +4.04 -> +3.92 dB, ship +5.95 -> +5.83 dB.
+    assert D["baseline"]["margins_db"]["large_submerged"] == pytest.approx(3.92, abs=0.05)
+    assert D["baseline"]["margins_db"]["ship"] == pytest.approx(5.83, abs=0.05)
     for c in ("large_submerged", "ship"):
         b = grid["deep_no_bottom_return__ss3__apl_1994"]["2 s 197 dB"][c]["margin_db"]
         a = grid["deep_no_bottom_return__ss5__apl_1994"]["4 s 203 dB"][c]["margin_db"]
@@ -302,11 +296,11 @@ def test_pop3_status_says_what_each_design_holds_and_does_not(built):
     while the status words still name per design what is and is not held, including `summer_60m_mud_profile` thermocline shadow."""
     _, reqs, text = built
     r = _pop3(reqs)
-    assert r["met"] is True and r["status"] == "partly met"
+    assert r["met"] is True and r["status"] == "met"
     m = r["met_text"]
-    assert "partly: detection yes (within accepted non-shadow scope); false alarms NO at the deep 12 km site" in m
-    assert "`popoto_face_3x32`" in m and "`popoto_face_3x32_ss5`" in m and "the owner, 2026-12-04" in m
-    assert not m.startswith("yes")
+    assert m.startswith("yes (within accepted non-shadow scope): **Evidence behind \"met\"")
+    assert "partly: detection yes" not in m
+    assert "`popoto_face_3x32`" in m and "`popoto_face_3x32_ss5`" in m
     assert "baseline" in m and "alternate" in m
     alt_part = m.split("alternate", 1)[1]
     assert "`deep_no_bottom_return_sea_state_5`" in alt_part
@@ -343,7 +337,7 @@ def _deep12():
 def test_pop3_status_says_what_was_measured_for_each_design(built):
     _, reqs, text = built
     r = _pop3(reqs)
-    assert r["met"] is True and r["status"] == "partly met"
+    assert r["met"] is True and r["status"] == "met"
     m = r["met_text"]
     A = _deep12()["acceptance"]
     base = A["baseline"]
@@ -412,13 +406,9 @@ def test_design_report_check_exits_nonzero_on_partly_met_not_met_and_stale_doc(m
     """sonar-bh5c: `tools/design_report.py --check` exits 0 when all requirements are `met` and `docs/DESIGN.md` matches,
     and exits 1 on `partly met` (`PART`), `not met` (`FAIL`), or a stale `docs/DESIGN.md` without mutating files."""
     D, reqs, text = built
-    # the tree as it stands: POP-3 partly met (D-329), so the check exits 1
+    # the tree as it stands (D-360): every requirement is `met`, so `--check` exits 0
     monkeypatch.setattr(design_report, "build", lambda write=True: (D, reqs, text))
-    assert design_report.main(["--check"]) == 1
-    all_met = [dict(r, status="met") if r["id"] == "POP-3" else dict(r) for r in reqs]
-    monkeypatch.setattr(design_report, "build", lambda write=True: (D, all_met, text))
     assert design_report.main(["--check"]) == 0
-    reqs = all_met
 
     partly = [dict(r, status="partly met") if r["id"] == "POP-3" else dict(r) for r in reqs]
     assert [r["id"] for r in design_report.check_failed(partly)] == ["POP-3"]

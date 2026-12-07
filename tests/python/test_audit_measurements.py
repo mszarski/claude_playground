@@ -33,15 +33,14 @@ def test_the_bank_eval_chain_build_is_the_deployment_files_chain():
     try:
         doppler_bank_eval.CHAIN_BUILD, doppler_bank_eval.CHAIN_SETS = None, []
         assert doppler_bank_eval.chain_config("cpp", False, 3.0) == {"engine": "cpp", "backend": doppler_bank_eval.BACKEND}
+        from gpusonar import buildspec as bs
         doppler_bank_eval.CHAIN_BUILD = "popoto_face_3x32"
         cfg = doppler_bank_eval.chain_config("cpp", False, 3.0)
-        # D-349: the long-range builds' cfar is the hull scale with the measured noise model at 2e-4 a ping.
-        assert cfg["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map", "false_alarms_per_ping": 2.0e-4}
+        assert cfg["cfar"] == bs.LONG_RANGE_CFAR
         assert cfg["bearings_deg"] == [-60.0, 60.0, 0.5]
         assert cfg["elevation"]["profile"]["supplied"]["source"] == "climatology" and cfg["engine"] == "cpp"
         assert "sync" not in cfg and "coverage" not in cfg
-        assert doppler_bank_eval.chain_config("cpp", False, 3.0, 3.0)["cfar"] == {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map",
-                                                                                 "false_alarms_per_ping": 3.0}
+        assert doppler_bank_eval.chain_config("cpp", False, 3.0, 3.0)["cfar"] == dict(bs.LONG_RANGE_CFAR, false_alarms_per_ping=3.0)
         doppler_bank_eval.CHAIN_SETS = ["cfar.hull_span_m=0.0"]
         assert doppler_bank_eval.chain_config("cpp", False, 3.0)["cfar"]["hull_span_m"] == 0.0
         deployed = json.dumps(doppler_bank_eval.build_chain("popoto_face_3x32_ss5"))
@@ -70,10 +69,10 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
     assert json.loads(store.read_text())["popoto_face_3x32"]["pings"] == 2
     assert got["sonar"] == "popoto_long_range_3row" and got["channels"] == 96 and got["pings"] == 2 and got["batches"] == 2
     assert got["seeds"] == [30000, 30001] and got["chain"]["cfar"]["hull_span_m"] == 100.0
-    # D-349: the deployed chain's own budget (2e-4 a ping with the measured noise model), and the proof against it and POP-3.
-    assert got["chain"]["cfar"]["noise_model"] == "map" and got["budget"] == 2.0e-4 and got["requirement_per_ping"] == 1e-3
+    # D-360: the deployed chain's nominal budget (3.5e-5 + 5.0e-6 + 2.0e-6 = 4.2e-5 a ping; 2e-4 under D-349), and the proof against it and POP-3.
+    assert got["chain"]["cfar"]["noise_model"] == "map" and got["budget"] == pytest.approx(4.2e-5) and got["requirement_per_ping"] == 1e-3
     pr = got["proof"]
-    assert (pr["found"], pr["pings"], pr["budget"], pr["requirement"]) == (got["found"], 2, 2.0e-4, 1e-3)
+    assert (pr["found"], pr["pings"], pr["requirement"]) == (got["found"], 2, 1e-3) and pr["budget"] == pytest.approx(4.2e-5)
     assert pr["rate_upper_95_one_sided"] == pytest.approx(got["rate_upper_95_one_sided"])
     assert not pr["shows_budget_95"] and not pr["shows_requirement_95"]          # two pings show nothing
     assert got["window_m"] == [11300.0, 12700.0]                    # the scene's receive window; the record runs a pulse further
@@ -91,7 +90,7 @@ def test_the_false_alarm_count_of_a_deployed_build_at_a_scene_in_its_quick_host_
     assert fix["sets"] == ["cfar.noise_model=map"] and fix["min_snr_db"] == 9.0 and fix["found"] <= fix["found_floor_0db"]
     assert fix["noise_looks"]["pings"] == 2 and 3.0 < fix["noise_looks"]["mean"] < 6.0 and fix["noise_looks"]["dilation_mean"] >= 1.0
     assert fix["hull"]["threshold_db"] > 0.0 and bare["hull"] is None and len(fix["thresholds_db"]) == 2
-    assert fix["proof"]["budget"] == 2.0e-4 and fix["proof"]["pings"] == 2
+    assert fix["proof"]["budget"] == pytest.approx(4.2e-5) and fix["proof"]["pings"] == 2
     with pytest.raises(ValueError):
         detector_search_factor.parse_variant("fix")
 
@@ -246,9 +245,10 @@ def test_the_d349_proof_pools_are_their_parts_and_the_documents_state_them():
             assert got[k] == want[k], (pool_file, k)
         assert got["variants"]["before"]["found"] == want["variants"]["before"]["found"]
         assert got["variants"]["before"]["proof"] == want["variants"]["before"]["proof"]
-        assert want["chain"]["cfar"] == bs.LONG_RANGE_CFAR and want["pings"] == 10000
+        d349_cfar = {"hull_span_m": 100.0, "hull_highlights": 5, "noise_model": "map", "false_alarms_per_ping": 2.0e-4}
+        assert want["chain"]["cfar"] == d349_cfar and set(d349_cfar) <= set(bs.LONG_RANGE_CFAR) and want["pings"] == 10000
         assert want["set"] == [f"environment.sea_state={jobs[names[0]]['sea_state']}"]
-        # what the proof says, worst first: POP-3 not shown, the budget contradicted
+        # what D-349's proof said, worst first: POP-3 not shown at 2e-4, the budget contradicted
         assert not want["proof"]["shows_requirement_95"] and want["proof"]["contradicts_budget_95"]
     doc = (ROOT / "docs" / "tasks" / "AUDIT_MEASUREMENTS.md").read_text()
     table = audit_measurements.table_proof_d349()
@@ -259,4 +259,4 @@ def test_the_d349_proof_pools_are_their_parts_and_the_documents_state_them():
     assert "3.0 to 4.5 times the detector's own budget" in text and "82 in 10000 and 71 in 10000" in text
     assert text in (ROOT / "docs" / "DESIGN.md").read_text()
     pop3 = next(r for r in json.loads((ROOT / "docs" / "design" / "derived.json").read_text())["requirements"] if r["id"] == "POP-3")
-    assert pop3.get("status") == "partly met"
+    assert pop3.get("status") == "met"

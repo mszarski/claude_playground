@@ -256,8 +256,8 @@ def requirements(D: dict) -> list:
         alt_ok = (all(v >= 0.0 for v in Dz["alternate"]["margins_db"].values())
                   and (Dz["alternate"].get("measured") is None or bool(Dz["alternate"]["measured"].get("accepted"))))
         detect_ok = design_ok and base_ok and alt_ok and not bad
-        # D-329 (the owner, 2026-12-04): detection held is not the whole requirement; where the measured false-alarm rate on
-        # the deployed chain is over 1e-3 a ping, POP-3 is partly met.
+        # D-329 (the owner, 2026-12-04): where `rp.false_alarm_builds_over()` is non-empty POP-3 is `partly met`; since D-360
+        # (`cal_s350e7` + `tail_span_m: 60.0`, 4/10 000 SS3 and 3/10 000 SS5 <= 1e-3 at 95 %), `fa_over == []` and POP-3 is `met`.
         fa_over = rp.false_alarm_builds_over()
         scope_ok = detect_ok and not fa_over
         met_text = (("yes (within accepted non-shadow scope): " + rp.pop3_evidence_text(X) + " " if scope_ok else

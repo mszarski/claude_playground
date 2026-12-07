@@ -153,30 +153,30 @@ assumed target strengths; `docs/tasks/face3x40_deep12_eval.json`, `docs/tasks/FA
 | pitch / lambda at 6 / 8 / 9 kHz | 0.60 / 0.80 / 0.90 | 0.36 / 0.48 / 0.54 |
 | Grating-lobe-free steering at 6 / 8 / 9 kHz | 41.8 / 14.5 / 6.4 deg | 90.0 / 90.0 / 58.4 deg |
 | Row gain vs isotropic noise at 5 kHz (10 log10 N) | 15.05 (15.05) dB | 13.83 (16.02) dB |
-| Free-field margin at 12 km, 4-6 kHz 197 dB, +25 dB target | +5.53 dB | +4.35 dB |
+| Free-field margin at 12 km, 4-6 kHz 197 dB, +25 dB target | +5.42 dB | +4.25 dB |
 
 #### Table 2. Every build: band, source, planner (ours; `docs/tasks/face3x40_study.json`)
 
 | Build | Family | Band, pulse | Source (rms, model) | Beam at centre, unshaded | Grating-free at top of band | Absorption at centre | Free-field margin 12 km | Deep site ss3 / ss4 / ss5, `large_submerged` | Same, `ship` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `popoto_face_3x32` | 3 x 32 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 3.17 deg | 41.8 deg | 0.314 dB/km | +5.53 dB | +4.0 / -1.3 / -4.4 dB | +5.9 / +0.8 / -3.5 dB |
-| `popoto_face_3x32_ss5` | 3 x 32 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 3.17 deg | 41.8 deg | 0.314 dB/km | +14.56 dB | +13.1 / +7.7 / +4.6 dB | +15.0 / +9.8 / +5.6 dB |
-| `popoto_face_3x40` | 3 x 40 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 4.23 deg | 90.0 deg | 0.314 dB/km | +4.35 dB | +2.9 / -2.5 / -5.6 dB | +4.8 / -0.4 / -4.6 dB |
-| `popoto_face_3x40_2ring` | 3 x 40 | 4-6 kHz, 2 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +10.35 dB | +8.9 / +3.5 / +0.4 dB | +10.8 / +5.6 / +1.4 dB |
-| `popoto_face_3x40_4ring` | 3 x 40 | 5-8 kHz, 2 s | 210 dB, 4 x Neptune T170 (vertical stack) | 3.25 deg | 90.0 deg | 0.452 dB/km | +16.88 dB | +14.1 / +10.0 / +6.9 dB | +16.7 / +11.5 / +7.5 dB |
-| `popoto_face_3x40_8k` | 3 x 40 | 7-9 kHz, 2 s | 197 dB, Neptune T170 | 2.64 deg | 58.4 deg | 0.623 dB/km | +2.32 dB | -0.7 / -4.5 / -7.5 dB | +2.0 / -3.2 / -7.2 dB |
-| `popoto_face_3x40_ss5` | 3 x 40 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +13.39 dB | +11.9 / +6.6 / +3.5 dB | +13.8 / +8.7 / +4.4 dB |
+| `popoto_face_3x32` | 3 x 32 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 3.17 deg | 41.8 deg | 0.314 dB/km | +5.42 dB | +3.9 / -1.4 / -4.5 dB | +5.8 / +0.7 / -3.6 dB |
+| `popoto_face_3x32_ss5` | 3 x 32 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 3.17 deg | 41.8 deg | 0.314 dB/km | +14.46 dB | +13.0 / +7.6 / +4.5 dB | +14.9 / +9.7 / +5.5 dB |
+| `popoto_face_3x40` | 3 x 40 | 4-6 kHz, 2 s | 197 dB, Neptune T170 | 4.23 deg | 90.0 deg | 0.314 dB/km | +4.25 dB | +2.8 / -2.6 / -5.7 dB | +4.7 / -0.5 / -4.7 dB |
+| `popoto_face_3x40_2ring` | 3 x 40 | 4-6 kHz, 2 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +10.25 dB | +8.8 / +3.4 / +0.3 dB | +10.7 / +5.5 / +1.2 dB |
+| `popoto_face_3x40_4ring` | 3 x 40 | 5-8 kHz, 2 s | 210 dB, 4 x Neptune T170 (vertical stack) | 3.25 deg | 90.0 deg | 0.452 dB/km | +16.77 dB | +14.0 / +9.9 / +6.8 dB | +16.6 / +11.4 / +7.4 dB |
+| `popoto_face_3x40_8k` | 3 x 40 | 7-9 kHz, 2 s | 197 dB, Neptune T170 | 2.64 deg | 58.4 deg | 0.623 dB/km | +2.21 dB | -0.8 / -4.6 / -7.7 dB | +1.9 / -3.3 / -7.3 dB |
+| `popoto_face_3x40_ss5` | 3 x 40 | 4-6 kHz, 4 s | 203 dB, 2 x Neptune T170 (vertical stack) | 4.23 deg | 90.0 deg | 0.314 dB/km | +13.28 dB | +11.8 / +6.4 / +3.3 dB | +13.7 / +8.5 / +4.3 dB |
 
 #### Table 3. The planner at each illustrative site: the best margin at 12 km over own depth, `large_submerged` / `ship` (ours; `depthplan.plan`, its margin-planned own depth)
 
 | Site | `popoto_face_3x32` | `popoto_face_3x32_ss5` | `popoto_face_3x40` | `popoto_face_3x40_2ring` | `popoto_face_3x40_4ring` | `popoto_face_3x40_8k` | `popoto_face_3x40_ss5` |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `deep_no_bottom_return` | +10.1 / +11.4 | +19.1 / +20.4 | +8.9 / +10.2 | +14.9 / +16.2 | +20.8 / +22.6 | +4.6 / +8.2 | +18.0 / +19.3 |
-| `deep_no_bottom_return_sea_state_5` | -4.4 / -3.5 | +4.6 / +5.6 | -5.6 / -4.6 | +0.4 / +1.4 | +6.9 / +7.5 | -7.5 / -7.2 | +3.5 / +4.4 |
-| `shelf_100m_sand` | +16.4 / +22.1 | +19.4 / +25.1 | +15.2 / +20.9 | +17.6 / +23.3 | +20.4 / +22.3 | +13.9 / +17.2 | +18.2 / +23.9 |
-| `slope_1000m_silt_profile` | +13.0 / +12.7 | +20.6 / +20.1 | +11.8 / +11.5 | +17.2 / +16.7 | +22.5 / +25.6 | +9.8 / +14.6 | +19.5 / +18.9 |
-| `summer_60m_mud_profile` | +0.4 / -93.5 | +9.5 / -84.4 | -0.8 / -94.6 | +5.2 / -88.6 | +9.5 / -82.1 | -6.0 / -96.7 | +8.3 / -85.6 |
-| `winter_200m_sand_profile` | +12.1 / +33.8 | +14.1 / +35.9 | +10.9 / +32.7 | +12.6 / +34.4 | +13.8 / +42.7 | +7.1 / +38.1 | +12.9 / +34.7 |
+| `deep_no_bottom_return` | +10.0 / +11.3 | +19.0 / +20.3 | +8.8 / +10.1 | +14.8 / +16.1 | +20.7 / +22.5 | +4.4 / +8.1 | +17.9 / +19.2 |
+| `deep_no_bottom_return_sea_state_5` | -4.5 / -3.6 | +4.5 / +5.5 | -5.7 / -4.7 | +0.3 / +1.2 | +6.8 / +7.4 | -7.7 / -7.3 | +3.3 / +4.3 |
+| `shelf_100m_sand` | +16.3 / +22.0 | +19.2 / +25.0 | +15.1 / +20.8 | +17.5 / +23.2 | +20.3 / +22.2 | +13.8 / +17.1 | +18.1 / +23.8 |
+| `slope_1000m_silt_profile` | +12.9 / +12.5 | +20.5 / +20.0 | +11.7 / +11.4 | +17.0 / +16.6 | +22.4 / +25.5 | +9.6 / +14.5 | +19.3 / +18.8 |
+| `summer_60m_mud_profile` | +0.3 / -93.6 | +9.3 / -84.5 | -0.9 / -94.8 | +5.1 / -88.8 | +9.4 / -82.2 | -6.1 / -96.8 | +8.2 / -85.7 |
+| `winter_200m_sand_profile` | +12.0 / +33.7 | +14.0 / +35.8 | +10.8 / +32.5 | +12.4 / +34.2 | +13.7 / +42.6 | +7.0 / +38.0 | +12.8 / +34.6 |
 
 #### Table 5. The projector's direct sound at the hydrophones (`buildspec.describe`: a point source, which overstates it for a vertical-axis ring stack below the rows by an amount not recorded; ours)
 
