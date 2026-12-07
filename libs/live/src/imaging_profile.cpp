@@ -5,13 +5,14 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
 
 #include "sonar/core/parallel.hpp"
 #include "sonar/live/doppler.hpp"
 #include "sonar/live/environment.hpp"
-#include "sonar/sim/refraction.hpp"
 
 namespace sonar::live {
 
@@ -68,11 +69,11 @@ double interp(double x, const std::vector<double>& xp, const std::vector<double>
   return r;
 }
 
-/// recon/profile.py `_drop_jumps` on one [nz, nr] table slice (double in, as the solver gives it): NaN at the nodes
-/// around a second difference above `jump_tol` along either axis, and dsin NaN wherever excess is.
-void drop_jumps_slice(double* e, double* s, std::size_t n_slice, std::int64_t nz, std::int64_t nr, double jump_tol) {
+/// recon/profile.py `_drop_jumps` mask on one [nz, nr] table slice (double excess in): marks 1 in `bad` for non-finite
+/// cells and the 3 nodes around any second difference above `jump_tol` along either axis.
+void mark_jumps_slice(const double* e, std::uint8_t* bad, std::size_t n_slice,
+                      std::int64_t nz, std::int64_t nr, double jump_tol) {
   const auto at = [nr](std::int64_t i, std::int64_t k) { return static_cast<std::size_t>(i * nr + k); };
-  std::vector<std::uint8_t> bad(n_slice, 0);
   for (std::size_t q = 0; q < n_slice; ++q) bad[q] = std::isfinite(e[q]) ? 0 : 1;
   // axis 0 (depth)
   for (std::int64_t i = 0; i + 2 < nz; ++i) {
@@ -85,7 +86,7 @@ void drop_jumps_slice(double* e, double* s, std::size_t n_slice, std::int64_t nz
     }
   }
   // axis 1 (range)
-  for (std::int64_t i = 0; i < nz; ++i) {
+  parallel_for_host(nz, [&](std::int64_t i) {
     for (std::int64_t k = 0; k + 2 < nr; ++k) {
       const double a0 = e[at(i, k + 1)] - e[at(i, k)];
       const double a1 = e[at(i, k + 2)] - e[at(i, k + 1)];
@@ -93,13 +94,1027 @@ void drop_jumps_slice(double* e, double* s, std::size_t n_slice, std::int64_t nz
         for (std::int64_t d = 0; d < 3; ++d) bad[at(i, k + d)] = 1;
       }
     }
+  });
+}
+
+struct FastContacts {
+  int n_top = 0;
+  int n_bot = 0;
+  bool last_top = false;
+};
+
+inline FastContacts fast_contacts(int d0, int m) {
+  const bool up = d0 < 0;
+  const int n_top = up ? (m + 1) / 2 : m / 2;
+  const bool last_top = m > 0 ? (up != (m % 2 == 0)) : false;
+  return {n_top, m - n_top, last_top};
+}
+
+inline double clip_d(double v, double lo, double hi) { return std::min(std::max(v, lo), hi); }
+
+inline double sign_d(double v) {
+  if (v > 0.0) return 1.0;
+  if (v < 0.0) return -1.0;
+  if (v == 0.0) return 0.0;
+  return std::numeric_limits<double>::quiet_NaN();
+}
+
+inline double fast_log1p_ratio(double y) {
+  if (std::abs(y) <= 0.18) {
+    const double inv = 1.0 / (2.0 + y);
+    const double u = y * inv;
+    const double u2 = u * u;
+    return (2.0 * inv) *
+           (1.0 + u2 * ((1.0 / 3.0) +
+                        u2 * (0.2 + u2 * ((1.0 / 7.0) +
+                                          u2 * ((1.0 / 9.0) + u2 * ((1.0 / 11.0) + u2 * (1.0 / 13.0)))))));
   }
-  const double nan = std::numeric_limits<double>::quiet_NaN();
-  for (std::size_t q = 0; q < n_slice; ++q) {
-    if (bad[q] != 0 && std::isfinite(e[q])) e[q] = nan;
-    if (std::isnan(e[q])) s[q] = nan;
+  return std::log1p(y) / y;
+}
+
+inline double fast_sin_at(double p, double s2, double cs, double c) {
+  return std::sqrt(std::max(s2 - p * p * (c - cs) * (c + cs), 0.0));
+}
+
+inline double fast_layer_x(double p, double s2, double cs, double za, double zb, double ca, double cb,
+                           bool zero_a, bool zero_b) {
+  const double dz = zb - za;
+  if (!(dz > 0.0)) return 0.0;
+  const double sa = zero_a ? 0.0 : fast_sin_at(p, s2, cs, ca);
+  const double sb = zero_b ? 0.0 : fast_sin_at(p, s2, cs, cb);
+  const double den = sa + sb;
+  return p * (ca + cb) * dz / (den > 0.0 ? den : 1.0);
+}
+
+inline void fast_layer_xt(double p, double s2, double cs, double za, double zb, double ca, double cb,
+                          bool zero_a, bool zero_b, double& out_x, double& out_t) {
+  const double dz = zb - za;
+  if (!(dz > 0.0)) {
+    out_x = 0.0;
+    out_t = 0.0;
+    return;
+  }
+  const double sa = zero_a ? 0.0 : fast_sin_at(p, s2, cs, ca);
+  const double sb = zero_b ? 0.0 : fast_sin_at(p, s2, cs, cb);
+  const double den = sa + sb;
+  const double den_s = den > 0.0 ? den : 1.0;
+  out_x = p * (ca + cb) * dz / den_s;
+  const double dc = cb - ca;
+  const double w = p * p * (ca + cb) / (den_s * (1.0 + sb));
+  out_t = dz * (fast_log1p_ratio(dc / ca) / ca + fast_log1p_ratio(w * dc) * w);
+}
+
+struct FastProfile {
+  std::vector<double> depth;
+  std::vector<double> speed;
+  std::vector<double> gradient;
+  double bottom = 0.0;
+  bool has_bottom = false;
+  int n_layers = 0;
+
+  FastProfile(std::vector<double> d, std::vector<double> c, bool hb)
+      : depth(std::move(d)), speed(std::move(c)), bottom(depth.back()), has_bottom(hb),
+        n_layers(static_cast<int>(depth.size()) - 1) {
+    gradient.resize(static_cast<std::size_t>(n_layers));
+    for (int i = 0; i < n_layers; ++i) {
+      const auto ui = static_cast<std::size_t>(i);
+      gradient[ui] = (speed[ui + 1] - speed[ui]) / (depth[ui + 1] - depth[ui]);
+    }
+  }
+
+  double c_at(double z) const {
+    if (std::isnan(z)) return std::numeric_limits<double>::quiet_NaN();
+    if (z <= depth.front()) return speed.front();
+    if (z >= depth.back()) return speed.back();
+    const auto it = std::upper_bound(depth.begin(), depth.end(), z);
+    const auto j = static_cast<std::size_t>(it - depth.begin()) - 1;
+    return gradient[j] * (z - depth[j]) + speed[j];
+  }
+
+  int layer_index(double z) const {
+    const auto it = std::upper_bound(depth.begin(), depth.end(), z);
+    const int idx = static_cast<int>(it - depth.begin()) - 1;
+    return std::min(std::max(idx, 0), n_layers - 1);
+  }
+
+  int lower_layer_index(double z) const {
+    const auto lb = std::lower_bound(depth.begin(), depth.end(), z);
+    const int idx = static_cast<int>(lb - depth.begin()) - 1;
+    return std::min(std::max(idx, 0), n_layers - 1);
+  }
+};
+
+struct FastChannel {
+  double top = 0.0;
+  double bot = 0.0;
+  int top_layer = 0;
+  int bot_layer = 0;
+  bool top_turn = false;
+  bool bot_turn = false;
+};
+
+inline FastChannel find_fast_channel(const FastProfile& prof, double p, double s2, double cs, double cos_a,
+                                     double zs, int js_top, int jb_bot) {
+  const auto& d = prof.depth;
+  const auto& c = prof.speed;
+  const auto& g = prof.gradient;
+  const auto turns_at = [&](double cj) { return s2 - p * p * (cj - cs) * (cj + cs) <= 0.0; };
+  const double two_half_sq = s2 / (1.0 + cos_a);
+  const double denom_cos = std::max(cos_a, 1e-300);
+  const auto inv_minus = [&](double cj) { return (cs - cj + cj * two_half_sq) / denom_cos; };
+
+  FastChannel ch;
+  ch.top = 0.0;
+  ch.top_layer = 0;
+  for (int j = js_top; j >= 0; --j) {
+    const auto uj = static_cast<std::size_t>(j);
+    const double upper_end = std::min(d[uj + 1], zs);
+    if (turns_at(c[uj])) {
+      const double z_star =
+          g[uj] != 0.0
+              ? (j == js_top ? (zs + (cs * two_half_sq) / (g[uj] * denom_cos)) : (d[uj] + inv_minus(c[uj]) / g[uj]))
+              : upper_end;
+      ch.top = clip_d(z_star, d[uj], upper_end);
+      ch.top_turn = true;
+      ch.top_layer = j;
+      break;
+    }
+  }
+  ch.bot = prof.bottom;
+  ch.bot_layer = prof.n_layers - 1;
+  for (int j = jb_bot; j < prof.n_layers; ++j) {
+    const auto uj = static_cast<std::size_t>(j);
+    const double lower_start = std::max(d[uj], zs);
+    if (turns_at(c[uj + 1])) {
+      const double z_star =
+          g[uj] != 0.0
+              ? ((j == jb_bot && zs >= d[uj]) ? (zs + (cs * two_half_sq) / (g[uj] * denom_cos))
+                                              : (d[uj] + inv_minus(c[uj]) / g[uj]))
+              : lower_start;
+      ch.bot = clip_d(z_star, lower_start, d[uj + 1]);
+      ch.bot_turn = true;
+      ch.bot_layer = j;
+      break;
+    }
+  }
+  return ch;
+}
+
+inline double leg_x_range(const FastProfile& prof, double p, double s2, double cs, double z1, double z2,
+                          int i_lo, int i_hi, bool turn1, bool turn2) {
+  if (!(z2 > z1)) return 0.0;
+  double sum_x = 0.0;
+  const auto& d = prof.depth;
+  const auto& c = prof.speed;
+  const auto& g = prof.gradient;
+  for (int i = i_lo; i <= i_hi; ++i) {
+    const auto ui = static_cast<std::size_t>(i);
+    const double za = std::max(z1, d[ui]);
+    const double zb = std::min(z2, d[ui + 1]);
+    if (!(zb > za)) continue;
+    sum_x += fast_layer_x(p, s2, cs, za, zb, c[ui] + g[ui] * (za - d[ui]), c[ui] + g[ui] * (zb - d[ui]),
+                          turn1 && (za == z1), turn2 && (zb == z2));
+  }
+  return sum_x;
+}
+
+inline void leg_xt_range(const FastProfile& prof, double p, double s2, double cs, double z1, double z2,
+                         int i_lo, int i_hi, bool turn1, bool turn2, double& out_x, double& out_t) {
+  out_x = 0.0;
+  out_t = 0.0;
+  if (!(z2 > z1)) return;
+  const auto& d = prof.depth;
+  const auto& c = prof.speed;
+  const auto& g = prof.gradient;
+  for (int i = i_lo; i <= i_hi; ++i) {
+    const auto ui = static_cast<std::size_t>(i);
+    const double za = std::max(z1, d[ui]);
+    const double zb = std::min(z2, d[ui + 1]);
+    if (!(zb > za)) continue;
+    double lx = 0.0, lt = 0.0;
+    fast_layer_xt(p, s2, cs, za, zb, c[ui] + g[ui] * (za - d[ui]), c[ui] + g[ui] * (zb - d[ui]),
+                  turn1 && (za == z1), turn2 && (zb == z2), lx, lt);
+    out_x += lx;
+    out_t += lt;
   }
 }
+
+inline double combine_legs(int d0, int m, const FastContacts& ct, double s_top, double s_bot, double t_top) {
+  const double whole = s_top + s_bot;
+  const double t_bot = whole - t_top;
+  const double first = d0 < 0 ? s_top : s_bot;
+  const double last = ct.last_top ? t_top : t_bot;
+  return first + static_cast<double>(std::max(m - 1, 0)) * whole + last;
+}
+
+// Single-pass x-only family evaluator (zero log1p, zero atan2, zero binary searches).
+inline double eval_family_x_fast(const FastProfile& prof, double zs, double cs, int js_top, int jb_bot,
+                                 double a, int d0, int m, const FastContacts& ct, double zt, int li_zt) {
+  const double sin_a = std::sin(a);
+  const double cos_a = std::cos(a);
+  const double p = cos_a / cs;
+  const double s2 = sin_a * sin_a;
+  const FastChannel ch = find_fast_channel(prof, p, s2, cs, cos_a, zs, js_top, jb_bot);
+  const double ztc = clip_d(zt, ch.top, ch.bot);
+  const int li_ztc = std::min(std::max(li_zt, ch.top_layer), ch.bot_layer);
+  const int li_zsc = std::min(std::max(js_top, ch.top_layer), ch.bot_layer);
+  if (m == 0) {
+    const double lo_d = std::min(zs, ztc), hi_d = std::max(zs, ztc);
+    return leg_x_range(prof, p, s2, cs, lo_d, hi_d, std::min(li_zsc, li_ztc), std::max(li_zsc, li_ztc),
+                       ch.top_turn && (lo_d <= ch.top), ch.bot_turn && (hi_d >= ch.bot));
+  }
+  if (zs <= ztc) {
+    const double s1 = leg_x_range(prof, p, s2, cs, ch.top, zs, ch.top_layer, li_zsc, ch.top_turn, false);
+    const double s2_leg = leg_x_range(prof, p, s2, cs, zs, ztc, li_zsc, li_ztc,
+                                      ch.top_turn && (zs <= ch.top), ch.bot_turn && (ztc >= ch.bot));
+    const double s3 = leg_x_range(prof, p, s2, cs, ztc, ch.bot, li_ztc, ch.bot_layer, false, ch.bot_turn);
+    return combine_legs(d0, m, ct, s1, s2_leg + s3, s1 + s2_leg);
+  }
+  const double s1 = leg_x_range(prof, p, s2, cs, ch.top, ztc, ch.top_layer, li_ztc, ch.top_turn, false);
+  const double s2_leg = leg_x_range(prof, p, s2, cs, ztc, zs, li_ztc, li_zsc, ch.top_turn && (ztc <= ch.top), false);
+  const double s3 = leg_x_range(prof, p, s2, cs, zs, ch.bot, li_zsc, ch.bot_layer, false, ch.bot_turn);
+  return combine_legs(d0, m, ct, s1 + s2_leg, s3, s1);
+}
+
+struct WaveNode {
+  double a = 0.0;
+  double x = 0.0;
+  double t = 0.0;
+  double p = 0.0;
+  double s_launch = 0.0;
+  double ch_top = 0.0;
+  double ch_bot = 0.0;
+  int top_layer = -1;
+  int bot_layer = -1;
+  bool top_turn = false;
+  bool bot_turn = false;
+  bool inside = false;
+  bool valid = false;
+  bool clean = false;
+};
+
+inline bool channel_strictly_interior(const FastProfile& prof, const FastChannel& ch, double z) {
+  if (!(z > ch.top + 1e-6 && z < ch.bot - 1e-6)) return false;
+  if (ch.top_turn) {
+    const auto ut = static_cast<std::size_t>(ch.top_layer);
+    if (!(ch.top > prof.depth[ut] + 1e-7 && ch.top < prof.depth[ut + 1] - 1e-7)) return false;
+  }
+  if (ch.bot_turn) {
+    const auto ub = static_cast<std::size_t>(ch.bot_layer);
+    if (!(ch.bot > prof.depth[ub] + 1e-7 && ch.bot < prof.depth[ub + 1] - 1e-7)) return false;
+  }
+  return true;
+}
+
+inline WaveNode eval_wave_node(const FastProfile& prof, double zs, double cs, int js_top, int jb_bot,
+                               double a, int d0, int m, int max_turns, const FastContacts& ct,
+                               double zt, int li_zt) {
+  WaveNode node;
+  node.a = a;
+  const double sin_a = std::sin(a);
+  const double cos_a = std::cos(a);
+  const double p = cos_a / cs;
+  const double s2 = sin_a * sin_a;
+  node.p = p;
+  node.s_launch = d0 < 0 ? -sin_a : sin_a;
+
+  const FastChannel ch = find_fast_channel(prof, p, s2, cs, cos_a, zs, js_top, jb_bot);
+  node.ch_top = ch.top;
+  node.ch_bot = ch.bot;
+  node.top_layer = ch.top_layer;
+  node.bot_layer = ch.bot_layer;
+  node.top_turn = ch.top_turn;
+  node.bot_turn = ch.bot_turn;
+
+  const int n_surface = ch.top_turn ? 0 : ct.n_top;
+  const int n_bottom = ch.bot_turn ? 0 : ct.n_bot;
+  const int turns = (ch.top_turn ? ct.n_top : 0) + (ch.bot_turn ? ct.n_bot : 0);
+  const bool inside = (zt >= ch.top - 1e-9) && (zt <= ch.bot + 1e-9);
+  node.inside = inside;
+  const bool direction_ok = d0 < 0 ? zt <= zs : zt >= zs;
+  const bool lost = (ct.n_bot > 0) && !ch.bot_turn && !prof.has_bottom;
+  const bool degen = (ct.n_top > 0 && ch.top_turn && (zs - ch.top < 1e-6)) ||
+                     (ct.n_bot > 0 && ch.bot_turn && (ch.bot - zs < 1e-6));
+
+  const double ztc = clip_d(zt, ch.top, ch.bot);
+  const int li_ztc = std::min(std::max(li_zt, ch.top_layer), ch.bot_layer);
+  const int li_zsc = std::min(std::max(js_top, ch.top_layer), ch.bot_layer);
+
+  if (m == 0) {
+    const double lo_d = std::min(zs, ztc), hi_d = std::max(zs, ztc);
+    leg_xt_range(prof, p, s2, cs, lo_d, hi_d, std::min(li_zsc, li_ztc), std::max(li_zsc, li_ztc),
+                 ch.top_turn && (lo_d <= ch.top), ch.bot_turn && (hi_d >= ch.bot), node.x, node.t);
+  } else if (zs <= ztc) {
+    double s1_x = 0.0, s1_t = 0.0, s2_x = 0.0, s2_t = 0.0, s3_x = 0.0, s3_t = 0.0;
+    leg_xt_range(prof, p, s2, cs, ch.top, zs, ch.top_layer, li_zsc, ch.top_turn, false, s1_x, s1_t);
+    leg_xt_range(prof, p, s2, cs, zs, ztc, li_zsc, li_ztc,
+                 ch.top_turn && (zs <= ch.top), ch.bot_turn && (ztc >= ch.bot), s2_x, s2_t);
+    leg_xt_range(prof, p, s2, cs, ztc, ch.bot, li_ztc, ch.bot_layer, false, ch.bot_turn, s3_x, s3_t);
+    node.x = combine_legs(d0, m, ct, s1_x, s2_x + s3_x, s1_x + s2_x);
+    node.t = combine_legs(d0, m, ct, s1_t, s2_t + s3_t, s1_t + s2_t);
+  } else {
+    double s1_x = 0.0, s1_t = 0.0, s2_x = 0.0, s2_t = 0.0, s3_x = 0.0, s3_t = 0.0;
+    leg_xt_range(prof, p, s2, cs, ch.top, ztc, ch.top_layer, li_ztc, ch.top_turn, false, s1_x, s1_t);
+    leg_xt_range(prof, p, s2, cs, ztc, zs, li_ztc, li_zsc, ch.top_turn && (ztc <= ch.top), false, s2_x, s2_t);
+    leg_xt_range(prof, p, s2, cs, zs, ch.bot, li_zsc, ch.bot_layer, false, ch.bot_turn, s3_x, s3_t);
+    node.x = combine_legs(d0, m, ct, s1_x + s2_x, s3_x, s1_x);
+    node.t = combine_legs(d0, m, ct, s1_t + s2_t, s3_t, s1_t);
+  }
+
+  node.valid = inside && (m == 0 ? direction_ok : true) && !lost && (node.x >= 0.0) &&
+               (n_surface == 0) && (n_bottom == 0) && (turns <= max_turns) && !degen;
+  node.clean = node.valid && channel_strictly_interior(prof, ch, zt);
+  return node;
+}
+
+/// Cumulative prefix tables across profile knots for both range x and travel time t on one sensor depth.
+struct SensorFan {
+  double zs = 0.0;
+  double cs = 0.0;
+  int js_top = 0;
+  int jb_bot = 0;
+  std::size_t n_knots = 0;
+  std::size_t j_end_top_turn = 0;
+  std::size_t j_end_bot_turn = 0;
+  std::vector<double> sin_a;
+  std::vector<double> p;
+  std::vector<double> s2;
+  std::vector<FastChannel> ch;
+  std::vector<double> xs_top, xs_bot, whole_x;
+  std::vector<double> ts_top, ts_bot, whole_t;
+  std::vector<double> x_nodes;  // [n_fan, n_knots]
+  std::vector<double> t_nodes;  // [n_fan, n_knots]
+};
+
+inline void from_top_xt(const FastProfile& prof, const SensorFan& fan, std::size_t j, double z, int li,
+                        double& out_x, double& out_t, bool& inside) {
+  const FastChannel& ch = fan.ch[j];
+  if (z <= ch.top) {
+    inside = (z >= ch.top - 1e-9);
+    out_x = 0.0;
+    out_t = 0.0;
+    return;
+  }
+  if (z >= ch.bot) {
+    inside = (z <= ch.bot + 1e-9);
+    out_x = fan.whole_x[j];
+    out_t = fan.whole_t[j];
+    return;
+  }
+  inside = true;
+  const auto uli = static_cast<std::size_t>(li);
+  const double start = clip_d(prof.depth[uli], ch.top, ch.bot);
+  const double end = std::max(z, start);
+  double px = 0.0, pt = 0.0;
+  if (end > start) {
+    const double ca = prof.speed[uli] + prof.gradient[uli] * (start - prof.depth[uli]);
+    const double cb = prof.speed[uli] + prof.gradient[uli] * (end - prof.depth[uli]);
+    fast_layer_xt(fan.p[j], fan.s2[j], fan.cs, start, end, ca, cb,
+                  ch.top_turn && (start == ch.top), false, px, pt);
+  }
+  const std::size_t idx = j * fan.n_knots + uli;
+  out_x = fan.x_nodes[idx] + px;
+  out_t = fan.t_nodes[idx] + pt;
+}
+
+inline double fan_family_val(double v_top, double v_bot, double v_whole, int d0, int m, const FastContacts& ct,
+                             double g) {
+  if (m == 0) return d0 < 0 ? v_top - g : g - v_top;
+  const double first = d0 < 0 ? v_top : v_bot;
+  const double last = ct.last_top ? g : v_whole - g;
+  return first + static_cast<double>(std::max(m - 1, 0)) * v_whole + last;
+}
+
+inline double hermite_cubic(double u, double y0, double y1, double dy0, double dy1) {
+  const double u2 = u * u;
+  const double u3 = u2 * u;
+  return (2.0 * u3 - 3.0 * u2 + 1.0) * y0 + (u3 - 2.0 * u2 + u) * dy0 + (-2.0 * u3 + 3.0 * u2) * y1 + (u3 - u2) * dy1;
+}
+
+struct QuadPoly {
+  double x0 = 0.0;
+  double x1 = 0.0;
+  double c0 = 0.0;
+  double c1 = 0.0;
+  double c2 = 0.0;
+
+  static QuadPoly fit(double xa, double ya, double xb, double yb, double xc, double yc) {
+    QuadPoly q;
+    q.x0 = xa;
+    q.x1 = xb;
+    q.c0 = ya;
+    const double d01 = (yb - ya) / (xb - xa);
+    const double d12 = (yc - yb) / (xc - xb);
+    q.c1 = d01;
+    q.c2 = (d12 - d01) / (xc - xa);
+    return q;
+  }
+
+  double eval(double x) const { return c0 + (x - x0) * (c1 + (x - x1) * c2); }
+};
+
+template <typename T>
+struct RawBuf {
+  std::unique_ptr<T[]> ptr;
+  std::size_t cap = 0;
+
+  void ensure(std::size_t n) {
+    if (cap < n) {
+      ptr.reset(new T[n]);
+      cap = n;
+    }
+  }
+  T* data() { return ptr.get(); }
+};
+
+struct TableScratch {
+  RawBuf<double> excess_d;
+  RawBuf<std::uint8_t> bad;
+};
+
+std::mutex g_table_scratch_mutex;
+std::unique_ptr<TableScratch> g_table_scratch;
+
+void fast_first_arrival_tables(const FastProfile& prof, const std::vector<double>& sensor_depths, double c_ref,
+                               double dr, std::int64_t nr, double z0, double dz, std::int64_t nz, int max_turns,
+                               const std::vector<double>& grid, double tol, double jump_tol,
+                               std::vector<float>& out_excess, std::vector<float>& out_dsin,
+                               double& out_margin, bool& out_any) {
+  const std::size_t n_zs = sensor_depths.size();
+  const std::size_t n_fan = grid.size();
+  const auto per_zs = static_cast<std::size_t>(nz * nr);
+  const std::size_t n_total = n_zs * per_zs;
+  const double nan_d = std::numeric_limits<double>::quiet_NaN();
+  const float nan_f = std::numeric_limits<float>::quiet_NaN();
+  const double inf_d = std::numeric_limits<double>::infinity();
+
+  const std::size_t batch_zs =
+      (per_zs == 0) ? n_zs : std::min(n_zs, std::max<std::size_t>(1, 2000000ULL / per_zs));
+  const std::size_t batch_elems = std::max<std::size_t>(1, batch_zs * per_zs);
+
+  std::unique_ptr<TableScratch> scratch;
+  {
+    const std::lock_guard<std::mutex> lock(g_table_scratch_mutex);
+    if (g_table_scratch) scratch = std::move(g_table_scratch);
+  }
+  if (!scratch) scratch = std::make_unique<TableScratch>();
+  scratch->excess_d.ensure(batch_elems);
+  scratch->bad.ensure(batch_elems);
+  double* const excess_ptr = scratch->excess_d.data();
+  std::uint8_t* const bad_ptr = scratch->bad.data();
+
+  out_excess.resize(n_total);
+  out_dsin.resize(n_total);
+
+  // 1. Precompute cumulative knot prefix tables (both range x and travel time t) per sensor depth in O(n_fan * K).
+  std::vector<SensorFan> fans(n_zs);
+  for (std::size_t is = 0; is < n_zs; ++is) {
+    SensorFan& f = fans[is];
+    f.zs = sensor_depths[is];
+    f.cs = prof.c_at(f.zs);
+    f.js_top = prof.layer_index(f.zs);
+    f.jb_bot = prof.lower_layer_index(f.zs);
+    f.n_knots = prof.depth.size();
+    f.sin_a.resize(n_fan);
+    f.p.resize(n_fan);
+    f.s2.resize(n_fan);
+    f.ch.resize(n_fan);
+    f.xs_top.resize(n_fan);
+    f.xs_bot.resize(n_fan);
+    f.whole_x.resize(n_fan);
+    f.ts_top.resize(n_fan);
+    f.ts_bot.resize(n_fan);
+    f.whole_t.resize(n_fan);
+    f.x_nodes.resize(n_fan * f.n_knots);
+    f.t_nodes.resize(n_fan * f.n_knots);
+  }
+
+  if (n_fan > 0) {
+    parallel_for_host(static_cast<std::int64_t>(n_zs * n_fan), [&](std::int64_t idx) {
+      const auto is = static_cast<std::size_t>(idx) / n_fan;
+      const auto j = static_cast<std::size_t>(idx) % n_fan;
+      SensorFan& f = fans[is];
+      const double a = grid[j];
+      const double sin_a = std::sin(a);
+      const double cos_a = std::cos(a);
+      const double p = cos_a / f.cs;
+      const double s2 = sin_a * sin_a;
+      const FastChannel ch = find_fast_channel(prof, p, s2, f.cs, cos_a, f.zs, f.js_top, f.jb_bot);
+      f.sin_a[j] = sin_a;
+      f.p[j] = p;
+      f.s2[j] = s2;
+      f.ch[j] = ch;
+
+      const std::size_t row_off = j * f.n_knots;
+      double acc_x = 0.0, acc_t = 0.0;
+      f.x_nodes[row_off] = 0.0;
+      f.t_nodes[row_off] = 0.0;
+      for (int k = 0; k < prof.n_layers; ++k) {
+        const auto uk = static_cast<std::size_t>(k);
+        const double za = clip_d(prof.depth[uk], ch.top, ch.bot);
+        const double zb = clip_d(prof.depth[uk + 1], ch.top, ch.bot);
+        if (zb > za) {
+          const double ca = prof.speed[uk] + prof.gradient[uk] * (za - prof.depth[uk]);
+          const double cb = prof.speed[uk] + prof.gradient[uk] * (zb - prof.depth[uk]);
+          double lx = 0.0, lt = 0.0;
+          fast_layer_xt(p, s2, f.cs, za, zb, ca, cb,
+                        ch.top_turn && (za == ch.top), ch.bot_turn && (zb >= ch.bot), lx, lt);
+          acc_x += lx;
+          acc_t += lt;
+        }
+        f.x_nodes[row_off + uk + 1] = acc_x;
+        f.t_nodes[row_off + uk + 1] = acc_t;
+      }
+      f.whole_x[j] = acc_x;
+      f.whole_t[j] = acc_t;
+      bool ins_s = false;
+      double xt_s = 0.0, tt_s = 0.0;
+      from_top_xt(prof, f, j, f.zs, f.js_top, xt_s, tt_s, ins_s);
+      f.xs_top[j] = xt_s;
+      f.ts_top[j] = tt_s;
+      f.xs_bot[j] = acc_x - xt_s;
+      f.ts_bot[j] = acc_t - tt_s;
+    });
+
+    for (std::size_t is = 0; is < n_zs; ++is) {
+      SensorFan& f = fans[is];
+      std::size_t last_top = 0, last_bot = 0;
+      bool any_top = false, any_bot = false;
+      for (std::size_t j = 0; j < n_fan; ++j) {
+        if (f.ch[j].top_turn) {
+          any_top = true;
+          last_top = j;
+        }
+        if (f.ch[j].bot_turn) {
+          any_bot = true;
+          last_bot = j;
+        }
+      }
+      f.j_end_top_turn = any_top ? std::min(n_fan, last_top + 2) : 0;
+      f.j_end_bot_turn = any_bot ? std::min(n_fan, last_bot + 2) : 0;
+    }
+  }
+
+  // 2. Solve all (is, iz) rows in parallel chunks (reusing per-worker buffers and writing in-place into scratch).
+  const std::int64_t total_rows = static_cast<std::int64_t>(n_zs) * nz;
+  const double inv_dr = 1.0 / dr;
+  const double inv_c_ref = 1.0 / c_ref;
+
+  struct SmoothPairTask {
+    WaveNode L;
+    WaveNode R;
+    std::int64_t k_lo;
+    std::int64_t k_hi;
+    int depth;
+  };
+
+  std::vector<double> r_sq(static_cast<std::size_t>(nr));
+  for (std::int64_t k = 0; k < nr; ++k) {
+    const double rk = static_cast<double>(k) * dr;
+    r_sq[static_cast<std::size_t>(k)] = rk * rk;
+  }
+  std::vector<double> row_margin(static_cast<std::size_t>(total_rows), -1.0);
+  std::vector<std::uint8_t> row_any(static_cast<std::size_t>(total_rows), 0);
+
+  for (std::size_t is0 = 0; is0 < n_zs; is0 += batch_zs) {
+  const std::size_t is1 = std::min(n_zs, is0 + batch_zs);
+  const std::int64_t batch_rows = static_cast<std::int64_t>(is1 - is0) * nz;
+  const std::int64_t n_chunks = std::max<std::int64_t>(1, std::min<std::int64_t>(batch_rows, 32));
+  parallel_for_host(n_chunks, [&](std::int64_t chunk_idx) {
+    const std::int64_t r_begin = (chunk_idx * batch_rows) / n_chunks;
+    const std::int64_t r_end = ((chunk_idx + 1) * batch_rows) / n_chunks;
+    if (r_begin >= r_end) return;
+
+    std::vector<double> dir_x(n_fan), dir_t(n_fan);
+    std::vector<std::uint8_t> in_dir(n_fan);
+    std::vector<double> gx_row(max_turns > 0 ? n_fan : 0), gt_row(max_turns > 0 ? n_fan : 0);
+    std::vector<std::uint8_t> in_row(max_turns > 0 ? n_fan : 0);
+    std::vector<WaveNode> fan_nodes(n_fan);
+    std::vector<double> row_s(static_cast<std::size_t>(nr));
+    SmoothPairTask stack[32];
+
+    for (std::int64_t b_row = r_begin; b_row < r_end; ++b_row) {
+      const auto local_is = static_cast<std::size_t>(b_row / nz);
+      const std::size_t is = is0 + local_is;
+      const std::int64_t iz = b_row % nz;
+      const SensorFan& fan = fans[is];
+      const double zs = fan.zs;
+      const double cs = fan.cs;
+      const std::size_t slice_node = local_is * per_zs + static_cast<std::size_t>(iz * nr);
+      const std::size_t out_node = is * per_zs + static_cast<std::size_t>(iz * nr);
+
+      double* const best_t = excess_ptr + slice_node;
+      double* const best_s = row_s.data();
+      std::fill_n(best_t, static_cast<std::size_t>(nr), inf_d);
+
+      const double z_row = clip_d(z0 + static_cast<double>(iz) * dz, 0.0, prof.bottom);
+      const double z_dir = std::abs(z_row - zs) < 1e-6 ? (zs + 1e-6 <= prof.bottom ? zs + 1e-6 : zs - 1e-6) : z_row;
+      const int li_row = prof.layer_index(z_row);
+      const int li_dir = prof.layer_index(z_dir);
+
+      const int i_dir_lo = std::min(fan.js_top, li_dir);
+      const int i_dir_hi = std::max(fan.js_top, li_dir);
+      for (std::size_t j = 0; j < n_fan; ++j) {
+        const FastChannel& ch = fan.ch[j];
+        in_dir[j] = ((z_dir >= ch.top - 1e-9) && (z_dir <= ch.bot + 1e-9)) ? 1 : 0;
+        const double ztc = clip_d(z_dir, ch.top, ch.bot);
+        const double lo_d = std::min(zs, ztc), hi_d = std::max(zs, ztc);
+        leg_xt_range(prof, fan.p[j], fan.s2[j], cs, lo_d, hi_d, i_dir_lo, i_dir_hi,
+                     ch.top_turn && (lo_d <= ch.top), ch.bot_turn && (hi_d >= ch.bot),
+                     dir_x[j], dir_t[j]);
+      }
+
+      if (max_turns > 0) {
+        for (std::size_t j = 0; j < n_fan; ++j) {
+          bool ins = false;
+          from_top_xt(prof, fan, j, z_row, li_row, gx_row[j], gt_row[j], ins);
+          in_row[j] = ins ? 1 : 0;
+        }
+      }
+
+      auto make_fan_node = [&](std::size_t j, int d0, int m, const FastContacts& ct, double z) -> WaveNode {
+        WaveNode node;
+        node.a = grid[j];
+        if (m == 0) {
+          node.x = dir_x[j];
+          node.t = dir_t[j];
+          node.inside = (in_dir[j] != 0);
+        } else {
+          node.x = fan_family_val(fan.xs_top[j], fan.xs_bot[j], fan.whole_x[j], d0, m, ct, gx_row[j]);
+          node.t = fan_family_val(fan.ts_top[j], fan.ts_bot[j], fan.whole_t[j], d0, m, ct, gt_row[j]);
+          node.inside = (in_row[j] != 0);
+        }
+        node.p = fan.p[j];
+        node.s_launch = d0 < 0 ? -fan.sin_a[j] : fan.sin_a[j];
+        const FastChannel& ch = fan.ch[j];
+        node.ch_top = ch.top;
+        node.ch_bot = ch.bot;
+        node.top_layer = ch.top_layer;
+        node.bot_layer = ch.bot_layer;
+        node.top_turn = ch.top_turn;
+        node.bot_turn = ch.bot_turn;
+        const int n_surf = ch.top_turn ? 0 : ct.n_top;
+        const int n_bot = ch.bot_turn ? 0 : ct.n_bot;
+        const int turns = (ch.top_turn ? ct.n_top : 0) + (ch.bot_turn ? ct.n_bot : 0);
+        const bool dir_ok = d0 < 0 ? z <= zs : z >= zs;
+        const bool lost = (ct.n_bot > 0) && !ch.bot_turn && !prof.has_bottom;
+        const bool degen = (ct.n_top > 0 && ch.top_turn && (zs - ch.top < 1e-6)) ||
+                           (ct.n_bot > 0 && ch.bot_turn && (ch.bot - zs < 1e-6));
+        node.valid = node.inside && (m == 0 ? dir_ok : true) && !lost && (node.x >= 0.0) &&
+                     (n_surf == 0) && (n_bot == 0) && (turns <= max_turns) && !degen;
+        node.clean = node.valid && channel_strictly_interior(prof, ch, z);
+        return node;
+      };
+
+      auto bin_window = [&](double xa, double xb, std::int64_t k_lo_b, std::int64_t k_hi_b,
+                            std::int64_t& k_first, std::int64_t& k_last) -> bool {
+        if (!std::isfinite(xa) || !std::isfinite(xb) || xa == xb) return false;
+        const double x_min = std::min(xa, xb), x_max = std::max(xa, xb);
+        k_first = std::max<std::int64_t>(k_lo_b, static_cast<std::int64_t>(std::floor(x_min * inv_dr)) - 1);
+        k_last = std::min<std::int64_t>(k_hi_b, static_cast<std::int64_t>(std::ceil(x_max * inv_dr)) + 1);
+        while (k_first <= k_last && std::max(static_cast<double>(k_first) * dr, 1e-6) < x_min) ++k_first;
+        while (k_last >= k_first && !(std::max(static_cast<double>(k_last) * dr, 1e-6) < x_max)) --k_last;
+        return k_first <= k_last;
+      };
+
+      for (int m = 0; m <= max_turns; ++m) {
+        const double z = m == 0 ? z_dir : z_row;
+        const int li = m == 0 ? li_dir : li_row;
+
+        for (const int d0 : {-1, 1}) {
+          const bool dir_ok = d0 < 0 ? (z <= zs) : (z >= zs);
+          if (m == 0 && !dir_ok) continue;
+          const FastContacts ct = fast_contacts(d0, m);
+
+          auto prune_bracket = [&](const WaveNode& nL, const WaveNode& nR) -> bool {
+            if (!nL.inside && !nR.inside) return true;
+            if ((ct.n_top > 0) && !nL.top_turn && !nR.top_turn) return true;
+            if ((ct.n_bot > 0) && !nL.bot_turn && !nR.bot_turn) return true;
+            if ((ct.n_top > 0 && nR.top_turn && (zs - nR.ch_top < 1e-6)) ||
+                (ct.n_bot > 0 && nR.bot_turn && (nR.ch_bot - zs < 1e-6))) {
+              return true;
+            }
+            return false;
+          };
+
+          auto solve_illinois_range = [&](const WaveNode& nL, const WaveNode& nR,
+                                          std::int64_t k_first, std::int64_t k_last) {
+            for (std::int64_t k = k_first; k <= k_last; ++k) {
+              const double r = std::max(static_cast<double>(k) * dr, 1e-6);
+              const double fa = nL.x - r, fb = nR.x - r;
+              if ((fa > 0.0) == (fb > 0.0)) continue;
+              double lo = nL.a, hi = nR.a, flo = fa, fhi = fb, a = 0.5 * (lo + hi);
+              int side = 0;
+              const double tl = tol * std::max(1.0, r);
+              for (int it = 0; it < 60; ++it) {
+                const double den = fhi - flo;
+                a = den != 0.0 ? (lo * fhi - hi * flo) / den : 0.5 * (lo + hi);
+                if (!((a > std::min(lo, hi)) && (a < std::max(lo, hi)))) a = 0.5 * (lo + hi);
+                const double fv = eval_family_x_fast(prof, zs, cs, fan.js_top, fan.jb_bot, a, d0, m, ct, z, li) - r;
+                if (std::abs(fv) < tl) break;
+                const bool left = sign_d(fv) == sign_d(flo);
+                if (left) {
+                  lo = a;
+                  flo = fv;
+                } else {
+                  hi = a;
+                  fhi = fv;
+                }
+                if (left && side == 1) fhi *= 0.5;
+                if (!left && side == -1) flo *= 0.5;
+                side = left ? 1 : -1;
+              }
+              const WaveNode root = eval_wave_node(prof, zs, cs, fan.js_top, fan.jb_bot, a, d0, m, max_turns, ct, z, li);
+              if (!root.valid) continue;
+              if (!(std::abs(root.x - r) < 1e-6 * std::max(1.0, r))) continue;
+              const auto uk = static_cast<std::size_t>(k);
+              if (root.t < best_t[uk]) {
+                best_t[uk] = root.t;
+                best_s[uk] = root.s_launch;
+              }
+            }
+          };
+
+          auto eval_smooth_valid_pair = [&](const WaveNode& vL0, const WaveNode& vR0,
+                                            std::int64_t k_lo_b, std::int64_t k_hi_b) {
+            int sp = 0;
+            stack[sp++] = {vL0, vR0, k_lo_b, k_hi_b, 0};
+
+            while (sp > 0) {
+              const SmoothPairTask cur = stack[--sp];
+              std::int64_t k_first = 0, k_last = -1;
+              if (!bin_window(cur.L.x, cur.R.x, cur.k_lo, cur.k_hi, k_first, k_last)) continue;
+              const bool same_layers =
+                  (m == 0) || (cur.L.top_layer == cur.R.top_layer && cur.L.bot_layer == cur.R.bot_layer);
+              const double dx = cur.R.x - cur.L.x;
+              const double adx = std::abs(dx);
+              const double d_alpha = cur.R.a - cur.L.a;
+              const double s_dt = dx >= 0.0 ? (cur.R.t - cur.L.t) : (cur.L.t - cur.R.t);
+              const double t_eps = 1.0e-11 + 1.0e-11 * adx;
+              const bool monotone_ok = same_layers && (adx > 1.0e-12) &&
+                                       (s_dt >= adx * std::min(cur.L.p, cur.R.p) - t_eps) &&
+                                       (s_dt <= adx * std::max(cur.L.p, cur.R.p) + t_eps);
+
+              if (monotone_ok && d_alpha <= 1.5e-5 && adx <= 0.35) {
+                const double inv_dx = 1.0 / dx;
+                const double dt0 = dx * cur.L.p, dt1 = dx * cur.R.p;
+                const double ds = cur.R.s_launch - cur.L.s_launch;
+                for (std::int64_t k = k_first; k <= k_last; ++k) {
+                  const double r = std::max(static_cast<double>(k) * dr, 1e-6);
+                  const double u = (r - cur.L.x) * inv_dx;
+                  const double t_val = hermite_cubic(u, cur.L.t, cur.R.t, dt0, dt1);
+                  const auto uk = static_cast<std::size_t>(k);
+                  if (t_val < best_t[uk]) {
+                    best_t[uk] = t_val;
+                    best_s[uk] = cur.L.s_launch + u * ds;
+                  }
+                }
+                continue;
+              }
+
+              if ((same_layers && !monotone_ok) || cur.depth >= 12) {
+                solve_illinois_range(cur.L, cur.R, k_first, k_last);
+                continue;
+              }
+
+              const double aM = 0.5 * (cur.L.a + cur.R.a);
+              const WaveNode vM = eval_wave_node(prof, zs, cs, fan.js_top, fan.jb_bot, aM, d0, m, max_turns, ct, z, li);
+              if (!vM.valid) {
+                solve_illinois_range(cur.L, cur.R, k_first, k_last);
+                continue;
+              }
+
+              if (monotone_ok && d_alpha <= 5.0e-3) {
+                const double dx1 = vM.x - cur.L.x, dx2 = cur.R.x - vM.x;
+                const bool m_layers =
+                    (m == 0) || (vM.top_layer == cur.L.top_layer && vM.bot_layer == cur.L.bot_layer);
+                if (m_layers && dx1 * dx2 > 0.0) {
+                  const double uM = dx1 / dx;
+                  const double s_lin = cur.L.s_launch + uM * (cur.R.s_launch - cur.L.s_launch);
+                  if (uM > 0.35 && uM < 0.65 &&
+                      std::abs(vM.s_launch - s_lin) <= 4.0e-7 &&
+                      std::abs(vM.t - hermite_cubic(uM, cur.L.t, cur.R.t, dx * cur.L.p, dx * cur.R.p)) <= 1.0e-10) {
+                    const QuadPoly q_s =
+                        QuadPoly::fit(cur.L.x, cur.L.s_launch, vM.x, vM.s_launch, cur.R.x, cur.R.s_launch);
+                    const double inv_dx1 = 1.0 / dx1, inv_dx2 = 1.0 / dx2;
+                    const double dt1_0 = dx1 * cur.L.p, dt1_1 = dx1 * vM.p;
+                    const double dt2_0 = dx2 * vM.p, dt2_1 = dx2 * cur.R.p;
+                    for (std::int64_t k = k_first; k <= k_last; ++k) {
+                      const double r = std::max(static_cast<double>(k) * dr, 1e-6);
+                      const bool in_first = dx > 0.0 ? (r < vM.x) : (r >= vM.x);
+                      const double t_val = in_first
+                                               ? hermite_cubic((r - cur.L.x) * inv_dx1, cur.L.t, vM.t, dt1_0, dt1_1)
+                                               : hermite_cubic((r - vM.x) * inv_dx2, vM.t, cur.R.t, dt2_0, dt2_1);
+                      const auto uk = static_cast<std::size_t>(k);
+                      if (t_val < best_t[uk]) {
+                        best_t[uk] = t_val;
+                        best_s[uk] = q_s.eval(r);
+                      }
+                    }
+                    continue;
+                  }
+                }
+              }
+
+              stack[sp++] = {vM, cur.R, k_first, k_last, cur.depth + 1};
+              stack[sp++] = {cur.L, vM, k_first, k_last, cur.depth + 1};
+            }
+          };
+
+          auto isolate_edge_nonrecursive = [&](WaveNode curL, WaveNode curR,
+                                               std::int64_t k_lo_b, std::int64_t k_hi_b) {
+            for (int step = 0; step < 18; ++step) {
+              if (prune_bracket(curL, curR)) return;
+              std::int64_t kf = 0, kl = -1;
+              if (!bin_window(curL.x, curR.x, k_lo_b, k_hi_b, kf, kl)) return;
+              if (kl - kf + 1 <= 4) {
+                solve_illinois_range(curL, curR, kf, kl);
+                return;
+              }
+              const double aM = 0.5 * (curL.a + curR.a);
+              const WaveNode nM = eval_wave_node(prof, zs, cs, fan.js_top, fan.jb_bot, aM, d0, m, max_turns, ct, z, li);
+              if (curL.valid && !curR.valid) {
+                if (nM.valid) {
+                  eval_smooth_valid_pair(curL, nM, kf, kl);
+                  curL = nM;
+                } else {
+                  curR = nM;
+                }
+              } else {
+                if (nM.valid) {
+                  eval_smooth_valid_pair(nM, curR, kf, kl);
+                  curR = nM;
+                } else {
+                  curL = nM;
+                }
+              }
+            }
+            std::int64_t kf = 0, kl = -1;
+            if (!prune_bracket(curL, curR) && bin_window(curL.x, curR.x, k_lo_b, k_hi_b, kf, kl)) {
+              solve_illinois_range(curL, curR, kf, kl);
+            }
+          };
+
+          std::size_t j_end = n_fan;
+          if (ct.n_top > 0) j_end = std::min(j_end, fan.j_end_top_turn);
+          if (ct.n_bot > 0) j_end = std::min(j_end, fan.j_end_bot_turn);
+          if (j_end < 2) continue;
+
+          for (std::size_t j = 0; j < j_end; ++j) {
+            fan_nodes[j] = make_fan_node(j, d0, m, ct, z);
+          }
+          for (std::size_t j = 1; j < j_end; ++j) {
+            const WaveNode& nL = fan_nodes[j - 1];
+            const WaveNode& nR = fan_nodes[j];
+            if (!(nL.inside || nR.inside)) continue;
+            if (prune_bracket(nL, nR)) continue;
+            std::int64_t kf = 0, kl = -1;
+            if (!bin_window(nL.x, nR.x, 0, nr - 1, kf, kl)) continue;
+            if (nL.valid && nR.valid) {
+              eval_smooth_valid_pair(nL, nR, kf, kl);
+            } else if (nL.valid != nR.valid && (kl - kf + 1) > 8 &&
+                       ((nL.x - nR.x) != 0.0)) {
+              isolate_edge_nonrecursive(nL, nR, kf, kl);
+            } else {
+              solve_illinois_range(nL, nR, kf, kl);
+            }
+          }
+        }
+      }
+
+      const double zz = z_row - zs;
+      const double zz_sq = zz * zz;
+      float* const out_s_row = out_dsin.data() + out_node;
+      for (std::int64_t k = 0; k < nr; ++k) {
+        const auto uk = static_cast<std::size_t>(k);
+        if (!std::isfinite(best_t[uk])) {
+          best_t[uk] = nan_d;
+          out_s_row[uk] = nan_f;
+          continue;
+        }
+        const double slant = std::sqrt(r_sq[uk] + zz_sq);
+        const double s_straight = slant > 0.0 ? zz / slant : 0.0;
+        best_t[uk] = best_t[uk] - slant * inv_c_ref;
+        out_s_row[uk] = static_cast<float>(best_s[uk] - s_straight);
+      }
+    }
+  });
+
+  // 3. Mark jump cells across each [nz, nr] slice in the current batch.
+  for (std::size_t local_is = 0; local_is < (is1 - is0); ++local_is) {
+    mark_jumps_slice(excess_ptr + local_is * per_zs, bad_ptr + local_is * per_zs, per_zs, nz, nr, jump_tol);
+  }
+
+  // 4. Cast excess to float32, apply jump mask, and compute exact angle_margin (scanning nr-1 -> 0 with fast MVT bound).
+  parallel_for_host(batch_rows, [&](std::int64_t b_row) {
+    const auto local_is = static_cast<std::size_t>(b_row / nz);
+    const std::size_t is = is0 + local_is;
+    const std::int64_t iz = b_row % nz;
+    const std::size_t slice_base = local_is * per_zs + static_cast<std::size_t>(iz * nr);
+    const std::size_t out_base = is * per_zs + static_cast<std::size_t>(iz * nr);
+    const double zz = (z0 + dz * static_cast<double>(iz)) - sensor_depths[is];
+    const double zz_sq = zz * zz;
+    const std::int64_t k_fast_min =
+        (dr > 0.0) ? static_cast<std::int64_t>(std::ceil((2.0 * std::abs(zz)) / dr)) + 1 : nr;
+    double local_margin = -1.0;
+    float ds_thresh_f = -1.0F;
+    bool local_any = false;
+    for (std::int64_t k = nr - 1; k >= 0; --k) {
+      const auto uk = static_cast<std::size_t>(k);
+      const std::size_t sq = slice_base + uk;
+      const std::size_t oq = out_base + uk;
+      float ex_f;
+      float ds_f = out_dsin[oq];
+      if (bad_ptr[sq] != 0) {
+        ex_f = nan_f;
+        ds_f = nan_f;
+        out_dsin[oq] = nan_f;
+      } else {
+        ex_f = static_cast<float>(excess_ptr[sq]);
+        if (std::isnan(ex_f)) {
+          ds_f = nan_f;
+          out_dsin[oq] = nan_f;
+        }
+      }
+      out_excess[oq] = ex_f;
+      if (k >= k_fast_min && local_any && !(std::abs(ds_f) > ds_thresh_f)) continue;
+      if (!std::isfinite(ds_f)) continue;
+      const double slant = std::sqrt(r_sq[uk] + zz_sq);
+      const double s0 = slant > 0.0 ? zz / slant : 0.0;
+      const double ds = static_cast<double>(ds_f);
+      const double s1 = std::min(std::max(s0 + ds, -1.0), 1.0);
+      const double bend = std::abs(std::asin(s1) - std::asin(s0));
+      if (std::isfinite(bend)) {
+        local_any = true;
+        if (bend > local_margin) {
+          local_margin = bend;
+          ds_thresh_f = static_cast<float>(std::min(0.25, std::max(0.0, local_margin) * 0.70));
+        }
+      }
+    }
+    const std::int64_t global_row = static_cast<std::int64_t>(is) * nz + iz;
+    row_margin[static_cast<std::size_t>(global_row)] = local_margin;
+    row_any[static_cast<std::size_t>(global_row)] = local_any ? 1 : 0;
+  });
+  }
+
+  if (batch_elems <= 4000000ULL) {
+    const std::lock_guard<std::mutex> lock(g_table_scratch_mutex);
+    if (!g_table_scratch || g_table_scratch->excess_d.cap < scratch->excess_d.cap) {
+      g_table_scratch = std::move(scratch);
+    }
+  }
+
+  out_margin = -1.0;
+  out_any = false;
+  for (std::int64_t row_idx = 0; row_idx < total_rows; ++row_idx) {
+    if (row_any[static_cast<std::size_t>(row_idx)] != 0) {
+      out_any = true;
+      out_margin = std::max(out_margin, row_margin[static_cast<std::size_t>(row_idx)]);
+    }
+  }
+}
+
+struct RawTableCacheKey {
+  std::vector<double> knot_depth;
+  std::vector<double> knot_speed;
+  std::vector<double> nodes;
+  bool has_bottom = false;
+  bool exact = false;
+  double step = 0.0;
+  double c_ref = 0.0;
+  double z_lo = 0.0;
+  double dr = 0.0;
+  double dz = 0.0;
+  std::int64_t nz = 0;
+  std::int64_t nr = 0;
+  int max_turns = 0;
+  double tol = 0.0;
+  double jump_tol = 0.0;
+
+  bool operator==(const RawTableCacheKey& o) const {
+    return has_bottom == o.has_bottom && exact == o.exact && step == o.step && c_ref == o.c_ref &&
+           z_lo == o.z_lo && dr == o.dr && dz == o.dz && nz == o.nz && nr == o.nr &&
+           max_turns == o.max_turns && tol == o.tol && jump_tol == o.jump_tol &&
+           knot_depth == o.knot_depth && knot_speed == o.knot_speed && nodes == o.nodes;
+  }
+};
+
+struct RawTablePayload {
+  std::vector<float> excess;
+  std::vector<float> dsin;
+  float angle_margin = 0.0F;
+};
+
+bool global_profile_table_cache_enabled() {
+  const char* env = std::getenv("GPUSONAR_PROFILE_TABLE_CACHE");
+  if (env != nullptr && env[0] != '\0' && (env[0] == '0' || env[0] == 'f' || env[0] == 'F')) return false;
+  return true;
+}
+
+std::mutex g_raw_table_cache_mutex;
+constexpr std::size_t kGlobalRawTableCacheCap = 24;
+std::list<std::pair<RawTableCacheKey, std::shared_ptr<const RawTablePayload>>> g_raw_table_cache;
 
 std::unique_ptr<ImagingTable> build_table(const std::vector<double>& depth, const std::vector<double>& speed, double water_depth,
                                           const std::vector<double>& sensor_depths, double c_ref, double max_range, double z_lo,
@@ -142,6 +1157,10 @@ std::unique_ptr<ImagingTable> build_table(const std::vector<double>& depth, cons
   if (!(z_hi >= z_lo)) throw std::invalid_argument("profile_table: the image's depths lie outside the water");
   const auto nz = static_cast<std::int64_t>(std::ceil((z_hi - z_lo) / dz)) + 2;
   const auto nr = static_cast<std::int64_t>(std::ceil(max_range / dr)) + 2;
+  if (nr < 1 || nz < 1 || max_turns < 0) {
+    throw std::invalid_argument("profile_table: needs nr, nz >= 1 and max_turns >= 0");
+  }
+
   auto out = std::make_unique<ImagingTable>();
   out->id = g_next_imaging_table_id.fetch_add(1, std::memory_order_relaxed);
   const std::size_t n_zs = nodes.size();
@@ -149,6 +1168,50 @@ std::unique_ptr<ImagingTable> build_table(const std::vector<double>& depth, cons
   const std::int64_t total_rows = static_cast<std::int64_t>(n_zs) * nz;
   const auto [min_c_it, max_c_it] = std::minmax_element(prof.speed.begin(), prof.speed.end());
   const bool is_flat = (*max_c_it - *min_c_it) == 0.0;
+
+  const bool use_cache = global_profile_table_cache_enabled();
+  RawTableCacheKey cache_key{prof.depth, prof.speed, nodes, prof.has_bottom, exact, step, c_ref,
+                             z_lo, dr, dz, nz, nr, max_turns, tol, jump_tol};
+  if (!use_cache) {
+    const std::lock_guard<std::mutex> lock(g_raw_table_cache_mutex);
+    g_raw_table_cache.clear();
+  } else if (!is_flat) {
+    std::shared_ptr<const RawTablePayload> hit;
+    {
+      const std::lock_guard<std::mutex> lock(g_raw_table_cache_mutex);
+      for (auto it = g_raw_table_cache.begin(); it != g_raw_table_cache.end(); ++it) {
+        if (it->first == cache_key) {
+          g_raw_table_cache.splice(g_raw_table_cache.begin(), g_raw_table_cache, it);
+          hit = g_raw_table_cache.front().second;
+          break;
+        }
+      }
+    }
+    if (hit) {
+      out->excess = hit->excess;
+      out->dsin = hit->dsin;
+      recon::BpProfileTable& v = out->view;
+      v.excess = out->excess.data();
+      v.dsin = out->dsin.data();
+      v.n_zs = static_cast<std::int32_t>(nodes.size());
+      v.nz = static_cast<std::int32_t>(nz);
+      v.nr = static_cast<std::int32_t>(nr);
+      v.zs0 = nodes.front();
+      v.dzs = step;
+      v.z0 = z_lo;
+      v.dz = dz;
+      v.r0 = 0.0;
+      v.dr = dr;
+      v.c_ref = c_ref;
+      v.n_knots = static_cast<std::int32_t>(prof.depth.size());
+      std::copy(prof.depth.begin(), prof.depth.end(), v.knot_z);
+      std::copy(prof.speed.begin(), prof.speed.end(), v.knot_c);
+      v.angle_margin = hit->angle_margin;
+      v.zs_exact = exact ? 1 : 0;
+      if (exact) std::copy(nodes.begin(), nodes.end(), v.zs_nodes);
+      return out;
+    }
+  }
 
   double margin = -1.0;
   bool any = false;
@@ -169,61 +1232,19 @@ std::unique_ptr<ImagingTable> build_table(const std::vector<double>& depth, cons
       const std::int64_t iz = row_idx % nz;
       const std::size_t row_base = i * per + static_cast<std::size_t>(iz * nr);
       const double zz = (z_lo + dz * static_cast<double>(iz)) - nodes[i];
+      const double zz_sq = zz * zz;
       for (std::int64_t k = 0; k < nr; ++k) {
         const double rr = dr * static_cast<double>(k);
-        out->excess[row_base + static_cast<std::size_t>(k)] = static_cast<float>(std::hypot(rr, zz) * inv_diff);
+        out->excess[row_base + static_cast<std::size_t>(k)] = static_cast<float>(std::sqrt(rr * rr + zz_sq) * inv_diff);
       }
     });
     margin = 0.0;
     any = true;
   } else {
-    const sim::refraction::Profile sp(prof.depth, prof.speed, prof.has_bottom);
-    const std::vector<double> grid = refracted_angle_grid();
-    out->excess.resize(n_zs * per);
-    out->dsin.resize(n_zs * per);
-
-    sim::refraction::ArrivalTable all_t =
-        sim::refraction::first_arrival_tables(sp, nodes, c_ref, 0.0, dr, nr, z_lo, dz, nz, max_turns, grid, tol);
-    parallel_for_host(static_cast<std::int64_t>(n_zs), [&](std::int64_t is) {
-      const auto base = static_cast<std::size_t>(is) * per;
-      drop_jumps_slice(all_t.excess.data() + base, all_t.dsin.data() + base, per, nz, nr, jump_tol);
-    });
-
-    // Cast to float and compute the largest bend of a launch direction across all (izs, iz) rows in parallel.
-    std::vector<double> row_margin(static_cast<std::size_t>(total_rows), -1.0);
-    std::vector<std::uint8_t> row_any(static_cast<std::size_t>(total_rows), 0);
-    parallel_for_host(total_rows, [&](std::int64_t row_idx) {
-      const auto i = static_cast<std::size_t>(row_idx / nz);
-      const std::int64_t iz = row_idx % nz;
-      const std::size_t row_base = i * per + static_cast<std::size_t>(iz * nr);
-      const double zz = (z_lo + dz * static_cast<double>(iz)) - nodes[i];
-      double local_margin = -1.0;
-      bool local_any = false;
-      for (std::int64_t k = 0; k < nr; ++k) {
-        const std::size_t idx = row_base + static_cast<std::size_t>(k);
-        const float ex_f = static_cast<float>(all_t.excess[idx]);
-        const float ds_f = static_cast<float>(all_t.dsin[idx]);
-        out->excess[idx] = ex_f;
-        out->dsin[idx] = ds_f;
-        const double rr = dr * static_cast<double>(k);
-        const double slant = std::hypot(rr, zz);
-        const double s0 = slant > 0.0 ? zz / slant : 0.0;
-        const double ds = static_cast<double>(ds_f);
-        const double bend = std::abs(std::asin(std::min(std::max(s0 + ds, -1.0), 1.0)) - std::asin(s0));
-        if (std::isfinite(bend)) {
-          local_any = true;
-          local_margin = std::max(local_margin, bend);
-        }
-      }
-      row_margin[static_cast<std::size_t>(row_idx)] = local_margin;
-      row_any[static_cast<std::size_t>(row_idx)] = local_any ? 1 : 0;
-    });
-    for (std::int64_t row_idx = 0; row_idx < total_rows; ++row_idx) {
-      if (row_any[static_cast<std::size_t>(row_idx)] != 0) {
-        any = true;
-        margin = std::max(margin, row_margin[static_cast<std::size_t>(row_idx)]);
-      }
-    }
+    const std::vector<double> angle_grid = refracted_angle_grid();
+    const FastProfile fp(prof.depth, prof.speed, prof.has_bottom);
+    fast_first_arrival_tables(fp, nodes, c_ref, dr, nr, z_lo, dz, nz, max_turns, angle_grid, tol, jump_tol,
+                              out->excess, out->dsin, margin, any);
   }
 
   recon::BpProfileTable& v = out->view;
@@ -245,6 +1266,16 @@ std::unique_ptr<ImagingTable> build_table(const std::vector<double>& depth, cons
   v.angle_margin = static_cast<float>((any ? margin : 0.0) + 1e-3);
   v.zs_exact = exact ? 1 : 0;
   if (exact) std::copy(nodes.begin(), nodes.end(), v.zs_nodes);
+
+  if (use_cache && !is_flat) {
+    auto payload = std::make_shared<RawTablePayload>();
+    payload->excess = out->excess;
+    payload->dsin = out->dsin;
+    payload->angle_margin = v.angle_margin;
+    const std::lock_guard<std::mutex> lock(g_raw_table_cache_mutex);
+    g_raw_table_cache.emplace_front(std::move(cache_key), std::move(payload));
+    if (g_raw_table_cache.size() > kGlobalRawTableCacheCap) g_raw_table_cache.pop_back();
+  }
   return out;
 }
 
@@ -715,6 +1746,25 @@ std::int64_t ImagingProfile::fallback_count_for_grid(const ImagingTable& table, 
   return fallback_count_for_grid(table, record, g.origin, g.dirs, fine_ranges);
 }
 
+namespace {
+
+struct FinalTableCacheKey {
+  ImagingTableSpec spec;
+  double water_depth = 0.0;
+  double surface_z = 0.0;
+
+  bool operator==(const FinalTableCacheKey& o) const {
+    const bool wd_eq = (std::isnan(water_depth) && std::isnan(o.water_depth)) || water_depth == o.water_depth;
+    return wd_eq && surface_z == o.surface_z && spec == o.spec;
+  }
+};
+
+std::mutex g_final_table_cache_mutex;
+constexpr std::size_t kGlobalFinalTableCacheCap = 32;
+std::list<std::pair<FinalTableCacheKey, std::shared_ptr<const ImagingTable>>> g_final_table_cache;
+
+}  // namespace
+
 std::shared_ptr<const ImagingTable> ImagingProfile::table_from_spec(ImagingTableSpec spec, const PingRecord& record) {
   // Anchored at the array (the supplied rung's anchor_local, environment.cpp): the speed at the receive reference
   // point's depth made the record's, the difference carried to other depths with exp(-dz^2 / 2 L^2) (L 0: uniform).
@@ -744,6 +1794,32 @@ std::shared_ptr<const ImagingTable> ImagingProfile::table_from_spec(ImagingTable
       return cache_.front().second;
     }
   }
+
+  const bool use_global_cache = global_profile_table_cache_enabled();
+  const FinalTableCacheKey final_key{spec, water_depth_, surface_z_};
+  if (!use_global_cache) {
+    const std::lock_guard<std::mutex> lock(g_final_table_cache_mutex);
+    g_final_table_cache.clear();
+  } else {
+    std::shared_ptr<const ImagingTable> global_hit;
+    {
+      const std::lock_guard<std::mutex> lock(g_final_table_cache_mutex);
+      for (auto it = g_final_table_cache.begin(); it != g_final_table_cache.end(); ++it) {
+        if (it->first == final_key) {
+          g_final_table_cache.splice(g_final_table_cache.begin(), g_final_table_cache, it);
+          global_hit = g_final_table_cache.front().second;
+          break;
+        }
+      }
+    }
+    if (global_hit) {
+      ++builds_;
+      cache_.emplace_front(spec, std::move(global_hit));
+      if (cache_.size() > kCacheSize) cache_.pop_back();
+      return cache_.front().second;
+    }
+  }
+
   std::unique_ptr<ImagingTable> t = build_table(spec.knot_depth, spec.knot_speed, water_depth_, spec.sensor_depths, spec.c_ref, spec.max_range, spec.z_lo,
                                                 spec.z_hi, kProfileDr, kProfileDz, kProfileDzs, 2, 1e-11, kProfileJumpTol,
                                                 spec.allow_exact);
@@ -822,7 +1898,13 @@ std::shared_ptr<const ImagingTable> ImagingProfile::table_from_spec(ImagingTable
     for (int i = 0; i < v.n_zs; ++i) v.zs_nodes[i] += surface_z_;
   }
   ++builds_;
-  cache_.emplace_front(spec, std::shared_ptr<const ImagingTable>(std::move(t)));
+  std::shared_ptr<const ImagingTable> shared_tbl(std::move(t));
+  if (use_global_cache) {
+    const std::lock_guard<std::mutex> lock(g_final_table_cache_mutex);
+    g_final_table_cache.emplace_front(final_key, shared_tbl);
+    if (g_final_table_cache.size() > kGlobalFinalTableCacheCap) g_final_table_cache.pop_back();
+  }
+  cache_.emplace_front(spec, std::move(shared_tbl));
   if (cache_.size() > kCacheSize) cache_.pop_back();
   return cache_.front().second;
 }

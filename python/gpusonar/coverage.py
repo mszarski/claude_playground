@@ -58,6 +58,7 @@ from concurrent.futures import ThreadPoolExecutor
 import copy
 import json
 import math
+import os
 
 import numpy as np
 
@@ -82,7 +83,7 @@ DEFAULTS = {
     "reverberation": None,
     "k_shape": None,
     "k_pfa": 1.0e-6,
-    "workers": 1,
+    "workers": 0,
 }
 REVERBERATION_KEYS = ("items", "frequency_hz", "beam_integral_deg", "max_bounces", "note", "steer_deg", "rows_gain_db",
                       "rows_gain_against_reverberation_db", "volume_scattering_db_m3", "volume_scattering_strength_db",
@@ -143,8 +144,8 @@ def cpp_options(cfg: dict | None, sound_speed: float = 1500.0) -> dict:
         if any(ch in str(item["name"]) for ch in ':;"\\'):
             raise ValueError(f"coverage.classes: the name {item['name']!r} may not hold : ; \" or \\")
     workers = int(c["workers"])
-    if isinstance(c["workers"], bool) or workers < 1:
-        raise ValueError(f"coverage.workers: {c['workers']!r}; must be an integer >= 1")
+    if isinstance(c["workers"], bool) or workers < 0:
+        raise ValueError(f"coverage.workers: {c['workers']!r}; must be an integer >= 0 (0 for auto, >= 1 for explicit workers)")
     o = {"pd": float(c["pd"]), "n_ranges": int(c["n_ranges"]), "n_depths": int(c["n_depths"]), "n_report": int(c["n_report"]),
          "recommend": int(bool(c["recommend"])), "own_depth_min": float(c["own_depth_limits_m"][0]), "own_depth_max": float(c["own_depth_limits_m"][1]),
          "bottom_clearance": float(c["bottom_clearance_m"]), "n_own": int(c["n_own"]), "refresh_depth": float(q["depth_m"]),
@@ -154,7 +155,7 @@ def cpp_options(cfg: dict | None, sound_speed: float = 1500.0) -> dict:
          # every arrival of the echo adds as a pressure (coverage.hpp `echo_coherent`, as lloyd.py sums its images), except with
          # `reverberation: false`, which is the picture exactly as before the reverberation term and this change (sonar-w2w3)
          "echo_coherent": int(c["reverberation"] is not False)}
-    if workers > 1:
+    if workers > 0:
         o["workers"] = workers
     if c["classes"]:
         o["classes"] = ";".join(f"{i['name']}:{float(i['ts_db'])!r}:{float(i['depth_m'][0])!r}:{float(i['depth_m'][1])!r}" for i in c["classes"])
@@ -391,13 +392,25 @@ def field(profile: dict, water_depth, own_depth: float, target_depths, ranges, c
                                [float(z) for z in target_depths], cpp_options(cfg), sonar)
 
 
+def _auto_host_workers() -> int:
+    omp = os.environ.get("OMP_NUM_THREADS", "").strip()
+    if omp:
+        try:
+            return max(1, int(omp.split(",")[0]))
+        except ValueError:
+            pass
+    return max(1, os.cpu_count() or 1)
+
+
 def evaluate_own_depths(profile: dict, water_depth, own_depths, target_depths, ranges, cfg: dict | None, sonar: dict,
-                        projector_below_m: float = 0.0, workers: int = 1) -> list[dict]:
-    """Evaluate `field(...)` across candidate `own_depths` in deterministic order (`ThreadPoolExecutor` when `workers > 1`:
-    `core.coverage_field` releases the GIL, so candidate depths run in parallel without altering any result)."""
+                        projector_below_m: float = 0.0, workers: int = 0) -> list[dict]:
+    """Evaluate `field(...)` across candidate `own_depths` in deterministic order (`workers=0`: auto host threads;
+    `workers=1`: serial; `workers>1`: explicit `ThreadPoolExecutor` pool; `core.coverage_field` releases the GIL)."""
     n_workers = int(workers)
-    if isinstance(workers, bool) or n_workers < 1:
-        raise ValueError(f"workers must be an integer >= 1; got {workers!r}")
+    if isinstance(workers, bool) or n_workers < 0:
+        raise ValueError(f"workers must be an integer >= 0; got {workers!r}")
+    if n_workers == 0:
+        n_workers = _auto_host_workers()
     depths = [float(z) for z in own_depths]
     if n_workers == 1 or len(depths) <= 1:
         return [field(profile, water_depth, z, target_depths, ranges, cfg, sonar, projector_below_m) for z in depths]

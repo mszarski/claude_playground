@@ -61,20 +61,27 @@ struct RayEnd {
 class RayStepper {
  public:
   RayStepper(const RayProfile& profile, double z0, double launch);   ///< launch: rad, positive DOWN
+  RayStepper(const RayProfile& profile, double z0, double c0, std::size_t layer_down, std::size_t layer_up, double launch);
   RayEnd to(double r_end, int max_bounces = 1 << 30, std::int64_t max_steps = 100000);
+  RayEnd to_geom(double r_end, int max_bounces = 1 << 30, std::int64_t max_steps = 100000);
   double p() const { return p_; }
 
  private:
+  template <bool kWithTime>
+  RayEnd step_to(double r_end, int max_bounces, std::int64_t max_steps);
+
   static constexpr std::size_t kCacheKnots = 64;
   const RayProfile* prof_;
   double p_, s_, z_, r_ = 0.0, t_ = 0.0, atanh_s_ = 0.0;
   std::int64_t knot_ = -1;
+  std::size_t init_layer_ = 0;
   int ns_ = 0, nb_ = 0, turns_ = 0;
-  bool dead_ = false, have_atanh_ = false;
+  bool dead_ = false, have_atanh_ = false, have_init_layer_ = false;
   std::int64_t anchor_knot_ = -1, anchor_steps_ = 0, cyc_steps_ = 0, total_steps_ = 0;
   double anchor_s_ = 0.0, anchor_r_ = 0.0, anchor_t_ = 0.0, cyc_dr_ = 0.0, cyc_dt_ = 0.0;
   int anchor_ns_ = 0, anchor_nb_ = 0, anchor_turns_ = 0, cyc_ns_ = 0, cyc_nb_ = 0, cyc_turns_ = 0;
   std::uint64_t knot_mask_ = 0;
+  std::uint64_t knot_atanh_mask_ = 0;
   double knot_s_[kCacheKnots];
   double knot_atanh_[kCacheKnots];
 };
@@ -152,6 +159,10 @@ class RayFan {
   /// the far ranges need it.
   RayFan(const RayProfile& profile, double z_source, const std::vector<double>& ranges, const std::vector<double>& launches, int max_bounces,
          double caustic_clip = 10.0);
+  /// The same when the caller knows every depth `z` that will be passed to `arrivals`: boundary-reflected sub-sheets
+  /// that lie strictly outside the queried depths are pruned without altering any arrival at `query_depths`.
+  RayFan(const RayProfile& profile, double z_source, const std::vector<double>& ranges, const std::vector<double>& launches, int max_bounces,
+         const std::vector<double>& query_depths, double caustic_clip = 10.0);
   /// The arrivals at depth z at ranges[i_range], appended to `out` in fan order.
   void arrivals(std::size_t i_range, double z, std::vector<RayArrival>& out) const;
   const std::vector<double>& ranges() const { return ranges_; }
@@ -165,9 +176,14 @@ class RayFan {
     RayEnd a, b;
   };
   void shoot(int max_bounces);
-  void refine(std::size_t i_range, double launch_a, const RayEnd& a, double launch_b, const RayEnd& b, int max_bounces, int level);
-  void arrival(const Segment& seg, double r, double z, std::vector<RayArrival>& out) const;
+  bool straddles_query_depth(double za, double zb) const;
+  bool can_prune_boundary_tail(double launch_a, const RayEnd& a, double launch_b, const RayEnd& b, int max_bounces) const;
+  void arrival(const Segment& seg, double r, double z, double c_r, double cap, std::vector<RayArrival>& out) const;
   double z_source_, c_source_, clip_;
+  std::size_t layer_down_ = 0, layer_up_ = 0;
+  bool has_query_filter_ = false;
+  double z_query_min_ = 0.0, z_query_max_ = 0.0;
+  std::vector<double> query_depths_;
   std::vector<std::vector<Segment>> edges_;   ///< [range]: the parts of a sheet between a fan ray and the boundary the sheet ends on
   std::int64_t n_;
   std::vector<double> ranges_, launch_;
